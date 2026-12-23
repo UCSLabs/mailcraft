@@ -13,6 +13,9 @@ use super::*;
 use crate::http::{HttpExchange, HttpRequest, HttpResponse, TransportError};
 use crate::standin::{StandIn, error_message, response};
 
+#[path = "public_books_tests.rs"]
+mod books;
+
 /// The account's own mailbox is the stand-in's; the public folders are answered here: a folder
 /// Team (mail) holding the calendar Holidays and the folder Archive, which the owner may not look
 /// into, and the address book Phone list at the top.
@@ -1681,11 +1684,9 @@ fn nothing_of_the_public_folders_is_asked_for_unless_the_owner_picked_one_or_ask
     );
 }
 
-/// A picked public calendar is read beside the account's own, read-only. A public address book
-/// a file kept on the list is neither read nor asked about: public address books come with a
-/// later part, and the pick stays as it is.
+/// A picked public calendar and a picked address book are read beside the account's own, read-only.
 #[test]
-fn a_public_calendar_picked_is_read_beside_the_accounts_own_and_read_only_and_a_kept_book_pick_is_not_read() {
+fn a_public_calendar_and_address_book_picked_are_read_beside_the_accounts_own_and_read_only() {
     let server = PublicServer::new();
     let public =
         vec![picked("pf-holidays", "Team / Holidays", PublicFolderKind::Calendar), picked("pf-phones", "Phone list", PublicFolderKind::Contacts)];
@@ -1701,21 +1702,24 @@ fn a_public_calendar_picked_is_read_beside_the_accounts_own_and_read_only_and_a_
     let events = result.events.iter().find(|d| d.calendar == "pf-holidays").unwrap();
     assert_eq!(events.account, 1);
     assert_eq!(events.events.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), vec!["Summer break"]);
-    assert!(!result.contacts.iter().any(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-phones")), "the book pick brings nothing");
-    assert!(!server.asked().iter().any(|body| body.contains("pf-phones")), "nor is the server asked about it: {:?}", server.asked());
-    assert!(!result.contacts.is_empty(), "the account's own contacts come as before");
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-phones")).unwrap();
+    let folder = book.folder.as_ref().unwrap();
+    assert_eq!((folder.name.as_str(), &folder.owner, folder.writable), ("Phone list", &FolderOwner::Public, false), "read-only, and told as public");
+    assert!(book.complete && book.contacts.iter().any(|c| c.display_name == "Front desk"), "{book:?}");
+    assert!(result.contacts.iter().any(|d| d.folder.as_ref().is_some_and(|f| f.owner.is_own())), "the account's own contacts come beside it");
+    assert!(result.contact_listed.iter().all(|place| place.owner.is_own() && !place.books.iter().any(|b| b == "pf-phones")), "and are listed alone");
     nothing_written(&server);
 }
 
-/// A run whose only pick is an address book a mailbox file kept asks the server nothing about
-/// public folders: not even where their tree lives (a busy Autodiscover would stop the run for a
-/// folder nobody reads).
+/// A run that reads no contacts (the days on screen) asks nothing about a picked address book: not
+/// even where the folder tree lives, since a busy Autodiscover would stop the run for a book it
+/// doesn't read.
 #[test]
-fn a_kept_book_pick_alone_asks_nothing_of_the_public_folders() {
+fn a_run_without_contacts_asks_nothing_of_a_picked_address_book() {
     let server = PublicServer::new();
     let public = vec![picked("pf-phones", "Phone list", PublicFolderKind::Contacts)];
-    let result = run(&server, &EwsDirectoryRequest { public, ..request() });
-    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let result = run(&server, &EwsDirectoryRequest { public, contacts: false, ..request() });
+    assert!(result.errors.is_empty() && result.contacts.is_empty(), "{:?}", result.errors);
     assert!(server.asked().iter().all(|b| !b.contains("GetUserSettingsRequestMessage") && !b.contains("pf-phones")), "{:?}", server.asked());
 }
 
@@ -1724,12 +1728,12 @@ fn a_public_folder_that_cant_be_read_says_so_and_takes_nothing_away() {
     let server = PublicServer::new();
     let public = vec![picked("pf-gone", "Old calendar", PublicFolderKind::Calendar), picked("pf-gone", "Old book", PublicFolderKind::Contacts)];
     let result = run(&server, &EwsDirectoryRequest { public, ..request() });
-    assert_eq!(result.errors.len(), 1, "the calendar's failure alone is said (the book pick isn't read): {:?}", result.errors);
-    // The calendar is still listed (so it isn't removed) and has no download (so none of its
-    // events are); the book pick of the same id brings nothing either way.
+    assert_eq!(result.errors.len(), 2, "{:?}", result.errors);
+    // The calendar is still listed (so it isn't removed) and neither has a download (so none of
+    // their events and contacts are).
     assert!(result.calendars.unwrap().calendars.iter().any(|c| c.id == "pf-gone"));
     assert!(!result.events.iter().any(|d| d.calendar == "pf-gone"));
-    assert!(!result.contacts.iter().any(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-gone")), "the book pick isn't read");
+    assert!(!result.contacts.iter().any(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-gone")));
 }
 
 #[test]
@@ -1930,7 +1934,10 @@ fn the_retry_of_a_cut_padded_ask_probes_its_known_series() {
     // (Room for exactly the twenty-five listed masters: the first read spends it on them and
     // the known series' batch is never sent - the calendar enters the retry queue.)
     let mut events = crate::directory_run::EventsRoom::for_tests(25, 1 << 20);
-    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &mut crate::directory_run::ContactsRoom::of_public(), &[]))
+        .unwrap()
+        .ok()
+        .unwrap();
     let download = out.events.iter().find(|d| d.calendar == "pf-holidays").unwrap();
     assert!(download.gone.iter().any(|id| id == "s-gone"), "the retry probed the padded ask's known series: {download:?}");
     assert!(download.complete, "and it came whole on the second read");
@@ -2110,7 +2117,10 @@ fn a_view_answer_too_big_to_fit_still_clears_the_kind_change_removal() {
     let mut run = public_run(&client, &server);
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut events = crate::directory_run::EventsRoom::for_tests(4, 4_096);
-    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &mut crate::directory_run::ContactsRoom::of_public(), &[]))
+        .unwrap()
+        .ok()
+        .unwrap();
     let download = out.events.iter().find(|d| d.calendar == "pf-holidays").expect("the calendar was read");
     assert!(
         !download.gone.iter().any(|id| id == "s-flip"),
@@ -2255,7 +2265,10 @@ fn a_view_read_that_finds_a_listed_master_turned_single_retires_it() {
     let mut run = public_run(&client, &server);
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut events = crate::directory_run::EventsRoom::for_tests(4, 4_096);
-    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &mut crate::directory_run::ContactsRoom::of_public(), &[]))
+        .unwrap()
+        .ok()
+        .unwrap();
     let download = out.events.iter().find(|d| d.calendar == "pf-holidays").expect("the calendar was read");
     assert!(download.gone.iter().any(|id| id == "s-flip"), "the master's own answer retires it: {:?}", download.gone);
     assert!(
@@ -2341,7 +2354,10 @@ fn an_occurrence_of_a_master_the_same_read_retired_is_no_longer_linked_to_it() {
     let mut run = public_run(&client, &server);
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut events = crate::directory_run::EventsRoom::for_tests(4, 4_096);
-    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &mut crate::directory_run::ContactsRoom::of_public(), &[]))
+        .unwrap()
+        .ok()
+        .unwrap();
     let download = out.events.iter().find(|d| d.calendar == "pf-holidays").expect("the calendar was read");
     assert!(download.gone.iter().any(|id| id == "ev-t"), "the kind change retires the master: {:?}", download.gone);
     let occurrence = download.events.iter().find(|e| e.id == "ev-o").expect("the occurrence the view named stands");
@@ -2421,7 +2437,10 @@ fn a_view_read_bringing_a_held_master_at_a_newer_version_keeps_it() {
     let mut run = public_run(&client, &server);
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut events = crate::directory_run::EventsRoom::for_tests(4, 4_096);
-    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &mut crate::directory_run::ContactsRoom::of_public(), &[]))
+        .unwrap()
+        .ok()
+        .unwrap();
     let download = out.events.iter().find(|d| d.calendar == "pf-holidays").expect("the calendar was read");
     let kept: Vec<&str> = download.events.iter().map(|e| e.id.as_str()).collect();
     assert_eq!(kept.iter().filter(|id| **id == "s-flip").count(), 1, "the master stands once, at the version the view brought: {kept:?}");
@@ -2506,7 +2525,10 @@ fn an_oversize_copy_does_not_blind_the_read_to_the_answers_behind_it() {
     let mut run = public_run(&client, &server);
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut events = crate::directory_run::EventsRoom::for_tests(4, 4_096);
-    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &mut crate::directory_run::ContactsRoom::of_public(), &[]))
+        .unwrap()
+        .ok()
+        .unwrap();
     let download = out.events.iter().find(|d| d.calendar == "pf-holidays").expect("the calendar was read");
     assert!(!download.gone.iter().any(|id| id == "s-flip"), "the answer behind the refusal still says the appointment is there: {:?}", download.gone);
     assert!(download.events.iter().all(|e| e.id != "s-flip" && e.id != "ev-big"), "and neither refused copy is kept");
@@ -2741,7 +2763,16 @@ fn a_pick_whose_id_stands_for_an_own_calendar_the_list_left_out_is_refused() {
     let mut result = EwsDirectoryResult::default();
     let mut events = crate::directory_run::EventsRoom::new();
     let mut run = public_run(&client, &server);
-    crate::standin::block_on(run.public_folders(&request, &mut result, &mut events, &["own-100".to_owned()])).unwrap().ok().unwrap();
+    crate::standin::block_on(run.public_folders(
+        &request,
+        &mut result,
+        &mut events,
+        &mut crate::directory_run::ContactsRoom::of_public(),
+        &["own-100".to_owned()],
+    ))
+    .unwrap()
+    .ok()
+    .unwrap();
     assert!(!result.public_unread);
     let list = result.calendars.unwrap();
     assert!(list.calendars.is_empty(), "{:?}", list.calendars);
@@ -2950,7 +2981,10 @@ fn the_copy_of_a_turned_appointment_may_take_the_masters_room() {
     let mut run = public_run(&client, &server);
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut events = crate::directory_run::EventsRoom::for_tests(2, 1 << 20);
-    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &mut crate::directory_run::ContactsRoom::of_public(), &[]))
+        .unwrap()
+        .ok()
+        .unwrap();
     let download = out.events.iter().find(|d| d.calendar == "pf-turn").unwrap();
     let turned = download.events.iter().find(|e| e.id == "ev-t").unwrap_or_else(|| panic!("the turned appointment is here: {:?}", download.events));
     assert_eq!(turned.kind, mailcraft_model::remote::RemoteEventKind::Single, "the copy took the master's room");
@@ -2974,7 +3008,10 @@ fn a_copy_that_fails_the_byte_budget_gives_the_masters_place_back() {
     let mut run = public_run(&client, &server);
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut events = crate::directory_run::EventsRoom::for_tests(2, 4096);
-    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &mut crate::directory_run::ContactsRoom::of_public(), &[]))
+        .unwrap()
+        .ok()
+        .unwrap();
     let download = out.events.iter().find(|d| d.calendar == "pf-turn").unwrap();
     let turned = download.events.iter().find(|e| e.id == "ev-t").unwrap_or_else(|| {
         panic!("the master stands again where the copy didn't fit: {:?}", download.events.iter().map(|e| (&e.id, e.kind)).collect::<Vec<_>>())
@@ -3010,7 +3047,10 @@ fn a_public_calendar_under_an_own_calendars_id_is_refused() {
     };
     let mut run = public_run(&client, &server);
     let mut events = crate::directory_run::EventsRoom::new();
-    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &mut crate::directory_run::ContactsRoom::of_public(), &[]))
+        .unwrap()
+        .ok()
+        .unwrap();
     let list = out.calendars.unwrap();
     assert_eq!(
         list.calendars.len(),
@@ -3037,7 +3077,10 @@ fn a_failed_public_calendar_is_unread_and_holds_no_own_calendar_back() {
     let mut run = public_run(&client, &server);
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut events = crate::directory_run::EventsRoom::of_public();
-    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &mut crate::directory_run::ContactsRoom::of_public(), &[]))
+        .unwrap()
+        .ok()
+        .unwrap();
     assert!(out.public_unread, "a calendar that couldn't be read is unread, no more");
     assert!(out.errors.iter().any(|e| e.contains("calendar")), "and is said: {:?}", out.errors);
 }
@@ -4162,7 +4205,10 @@ fn a_refusal_after_a_pick_under_an_own_id_does_not_let_go_of_the_list() {
         let mut run = public_run(&client, &server);
         run.answered = true;
         let mut events = crate::directory_run::EventsRoom::new();
-        crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+        crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &mut crate::directory_run::ContactsRoom::of_public(), &[]))
+            .unwrap()
+            .ok()
+            .unwrap();
         assert!(out.errors.iter().any(|e| e.contains("turned the sign-in down for them")), "{:?}", out.errors);
         assert_eq!(out.calendars.unwrap().complete, !holds, "{own}");
     }

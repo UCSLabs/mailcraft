@@ -1,0 +1,181 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The public folders' address books in a directory run (#1263): their share of what a run holds,
+//! the confirmations of what their listings leave out, and where their requests go.
+
+use std::collections::HashSet;
+use std::sync::Mutex;
+
+use mailcraft_model::contact_sync::FolderOwner;
+use mailcraft_model::remote::ContactsDownload;
+use mailcraft_model::sync::{BookHeld, EwsDirectoryRequest, EwsDirectoryResult};
+use mailcraft_model::{PublicFolder, PublicFolderKind};
+
+use super::{error_message, items_raw, picked, public_run, request, response};
+use crate::directory_run::ContactsRoom;
+use crate::http::{HttpExchange, HttpRequest, HttpResponse, TransportError};
+use crate::routing::Route;
+
+/// A server of address books: what each lists, `page` contacts at a time, and what becomes of a
+/// contact asked for. One of `gone` isn't there any more; any other is as it is listed.
+struct Books {
+    books: Vec<(&'static str, Vec<String>)>,
+    gone: HashSet<String>,
+    page: usize,
+    /// Each request's body, with the mailbox its routing fields name.
+    asked: Mutex<Vec<(Option<String>, String)>>,
+}
+
+impl Books {
+    fn new(books: Vec<(&'static str, Vec<String>)>, gone: &[&str], page: usize) -> Books {
+        Books { books, gone: gone.iter().map(|id| (*id).to_owned()).collect(), page, asked: Mutex::default() }
+    }
+
+    fn asked(&self) -> Vec<(Option<String>, String)> {
+        self.asked.lock().unwrap().clone()
+    }
+
+    fn answer(&self, body: &str) -> String {
+        let named: Vec<&str> = body.split("Id=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
+        if body.contains("<m:FindItem") {
+            let Some((_, ids)) = self.books.iter().find(|(book, _)| named.contains(book)) else { return items_raw("", 0, true) };
+            let offset: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next()).unwrap().parse().unwrap();
+            let page = &ids[offset.min(ids.len())..(offset + self.page).min(ids.len())];
+            let rows: String = page.iter().map(|id| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
+            return items_raw(&rows, u32::try_from(ids.len()).unwrap(), offset + self.page >= ids.len());
+        }
+        let rows: String = named
+            .iter()
+            .map(|id| {
+                if self.gone.contains(*id) {
+                    return error_message("GetItem", "ErrorItemNotFound");
+                }
+                format!(
+                    "<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact>\
+                     <t:ItemId Id=\"{id}\" ChangeKey=\"AQ==\"/><t:DisplayName>{id}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"
+                )
+            })
+            .collect();
+        response("GetItem", &rows)
+    }
+}
+
+impl HttpExchange for Books {
+    async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        let answer = self.answer(&body);
+        self.asked.lock().unwrap().push((request.field("X-PublicFolderMailbox").map(str::to_owned), body));
+        Ok(HttpResponse::new(200, answer.into_bytes()))
+    }
+}
+
+fn ids(book: &str, count: usize) -> Vec<String> {
+    (0..count).map(|n| format!("{book}-{n}")).collect()
+}
+
+fn book(id: &str) -> PublicFolder {
+    picked(id, id, PublicFolderKind::Contacts)
+}
+
+fn held(book: &str, public: bool, ids: &[&str]) -> BookHeld {
+    BookHeld { book: book.into(), public, ids: ids.iter().map(|id| (*id).to_owned()).collect(), cursor: 0 }
+}
+
+/// Read the picked books of `request` with `room`, their requests going where `routes` says.
+fn read(server: &Books, request: &EwsDirectoryRequest, room: &mut ContactsRoom, routes: &[(&str, &str)], confirms: u32) -> EwsDirectoryResult {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut run = public_run(&client, server);
+    run.confirm_at_a_time = confirms;
+    run.routes = routes.iter().map(|(book, mailbox)| ((*book).to_owned(), Route::for_test(mailbox))).collect();
+    let mut out = EwsDirectoryResult::default();
+    crate::standin::block_on(run.read_public_books(request, &mut out, room)).unwrap().ok().unwrap();
+    assert!(run.route.is_none(), "no book's route is left standing");
+    out
+}
+
+fn of<'a>(out: &'a EwsDirectoryResult, book: &str) -> &'a ContactsDownload {
+    out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == book && f.owner == FolderOwner::Public)).expect("the book is told")
+}
+
+/// Each picked book has a share of the room, and the ones that hold least here go first: what a
+/// small one leaves goes to the big one, whichever was picked first, and the big one is said to be
+/// cut and takes nothing for gone.
+#[test]
+fn what_a_small_book_leaves_of_its_share_goes_to_a_bigger_one() {
+    let server = Books::new(vec![("pf-big", ids("big", 30)), ("pf-small", ids("small", 2))], &[], 512);
+    let request = EwsDirectoryRequest {
+        public: vec![book("pf-big"), book("pf-small")],
+        contact_held: Some(vec![held("pf-big", true, &["big-0", "big-1", "big-2"]), held("pf-small", true, &["small-0", "small-1"])]),
+        ..request()
+    };
+    let out = read(&server, &request, &mut ContactsRoom::sized(20, 1 << 20), &[], 0);
+    let (big, small) = (of(&out, "pf-big"), of(&out, "pf-small"));
+    assert_eq!((small.contacts.len(), small.complete), (2, true));
+    assert_eq!((big.contacts.len(), big.complete), (18, false), "all the small one left, and no more than the run holds");
+    assert_eq!(out.errors.len(), 1, "{:?}", out.errors);
+    assert!(out.errors[0].contains("1 address book(s)"), "{:?}", out.errors);
+}
+
+/// A run that holds all it may asks nothing more of the server: each book is told as unread, and
+/// that is said once.
+#[test]
+fn a_spent_room_leaves_the_books_unread_and_says_so() {
+    let server = Books::new(vec![("pf-a", ids("a", 3)), ("pf-b", ids("b", 3))], &[], 512);
+    let request = EwsDirectoryRequest { public: vec![book("pf-a"), book("pf-b")], ..request() };
+    let out = read(&server, &request, &mut ContactsRoom::sized(0, 0), &[], 0);
+    assert!(server.asked().is_empty(), "{:?}", server.asked());
+    assert!([of(&out, "pf-a"), of(&out, "pf-b")].iter().all(|d| !d.complete && d.contacts.is_empty() && d.gone.is_empty()));
+    assert_eq!(out.errors.len(), 1, "{:?}", out.errors);
+    assert!(out.errors[0].contains("2 address book(s)"), "{:?}", out.errors);
+}
+
+/// A listing of several pages leaves out a contact held here: it is asked for by its own id before
+/// it goes, though the account's own books spent the confirmations of the run. An own book known by
+/// the same id answers for its own contacts, not for these.
+#[test]
+fn a_contact_a_public_books_listing_leaves_out_is_confirmed_gone_whatever_the_own_books_spent() {
+    let server = Books::new(vec![("pf-a", ids("a", 5))], &["a-gone", "own-gone"], 3);
+    let request = EwsDirectoryRequest {
+        public: vec![book("pf-a")],
+        contact_held: Some(vec![held("pf-a", false, &["own-gone"]), held("pf-a", true, &["a-0", "a-gone", "a-moved"])]),
+        ..request()
+    };
+    let out = read(&server, &request, &mut ContactsRoom::of_public(), &[], 0);
+    let a = of(&out, "pf-a");
+    assert_eq!(a.gone, ["a-gone"], "the one the server doesn't have, and none of the own book's");
+    assert_eq!(a.contacts.len(), 6, "the listed ones and the one the listing stepped over");
+    assert!(a.complete, "every one left out was answered: {a:?}");
+    assert!(server.asked().iter().all(|(_, body)| !body.contains("own-gone")), "the own book's contact is its own read's to ask about");
+}
+
+/// What a caller doesn't say it holds can't be asked about: a listing of several pages then says
+/// nothing about what is gone.
+#[test]
+fn a_public_books_listing_of_several_pages_takes_nothing_for_gone_when_nothing_says_what_is_held() {
+    let server = Books::new(vec![("pf-a", ids("a", 5))], &[], 3);
+    let request = EwsDirectoryRequest { public: vec![book("pf-a")], contact_held: None, ..request() };
+    let out = read(&server, &request, &mut ContactsRoom::of_public(), &[], 0);
+    assert_eq!((of(&out, "pf-a").contacts.len(), of(&out, "pf-a").complete), (5, false));
+}
+
+/// A book's listing, its contacts and its confirmation all go to the mailbox that has the book; one
+/// the server gave no mailbox for goes without, whatever was read before it.
+#[test]
+fn every_request_about_a_book_goes_to_the_mailbox_that_has_it() {
+    let books = vec![("pf-a", ids("a", 5)), ("pf-b", ids("b", 5)), ("pf-c", ids("c", 5))];
+    let server = Books::new(books, &["a-gone", "b-gone", "c-gone"], 3);
+    let request = EwsDirectoryRequest {
+        public: vec![book("pf-a"), book("pf-b"), book("pf-c")],
+        contact_held: Some(vec![held("pf-a", true, &["a-gone"]), held("pf-b", true, &["b-gone"]), held("pf-c", true, &["c-gone"])]),
+        ..request()
+    };
+    let routes = [("pf-a", "box-a@example.org"), ("pf-c", "box-c@example.org")];
+    let out = read(&server, &request, &mut ContactsRoom::of_public(), &routes, 0);
+    for (name, mailbox) in [("a", Some("box-a@example.org")), ("b", None), ("c", Some("box-c@example.org"))] {
+        assert_eq!(of(&out, &format!("pf-{name}")).gone, [format!("{name}-gone")]);
+        let about = |body: &str| body.contains(&format!("\"pf-{name}\"")) || body.contains(&format!("\"{name}-"));
+        let asked: Vec<Option<String>> = server.asked().into_iter().filter(|(_, body)| about(body)).map(|(to, _)| to).collect();
+        assert!(asked.len() >= 4, "two pages, the contacts and the one left out: {asked:?}");
+        assert!(asked.iter().all(|to| to.as_deref() == mailbox), "{name}: {asked:?}");
+    }
+}

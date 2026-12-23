@@ -119,13 +119,7 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
             for row in &folders {
                 ui.horizontal(|ui| {
                     let mut on = row.open;
-                    // (An address book can't be shown yet: public address books come with a later
-                    // version. One a file kept on the list can still be taken off it.)
-                    let can = row.calendar || row.open;
-                    let tick = ui
-                        .add_enabled(can, egui::Checkbox::new(&mut on, row.name.as_str()))
-                        .on_disabled_hover_text(tl!("Public address books come with a later version."));
-                    if tick.changed() {
+                    if ui.checkbox(&mut on, row.name.as_str()).changed() {
                         toggled = Some((row.id.clone(), on));
                     }
                     let kind = if row.calendar { tl!("Calendar") } else { tl!("Address book") };

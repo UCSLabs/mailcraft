@@ -120,11 +120,21 @@ struct BookRead {
     whole: bool,
     gone: Vec<String>,
     pending: Option<Pending>,
+    /// Whether the room for contacts ended the read before every listed contact was in.
+    cut: bool,
+}
+
+/// What a book's read left to do once it is among the run's downloads.
+pub(crate) struct BookLeft {
+    /// Where its download stands in the result, and the confirmation it still has to ask.
+    pub(crate) pending: Option<(usize, Pending)>,
+    /// Whether the room for contacts ended the read before every listed contact was in.
+    pub(crate) cut: bool,
 }
 
 /// What a book's confirmation has still to ask: the held ids its multi-page listing left out, the
 /// head of its window, and whether the read was whole before the confirmation.
-struct Pending {
+pub(crate) struct Pending {
     candidates: Vec<(String, String)>,
     cursor: u64,
     whole: bool,
@@ -172,9 +182,36 @@ impl ContactsRoom {
         ContactsRoom { contacts: MAX_CONTACTS_RUN, bytes: MAX_CONTACT_BYTES_RUN }
     }
 
+    /// What a run may hold of the public folders' address books shown, whatever the account's own
+    /// took ([`PUBLIC_SHARE`]).
+    pub(crate) fn of_public() -> ContactsRoom {
+        ContactsRoom {
+            contacts: MAX_CONTACTS_RUN.checked_div(PUBLIC_SHARE).unwrap_or(0),
+            bytes: MAX_CONTACT_BYTES_RUN.checked_div(PUBLIC_SHARE).unwrap_or(0),
+        }
+    }
+
+    /// What one of `books` reads may take of what is left.
+    pub(crate) fn share(&self, books: usize) -> ContactsRoom {
+        let books = books.max(1);
+        ContactsRoom { contacts: self.contacts.checked_div(books).unwrap_or(0), bytes: self.bytes.checked_div(books).unwrap_or(0) }
+    }
+
+    /// Take over what `other` has left, now that nothing more is read into it.
+    fn add_left(&mut self, other: &ContactsRoom) {
+        self.contacts = self.contacts.saturating_add(other.contacts);
+        self.bytes = self.bytes.saturating_add(other.bytes);
+    }
+
+    /// Take what a read with the share `before` of this room used of it: `after` is what it left.
+    pub(crate) fn take(&mut self, before: &ContactsRoom, after: &ContactsRoom) {
+        self.contacts = self.contacts.saturating_sub(before.contacts.saturating_sub(after.contacts));
+        self.bytes = self.bytes.saturating_sub(before.bytes.saturating_sub(after.bytes));
+    }
+
     /// A room of exact parts, for tests that need the run to run out at a known contact.
     #[cfg(test)]
-    fn sized(contacts: usize, bytes: usize) -> ContactsRoom {
+    pub(crate) fn sized(contacts: usize, bytes: usize) -> ContactsRoom {
         ContactsRoom { contacts, bytes }
     }
 
@@ -200,7 +237,7 @@ impl ContactsRoom {
 
     /// Whether no contact at all fits any more: none may be taken, or no room is left for the
     /// smallest one.
-    fn spent(&self) -> bool {
+    pub(crate) fn spent(&self) -> bool {
         self.contacts == 0 || self.bytes < kept_bytes(&RemoteContact::default())
     }
 }
@@ -222,7 +259,8 @@ const MAX_EVENTS_RUN: usize = 50_000;
 const MAX_EVENT_BYTES_RUN: usize = 64 * 1024 * 1024;
 /// The picked public calendars, read last, have what the account's own left of that and a quarter
 /// of it beside: picking one takes no room from the own ones, full own ones leave them some, and a
-/// run is bounded all the same (#3184 review).
+/// run is bounded all the same (#3184 review). The public address books have the same of what a run
+/// may hold of contacts.
 const PUBLIC_SHARE: usize = 4;
 
 /// What a run still has room for, spent as events come in.
@@ -456,17 +494,19 @@ impl<E: HttpExchange> Run<'_, E> {
         request: &mailcraft_model::sync::EwsDirectoryRequest,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
     ) -> Result<(), Asked> {
-        self.directory_within(request, out, &mut EventsRoom::new(), &mut EventsRoom::of_public()).await
+        self.directory_within(request, out, &mut EventsRoom::new(), &mut EventsRoom::of_public(), &mut ContactsRoom::new()).await
     }
 
     /// [`Run::directory`], with the room there is for the events of the account's own calendars and,
-    /// beside what those leave of it, for the picked public ones'.
+    /// beside what those leave of it, for the picked public ones', and with the room for the
+    /// contacts of the account's own address books.
     async fn directory_within(
         &mut self,
         request: &mailcraft_model::sync::EwsDirectoryRequest,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
         own_room: &mut EventsRoom,
         public_room: &mut EventsRoom,
+        contacts_room: &mut ContactsRoom,
     ) -> Result<(), Asked> {
         let mailbox = request.mailbox.trim();
         let mailbox = (!mailbox.is_empty()).then_some(mailbox);
@@ -535,17 +575,19 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // The account's address books, the same way.
         if request.contacts {
-            match self.read_contacts(request, mailbox, out).await {
+            match self.read_contacts(request, mailbox, out, contacts_room).await {
                 Ok(()) => {}
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't read the contacts from the server".to_owned()),
             }
         }
-        // The public folders' calendars the owner picked, and their listing when asked: the
-        // public folders belong to the account's own mailbox, never to one opened by address.
+        // The public folders' calendars and address books the owner picked, and their listing when
+        // asked: the public folders belong to the account's own mailbox, never to one opened by address.
         if mailbox.is_none() {
             public_room.add_left(own_room);
-            self.public_folders(request, out, public_room, &own_unlisted).await?;
+            let mut public_contacts = ContactsRoom::of_public();
+            public_contacts.add_left(contacts_room);
+            self.public_folders(request, out, public_room, &mut public_contacts, &own_unlisted).await?;
         }
         Ok(())
     }
@@ -755,25 +797,16 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok(())
     }
 
-    /// The account's contacts, folder by folder, into `out`. A folder whose contacts can't be
-    /// read is said and left as it is here; the others are read. No list says the whole mailbox
-    /// was read — when the folders or a folder's contacts aren't whole, its downloads say so.
+    /// The account's contacts, folder by folder, into `out`, as far as `room` goes. A folder whose
+    /// contacts can't be read is said and left as it is here; the others are read. No list says the
+    /// whole mailbox was read — when the folders or a folder's contacts aren't whole, its downloads
+    /// say so.
     async fn read_contacts(
         &mut self,
         request: &mailcraft_model::sync::EwsDirectoryRequest,
         mailbox: Option<&str>,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
-    ) -> Result<(), Asked> {
-        self.read_contacts_in(request, mailbox, out, ContactsRoom::new()).await
-    }
-
-    /// `read_contacts` with the room the run has for contacts given (tests size it).
-    async fn read_contacts_in(
-        &mut self,
-        request: &mailcraft_model::sync::EwsDirectoryRequest,
-        mailbox: Option<&str>,
-        out: &mut mailcraft_model::sync::EwsDirectoryResult,
-        mut room: ContactsRoom,
+        room: &mut ContactsRoom,
     ) -> Result<(), Asked> {
         let (default, folders, listed) = self.folders_of(DistinguishedFolder::Contacts, directory::CONTACTS_CLASS, mailbox).await?;
         // (More folders than one read keeps: which are missing is not known, so no folder's list
@@ -782,23 +815,6 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut listed_books: Vec<String> = Vec::new();
         let created = created_contacts(out);
         let books: Vec<&FolderInfo> = folders.iter().take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS).collect();
-        // (The run's confirmation allowance may be smaller than the books are many: the books
-        // served first would take it every refresh, and the last ones would never be asked
-        // about. The books' cursors only ever grow, by what each refresh's confirmations
-        // answered, so their sum moves the first-served book on by as many as the last refresh
-        // served: the service goes round the books instead of stopping at the same ones. Only
-        // the confirmations go round; the books are still read in the order the server lists
-        // them, so what the run's room holds goes to the same books as without confirmations —
-        // a large book served first can't push a smaller one out of the room.)
-        let count = books.len();
-        let first = request
-            .contact_held
-            .as_ref()
-            .map_or(0, |held| held.iter().fold(0u64, |sum, b| sum.saturating_add(b.cursor)))
-            .checked_rem(count as u64)
-            .map_or(0, |first| usize::try_from(first).unwrap_or(0));
-        // (A book's place in the service order: the listed one `first` books on is served first.)
-        let served_at = |at: usize| at.saturating_add(count).saturating_sub(first).checked_rem(count).unwrap_or(0);
         // (The books are read in the order the server lists them, one after another; what each
         // still has to confirm is asked once they are all read, below: only then is it known
         // which books have anything to ask, and the allowance goes to those.)
@@ -817,81 +833,13 @@ impl<E: HttpExchange> Run<'_, E> {
             // (Listed is listed: a book the server names counts as present even when its
             // contacts can't be read — a failed read must not remove a book.)
             listed_books.push(book.id.clone());
-            if room.spent() {
-                // (The run holds as many contacts as one run may: this folder is left unread,
-                // and an unread list removes nothing here.)
-                out.contacts.push(ContactsDownload {
-                    account: request.account,
-                    email: request.email.clone(),
-                    complete: false,
-                    contacts: Vec::new(),
-                    folder: Some(book),
-                    read_at: request.read_at,
-                    ..Default::default()
-                });
-                continue;
-            }
             // (Contacts this run made, by the book they went into: the mailbox holds them now,
             // though the request's snapshot predates them — they join each book's held ids for
             // the omission checks (#1270 review round 26).)
-            let held: Option<Vec<String>> = request.contact_held.as_ref().map(|books| {
-                let mut ids: Vec<String> = books.iter().find(|b| b.book == book.id).map(|b| b.ids.clone()).unwrap_or_default();
-                for (made_book, id) in &created {
-                    if made_book == &book.id && !ids.iter().any(|h| h == id) {
-                        ids.push(id.clone());
-                    }
-                }
-                ids
-            });
-            // (Where this book's confirmation window's head stood at the last refresh; the
-            // engine carries it on for this book alone (#1270 review round 40).)
-            let cursor = request.contact_held.as_ref().and_then(|books| books.iter().find(|b| b.book == book.id)).map_or(0, |b| b.cursor);
-            // (What a stop mid-book leaves behind: the fetches and removal words of this book,
-            // published as an incomplete read before the stop goes on (#1270 review round 34).)
-            let mut on_stop = Option::<(Vec<RemoteContact>, Vec<String>, u32)>::None;
-            match self.read_book_part(folder, mailbox, &mut room, held.as_deref(), cursor, &mut on_stop).await {
-                Ok(read) => {
-                    if let Some(work) = read.pending {
-                        pending.push((out.contacts.len(), at, work));
-                    }
-                    out.contacts.push(ContactsDownload {
-                        account: request.account,
-                        email: request.email.clone(),
-                        // (A book's own read says whether the book is whole, and the account's
-                        // inventory of books says which books there are: a capped inventory
-                        // withholds the removal of a book (`contact_listed`, below), not the
-                        // deletions of a book that was read to its end (#1270 review). A book
-                        // with confirmations to come isn't whole until they are in.)
-                        complete: read.whole,
-                        contacts: read.contacts,
-                        // (Removals a confirmation read vouched for one by one: the merge takes
-                        // these even while the book says it isn't whole.)
-                        gone: read.gone,
-                        folder: Some(book),
-                        read_at: request.read_at,
-                        confirm_from: cursor,
-                        ..Default::default()
-                    });
-                }
-                Err(Asked::Stop(stop)) => {
-                    if let Some((contacts, gone, walked)) = on_stop {
-                        out.contacts.push(ContactsDownload {
-                            account: request.account,
-                            email: request.email.clone(),
-                            // (Never whole on a stop's strength; the merge takes its explicit
-                            // removals and keeps its copies, and the listing removes nothing.)
-                            complete: false,
-                            contacts,
-                            gone,
-                            confirm_walked: walked,
-                            confirm_from: cursor,
-                            folder: Some(book),
-                            read_at: request.read_at,
-                            ..Default::default()
-                        });
-                    }
-                    return Err(Asked::Stop(stop));
-                }
+            let made: Vec<&str> = created.iter().filter(|(into, _)| *into == book.id).map(|(_, id)| id.as_str()).collect();
+            match self.read_book_into(request, folder, book, mailbox, &made, room, out).await {
+                Ok(left) => pending.extend(left.pending.map(|(download, work)| (download, at, work))),
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // (One folder that can't be read keeps what is here of it; the others are read.)
                 Err(_) => out.errors.push("Couldn't read the contacts of a folder from the server".to_owned()),
             }
@@ -904,20 +852,118 @@ impl<E: HttpExchange> Run<'_, E> {
             // no longer lists is gone, and the merge may say so; a partial listing says nothing.)
             out.contact_listed = vec![mailcraft_model::sync::JmapContactPlace { owner: FolderOwner::Own, state: String::new(), books: listed_books }];
         }
-        // (The confirmations: the books that have something to ask, in the order the cursors'
-        // sum moves on by as many as the last refresh served, so the service goes round the
-        // books instead of stopping at the same ones. Each asks its fair share of what the
-        // allowance has left, at least two lookups — a deleted contact costs two, and a share
-        // of one could never move a window on — and what a book leaves unspent stays for the
-        // books after it. A book that holds nothing to confirm has no part in this at all.)
-        pending.sort_by_key(|(_, at, _)| served_at(*at));
+        self.confirm_books(request, false, books.len(), pending, room, out).await
+    }
+
+    /// Read one book into `out`: `book` as the mailbox keeps it, and `made`, the contacts this run
+    /// put into it. Its download says what came; what it still has to confirm, and whether the room
+    /// cut it short, is the answer. A stop part way through leaves what was read of it in `out`, as
+    /// an incomplete list; any other error leaves nothing of it there.
+    pub(crate) async fn read_book_into(
+        &mut self,
+        request: &mailcraft_model::sync::EwsDirectoryRequest,
+        folder: &FolderInfo,
+        book: RemoteContactFolder,
+        mailbox: Option<&str>,
+        made: &[&str],
+        room: &mut ContactsRoom,
+        out: &mut mailcraft_model::sync::EwsDirectoryResult,
+    ) -> Result<BookLeft, Asked> {
+        let books = request.contact_held.as_ref();
+        let mine = books.and_then(|books| books.iter().find(|b| b.book == book.id && b.public == (book.owner == FolderOwner::Public)));
+        // (Where this book's confirmation window's head stood at the last refresh; the engine
+        // carries it on for this book alone (#1270 review round 40).)
+        let cursor = mine.map_or(0, |b| b.cursor);
+        let held: Option<Vec<String>> = books.map(|_| {
+            let mut ids: Vec<String> = mine.map(|b| b.ids.clone()).unwrap_or_default();
+            for id in made {
+                if !ids.iter().any(|h| h == id) {
+                    ids.push((*id).to_owned());
+                }
+            }
+            ids
+        });
+        let mut download = ContactsDownload {
+            account: request.account,
+            email: request.email.clone(),
+            complete: false,
+            folder: Some(book),
+            read_at: request.read_at,
+            ..Default::default()
+        };
+        if room.spent() {
+            // (The run holds as many contacts as one run may: this folder is left unread, and an
+            // unread list removes nothing here.)
+            out.contacts.push(download);
+            return Ok(BookLeft { pending: None, cut: true });
+        }
+        download.confirm_from = cursor;
+        // (What a stop mid-book leaves behind: the fetches and removal words of this book,
+        // published as an incomplete read before the stop goes on (#1270 review round 34).)
+        let mut on_stop = Option::<(Vec<RemoteContact>, Vec<String>, u32)>::None;
+        match self.read_book_part(folder, mailbox, room, held.as_deref(), cursor, &mut on_stop).await {
+            Ok(read) => {
+                let pending = read.pending.map(|work| (out.contacts.len(), work));
+                // (A book's own read says whether the book is whole, and the account's inventory
+                // of books says which books there are: a capped inventory withholds the removal of
+                // a book (`contact_listed`), not the deletions of a book that was read to its end
+                // (#1270 review). A book with confirmations to come isn't whole until they are
+                // in. Removals a confirmation read vouched for one by one ride along: the merge
+                // takes these even while the book says it isn't whole.)
+                (download.complete, download.contacts, download.gone) = (read.whole, read.contacts, read.gone);
+                out.contacts.push(download);
+                Ok(BookLeft { pending, cut: read.cut })
+            }
+            Err(Asked::Stop(stop)) => {
+                if let Some((contacts, gone, walked)) = on_stop {
+                    // (Never whole on a stop's strength; the merge takes its explicit removals and
+                    // keeps its copies, and the listing removes nothing.)
+                    (download.contacts, download.gone, download.confirm_walked) = (contacts, gone, walked);
+                    out.contacts.push(download);
+                }
+                Err(Asked::Stop(stop))
+            }
+            Err(other) => Err(other),
+        }
+    }
+
+    /// The confirmations of `count` books read, the account's own or the `public` ones: each of
+    /// `pending` names its download in `out`, the book's place among the books and what it asks.
+    ///
+    /// The run's allowance may be smaller than the books are many: the books served first would take
+    /// it every refresh, and the last ones would never be asked about. The books' cursors only ever
+    /// grow, by what each refresh's confirmations answered, so their sum moves the first-served book
+    /// on by as many as the last refresh served: the service goes round the books instead of
+    /// stopping at the same ones. Only the confirmations go round; the books are read in an order
+    /// of their own, so a large book served first can't push a smaller one out of the room. Each
+    /// asks its fair share of what the allowance has left, at least two lookups — a deleted contact
+    /// costs two, and a share of one could never move a window on — and what a book leaves unspent
+    /// stays for the books after it. A book that holds nothing to confirm has no part in this at all.
+    pub(crate) async fn confirm_books(
+        &mut self,
+        request: &mailcraft_model::sync::EwsDirectoryRequest,
+        public: bool,
+        count: usize,
+        mut pending: Vec<(usize, usize, Pending)>,
+        room: &mut ContactsRoom,
+        out: &mut mailcraft_model::sync::EwsDirectoryResult,
+    ) -> Result<(), Asked> {
+        let held = request.contact_held.iter().flatten().filter(|b| b.public == public);
+        let first =
+            held.fold(0u64, |sum, b| sum.saturating_add(b.cursor)).checked_rem(count as u64).map_or(0, |first| usize::try_from(first).unwrap_or(0));
+        // (A book's place in the service order: the listed one `first` books on is served first.)
+        pending.sort_by_key(|(_, at, _)| at.saturating_add(count).saturating_sub(first).checked_rem(count).unwrap_or(0));
         let mut waiting = pending.len();
         for (download_at, _, work) in pending {
             let allowance = self.confirm_at_a_time as usize;
             let fair = allowance.div_ceil(waiting.max(1));
             let share = if fair < 2 { allowance.min(2) } else { fair };
             waiting = waiting.saturating_sub(1);
-            let (confirmed, stopped) = self.confirm_part(&work, &mut room, share).await;
+            // (A public folder's requests go where its contacts are, as its read's did.)
+            let book = out.contacts.get(download_at).and_then(|d| d.folder.as_ref());
+            self.route = book.filter(|_| public).and_then(|f| self.routes.get(&f.id).cloned());
+            let (confirmed, stopped) = self.confirm_part(&work, room, share).await;
+            self.route = None;
             if let Some(download) = out.contacts.get_mut(download_at) {
                 confirmed.apply_to(download, work.whole);
             }
@@ -1144,14 +1190,14 @@ impl<E: HttpExchange> Run<'_, E> {
         let (ids, listed, pages) = self.list_book_paged(folder, mailbox).await?;
         if room.spent() {
             // (The run has read enough: the listed contacts are left, and the list is not whole.)
-            return Ok(BookRead { contacts: Vec::new(), whole: false, gone: Vec::new(), pending: None });
+            return Ok(BookRead { contacts: Vec::new(), whole: false, gone: Vec::new(), pending: None, cut: true });
         }
         // (What the fetches kept and said, ride-along for a stop: the main read's copies and its
         // gone rows move out here if a later request stops the book (#1270 review round 34).)
         let mut stop_contacts: Vec<RemoteContact> = Vec::new();
         let mut stop_gone: Vec<String> = Vec::new();
         let main = self.read_contacts_whole_reporting(&ids, room, false, false, &mut stop_gone, &mut Vec::new(), &mut stop_contacts, &mut 0u32).await;
-        let (contacts, whole, _capped, _hole, missing) = match main {
+        let (contacts, whole, cut, _hole, missing) = match main {
             Ok(read) => read,
             Err(Asked::Stop(stop)) => {
                 // (The confirmation never ran: the window's head doesn't move (#1270 review
@@ -1190,7 +1236,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
         }
-        Ok(BookRead { contacts, whole, gone, pending })
+        Ok(BookRead { contacts, whole, gone, pending, cut })
     }
 
     /// The confirmation of a book's left-out held ids, asked by their own ids: what it brought,

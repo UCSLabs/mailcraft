@@ -479,7 +479,7 @@ pub struct PersonDetail {
     /// That folder as the card names it ("Contacts (ada@example.org)"); empty for this phone.
     pub folder_name: String,
     /// Whose the folder is: `own`, `mailbox` (a shared mailbox's), `person` (shared by a
-    /// person), or empty for this phone.
+    /// person), `public` (an address book of the public folders), or empty for this phone.
     pub folder_kind: String,
     /// The account may only read that folder: the person can't be changed or deleted here.
     pub read_only: bool,

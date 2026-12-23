@@ -42,6 +42,12 @@ impl Route {
     pub(crate) fn on(&self, request: HttpRequest) -> HttpRequest {
         request.field_added("X-AnchorMailbox", &self.anchor).field_added("X-PublicFolderMailbox", &self.mailbox)
     }
+
+    /// A route to `mailbox`, for tests that say themselves where a folder is.
+    #[cfg(test)]
+    pub(crate) fn for_test(mailbox: &str) -> Route {
+        Route { anchor: mailbox.to_owned(), mailbox: mailbox.to_owned() }
+    }
 }
 
 /// A server's word as a header field may carry it: something like an address, and nothing else.
@@ -184,14 +190,13 @@ impl<E: HttpExchange> Run<'_, E> {
         self.routes.clear();
         let Some(hierarchy) = hierarchy else { return Ok(()) };
         let Some((_, domain)) = request.email.trim().rsplit_once('@') else { return Ok(()) };
-        // (Only the picks a content read reaches: the calendars. A picked address book is kept
-        // in the selection but not read yet, and a replica lookup that ends busy must not stop
-        // the run for a folder nobody will read.)
+        // (Only the picks a content read reaches: a replica lookup that ends busy must not stop
+        // the run for an address book this run won't read.)
         let folders: Vec<FolderId> = request
             .public
             .iter()
             .take(mailcraft_model::MAX_PUBLIC_FOLDERS)
-            .filter(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar)
+            .filter(|picked| crate::public_run::is_read(request, picked))
             .filter_map(|picked| FolderId::new(&picked.id))
             .collect();
         if folders.is_empty() {

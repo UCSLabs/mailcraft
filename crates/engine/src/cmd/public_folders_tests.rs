@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Picking calendars and address books of the public folders (#1263).
 
-use mailcraft_model::remote::{CalendarsDownload, ContactsDownload, EventsDownload, RemoteCalendar, RemoteEvent};
+use mailcraft_model::contact_sync::{FolderOwner, RemoteContactFolder};
+use mailcraft_model::remote::{CalendarsDownload, ContactsDownload, EventsDownload, RemoteCalendar, RemoteContact, RemoteEvent};
 use mailcraft_model::sync::EwsDirectoryResult;
 use mailcraft_model::{Account, Calendar, Origin, PublicFolder, PublicFolderKind, Rights};
 use serde_json::json;
@@ -28,24 +29,12 @@ fn listing() -> Vec<PublicFolder> {
     ]
 }
 
-/// A public address book on the account's list as a file saved it: `publicFolders.open` refuses
-/// one (public address books come with a later part), but a pick a file holds stays as it is.
-fn keep_book_pick(s: &mut Session, account: u64, id: &str) {
-    let name = s
-        .public_folders
-        .get(&account)
-        .and_then(|l| l.folders.as_ref())
-        .and_then(|f| f.iter().find(|f| f.id == id))
-        .map_or_else(|| id.to_owned(), |f| f.name.clone());
-    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder { id: id.into(), name, kind: PublicFolderKind::Contacts });
-}
-
 /// A run's result for `account`: its own main calendar and contacts, and what `public` adds.
 fn result(account: u64, browsed: Option<Vec<PublicFolder>>, public: bool) -> EwsDirectoryResult {
     let mut calendars = vec![RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() }];
     let mut events = Vec::new();
-    // The account's own contacts, of its main folder.
-    let contacts = vec![ContactsDownload { account, email: "ada@example.org".into(), complete: true, ..Default::default() }];
+    // The account's own contacts, of its main folder; the public book comes beside it.
+    let mut contacts = vec![ContactsDownload { account, email: "ada@example.org".into(), complete: true, ..Default::default() }];
     if public {
         calendars.push(RemoteCalendar {
             id: "pf-holidays".into(),
@@ -69,6 +58,20 @@ fn result(account: u64, browsed: Option<Vec<PublicFolder>>, public: bool) -> Ews
                 end: 1_782_896_400,
                 ..Default::default()
             }],
+            ..Default::default()
+        });
+        contacts.push(ContactsDownload {
+            account,
+            email: "ada@example.org".into(),
+            complete: true,
+            contacts: vec![RemoteContact { id: "c-1".into(), display_name: "Front desk".into(), ..Default::default() }],
+            folder: Some(RemoteContactFolder {
+                id: "pf-phones".into(),
+                name: "Phone list".into(),
+                owner: FolderOwner::Public,
+                writable: false,
+                ..Default::default()
+            }),
             ..Default::default()
         });
     }
@@ -190,11 +193,8 @@ fn a_listing_that_couldnt_be_made_says_so() {
     assert_eq!((listed["pending"].clone(), listed["failed"].clone(), listed["listed"].clone()), (json!(false), json!(true), json!(false)));
 }
 
-/// A public calendar picked is read, shown read-only and removed whole. A public address book
-/// of the same listing is listed, but showing it is refused: public address books come with a
-/// later part (#1263).
 #[test]
-fn a_public_calendar_picked_is_read_shown_read_only_and_removed_whole() {
+fn a_public_calendar_and_book_picked_are_read_shown_read_only_and_removed_whole() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     apply_browse(&mut s, result(account, Some(listing()), false));
@@ -203,14 +203,9 @@ fn a_public_calendar_picked_is_read_shown_read_only_and_removed_whole() {
     let opened = s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     assert_eq!((opened["name"].clone(), opened["kind"].clone()), (json!("Team / Holidays"), json!("calendar")));
     assert!(s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).is_err(), "once");
-    // The address book is listed, and refused with words that say why.
-    let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
-    assert!(listed["folders"].as_array().unwrap().iter().any(|f| f["id"] == "pf-phones" && f["kind"] == "contacts"), "{listed}");
-    let refused = s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap_err().to_string();
-    assert!(refused.contains("Public address books can't be shown yet"), "{refused}");
-    assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1, "the refusal changed nothing");
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     let request = crate::cmd::ews_directory::ews_directory_request(&s, account, Some(1), Some(2), Part::Whole, false).unwrap();
-    assert_eq!(request.public.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), vec!["pf-holidays"]);
+    assert_eq!(request.public.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), vec!["pf-holidays", "pf-phones"]);
     // The account's list is kept in the mailbox file.
     assert!(serde_json::to_string(&s.mailbox).unwrap().contains("pf-holidays"));
 
@@ -220,6 +215,9 @@ fn a_public_calendar_picked_is_read_shown_read_only_and_removed_whole() {
     assert_eq!((calendar.rights, calendar.group.as_str()), (Rights::Read, "Public Folders"));
     let calendar = calendar.id;
     assert_eq!(s.mailbox.events.values().filter(|e| e.calendar == calendar).count(), 1);
+    let book = s.mailbox.contact_folder_named(account, &FolderOwner::Public, "pf-phones").expect("the public book is kept as a contacts folder");
+    assert!(!s.mailbox.contact_folder(book).unwrap().writable, "read-only");
+    assert!(s.mailbox.contacts.values().any(|c| c.folder == book));
     // Hidden by the owner, it stays hidden at the next run.
     s.mailbox.calendars.iter_mut().find(|c| c.id == calendar).unwrap().visible = false;
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
@@ -228,46 +226,32 @@ fn a_public_calendar_picked_is_read_shown_read_only_and_removed_whole() {
     let closed = s.run("publicFolders.close", &json!({"id": "pf-holidays"})).unwrap();
     assert_eq!((closed["removed"].clone(), closed["events"].clone()), (json!("Team / Holidays"), json!(1)));
     assert!(s.mailbox.calendar(calendar).is_none());
+    let closed = s.run("publicFolders.close", &json!({"id": "pf-phones"})).unwrap();
+    assert_eq!(closed["contacts"], 1);
+    assert!(s.mailbox.contact_folder_named(account, &FolderOwner::Public, "pf-phones").is_none());
+    assert_eq!(s.mailbox.contacts.values().filter(|c| c.folder == book).count(), 0);
     assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
     // The account's own calendar and book stay.
     assert!(s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id.is_empty()));
     assert!(s.mailbox.main_contact_folder(account).is_some());
-    assert!(s.run("publicFolders.close", &json!({"id": "pf-holidays"})).is_err());
+    assert!(s.run("publicFolders.close", &json!({"id": "pf-phones"})).is_err());
 }
 
-/// A public address book a file kept on the account's list is shown as open, and can be taken off
-/// the list: nothing of it is kept here, so nothing else changes (#1263).
-#[test]
-fn a_kept_address_book_pick_can_be_taken_off_the_list() {
-    let (mut s, account) = session();
-    s.run("publicFolders.list", &json!({"account": account})).unwrap();
-    apply_browse(&mut s, result(account, Some(listing()), false));
-    keep_book_pick(&mut s, account, "pf-phones");
-    let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
-    assert!(listed["open"].as_array().unwrap().iter().any(|f| f["id"] == "pf-phones" && f["kind"] == "contacts"), "{listed}");
-    let books = s.mailbox.contact_folders.len();
-    let closed = s.run("publicFolders.close", &json!({"id": "pf-phones"})).unwrap();
-    assert_eq!(closed, json!({"account": account, "removed": "Phone list", "events": 0}));
-    assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
-    assert_eq!(s.mailbox.contact_folders.len(), books, "the account's own books stay");
-}
-
-/// A read of the calendar alone (#1274) takes the public calendars picked, and no listing asked
-/// for: that waits for the account's next whole run. A public address book a file kept on the
-/// list is read by neither (public address books come with a later part).
+/// A read of the calendar alone (#1274) takes the public calendars picked, and neither the public
+/// address books nor a listing asked for: those wait for the account's next whole run.
 #[test]
 fn a_read_of_the_calendar_alone_takes_the_public_calendars_and_no_listing() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
-    keep_book_pick(&mut s, account, "pf-phones");
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     let ids = |request: &mailcraft_model::sync::EwsDirectoryRequest| request.public.iter().map(|f| f.id.clone()).collect::<Vec<_>>();
     let alone = crate::cmd::ews_directory::ews_directory_request(&s, account, Some(1), Some(2), Part::Calendar, true).unwrap();
     assert_eq!((ids(&alone), alone.browse_public), (vec!["pf-holidays".to_owned()], false));
     let whole = crate::cmd::ews_directory::ews_directory_request(&s, account, Some(1), Some(2), Part::Whole, false).unwrap();
-    assert_eq!((ids(&whole), whole.browse_public), (vec!["pf-holidays".to_owned()], true));
+    assert_eq!((ids(&whole), whole.browse_public), (vec!["pf-holidays".to_owned(), "pf-phones".to_owned()], true));
 }
 
 #[test]
@@ -314,28 +298,37 @@ fn an_account_keeps_only_public_folders_that_can_be() {
 }
 
 #[test]
-fn a_pick_the_load_clamp_drops_goes_and_a_picked_calendar_keeps_its_cache() {
+fn a_pick_the_load_clamp_drops_takes_its_cached_book_contacts_and_calendar_with_it() {
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     // (As an older build's file comes in: the phone list's pick carries padding. The clamp
-    // drops it at load (#1270 review).)
+    // drops it at load — and what a run had cached of that folder must go with it: kept on,
+    // it would sit as local copies of what only the server owns, in a book nobody can close
+    // again (#1270 review).)
     s.mailbox.account_mut(account).unwrap().opened_public = vec![
         PublicFolder { id: "pf-holidays".into(), name: "Team / Holidays".into(), kind: PublicFolderKind::Calendar },
         PublicFolder { id: " pf-phones ".into(), name: "Phone list".into(), kind: PublicFolderKind::Contacts },
     ];
+    let cached = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").map(|c| c.id);
     s.mailbox.repair();
     let a = s.mailbox.account(account).unwrap();
     assert_eq!(a.opened_public.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), vec!["pf-holidays"], "the padded pick goes at load");
+    assert!(!s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == FolderOwner::Public), "the book it showed goes with it");
+    // (Gone by its local id: an origin left out would leave the contact standing as a local
+    // copy of what only the server owns — the very thing this cleanup is for (#1270 review).)
+    assert!(cached.is_some_and(|id| s.mailbox.contact(id).is_none()), "and the run's contact of it is removed with it");
     // (The holidays' pick stands, so its calendar and events stay.)
     assert!(s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"), "a picked calendar keeps its cache");
 }
 
 #[test]
 fn repair_clears_stale_public_caches_without_telling_ordinary_data_to_be_one() {
-    use mailcraft_model::{Account, AccountKind, Calendar, Event, Origin, PUBLIC_GROUP};
+    use mailcraft_model::contact_sync::ContactFolder;
+    use mailcraft_model::{Account, AccountKind, Calendar, Contact, Event, Origin, PUBLIC_GROUP};
     let (mut s, account) = session();
     // (A Microsoft account: its server lists calendars under the owner's group names, and one
     // of those can be named like our label (#1270 review).)
@@ -346,6 +339,27 @@ fn repair_clears_stale_public_caches_without_telling_ordinary_data_to_be_one() {
         kind: AccountKind::Microsoft,
         ..Default::default()
     });
+    // (An own book and a stale public mirror of the file share the local id: the repair that
+    // clears stale mirrors must resolve the id before it deletes anything by it.)
+    s.mailbox.contact_folders.push(ContactFolder {
+        id: 500,
+        account,
+        remote: String::new(),
+        name: "Own book".into(),
+        owner: FolderOwner::Own,
+        writable: true,
+        ..Default::default()
+    });
+    s.mailbox.contact_folders.push(ContactFolder {
+        id: 500,
+        account,
+        remote: "pf-x".into(),
+        name: "Stale mirror".into(),
+        owner: FolderOwner::Public,
+        writable: false,
+        ..Default::default()
+    });
+    s.mailbox.contacts.insert(777, std::sync::Arc::new(Contact { id: 777, folder: 500, display_name: "Kept".into(), ..Default::default() }));
     s.mailbox.calendars.push(Calendar {
         id: 600,
         name: "Team days".into(),
@@ -375,6 +389,9 @@ fn repair_clears_stale_public_caches_without_telling_ordinary_data_to_be_one() {
         }),
     );
     s.mailbox.repair();
+    assert!(s.mailbox.contact(777).is_some(), "contacts of an id an own book keeps stay with it");
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.id == 500 && f.owner == FolderOwner::Own), "the own book stands");
+    assert!(!s.mailbox.contact_folders.iter().any(|f| f.remote == "pf-x"), "the stale mirror's row goes");
     assert!(s.mailbox.calendars.iter().any(|c| c.name == "Team days"), "a Microsoft calendar of a group named like the label is nobody's mirror");
     assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-gone"), "the stale public calendar goes");
     assert!(s.mailbox.events.values().all(|e| e.title != "Old"), "its event goes with it, not into another calendar");
@@ -382,8 +399,46 @@ fn repair_clears_stale_public_caches_without_telling_ordinary_data_to_be_one() {
 
 #[test]
 fn repair_keeps_everything_that_only_shares_a_stale_rows_damaged_id() {
-    use mailcraft_model::{Calendar, Event, Origin, PUBLIC_GROUP};
+    use mailcraft_model::contact_sync::ContactFolder;
+    use mailcraft_model::{Calendar, Contact, Event, Origin, PUBLIC_GROUP};
     let (mut s, account) = session();
+    // (A picked public book and a stale one of the same account share a damaged local id: the
+    // picked one stands by its pick, not by the id (#1270 review).)
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![PublicFolder { id: "pf-live".into(), name: "Team book".into(), kind: PublicFolderKind::Contacts }];
+    s.mailbox.contact_folders.push(ContactFolder {
+        id: 500,
+        account,
+        remote: "pf-live".into(),
+        name: "Team book".into(),
+        owner: FolderOwner::Public,
+        writable: false,
+        ..Default::default()
+    });
+    s.mailbox.contact_folders.push(ContactFolder {
+        id: 500,
+        account,
+        remote: "pf-stale".into(),
+        name: "Gone book".into(),
+        owner: FolderOwner::Public,
+        writable: false,
+        ..Default::default()
+    });
+    s.mailbox
+        .contacts
+        .insert(778, std::sync::Arc::new(Contact { id: 778, folder: 500, display_name: "In the live book".into(), ..Default::default() }));
+    // (A stale public folder row with id 0 names no book — its removal must not empty the
+    // On-this-computer folder (#1270 review).)
+    s.mailbox.contact_folders.push(ContactFolder {
+        id: 0,
+        account,
+        remote: "pf-zero".into(),
+        name: "Bad row".into(),
+        owner: FolderOwner::Public,
+        writable: false,
+        ..Default::default()
+    });
+    s.mailbox.contacts.insert(779, std::sync::Arc::new(Contact { id: 779, folder: 0, display_name: "Local".into(), ..Default::default() }));
     // (An ordinary calendar and a stale public mirror share a local id: the ordinary one stands
     // with its events; only the mirror's own identity is stale (#1270 review).)
     s.mailbox.calendars.push(Calendar {
@@ -431,6 +486,11 @@ fn repair_keeps_everything_that_only_shares_a_stale_rows_damaged_id() {
     s.mailbox.events.insert(882, std::sync::Arc::new(Event { id: 882, calendar: bad_a, title: "From first".into(), ..Default::default() }));
     s.mailbox.events.insert(883, std::sync::Arc::new(Event { id: 883, calendar: bad_b, title: "From second".into(), ..Default::default() }));
     s.mailbox.repair();
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.remote == "pf-live"), "the picked book stands on its pick");
+    assert!(!s.mailbox.contact_folders.iter().any(|f| f.remote == "pf-stale"), "the stale row goes");
+    assert!(s.mailbox.contact(778).is_some(), "the picked book's contacts stay");
+    assert!(!s.mailbox.contact_folders.iter().any(|f| f.remote == "pf-zero"), "the row with no valid id goes");
+    assert!(s.mailbox.contact(779).is_some(), "and the local contacts none of it belongs to stay");
     assert!(s.mailbox.calendars.iter().any(|c| c.name == "Mine"), "the ordinary calendar of the shared id stands");
     assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-mirror"), "the mirror goes");
     assert!(s.mailbox.events.values().any(|e| e.title == "Mines"), "and its events stay with the calendar that survived");
@@ -534,6 +594,60 @@ fn a_listing_row_of_another_kind_does_not_borrow_the_pick_of_the_same_id() {
     // Ticking the row of the other kind is refused: the folder is shown already, as a calendar.
     let again = s.run("publicFolders.open", &json!({"account": account, "id": "pf-turn"}));
     assert!(again.is_err(), "the old pick must be closed before the new kind can be opened");
+}
+
+/// An account whose own folders are all taken still shows a public address book it picked: the book
+/// has a place of its own, none of the account's is dropped for it, and undoing the close brings it
+/// back with its contact (#1263).
+#[test]
+fn a_public_book_has_its_place_beside_a_full_account() {
+    use mailcraft_model::contact_sync::{ContactFolder, MAX_CONTACT_FOLDERS};
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    let own = s.mailbox.contact_folders.iter().filter(|f| f.account == account).count();
+    s.mailbox.contact_folders.extend((own..MAX_CONTACT_FOLDERS).map(|n| ContactFolder {
+        id: 10_000 + n as u64,
+        account,
+        remote: format!("books/{n}"),
+        name: format!("Own book {n}"),
+        writable: true,
+        ..Default::default()
+    }));
+    let applied = crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    assert_eq!(applied["refused"], json!(0), "{applied:?}");
+    let shown = |s: &Session| {
+        let book = s.mailbox.contact_folder_named(account, &FolderOwner::Public, "pf-phones");
+        let contacts = book.map_or(0, |book| s.mailbox.contacts.values().filter(|c| c.folder == book).count());
+        (book.is_some(), contacts, s.mailbox.contact_folders.iter().filter(|f| f.owner.is_own()).count())
+    };
+    assert_eq!(shown(&s), (true, 1, MAX_CONTACT_FOLDERS));
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    assert_eq!(shown(&s), (false, 0, MAX_CONTACT_FOLDERS));
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(shown(&s), (true, 1, MAX_CONTACT_FOLDERS));
+}
+
+/// A run asked for before an address book was closed and picked again brings nothing into it: what it
+/// read belongs to the selection that ended, and the next run reads the book afresh (#1263).
+#[test]
+fn a_run_from_before_a_close_brings_nothing_into_the_book_picked_again() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    let part = crate::cmd::ews_directory::Part::Whole;
+    let asked = |s: &Session| crate::cmd::ews_directory::ews_directory_request(s, account, None, None, part, false).unwrap().public_selection;
+    let answer = |selection: u64| EwsDirectoryResult { public_selection: selection, ..result(account, None, true) };
+    let before = asked(&s);
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &answer(before)).unwrap();
+    assert!(s.mailbox.contact_folder_named(account, &FolderOwner::Public, "pf-phones").is_none(), "the old run's book is passed over");
+    let now = asked(&s);
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &answer(now)).unwrap();
+    assert!(s.mailbox.contact_folder_named(account, &FolderOwner::Public, "pf-phones").is_some(), "the next one's is taken in");
 }
 
 /// Asking about several appointments at once says the same of each as asking one at a time, and
@@ -652,10 +766,14 @@ fn a_folder_closed_while_a_run_was_on_its_way_does_not_come_back_with_it() {
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
-    // The owner closes it while the run is already on its way.
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    // The owner closes both while the run is already on its way.
     s.run("publicFolders.close", &json!({"id": "pf-holidays"})).unwrap();
+    s.run("publicFolders.close", &json!({"id": "pf-phones"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"), "the closed calendar stays gone");
+    assert!(s.mailbox.contact_folder_named(account, &FolderOwner::Public, "pf-phones").is_none(), "the closed book stays gone");
+    assert!(!s.mailbox.contacts.values().any(|c| c.display_name == "Front desk"), "and its contacts with it");
     // What the run brought of the account's own is taken in as always.
     assert!(s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id.is_empty()));
     assert!(s.mailbox.main_contact_folder(account).is_some());
@@ -894,10 +1012,11 @@ fn shown_public_folders_and_their_data_goes_when_the_exchange_server_changes() {
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
-    keep_book_pick(&mut s, account, "pf-phones");
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     assert!(s.mailbox.calendars.iter().any(|c| c.origin.id == "pf-holidays"));
     assert!(s.mailbox.events.values().any(|e| e.title == "Summer break"));
+    assert!(s.mailbox.contacts.values().any(|c| c.display_name == "Front desk"));
     // (A public folder's id belongs to the server that listed it: a changed server leaves no
     // listing standing and nothing shown from the old one (#1365 review).)
     s.run("account.edit", &json!({"id": account, "ews": {"url": "https://backup.example.org/EWS/Exchange.asmx"}})).unwrap();
@@ -907,6 +1026,7 @@ fn shown_public_folders_and_their_data_goes_when_the_exchange_server_changes() {
     assert!(listed["open"].as_array().unwrap().is_empty());
     assert!(s.mailbox.calendars.iter().all(|c| c.origin.id != "pf-holidays"));
     assert!(s.mailbox.events.values().all(|e| e.title != "Summer break"));
+    assert!(s.mailbox.contacts.values().all(|c| c.display_name != "Front desk"));
     // (An unchanged account keeps what is shown: the same settings edited back change nothing.)
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     apply_browse(&mut s, result(account, Some(listing()), false));
@@ -1051,12 +1171,35 @@ fn undoing_the_server_edit_forgets_the_other_server_s_public_folders() {
     }
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     assert!(s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"));
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.account == account && c.origin.id == "c-1"));
     // (The step back over the edit that moved the account: the folders listed on the other
     // server, and what was read of them, don't stay under the old one (#1365 review).)
     s.run("edit.undo", &json!({})).unwrap();
     assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
     assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == "pf-holidays"));
+    assert!(!s.mailbox.contacts.values().any(|c| c.origin.account == account && c.origin.id == "c-1"));
+    assert!(!s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Public));
     assert_eq!(s.run("publicFolders.listed", &json!({"account": account})).unwrap()["listed"], false);
+}
+
+#[test]
+fn undoing_the_open_forgets_what_a_run_brought_of_the_folder() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    // (The run comes between the open and the undo: its contacts are in the mailbox outside any
+    // undo step, and an undone open must not leave them under a folder nobody shows.)
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.account == account && c.origin.id == "c-1"));
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Public));
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
+    assert!(!s.mailbox.contacts.values().any(|c| c.origin.account == account && c.origin.id == "c-1"));
+    assert!(!s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == mailcraft_model::contact_sync::FolderOwner::Public));
+    // (Done again, the folder is shown once more; the next run reads it whole.)
+    s.run("edit.redo", &json!({})).unwrap();
+    assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
 }
 
 #[test]
@@ -1667,7 +1810,7 @@ fn undoing_an_unrelated_edit_keeps_an_open_folder_s_data() {
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
-    keep_book_pick(&mut s, account, "pf-phones");
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     // (An undoable edit, and the first calendar download after its snapshot: the run's calendar
     // came in outside any undo step, and undoing the edit must not leave the shown folders
     // without it (#1270 review).)
@@ -1680,10 +1823,8 @@ fn undoing_an_unrelated_edit_keeps_an_open_folder_s_data() {
     s.run("edit.undo", &json!({})).unwrap();
     assert!(s.mailbox.calendars.iter().any(|c| c.id == calendar), "the calendar stays with its open folder");
     assert!(s.mailbox.events.values().any(|e| e.calendar == calendar), "and its events with it");
-    assert!(
-        s.mailbox.account(account).unwrap().opened_public.iter().any(|o| o.id == "pf-phones" && o.kind == PublicFolderKind::Contacts),
-        "the address book a file kept on the list stays on it"
-    );
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.account == account && c.origin.id == "c-1"), "the run's contacts too");
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == FolderOwner::Public), "and the book it came in under");
     // (Done again and back once more: the folder keeps its data either way.)
     s.run("edit.redo", &json!({})).unwrap();
     s.run("edit.undo", &json!({})).unwrap();
@@ -1696,7 +1837,7 @@ fn an_undo_before_the_clock_was_set_keeps_the_downloaded_events() {
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
-    keep_book_pick(&mut s, account, "pf-phones");
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     // (The same, with the clock not yet stamped at the step: the first download brings the zone
     // with its events. The step has no times of its own to keep apart, so the events come over
     // with that clock rather than being dropped by it (#1270 review).)
@@ -1717,6 +1858,33 @@ fn an_undo_before_the_clock_was_set_keeps_the_downloaded_events() {
     assert!(s.mailbox.calendars.iter().any(|c| c.id == calendar), "the calendar stays with its open folder");
     assert!(s.mailbox.events.values().any(|e| e.calendar == calendar), "its events come over with their clock");
     assert!(s.mailbox.event_changes.contains(&deletion), "the waiting deletion still waits: {:?}", s.mailbox.event_changes);
+}
+
+#[test]
+fn the_undo_preview_names_the_contacts_an_undone_open_takes() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let contact = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().id;
+    // (The undo itself takes the run's contact with the undone open; the preview runs the same
+    // rules, so it doesn't promise what the undo then takes anyway (#1270 review).)
+    let (messages, gone) = s.undo_takes(false);
+    assert!(messages.is_empty());
+    assert!(gone.iter().any(|g| g == &format!("contact {contact}")), "{gone:?}");
+    assert!(s.undo_removes(false, contact), "the item preview sees it too");
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(!s.mailbox.contacts.contains_key(&contact));
+    // (With the book shown again and its data read once more, an unrelated step's preview takes
+    // nothing of it: the removal rides on the open being undone, not on any step.)
+    s.run("edit.redo", &json!({})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let contact = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().id;
+    s.run("account.edit", &json!({"id": account, "name": "Ada L."})).unwrap();
+    let (_, gone) = s.undo_takes(false);
+    assert!(!gone.iter().any(|g| g.starts_with("contact ")), "{gone:?}");
+    assert!(!s.undo_removes(false, contact));
 }
 
 #[test]
@@ -1750,7 +1918,7 @@ fn the_undo_preview_keeps_the_events_that_came_before_the_clock_was_set() {
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
-    keep_book_pick(&mut s, account, "pf-phones");
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     s.run("account.edit", &json!({"id": account, "name": "Ada L."})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
     let calendar = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == "pf-holidays").unwrap().id;
@@ -1822,7 +1990,7 @@ fn the_undo_preview_keeps_the_events_of_a_shown_folder_s_new_calendar() {
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     apply_browse(&mut s, result(account, Some(listing()), false));
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
-    keep_book_pick(&mut s, account, "pf-phones");
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     s.mailbox.zone = s.zone().id().to_owned();
     s.run("account.edit", &json!({"id": account, "name": "Ada L."})).unwrap();
     crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
@@ -1834,6 +2002,47 @@ fn the_undo_preview_keeps_the_events_of_a_shown_folder_s_new_calendar() {
     assert!(!s.undo_removes(false, event), "the preview keeps what the undo keeps");
     s.run("edit.undo", &json!({})).unwrap();
     assert!(s.mailbox.events.contains_key(&event), "and the undo does keep it");
+}
+
+#[test]
+fn undoing_a_close_brings_the_book_and_its_contact_back_whole() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let contact = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().id;
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    // (The pick is back, so the book it showed and the contact the run brought belong here too:
+    // the folder table, the contact's link to its server and the notes waiting for it must all
+    // say the book is shown again — nothing of it queues a server write (#1270 review).)
+    assert!(
+        s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-phones"),
+        "the book comes back with its pick"
+    );
+    let c = s.mailbox.contact(contact).unwrap_or_else(|| panic!("the run's contact is back"));
+    assert!(c.origin.is_remote(), "the contact keeps its link to its server");
+    assert!(!s.mailbox.contact_changes.iter().any(|n| n.contact == contact), "nothing of a shown public book waits to be sent");
+    // (Done again: the close stands, book and contact gone with it — the restored folder only
+    // rides on the pick being shown.)
+    s.run("edit.redo", &json!({})).unwrap();
+    assert!(
+        !s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-phones"),
+        "redo closes the book again"
+    );
+    assert!(!s.mailbox.contacts.contains_key(&contact), "and the contact with it");
+    // (Undo → redo → undo: the second undo brings the book back whole again — the redo's cleanup
+    // took the contact outside the recorded step, so it must still be restored with the book
+    // (#1270 review).)
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(
+        s.mailbox.contact_folders.iter().any(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-phones"),
+        "the second undo brings the book back"
+    );
+    let c = s.mailbox.contact(contact).unwrap_or_else(|| panic!("the second undo brings the contact back too"));
+    assert!(c.origin.is_remote(), "and the contact keeps its link to its server");
+    assert!(!s.mailbox.contact_changes.iter().any(|n| n.contact == contact), "and nothing waits to be sent for it");
 }
 
 #[test]
@@ -1901,6 +2110,22 @@ fn repair_leaves_an_ordinary_calendar_that_shares_a_stale_mirrors_server_id() {
     s.mailbox.repair();
     assert!(s.mailbox.calendars.iter().any(|c| c.name == "Mine"), "{:?}", s.mailbox.calendars);
     assert!(s.mailbox.calendars.iter().all(|c| c.name != "Mirror"), "{:?}", s.mailbox.calendars);
+}
+
+#[test]
+fn closing_a_book_a_file_held_twice_takes_the_contacts_of_both_rows() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let mut second = s.mailbox.contact_folders.iter().find(|f| f.remote == "pf-phones").unwrap().clone();
+    second.id = 9_001;
+    s.mailbox.contact_folders.push(second);
+    let contact = s.mailbox.contacts.values().find(|c| c.display_name == "Front desk").unwrap().id;
+    s.mailbox.contact_mut(contact).unwrap().folder = 9_001;
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    assert!(s.mailbox.contacts.values().all(|c| c.display_name != "Front desk"), "{:?}", s.mailbox.contacts);
 }
 
 #[test]
@@ -2036,7 +2261,7 @@ fn a_list_without_a_main_calendar_takes_no_calendar_under_an_address_books_id() 
     let (mut s, account) = session();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
     apply_browse(&mut s, result(account, Some(listing()), false));
-    keep_book_pick(&mut s, account, "pf-phones");
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
     let mut odd = result(account, None, false);
     if let Some(list) = &mut odd.calendars {
         list.calendars = vec![RemoteCalendar { id: "pf-phones".into(), group: "Public Folders".into(), rights: Rights::Read, ..Default::default() }];
@@ -3205,6 +3430,220 @@ fn closing_a_mirror_takes_its_own_saved_deletion_when_a_number_is_shared() {
     assert!(s.mailbox.event_changes.iter().any(|c| c.event == 998), "Bob's own deletion stays queued");
 }
 
+/// Closing a public book keeps a contact whose origin names another account and puts it in that
+/// account's own contacts folder; the book's own and the unmarked contacts leave with it
+/// (#1270, #1365 reviews).
+#[test]
+fn closing_a_public_book_rehomes_a_foreign_contact() {
+    use mailcraft_model::Contact;
+    use mailcraft_model::contact_sync::ContactFolder;
+    let (mut s, account) = session();
+    let mut twin = s.mailbox.account(account).unwrap().clone();
+    twin.email = "bob@example.org".into();
+    let other = s.mailbox.add_account(twin);
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-book".into(),
+        name: "Phones".into(),
+        kind: PublicFolderKind::Contacts,
+    });
+    s.mailbox.contact_folders.push(ContactFolder { id: 60, account, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    let own = s.mailbox.add_contact(Contact { folder: 60, origin: Origin { account, id: "c-a".into(), ..Default::default() }, ..Default::default() });
+    let foreign = s.mailbox.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: other, id: "c-b".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let unmarked = s.mailbox.add_contact(Contact { folder: 60, origin: Origin { id: "c-u".into(), ..Default::default() }, ..Default::default() });
+    // (No server named these two: they were made here, and nothing would bring them back.)
+    let made = s.mailbox.add_contact(Contact { folder: 60, ..Default::default() });
+    let waiting = s.mailbox.add_contact(Contact { folder: 60, origin: Origin { account, ..Default::default() }, ..Default::default() });
+    let (_, went, _) = crate::cmd::public_folders::forget(&mut s.mailbox, account, "pf-book").unwrap();
+    assert_eq!(went, 2);
+    for id in [made, waiting] {
+        assert_eq!(s.mailbox.contact(id).map(|c| (c.folder, c.origin.account)), Some((0, 0)), "it stays, on this computer");
+    }
+    let main = s.mailbox.ensure_main_contact_folder(other).unwrap();
+    assert!(s.mailbox.contact(own).is_none(), "the book's own contact goes");
+    assert!(s.mailbox.contact(unmarked).is_none(), "and the unmarked one, whose folder link is unambiguous");
+    let kept = s.mailbox.contact(foreign).expect("Bob's contact is not a row of Ada's book");
+    assert_eq!(kept.folder, main, "it lives in Bob's own contacts folder now");
+}
+
+/// Close after a repair over a file that held two folders under one local id: Ada's picked public
+/// book and Bob's own contacts folder. The repair hands the number to the ordinary row — the
+/// mirror has its pick to rebuild it, the ordinary book nothing — and the mirror's cached rows
+/// go with it; closing the pick afterwards finds no row of its own and takes nothing from the
+/// book that stands under the number now: not Bob's contact, and not the unmarked one either,
+/// which a standing book claims whatever number it wears (#1365 review, #1270 review round 23).
+#[test]
+fn closing_a_repaired_book_leaves_the_ordinary_book_that_took_its_number() {
+    use mailcraft_model::Contact;
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let (mut s, account) = session();
+    let mut twin = s.mailbox.account(account).unwrap().clone();
+    twin.email = "bob@example.org".into();
+    let other = s.mailbox.add_account(twin);
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-book".into(),
+        name: "Phones".into(),
+        kind: PublicFolderKind::Contacts,
+    });
+    // (The file's collision: one local id, Ada's picked public book and Bob's own contacts
+    // folder.)
+    s.mailbox.contact_folders.push(ContactFolder { id: 60, account, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    s.mailbox.contact_folders.push(ContactFolder { id: 60, account: other, name: "Bob's people".into(), ..Default::default() });
+    let own = s.mailbox.add_contact(Contact { folder: 60, origin: Origin { account, id: "c-a".into(), ..Default::default() }, ..Default::default() });
+    let foreign = s.mailbox.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: other, id: "c-b".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let unmarked = s.mailbox.add_contact(Contact { folder: 60, ..Default::default() });
+    // (The repair first: the shared number goes to the ordinary book — the mirror rebuilds from
+    // its standing pick and the ordinary book has nothing to rebuild it — with the mirror's
+    // cached rows; the close runs on what that left.)
+    s.mailbox.repair();
+    let row = s.mailbox.contact_folders.iter().find(|f| f.id == 60).expect("one book stands under the number");
+    assert_ne!(row.owner, FolderOwner::Public, "the ordinary book took the number from the mirror");
+    assert_eq!(row.account, other, "the book standing under the number is Bob's own");
+    crate::cmd::public_folders::forget(&mut s.mailbox, account, "pf-book").unwrap();
+    assert!(s.mailbox.contact(own).is_none(), "the mirror's cached row went with its book in the repair");
+    assert!(s.mailbox.contact(unmarked).is_some(), "the unmarked one stands where a standing book claims it");
+    let kept = s.mailbox.contact(foreign).expect("Bob's contact stands in his own book, not a row of Ada's");
+    assert_eq!(kept.folder, 60, "it never left Bob's book");
+    assert!(
+        s.mailbox.contact_folders.iter().all(|f| !(f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-book")),
+        "the mirror's row is the one that went"
+    );
+}
+
+/// Undoing a close while there is room restores the book and brings the rehomed foreign contact
+/// back into it. Redoing that close would rehome it again, not lose it: the redo snapshot holds
+/// it in its own account's main folder, and a snapshot that keeps a contact removes nothing.
+/// The book's own contacts, which the snapshot lacks, are still reported as gone (#1270 review).
+#[test]
+fn redoing_a_close_rehomes_a_foreign_contact_and_reports_only_its_own_ones_gone() {
+    use mailcraft_model::Contact;
+    let (mut s, account) = session();
+    let mut twin = s.mailbox.account(account).unwrap().clone();
+    twin.email = "bob@example.org".into();
+    let other = s.mailbox.add_account(twin);
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let book = s
+        .mailbox
+        .contact_folders
+        .iter()
+        .find(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-phones")
+        .map(|f| f.id)
+        .expect("the book came down");
+    let own = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().id;
+    let foreign = s.mailbox.add_contact(Contact {
+        folder: book,
+        origin: Origin { account: other, id: "c-b".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    let main = s.mailbox.ensure_main_contact_folder(other).unwrap();
+    assert_eq!(s.mailbox.contact(foreign).unwrap().folder, main, "the close gave it Bob's main folder");
+    // (Undo with room for the book: the snapshot comes back whole, the foreign contact with it.)
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(pick_shown(&s, account, "pf-phones"), "the pick comes back");
+    assert_eq!(s.mailbox.contact(foreign).map(|c| c.folder), Some(book), "and it sits in the book again");
+    // (The redo direction is what the owner is asked about before pressing: redoing the close
+    // rehomes the foreign contact once more — it takes away only the book's own.)
+    assert!(s.undo_removes(true, own), "the book's own contact is one the redo takes");
+    assert!(!s.undo_removes(true, foreign), "Bob's contact is rehomed, not lost: the redo snapshot keeps it");
+}
+
+/// Undoing a close must not raise a foreign contact a sync took away in the meantime: the
+/// reopened book is read-only and its account's server is not the one that had the card, so
+/// the undo there is no answer for its absence — only the book's own contacts come back with
+/// it (#1270 review round 29).
+#[test]
+fn undoing_a_close_leaves_gone_the_foreign_contact_the_sync_took_away() {
+    use mailcraft_model::Contact;
+    let (mut s, account) = session();
+    let mut twin = s.mailbox.account(account).unwrap().clone();
+    twin.email = "bob@example.org".into();
+    let other = s.mailbox.add_account(twin);
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let book = s
+        .mailbox
+        .contact_folders
+        .iter()
+        .find(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-phones")
+        .map(|f| f.id)
+        .expect("the book came down");
+    let foreign = s.mailbox.add_contact(Contact {
+        folder: book,
+        origin: Origin { account: other, id: "c-b".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    let main = s.mailbox.ensure_main_contact_folder(other).unwrap();
+    assert_eq!(s.mailbox.contact(foreign).unwrap().folder, main, "the close gave it Bob's main folder");
+    // (The sync between: Bob's server answered that it no longer has the card.)
+    s.mailbox.remove_contact(foreign).unwrap();
+    s.mailbox_changed();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(pick_shown(&s, account, "pf-phones"), "the book comes back");
+    assert!(s.mailbox.contact(foreign).is_none(), "and Bob's gone contact stays gone");
+    assert!(s.mailbox.contact_changes.iter().all(|c| c.contact != foreign), "and nothing waits for Bob's server: {:?}", s.mailbox.contact_changes);
+}
+
+/// A change waiting for a foreign contact keeps the account that owns its server and stays
+/// sendable through an undo of the close: rebuilt against the reopened read-only book it could
+/// only be dropped — the local card would show the edit while Bob's server never hears of it
+/// (#1270 review round 29).
+#[test]
+fn undoing_a_close_keeps_a_foreign_contact_s_pending_change_on_its_own_account() {
+    use mailcraft_model::Contact;
+    let (mut s, account) = session();
+    let mut twin = s.mailbox.account(account).unwrap().clone();
+    twin.email = "bob@example.org".into();
+    let other = s.mailbox.add_account(twin);
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let book = s
+        .mailbox
+        .contact_folders
+        .iter()
+        .find(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-phones")
+        .map(|f| f.id)
+        .expect("the book came down");
+    let foreign = s.mailbox.add_contact(Contact {
+        folder: book,
+        origin: Origin { account: other, id: "c-b".into(), ..Default::default() },
+        ..Default::default()
+    });
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    let main = s.mailbox.ensure_main_contact_folder(other).unwrap();
+    // (An edit that waits to go up, made where the close put the card: Bob's own book. Noted
+    // directly — as a step it would stand between this mailbox and the close to undo.)
+    let before = s.mailbox.contact(foreign).unwrap().clone();
+    s.mailbox.contact_mut(foreign).unwrap().last = "Marsh".into();
+    crate::cmd::contacts_remote::note_contact(&mut s.mailbox, foreign, Some(before)).unwrap();
+    s.mailbox_changed();
+    assert!(
+        s.mailbox.contact_changes.iter().any(|c| c.contact == foreign && c.account == other),
+        "the change waits on Bob's account: {:?}",
+        s.mailbox.contact_changes
+    );
+    s.run("edit.undo", &json!({})).unwrap();
+    let note = s.mailbox.contact_changes.iter().find(|c| c.contact == foreign).expect("the waiting change stands through the undo");
+    assert_eq!(note.account, other, "…under the account whose server has the card");
+    assert_eq!(s.mailbox.contact(foreign).map(|c| c.folder), Some(main), "…in a book it can be sent from");
+    assert_eq!(s.mailbox.contact(foreign).map(|c| c.last.as_str()), Some("Marsh"), "…showing what the server is to be told");
+}
+
 /// A sync that turned a picked folder into an ordinary calendar did it outside any undo step:
 /// undoing an unrelated edit must not raise the mirror and its pick over the ordinary row —
 /// while an undo of the close itself, with no ordinary row against it, restores untouched
@@ -4264,6 +4703,39 @@ fn a_bogus_public_descriptor_does_not_take_the_deduplication_slot() {
     assert!(s.mailbox.calendars.iter().all(|c| c.group != mailcraft_model::PUBLIC_GROUP), "no public row of it stands");
 }
 
+/// Closing a book that holds a contact of another account that can't have a main contacts folder
+/// (at the folder limit, none yet) is refused before the pick, the book or the contact change:
+/// the contact would otherwise name a folder number that is gone, and the next load would cut it
+/// loose from its server (#1270 review).
+#[test]
+fn closing_a_book_with_a_contact_that_has_nowhere_to_go_is_refused() {
+    use mailcraft_model::Contact;
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner, MAX_CONTACT_FOLDERS};
+    let (mut s, account) = session();
+    let mut twin = s.mailbox.account(account).unwrap().clone();
+    twin.email = "bob@example.org".into();
+    let other = s.mailbox.add_account(twin);
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-book".into(),
+        name: "Phones".into(),
+        kind: PublicFolderKind::Contacts,
+    });
+    s.mailbox.contact_folders.push(ContactFolder { id: 60, account, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    for n in 0..MAX_CONTACT_FOLDERS {
+        s.mailbox.contact_folders.push(ContactFolder { id: 100 + n as u64, account: other, remote: format!("books/{n}"), ..Default::default() });
+    }
+    assert!(s.mailbox.main_contact_folder(other).is_none(), "Bob has no main folder and no room for one");
+    let foreign = s.mailbox.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: other, id: "c-b".into(), ..Default::default() },
+        ..Default::default()
+    });
+    assert!(crate::cmd::public_folders::forget(&mut s.mailbox, account, "pf-book").is_err(), "the close is refused");
+    assert!(s.mailbox.account(account).unwrap().opened_public.iter().any(|o| o.id == "pf-book"), "the pick stands");
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.id == 60), "and the book's row");
+    assert_eq!(s.mailbox.contact(foreign).unwrap().folder, 60, "and the contact stays where it was");
+}
+
 /// A folder that is shown already, or one over the account's limit, is refused before the owner is
 /// asked: the target the question is held to is none, as the command would refuse it too (#1270
 /// review).
@@ -4274,10 +4746,6 @@ fn an_open_or_over_the_limit_folder_reaches_no_approval() {
     apply_browse(&mut s, result(account, Some(listing()), false));
     let ask = json!({"account": account, "id": "pf-holidays"});
     assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &ask).is_some(), "a listed, unshown folder is asked about");
-    // A listed address book is no folder to show yet: no agent is asked about it, under the limit
-    // as over it.
-    let book = json!({"account": account, "id": "pf-phones"});
-    assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &book).is_none(), "an address book isn't asked about");
     s.run("publicFolders.open", &ask).unwrap();
     assert!(crate::cmd::public_folders::target(&s, "publicFolders.open", &ask).is_none(), "a folder already shown isn't");
     // (An account at its limit: every further folder would be turned down.)
@@ -5006,6 +5474,28 @@ fn an_inventory_that_drops_an_ordinary_calendar_keeps_the_mirror_beside_it() {
     assert!(s.mailbox.calendars.iter().all(|c| !(c.id == 700 && c.group.is_empty())), "the ordinary row the inventory left out goes");
 }
 
+/// The same folder id picked as a calendar (a refreshed listing changed its kind) is no pick of
+/// an address book: a late contacts result for it makes neither the book nor its contacts
+/// (#1270 review).
+#[test]
+fn a_late_contacts_result_needs_a_pick_of_an_address_book() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-phones".into(),
+        name: "Phone list".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    assert!(s.mailbox.contact_folders.iter().all(|f| f.owner != FolderOwner::Public), "no public address book was made for a pick of a calendar");
+    assert!(s.mailbox.contacts.values().all(|c| c.origin.id != "c-1"), "and none of its contacts");
+    // (A pick of the address book takes the same result in.)
+    let owner = s.mailbox.account_mut(account).unwrap();
+    owner.opened_public.clear();
+    owner.opened_public.push(PublicFolder { id: "pf-phones".into(), name: "Phone list".into(), kind: PublicFolderKind::Contacts });
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.owner == FolderOwner::Public && f.remote == "pf-phones"), "the picked book comes in");
+}
+
 /// A step taken before the folder's first download holds the pick alone, no mirror. When a sync
 /// since has found the folder ordinary and taken the pick away, undoing the step doesn't reopen
 /// the pick (#1270 review).
@@ -5254,6 +5744,30 @@ fn accounts_whose_names_only_part_past_the_clip_are_told_apart_in_the_ask() {
     });
     let ask = crate::agent::describe(&s, "publicFolders.list", &json!({"account": account}));
     assert!(ask.contains(&format!("account {account}")), "the clipped names read alike, so the ask must name the id: {ask}");
+}
+
+/// Closing a book whose foreign contact's owner account is gone: that account can take nothing,
+/// and the book is being removed under it — the contact stays in the mailbox as the mailbox's
+/// own local one, rather than sitting on the removed book's id and being cut loose from its
+/// server at the next load (#1270 review round 21).
+#[test]
+fn closing_a_book_keeps_a_foreign_contact_local_when_no_account_can_take_it() {
+    use mailcraft_model::Contact;
+    use mailcraft_model::contact_sync::ContactFolder;
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-book".into(),
+        name: "Phones".into(),
+        kind: PublicFolderKind::Contacts,
+    });
+    s.mailbox.contact_folders.push(ContactFolder { id: 60, account, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    let foreign =
+        s.mailbox.add_contact(Contact { folder: 60, origin: Origin { account: 999, id: "c-b".into(), ..Default::default() }, ..Default::default() });
+    crate::cmd::public_folders::forget(&mut s.mailbox, account, "pf-book").unwrap();
+    let kept = s.mailbox.contact(foreign).expect("the contact of a gone account stays in the mailbox");
+    assert_eq!(kept.folder, 0, "it sits in the local folder now: {}", kept.folder);
+    assert_eq!(kept.origin.account, 0, "it names no account's server any more: {:?}", kept.origin);
+    assert!(kept.origin.id.is_empty(), "and no server id: {:?}", kept.origin);
 }
 
 /// A public mirror and an ordinary appointment can carry one and the same name the server gives
@@ -5678,6 +6192,31 @@ fn a_padded_descriptor_and_group_less_events_do_not_raise_a_closed_public_calend
     assert!(s.mailbox.events.values().all(|e| e.origin.id != "ev-9"), "the late appointment stays out");
 }
 
+/// A book read from a public folder whose pick the owner doesn't hold: the merge asked on its
+/// own refuses it, as the events merge refuses a closed calendar — closing the pick is the
+/// owner's word that the book is done with, and a payload that arrives late must not raise it
+/// and fill it again (#1270 review round 28).
+#[test]
+fn a_contacts_download_for_an_unshown_public_book_is_refused() {
+    use mailcraft_model::contact_sync::{FolderOwner, RemoteContactFolder};
+    let (mut s, account) = session();
+    // (The calendar half is shown; the Contacts pick "pf-phones" the payload names is not.)
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let download = mailcraft_model::remote::ContactsDownload {
+        account,
+        email: "ada@example.org".into(),
+        folder: Some(RemoteContactFolder { id: "pf-phones".into(), name: "Phone list".into(), owner: FolderOwner::Public, ..Default::default() }),
+        ..Default::default()
+    };
+    let refused = super::super::contacts_remote::merge_contacts(&mut s.mailbox, &download).expect_err("no pick, no book");
+    assert!(refused.to_string().contains("public address book"), "{refused}");
+    assert!(s.mailbox.contact_folders.iter().all(|f| f.remote != "pf-phones"), "the book was not raised");
+}
+
 /// Undoing an unrelated step over a full calendar table: the ordinary row the sync made of a
 /// converted folder fits nowhere — not in the table, and the rows it would retire free too
 /// little — so the replacement is refused whole. The old row and its appointments stay where
@@ -6079,6 +6618,53 @@ fn a_delete_of_the_ordinary_copy_is_not_held_up_by_the_mirror_copy_under_its_num
         !dropped.iter().any(|d| d.account == account && d.kind == mailcraft_model::remote::EventChangeKind::Delete),
         "and doesn't report it as given up: {dropped:?}"
     );
+}
+
+/// Undoing a close brings Bob's card back into the reopened book with the fields his own server
+/// was read as since the close — and must bring its version too: pairing those fields with the
+/// old change key would have the next write of the card overwrite what it never saw (#1270
+/// review round 40).
+#[test]
+fn undoing_a_close_keeps_the_current_version_of_a_foreign_contact_that_survived_untouched() {
+    use mailcraft_model::Contact;
+    let (mut s, account) = session();
+    let mut twin = s.mailbox.account(account).unwrap().clone();
+    twin.email = "bob@example.org".into();
+    let other = s.mailbox.add_account(twin);
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let book = s
+        .mailbox
+        .contact_folders
+        .iter()
+        .find(|f| f.account == account && f.owner == FolderOwner::Public && f.remote == "pf-phones")
+        .map(|f| f.id)
+        .expect("the book came down");
+    let foreign = s.mailbox.add_contact(Contact {
+        folder: book,
+        origin: Origin { account: other, id: "c-b".into(), change_key: "ck-old".into(), ..Default::default() },
+        last: "Adams".into(),
+        ..Default::default()
+    });
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    let main = s.mailbox.ensure_main_contact_folder(other).unwrap();
+    // (Between the close and the undo, Bob's own read brought the card in anew: a newer name
+    // under a newer key.)
+    {
+        let c = s.mailbox.contact_mut(foreign).unwrap();
+        c.last = "Marsh".into();
+        c.origin.change_key = "ck-new".into();
+    }
+    s.mailbox_changed();
+    s.run("edit.undo", &json!({})).unwrap();
+    let kept = s.mailbox.contact(foreign).expect("the surviving card comes back with the book");
+    assert_eq!(kept.folder, book, "the reopened book holds it again");
+    assert_ne!(kept.folder, main);
+    assert_eq!(kept.last, "Marsh", "the read-in name stands");
+    assert_eq!(kept.origin.change_key, "ck-new", "and the version Bob's server knows, not the close's old key");
+    assert!(s.mailbox.contact_changes.iter().all(|c| c.contact != foreign), "nothing waits for Bob's server: {:?}", s.mailbox.contact_changes);
 }
 
 /// An appointment the mailbox made itself can sit on a uniquely numbered mirror only through a
@@ -6536,4 +7122,88 @@ fn an_appointment_kept_from_a_closing_folder_keeps_off_another_folders_number() 
     let kept = s.mailbox.event(kept).expect("the appointment stands");
     assert!(s.mailbox.calendar(kept.calendar).is_some_and(|c| c.origin.is_local()));
     assert!(!super::holds_on_mirror(&s.mailbox, kept), "in calendar {}", kept.calendar);
+}
+
+/// Undoing the opening of a book leaves nothing of it standing, though it holds a contact of an
+/// account that can take none in: the owner's own close is refused there, but an undo asks nobody,
+/// so that contact stays on this computer, and so does one made here (#1263).
+#[test]
+fn an_undone_open_leaves_no_book_behind_when_a_contact_in_it_has_nowhere_to_go() {
+    use mailcraft_model::Contact;
+    use mailcraft_model::contact_sync::{ContactFolder, MAX_CONTACT_FOLDERS};
+    let (mut s, account) = session();
+    let mut twin = s.mailbox.account(account).unwrap().clone();
+    twin.email = "bob@example.org".into();
+    let other = s.mailbox.add_account(twin);
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let book = s.mailbox.contact_folder_named(account, &FolderOwner::Public, "pf-phones").unwrap();
+    for n in 0..MAX_CONTACT_FOLDERS {
+        s.mailbox.contact_folders.push(ContactFolder { id: 20_000 + n as u64, account: other, remote: format!("books/{n}"), ..Default::default() });
+    }
+    let held = |origin: Origin| Contact { folder: book, origin, ..Default::default() };
+    let foreign = s.mailbox.add_contact(held(Origin { account: other, id: "c-b".into(), ..Default::default() }));
+    let made = s.mailbox.add_contact(held(Origin { account, ..Default::default() }));
+    assert!(s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).is_err(), "the owner's close waits");
+    let before = s.mailbox.clone();
+    let owner = s.mailbox.account_mut(account).unwrap();
+    owner.opened_public.clear();
+    crate::cmd::public_folders::after_open_swap(&mut s.mailbox, &before, account);
+    assert!(s.mailbox.contact_folder(book).is_none(), "the book is gone");
+    assert!(s.mailbox.contacts.values().all(|c| c.folder != book && c.origin.id != "c-1"), "and what was read of it");
+    for id in [foreign, made] {
+        assert_eq!(s.mailbox.contact(id).map(|c| (c.folder, c.origin.account)), Some((0, 0)));
+    }
+}
+
+/// The address-book half of #2754: a file can save two picked books under one local number. Closing
+/// one takes its row, and leaves the other pick's row and the contacts that may be its own; and
+/// where the load kept only one of the two rows, closing either leaves the other picked, for the
+/// next read to bring it whole.
+#[test]
+fn closing_a_book_leaves_the_book_saved_under_its_number() {
+    let shared = || {
+        let (mut s, account) = session();
+        s.run("publicFolders.list", &json!({"account": account})).unwrap();
+        apply_browse(&mut s, result(account, Some(listing()), false));
+        s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+        crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+        let mut second = s.mailbox.contact_folders.iter().find(|f| f.remote == "pf-phones").unwrap().clone();
+        let number = second.id;
+        (second.remote, second.name) = ("pf-suppliers".into(), "Suppliers".into());
+        s.mailbox.contact_folders.push(second);
+        s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+            id: "pf-suppliers".into(),
+            name: "Suppliers".into(),
+            kind: PublicFolderKind::Contacts,
+        });
+        s.mailbox.add_contact(mailcraft_model::Contact {
+            folder: number,
+            origin: Origin { account, id: "c-2".into(), ..Default::default() },
+            ..Default::default()
+        });
+        (s, account)
+    };
+    let row = |s: &Session, account: u64, id: &str| s.mailbox.contact_folder_named(account, &FolderOwner::Public, id);
+    let (mut s, account) = shared();
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    assert!(row(&s, account, "pf-phones").is_none() && row(&s, account, "pf-suppliers").is_some(), "only the closed pick's row leaves");
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.id == "c-2"), "what stands under the number may be the staying pick's");
+    for (closed, stays) in [("pf-phones", "pf-suppliers"), ("pf-suppliers", "pf-phones")] {
+        let (mut s, account) = shared();
+        s.mailbox.repair();
+        s.run("publicFolders.close", &json!({"account": account, "id": closed})).unwrap();
+        assert!(row(&s, account, closed).is_none() && pick_shown(&s, account, stays), "{closed} is closed, {stays} stays picked");
+        let mut next = result(account, None, true);
+        let book = next.contacts.last_mut().unwrap();
+        book.folder.as_mut().unwrap().id = stays.into();
+        book.contacts[0].id = "c-2".into();
+        next.public_selection = s.public_closes.number();
+        crate::cmd::ews_directory::apply_ews_directory(&mut s, &next).unwrap();
+        let held: Vec<&str> =
+            s.mailbox.contacts.values().filter(|c| Some(c.folder) == row(&s, account, stays)).map(|c| c.origin.id.as_str()).collect();
+        assert_eq!(held, ["c-2"], "the next read has {stays} whole");
+    }
 }

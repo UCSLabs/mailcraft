@@ -267,3 +267,21 @@ fn a_run_brings_the_public_calendars_beside_a_full_account() {
     assert!(read(own, public));
     assert!(!read(own + 1, 0) && !read(own, public + 1));
 }
+
+/// Nor does an account's contacts read say less of its own books for the public ones beside them.
+#[test]
+fn a_run_brings_the_public_address_books_beside_a_full_account() {
+    use crate::contact_sync::{FolderOwner, MAX_CONTACT_FOLDERS, RemoteContactFolder};
+    let read = |own: usize, public: usize| {
+        let download = |owner: FolderOwner| crate::remote::ContactsDownload {
+            account: 3,
+            folder: Some(RemoteContactFolder { owner, ..Default::default() }),
+            ..Default::default()
+        };
+        let own = (0..own).map(|_| download(FolderOwner::Own));
+        let contacts = own.chain((0..public).map(|_| download(FolderOwner::Public))).collect();
+        EwsDirectoryResult { account: 3, email: ME.into(), contacts, ..Default::default() }.check().is_ok()
+    };
+    assert!(read(MAX_CONTACT_FOLDERS, crate::MAX_PUBLIC_FOLDERS));
+    assert!(!read(MAX_CONTACT_FOLDERS + 1, 0) && !read(0, crate::MAX_PUBLIC_FOLDERS + 1));
+}

@@ -1316,12 +1316,19 @@ fn read_the_book<E: crate::http::HttpExchange>(server: &E, held: Option<&[&str]>
         contacts: true,
         read_at: 1,
         contact_held: held.map(|ids| {
-            vec![mailcraft_model::sync::BookHeld { book: String::new(), ids: ids.iter().map(|id| (*id).to_owned()).collect(), cursor: 0 }]
+            vec![mailcraft_model::sync::BookHeld {
+                public: false,
+                book: String::new(),
+                ids: ids.iter().map(|id| (*id).to_owned()).collect(),
+                cursor: 0,
+            }]
         }),
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
-    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the book wasn't read") };
+    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut ContactsRoom::new())) else {
+        panic!("the book wasn't read")
+    };
     out.contacts.into_iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the book's download")
 }
 
@@ -1433,13 +1440,13 @@ fn a_stop_in_one_books_confirmation_leaves_every_waiting_book_incomplete() {
         contacts: true,
         read_at: 1,
         contact_held: Some(vec![
-            mailcraft_model::sync::BookHeld { book: String::new(), ids: held.clone(), cursor: 0 },
-            mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: held, cursor: 0 },
+            mailcraft_model::sync::BookHeld { public: false, book: String::new(), ids: held.clone(), cursor: 0 },
+            mailcraft_model::sync::BookHeld { public: false, book: "ab-2".into(), ids: held, cursor: 0 },
         ]),
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
-    let stopped = crate::standin::block_on(run.read_contacts(&request, None, &mut out));
+    let stopped = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut ContactsRoom::new()));
     assert!(matches!(stopped, Some(Err(Asked::Stop(_)))), "the run is stopped");
     // (The books that hold ids: the main one, whose confirmation stopped, and the second, whose
     // confirmation is still to come.)
@@ -1521,6 +1528,7 @@ fn a_stop_partway_through_the_confirmations_carries_what_the_run_had() {
         contacts: true,
         read_at: 1,
         contact_held: Some(vec![mailcraft_model::sync::BookHeld {
+            public: false,
             book: String::new(),
             ids: ["c-1", "c-2", "c-3", "c-8", "c-9"].iter().map(|s| s.to_string()).collect(),
             cursor: 0,
@@ -1528,7 +1536,7 @@ fn a_stop_partway_through_the_confirmations_carries_what_the_run_had() {
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
-    let stopped = crate::standin::block_on(run.read_contacts(&request, None, &mut out));
+    let stopped = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut ContactsRoom::new()));
     assert!(matches!(stopped, Some(Err(Asked::Stop(_)))), "the run is stopped");
     let book =
         out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the book's download is published with the stop");
@@ -2666,16 +2674,24 @@ fn a_hungry_book_leaves_the_later_books_their_confirmation_share() {
         read_at: 1,
         contact_held: Some(vec![
             mailcraft_model::sync::BookHeld {
+                public: false,
                 book: String::new(),
                 ids: ["a-1", "a-2", "a-3", "a-4"].iter().map(|s| s.to_string()).collect(),
                 cursor: 0,
             },
-            mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: ["b-1", "b-2"].iter().map(|s| s.to_string()).collect(), cursor: 0 },
+            mailcraft_model::sync::BookHeld {
+                public: false,
+                book: "ab-2".into(),
+                ids: ["b-1", "b-2"].iter().map(|s| s.to_string()).collect(),
+                cursor: 0,
+            },
         ]),
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
-    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the books weren't read") };
+    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut ContactsRoom::new())) else {
+        panic!("the books weren't read")
+    };
     let a = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the main book was read");
     assert_eq!(a.gone, ["a-1", "a-2"], "the first book asks only its share of the allowance: {:?}", a.gone);
     let b = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "ab-2")).expect("the second book was read");
@@ -2704,13 +2720,25 @@ fn the_confirmation_lookups_of_a_book_stay_within_its_share() {
         contacts: true,
         read_at: 1,
         contact_held: Some(vec![
-            mailcraft_model::sync::BookHeld { book: String::new(), ids: ["a-1", "a-2"].iter().map(|s| s.to_string()).collect(), cursor: 0 },
-            mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: ["b-1", "b-2"].iter().map(|s| s.to_string()).collect(), cursor: 0 },
+            mailcraft_model::sync::BookHeld {
+                public: false,
+                book: String::new(),
+                ids: ["a-1", "a-2"].iter().map(|s| s.to_string()).collect(),
+                cursor: 0,
+            },
+            mailcraft_model::sync::BookHeld {
+                public: false,
+                book: "ab-2".into(),
+                ids: ["b-1", "b-2"].iter().map(|s| s.to_string()).collect(),
+                cursor: 0,
+            },
         ]),
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
-    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the books weren't read") };
+    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut ContactsRoom::new())) else {
+        panic!("the books weren't read")
+    };
     let a = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the main book was read");
     assert_eq!(a.gone, ["a-1"], "the first book's lookups stop at its share of three: {:?}", a.gone);
     assert_eq!(a.confirm_walked, 1, "the window walked the one candidate its share confirmed");
@@ -2741,13 +2769,15 @@ fn a_book_without_held_ids_reserves_no_lookups() {
         contacts: true,
         read_at: 1,
         contact_held: Some(vec![
-            mailcraft_model::sync::BookHeld { book: String::new(), ids: vec!["a-1".into()], cursor: 1 },
-            mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: Vec::new(), cursor: 0 },
+            mailcraft_model::sync::BookHeld { public: false, book: String::new(), ids: vec!["a-1".into()], cursor: 1 },
+            mailcraft_model::sync::BookHeld { public: false, book: "ab-2".into(), ids: Vec::new(), cursor: 0 },
         ]),
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
-    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the books weren't read") };
+    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut ContactsRoom::new())) else {
+        panic!("the books weren't read")
+    };
     let a = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the main book was read");
     assert_eq!(a.gone, ["a-1"], "the book with something to ask gets the lookups: {:?}", a.gone);
     // (Each book's download says where its cursor stood when the read began, so the engine
@@ -2777,13 +2807,15 @@ fn an_idle_book_served_first_leaves_the_lookups_to_the_one_with_something_to_ask
         contacts: true,
         read_at: 1,
         contact_held: Some(vec![
-            mailcraft_model::sync::BookHeld { book: String::new(), ids: vec!["a-1".into(), "c-1".into()], cursor: 1 },
-            mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: vec!["c-b1".into()], cursor: 0 },
+            mailcraft_model::sync::BookHeld { public: false, book: String::new(), ids: vec!["a-1".into(), "c-1".into()], cursor: 1 },
+            mailcraft_model::sync::BookHeld { public: false, book: "ab-2".into(), ids: vec!["c-b1".into()], cursor: 0 },
         ]),
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
-    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the books weren't read") };
+    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut ContactsRoom::new())) else {
+        panic!("the books weren't read")
+    };
     let a = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the main book was read");
     assert_eq!(a.gone, ["a-1"], "the book with something to ask gets the lookups: {:?}", a.gone);
     let b = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "ab-2")).expect("the second book was read");
@@ -2833,16 +2865,24 @@ fn the_confirmation_service_goes_round_the_books() {
             read_at: 1,
             contact_held: Some(vec![
                 mailcraft_model::sync::BookHeld {
+                    public: false,
                     book: String::new(),
                     ids: ["a-1", "a-2"].iter().map(|s| s.to_string()).collect(),
                     cursor: a_cursor,
                 },
-                mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: ["b-1", "b-2"].iter().map(|s| s.to_string()).collect(), cursor: 0 },
+                mailcraft_model::sync::BookHeld {
+                    public: false,
+                    book: "ab-2".into(),
+                    ids: ["b-1", "b-2"].iter().map(|s| s.to_string()).collect(),
+                    cursor: 0,
+                },
             ]),
             ..Default::default()
         };
         let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
-        let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the books weren't read") };
+        let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut ContactsRoom::new())) else {
+            panic!("the books weren't read")
+        };
         let gone = |main: bool| {
             out.contacts
                 .iter()
@@ -2876,15 +2916,15 @@ fn the_service_going_round_leaves_the_order_of_the_reads_alone() {
             contacts: true,
             read_at: 1,
             contact_held: Some(vec![
-                mailcraft_model::sync::BookHeld { book: String::new(), ids: vec!["a-1".into()], cursor: a_cursor },
-                mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: vec!["b-1".into()], cursor: 0 },
+                mailcraft_model::sync::BookHeld { public: false, book: String::new(), ids: vec!["a-1".into()], cursor: a_cursor },
+                mailcraft_model::sync::BookHeld { public: false, book: "ab-2".into(), ids: vec!["b-1".into()], cursor: 0 },
             ]),
             ..Default::default()
         };
         let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
         // (Room for one contact: whichever book is read first takes it.)
-        let room = ContactsRoom::sized(1, MAX_CONTACT_BYTES_RUN);
-        let Some(Ok(())) = crate::standin::block_on(run.read_contacts_in(&request, None, &mut out, room)) else { panic!("the books weren't read") };
+        let mut room = ContactsRoom::sized(1, MAX_CONTACT_BYTES_RUN);
+        let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut room)) else { panic!("the books weren't read") };
         let read_ids = |main: bool| -> Vec<String> {
             out.contacts
                 .iter()
@@ -2950,6 +2990,7 @@ fn a_refusing_batch_stops_the_retries_behind_it() {
         contacts: true,
         read_at: 1,
         contact_held: Some(vec![mailcraft_model::sync::BookHeld {
+            public: false,
             book: String::new(),
             ids: (0..27).map(|n| format!("h-{n}")).collect(),
             cursor: 0,
@@ -2957,7 +2998,9 @@ fn a_refusing_batch_stops_the_retries_behind_it() {
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
-    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the book wasn't read") };
+    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut ContactsRoom::new())) else {
+        panic!("the book wasn't read")
+    };
     let a = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the main book was read");
     assert!(a.gone.is_empty(), "a refusal says no removal: {:?}", a.gone);
     assert!(!a.complete, "the refusals leave the book not whole");
@@ -3135,13 +3178,25 @@ fn a_refusing_book_does_not_spend_the_later_books_their_share() {
         contacts: true,
         read_at: 1,
         contact_held: Some(vec![
-            mailcraft_model::sync::BookHeld { book: String::new(), ids: ["a-x", "a-y"].iter().map(|s| s.to_string()).collect(), cursor: 0 },
-            mailcraft_model::sync::BookHeld { book: "ab-2".into(), ids: ["b-1", "b-2"].iter().map(|s| s.to_string()).collect(), cursor: 0 },
+            mailcraft_model::sync::BookHeld {
+                public: false,
+                book: String::new(),
+                ids: ["a-x", "a-y"].iter().map(|s| s.to_string()).collect(),
+                cursor: 0,
+            },
+            mailcraft_model::sync::BookHeld {
+                public: false,
+                book: "ab-2".into(),
+                ids: ["b-1", "b-2"].iter().map(|s| s.to_string()).collect(),
+                cursor: 0,
+            },
         ]),
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
-    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out)) else { panic!("the books weren't read") };
+    let Some(Ok(())) = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut ContactsRoom::new())) else {
+        panic!("the books weren't read")
+    };
     let a = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty())).expect("the main book was read");
     assert!(a.gone.is_empty(), "a refusal says no removal: {:?}", a.gone);
     assert!(!a.complete, "the refusals leave the refusing book not whole");
@@ -3273,7 +3328,9 @@ fn a_public_calendar_takes_no_room_from_full_own_ones() {
     for (own, public) in [(2, 1), (3, 0)] {
         let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
         let (mut own, mut public) = (EventsRoom { events: own, ..EventsRoom::new() }, EventsRoom { events: public, ..EventsRoom::of_public() });
-        let Some(Ok(())) = crate::standin::block_on(run.directory_within(&request, &mut out, &mut own, &mut public)) else { panic!("not read") };
+        let Some(Ok(())) = crate::standin::block_on(run.directory_within(&request, &mut out, &mut own, &mut public, &mut ContactsRoom::new())) else {
+            panic!("not read")
+        };
         let read: Vec<(&str, bool, usize)> = out.events.iter().map(|d| (d.calendar.as_str(), d.complete, d.events.len())).collect();
         assert!(read.iter().all(|(_, whole, _)| *whole), "{read:?}");
         assert_eq!(read.iter().map(|(_, _, events)| events).sum::<usize>(), 3, "{read:?}");

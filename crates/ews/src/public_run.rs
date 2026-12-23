@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The public folders of an Exchange server account's organisation (#1263): the calendars and
-//! address books in them, listed for the owner to pick from, and the calendars picked, read.
+//! address books in them, listed for the owner to pick from, and the ones picked, read.
 //!
 //! Both go with the owner's own sign-in to the account's own server, as the rest of a run does:
-//! the server answers only what the owner may see. Nothing is written: a public calendar is
-//! read-only here, whatever the server would let the owner do.
+//! the server answers only what the owner may see. Nothing is written: a public calendar or
+//! address book is read-only here, whatever the server would let the owner do.
 //!
 //! **The listing** walks the tree from `publicfoldersroot` one level at a time (`FindFolder`,
 //! `Shallow`: a server need not allow a deep search of the public folders), within caps on the
@@ -13,8 +13,9 @@
 //! with the names of the folders they lie in. It is made only when the owner asks for it.
 //!
 //! **A calendar picked** is read as one of the account's own is: its events in the stretch asked
-//! for, beside the account's own, so that it is kept and removed with them. A picked address
-//! book is kept in the selection and not read yet.
+//! for, beside the account's own, so that it is kept and removed with them. **An address book
+//! picked** is read whole beside the account's own, and what its listing leaves out is confirmed
+//! the way theirs is ([`Run::read_book_into`]).
 //!
 //! Where discovery gave a route for the public folders (Autodiscover's `PublicFolderInformation`,
 //! or the address of the folder itself), the requests carry it as routing headers
@@ -26,11 +27,12 @@ use std::borrow::Borrow;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+use mailcraft_model::contact_sync::{FolderOwner, RemoteContactFolder};
 use mailcraft_model::remote::{EventsDownload, RemoteCalendar};
 use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
 use mailcraft_model::{MAX_PUBLIC_FOLDERS, MAX_PUBLIC_LISTING, MAX_PUBLIC_NAME, PublicFolder, PublicFolderKind, Rights};
 
-use crate::directory_run::{CutCalendar, EventsRoom};
+use crate::directory_run::{ContactsRoom, CutCalendar, EventsRoom};
 use crate::error::ResponseCode;
 use crate::folder::{DistinguishedFolder, FindFolder, FolderId, FolderInfo};
 use crate::http::HttpExchange;
@@ -312,6 +314,27 @@ fn distinct_labels<S: Borrow<str> + Clone + PartialEq>(found: &mut [PublicFolder
     }
 }
 
+/// Whether the run reads what the folder `picked` holds: a calendar always, an address book when it
+/// reads contacts at all.
+pub(crate) fn is_read(request: &EwsDirectoryRequest, picked: &PublicFolder) -> bool {
+    picked.kind == PublicFolderKind::Calendar || request.contacts
+}
+
+/// What a folder shown is to the readers: its id, its name as the owner picked it, and no right but
+/// to read.
+fn shown_folder(id: FolderId, picked: &PublicFolder) -> FolderInfo {
+    FolderInfo {
+        id,
+        change_key: None,
+        display_name: path_label::<String>(&[], &picked.name),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: String::new(),
+        rights: Rights::Read,
+    }
+}
+
 /// The run ended, or gave up on the public folders, with calendars picked there that it may not
 /// have read: the result says so, or the days would count as read for them too (#3184 review).
 pub(crate) fn picks_unread(request: &EwsDirectoryRequest, out: &mut EwsDirectoryResult) {
@@ -326,11 +349,12 @@ impl<E: HttpExchange> Run<'_, E> {
         request: &EwsDirectoryRequest,
         out: &mut EwsDirectoryResult,
         events: &mut EventsRoom,
+        contacts: &mut ContactsRoom,
         unlisted_own: &[String],
     ) -> Result<(), Asked> {
         let noted = self.exchange.sign_in_noted();
         let own_well = out.errors.is_empty();
-        let read = self.public_parts(request, out, events, unlisted_own).await;
+        let read = self.public_parts(request, out, events, contacts, unlisted_own).await;
         self.route = None;
         self.routes.clear();
         match read {
@@ -342,7 +366,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     self.exchange.forget_sign_in_trouble();
                 }
                 picks_unread(request, out);
-                out.errors.push("Couldn't read the calendars in the public folders: the server turned the sign-in down for them".to_owned());
+                out.errors.push("Couldn't read the public folders shown: the server turned the sign-in down for them".to_owned());
                 Ok(())
             }
             // (What went wrong is the public folders' alone. Not said of a refused sign-in: that
@@ -356,12 +380,13 @@ impl<E: HttpExchange> Run<'_, E> {
         }
     }
 
-    /// [`Run::public_folders`]: the listing and the picked calendars, as far as they come.
+    /// [`Run::public_folders`]: the listing and what the picked folders hold, as far as they come.
     async fn public_parts(
         &mut self,
         request: &EwsDirectoryRequest,
         out: &mut EwsDirectoryResult,
         events: &mut EventsRoom,
+        contacts: &mut ContactsRoom,
         unlisted_own: &[String],
     ) -> Result<(), Asked> {
         // (Where requests about the public folders go, when the server says. A listing that
@@ -406,12 +431,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't list the public folders: the server may have none, or not let this account see them".to_owned()),
             }
-        } else if request.public.iter().any(|p| p.kind == PublicFolderKind::Calendar) {
-            // (Only a calendar is read: a kept address book pick asks the server nothing.)
+        } else if request.public.iter().any(|p| is_read(request, p)) {
             hierarchy = self.hierarchy_route(request).await?;
         }
         self.content_routes(request, hierarchy).await?;
-        self.read_public(request, out, events, unlisted_own).await
+        self.read_public(request, out, events, unlisted_own).await?;
+        self.read_public_books(request, out, contacts).await
     }
 
     /// The calendars and address books in the public folders, as far as the caps go, and whether
@@ -611,116 +636,82 @@ impl<E: HttpExchange> Run<'_, E> {
         // later picks unread for good; what the others leave goes to those cut short.)
         let mut calendars_left = request.public.iter().take(MAX_PUBLIC_FOLDERS).filter(|p| p.kind == PublicFolderKind::Calendar).count();
         let mut cut_calendars: Vec<CutCalendar> = Vec::new();
-        for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS) {
+        for picked in request.public.iter().take(MAX_PUBLIC_FOLDERS).filter(|p| p.kind == PublicFolderKind::Calendar) {
             self.route = self.routes.get(&picked.id).cloned();
             let Some(id) = FolderId::new(&picked.id) else { continue };
-            let name = path_label::<String>(&[], &picked.name);
-            let folder = FolderInfo {
-                id,
-                change_key: None,
-                display_name: name.clone(),
-                total_count: None,
-                unread_count: None,
-                child_folder_count: None,
-                class: String::new(),
-                rights: Rights::Read,
-            };
-            match picked.kind {
-                PublicFolderKind::Calendar => {
-                    // (The owner picked this calendar: its read-only descriptor doesn't wait for
-                    // the account's own list to come — a list of public calendars alone says what
-                    // it holds and never claims to be the account's whole (#1270 review).)
-                    if out.calendars.is_none() {
-                        out.calendars = Some(mailcraft_model::remote::CalendarsDownload {
-                            account: request.account,
-                            email: request.email.clone(),
-                            ..Default::default()
-                        });
-                    }
-                    let Some(list) = out.calendars.as_mut() else { continue };
-                    // (A server that hands out one folder id twice - this pick's id standing for
-                    // one of the account's own calendars too, including one the capped list left
-                    // out: taking the pick would put a second descriptor under the own one's id,
-                    // and the engine, which keeps the own descriptor, would take the public
-                    // download for that calendar's - turning the owner's own calendar read-only
-                    // and dropping the appointments a public download of that id doesn't hold.
-                    // The pick is refused, the list says it isn't whole, and the calendar
-                    // inventory stays held (#1365 review, #1270 review).)
-                    if list.calendars.iter().any(|cal| cal.id == picked.id && cal.group != GROUP) || unlisted_own.iter().any(|own| own == &picked.id)
-                    {
-                        list.complete = false;
-                        out.errors
-                            .push("Couldn't read a calendar in the public folders: its id stands for one of the account's own calendars".to_owned());
-                        continue;
-                    }
-                    list.calendars.push(RemoteCalendar {
-                        id: picked.id.clone(),
-                        name,
-                        group: GROUP.to_owned(),
-                        rights: Rights::Read,
-                        ..Default::default()
-                    });
-                    // (A stretch of their own, around today: `public_from..public_to`.)
-                    // (Not said is (0, 0): the epoch and days before it are days like any other.)
-                    let (from, to) =
-                        if request.public_to > request.public_from { (request.public_from, request.public_to) } else { (request.from, request.to) };
-                    let to = to.max(from.saturating_add(1));
-                    // (The series expected in the stretch, as the account's own calendars are read:
-                    // a series the listing no longer holds is then asked about by id and, gone on
-                    // the server, taken away here — a complete window alone would keep its
-                    // occurrences turning up.)
-                    // (Only a public row's ask: an ordinary calendar answering to the same
-                    // server id keeps its own series, and this read must not ask them against
-                    // the public stretch (#1270 review).)
-                    let known: &[String] = request
-                        .series
-                        .iter()
-                        .find(|ask| ask.calendar == picked.id && mailcraft_model::is_public_group(&ask.group))
-                        .map(|ask| ask.series.as_slice())
-                        .unwrap_or_default();
-                    if events.spent() {
-                        // (The run holds as many events of picked calendars as one run may, and
-                        // the ones before took them: this one waits for the next run. The result says
-                        // so, and no download takes anything for gone (#1270 review).)
-                        out.public_unread = true;
-                        late_cals = late_cals.saturating_add(1);
-                        continue;
-                    }
-                    let mut share = events.share(calendars_left);
-                    calendars_left = calendars_left.saturating_sub(1);
-                    let short =
-                        || CutCalendar { folder: folder.clone(), calendar: picked.id.clone(), group: GROUP.to_owned(), from, to, plain: true };
-                    if share.spent() {
+            let folder = shown_folder(id, picked);
+            let name = folder.display_name.clone();
+            // (The owner picked this calendar: its read-only descriptor doesn't wait for
+            // the account's own list to come — a list of public calendars alone says what
+            // it holds and never claims to be the account's whole (#1270 review).)
+            if out.calendars.is_none() {
+                out.calendars =
+                    Some(mailcraft_model::remote::CalendarsDownload { account: request.account, email: request.email.clone(), ..Default::default() });
+            }
+            let Some(list) = out.calendars.as_mut() else { continue };
+            // (A server that hands out one folder id twice - this pick's id standing for
+            // one of the account's own calendars too, including one the capped list left
+            // out: taking the pick would put a second descriptor under the own one's id,
+            // and the engine, which keeps the own descriptor, would take the public
+            // download for that calendar's - turning the owner's own calendar read-only
+            // and dropping the appointments a public download of that id doesn't hold.
+            // The pick is refused, the list says it isn't whole, and the calendar
+            // inventory stays held (#1365 review, #1270 review).)
+            if list.calendars.iter().any(|cal| cal.id == picked.id && cal.group != GROUP) || unlisted_own.iter().any(|own| own == &picked.id) {
+                list.complete = false;
+                out.errors.push("Couldn't read a calendar in the public folders: its id stands for one of the account's own calendars".to_owned());
+                continue;
+            }
+            list.calendars.push(RemoteCalendar { id: picked.id.clone(), name, group: GROUP.to_owned(), rights: Rights::Read, ..Default::default() });
+            // (A stretch of their own, around today: `public_from..public_to`.)
+            // (Not said is (0, 0): the epoch and days before it are days like any other.)
+            let (from, to) =
+                if request.public_to > request.public_from { (request.public_from, request.public_to) } else { (request.from, request.to) };
+            let to = to.max(from.saturating_add(1));
+            // (The series expected in the stretch, as the account's own calendars are read:
+            // a series the listing no longer holds is then asked about by id and, gone on
+            // the server, taken away here — a complete window alone would keep its
+            // occurrences turning up.)
+            // (Only a public row's ask: an ordinary calendar answering to the same
+            // server id keeps its own series, and this read must not ask them against
+            // the public stretch (#1270 review).)
+            let known: &[String] = request
+                .series
+                .iter()
+                .find(|ask| ask.calendar == picked.id && mailcraft_model::is_public_group(&ask.group))
+                .map(|ask| ask.series.as_slice())
+                .unwrap_or_default();
+            if events.spent() {
+                // (The run holds as many events of picked calendars as one run may, and
+                // the ones before took them: this one waits for the next run. The result says
+                // so, and no download takes anything for gone (#1270 review).)
+                out.public_unread = true;
+                late_cals = late_cals.saturating_add(1);
+                continue;
+            }
+            let mut share = events.share(calendars_left);
+            calendars_left = calendars_left.saturating_sub(1);
+            let short = || CutCalendar { folder: folder.clone(), calendar: picked.id.clone(), group: GROUP.to_owned(), from, to, plain: true };
+            if share.spent() {
+                cut_calendars.push(short());
+                continue;
+            }
+            match self.read_events(&folder, &picked.id, from, to, true, known, &mut share).await {
+                Ok(download) => {
+                    events.take(&download.events);
+                    if !download.complete && share.spent() {
                         cut_calendars.push(short());
-                        continue;
                     }
-                    match self.read_events(&folder, &picked.id, from, to, true, known, &mut share).await {
-                        Ok(download) => {
-                            events.take(&download.events);
-                            if !download.complete && share.spent() {
-                                cut_calendars.push(short());
-                            }
-                            out.events.push(EventsDownload {
-                                account: request.account,
-                                email: request.email.clone(),
-                                group: GROUP.to_owned(),
-                                ..download
-                            });
-                        }
-                        Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
-                        // (Its events stay as they were: there is no download to say otherwise.
-                        // The list of the account's own calendars is none the less whole for it:
-                        // one the server no longer lists goes (#3184 review).)
-                        Err(_) => {
-                            out.public_unread = true;
-                            out.errors
-                                .push("Couldn't read a calendar in the public folders: it may be gone, or not shared with you any more".to_owned());
-                        }
-                    }
+                    out.events.push(EventsDownload { account: request.account, email: request.email.clone(), group: GROUP.to_owned(), ..download });
                 }
-                // (Public address books come with a later part: the pick of one a file saved
-                // stays as it is, and isn't read.)
-                PublicFolderKind::Contacts => {}
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                // (Its events stay as they were: there is no download to say otherwise.
+                // The list of the account's own calendars is none the less whole for it:
+                // one the server no longer lists goes (#3184 review).)
+                Err(_) => {
+                    out.public_unread = true;
+                    out.errors.push("Couldn't read a calendar in the public folders: it may be gone, or not shared with you any more".to_owned());
+                }
             }
         }
         // (The owner picked them and sees nothing without this: calendars the event room left
@@ -748,6 +739,59 @@ impl<E: HttpExchange> Run<'_, E> {
             ));
         }
         Ok(())
+    }
+
+    /// The public address books the owner picked, whole, beside the account's own: read-only, and
+    /// named by the folder's id under an owner of their own, so none stands for one of the account's.
+    async fn read_public_books(&mut self, request: &EwsDirectoryRequest, out: &mut EwsDirectoryResult, room: &mut ContactsRoom) -> Result<(), Asked> {
+        if !request.contacts {
+            return Ok(());
+        }
+        // (Each has a share of the room left, so none is left unread for good. The ones that hold
+        // least here go first: what they leave of theirs goes to the bigger ones after them.)
+        let held = |id: &str| request.contact_held.iter().flatten().find(|b| b.public && b.book == id).map_or(0, |b| b.ids.len());
+        let picked = request.public.iter().take(MAX_PUBLIC_FOLDERS).filter(|p| p.kind == PublicFolderKind::Contacts);
+        let mut books: Vec<(usize, &PublicFolder)> = picked.enumerate().collect();
+        books.sort_by_key(|(_, picked)| held(&picked.id));
+        let count = books.len();
+        let mut pending = Vec::new();
+        let mut cut = 0usize;
+        for (read, (at, picked)) in books.into_iter().enumerate() {
+            let Some(id) = FolderId::new(&picked.id) else { continue };
+            let folder = shown_folder(id, picked);
+            let book = RemoteContactFolder {
+                id: picked.id.clone(),
+                name: folder.display_name.clone(),
+                parent: String::new(),
+                owner: FolderOwner::Public,
+                writable: false,
+            };
+            let share = room.share(count.saturating_sub(read));
+            let mut left = share;
+            self.route = self.routes.get(&picked.id).cloned();
+            let answer = self.read_book_into(request, &folder, book, None, &[], &mut left, out).await;
+            self.route = None;
+            room.take(&share, &left);
+            match answer {
+                Ok(rest) => {
+                    pending.extend(rest.pending.map(|(download, work)| (download, at, work)));
+                    cut = cut.saturating_add(usize::from(rest.cut));
+                }
+                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                // (Its contacts stay as they were: there is no download to say otherwise.)
+                Err(_) => {
+                    out.errors
+                        .push("Couldn't read an address book in the public folders: it may be gone, or not shared with you any more".to_owned());
+                }
+            }
+        }
+        if cut > 0 {
+            out.errors.push(format!(
+                "Couldn't read {cut} address book(s) in the public folders whole: the contacts are more than one run reads, and what is missing may come with the next"
+            ));
+        }
+        self.confirm_at_a_time = self.confirm_at_a_time.saturating_add(crate::run::CONFIRM_PUBLIC);
+        self.confirm_books(request, true, count, pending, room, out).await
     }
 }
 

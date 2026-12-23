@@ -186,8 +186,8 @@ pub struct EwsDirectoryRequest {
     /// The contact changes made here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contact_changes: Option<ContactsUpload>,
-    /// The contacts the mailbox holds in each of the account's own books, by the id the run
-    /// names the book under (empty: the main one): a listing of several pages asks about a
+    /// The contacts the mailbox holds in each of the account's own books and of the public folders'
+    /// shown, by the id the run names the book under (empty: the main one): a listing of several pages asks about a
     /// contact it steps over before it lets the merge remove the copy. None: the caller
     /// doesn't say, and a listing of several pages then takes nothing for gone (#1270 review).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -202,13 +202,17 @@ pub struct EwsDirectoryRequest {
     pub read_at: i64,
 }
 
-/// The contacts the mailbox holds in one of the account's own address books, as the engine says
-/// them to a directory run ([`EwsDirectoryRequest::contact_held`]).
+/// The contacts the mailbox holds in one of the account's own address books, or in one of the
+/// public folders the owner picked, as the engine says them to a directory run ([`EwsDirectoryRequest::contact_held`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct BookHeld {
     /// The book as the run names it: empty for the account's main one.
     pub book: String,
+    /// Whether this is the book of a public folder shown: one of the account's own may be known by
+    /// the same id, and each is asked about what the mailbox holds of it alone.
+    #[serde(skip_serializing_if = "is_false")]
+    pub public: bool,
     /// The ids of the contacts the mailbox holds there.
     pub ids: Vec<String>,
     /// How many by-id confirmation windows this book has spent: the engine steps it with every
@@ -341,11 +345,13 @@ impl EwsDirectoryResult {
         if calendars.values().any(|n| *n > crate::remote::MAX_REMOTE_CALENDARS) {
             return Err(TOO_MANY);
         }
-        let mut folders = std::collections::HashMap::<Id, usize>::new();
+        // (The public folders' address books beside them, too.)
+        let (mut folders, mut public) = (std::collections::HashMap::<Id, usize>::new(), std::collections::HashMap::<Id, usize>::new());
         for download in &self.contacts {
-            bump(&mut folders, download.account);
+            let beside = download.folder.as_ref().is_some_and(|f| f.owner == crate::contact_sync::FolderOwner::Public);
+            bump(if beside { &mut public } else { &mut folders }, download.account);
         }
-        if folders.values().any(|n| *n > crate::contact_sync::MAX_CONTACT_FOLDERS) {
+        if folders.values().any(|n| *n > crate::contact_sync::MAX_CONTACT_FOLDERS) || public.values().any(|n| *n > crate::MAX_PUBLIC_FOLDERS) {
             return Err(TOO_MANY);
         }
         // (One run reads one owner's books, and no more of them than a folder listing may hold.)

@@ -444,6 +444,88 @@ fn a_send_receive_carries_the_address_books_and_the_contact_changes() {
     assert_eq!(v["contactChanges"], json!(null));
 }
 
+/// The by-id confirmation window slides with the book's own cursor: a read of a book steps
+/// that book's cursor alone. Reads of the calendar days and of another account's books run
+/// between two of its own must move nothing — a counter they all shared would let them pin the
+/// window over a standing prefix of cached contacts, and the deletion behind it would wait
+/// forever (#1270 review round 37).
+#[test]
+fn the_confirmation_cursor_walks_with_the_books_own_reads() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let (mut s, account) = session();
+    let book_pick = |n: usize| mailcraft_model::PublicFolder {
+        id: format!("pf-book-{n}"),
+        name: format!("Book {n}"),
+        kind: mailcraft_model::PublicFolderKind::Contacts,
+    };
+    s.mailbox.contact_folders.push(ContactFolder { id: 999, account, remote: "pf-book-0".into(), owner: FolderOwner::Public, ..Default::default() });
+    s.mailbox.contact_folders.push(ContactFolder { id: 998, account, remote: "pf-book-1".into(), owner: FolderOwner::Public, ..Default::default() });
+    s.mailbox.account_mut(account).unwrap().opened_public = vec![book_pick(0), book_pick(1)];
+    let cursor_of = |s: &Session, remote: &str| -> u64 {
+        s.mailbox.contact_folders.iter().find(|f| f.remote == remote).map(|f| f.confirm_cursor).unwrap_or(u64::MAX)
+    };
+    let cursor_in_request = |s: &Session, book: &str| -> u64 {
+        let request = ews_directory_request(s, account, None, None, Part::Whole, false).unwrap();
+        request
+            .contact_held
+            .expect("a contacts read carries the books' cursors")
+            .iter()
+            .find(|b| b.book == book)
+            .map(|b| b.cursor)
+            .unwrap_or(u64::MAX)
+    };
+    assert_eq!((cursor_in_request(&s, "pf-book-0"), cursor_in_request(&s, "pf-book-1")), (0, 0), "a book never read asks its first window");
+    // (A read of the first book alone: its by-id confirmations put two lookups to the server,
+    // and that is how far its window head moves — not a fixed step per read (#1270 review
+    // round 38).)
+    let one = RemoteContact { id: "c-p0".into(), display_name: "Grace H.".into(), ..Default::default() };
+    let list = ContactsDownload {
+        account,
+        email: ME.into(),
+        complete: true,
+        contacts: vec![one],
+        folder: Some(RemoteContactFolder { id: "pf-book-0".into(), name: "Book 0".into(), owner: FolderOwner::Public, ..Default::default() }),
+        confirm_walked: 2,
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
+        .unwrap();
+    assert_eq!(cursor_of(&s, "pf-book-0"), 2, "the read book's own cursor steps by what its read asked");
+    assert_eq!(cursor_of(&s, "pf-book-1"), 0, "the book this read didn't bring waits with its own");
+    assert_eq!((cursor_in_request(&s, "pf-book-0"), cursor_in_request(&s, "pf-book-1")), (2, 0), "the next request carries each book's own");
+    // (A calendar-only read of the same account: days on screen move no book's window.)
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), ..Default::default() }).unwrap();
+    assert_eq!(cursor_of(&s, "pf-book-0"), 2, "a read without this book's contacts steps nothing");
+    // (A read of the first book that asked nothing one at a time: the head stands where the
+    // confirmations stopped working — a whole listing spends no lookup and moves nothing.)
+    let again = RemoteContact { id: "c-p0".into(), display_name: "Grace H.".into(), ..Default::default() };
+    let list = ContactsDownload {
+        account,
+        email: ME.into(),
+        complete: true,
+        contacts: vec![again],
+        folder: Some(RemoteContactFolder { id: "pf-book-0".into(), name: "Book 0".into(), owner: FolderOwner::Public, ..Default::default() }),
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
+        .unwrap();
+    assert_eq!(cursor_of(&s, "pf-book-0"), 2, "a read that put no lookup of its own moves the head not at all");
+    // (The other book's read steps its own cursor, leaving the first where it stands.)
+    let two = RemoteContact { id: "c-p1".into(), display_name: "Ada L.".into(), ..Default::default() };
+    let list = ContactsDownload {
+        account,
+        email: ME.into(),
+        complete: true,
+        contacts: vec![two],
+        folder: Some(RemoteContactFolder { id: "pf-book-1".into(), name: "Book 1".into(), owner: FolderOwner::Public, ..Default::default() }),
+        confirm_walked: 1,
+        ..Default::default()
+    };
+    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
+        .unwrap();
+    assert_eq!((cursor_of(&s, "pf-book-0"), cursor_of(&s, "pf-book-1")), (2, 1), "each book walks its own cursor, one place per lookup it made");
+}
+
 /// Contacts come down through the directory the way a Microsoft account's do; a list that isn't
 /// whole removes nothing, and a whole one without a contact says the server hasn't it.
 #[test]
@@ -645,6 +727,18 @@ fn an_unconfirmed_create_goes_up_again_after_a_day_without_a_whole_read() {
     };
     apply_ews_directory(&mut s, &stopped).unwrap();
     assert!(waits(&s), "nor does one that stopped before the server answered about any contact");
+    let book = mailcraft_model::contact_sync::RemoteContactFolder {
+        id: "pf-book".into(),
+        name: "Phones".into(),
+        owner: mailcraft_model::contact_sync::FolderOwner::Public,
+        ..Default::default()
+    };
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![mailcraft_model::PublicFolder { id: "pf-book".into(), name: "Phones".into(), kind: mailcraft_model::PublicFolderKind::Contacts }];
+    let mut public = not_whole(&s);
+    public.contacts[0].folder = Some(book);
+    apply_ews_directory(&mut s, &public).unwrap();
+    assert!(waits(&s), "nor one that read nothing but a public folder's address book");
     let read = not_whole(&s);
     apply_ews_directory(&mut s, &read).unwrap();
     assert!(!waits(&s), "after a day of reads that never stood whole, it goes up again");
@@ -1706,6 +1800,31 @@ fn a_padded_server_id_meets_the_pick_it_belongs_to() {
     assert!(s.mailbox.events.values().any(|e| e.calendar == mirror.id && e.title == "Padded day"), "the padded download came into the mirror");
 }
 
+/// The server padded the id it reports for a picked address book too: `" pf-phones "` is the
+/// picked book `"pf-phones"`. The directory apply compares the ids trimmed, like the contacts
+/// merge and the calendar guard beside it do — on the raw text the padded download was passed
+/// over quietly, and the book's contacts never arrived (#1270 review round 32).
+#[test]
+fn a_padded_book_id_meets_the_contacts_pick_it_belongs_to() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public =
+        vec![mailcraft_model::PublicFolder { id: "pf-phones".into(), name: "Phones".into(), kind: mailcraft_model::PublicFolderKind::Contacts }];
+    let contact = RemoteContact { id: "c-9".into(), display_name: "Grace H.".into(), ..Default::default() };
+    let book = RemoteContactFolder {
+        id: " pf-phones ".into(),
+        name: "Phones".into(),
+        owner: mailcraft_model::contact_sync::FolderOwner::Public,
+        writable: false,
+        ..Default::default()
+    };
+    let list = ContactsDownload { account, email: ME.into(), complete: true, contacts: vec![contact], folder: Some(book), ..Default::default() };
+    let said =
+        apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
+            .unwrap();
+    assert_eq!(said["contacts"], json!(1), "the padded id is the pick's book: {said}");
+    assert!(s.mailbox.contacts.values().any(|c| c.origin.id == "c-9"), "the padded download came into the picked book");
+}
+
 /// A download that names no group is an ordinary calendar's read. Where the mailbox keeps only
 /// the read-only mirror of that server id — the owner's pick, whose descriptor came — the read is
 /// none of the mirror's business: taken in, its appointments would join a mirror whose sweep
@@ -2134,36 +2253,6 @@ fn a_pending_delete_stays_held_until_the_server_answers() {
     let held = request.contact_held.expect("a contacts read says what the mailbox holds");
     let ids_of = |book: &str| held.iter().find(|b| b.book == book).map(|b| b.ids.clone()).unwrap_or_default();
     assert!(ids_of("").contains(&"c-1".to_owned()), "the Delete the queue still holds stays held: {held:?}");
-}
-
-/// The account's own books carry their confirmation cursor the same way the picked public
-/// books do: their by-id windows rotate over the same cached contacts on every refresh, and a
-/// denied prefix would else spend every refresh while a deletion waiting behind it stays
-/// unseen (#1270 review round 40).
-#[test]
-fn the_own_books_confirmation_cursor_walks_with_its_own_reads() {
-    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
-    let (mut s, account) = session();
-    s.mailbox.contact_folders.push(ContactFolder { id: 997, account, remote: String::new(), owner: FolderOwner::Own, ..Default::default() });
-    let own = RemoteContact { id: "c-w-1".into(), display_name: "Grace H.".into(), ..Default::default() };
-    let list = ContactsDownload {
-        account,
-        email: ME.into(),
-        complete: true,
-        contacts: vec![own],
-        folder: Some(RemoteContactFolder { id: String::new(), name: "Contacts".into(), owner: FolderOwner::Own, ..Default::default() }),
-        confirm_walked: 4,
-        ..Default::default()
-    };
-    apply_ews_directory(&mut s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts: vec![list], ..Default::default() })
-        .unwrap();
-    let cursor_of = |s: &Session| -> u64 {
-        s.mailbox.contact_folders.iter().find(|f| f.remote.is_empty() && f.owner == FolderOwner::Own).map(|f| f.confirm_cursor).unwrap_or(u64::MAX)
-    };
-    assert_eq!(cursor_of(&s), 4, "the own book's head stands where its confirmations stopped working");
-    let request = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap();
-    let cursor = request.contact_held.as_ref().and_then(|held| held.iter().find(|b| b.book.is_empty())).map(|b| b.cursor);
-    assert_eq!(cursor, Some(4), "and the next request carries it");
 }
 
 /// A book's confirmation cursor steps from where the read began, once: the same result taken in

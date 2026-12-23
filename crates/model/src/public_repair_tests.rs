@@ -252,6 +252,224 @@ fn events_under_a_lone_out_of_range_account_id_still_go() {
     assert!(mb.event(event).is_none(), "the one account that held the number holds its stale mirrors' events too");
 }
 
+/// A name edit waiting in a book whose account the repair renumbered follows the book: the
+/// load keeps an edit only while its account and its book agree, so an edit left at the
+/// abandoned number would be dropped unheard and the merge would put the server's name back
+/// over the owner's (#1365 review).
+#[test]
+fn a_queued_contact_edit_follows_its_moved_book() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactField, ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 50,
+        account: OUT_OF_RANGE,
+        remote: "books/oneself".into(),
+        owner: FolderOwner::Own,
+        writable: true,
+        ..Default::default()
+    });
+    let base = Contact { folder: 50, origin: Origin { account: OUT_OF_RANGE, id: "c-1".into(), ..Default::default() }, ..Default::default() };
+    let contact = mb.add_contact(base.clone());
+    mb.contact_changes.push(ContactChange {
+        account: OUT_OF_RANGE,
+        kind: ContactChangeKind::Change,
+        contact,
+        folder: 50,
+        remote: "c-1".into(),
+        fields: [ContactField::DisplayName].into_iter().collect(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    let fresh = mb.accounts.first().expect("the account stands").id;
+    assert_ne!(fresh, OUT_OF_RANGE, "the account got a fresh number: {fresh}");
+    let change = mb.contact_changes.first().expect("the edit waits on for the renamed account");
+    assert_eq!((change.account, change.folder), (fresh, 50), "the edit names the account its book now names");
+}
+
+/// A public book saved under 0 — the folder of the contacts kept on this computer — goes in the
+/// folder repair, but its number is nobody's mirror to clear: local contacts must survive the
+/// dropped row (#1365 review).
+#[test]
+fn a_dropped_idless_public_book_leaves_local_contacts_alone() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(account);
+    mb.contact_folders.push(ContactFolder { id: 0, account: 1, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    let local = mb.add_contact(Contact::default());
+    mb.repair();
+    let c = mb.contact(local).expect("the contact kept on this computer stands");
+    assert_eq!(c.folder, 0, "0 is the folder of the local contacts and no dropped row may empty it");
+}
+
+/// A public book a file saved writable carries no queued edit over its account's renumbering:
+/// the folder repair marks public books read-only, and an edit may not ride a book the account
+/// may not write (#1365 review).
+#[test]
+fn a_saved_writable_public_book_carries_no_queued_edit() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactField, ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(account);
+    mb.contact_folders.push(ContactFolder {
+        id: 50,
+        account: OUT_OF_RANGE,
+        remote: "pf-book".into(),
+        owner: FolderOwner::Public,
+        writable: true,
+        ..Default::default()
+    });
+    let base = Contact { folder: 50, origin: Origin { account: OUT_OF_RANGE, id: "c-1".into(), ..Default::default() }, ..Default::default() };
+    let contact = mb.add_contact(base.clone());
+    mb.contact_changes.push(ContactChange {
+        account: OUT_OF_RANGE,
+        kind: ContactChangeKind::Change,
+        contact,
+        folder: 50,
+        remote: "c-1".into(),
+        fields: [ContactField::DisplayName].into_iter().collect(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.contact(contact).is_some(), "the mirror's contact stands");
+    assert!(mb.contact_changes.is_empty(), "an edit waiting in a read-only book is no edit to send, renumbered account or not");
+}
+
+/// A picked public book the folder repair drops for a damaged id takes its mirror contacts
+/// with it: kept on, they would sit as local copies that a refresh brings a second time and
+/// closing the book can't clear; gone with the book, the next refresh rebuilds the mirror
+/// (#1365 review).
+#[test]
+fn a_public_book_dropped_for_its_id_takes_its_mirror_contacts() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(account);
+    mb.contact_folders.push(ContactFolder {
+        id: OUT_OF_RANGE,
+        account: 1,
+        remote: "pf-book".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    let contact =
+        mb.add_contact(Contact { folder: OUT_OF_RANGE, origin: Origin { account: 1, id: "p-1".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    assert!(mb.contact(contact).is_none(), "the mirror's contacts go with the mirror, not to On this computer");
+}
+
+/// A dropped public mirror that shares its damaged id with a dropped ordinary book: the id
+/// proves nothing about which book a contact stood in, so its contacts stand and the fallback
+/// keeps them on this computer — deleting them could empty an ordinary book (#1270 review).
+#[test]
+fn a_dropped_id_shared_with_an_ordinary_book_lets_its_contacts_stand() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(account);
+    mb.contact_folders.push(ContactFolder {
+        id: OUT_OF_RANGE,
+        account: 1,
+        remote: "pf-book".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    mb.contact_folders.push(ContactFolder { id: OUT_OF_RANGE, account: 1, remote: String::new(), owner: FolderOwner::Own, ..Default::default() });
+    let contact =
+        mb.add_contact(Contact { folder: OUT_OF_RANGE, origin: Origin { account: 1, id: "p-1".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    let kept = mb.contact(contact).cloned().unwrap();
+    assert_eq!(kept.folder, 0, "an id two dropped rows share names no mirror: the contact is kept on this computer");
+}
+
+/// The dropped public book shares its number with another account's book that stands: the
+/// standing book is Bob's own, so it can hold Bob's contacts — Ada's cached mirror rows are not
+/// its residents and go with their book, while a contact that names no account stays as long as
+/// any book stands under the number (#1270 round 19).
+#[test]
+fn a_dropped_public_book_loses_its_rows_even_when_another_accounts_book_keeps_the_number() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: 2, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (Bob's own book first: it keeps number 60, and Ada's mirror of the same number is dropped.)
+    mb.contact_folders.push(ContactFolder { id: 60, account: 2, remote: "books/bob".into(), owner: FolderOwner::Own, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 60, account: 1, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    let bobs = mb.add_contact(Contact { folder: 60, origin: Origin { account: 2, id: "b-1".into(), ..Default::default() }, ..Default::default() });
+    let adas = mb.add_contact(Contact { folder: 60, origin: Origin { account: 1, id: "p-1".into(), ..Default::default() }, ..Default::default() });
+    let ownerless = mb.add_contact(Contact { folder: 60, ..Default::default() });
+    mb.repair();
+    assert!(mb.contact(adas).is_none(), "Ada's cached mirror row goes with Ada's dropped book, not into Bob's");
+    let kept = mb.contact(bobs).cloned().expect("Bob's own contact stands");
+    assert_eq!((kept.folder, kept.origin.account), (60, 2), "in Bob's book, which kept the number");
+    assert_eq!(mb.contact(ownerless).map(|c| c.folder), Some(60), "an ownerless contact stays while any book stands under the number");
+}
+
+/// A contact saved under a stale public book that names neither an account nor a server item is
+/// the mailbox's own work on a damaged folder link, not one of the mirror's rows: the repair
+/// keeps it and the lost-folder pass re-homes it on this computer, as the calendar purge keeps
+/// such appointments for their orphan pass (#1270 review round 40).
+#[test]
+fn a_nameless_contact_of_a_stale_public_book_is_rehomed_not_removed() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    let account = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    // (The pick is gone from the account: the book under it is stale.)
+    mb.accounts.push(account);
+    mb.contact_folders.push(ContactFolder { id: 55, account: 1, remote: "pf-gone".into(), owner: FolderOwner::Public, ..Default::default() });
+    let contact = mb.add_contact(Contact { folder: 55, ..Default::default() });
+    let waiting = mb.add_contact(Contact { folder: 55, origin: Origin { account: 1, ..Default::default() }, ..Default::default() });
+    mb.repair();
+    assert_eq!(mb.contact(waiting).map(|c| (c.folder, c.origin.account)), Some((0, 0)), "nor one that waited to go up");
+    let kept = mb.contact(contact).cloned().expect("the nameless contact stands");
+    assert_eq!(kept.folder, 0, "kept on this computer, not deleted with the stale book");
+    assert!(kept.origin.id.is_empty() && kept.origin.account == 0, "and it stayed nameless: {:?}", kept.origin);
+}
+
+/// The same for the picked mirror the folder repair drops for a damaged id: a contact that names
+/// no account and no server item is not one of the mirror's rows — it stands and the lost-folder
+/// pass re-homes it, while the mirror's identified rows still go with it (the test above)
+/// (#1270 review round 40).
+#[test]
+fn a_nameless_contact_of_a_dropped_picked_book_is_rehomed_not_removed() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(account);
+    mb.contact_folders.push(ContactFolder {
+        id: OUT_OF_RANGE,
+        account: 1,
+        remote: "pf-book".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    let identified =
+        mb.add_contact(Contact { folder: OUT_OF_RANGE, origin: Origin { account: 1, id: "p-1".into(), ..Default::default() }, ..Default::default() });
+    let nameless = mb.add_contact(Contact { folder: OUT_OF_RANGE, ..Default::default() });
+    let waiting = mb.add_contact(Contact { folder: OUT_OF_RANGE, origin: Origin { account: 1, ..Default::default() }, ..Default::default() });
+    mb.repair();
+    assert_eq!(mb.contact(waiting).map(|c| (c.folder, c.origin.account)), Some((0, 0)), "nor one that waited to go up");
+    assert!(mb.contact(identified).is_none(), "the mirror's own row still goes with the mirror");
+    let kept = mb.contact(nameless).cloned().expect("the nameless contact stands");
+    assert_eq!(kept.folder, 0, "kept on this computer, not deleted with the mirror");
+}
+
 /// A calendar the file saved as a mirror of a still-shown public folder is read from the load:
 /// a file that saved no rights must not let it edit until a download says otherwise. A calendar
 /// of another account kind that only shares the group name keeps its saved rights (#1270
@@ -354,6 +572,74 @@ fn events_of_mirrors_under_a_shared_valid_id_go_in_the_first_pass() {
         mb.event(one).is_none() && mb.event(two).is_none(),
         "under the shared number only the first account's picks are shown, and it picked nothing"
     );
+}
+
+/// An ordinary book the file saved read-only still holds its queued edits — writability says
+/// whether they may go now, not whether they wait — so a renumbered account moves an edit with
+/// the book whatever the book's saved flag says (#1365 review).
+#[test]
+fn a_queued_edit_in_a_read_only_book_follows_its_moved_book() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactField, ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 50,
+        account: OUT_OF_RANGE,
+        remote: "books/oneself".into(),
+        owner: FolderOwner::Own,
+        writable: false,
+        ..Default::default()
+    });
+    let base = Contact { folder: 50, origin: Origin { account: OUT_OF_RANGE, id: "c-1".into(), ..Default::default() }, ..Default::default() };
+    let contact = mb.add_contact(base.clone());
+    mb.contact_changes.push(ContactChange {
+        account: OUT_OF_RANGE,
+        kind: ContactChangeKind::Change,
+        contact,
+        folder: 50,
+        remote: "c-1".into(),
+        fields: [ContactField::DisplayName].into_iter().collect(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    let fresh = mb.accounts.first().expect("the account stands").id;
+    let change = mb.contact_changes.first().expect("the edit waits on for the renamed account");
+    assert_eq!((change.account, change.folder), (fresh, 50), "a read-only spell doesn't send the waiting edit away");
+}
+
+/// The copy a queued deletion keeps for its give-up names its account too: the repair moves it
+/// with the book, so a give-up puts the contact back where its book now stands — one left under
+/// the abandoned number would come back as a second copy the merge never clears (#1365 review).
+#[test]
+fn a_queued_deletion_moves_its_give_up_copy_with_the_book() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 50,
+        account: OUT_OF_RANGE,
+        remote: "books/oneself".into(),
+        owner: FolderOwner::Own,
+        writable: true,
+        ..Default::default()
+    });
+    let base = Contact { folder: 50, origin: Origin { account: OUT_OF_RANGE, id: "c-1".into(), ..Default::default() }, ..Default::default() };
+    // (The contact is gone from here already; only its deletion waits to be sent.)
+    mb.contact_changes.push(ContactChange {
+        account: OUT_OF_RANGE,
+        kind: ContactChangeKind::Delete,
+        contact: 90,
+        folder: 50,
+        remote: "c-1".into(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    let fresh = mb.accounts.first().expect("the account stands").id;
+    let change = mb.contact_changes.first().expect("the deletion waits on for the renamed account");
+    assert_eq!(change.account, fresh, "the deletion names the account its book now names");
+    assert_eq!(change.base.as_ref().expect("the give-up copy").origin.account, fresh, "and so does the copy a give-up puts back");
 }
 
 /// A queued appointment edit follows the account's renumbering — the next download asks for
@@ -486,6 +772,32 @@ fn baseless_changes_are_dropped_while_the_mirrors_appointments_can_still_recogni
     assert!(mb.event(90).is_none() && mb.event(91).is_none(), "and its cached appointments with it");
     let left: Vec<Id> = mb.event_changes.iter().map(|c| c.event).collect();
     assert_eq!(left, [92], "the two baseless changes were recognised while their appointments stood; the ordinary calendar's deletion waits on");
+}
+
+/// The contacts of a book that moves with its renumbered account name that account in their
+/// origin too, as the book does (#1365 review).
+#[test]
+fn contacts_in_a_moved_book_follow_its_account() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 50,
+        account: OUT_OF_RANGE,
+        remote: "books/oneself".into(),
+        owner: FolderOwner::Own,
+        ..Default::default()
+    });
+    let contact = mb.add_contact(Contact {
+        folder: 50,
+        origin: Origin { account: OUT_OF_RANGE, id: "c-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.repair();
+    let fresh = mb.accounts.first().expect("the account stands").id;
+    assert!(fresh != OUT_OF_RANGE && fresh < OUT_OF_RANGE, "the account got a fresh number: {fresh}");
+    assert_eq!(mb.contact_folders.iter().find(|f| f.id == 50).expect("the book stands").account, fresh, "the book went with it");
+    assert_eq!(mb.contact(contact).expect("the contact stands").origin.account, fresh, "and the contact names the account its book now names");
 }
 
 /// A Microsoft account's calendar groups carry the server's own names, and one may be named
@@ -906,6 +1218,22 @@ fn a_contacts_pick_protects_no_public_calendar() {
     mb.repair();
     assert!(mb.calendar(9).is_none(), "a calendar under an id picked as a book is no shown mirror");
     assert!(mb.event(cached).is_none(), "and its cached events go with it");
+}
+
+/// The same the other way round: a calendar's pick keeps a calendar, not an address book the
+/// file saved under the same server id (#1365 review).
+#[test]
+fn a_calendar_pick_protects_no_public_book() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-team".into(), name: "Team calendar".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(account);
+    mb.contact_folders.push(ContactFolder { id: 12, account: 7, remote: "pf-team".into(), owner: FolderOwner::Public, ..Default::default() });
+    let contact = mb.add_contact(Contact { folder: 12, origin: Origin { account: 7, id: "p-1".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    assert!(mb.contact(contact).is_none(), "a book under an id picked as a calendar is no shown mirror, and its contacts go with it");
 }
 
 /// A Microsoft account and a later Exchange account saved the same valid number: the number
@@ -1567,12 +1895,13 @@ fn the_zero_numbered_mirror_cleanup_keeps_a_deletion_that_only_shares_an_event_n
 }
 
 /// Two accounts swap their damaged numbers in the repair. An item that names Bob's original number
-/// but lies in Ada's stale calendar is Bob's, not the mirror's: the purge reads numbers as
+/// but lies in Ada's stale book or calendar is Bob's, not the mirror's: the purge reads numbers as
 /// repaired, and Bob's original number is Ada's new one — the item stays for the orphan recovery,
 /// while Ada's own cached ones go with her mirror (#1270 review).
 #[test]
 fn a_swap_of_account_numbers_does_not_make_bobs_items_the_stale_mirrors() {
-    use crate::Id;
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{Contact, Id};
     const TOP: Id = 1 << 53;
     let mut mb = Mailbox::default();
     mb.folders.push(Folder { id: TOP, ..Default::default() });
@@ -1585,13 +1914,19 @@ fn a_swap_of_account_numbers_does_not_make_bobs_items_the_stale_mirrors() {
         origin: Origin { account: TOP + 2, id: "pf-holidays".into(), ..Default::default() },
         ..Default::default()
     });
+    mb.contact_folders.push(ContactFolder { id: 60, account: TOP + 2, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
     let event =
         |account: Id, remote: &str| Event { calendar: 46, origin: Origin { account, id: remote.into(), ..Default::default() }, ..Default::default() };
     let hers = mb.add_event(event(TOP + 2, "ev-ada")).unwrap();
     let his = mb.add_event(event(TOP + 1, "ev-bob")).unwrap();
+    let contact =
+        |account: Id, remote: &str| Contact { folder: 60, origin: Origin { account, id: remote.into(), ..Default::default() }, ..Default::default() };
+    let her_contact = mb.add_contact(contact(TOP + 2, "c-ada"));
+    let his_contact = mb.add_contact(contact(TOP + 1, "c-bob"));
     mb.repair();
-    assert!(mb.event(hers).is_none(), "Ada's own cached appointment went with her stale mirror");
+    assert!(mb.event(hers).is_none() && mb.contact(her_contact).is_none(), "Ada's own cached items went with her stale mirror");
     assert!(mb.event(his).is_some(), "the appointment that names Bob's original number stays for the recovery");
+    assert!(mb.contact(his_contact).is_some(), "and so does the contact");
 }
 
 /// An unpicked public calendar of one account and an ordinary calendar of another share a number
@@ -2035,6 +2370,30 @@ fn an_idless_appointment_follows_the_mirror_not_the_calendar_the_mirror_replaced
     assert_eq!(change.base.as_deref().expect("with its saved copy").calendar, mirror.id, "and the saved copy with it");
 }
 
+/// A contact naming an account the stale public book doesn't belong to is not that book's cached
+/// row: a damaged folder link says where it was saved, not whose it is — it stands while the
+/// book's own contacts go. One that names neither account nor server item stands too and is
+/// re-homed on this computer: the calendar purge's distinction, kept for contacts as well
+/// (#1270, #1365 reviews; the unmarked one's fate turned in round 40).
+#[test]
+fn a_contact_naming_another_account_survives_a_stale_public_book() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: 2, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (A public book of account 1 nobody has picked: its row and cached rows go.)
+    mb.contact_folders.push(ContactFolder { id: 50, account: 1, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    let own = mb.add_contact(Contact { folder: 50, origin: Origin { account: 1, id: "c-ada".into(), ..Default::default() }, ..Default::default() });
+    let foreign =
+        mb.add_contact(Contact { folder: 50, origin: Origin { account: 2, id: "c-bob".into(), ..Default::default() }, ..Default::default() });
+    let unmarked = mb.add_contact(Contact { folder: 50, ..Default::default() });
+    mb.repair();
+    assert!(mb.contact(own).is_none(), "the book's own cached contact goes");
+    let kept = mb.contact(unmarked).cloned().expect("and one naming no account stands for the lost-folder pass");
+    assert_eq!(kept.folder, 0, "re-homed on this computer, not deleted with the stale book");
+    assert!(mb.contact(foreign).is_some(), "Bob's contact is nobody's copy of Ada's book and stands");
+}
+
 /// An appointment naming another account is evidence it belongs to neither the removed mirror nor
 /// any survivor: it stays for orphan recovery, while the mirror's own cached appointments and an
 /// unaccounted copy that carries the server's name leave — as does a queued response whose saved
@@ -2128,6 +2487,38 @@ fn an_appointment_naming_a_third_account_survives_the_shared_bad_number_purge() 
     assert!(mb.event(ada).is_none(), "a stale mirror's own cached appointment still goes");
     assert!(mb.event(named_without_account).is_none(), "and an unaccounted copy carrying the server's name with it");
     assert!(mb.event(third).is_some(), "an appointment naming a third account belongs to neither gone mirror");
+}
+
+/// A picked public book dropped for a damaged id takes its own cached contacts — but a contact
+/// naming another account stands and is rehomed, not deleted (#1270, #1365 reviews).
+#[test]
+fn a_contact_naming_another_account_survives_a_dropped_picked_book() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: 2, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: ALSO_OUT_OF_RANGE,
+        account: 1,
+        remote: "pf-book".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    let own = mb.add_contact(Contact {
+        folder: ALSO_OUT_OF_RANGE,
+        origin: Origin { account: 1, id: "c-ada".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let foreign = mb.add_contact(Contact {
+        folder: ALSO_OUT_OF_RANGE,
+        origin: Origin { account: 2, id: "c-bob".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.contact(own).is_none(), "the mirror's cached contact goes with the book");
+    assert!(mb.contact(foreign).is_some(), "Bob's contact was only saved under Ada's damaged number");
 }
 
 /// The zero-number purge takes the account's queued responses whose saved copy names 0 without
@@ -2452,6 +2843,34 @@ fn an_ownerless_saved_copy_under_zero_follows_the_mirror_s_new_number() {
     assert_eq!(check.base.as_ref().expect("its saved copy").calendar, mirror.id, "so does the check's");
 }
 
+/// A saved deletion for a picked public book survives the repair as a record nobody can send:
+/// the book is read-only, upload skips it, and it would hold a place under the cap for good. An
+/// ordinary book's change stays, read-only for the moment or not (#1270 review).
+#[test]
+fn a_saved_deletion_of_a_picked_public_book_goes_and_an_ordinary_books_stays() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    let mut account = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    account.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Phones".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(account);
+    mb.contact_folders.push(ContactFolder { id: 50, account: 1, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 51, account: 1, remote: "books/ada".into(), owner: FolderOwner::Own, ..Default::default() });
+    let deletion = |folder: Id| ContactChange {
+        account: 1,
+        kind: ContactChangeKind::Delete,
+        contact: 700,
+        folder,
+        remote: "c-1".into(),
+        base: Some(Box::new(Contact { folder, origin: Origin { account: 1, id: "c-1".into(), ..Default::default() }, ..Default::default() })),
+        ..Default::default()
+    };
+    mb.contact_changes.push(deletion(50));
+    mb.contact_changes.push(deletion(51));
+    mb.repair();
+    let folders: Vec<Id> = mb.contact_changes.iter().map(|c| c.folder).collect();
+    assert_eq!(folders, [51], "only the ordinary book's deletion stays: {folders:?}");
+}
+
 /// Two accounts swap numbers under the repair: a deletion of the account that took the other's
 /// old number, whose saved copy points at a calendar number the other account's stale mirror
 /// holds, was renamed with its account already — it is read as it stands, and waits; the other
@@ -2655,6 +3074,110 @@ fn a_removed_mirrors_saved_records_leave_though_another_account_survives_under_i
     assert!(mb.event_checks.is_empty(), "and so does the deletion check it saved: {:?}", mb.event_checks);
 }
 
+/// A renumbered account brings its new number to its picked public book. The folder repair drops
+/// that book for a damaged id, and a contact saved under the number only the rename made the
+/// book's must not go with it — nothing in the file says that number was ever the book's owner.
+/// The mirror's own row, renamed with the account, goes with the book as always (#1270 review).
+#[test]
+fn a_dropped_picked_book_leaves_the_contact_that_names_the_numbers_former_holder() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    use std::sync::Arc;
+    let mut mb = Mailbox::default();
+    // (Bring the number the mailbox hands out next to 8: replacing Ada's damaged number makes 8
+    // the book's — a number no account of the file ever held.)
+    for _ in 0..7 {
+        mb.alloc_id();
+    }
+    let mut ada = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.contact_folders.push(ContactFolder {
+        id: OUT_OF_RANGE,
+        account: OUT_OF_RANGE,
+        remote: "pf-book".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    // (Rows saved under the book's damaged number, their ids given by hand to stay below the
+    // number the mailbox hands out next. Ada's own row follows her rename and goes with the
+    // book; the second names the number only the rename made the book's, and the third names a
+    // number the file gave to nobody at all.)
+    mb.contacts.insert(
+        5,
+        Arc::new(Contact { folder: OUT_OF_RANGE, origin: Origin { account: 8, id: "p-eight".into(), ..Default::default() }, ..Default::default() }),
+    );
+    mb.contacts.insert(
+        6,
+        Arc::new(Contact {
+            folder: OUT_OF_RANGE,
+            origin: Origin { account: OUT_OF_RANGE, id: "p-ada".into(), ..Default::default() },
+            ..Default::default()
+        }),
+    );
+    mb.contacts.insert(
+        7,
+        Arc::new(Contact { folder: OUT_OF_RANGE, origin: Origin { account: 99, id: "p-none".into(), ..Default::default() }, ..Default::default() }),
+    );
+    mb.repair();
+    assert!(mb.contact(6).is_none(), "Ada's own cached contact goes with the dropped book");
+    let kept = mb.contact(5).expect("the contact naming the number only the rename made the book's is kept apart");
+    assert_eq!(kept.folder, 0, "it stays on this computer for the recovery");
+    let stray = mb.contact(7).expect("a contact naming a number the file gave no account is nobody's mirror row");
+    assert_eq!(stray.folder, 0, "and it too is kept, not taken for the mirror's");
+}
+
+/// Two stale public books share one number, and the renumber could not hand either book's rows
+/// over. The contact saved under the number Ada abandoned is still her mirror's row — the purge
+/// reads it through her rename and it goes with her stale book, exactly as the one naming Bob's
+/// own number goes with his; only a row naming a number nobody holds stays (#1270 review).
+#[test]
+fn stale_books_under_one_shared_number_claim_their_rows_by_the_original_numbers() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-keep".into(), name: "Kept".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: 8, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (A book Ada still keeps: it moves with her rename, so the contacts that stay at their
+    // number are marked as left behind.)
+    mb.contact_folders.push(ContactFolder {
+        id: 70,
+        account: OUT_OF_RANGE,
+        remote: "pf-keep".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    // (Two stale books under one number: only the original numbers tell whose row was saved
+    // under it.)
+    mb.contact_folders.push(ContactFolder {
+        id: 60,
+        account: OUT_OF_RANGE,
+        remote: "pf-ada".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    mb.contact_folders.push(ContactFolder { id: 60, account: 8, remote: "pf-bob".into(), owner: FolderOwner::Public, ..Default::default() });
+    let hers = mb.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: OUT_OF_RANGE, id: "p-ada".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let his = mb.add_contact(Contact { folder: 60, origin: Origin { account: 8, id: "p-bob".into(), ..Default::default() }, ..Default::default() });
+    // (A row naming a number the file gave to no account at all.)
+    let stray =
+        mb.add_contact(Contact { folder: 60, origin: Origin { account: 99, id: "p-none".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    assert!(
+        mb.contact(hers).is_none(),
+        "the row saved under the number Ada abandoned is still hers: the purge reads it through her rename and it goes with her stale book"
+    );
+    assert!(mb.contact(his).is_none(), "and the row naming Bob's number goes with Bob's stale book");
+    let stray = mb.contact(stray).expect("a row naming a number nobody holds is nobody's mirror row");
+    assert_eq!(stray.folder, 0, "it stays on this computer for the recovery");
+}
+
 /// A picked mirror shares its number with another account's calendar, and one appointment under
 /// the number names the number only this repair's renumbering gave the mirror — the file gave
 /// that number to no account at all. The account renumber kept such an appointment apart: it is
@@ -2699,6 +3222,75 @@ fn a_kept_apart_event_is_no_evidence_and_stays_off_the_mirrors_fresh_number() {
     let kept = mb.event(his).expect("the kept-apart appointment stands");
     assert_eq!(kept.calendar, 46, "the kept-apart appointment was not filed onto the mirror's new number");
     assert_eq!(kept.origin.account, 47, "and it still names the number only the rename made the mirror's");
+}
+
+/// The same two stale books under one number, but Ada keeps no book of her own: no book number
+/// changed hands at all, and the marking of rows the renumber left behind must not wait for one.
+/// Her cached row still names the abandoned number, the purge still reads it through her rename,
+/// and it goes with her stale book exactly as before (#1270 review).
+#[test]
+fn stale_books_under_one_shared_number_claim_their_rows_without_a_book_that_moved() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: 8, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 60,
+        account: OUT_OF_RANGE,
+        remote: "pf-ada".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    mb.contact_folders.push(ContactFolder { id: 60, account: 8, remote: "pf-bob".into(), owner: FolderOwner::Public, ..Default::default() });
+    let hers = mb.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: OUT_OF_RANGE, id: "p-ada".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let his = mb.add_contact(Contact { folder: 60, origin: Origin { account: 8, id: "p-bob".into(), ..Default::default() }, ..Default::default() });
+    // (A row naming a number the file gave to no account at all.)
+    let stray =
+        mb.add_contact(Contact { folder: 60, origin: Origin { account: 99, id: "p-none".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    assert!(
+        mb.contact(hers).is_none(),
+        "the row naming the number Ada abandoned is still hers: the marking doesn't wait for a book number to change hands"
+    );
+    assert!(mb.contact(his).is_none(), "and the row naming Bob's number goes with Bob's stale book");
+    let stray = mb.contact(stray).expect("a row naming a number nobody holds is nobody's mirror row");
+    assert_eq!(stray.folder, 0, "it stays on this computer for the recovery");
+}
+
+/// A stale public book shares its number with another account's own book. The own book stands and
+/// keeps its own rows; the stale pick's cached row must not be left waiting under that number —
+/// the folder repair would file it into the other account's book, out of reach of its own sync.
+/// The row goes with the stale pick it was read through (#1270 review).
+#[test]
+fn a_stale_book_over_another_account_s_own_book_takes_its_row_and_not_its_place() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: 8, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (Bob's own book stands under the number; only Ada's public pick is stale.)
+    mb.contact_folders.push(ContactFolder { id: 60, account: 8, remote: "books/bob".into(), owner: FolderOwner::Own, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 60,
+        account: OUT_OF_RANGE,
+        remote: "pf-ada".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    let hers = mb.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: OUT_OF_RANGE, id: "p-ada".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let his = mb.add_contact(Contact { folder: 60, origin: Origin { account: 8, id: "p-bob".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    assert!(mb.contact(hers).is_none(), "Ada's row goes with her stale pick: Bob's own book is no place for it to wait in");
+    let his = mb.contact(his).expect("Bob's row names an account the gone number never stood for");
+    assert_eq!(his.folder, 60, "and it stays in Bob's own book");
+    assert!(mb.contact_folders.iter().any(|f| f.id == 60 && f.account == 8), "Bob's own book stands");
 }
 
 /// The same shared number with the mirror row saved first: the told-apart split must still move
@@ -2746,6 +3338,97 @@ fn an_ordinary_row_keeps_a_shared_number_saved_behind_its_mirror() {
     assert_eq!(mb.event(hers).expect("the mirror's own appointment follows it").calendar, mirror.id);
     let kept = mb.event(his).expect("the kept-apart appointment stands");
     assert_eq!(kept.calendar, 46, "the kept-apart appointment stays on the row whose number outlives a pick's closing");
+}
+
+/// Two picked address books saved under one out-of-range folder number: the folder repair
+/// refuses both rows, and the shared number may not protect a cached row whose own account and
+/// folder id together identify whose mirror it was. Orphan recovery would otherwise hand it to
+/// **On this computer**, where closing the pick no longer reaches it. Ownerless rows under the
+/// shared number keep the conservative rule (#1270 review round 20).
+#[test]
+fn two_books_refused_under_one_number_still_claim_their_identified_rows() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    for (id, email, remote) in [(7u64, "ada@example.org", "pf-x"), (8, "bob@example.org", "pf-y")] {
+        let mut a = Account { id, email: email.into(), kind: AccountKind::Exchange, ..Default::default() };
+        a.opened_public.push(PublicFolder { id: remote.into(), name: "Book".into(), kind: PublicFolderKind::Contacts });
+        mb.accounts.push(a);
+    }
+    mb.contact_folders.push(ContactFolder { id: OUT_OF_RANGE, account: 7, remote: "pf-x".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: OUT_OF_RANGE, account: 8, remote: "pf-y".into(), owner: FolderOwner::Public, ..Default::default() });
+    let ada_row = mb.add_contact(Contact {
+        folder: OUT_OF_RANGE,
+        origin: Origin { account: 7, id: "p-ada".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let no_owner =
+        mb.add_contact(Contact { folder: OUT_OF_RANGE, origin: Origin { id: "p-lost".into(), ..Default::default() }, ..Default::default() });
+    let stray = mb.add_contact(Contact {
+        folder: OUT_OF_RANGE,
+        origin: Origin { account: 99, id: "p-none".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.repair();
+    assert!(mb.contact_folders.iter().all(|f| f.remote != "pf-x" && f.remote != "pf-y"), "both refused rows are gone");
+    assert!(mb.contact(ada_row).is_none(), "the row whose account and folder id name Ada's mirror goes with her refused book");
+    let kept = mb.contact(no_owner).expect("an ownerless row under a number two books share stays for the recovery");
+    assert_eq!(kept.folder, 0, "it waits on this computer, where no pick can strand it");
+    assert!(mb.contact(stray).is_some(), "and a row naming a number nobody holds stands too");
+}
+
+/// Ada's account renumber takes a number the file gave to no account. Her picked book loses its
+/// shared number to Bob's own book and is dropped — no book number changed hands, so a cached
+/// row saved under her book's number and the number only the rename created read as nobody's,
+/// and both purges could delete it. The row must be held apart; the identifiable row of her
+/// book, naming her original number in the file, still goes with it (#1270 review round 20).
+#[test]
+fn a_renumbered_account_holds_conflicting_rows_even_when_its_book_loses_the_number() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-ada".into(), name: "Ada's book".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: 2, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 60,
+        account: 2,
+        name: "Bob".into(),
+        remote: "bob-book".into(),
+        writable: true,
+        owner: FolderOwner::Own,
+        ..Default::default()
+    });
+    mb.contact_folders.push(ContactFolder {
+        id: 60,
+        account: OUT_OF_RANGE,
+        remote: "pf-ada".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    let ada_row = mb.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: OUT_OF_RANGE, id: "p-ada".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let bob_row =
+        mb.add_contact(Contact { folder: 60, origin: Origin { account: 2, id: "p-bob".into(), ..Default::default() }, ..Default::default() });
+    // (The number the renumber will hand Ada: the books under 60 lift the next number past them.)
+    let fresh: Id = 61;
+    let saved =
+        mb.add_contact(Contact { folder: 60, origin: Origin { account: fresh, id: "p-new".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    let ada = mb.accounts.iter().find(|a| a.email == "ada@example.org").unwrap().id;
+    assert_eq!(ada, fresh, "the renumber hands Ada the number above the books");
+    assert!(mb.contact_folders.iter().any(|f| f.remote == "bob-book"), "Bob's own book stands");
+    assert!(mb.contact_folders.iter().all(|f| f.remote != "pf-ada"), "Ada's book lost the shared number and went");
+    assert!(mb.contact(ada_row).is_none(), "the row naming Ada's original number is still hers: it goes with her stale book");
+    assert!(mb.contact(bob_row).is_some(), "Bob's own row stands in his book");
+    assert!(
+        mb.contact(saved).is_some(),
+        "a row saved under the book's number and the number only the rename created is held apart: neither purge takes it"
+    );
 }
 
 /// Two picked public mirrors share one local number and no ordinary calendar can keep it: the
@@ -2973,6 +3656,35 @@ fn a_local_appointment_is_recovered_where_two_mirrors_of_one_account_share_a_num
     assert_ne!(home.group, PUBLIC_GROUP, "it lives on an ordinary row no closing empties: {:?}", home.group);
 }
 
+/// A picked public book saved before an ordinary book of the same account, both under one
+/// folder number: ownership cannot tell their contacts apart, and closing the pick deletes by
+/// the Public row — kept, the mirror would take the ordinary book's contacts with its cache.
+/// The ordinary book takes the number, and the pick stands, so the next refresh rebuilds the
+/// mirror under a free number (#1270 review round 22).
+#[test]
+fn a_shared_folder_number_goes_to_the_ordinary_book_behind_the_mirror() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    // (The file holds the picked mirror first and Ada's ordinary book second under one number.)
+    mb.contact_folders.push(ContactFolder { id: 60, account: 7, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 60, account: 7, owner: FolderOwner::Own, ..Default::default() });
+    let held = mb.add_contact(Contact { folder: 60, origin: Origin { account: 7, id: "c-own".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    let books: Vec<&ContactFolder> = mb.contact_folders.iter().filter(|f| f.id == 60).collect();
+    assert_eq!(books.len(), 1, "one book keeps the number: {books:?}");
+    assert_eq!(books[0].owner, FolderOwner::Own, "the ordinary book outlives the mirror saved ahead of it");
+    let c = mb.contact(held).expect("the ordinary book's contact stands");
+    assert_eq!(c.folder, 60, "it stays under the number its book kept");
+    assert!(
+        mb.contact_folders.iter().all(|f| f.remote != "pf-book" || f.owner != FolderOwner::Public),
+        "the dropped mirror leaves no Public row for a closing to delete by"
+    );
+}
+
 /// An ordinary calendar parked on the last number in range puts the allocator exactly on the
 /// first out-of-range number — the picked mirror's damaged one. Unless the appointments that
 /// cannot follow the mirror reserve the number, the allocator hands it back to the mirror and
@@ -3039,6 +3751,173 @@ fn an_appointment_naming_a_stranger_account_is_recovered_off_the_shared_mirrors(
     assert_ne!(held.calendar, 46, "it no longer rides a number both picks take with them");
     let home = mb.calendars.iter().find(|c| c.id == held.calendar).expect("its calendar stands");
     assert_ne!(home.group, PUBLIC_GROUP, "it lives on an ordinary row no closing empties: {:?}", home.group);
+}
+
+/// A picked public mirror of one account stands under a number an ordinary book of another
+/// account was saved under too: the ordinary row takes the number. The mirror has its pick to
+/// rebuild it; the ordinary book has nothing — kept, it would also leave that account's own
+/// contacts filed into a read-only mirror of somebody else's book (#1270 review round 23).
+#[test]
+fn an_ordinary_book_of_another_account_takes_the_number_behind_a_picked_mirror() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    let mut bob = Account { id: 8, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    bob.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(bob);
+    // (Bob's mirror was saved first, so it holds the number when Ada's own book comes along.)
+    mb.contact_folders.push(ContactFolder { id: 46, account: 8, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 46, account: 7, ..Default::default() });
+    let cached = mb.add_contact(Contact { folder: 46, origin: Origin { account: 8, id: "c-m1".into(), ..Default::default() }, ..Default::default() });
+    let own = mb.add_contact(Contact { folder: 46, origin: Origin { account: 7, id: "c-a1".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    let row = mb.contact_folders.iter().find(|f| f.id == 46).expect("one book stands under the number");
+    assert_ne!(row.owner, FolderOwner::Public, "the mirror gives the number up: its pick rebuilds it under a free one");
+    assert_eq!(row.account, 7, "the book standing under the number is Ada's own");
+    assert_eq!(mb.contact(own).expect("Ada's contact stands").folder, 46, "and her contacts stay filed in her own book");
+    assert!(mb.contact(cached).is_none(), "the mirror's cached row goes with its book, not into Ada's");
+    let bob = mb.accounts.iter().find(|a| a.id == 8).expect("Bob's account stands");
+    assert_eq!(bob.opened_public.len(), 1, "Bob's pick stands for the mirror to be read back");
+}
+
+/// The cross-account handover takes one of the incoming account's cap slots: an account already
+/// at the cap keeps its mirror — the ordinary row it drops there had no room to stand in
+/// anyway, and taking the number past the cap would let one book grow the cap through a
+/// mirror (#1270 review round 23).
+#[test]
+fn an_ordinary_book_beyond_its_cap_does_not_take_the_number_behind_a_picked_mirror() {
+    use crate::contact_sync::{ContactFolder, FolderOwner, MAX_CONTACT_FOLDERS};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    let mut bob = Account { id: 8, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    bob.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(bob);
+    mb.contact_folders.push(ContactFolder { id: 46, account: 8, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    for n in 0..MAX_CONTACT_FOLDERS {
+        mb.contact_folders.push(ContactFolder { id: 100 + n as Id, account: 7, ..Default::default() });
+    }
+    // (Ada's book under the mirror's number is one past her account's cap.)
+    mb.contact_folders.push(ContactFolder { id: 46, account: 7, ..Default::default() });
+    mb.repair();
+    let row = mb.contact_folders.iter().find(|f| f.id == 46).expect("one book stands under the number");
+    assert_eq!(row.owner, FolderOwner::Public, "Ada's cap is full: the mirror keeps the number");
+    assert_eq!(row.account, 8, "the mirror stands for its next refresh to be re-read under a free number");
+    assert_eq!(mb.contact_folders.iter().filter(|f| f.account == 7).count(), MAX_CONTACT_FOLDERS, "Ada's books hold their cap");
+}
+
+/// A queued edit the file saved under a number that stood for the account's own picked mirror
+/// must not become sendable because an ordinary row of that account takes the number in the
+/// repair: the note was queued for a book upload only ever reads, and its server id names a
+/// public item — sent, it would edit somebody else's contact book (#1270 review round 23).
+#[test]
+fn a_queued_edit_for_a_swapped_out_mirror_never_becomes_sendable() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactField, ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.contact_folders.push(ContactFolder { id: 50, account: 7, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 50, account: 7, ..Default::default() });
+    let base = Contact { folder: 50, origin: Origin { account: 7, id: "c-1".into(), ..Default::default() }, ..Default::default() };
+    let contact = mb.add_contact(base.clone());
+    mb.contact_changes.push(ContactChange {
+        account: 7,
+        kind: ContactChangeKind::Change,
+        contact,
+        folder: 50,
+        remote: "c-1".into(),
+        fields: [ContactField::DisplayName].into_iter().collect(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    let row = mb.contact_folders.iter().find(|f| f.id == 50).expect("the ordinary book stands under the number");
+    assert_ne!(row.owner, FolderOwner::Public, "the ordinary book took the number");
+    assert!(mb.contact_changes.is_empty(), "a note queued for the read-only mirror is no edit to send, swapped book or not");
+    assert!(mb.contact(contact).is_some(), "the contact itself stands");
+}
+
+/// The same note saved while a stale mirror — its pick already gone — stood under the number:
+/// the cache repair drops that row, and an ordinary book of the same account survives under
+/// the number. The note was queued for the mirror upload only ever reads; kept, the ordinary
+/// row would make it a sendable edit of a server item the owner may not write (#1270 review
+/// round 23).
+#[test]
+fn a_queued_edit_under_a_stale_mirror_s_number_never_becomes_sendable() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactField, ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    // (Ada's pick of the public book is gone from the account: the mirror row is stale.)
+    let ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    mb.accounts.push(ada);
+    mb.contact_folders.push(ContactFolder { id: 50, account: 7, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 50, account: 7, ..Default::default() });
+    let base = Contact { folder: 50, origin: Origin { account: 7, id: "c-1".into(), ..Default::default() }, ..Default::default() };
+    let contact = mb.add_contact(base.clone());
+    mb.contact_changes.push(ContactChange {
+        account: 7,
+        kind: ContactChangeKind::Change,
+        contact,
+        folder: 50,
+        remote: "c-1".into(),
+        fields: [ContactField::DisplayName].into_iter().collect(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    mb.repair();
+    let row = mb.contact_folders.iter().find(|f| f.id == 50).expect("the ordinary book stands under the number");
+    assert_ne!(row.owner, FolderOwner::Public, "the stale mirror is gone and the ordinary book stands");
+    assert!(mb.contact_changes.is_empty(), "a note queued for the stale mirror is no edit to send, surviving book or not");
+    assert!(mb.contact(contact).is_some(), "the contact itself stands in the ordinary book");
+}
+
+/// A renumbered account's ordinary book shares its number with another account's picked
+/// mirror: the renumber used to hand its queued notes over only when no second book shared
+/// the number, and the note check then dropped the deletion for the number the note still
+/// named. A note waits under (folder, account), and the account side tells whose book it
+/// waited in even when the number is shared — the deletion rides the book it waited in, and
+/// where the folder repair lets a mirror stand there instead, it goes as before
+/// (#1270 review round 25).
+#[test]
+fn a_queued_deletion_in_a_shared_number_book_survives_the_renumber() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (Ada's mirror first: the folder repair swaps Bob's ordinary book into the number.)
+    mb.contact_folders.push(ContactFolder { id: 60, account: 1, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 60,
+        account: OUT_OF_RANGE,
+        remote: "books/bob".into(),
+        owner: FolderOwner::Own,
+        ..Default::default()
+    });
+    mb.contact_changes.push(ContactChange {
+        account: OUT_OF_RANGE,
+        kind: ContactChangeKind::Delete,
+        contact: 999,
+        folder: 60,
+        remote: "b-9".into(),
+        base: Some(Box::new(Contact {
+            folder: 60,
+            origin: Origin { account: OUT_OF_RANGE, id: "b-9".into(), ..Default::default() },
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    mb.repair();
+    let row = mb.contact_folders.iter().find(|f| f.owner == FolderOwner::Own).expect("Bob's ordinary book stands");
+    let fresh = row.account;
+    assert_ne!(fresh, OUT_OF_RANGE, "and it stands under the number its renumbered account got");
+    let note = mb.contact_changes.iter().find(|c| c.kind == ContactChangeKind::Delete).expect("the deletion waits on for the renumbered book");
+    assert_eq!((note.account, note.folder), (fresh, 60), "the deletion names the account and the book it waited in");
 }
 
 /// A queued deletion whose damaged saved copy names the number of stale mirrors under ANOTHER
@@ -3218,6 +4097,340 @@ fn a_rekeyed_mirror_event_does_not_hide_a_deletion_under_another_account() {
     assert!(mb.event(90).is_some(), "and Bob's picked mirror keeps its appointment");
 }
 
+/// A move's Create dropped by repair takes its source's Delete with it, as the queue-cap
+/// cleanup does: the deletion alone would empty the server of a contact nothing creates again.
+/// A move whose Create stands waits on, untouched, and its link stands with it (#1270 review
+/// round 29).
+#[test]
+fn a_dropped_move_create_takes_its_source_deletion() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    // (The picked public row saved first under 50; the ordinary destination book shares the
+    // number and the account — repair swaps the ordinary row in and marks the number held.)
+    mb.contact_folders.push(ContactFolder { id: 50, account: 7, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 50,
+        account: 7,
+        remote: "books/oneself".into(),
+        owner: FolderOwner::Own,
+        writable: true,
+        ..Default::default()
+    });
+    mb.contact_folders.push(ContactFolder {
+        id: 40,
+        account: 7,
+        remote: "books/other".into(),
+        owner: FolderOwner::Own,
+        writable: true,
+        ..Default::default()
+    });
+    // (The move into the shared number: the source is gone from here and its deletion waits;
+    // the destination copy carries the link.)
+    let dest = mb.add_contact(Contact {
+        folder: 50,
+        origin: Origin { account: 7, id: "c-d".into(), ..Default::default() },
+        moved_from: 60,
+        ..Default::default()
+    });
+    mb.contact_changes.push(ContactChange {
+        account: 7,
+        kind: ContactChangeKind::Delete,
+        contact: 60,
+        folder: 40,
+        remote: "c-s".into(),
+        base: Some(Box::new(Contact { folder: 40, origin: Origin { account: 7, id: "c-s".into(), ..Default::default() }, ..Default::default() })),
+        ..Default::default()
+    });
+    mb.contact_changes.push(ContactChange { account: 7, kind: ContactChangeKind::Create, contact: dest, folder: 50, ..Default::default() });
+    // (An ordinary move waiting whole: both changes stand, and the link stands with them.)
+    let dest2 = mb.add_contact(Contact {
+        folder: 40,
+        origin: Origin { account: 7, id: "c-e".into(), ..Default::default() },
+        moved_from: 61,
+        ..Default::default()
+    });
+    mb.contact_changes.push(ContactChange {
+        account: 7,
+        kind: ContactChangeKind::Delete,
+        contact: 61,
+        folder: 40,
+        remote: "c-t".into(),
+        base: Some(Box::new(Contact { folder: 40, origin: Origin { account: 7, id: "c-t".into(), ..Default::default() }, ..Default::default() })),
+        ..Default::default()
+    });
+    mb.contact_changes.push(ContactChange { account: 7, kind: ContactChangeKind::Create, contact: dest2, folder: 40, ..Default::default() });
+    mb.repair();
+    assert!(
+        mb.contact_changes.iter().all(|c| !(c.kind == ContactChangeKind::Create && c.contact == dest)),
+        "the destination Create over the held number couldn't be sent and went: {:?}",
+        mb.contact_changes.iter().map(|c| (c.kind, c.contact)).collect::<Vec<_>>()
+    );
+    assert!(
+        mb.contact_changes.iter().all(|c| !(c.kind == ContactChangeKind::Delete && c.contact == 60)),
+        "its source deletion goes with it, never sent alone"
+    );
+    assert_eq!(mb.contact(dest).expect("the moved contact stands").moved_from, 0, "and the link that waited on the deletion is retired with it");
+    assert_eq!(
+        mb.contact_changes.iter().filter(|c| c.contact == 61 || c.contact == dest2).count(),
+        2,
+        "the ordinary move waits whole: both its changes stand"
+    );
+    assert_eq!(mb.contact(dest2).expect("its contact stands").moved_from, 61, "and its link stands with it");
+}
+
+/// A note the file saved under a public book's pair goes before the renumbering can move an
+/// ordinary book under that pair and leave the note looking like the book's resident: nothing
+/// here may make it sendable, and the report says what went (#1270 review round 28).
+#[test]
+fn a_note_saved_under_a_public_book_is_named_before_the_renumbering_moves() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactField, ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    // (An account beyond range makes the repair renumber — the section that reads the saved
+    // public pairs runs with it.)
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 50, account: 1, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    let base = Contact { folder: 50, origin: Origin { account: 1, id: "c-1".into(), ..Default::default() }, ..Default::default() };
+    let contact = mb.add_contact(base.clone());
+    mb.contact_changes.push(ContactChange {
+        account: 1,
+        kind: ContactChangeKind::Change,
+        contact,
+        folder: 50,
+        remote: "c-1".into(),
+        fields: [ContactField::DisplayName].into_iter().collect(),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    let fixed = mb.repair();
+    assert!(
+        fixed.iter().any(|m| m.contains("against a public book dropped")),
+        "the note is named while the pair still says it was saved for a public book: {fixed:?}"
+    );
+    assert!(mb.contact_changes.is_empty(), "a note against a book the account may only read sends nothing");
+    assert!(mb.contact(contact).is_some(), "the mirror's contact itself stands");
+}
+
+/// An ordinary book that takes a shared number from a shown pick's mirror: its contacts follow
+/// the book through the account's rename — the mirror's row is the one the folder repair hands
+/// the number over from, so the number tells nobody's resident from a next one's there
+/// (#1270 review round 28).
+#[test]
+fn a_contact_follows_its_book_taking_a_shown_mirror_s_number() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-books".into(), name: "Team book".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (Ada's shown mirror stands under 60 first; Bob's own book was saved under the same number.)
+    mb.contact_folders.push(ContactFolder { id: 60, account: 1, remote: "pf-books".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 60,
+        account: OUT_OF_RANGE,
+        remote: "books/bob".into(),
+        owner: FolderOwner::Own,
+        ..Default::default()
+    });
+    let bobs = mb.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: OUT_OF_RANGE, id: "c-bob".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mirrored =
+        mb.add_contact(Contact { folder: 60, origin: Origin { account: 1, id: "c-pf".into(), ..Default::default() }, ..Default::default() });
+    mb.repair();
+    let new_bob = mb.accounts.iter().find(|a| a.email == "bob@example.org").map(|a| a.id).expect("Bob's account stands");
+    assert_ne!(new_bob, OUT_OF_RANGE, "Bob's account was renumbered");
+    let b = mb.contact(bobs).expect("Bob's contact stands");
+    assert_eq!((b.folder, b.origin.account), (60, new_bob), "his contact follows the book that keeps the number against the mirror");
+    assert!(mb.contact(mirrored).is_none(), "the mirror's cached row goes with the mirror the swap-in drops");
+    let book = mb.contact_folders.iter().find(|f| f.id == 60).expect("the book under 60 stands");
+    assert_eq!((book.account, &book.owner), (new_bob, &FolderOwner::Own), "and it is Bob's own book now");
+}
+
+/// A move's source deletion waits for its destination Create (#1144): when the file saved the
+/// destination in a public book nobody has shown — whose row, and the contact in it, the repair
+/// removes — the link is read before that purge, or the deletion would go alone and delete the
+/// source on the server with nothing to replace it (#1270 review round 30).
+#[test]
+fn a_source_deletion_goes_when_the_purge_took_its_destination_contact() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 40, account: 1, remote: "books/ada".into(), owner: FolderOwner::Own, ..Default::default() });
+    // (The destination book: a public row nobody has picked — a stale mirror the purge takes.)
+    mb.contact_folders.push(ContactFolder { id: 50, account: 1, remote: "pf-old".into(), owner: FolderOwner::Public, ..Default::default() });
+    let src_base = Contact { folder: 40, origin: Origin { account: 1, id: "c-src".into(), ..Default::default() }, ..Default::default() };
+    let src = mb.add_contact(src_base.clone());
+    let dest = mb.add_contact(Contact {
+        folder: 50,
+        origin: Origin { account: 1, id: "c-dest".into(), ..Default::default() },
+        moved_from: src,
+        ..Default::default()
+    });
+    // (The local copy of the source is gone already: only the server still needs telling.)
+    assert!(mb.remove_contact(src).is_ok(), "the local copy leaves");
+    mb.contact_changes.push(ContactChange {
+        account: 1,
+        kind: ContactChangeKind::Delete,
+        contact: src,
+        folder: 40,
+        remote: "c-src".into(),
+        base: Some(Box::new(src_base)),
+        ..Default::default()
+    });
+    mb.contact_changes.push(ContactChange { account: 1, kind: ContactChangeKind::Create, contact: dest, folder: 50, ..Default::default() });
+    mb.repair();
+    assert!(
+        mb.contact_changes.iter().all(|c| !(c.kind == ContactChangeKind::Delete && c.contact == src)),
+        "the source deletion goes with the destination the purge took — never sent alone: {:?}",
+        mb.contact_changes.iter().map(|c| (c.kind, c.contact)).collect::<Vec<_>>()
+    );
+}
+
+/// The same wait when the account renumbering runs the purge: a damaged public row saved under
+/// an ordinary book's pair makes the pair purge drop the destination Create — inside the
+/// renumbering's section, before the round-30 capture point. The link is read before any
+/// filter drops a Create, so the source deletion still goes with it and is never sent alone
+/// (#1270 review round 32).
+#[test]
+fn a_source_deletion_goes_when_the_renumbering_purged_its_destination_create() {
+    use crate::contact_sync::{ContactChange, ContactChangeKind, ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (An unrelated account beyond range makes the repair renumber — the section that purges
+    // the saved public pairs runs with it.)
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 40, account: 1, remote: "books/ada".into(), owner: FolderOwner::Own, ..Default::default() });
+    // (Ada's ordinary destination book - and a damaged public row saved under its very pair:
+    // the pair purge takes every change against the pair, this Create included.)
+    mb.contact_folders.push(ContactFolder { id: 50, account: 1, remote: "books/ada-two".into(), owner: FolderOwner::Own, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 50, account: 1, remote: "pf-old".into(), owner: FolderOwner::Public, ..Default::default() });
+    let src_base = Contact { folder: 40, origin: Origin { account: 1, id: "c-src".into(), ..Default::default() }, ..Default::default() };
+    let src = mb.add_contact(src_base.clone());
+    let dest = mb.add_contact(Contact {
+        folder: 50,
+        origin: Origin { account: 1, id: "c-dest".into(), ..Default::default() },
+        moved_from: src,
+        ..Default::default()
+    });
+    // (The local copy of the source is gone already: only the server still needs telling.)
+    assert!(mb.remove_contact(src).is_ok(), "the local copy leaves");
+    mb.contact_changes.push(ContactChange {
+        account: 1,
+        kind: ContactChangeKind::Delete,
+        contact: src,
+        folder: 40,
+        remote: "c-src".into(),
+        base: Some(Box::new(src_base)),
+        ..Default::default()
+    });
+    mb.contact_changes.push(ContactChange { account: 1, kind: ContactChangeKind::Create, contact: dest, folder: 50, ..Default::default() });
+    let fixed = mb.repair();
+    assert!(fixed.iter().any(|m| m.contains("against a public book dropped")), "the pair purge ran and took the Create with it: {fixed:?}");
+    assert!(
+        mb.contact_changes.iter().all(|c| !(c.kind == ContactChangeKind::Delete && c.contact == src)),
+        "the source deletion goes with the Create the pair purge took — never sent alone: {:?}",
+        mb.contact_changes.iter().map(|c| (c.kind, c.contact)).collect::<Vec<_>>()
+    );
+}
+
+/// The same hand-over with both owners renumbered: the picks were clamped onto the renamed
+/// accounts, so a mirror whose account is being renamed stands under the new number among the
+/// shown books. Keying that lookup by the saved number would leave it uncounted and the
+/// ordinary book beside it handing over nothing, while the folder repair still takes the
+/// number — the contacts would stay behind (#1270 review round 32).
+#[test]
+fn a_contact_follows_its_book_when_both_owners_are_renumbered() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-books".into(), name: "Team book".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.accounts.push(Account { id: ALSO_OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    // (Ada's shown mirror stands under 60 first; Bob's own book was saved under the same
+    // number. Both accounts are beyond range: each gets a number of its own.)
+    mb.contact_folders.push(ContactFolder {
+        id: 60,
+        account: OUT_OF_RANGE,
+        remote: "pf-books".into(),
+        owner: FolderOwner::Public,
+        ..Default::default()
+    });
+    mb.contact_folders.push(ContactFolder {
+        id: 60,
+        account: ALSO_OUT_OF_RANGE,
+        remote: "books/bob".into(),
+        owner: FolderOwner::Own,
+        ..Default::default()
+    });
+    let bobs = mb.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: ALSO_OUT_OF_RANGE, id: "c-bob".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mirrored = mb.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: OUT_OF_RANGE, id: "c-pf".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.repair();
+    let new_ada = mb.accounts.iter().find(|a| a.email == "ada@example.org").map(|a| a.id).expect("Ada's account stands");
+    let new_bob = mb.accounts.iter().find(|a| a.email == "bob@example.org").map(|a| a.id).expect("Bob's account stands");
+    assert_ne!(new_ada, OUT_OF_RANGE, "Ada's account was renumbered");
+    assert_ne!(new_bob, ALSO_OUT_OF_RANGE, "Bob's account was renumbered");
+    let b = mb.contact(bobs).expect("Bob's contact stands");
+    assert_eq!((b.folder, b.origin.account), (60, new_bob), "his contact follows the book that keeps the number against the mirror");
+    assert!(mb.contact(mirrored).is_none(), "the mirror's cached row goes with the mirror the swap-in drops");
+    let book = mb.contact_folders.iter().find(|f| f.id == 60 && f.account == new_bob).expect("Bob's book under 60 stands");
+    assert_eq!(&book.owner, &FolderOwner::Own, "and it is Bob's own book now");
+}
+
+/// The same hand-over when the mirror sharing the number is stale: its pick is gone and the
+/// folder repair removes its row, so the ordinary book alone keeps the number — and its contact
+/// must follow the renumbered book just as much. Left at the abandoned number, the next refresh
+/// indexes only the repaired one and adds the contact a second time (#1270 review round 33).
+#[test]
+fn a_contact_follows_its_book_when_the_shared_mirror_is_stale() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    let mut mb = Mailbox::default();
+    // (Ada is in range and her pick is gone: the row under 60 is a stale mirror. Bob's account
+    // is beyond range and gets a number of its own.)
+    mb.accounts.push(Account { id: 1, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.accounts.push(Account { id: OUT_OF_RANGE, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.contact_folders.push(ContactFolder { id: 60, account: 1, remote: "pf-books".into(), owner: FolderOwner::Public, ..Default::default() });
+    mb.contact_folders.push(ContactFolder {
+        id: 60,
+        account: OUT_OF_RANGE,
+        remote: "books/bob".into(),
+        owner: FolderOwner::Own,
+        ..Default::default()
+    });
+    let bobs = mb.add_contact(Contact {
+        folder: 60,
+        origin: Origin { account: OUT_OF_RANGE, id: "c-bob".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mirrored =
+        mb.add_contact(Contact { folder: 60, origin: Origin { account: 1, id: "c-pf".into(), ..Default::default() }, ..Default::default() });
+    let fixed = mb.repair();
+    let new_bob = mb.accounts.iter().find(|a| a.email == "bob@example.org").map(|a| a.id).expect("Bob's account stands");
+    assert_ne!(new_bob, OUT_OF_RANGE, "Bob's account was renumbered");
+    let b = mb.contact(bobs).expect("Bob's contact stands");
+    assert_eq!((b.folder, b.origin.account), (60, new_bob), "his contact follows the book whose stale mirror left the number: {fixed:?}");
+    assert!(mb.contact(mirrored).is_none(), "the stale mirror's cached row goes with the mirror: {:?}", mb.contacts.keys().collect::<Vec<_>>());
+}
+
 /// A mirror the file saved under a padded label is brought back to the label itself before any
 /// repair asks who is a mirror: the series asks carry this group to a server that knows one
 /// spelling, and the stale-cache cleanup, the rights repair and the Close all read it too.
@@ -3280,9 +4493,8 @@ fn a_local_appointment_left_on_a_lonely_mirror_gets_a_calendar_of_its_own() {
     assert!(home.origin.account == 0 && home.origin.id.is_empty(), "an ordinary row, not a server's: {:?}", home.origin);
 }
 
-/// A public address book a file kept on an account's list stays on it as it was, through a save,
-/// a load and the repair: public address books come with a later part, and until then the pick is
-/// neither read nor dropped — the account's own books and contacts stay as they were too (#1263).
+/// A public address book on an account's list that no run has read yet stays on it as it was,
+/// through a save, a load and the repair, and the account's own books and contacts too (#1263).
 #[test]
 fn a_kept_address_book_pick_survives_the_load_and_the_repair_untouched() {
     use crate::contact_sync::ContactFolder;

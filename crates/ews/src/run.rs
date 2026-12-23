@@ -161,6 +161,11 @@ pub(crate) const ONE_AT_A_TIME: u32 = 200;
 /// its contacts a "not found" means (#1270 review round 28).
 pub(crate) const CONFIRM_ONE_AT_A_TIME: u32 = 200;
 
+/// How many more the public folders' address books shown have beside what the account's own books
+/// left of [`CONFIRM_ONE_AT_A_TIME`]: own books that spend it whole must not leave the public ones'
+/// deletions unconfirmed at every refresh.
+pub(crate) const CONFIRM_PUBLIC: u32 = 50;
+
 pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) client: &'a Client,
     pub(crate) exchange: &'a E,

@@ -617,7 +617,7 @@ const ACCOUNTS: &[&str] = &[
     // Asking the server for the list of public folders starts a browse at the next send and
     // receive — with the owner's sign-in, so the owner says when (#1263, #1270 review).
     "publicFolders.list",
-    // A calendar of the organisation's public folders (#1263): read with the
+    // A calendar or an address book of the organisation's public folders (#1263): read with the
     // owner's sign-in, and removing one removes what is kept of it here.
     "publicFolders.open",
     "publicFolders.close",

@@ -5465,13 +5465,13 @@ impl Session {
                 self.public_folders.remove(&account);
             }
         }
-        // (An undone open left the run's calendar of the folder standing outside the undo step:
-        // it goes with it, as closing the folder takes it (#1270 review).)
+        // (An undone open left the run's contacts and calendar of the folder standing outside the
+        // undo step: they go with it, as closing the folder takes them (#1270 review).)
         for account in crate::cmd::public_folders::open_changed(&now, &self.mailbox) {
             for id in crate::cmd::public_folders::closed_by(&now, &self.mailbox, account) {
                 self.public_closes.note(account, &id);
             }
-            crate::cmd::public_folders::after_open_swap(&mut self.mailbox, account);
+            crate::cmd::public_folders::after_open_swap(&mut self.mailbox, &now, account);
         }
         // Where each message is, is looked at afresh.
         self.graph_index = Default::default();
@@ -5576,7 +5576,10 @@ impl Session {
                 let there = |m: &Mailbox| m.event(item).is_some() || m.task(item).is_some();
                 let other = now.task(item).is_some() && !there(&step.mailbox);
                 let contact = now.contact(item).is_some() && step.mailbox.contact(item).is_none() && step.touched.changed_contact(item);
-                if event || other || contact {
+                // (A contact a run brought of a public book the step's mailbox doesn't show: the swap
+                // takes it with the book, as closing the folder does (#1270 review).)
+                let public = crate::cmd::public_folders::swap_takes_contact(&step.mailbox, now, &item);
+                if event || other || contact || public {
                     return true;
                 }
                 // (The last trim of `keep_in_step`: when the merge fills the calendar table, a public pick
@@ -5590,7 +5593,7 @@ impl Session {
                 let back = back.get_or_insert_with(|| {
                     let (mut back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, now, self.interface_language);
                     for account in crate::cmd::public_folders::open_changed(&back, now) {
-                        crate::cmd::public_folders::after_open_swap(&mut back, account);
+                        crate::cmd::public_folders::after_open_swap(&mut back, now, account);
                     }
                     back
                 });
@@ -5663,7 +5666,7 @@ impl Session {
         // (An undone open takes its folder's data with it, as closing does: the preview runs the
         // same cleanup the undo itself will (#1270 review).)
         for account in crate::cmd::public_folders::open_changed(&back, now) {
-            crate::cmd::public_folders::after_open_swap(&mut back, account);
+            crate::cmd::public_folders::after_open_swap(&mut back, now, account);
         }
         let taken = now.messages.keys().filter(|k| !back.messages.contains_key(k)).copied().collect();
         let categories_gone = |now: &[Category], to: &[Category]| -> Vec<String> {

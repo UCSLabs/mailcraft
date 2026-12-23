@@ -12,6 +12,7 @@
 //! (`EwsDirectoryResult::check`), and every download is merged through
 //! [`super::remote::take_in_events`], which tidies each item first.
 
+use mailcraft_model::contact_sync::FolderOwner;
 use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
 use mailcraft_model::{Account, AccountKind, EwsServer, Id, Mailbox};
 use serde_json::{Value, json};
@@ -154,14 +155,13 @@ pub fn ews_directory_request(
         // category and UpdateItem each, as Graph's sweep does.
         mailcraft_model::remote::EventsUpload { rename: None, ..upload }
     });
-    // The public folders' calendars the owner picked, and their listing when asked (#1263). A
-    // picked public address book stays in the file as it is and isn't read: public address books
-    // come with a later part.
+    // The public folders' calendars and books the owner picked, and their listing when asked (#1263).
+    // A read of the calendar alone takes their calendars and nothing else (#1274).
     let (public, browse_public) = if a.is_shared() {
         (Vec::new(), false)
     } else {
         let mut public: Vec<mailcraft_model::PublicFolder> =
-            a.opened_public.iter().filter(|picked| picked.kind == mailcraft_model::PublicFolderKind::Calendar).cloned().collect();
+            a.opened_public.iter().filter(|picked| whole || picked.kind == mailcraft_model::PublicFolderKind::Calendar).cloned().collect();
         public.truncate(mailcraft_model::MAX_PUBLIC_FOLDERS);
         (public, whole && s.public_folders.get(&account).is_some_and(|listing| listing.asked))
     };
@@ -234,18 +234,20 @@ pub fn ews_directory_request(
     // contact changes goes first (the days on screen read calendars alone).
     let contact_changes = super::contacts_remote::contact_upload(s, account).ok().filter(|upload| whole && !upload.ops.is_empty());
     let contacts = whole && a.keeps_contacts();
-    // (What the mailbox holds in each of the account's own books, by the id a run reads the book
-    // under (empty: the main one): a listing of several pages asks about a held contact its
-    // listings step over before it lets the merge remove the copy (#1270 review).)
+    // (What the mailbox holds in each of the account's own books and of the public folders' shown,
+    // by the id a run reads the book under (empty: the main one): a listing of several pages asks
+    // about a held contact its listings step over before it lets the merge remove the copy (#1270
+    // review).)
     let contact_held = contacts.then(|| {
         s.mailbox
             .contact_folders
             .iter()
-            // (Only the account's own books: another owner's main folder is named by the empty id
+            // (Only the books this run reads: another owner's main folder is named by the empty id
             // too, and the run reads a book by that name (#3093 review).)
-            .filter(|f| f.account == account && f.owner.is_own())
+            .filter(|f| f.account == account && (f.owner.is_own() || f.owner == FolderOwner::Public))
             .map(|f| mailcraft_model::sync::BookHeld {
                 book: f.remote.clone(),
+                public: f.owner == FolderOwner::Public,
                 cursor: f.confirm_cursor,
                 ids: {
                     let mut ids: Vec<String> = s
@@ -342,8 +344,8 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     }
     let account = result.account;
     // (A public folder the owner closed while this run was on its way must not come back with it:
-    // its calendar and its events are passed over, and what `close` removed of them stays
-    // removed. The account's own parts, and the folders still shown, are applied.)
+    // its calendar, its events and its address book are passed over, and what `close` removed of
+    // them stays removed. The account's own parts, and the folders still shown, are applied.)
     // (The picked public calendars: an address book picked under an id says nothing of a
     // calendar of that id, and an ordinary download for it must not wait for a descriptor
     // the pick can never bring (#1270 review).)
@@ -352,12 +354,12 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // or an open one's be passed over (#1270 review round 21).)
     // (One closed after this run was asked for and picked again since is passed over as well: what
     // the run read of it belongs to the selection that ended, and the next run reads it afresh.)
-    let opened: Vec<String> = a
-        .opened_public
-        .iter()
-        .filter(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar && !s.public_closes.since(result.public_selection, account, &o.id))
-        .map(|o| o.id.trim().to_owned())
-        .collect();
+    let shown = |kind: mailcraft_model::PublicFolderKind| -> Vec<String> {
+        let picks = a.opened_public.iter().filter(|o| o.kind == kind && !s.public_closes.since(result.public_selection, account, &o.id));
+        picks.map(|o| o.id.trim().to_owned()).collect()
+    };
+    let opened = shown(mailcraft_model::PublicFolderKind::Calendar);
+    let opened_books = shown(mailcraft_model::PublicFolderKind::Contacts);
     let is_public = |c: &mailcraft_model::remote::RemoteCalendar| mailcraft_model::is_public_group(&c.group);
     let stale_public = |id: &str| !opened.iter().any(|o| o == id);
     let closed_public: Vec<String> = result
@@ -488,6 +490,13 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // The contacts merge through the same code a Microsoft account's do, folder by folder.
     let mut contacts = 0usize;
     for download in &result.contacts {
+        // (A public book closed meanwhile is passed over, like its calendar. The pick has to be one
+        // of an address book: the same folder id picked as a calendar after a refreshed listing
+        // changed its kind is no word that its contacts are wanted (#1270 review).)
+        let public = download.folder.as_ref().filter(|f| f.owner == FolderOwner::Public);
+        if public.is_some_and(|f| !opened_books.iter().any(|pick| pick == f.id.trim())) {
+            continue;
+        }
         // (This book's confirmation cursor steps with this read alone — by what the read actually
         // put to the server one at a time: the by-id window's head stands where this book's
         // confirmations stopped working, so the days on screen and the other accounts' runs can't
@@ -514,7 +523,9 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // held contacts than a refresh confirms never reads whole (CodeRabbit on #3093). Only a run
     // the server answered about contacts counts: a stop before the first answer still leaves an
     // empty, incomplete entry, and it checked nothing.)
-    let answered = result.contacts.iter().any(|list| list.complete || !list.contacts.is_empty() || !list.gone.is_empty() || list.confirm_walked > 0);
+    let own = |list: &&mailcraft_model::remote::ContactsDownload| list.folder.as_ref().is_none_or(|f| f.owner != FolderOwner::Public);
+    let answered =
+        result.contacts.iter().filter(own).any(|list| list.complete || !list.contacts.is_empty() || !list.gone.is_empty() || list.confirm_walked > 0);
     let released = answered && super::contacts_remote::release_unconfirmed(s, account);
     // The address books gone from the server: their folders go with them, and a change that
     // waited to go up stays here unfiled rather than being lost (as a Microsoft account's).
