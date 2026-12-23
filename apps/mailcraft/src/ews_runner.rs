@@ -92,6 +92,8 @@ impl AuthProblem {
 #[derive(Default)]
 struct SignIn {
     scheme: Option<Scheme>,
+    /// The address the run sends its password to the Basic way, once it does.
+    basic_at: String,
     /// The held connection of an NTLM run, signed in.
     connection: Option<Connection>,
     /// The held connection is the first request's, which has not signed in yet: the NTLM sign-in
@@ -240,8 +242,12 @@ impl Transport {
         let mut state = self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         // (How a request the run can do without signs in, asked before any other, says nothing of
         // how the account's service does: Autodiscover's address may ask for another way, or for
-        // none. The next request asks the server again, CodeRabbit on #1270.)
-        if state.scheme.is_none() && request.is_optional() {
+        // none. The next request asks the server again, CodeRabbit on #1270. Nor does what the
+        // service asked for say anything of another address: a password sent the Basic way can be
+        // used again by whoever reads it, so a request the run can do without takes one only to an
+        // address that asks for it.)
+        let elsewhere = state.scheme == Some(Scheme::Basic) && state.basic_at != request.url();
+        if request.is_optional() && (state.scheme.is_none() || elsewhere) {
             return self.send_signed(&mut SignIn::default(), request);
         }
         self.send_signed(&mut state, request)
@@ -269,13 +275,23 @@ impl Transport {
                     max_response: request.max_response_bytes(),
                     trusted: &self.trusted,
                 };
-                let answer = probe.send(&ask).map_err(|error| self.judged_for(error, request))?;
+                let mut answer = probe.send(&ask).map_err(|error| self.judged_for(error, request))?;
                 if answer.status != 401 {
-                    state.scheme = Some(Scheme::Basic);
-                    return self.alone(request, true).map(Self::response);
+                    if !request.is_optional() {
+                        request.url().clone_into(&mut state.basic_at);
+                        state.scheme = Some(Scheme::Basic);
+                        return self.alone(request, true).map(Self::response);
+                    }
+                    // (Nobody asked for a password: a request the run can do without goes without,
+                    // unless the whole of it is asked for one.)
+                    answer = self.alone(request, false)?;
+                    if answer.status != 401 {
+                        return Ok(Self::response(answer));
+                    }
                 }
                 match auth::choose(&answer.challenges) {
                     Ok(Scheme::Basic) => {
+                        request.url().clone_into(&mut state.basic_at);
                         state.scheme = Some(Scheme::Basic);
                         self.alone(request, true).map(Self::response)
                     }
