@@ -569,6 +569,7 @@ pub(super) fn open(st: &mut State, file: &Path, len: u64, progress: &OpenProgres
         mailbox,
         split: true,
         unavailable: 0,
+        again: 0,
         loaded: 0,
         deferred: filled.deferred,
         unfinished: 0,

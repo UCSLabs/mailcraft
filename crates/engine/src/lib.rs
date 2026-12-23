@@ -110,8 +110,8 @@ pub use mailcraft_model as model;
 pub use mailcraft_time as time;
 pub use session::{
     AfterRemoval, BodyFormat, BodyLater, BodyRead, CalView, Clock, Compose, ComposeMode, Doc, Drawn, Filter, InsertedSignature, MAX_SELECTED_EVENTS,
-    Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, RefusedDocument, RefusedDocuments, Scope, SelectedEvent,
-    Selection, Session, SignatureEdit, SortBy, Stays, TaskFilter, TaskSort, ViewState, WordIndex,
+    MAX_THEN_BY, Missing, Module, Pane, Part, PeopleSort, Prefs, Quote, READ_DELAY_MAX, ReadIn, RefusedDocument, RefusedDocuments, Scope,
+    SelectedEvent, Selection, Session, SignatureEdit, SortBy, SortKey, Stays, TaskFilter, TaskSort, ViewState, WordIndex, clean_then_by,
 };
 
 /// What a message says instead of text that couldn't be read back from where the mailbox keeps
@@ -494,6 +494,8 @@ mod import_tree_tests;
 mod list_headings_tests;
 #[cfg(test)]
 mod list_in_view_tests;
+#[cfg(test)]
+mod list_multi_sort_tests;
 #[cfg(test)]
 mod list_sort_tests;
 #[cfg(test)]

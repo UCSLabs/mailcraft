@@ -375,6 +375,7 @@ const SAFE: &[&str] = &[
     "view.changeView",
     "view.density",
     "view.shadeRows",
+    "view.highlightUnread",
     "view.zoom",
     "view.zoomIn",
     "view.zoomOut",

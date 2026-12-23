@@ -742,6 +742,59 @@ pub(crate) fn composing_account(s: &Session, account: Id) -> Id {
     s.mailbox.archive_owner(account).map_or(account, |owner| owner.id)
 }
 
+/// `m` went to nobody but the sign-in's own mailboxes: at least one address in To or Cc, and
+/// each of them, and each Bcc address a sent copy kept, one the account answers as.
+fn to_itself(s: &Session, m: &Message) -> bool {
+    let mine = |a: &Address| answers_as(s, m.account, &a.email);
+    (!m.to.is_empty() || !m.cc.is_empty()) && m.to.iter().chain(&m.cc).chain(&m.bcc).all(mine)
+}
+
+/// The To line of a reply to `m`, sent from `from` (an address of the account `m` is answered
+/// from, `""` for its own); `sent_as`: `m` is the owner's own Sent copy from a sender address
+/// ([`own_sent_copy_from`], #1313), so `from` is that address and counts as the owner's here (only
+/// there: in the Inbox a send-as address is someone else's). In order, the first that names anybody:
+/// - its Reply-To addresses that aren't the owner's (#736: a web form sends as the owner, with the
+///   customer in Reply-To);
+/// - when the message was sent from this account's side to nobody but this sign-in's own mailboxes
+///   (at least one address in To or Cc, none outside), its Reply-To addresses other than the one
+///   the reply is from (each of them one of the owner's own addresses, as the first step took the
+///   rest): a form writing to its own mailbox with another of the owner's accounts in Reply-To
+///   (#2769). A Sent copy from a send-as address is no form's: this step passes it over;
+/// - when it was sent from this account's side to others, or is such a Sent copy, its To
+///   addresses, less the address the reply is from (#1727);
+/// - its sender.
+fn reply_line(s: &Session, m: &Message, from: &str, sent_as: bool) -> Vec<Address> {
+    let acc = s.mailbox.account(m.account);
+    let is_from = |a: &Address| acc.is_some_and(|acc| acc.from_address(from).same_mailbox(a));
+    let mut to: Vec<Address> = Vec::new();
+    let add = |to: &mut Vec<Address>, a: &Address| {
+        if to.len() < mailcraft_mime::MAX_RECIPIENTS && !to.iter().any(|x| x.same_mailbox(a)) {
+            to.push(a.clone());
+        }
+    };
+    for a in m.reply_to.iter().filter(|a| !is_owners(s, &a.email) && !(sent_as && is_from(a))) {
+        add(&mut to, a);
+    }
+    if !to.is_empty() {
+        return to;
+    }
+    let sent = sent_from(s, m.account, &m.from.email);
+    if sent && to_itself(s, m) {
+        for a in m.reply_to.iter().filter(|a| !is_from(a)) {
+            add(&mut to, a);
+        }
+    }
+    if to.is_empty() && (sent || sent_as) {
+        for a in m.to.iter().filter(|a| !is_from(a)) {
+            add(&mut to, a);
+        }
+    }
+    if to.is_empty() {
+        add(&mut to, &m.from);
+    }
+    to
+}
+
 fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     let place = read_in(v)?;
     // A forward carries every file; a reply only quotes the text and the pictures it shows.
@@ -768,10 +821,6 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     let sent_as = own_sent_copy_from(s, &m);
     let from = sent_as.clone().unwrap_or_else(|| reply_from(s, &m));
     let is_from = |a: &Address| s.mailbox.account(m.account).is_some_and(|acc| acc.from_address(&from).same_mailbox(a));
-    // The owner's own Sent copy as a send-as address: that address is the reply's From, so it is
-    // left out of Reply-To and Reply All too (only there: in the Inbox it is someone else's).
-    let sent_as_from = |a: &Address| sent_as.is_some() && is_from(a);
-    let is_mine = |a: &Address| is_owners(s, &a.email) || sent_as_from(a);
     let (to, cc) = match mode {
         ComposeMode::Forward => (Vec::new(), Vec::new()),
         _ => {
@@ -782,32 +831,13 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
                     list.push(a.clone());
                 }
             };
-            // Reply-To comes first, whoever From is (#736: a web form sends as the owner, with
-            // the customer in Reply-To), less the owner's own addresses.
-            let mut to: Vec<Address> = Vec::new();
-            for a in m.reply_to.iter().filter(|a| !is_mine(a)) {
-                add(&mut to, &[], a);
-            }
-            if to.is_empty() {
-                // A reply to a message sent from this account goes to the people it was sent to,
-                // less the address the reply is from; else to the sender, also when Reply-To
-                // names nobody but the owner, and when it came from another of his accounts
-                // (#1727).
-                let others: Vec<&Address> = m.to.iter().filter(|a| !is_from(a)).collect();
-                if (sent_from(s, m.account, &m.from.email) || sent_as.is_some()) && !others.is_empty() {
-                    for a in others {
-                        add(&mut to, &[], a);
-                    }
-                } else {
-                    add(&mut to, &[], &m.from);
-                }
-            }
+            let mut to = reply_line(s, &m, &from, sent_as.is_some());
             let mut cc = Vec::new();
             if mode == ComposeMode::ReplyAll {
                 // The owner's own Sent copy as a send-as address is mail the owner sent: every
                 // owner address is left out, as for one sent from the owner's own.
                 let skip = |a: &Address| {
-                    if sent_as.is_some() { is_owners(s, &a.email) || sent_as_from(a) } else { reply_all_skips(s, m.account, &m.from, a) }
+                    if sent_as.is_some() { is_owners(s, &a.email) || is_from(a) } else { reply_all_skips(s, m.account, &m.from, a) }
                 };
                 for a in m.to.iter().filter(|a| !skip(a)) {
                     add(&mut to, &[], a);
