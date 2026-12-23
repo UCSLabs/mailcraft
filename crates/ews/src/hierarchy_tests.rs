@@ -19,6 +19,11 @@ const URL: &str = "https://mail.example.org/EWS/Exchange.asmx";
 /// An answer with a folder of each name, whose `IncludesLastFolderInRange` says `flag` (`None`:
 /// the answer has no such element).
 fn page_with(flag: Option<&str>, names: &[&str]) -> HierarchyPage {
+    page_asked_from("", flag, names)
+}
+
+/// [`page_with`], asked for from the state `from`; its own is "s1".
+fn page_asked_from(from: &str, flag: Option<&str>, names: &[&str]) -> HierarchyPage {
     let folders: String = names
         .iter()
         .enumerate()
@@ -30,7 +35,7 @@ fn page_with(flag: Option<&str>, names: &[&str]) -> HierarchyPage {
          <m:SyncFolderHierarchyResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:SyncState>s1</m:SyncState>{flag}<m:Changes>{folders}</m:Changes></m:SyncFolderHierarchyResponseMessage>\
          </m:ResponseMessages></m:SyncFolderHierarchyResponse></s:Body></s:Envelope>"
     );
-    SyncFolderHierarchy::new("").answer(&Reply::parse(body.as_bytes()).unwrap()).unwrap()
+    SyncFolderHierarchy::new(from).answer(&Reply::parse(body.as_bytes()).unwrap()).unwrap()
 }
 
 fn page_of(names: &[&str]) -> HierarchyPage {
@@ -75,13 +80,25 @@ fn a_flag_that_says_neither_true_nor_false_is_not_the_last_page() {
 
 /// An answer without the flag is taken as the last page, as before. This pins today's reading:
 /// whether it should be is what #2589 settles for `IncludesLastItemInRange` in `SyncFolderItems`,
-/// and the folder list follows its answer in a change of its own (#3001). One that brings a folder
-/// says that it didn't say, for the check before a folder is deleted for good (#3141).
+/// and the folder list follows its answer in a change of its own (#3001). For the check before a folder
+/// is deleted for good it is no proof of that (#3141): more may follow, unless it brings nothing and has
+/// the state it was asked from, "s1". Then no more can be read, but the server still didn't say (#3189).
 #[test]
 fn an_answer_without_the_flag_is_still_the_last_page() {
-    for (flag, names, unsaid) in [(None, &["Plans"][..], true), (None, &[], false), (Some("1"), &["Plans"], false), (Some(""), &["Plans"], false)] {
-        let page = page_with(flag, names);
-        assert_eq!((page.last, page.unsaid), (flag != Some(""), unsaid), "{flag:?}, {names:?}");
+    let plans = &["Plans"][..];
+    for (from, flag, names, reach) in [
+        ("", None, plans, Reach::More),
+        ("s1", None, plans, Reach::More),
+        ("", None, &[], Reach::More),
+        ("s0", None, &[], Reach::More),
+        ("s1", None, &[], Reach::Still),
+        ("", Some("1"), plans, Reach::End),
+        ("s1", Some("true"), &[], Reach::End),
+        ("", Some(""), plans, Reach::More),
+        ("s1", Some("0"), &[], Reach::More),
+    ] {
+        let page = page_asked_from(from, flag, names);
+        assert_eq!((page.last, page.reach), (!matches!(flag, Some("" | "0")), reach), "{from:?}, {flag:?}, {names:?}");
     }
 }
 

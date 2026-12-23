@@ -11,7 +11,9 @@
 //! owner had of them when he deleted it ([`Shown`]). Anything more keeps the folder on the server,
 //! and so does a folder under it that isn't a mail folder, or can't be read: the owner isn't shown
 //! it, and it may hold mail, or a mail folder (#3141). One whose place the list doesn't say may be
-//! under it. The folder itself is gone only when no entry of the list is it, or may be it.
+//! under it. (One whose parent the list names but doesn't have is not looked for: a server that hides a
+//! folder and lists those in it would have every deletion refused.) The folder itself is gone only when
+//! the server said that the list ended, and no entry of it is the folder, may be it, or lies in it.
 //!
 //! `DeleteFolder` takes no condition on what the folder holds: what comes into a folder after it was
 //! read here, and before that request, goes with it. In between, a busy server may ask to be waited
@@ -19,9 +21,12 @@
 //! ([`Found::Stale`]), nor does one after which `DeleteFolder` had to wait: it is made again (`up.rs`).
 //!
 //! Every list is capped and every walk bounded; a check that can't be finished is no check, and
-//! the folder isn't deleted. A page that brings something and doesn't say whether it is the last is
-//! no end either: the list is read on until the server says so, or a page brings nothing (#3141).
-//! Nothing read here is kept: the states the server gives are let go.
+//! the folder isn't deleted. A list is read on until the server says that it ended or, where it doesn't
+//! say, until a page brings nothing and has the state it was asked from: asking on would be the same
+//! request ([`Reach`], #3141). An answer that isn't whole is no check either, nor one with something in
+//! it that its reader passes over: its class is `Warning`, or it has a change of a kind this program
+//! doesn't know or of another namespace, more in one change than its reader takes, or the changes or the
+//! flag twice. Nothing read here is kept: the states the server gives are let go.
 
 use std::collections::{HashMap, HashSet};
 
@@ -31,6 +36,7 @@ use crate::error::ResponseCode;
 use crate::hierarchy::SyncFolderHierarchy;
 use crate::http::HttpExchange;
 use crate::items::{Shape, SyncFolderItems};
+use crate::reply::Reach;
 use crate::run::{Asked, MAX_HIERARCHY_PAGES, MIN_PAGE, PAGE, Run};
 
 /// Most pages of all the items the check reads.
@@ -57,7 +63,7 @@ impl<E: HttpExchange> Run<'_, E> {
     /// (called off, the sign-in refused, the server busy or out of reach): the deletion then
     /// waits, unsent.
     pub(crate) async fn unshown(&mut self, id: &str, shown: &Shown) -> Result<Found, Asked> {
-        let (shown_folders, shown_messages) = shown.sets();
+        let (shown_folders, mut shown_messages) = shown.sets();
         // Every mail folder the server has, by the folder it lies in (one moved while the list was
         // read comes again in a later page: by both).
         let mut under: HashMap<String, Vec<String>> = HashMap::new();
@@ -71,7 +77,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // The run's waits for a busy server when the first page of the list was in.
         let mut waits = None;
         let mut state = String::new();
-        let mut ended = false;
+        let mut reach = Reach::More;
         // (No more pages than a run's read follows: a folder kept comes back only in that read.)
         for _ in 0..MAX_HIERARCHY_PAGES {
             // (The run's own store's: a folder of the online archive is only in the archive's, #3141.)
@@ -104,17 +110,22 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 unchecked.insert(parent);
             }
-            state = page.state;
-            if page.last && !page.unsaid {
-                ended = true;
+            (state, reach) = (page.state, page.reach);
+            if reach != Reach::More {
                 break;
             }
         }
-        if !ended {
+        if matches!(reach, Reach::More | Reach::Unread) {
             return Ok(Found::Unknown);
         }
         if !known.contains(id) {
-            return Ok(if passed_over { Found::Unknown } else { Found::Gone });
+            // (Where the server never said that the list ended, the folder may be in what it left out
+            // (#3189); so it is when the list has a folder that lies in it. Nor is a list with no mail
+            // folder at all taken for whole, as a mailbox always has one. An online archive may have none:
+            // there the deletion of a folder already gone is refused too.)
+            let named = under.contains_key(id) || unchecked.contains(id);
+            let gone = reach == Reach::End && !passed_over && !named && !known.is_empty();
+            return Ok(if gone { Found::Gone } else { Found::Unknown });
         }
         // The folder and those under it.
         let mut unshown = 0u32;
@@ -160,6 +171,8 @@ impl<E: HttpExchange> Run<'_, E> {
             // (A page too heavy to read is asked smaller, as a run's read of the folder is (#1784);
             // the pages stay capped, so a folder too heavy to be checked that way keeps it, #2417.)
             let mut size = PAGE;
+            // An answer was too heavy to read, and nothing of it has come in a smaller page yet.
+            let mut heavy = false;
             loop {
                 pages = pages.saturating_add(1);
                 if pages > MAX_ITEM_PAGES {
@@ -173,6 +186,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     Ok(page) => page,
                     Err(Asked::TooLarge) if size > MIN_PAGE => {
                         size = (size / 2).max(MIN_PAGE);
+                        heavy = true;
                         continue;
                     }
                     // (Gone meanwhile: the folder, when it is the one to delete; else nothing of it.)
@@ -181,18 +195,24 @@ impl<E: HttpExchange> Run<'_, E> {
                     Err(stop @ Asked::Stop(_)) => return Err(stop),
                     Err(_) => return Ok(Found::Unknown),
                 };
-                for message in &page.messages {
+                // (One whose read state changed is there too, listed before or not.)
+                for id in page.messages.iter().map(|m| &m.server.id).chain(page.read.iter().map(|r| &r.id)) {
                     messages = messages.saturating_add(1);
                     if messages > MAX_SHOWN_MESSAGES {
                         return Ok(Found::Unknown);
                     }
-                    if !shown_messages.contains(&Shown::key(&message.server.id)) {
+                    // (Counted once, however often it is named.)
+                    if shown_messages.insert(Shown::key(id)) {
                         unshown = unshown.saturating_add(1);
                     }
                 }
+                // (One that only says that items are gone brings nothing of it.)
+                heavy &= page.messages.is_empty() && page.read.is_empty();
                 state = page.state;
-                if page.last && !page.unsaid {
-                    break;
+                match page.reach {
+                    Reach::More => {}
+                    Reach::End | Reach::Still if !heavy => break,
+                    _ => return Ok(Found::Unknown),
                 }
             }
             // (Enough to know: the folders after it are read when the check is made again.)

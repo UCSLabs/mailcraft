@@ -7,8 +7,8 @@
 //! `apps/mailcraft/src/ews_up_flow.rs`.)
 
 use mailcraft_model::sync::{
-    DraftDone, EwsFolderDeltas, EwsMessagePage, FolderChange, FolderChangeDone, GraphFolder, GraphMessage, MessageChange, MessageChangeDone,
-    MessageOutcome, SendDone, SendOutcome, ServerMessage,
+    ChangeOutcome, DraftDone, EwsFolderDeltas, EwsMessagePage, FolderChange, FolderChangeDone, GraphFolder, GraphMessage, MessageChange,
+    MessageChangeDone, MessageOutcome, SendDone, SendOutcome, ServerMessage,
 };
 use mailcraft_model::{Address, FolderKind, Id, Message, Queued};
 use serde_json::{Value, json};
@@ -538,6 +538,29 @@ fn a_folder_deleted_for_good_goes_up() {
     assert!(s.mailbox.folder(projects).is_none());
     let request = ews_mail_request(&s, account, false).unwrap();
     assert!(request.changes.iter().any(|c| matches!(c, FolderChange::Delete { id, .. } if id == "F5")), "{:?}", request.changes);
+}
+
+/// The deletion of a folder that is gone from a server whose folder list never says that it ended is
+/// refused, as the folder may be in what the list left out (#3189). It is said once, and that is the end
+/// of it: the list read afresh doesn't bring the folder back, and the next run doesn't ask about it.
+#[test]
+fn a_refused_deletion_of_a_folder_that_is_gone_is_said_once_and_ends() {
+    let (mut s, account, ..) = setup();
+    let projects = s.mailbox.folder_by_server(account, "F5").unwrap();
+    s.run("folder.delete", &json!({"id": projects})).unwrap();
+    s.run("folder.delete", &json!({"id": projects})).unwrap();
+    let mut asked = ews_mail_request(&s, account, false).unwrap().changes;
+    asked.retain(|c| matches!(c, FolderChange::Delete { id, .. } if id == "F5"));
+    let refused = FolderChangeDone { change: asked.remove(0), outcome: ChangeOutcome::Refused { why: "it couldn't be checked".into() } };
+    let said = took(&mut s, account, mailcraft_model::sync::EwsMailResult { changes: vec![refused], partial: true, ..piece(account) });
+    assert_eq!(said["errors"], json!(["Couldn't delete a folder on the server: it couldn't be checked"]));
+    let kinds =
+        [("F1", FolderKind::Inbox), ("F2", FolderKind::Sent), ("F3", FolderKind::Drafts), ("F4", FolderKind::Deleted), ("F6", FolderKind::Junk)];
+    let afresh = EwsFolderDeltas { changed: kinds.map(|(id, kind)| folder(id, id, kind)).to_vec(), afresh: true, ..Default::default() };
+    let said = took(&mut s, account, mailcraft_model::sync::EwsMailResult { folders: Some(afresh), hierarchy: "H2".into(), ..piece(account) });
+    assert_eq!(said["errors"], json!([]));
+    assert!(s.mailbox.folder_by_server(account, "F5").is_none() && s.mailbox.queued.is_empty());
+    assert!(ews_mail_request(&s, account, false).unwrap().changes.is_empty());
 }
 
 /// 0.10.0 listed the server's Outbox as a folder of its own, and mail moved into it from this
