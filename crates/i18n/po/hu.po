@@ -10685,6 +10685,12 @@ msgstr "Levelezés, vagy a modul, amely a MailCraft bezárásakor nyitva volt: L
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft most tartsa {account} lépést Microsoft keresztül Microsoft Graph, ahogy az Outlook az interneten csinál, ahelyett, hogy IMAP. A mappák, zászlók, kategóriák és vázlatok majd egyezni, amit látsz az Outlook, és a posta folyamatosan jön, még ott is, ahol a szervezet kikapcsolta IMAP ki."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "A MailCraft nem tudja megkérdezni a naptárat tároló kiszolgálótól, mikor vannak mások elfoglaltak: csak a saját naptárad van feltüntetve."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11556,6 +11562,12 @@ msgstr "A Microsoft nem engedi, hogy a MailCraft szinkronban tartsa ezt a postaf
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "A Microsoft ezt nem kínálja ilyen típusú fiókhoz."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "A Microsoft személyes fióknak (Outlook.com) nem mondja meg, mikor vannak mások elfoglaltak: csak a saját naptárad van feltüntetve."
 
 #. name
 #: crates/model/src/sync.rs
@@ -27853,8 +27865,8 @@ msgstr "szüksége van a Google-bejelentkezésre"
 msgid "needs a Gmail account"
 msgstr "Gmail-fiókra van szüksége"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "legalább két postafiók szükséges (a megosztott postafiók is számít)"
@@ -29596,6 +29608,12 @@ msgstr "az üzenet egyszerű szöveg. Előbb váltson HTML-formátumra."
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "a levél nincs titkosítva"
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "az üzenet arra vár, hogy újra letöltődjön a kiszolgálójáról; a melléklet eltávolítható, amint megérkezett"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32446,6 +32464,14 @@ msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} üzenet már itt van, ezért kimaradt"
 msgstr[1] "{n} üzenet már itt van, ezért kimaradt"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "{n} üzenet újra letöltődik a kiszolgálójáról."
+msgstr[1] "{n} üzenet újra letöltődik a kiszolgálójáról."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

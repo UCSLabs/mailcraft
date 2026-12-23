@@ -71,8 +71,10 @@ pub(crate) const BUSY_TRIES: u32 = 3;
 /// The most folders one run reads, and the most pages of one folder.
 const MAX_FOLDERS: usize = 2_000;
 const MAX_PAGES: usize = 5_000;
-/// The most pages of the folder list one read follows.
-pub(crate) const MAX_HIERARCHY_PAGES: usize = 20;
+/// The most pages of the folder list one read follows: a run's, and the check's before a folder is
+/// deleted for good, so that a folder the check keeps on the server, having read the list to its
+/// end, comes back in the next read of the list afresh, which reads as far (#3087).
+pub(crate) const MAX_HIERARCHY_PAGES: usize = 50;
 /// The most messages one fetch asks for.
 const MAX_FETCH: usize = 100;
 /// The most octets one fetch holds at once: it keeps every message it fetched until it returns, so
@@ -534,7 +536,11 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut skipped = 0usize;
         // (What is in `unreadable_in` already, looked up in one step: a server may name thousands.)
         let mut seen = std::collections::HashSet::new();
-        for _ in 0..MAX_HIERARCHY_PAGES {
+        // (The pages of this read: a read afresh after a state the server no longer knows follows
+        // as many as any, the answer that refused the state not among them.)
+        let mut pages = 0usize;
+        while pages < MAX_HIERARCHY_PAGES {
+            pages = pages.saturating_add(1);
             let op = SyncFolderHierarchy::new(&state).in_store(self.store);
             match self.ask(&op.element(), &|reply| op.answer(reply)).await {
                 Ok(page) => {
@@ -588,7 +594,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                 }
                 Err(Asked::Code(ResponseCode::InvalidSyncState)) if !tried_afresh => {
-                    (state, tried_afresh, skipped) = (String::new(), true, 0);
+                    (state, tried_afresh, skipped, pages) = (String::new(), true, 0, 0);
                     seen.clear();
                     deltas = EwsFolderDeltas { afresh: true, ..EwsFolderDeltas::default() };
                     log::info!("ews folders: the server no longer knows the folder list's state; reading it afresh");

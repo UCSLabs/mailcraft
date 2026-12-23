@@ -121,7 +121,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"id"?: number} — a Digitally signed or Encrypted message that hasn't the bytes it came as (#30) has them downloaded again from its server at its account's next Send/Receive; nothing else of it changes. Refused, with why, for any other message, one that has them, and one whose server can't give them"#)
             .selection(check_again::needs_checkable),
         CommandSpec::new("mail.removeAttachment", "Remove Attachment", "Attachments › Actions", remove_attachment)
-            .params(r#"{"index": number, "id"?: number} — of a Digitally signed or Encrypted message, the bytes it came as go too (#30)"#)
+            .params(r#"{"index": number, "id"?: number} — of a Digitally signed or Encrypted message, the bytes it came as go too (#30). Refused while the message waits to be downloaded again from its server whole (#3100), which would bring the file back"#)
             .selection(needs_message),
     ]
 }
@@ -1229,6 +1229,14 @@ fn open_attachment(s: &mut Session, v: &Value) -> CmdResult {
 
 fn remove_attachment(s: &mut Session, v: &Value) -> CmdResult {
     let (id, index) = attachment_target(s, v)?;
+    // One waiting to be downloaded whole from its server (its content gone from the content
+    // folder, #3100, or text read wrongly, #185) would have the file brought back by that
+    // download, and the bytes it came as with it: refused until it has come. (One whose original
+    // alone is asked for keeps its files, [`check_again::ask`], unless its server has had another
+    // version of it since, [`Message::stale`]: what comes is then taken whole, `take_mime`.)
+    if s.mailbox.message(id).is_some_and(|m| m.unfetched && (!m.original_wanted || m.stale)) {
+        return Err(fail("the message waits to be downloaded again from its server; an attachment can be removed once it has come"));
+    }
     let m = s.mailbox.message_mut(id)?;
     let removed = m.attachments.remove(index);
     // The bytes it came as hold the file still: they go with it (#30), so that a copy of the
@@ -1236,8 +1244,8 @@ fn remove_attachment(s: &mut Session, v: &Value) -> CmdResult {
     (m.original, m.parts_removed) = (None, true);
     // The server isn't told: what it says of whether the message has attachments no longer
     // holds, and what its parts say now stands for it until the server's copy is fetched again
-    // (#575). One waiting to be fetched again has its parts here: they say, not the hint kept
-    // for it. A draft goes by its own files anyway.
+    // (#575). One waiting for the bytes it came as alone has its parts here: they say, not the
+    // hint kept for it. A draft goes by its own files anyway.
     if !m.draft {
         m.attachments_on_server = false;
         // What is left is judged as it reads whole: a calendar file by its bytes (meeting mail or

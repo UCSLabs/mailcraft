@@ -3884,6 +3884,41 @@ impl Session {
         marked.len()
     }
 
+    /// The messages whose text, HTML or a file is surely `gone` from the content folder (#3100,
+    /// `store::check_parts`) are fetched whole again where a server still has them
+    /// ([`crate::cmd::mail::check_again::content_lost`]); the rest stay unavailable. Outside the
+    /// history: nothing the owner did. Returns how many were asked for again.
+    pub fn ask_for_lost_content(&mut self, gone: &[ContentRef]) -> usize {
+        let gone: HashSet<ContentRef> = gone.iter().copied().collect();
+        if gone.is_empty() {
+            return 0;
+        }
+        let names = |r: Option<ContentRef>| r.is_some_and(|r| gone.contains(&r));
+        let lost: Vec<Id> = self
+            .mailbox
+            .messages
+            .iter()
+            .filter(|(_, m)| m.kept.as_deref().is_some_and(|k| names(k.text) || names(k.html)) || m.attachments.iter().any(|a| names(a.kept)))
+            .map(|(id, _)| *id)
+            .collect();
+        let mut asked = 0;
+        for id in lost {
+            let Some(m) = self.mailbox.message(id) else { continue };
+            let kind = self.mailbox.account(m.account).map(|a| a.kind);
+            let mut copy = Message::clone(m);
+            if crate::cmd::mail::check_again::content_lost(kind, &mut copy) {
+                self.put_message(id, copy);
+                asked += 1;
+            }
+        }
+        if asked > 0 {
+            // What it says of the message is saved, and what was worked out from it is due again.
+            self.rev += 1;
+            self.dirty = true;
+        }
+        asked
+    }
+
     /// Put `m`, message `id` with more or less of its content in memory, in the place of the
     /// one the mailbox has. The one it replaces may still be held by an Undo or Redo step: the
     /// content it keeps on disk is kept from the sweep while it is (`store::keep_held`). In a command,
@@ -6466,11 +6501,13 @@ pub struct BodyRead {
 
 /// The content files an opening for a window left unlooked for, looked for once it shows
 /// (`store::check_parts`, #519): how many parts are missing (a file named by two parts counts
-/// twice), and which files.
+/// twice), and which files; and which of those are surely gone (the content folder is there and
+/// whole, and the file isn't), for their messages to be fetched again (#3100).
 #[derive(Clone, Debug, Default)]
 pub struct Missing {
     pub count: usize,
     pub refs: Vec<ContentRef>,
+    pub gone: Vec<ContentRef>,
 }
 
 /// Bytes as the text they hold; what isn't UTF-8 is read as well as it can be.

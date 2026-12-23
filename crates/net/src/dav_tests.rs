@@ -2080,6 +2080,39 @@ fn a_card_read_back_keeps_a_character_a_fold_splits_whole() {
     }
 }
 
+/// A byte that is no UTF-8 is three as U+FFFD: a document that grows past the cap by it is one too
+/// large to read, by `GET` and read back alike.
+#[test]
+fn a_document_that_grows_past_the_cap_as_text_is_too_large() {
+    let cap = mailcraft_model::dav_down::MAX_READ;
+    let of = |bytes: usize| [b"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:n\r\nFN:Ng\r\nNOTE:", &vec![0xff; bytes][..], b"\r\nEND:VCARD\r\n"].concat();
+    let around = of(0).len();
+    for (bytes, fits) in [((cap - around) / 3, true), ((cap - around) / 3 + 1, false)] {
+        let doc = of(bytes);
+        assert!(doc.len() < cap);
+        let book = format!("{ORIGIN}/card/ada/people/");
+        let x = Scripted::new(move |request| match kind(request) {
+            "members" => multistatus(&format!("{}{}", base("/card/ada/people/", "200 OK"), member("/card/ada/people/n.vcf", "\"1\"", None))),
+            "get" => HttpResponse::new(200, doc.clone()).with_field("etag", "\"1\""),
+            _ => multistatus(""),
+        });
+        let homes = vec![format!("{ORIGIN}/card/ada/")];
+        let collection = DavAskCollection { href: book.clone(), ..Default::default() };
+        let look = DavWrite { contact: 3, kind: DavWriteKind::Look, href: format!("{book}n.vcf"), collection: book, ..Default::default() };
+        for ask in [
+            DavAsk { homes: homes.clone(), ..ask_contacts(false, vec![collection]) },
+            DavAsk { homes: homes.clone(), writes: vec![look], ..ask_contacts(false, Vec::new()) },
+        ] {
+            let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+            let read = out.collections.iter().flat_map(|c| &c.changes).chain(out.written.iter().filter_map(|w| w.card.as_ref()));
+            // (Said without its text, so that it isn't asked for at every run.)
+            let read: Vec<(bool, bool)> = read.map(|c| (c.raw.is_some(), c.gone)).collect();
+            assert_eq!(read, [(fits, false)], "{bytes}");
+            assert_eq!(out.written.iter().map(|w| w.result).next().unwrap_or(DavWriteResult::Looked), DavWriteResult::Looked);
+        }
+    }
+}
+
 /// The texts a contacts server's card `bytes` are kept as: read in an address book (by `GET`: a
 /// report can't carry bytes that aren't UTF-8), and read back after a look.
 fn kept_card(bytes: &'static [u8]) -> [String; 2] {
