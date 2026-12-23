@@ -99,18 +99,20 @@ fn baseline(glyph: &Glyph) -> f32 {
     glyph.pos.y - glyph.font_face_ascent - 0.5 * (glyph.font_height - glyph.font_face_height) + glyph.font_ascent
 }
 
-/// Set the raised and lowered text of `job` where it belongs. `rises` has the pieces of its text in
-/// turn: how many characters, and how far they are raised (below 0: lowered), in hundredths of the
-/// size of the text beside them; 0 for ordinary text. `galley` is `job` laid out. With `marks`, a highlight and an underline that the
+/// Where the sections of a job end, in characters, and how far each is raised ([`split`]).
+pub struct Pieces {
+    ends: Vec<usize>,
+    rises: Vec<i8>,
+}
+
+/// Set the raised and lowered text of `job`, cut into `pieces` by [`split`], where it belongs.
+/// `galley` is that job laid out: laid out before it was cut, letters that are kerned with one
+/// another across a cut would be elsewhere. With `marks`, a highlight and an underline that the
 /// text beside it has too are taken out of the job and put there, to be painted in one with that text's.
 ///
 /// The text beside it is the last ordinary one before it on its row, else the first after it. A row
 /// with none, or one that is as tall as it is for the raised text alone, is left as it is.
-pub fn place(job: &mut LayoutJob, rises: &[(usize, i8)], galley: &Galley, mut marks: Option<&mut Marks>) {
-    if rises.iter().all(|(_, rise)| *rise == 0) {
-        return;
-    }
-    let (ends, rises) = split(job, rises);
+pub fn place(job: &mut LayoutJob, Pieces { ends, rises }: &Pieces, galley: &Galley, mut marks: Option<&mut Marks>) {
     let rise_of = |section: usize| rises.get(section).copied().unwrap_or(0);
     let mut placed: Vec<Placed> = Vec::new();
     // The first character of the row, and the section the reading has got to.
@@ -177,13 +179,18 @@ pub fn place(job: &mut LayoutJob, rises: &[(usize, i8)], galley: &Galley, mut ma
         }
         start += glyphs.len() + usize::from(row.ends_with_newline);
     }
-    rebuild(job, &ends, &placed);
+    rebuild(job, ends, &placed);
 }
 
 /// Cut the sections of `job` where its text changes from raised to not, or to another rise: egui
 /// makes one section of neighbours that look the same, and a superscript as small as the text round
-/// it does. Where each section ends, in characters, and how far it is raised.
-fn split(job: &mut LayoutJob, rises: &[(usize, i8)]) -> (Vec<usize>, Vec<i8>) {
+/// it does. `rises` has the pieces of the text in turn: how many characters, and how far they are
+/// raised (below 0: lowered), in hundredths of the size of the text beside them; 0 for ordinary
+/// text. `None`, and `job` as it was, when nothing is raised.
+pub fn split(job: &mut LayoutJob, rises: &[(usize, i8)]) -> Option<Pieces> {
+    if rises.iter().all(|(_, rise)| *rise == 0) {
+        return None;
+    }
     let mut pieces = rises.iter().copied().filter(|(chars, _)| *chars > 0);
     // What is left of the piece being read, and its rise.
     let (mut left, mut rise) = pieces.next().unwrap_or((usize::MAX, 0));
@@ -216,7 +223,7 @@ fn split(job: &mut LayoutJob, rises: &[(usize, i8)]) -> (Vec<usize>, Vec<i8>) {
         own.push(rise);
     }
     job.sections = out;
-    (ends, own)
+    Some(Pieces { ends, rises: own })
 }
 
 /// `format` with the line box that puts `glyph`'s baseline at `y` of a row `height` tall.
@@ -279,12 +286,9 @@ fn rebuild(job: &mut LayoutJob, ends: &[usize], placed: &[Placed]) {
     job.sections = out;
 }
 
-/// `galley` with its raised text where it belongs ([`place`]).
-pub fn lay_again(fonts: &mut FontsView<'_>, galley: &Arc<Galley>, rises: &[(usize, i8)], marks: Option<&mut Marks>) -> Arc<Galley> {
-    if rises.iter().all(|(_, rise)| *rise == 0) {
-        return Arc::clone(galley);
-    }
+/// `galley`, a job cut into `pieces` laid out, with its raised text where it belongs ([`place`]).
+pub fn lay_again(fonts: &mut FontsView<'_>, galley: &Galley, pieces: &Pieces, marks: Option<&mut Marks>) -> Arc<Galley> {
     let mut job = (*galley.job).clone();
-    place(&mut job, rises, galley, marks);
+    place(&mut job, pieces, galley, marks);
     fonts.layout_job(job)
 }

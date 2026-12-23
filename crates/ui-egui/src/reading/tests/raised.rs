@@ -148,3 +148,48 @@ fn a_line_and_a_highlight_go_on_through_raised_text() {
         assert!(raised.format.underline.is_empty());
     });
 }
+
+/// The heights of the lines, and where each starts and ends, that `paint` paints.
+fn painted(ctx: &egui::Context, name: &str, paint: impl FnOnce(&egui::Painter)) -> Vec<[egui::Pos2; 2]> {
+    let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::unique(name));
+    paint(&ctx.layer_painter(layer));
+    ctx.graphics(|graphics| {
+        let entries = graphics.get(layer).unwrap().all_entries();
+        entries.filter_map(|e| if let egui::Shape::LineSegment { points, .. } = &e.shape { Some(*points) } else { None }).collect()
+    })
+}
+
+/// A raised text that looks as the one before it is a section of its own once it is raised, with no
+/// kerning between the two: its underline is where it is drawn then.
+#[test]
+fn an_underline_is_where_the_raised_text_is_drawn() {
+    in_frame(false, |ctx| {
+        let laid = laid(ctx, "<p><u style='font-size:40px'>A<span style='vertical-align:super'>V</span>A</u></p>", 600.0);
+        let ItemKind::Text(text) = &find(&laid, "AVA").kind else { panic!() };
+        let galley = ctx.fonts_mut(|f| f.layout_job((*text.job).clone()));
+        let raised = &galley.rows[0].glyphs[1];
+        let lines = painted(ctx, "kerned", |painter| text.raised.paint_over(painter, egui::Pos2::ZERO));
+        assert_eq!(lines.len(), 1);
+        assert!((lines[0][0].x - raised.pos.x).abs() < 0.01 && (lines[0][1].x - raised.max_x()).abs() < 0.01, "{lines:?} {raised:?}");
+    });
+}
+
+/// A part of a link with no line of its own doesn't move the line of the parts beside it.
+#[test]
+fn a_subscript_without_a_line_leaves_the_lines_beside_it() {
+    in_frame(false, |ctx| {
+        let heights = |inner: &str, name: &str| -> Vec<f32> {
+            let html = format!("<p>Xe <a href='https://example.org' style='text-decoration:none'><u>H</u>{inner}<u>O</u></a></p>");
+            let laid = laid(ctx, &html, 600.0);
+            let ItemKind::Text(text) = &find(&laid, "Xe").kind else { panic!() };
+            let galley = ctx.fonts_mut(|f| f.layout_job((*text.job).clone()));
+            painted(ctx, name, |painter| super::super::view::paint_link_underlines(painter, egui::Pos2::ZERO, &galley, &text.links))
+                .iter()
+                .map(|line| line[0].y)
+                .collect()
+        };
+        let plain = heights("2", "plain");
+        assert_eq!(plain.len(), 2);
+        assert_eq!(heights("<sub>2</sub>", "lowered"), plain);
+    });
+}

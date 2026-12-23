@@ -539,8 +539,8 @@ impl Layout {
         // gaps, the one before its character (which egui drops at the start of a row) and the
         // one after it, and is drawn in whichever its row has: one marked that needn't be only
         // leaves a blank as wide as itself, and nothing is ever drawn over it.
-        // How many characters are raised how far: a superscript's.
-        let mut rises: Vec<(usize, i8)>;
+        // The superscripts and subscripts of the job last laid out.
+        let mut pieces;
         let mut wrapped: Vec<bool> = sized.iter().map(|(_, local, ..)| *local == 0).collect();
         let starts_row = |glyph: Rect, size: Vec2| glyph.min.x < size.x - 0.5;
         let mut galley;
@@ -548,7 +548,8 @@ impl Layout {
         loop {
             let mut job = LayoutJob::default();
             job.wrap.max_width = room;
-            rises = Vec::with_capacity(p.runs.len());
+            // How many characters are raised how far.
+            let mut rises: Vec<(usize, i8)> = Vec::with_capacity(p.runs.len());
             let (mut k, mut carry) = (0, 0.0);
             for (r, run) in p.runs.iter().enumerate() {
                 match sized.get(k).filter(|(at, ..)| *at == r) {
@@ -573,6 +574,7 @@ impl Layout {
             if job.sections.is_empty() {
                 job.append("", 0.0, zoomed(text_format(&Style::default(), plain, t, fonts), zoom));
             }
+            pieces = crate::raised::split(&mut job, &rises);
             galley = ctx.fonts_mut(|f| f.layout_job(job));
             passes += 1;
             self.layouts += 1;
@@ -592,9 +594,9 @@ impl Layout {
             }
         }
         let mut raised = Marks::default();
-        if rises.iter().any(|(_, rise)| *rise != 0) {
+        if let Some(pieces) = pieces {
             // (No row changes its height or its place: what was found out above holds.)
-            galley = ctx.fonts_mut(|f| crate::raised::lay_again(f, &galley, &rises, Some(&mut raised)));
+            galley = ctx.fonts_mut(|f| crate::raised::lay_again(f, &galley, &pieces, Some(&mut raised)));
         }
         self.laid += 1;
         // Each picture is drawn where its gap is: in the gap before its character, or right of

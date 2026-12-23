@@ -904,12 +904,15 @@ fn text_from(cx: &mut Cx<'_>, block: &Block, x: f32, y: f32, width: f32, paper: 
         {
             first.leading_space = lead;
         }
+        let pieces = piece.iter().any(|span| span.rise != 0).then(|| {
+            let rises: Vec<(usize, i8)> = piece.iter().map(|span| (span.text.chars().count(), span.rise)).collect();
+            crate::raised::split(&mut job, &rises)
+        });
         let galley = cx.measure(job.clone());
         let height = galley.size().y;
         let mut raised = Marks::default();
-        if piece.iter().any(|span| span.rise != 0) {
-            let rises: Vec<(usize, i8)> = piece.iter().map(|span| (span.text.chars().count(), span.rise)).collect();
-            crate::raised::place(&mut job, &rises, &galley, Some(&mut raised));
+        if let Some(pieces) = pieces.flatten() {
+            crate::raised::place(&mut job, &pieces, &galley, Some(&mut raised));
         }
         if n == 0
             && let BlockKind::ListItem { marker, depth } = &block.kind

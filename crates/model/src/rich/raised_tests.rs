@@ -46,3 +46,28 @@ fn a_slight_shift_is_no_superscript() {
         [Some(Raised::Super), Some(Raised::Super), None, None, None, Some(Raised::Sub), Some(Raised::Sub)]
     );
 }
+
+/// Typing in a cell of a table goes on as it does in a line.
+#[test]
+fn typing_after_a_subscript_in_a_cell_goes_on_in_the_line() {
+    let line = Style { bold: true, size: Some(12), ..Style::default() };
+    let low = Style { raised: Some(Raised::Sub), size: Some(8), ..Style::default() };
+    let table = |parts: &[(&str, &Style)]| {
+        let lines = vec![parts.iter().map(|(text, style)| CellText { text: (*text).into(), style: (*style).clone() }).collect()];
+        let cell = TableCell { lines, header: false, colspan: 1, rowspan: 1, background: None, alignment: CellAlignment::Left };
+        PastedTable::new(1, vec![vec![cell]]).unwrap()
+    };
+    let typed = |parts: &[(&str, &Style)], text: &str| -> Vec<(String, Style)> {
+        let table = table(parts).with_cell_text(0, 0, text).unwrap();
+        table.rows()[0][0].lines[0].iter().map(|run| (run.text.clone(), run.style.clone())).collect()
+    };
+    let of = |text: &str, style: &Style| (text.to_string(), style.clone());
+    assert_eq!(typed(&[("H", &line), ("2", &low)], "H2O"), [of("H", &line), of("2", &low), of("O", &line)]);
+    // Inside it, it is still the subscript that is written.
+    assert_eq!(typed(&[("C", &line), ("12", &low)], "C102"), [of("C", &line), of("102", &low)]);
+    // Before it at the start of the cell, and with nothing on the line.
+    let plain = Style::default();
+    assert_eq!(typed(&[("2", &low)], "x2"), [of("x", &plain), of("2", &low)]);
+    assert_eq!(typed(&[("2", &low)], "2x"), [of("2", &low), of("x", &plain)]);
+    assert_eq!(typed(&[("H", &line), ("2", &low)], "xH2"), [of("xH", &line), of("2", &low)]);
+}

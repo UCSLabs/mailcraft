@@ -41,7 +41,7 @@ pub struct SpanView {
     #[uniffi(default = false)]
     pub bare: bool,
     /// How far the text is raised above its line (superscript), or below 0 lowered (subscript), in
-    /// hundredths of the size of the text round it: at most 60 either way.
+    /// hundredths of the size of the text on that line: at most 60 either way.
     #[uniffi(default = 0)]
     pub rise: i8,
 }

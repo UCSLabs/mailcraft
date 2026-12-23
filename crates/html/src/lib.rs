@@ -294,7 +294,7 @@ pub struct Span {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
     /// How far the text is raised above the line it stands in (superscript), or below 0 lowered
-    /// (subscript), in hundredths of the size of the text round it: at most [`MAX_RISE`] either
+    /// (subscript), in hundredths of the size of the text on that line: at most [`MAX_RISE`] either
     /// way, 0 for ordinary text. A UI makes no line taller for it.
     #[serde(default, skip_serializing_if = "is_zero_i8")]
     pub rise: i8,

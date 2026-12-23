@@ -991,20 +991,12 @@ impl Reader {
             }
             self.lines = self.lines.saturating_add(1);
         }
-        // The size of the text a superscript stands beside: the last before it, else the first after.
-        let words = |span: &&Span| span.rise == 0 && !span.text.trim().is_empty();
-        let mut beside = spans.iter().find(words).and_then(|span| span.size);
         for span in spans {
-            if words(&span) {
-                beside = span.size;
-            }
-            // (A heading keeps no size here, so its superscript is as small as ordinary text's.)
-            let most = if span.rise != 0 && beside.is_none() { SMALL_RAISED_PX } else { u8::MAX };
             let style = Style {
                 bold: span.bold,
                 italic: span.italic,
                 underline: span.underline,
-                size: span.size.map(|px| px_to_points(px.min(most))),
+                size: span.size.map(px_to_points),
                 link: span.link.as_deref().and_then(safe_link),
                 color: span.color.map(|c| format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2)),
                 font: span.font.as_deref().and_then(Font::from_css),
@@ -1108,10 +1100,6 @@ fn push_text(cur: &mut Vec<Run>, text: &str, style: &Style) {
         cur.push(Run::new(text, style.clone()));
     }
 }
-
-/// The size of a superscript beside text of no size of its own, in CSS pixels, as the reader of
-/// messages makes it.
-const SMALL_RAISED_PX: u8 = 10;
 
 /// CSS pixels to points, within the model's sizes.
 fn px_to_points(px: u8) -> u8 {

@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Placing raised sections in a job laid out with egui's own line heights, as the composer has them.
 
+use std::sync::Arc;
+
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{Color32, Context, Galley};
 use mailcraft_model::rich::Raised;
 
-use crate::raised::{Marks, lay_again, rise};
+use crate::raised::{Marks, lay_again, rise, split};
 use crate::theme::regular;
 
 fn in_pass(read: impl FnOnce(&Context)) {
@@ -30,6 +32,16 @@ fn job(parts: &[(&str, f32)], wrap: f32) -> LayoutJob {
     job
 }
 
+/// `job` as it would be with nothing raised, and with `rises`.
+fn both(ctx: &Context, mut job: LayoutJob, rises: &[(usize, i8)], marks: Option<&mut Marks>) -> [Arc<Galley>; 2] {
+    let pieces = split(&mut job, rises);
+    ctx.fonts_mut(|f| {
+        let flat = f.layout_job(job);
+        let raised = pieces.map_or_else(|| Arc::clone(&flat), |pieces| lay_again(f, &flat, &pieces, marks));
+        [flat, raised]
+    })
+}
+
 /// Each character with the baseline it is drawn at.
 fn baselines(galley: &Galley) -> Vec<(char, f32)> {
     galley.rows.iter().flat_map(|row| row.glyphs.iter().map(move |g| (g.chr, row.pos.y + g.pos.y))).collect()
@@ -40,8 +52,7 @@ fn a_composed_superscript_is_raised_and_nothing_else_moves() {
     in_pass(|ctx| {
         let parts = [("the 5", 14.0), ("th", 10.0), (" and H", 14.0), ("2", 10.0), ("O and on it goes, line after line", 14.0)];
         let rises = [(5, 0), (2, rise(Some(Raised::Super))), (6, 0), (1, rise(Some(Raised::Sub))), (32, 0)];
-        let flat = ctx.fonts_mut(|f| f.layout_job(job(&parts, 120.0)));
-        let raised = ctx.fonts_mut(|f| lay_again(f, &flat, &rises, None));
+        let [flat, raised] = both(ctx, job(&parts, 120.0), &rises, None);
         assert_eq!(raised.rows.len(), flat.rows.len());
         assert_eq!(raised.size(), flat.size());
         assert_eq!(raised.job.text, flat.job.text);
@@ -69,8 +80,7 @@ fn what_cannot_be_placed_is_left_as_it_is() {
             (vec![("a", 14.0), ("b", 30.0)], vec![(1, 0), (1, 33)]),
             (vec![("", 14.0), ("b", 10.0)], vec![(0, 0), (1, -20)]),
         ] {
-            let flat = ctx.fonts_mut(|f| f.layout_job(job(&parts, 200.0)));
-            let raised = ctx.fonts_mut(|f| lay_again(f, &flat, &rises, None));
+            let [flat, raised] = both(ctx, job(&parts, 200.0), &rises, None);
             assert_eq!(baselines(&raised), baselines(&flat), "{parts:?}");
         }
     });
@@ -85,9 +95,8 @@ fn an_underline_goes_on_through_and_moves_with_its_row() {
         for section in &mut one.sections {
             section.format.underline = egui::Stroke::new(1.0, Color32::BLACK);
         }
-        let flat = ctx.fonts_mut(|f| f.layout_job(one));
         let mut marks = Marks::default();
-        let raised = ctx.fonts_mut(|f| lay_again(f, &flat, &[(5, 0), (2, 33)], Some(&mut marks)));
+        let [flat, raised] = both(ctx, one, &[(5, 0), (2, 33)], Some(&mut marks));
         assert!(raised.job.sections[1].format.underline.is_empty() && !raised.job.sections[0].format.underline.is_empty());
         let drawn = |marks: &Marks, name: &str| {
             let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::unique(name));
@@ -112,8 +121,7 @@ fn text_as_small_as_its_superscript_is_told_apart_from_it() {
     in_pass(|ctx| {
         let one = job(&[("x", 10.0), ("n", 10.0), ("m", 10.0), (" end", 10.0)], 200.0);
         assert_eq!(one.sections.len(), 1);
-        let flat = ctx.fonts_mut(|f| f.layout_job(one));
-        let raised = ctx.fonts_mut(|f| lay_again(f, &flat, &[(1, 0), (1, 20), (1, 33), (4, 0)], None));
+        let [flat, raised] = both(ctx, one, &[(1, 0), (1, 20), (1, 33), (4, 0)], None);
         assert_eq!(raised.size(), flat.size());
         let at: Vec<f32> = baselines(&raised).iter().map(|(_, y)| *y).collect();
         assert!(at[1] < at[0] && at[2] < at[1] && at[3] == at[0], "{at:?}");

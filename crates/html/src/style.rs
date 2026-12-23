@@ -128,12 +128,14 @@ impl Rise {
     /// `sub` and `<sub>`.
     pub const SUB: Rise = Rise::Share(-20.0);
 
-    /// The value of `vertical-align` on text in a line. `None` for a word that raises nothing
-    /// (`baseline`, `middle`), a length of nothing and what isn't one.
-    fn of(value: &str) -> Option<Rise> {
+    /// The value of `vertical-align` on text in a line: `Some(None)` for a word that raises nothing
+    /// (`baseline`, `middle`) and a length of nothing, `None` for what can't be read.
+    fn of(value: &str) -> Option<Option<Rise>> {
         let rise = match value.trim() {
-            "super" => return Some(Rise::SUPER),
-            "sub" => return Some(Rise::SUB),
+            "super" => return Some(Some(Rise::SUPER)),
+            "sub" => return Some(Some(Rise::SUB)),
+            "baseline" | "top" | "middle" | "bottom" | "text-top" | "text-bottom" | "0" => return Some(None),
+            "inherit" | "initial" | "unset" | "revert" | "revert-layer" => return Some(None),
             length => match dimension(length)? {
                 (n, "em") => Rise::Share(n * 100.0),
                 (n, "rem") => Rise::Px(n * BASE_FONT_PX),
@@ -143,18 +145,18 @@ impl Rise {
             },
         };
         let (Rise::Share(n) | Rise::Px(n)) = rise;
-        (n.is_finite() && n != 0.0).then_some(rise)
+        n.is_finite().then(|| (n != 0.0).then_some(rise))
     }
 
-    /// The rise of text in an element that asks for this one, inside text raised by `outer`
-    /// hundredths, of size `around`: within [`MAX_RISE`] either way.
-    pub fn within(self, outer: i8, around: Option<u8>) -> i8 {
-        let share = match self {
-            Rise::Share(share) => share,
-            Rise::Px(px) => px * 100.0 / around.map_or(BASE_FONT_PX, f32::from).max(1.0),
+    /// The rise of text in an element that asks for this one, in hundredths of the size `line` of
+    /// the text on the line, inside text of size `around` that is raised by `outer`: within
+    /// [`MAX_RISE`] either way.
+    pub fn within(self, outer: i8, around: f32, line: f32) -> i8 {
+        let px = match self {
+            Rise::Share(share) => share / 100.0 * around,
+            Rise::Px(px) => px,
         };
-        // Raised text is smaller, and so is a share of it.
-        let share = if outer == 0 { share } else { share * RAISED_SCALE };
+        let share = px * 100.0 / line.max(1.0);
         let max = f32::from(MAX_RISE);
         (f32::from(outer) + share).round().clamp(-max, max) as i8
     }
@@ -513,7 +515,7 @@ impl Css {
                 "line-height" => css.line_height = line_height(value).or(css.line_height),
                 "vertical-align" => {
                     css.valign = valign(value).or(css.valign);
-                    css.rise = Rise::of(value);
+                    css.rise = Rise::of(value).unwrap_or(css.rise);
                 }
                 "border-spacing" => css.spacing = tokens(value).next().and_then(spacing).or(css.spacing),
                 "mso-list" => {

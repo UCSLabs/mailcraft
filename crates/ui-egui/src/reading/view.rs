@@ -1074,7 +1074,7 @@ pub(super) fn paint_link_underlines(painter: &egui::Painter, at: egui::Pos2, gal
                     Some((end, url, y)) if end == link.range.start && *url == link.url => y,
                     _ => {
                         let mut end = link.range.start;
-                        for next in links.clone().take_while(|next| next.url == link.url && next.range.start < row_end) {
+                        for next in links.clone().take_while(|next| next.underlined && next.url == link.url && next.range.start < row_end) {
                             if next.range.start != end {
                                 break;
                             }

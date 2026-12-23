@@ -16,7 +16,7 @@ use crate::entities::unescape;
 use crate::look::{Holder, Look, is_box};
 use crate::media::Env;
 use crate::sheet;
-use crate::style::{self, Css, MsoList, RAISED_SCALE, Rise, Size, TableDisplay, Weight};
+use crate::style::{self, BASE_FONT_PX, Css, MsoList, RAISED_SCALE, Rise, Size, TableDisplay, Weight};
 use crate::tokenizer::{Tag, Token, Tokenizer};
 use crate::{
     Align, BgPicture, Block, BlockKind, Cell, Insets, Length, Line, LineHeight, MAX_BLOCKS, MAX_BOX_PX, MAX_CELLS, MAX_INLINE_BOXES, MAX_INPUT,
@@ -576,6 +576,8 @@ struct Style {
     size: Option<u8>,
     /// How far the text is raised, or below 0 lowered ([`Span::rise`]).
     rise: i8,
+    /// The size of the text on the line that raised text is raised from: what [`Style::rise`] is of.
+    rise_from: f32,
     /// The size of a heading's text that names none: what the size of a superscript in it is a share of.
     heading: Option<u8>,
     font: Option<Rc<str>>,
@@ -808,9 +810,12 @@ impl Delta {
             style.link = link.clone();
             style.bare = self.bare;
         }
-        let around = parent.size.or(parent.heading);
         if let Some(rise) = self.rise {
-            style.rise = rise.within(style.rise, around);
+            let around = parent.size.or(parent.heading).map_or(BASE_FONT_PX, f32::from);
+            if style.rise == 0 {
+                style.rise_from = around;
+            }
+            style.rise = rise.within(style.rise, around, style.rise_from);
         }
         if self.heading.is_some() {
             style.heading = self.heading;
@@ -3449,7 +3454,8 @@ impl Builder {
         // A heading is bold unless it says it is not.
         if let Kind::Heading(level) = kind {
             delta.bold = delta.bold.or(Some(true));
-            delta.heading = Some(style::heading_px(level));
+            // (Text to write on with has no headings: theirs is ordinary text there, and so are its superscripts.)
+            delta.heading = (self.decode || self.count_only).then(|| style::heading_px(level));
         }
         if self.push_node(name, kind, delta, css.hidden || tag.has("hidden")) {
             true

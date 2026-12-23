@@ -146,6 +146,8 @@ struct Slab {
     space: bool,
     /// A heading: kept on the page of what follows it.
     keep: bool,
+    /// Where a line's text stands, from the top: not where a superscript in it does.
+    baseline: Option<f32>,
 }
 
 impl Slab {
@@ -202,7 +204,7 @@ pub(crate) fn pages_cut(docs: &[Doc], faces: &mut FaceSet, pictures: &mut Pictur
             let line = text_line(faces, &[Span::plain(label)], Style::Regular, 8.0, MUTED);
             let x = paper.width - MARGIN - line.width;
             let y = paper.height - MARGIN / 2.0;
-            page.ops.extend(line.ops(x, y));
+            page.ops.extend(line.ops(x, y, paper.height));
         }
     }
     (pages, cut)
@@ -284,7 +286,7 @@ fn header(ctx: &mut Ctx, doc: &Doc, width: f32) -> Vec<Slab> {
             line.ops = line.ops.into_iter().map(|op| op.moved(indent, 0.0)).collect();
             if n == 0 && !own_lines {
                 let baseline = line.ops.iter().find_map(|op| if let Op::Text { y, .. } = op { Some(*y) } else { None }).unwrap_or(line.height * 0.8);
-                line.ops.extend(label_line.ops(0.0, baseline));
+                line.ops.extend(label_line.ops(0.0, baseline, line.height));
             }
             out.push(line);
         }
@@ -360,6 +362,10 @@ impl Run {
     }
 }
 
+/// How much of its size a capital letter or a digit takes above the baseline: raised text is not
+/// pushed out of the top of its line.
+const CAPITAL: f32 = 0.72;
+
 /// What a line may be broken between: a word, a space, a line break.
 #[derive(Clone, Debug, Default)]
 struct Atom {
@@ -395,8 +401,9 @@ impl TextLine {
         TextLine { runs, width: self.width }
     }
 
-    /// The runs as ops with the baseline at `y`, from `x`.
-    fn ops(&self, x: f32, y: f32) -> Vec<Op> {
+    /// The runs as ops with the baseline at `y`, from `x`, in a line from 0 to `height` (which
+    /// raised text keeps to).
+    fn ops(&self, x: f32, y: f32, height: f32) -> Vec<Op> {
         let mut ops = Vec::new();
         let line = y;
         // The text on the line a raised one stands beside: the last before it, else the first after.
@@ -407,7 +414,8 @@ impl TextLine {
                 beside = Some(run);
             }
             // (Alone on its line, it is raised from nothing.)
-            let y = beside.filter(|_| run.rise != 0).map_or(line, |b| line - f32::from(run.rise) / 100.0 * b.size);
+            let y =
+                beside.filter(|_| run.rise != 0).map_or(line, |b| (line - f32::from(run.rise) / 100.0 * b.size).min(height).max(run.size * CAPITAL));
             // A highlight and an underline that the text beside it has go on through it.
             let filled = beside.filter(|b| b.background == run.background).map_or((y, run), |b| (line, b));
             if let Some(bg) = run.background {
@@ -819,7 +827,7 @@ fn paragraph(ctx: &mut Ctx, spans: &[Span], para: &Para) -> Vec<Slab> {
                     Align::Right => (width - line.width).max(0.0),
                 };
             laid += height;
-            out.push(Slab { height, ops: line.ops(x, baseline), ..Slab::default() });
+            out.push(Slab { height, ops: line.ops(x, baseline, height), baseline: Some(baseline), ..Slab::default() });
         }
         true
     };
@@ -944,9 +952,8 @@ fn lay_blocks(ctx: &mut Ctx, blocks: &[Block], width: f32, depth: usize, out: &m
                     };
                     if !label.is_empty() {
                         let line = text_line(ctx.faces, &[Span::plain(label)], Style::Regular, size, TEXT);
-                        let baseline =
-                            first.ops.iter().find_map(|op| if let Op::Text { y, .. } = op { Some(*y) } else { None }).unwrap_or(first.height * 0.78);
-                        first.ops.extend(line.ops((indent - 5.0 - line.width).max(0.0), baseline));
+                        let baseline = first.baseline.unwrap_or(first.height * 0.78);
+                        first.ops.extend(line.ops((indent - 5.0 - line.width).max(0.0), baseline, first.height));
                     }
                 }
                 if let BlockKind::Heading(_) = kind

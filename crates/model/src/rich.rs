@@ -676,8 +676,8 @@ impl PastedTable {
 
     /// This table with the text of one cell made `text`. What stays of the old text at its start
     /// and end keeps its look; what is new takes the look of the character before it (not its
-    /// link, unless the link goes on after it). `None` when there is no such cell, or the table
-    /// would pass a cap.
+    /// link, unless the link goes on after it; not its rise, unless it is inside raised text).
+    /// `None` when there is no such cell, or the table would pass a cap.
     pub fn with_cell_text(&self, row: usize, cell: usize, text: &str) -> Option<Self> {
         if text.len() > MAX_CHARS {
             return None;
@@ -710,6 +710,15 @@ impl PastedTable {
         let after = old.get(kept_from);
         // (At the start of a cell with nothing kept around it, the look of what it replaces.)
         let mut look = before.or(after).or_else(|| old.get(start)).map(|(_, style)| (*style).clone()).unwrap_or_default();
+        // (After a superscript or a subscript, or before one at the start, it is on the line: as
+        // [`RichText::typing_style_at`] has it.)
+        if look.raised.is_some() && !(before.is_some() && after.is_some_and(|(_, style)| style.raised.is_some())) {
+            let line = old.get(..start).unwrap_or_default().iter().rev().take_while(|(c, _)| *c != '\n');
+            look = match line.map(|(_, style)| *style).find(|style| style.raised.is_none()) {
+                Some(style) => style.clone(),
+                None => Style { raised: None, size: None, ..look },
+            };
+        }
         if look.link.is_some() && after.is_none_or(|(_, style)| style.link != look.link) {
             look.link = None;
         }

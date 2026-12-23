@@ -861,3 +861,19 @@ fn superscript_and_subscript_survive_the_round_trip() {
     let table = from_html_for_compose("<table border=1><tr><td>m<sup>2</sup></td><td>b</td></tr></table>");
     assert!(to_html(&table).contains("m<sup>"), "{}", to_html(&table));
 }
+
+/// A superscript of a size of its own keeps it, pasted and when its draft is opened again.
+#[test]
+fn a_superscript_keeps_the_size_it_was_given() {
+    use mailcraft_model::rich::Raised;
+    let sizes = |text: &RichText| -> Vec<Option<u8>> {
+        text.paragraphs().iter().flat_map(|p| &p.runs).filter(|r| r.style.raised.is_some()).map(|r| r.style.size).collect()
+    };
+    assert_eq!(sizes(&from_html("<p>x<sup style=\"font-size:24px\">n</sup></p>")), [Some(18)]);
+    assert_eq!(sizes(&from_html("<h1>x<sup style=\"font-size:24px\">n</sup></h1>")), [Some(18)]);
+    let large = Style { raised: Some(Raised::Super), size: Some(18), ..Style::default() };
+    let own = Style { raised: Some(Raised::Sub), ..Style::default() };
+    let runs = vec![Run::new("x", Style::default()), Run::new("n", large), Run::new("y", Style::default()), Run::new("2", own)];
+    let text = RichText::from_paragraphs(vec![Paragraph::new(runs, ListKind::None)]);
+    assert_eq!(from_html_with_pictures(&to_html(&text), &mut |_| None), text, "{}", to_html(&text));
+}
