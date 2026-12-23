@@ -1458,7 +1458,6 @@ msgstr "კიდევ ერთი ანგარიშის დამატ
 
 #. interface
 #: crates/ui-egui/src/forms.rs
-#, fuzzy
 msgid "Add another address"
 msgstr "კიდევ ერთი მისამართის დამატება"
 
@@ -1742,11 +1741,33 @@ msgstr "ტექსტის სწორება"
 msgid "All"
 msgstr "ყველა"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"ყველა\n"
+"ანგარიში"
+
 #. android, command label, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "ყველა ანგარიში"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "All Accounts in the Folder Pane"
+msgstr "ყველა ანგარიში საქაღალდეების პანელში"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "All Accounts is hidden in the Folder Pane, and this list isn't in Favorites. Show it again with View › Layout › All Accounts"
+msgstr "ყველა ანგარიში დამალულია საქაღალდეების პანელში და ეს სია რჩეულებში არ არის. ხელახლა საჩვენებლად: ხედი › განლაგება › ყველა ანგარიში"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
@@ -7558,7 +7579,7 @@ msgstr ""
 "თვისებები"
 
 #. command label, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Folder Pane"
 msgstr "საქაღალდეების პანელი"
@@ -15624,6 +15645,18 @@ msgstr "სურათები: {n} KB / {max} KB"
 msgid "Pin"
 msgstr "ჩამაგრება"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Pin All Accounts and Favorites to the Top"
+msgstr "ყველა ანგარიშისა და რჩეულების ზევით მიმაგრება"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "ზევით მიმაგრება"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -23478,7 +23511,6 @@ msgstr "გაგზავნილი To Do-ს დავალებები 
 
 #. interface
 #: crates/ui-egui/src/task_sync.rs
-#, fuzzy
 msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
 msgstr "ამოცანები არ დასინქრონდა: ანგარიშის შესვლა შეიცვალა მათი მოთხოვნისას. ისინი ხელახლა მოითხოვება, როცა ანგარიში შესული იქნება."
 
@@ -25547,6 +25579,12 @@ msgstr "მოუნიშნავები ზემოთ"
 #, fuzzy
 msgid "Unpin"
 msgstr "ჩამაგრების მოხსნა"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "ზევით მიმაგრების მოხსნა"
 
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/senders.rs

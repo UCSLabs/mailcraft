@@ -1446,9 +1446,26 @@ msgstr ""
 msgid "All"
 msgstr ""
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+
 #. android, command label, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 msgid "All Accounts"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts in the Folder Pane"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "All Accounts is hidden in the Folder Pane, and this list isn't in Favorites. Show it again with View › Layout › All Accounts"
 msgstr ""
 
 #. android, interface
@@ -6274,7 +6291,7 @@ msgid ""
 msgstr ""
 
 #. command label, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs
 msgid "Folder Pane"
 msgstr ""
 
@@ -12959,6 +12976,16 @@ msgstr ""
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/mail.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs
 msgid "Pin"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Pin All Accounts and Favorites to the Top"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Pin to the top"
 msgstr ""
 
 #. ribbon
@@ -21183,6 +21210,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 msgid "Unpin"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+msgid "Unpin from the top"
 msgstr ""
 
 #. android, interface, name

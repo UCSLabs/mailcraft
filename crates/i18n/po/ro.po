@@ -1461,7 +1461,6 @@ msgstr "Adăugați alt cont"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
-#, fuzzy
 msgid "Add another address"
 msgstr "Adăugați altă adresă"
 
@@ -1744,11 +1743,33 @@ msgstr "Aliniere text"
 msgid "All"
 msgstr "Toate"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"All\n"
+"Accounts"
+msgstr ""
+"Toate\n"
+"conturile"
+
 #. android, command label, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Toate conturile"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "All Accounts in the Folder Pane"
+msgstr "Toate conturile în panoul de foldere"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "All Accounts is hidden in the Folder Pane, and this list isn't in Favorites. Show it again with View › Layout › All Accounts"
+msgstr "Toate conturile este ascuns în panoul de foldere, iar această listă nu este în Favorite. Afișați-l din nou cu Vizualizare › Aspect › Toate conturile"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
@@ -7573,7 +7594,7 @@ msgstr ""
 "dosar"
 
 #. command label, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Folder Pane"
 msgstr "Panou dosare"
@@ -15647,6 +15668,18 @@ msgstr "Imagini: {n} KB din {max} KB"
 msgid "Pin"
 msgstr "Fixare"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Pin All Accounts and Favorites to the Top"
+msgstr "Fixează sus Toate conturile și Favorite"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Pin to the top"
+msgstr "Fixează sus"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -23521,7 +23554,6 @@ msgstr "Sarcinile trimise nu au putut fi înregistrate: {error}"
 
 #. interface
 #: crates/ui-egui/src/task_sync.rs
-#, fuzzy
 msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
 msgstr "Sarcinile nu au fost sincronizate: autentificarea contului s-a schimbat cât timp erau interogate. Vor fi interogate din nou după ce contul este autentificat."
 
@@ -25602,6 +25634,12 @@ msgstr "Nemarcate sus"
 #, fuzzy
 msgid "Unpin"
 msgstr "Anulează fixarea"
+
+#. interface
+#: crates/ui-egui/src/nav.rs
+#, fuzzy
+msgid "Unpin from the top"
+msgstr "Anulează fixarea de sus"
 
 #. android, interface, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowParts.kt crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/senders.rs

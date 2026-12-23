@@ -1436,6 +1436,13 @@ pub struct UiState {
     pub sync_panel_height: f32,
     /// Folders shown collapsed in the folder pane.
     pub collapsed_folders: Vec<Id>,
+    /// The pin on the Favorites heading: on, All Accounts and the Favorites stay in view at the top
+    /// of the folder pane while the folders under them scroll; off, all scroll together. Kept as
+    /// `pinFavorites`.
+    pub pin_favorites: bool,
+    /// The folder pane lists All Accounts (#625) at its top, with two mailboxes at least. On unless
+    /// the owner turns it off in View › Layout; kept as `showAllAccounts`.
+    pub show_all_accounts: bool,
     /// Mailbox files opened lately, most recent first.
     pub recent: Vec<String>,
     /// The application (client) id Microsoft knows this installation by, for accounts that sign
@@ -1593,6 +1600,8 @@ impl Default for UiState {
             sync_panel_width: sync_panel::WIDTH,
             sync_panel_height: 0.0,
             collapsed_folders: Vec::new(),
+            pin_favorites: false,
+            show_all_accounts: true,
             recent: Vec::new(),
             microsoft_client_id: String::new(),
             google_client_id: String::new(),
@@ -1663,6 +1672,12 @@ const SAVING_SHOWN_AFTER_MS: u64 = 700;
 const SYNC_FRAME_BUDGET: std::time::Duration = std::time::Duration::from_millis(8);
 /// Most new messages in the pieces taken in together: a batch stops growing once it has these.
 const SYNC_BATCH_MESSAGES: usize = 500;
+
+/// What `ui.pinFavorites` takes and answers.
+const PIN_FAVORITES_PARAMS: &str = r#"{"value"?: bool (default: toggle)} — whether All Accounts and the Favorites stay in view at the top of the folder pane while the folders under them scroll (off unless turned on; the pin on the Favorites heading, or on the All Accounts heading without Favorites). Answers the switch"#;
+
+/// What `ui.showAllAccounts` takes and answers.
+const SHOW_ALL_ACCOUNTS_PARAMS: &str = r#"{"value"?: bool (default: toggle)} — whether the folder pane lists All Accounts (every account's Inbox, Drafts… in one list) at its top, with two mailboxes at least; on unless turned off. A row of it put among the Favorites stays there and opens. Turned off while a list of All Accounts that is no favourite is in view, the list goes back to that folder of the default account"#;
 
 /// UI-level commands (`ui.*`): id, label, location, params. They change the window, not the
 /// mailbox, and are listed with the engine's commands in command search and `engine.commands`.
@@ -1766,6 +1781,8 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Message",
         r#"{"value"?: bool (default: toggle)} — whether a new message opens with its Cc line shown (off unless turned on; a message with Cc recipients shows it anyway)"#,
     ),
+    ("ui.pinFavorites", "Pin All Accounts and Favorites to the Top", "Folder Pane", PIN_FAVORITES_PARAMS),
+    ("ui.showAllAccounts", "All Accounts in the Folder Pane", "View › Layout", SHOW_ALL_ACCOUNTS_PARAMS),
     (
         "ui.repliesInWindow",
         "Open Replies and Forwards in a New Window",
@@ -3197,10 +3214,18 @@ impl MailApp {
         // to put together and a folder of that kind; else the usual folder.
         if let Some(kind) = saved.unified.filter(|k| mailcraft_engine::unified::KINDS.contains(k))
             && mailcraft_engine::unified::offered(mailbox)
+            && (self.ui.show_all_accounts || mailcraft_engine::unified::favorites(mailbox).contains(&kind))
             && let Some(anchor) = mailcraft_engine::unified::anchor(mailbox, kind)
         {
             (v.folder, v.unified) = (anchor, Some(kind));
         }
+    }
+
+    /// Whether every account's folders of `kind` can be put in view (#625): while the folder pane
+    /// lists All Accounts, or that row of it is among the Favorites (#2904), which stays there
+    /// with the section hidden (#2359).
+    fn all_accounts_opens(&self, kind: mailcraft_model::FolderKind) -> bool {
+        self.ui.show_all_accounts || mailcraft_engine::unified::favorites(&self.session.mailbox).contains(&kind)
     }
 
     /// What a settings file may hold of each list, whoever wrote it.
@@ -3256,6 +3281,8 @@ impl MailApp {
         match self.session.registry.get(id) {
             // Cancel All, while the window has a Send/Receive under way.
             Some(_) if id == "sync.cancel" => self.stoppable(),
+            // All Accounts, which opens All Inboxes when nothing is said, while it is hidden (#2359).
+            Some(_) if id == "view.allAccounts" && !self.all_accounts_opens(mailcraft_model::FolderKind::Inbox) => false,
             // Run Rules Now over the folder in view: greyed where the rules leave the mail alone (a
             // shared mailbox's), as in the folder's menu and the Rules dialog.
             // Empty Folder over every account's Deleted Items (#625): which account's, the window
@@ -4050,6 +4077,44 @@ impl MailApp {
             "ui.lightMessages" => {
                 self.ui.light_messages = b("value").unwrap_or(!self.ui.light_messages);
                 Ok(json!({"value": self.ui.light_messages}))
+            }
+            // Hidden in the pane, All Accounts isn't put in view from elsewhere either (command
+            // search, the CLI, an agent), but for a row of it that is a favourite: the refusal says
+            // why. (A `kind` that is none is refused by the command itself.)
+            "view.allAccounts"
+                if s("kind")
+                    .map_or(Some(mailcraft_model::FolderKind::Inbox), mailcraft_model::FolderKind::parse)
+                    .is_some_and(|kind| mailcraft_engine::unified::KINDS.contains(&kind) && !self.all_accounts_opens(kind)) =>
+            {
+                Err(tl!(
+                    "All Accounts is hidden in the Folder Pane, and this list isn't in Favorites. Show it again with View › Layout › All Accounts"
+                )
+                .to_string())
+            }
+            "ui.pinFavorites" => match flip(&mut self.ui.pin_favorites, p) {
+                Ok(value) => Ok(value),
+                Err(e) => return Some(Err(e)),
+            },
+            "ui.showAllAccounts" => {
+                let value = match switched(p, self.ui.show_all_accounts) {
+                    Ok(value) => value,
+                    Err(e) => return Some(Err(e)),
+                };
+                self.ui.show_all_accounts = value;
+                // Not in the pane, not in view: the folder the list stood for, on its own. (One among
+                // the Favorites is still in the pane, and stays.)
+                // (In another module, that module stays in front: Mail opens on that folder, without
+                // the search typed in the list.)
+                if mailcraft_engine::unified::of(&self.session).is_some_and(|kind| !self.all_accounts_opens(kind)) {
+                    if self.session.view.module == mailcraft_engine::Module::Mail {
+                        let _ = self.execute("folder.select", json!({"id": self.session.view.folder}));
+                    } else {
+                        self.session.view.unified = None;
+                        self.session.view.search.clear();
+                        self.session.sel.messages.clear();
+                    }
+                }
+                Ok(json!({"value": value}))
             }
             "ui.lightCompose" => match flip(&mut self.ui.light_compose, p) {
                 Ok(value) => Ok(value),

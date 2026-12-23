@@ -503,6 +503,8 @@ const SAFE: &[&str] = &[
     "ui.lightCompose",
     "ui.showBcc",
     "ui.showCc",
+    "ui.showAllAccounts",
+    "ui.pinFavorites",
     "ui.language",
     "ui.interfaceSize",
     "ui.focusSearch",
