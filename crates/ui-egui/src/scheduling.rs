@@ -110,7 +110,13 @@ impl MailApp {
         };
         let started = match (failed.is_none(), ask, &self.services.free_busy) {
             (true, Ok(ask), Some(host)) => {
-                let request = FreeBusyRequest { account: account.clone(), oauth: self.effective_oauth(oauth), refresh, access, ask };
+                let request = FreeBusyRequest {
+                    account: account.clone(),
+                    oauth: self.effective_oauth(oauth),
+                    refresh: refresh.to_string(),
+                    access: access.to_string(),
+                    ask,
+                };
                 self.free_busy.rx = Some((key.clone(), self.session.openings(), host(request)));
                 self.free_busy.asked = self.free_busy.asked.saturating_add(1);
                 true

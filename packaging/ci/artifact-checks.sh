@@ -75,6 +75,10 @@ pe() { # <program> <name> <x64|x86|arm64>
   say DASA-2.1.1 "$2" "ASLR" has 'CHARACTERISTICS_DYNAMIC_BASE' "$h"
   say DASA-2.1.1 "$2" "DEP" has 'CHARACTERISTICS_NX_COMPAT' "$h"
   say DASA-2.1.2 "$2" "Control Flow Guard" has 'CHARACTERISTICS_GUARD_CF' "$h"
+  # What it imports comes from System32 (LOAD_LIBRARY_SEARCH_SYSTEM32), and so does what it asks for
+  # by name while it runs (the manifest); packaging/ci/planted-dll.ps1 tries both.
+  say DASA-1.5.2 "$2" "importing from System32 alone" has 'DependentLoadFlags: 0x800$' "$h"
+  say DASA-1.5.2 "$2" "with a manifest that names System32" has 'loadFrom="%SystemRoot%.system32' "$1"
   if [[ "$3" = x86 ]]; then
     say DASA-2.1.4 "$2" "SafeSEH" has 'SEHandlerCount: [1-9]' "$h"
   else

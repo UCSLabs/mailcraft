@@ -242,7 +242,8 @@ impl MailApp {
         let Ok(upload) = categories_remote::category_upload(&self.session, account) else { return false };
         let given = fingerprint(&refresh);
         let job_address = owner.email.trim().to_lowercase();
-        let job = CategoriesJob { account: owner, oauth: self.effective_oauth(oauth), refresh, upload, cancel: Default::default() };
+        let job =
+            CategoriesJob { account: owner, oauth: self.effective_oauth(oauth), refresh: refresh.to_string(), upload, cancel: Default::default() };
         let Some(graph) = self.services.graph_categories.as_ref().filter(|_| !self.offline()) else { return false };
         self.category_sync.rx = Some((account, now, given, graph(job)));
         self.category_sync.opening = self.session.openings();
