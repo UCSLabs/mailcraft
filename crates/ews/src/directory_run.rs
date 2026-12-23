@@ -579,15 +579,18 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             }
             // As a calendar is (#2594): where the folder is at, asked before it is read; and when
-            // nothing in it changed since it was last read, a list that changes nothing here and
-            // keeps where it is at (the folder's name and rights are still taken from it).
+            // nothing in it changed since it was last read, a list that changes nothing here (the
+            // folder's name and rights are still taken from it). It stays at the position it was
+            // asked from, though the server gives a new one with every answer: that is kept in
+            // the mailbox, which would be another, to be saved, after each run that found nothing
+            // (#3027 review).
             let kept = request.contact_states.iter().find(|kept| kept.folder == book.id && !kept.state.is_empty());
             let synced = match self.changes_since(folder.id.as_str(), kept.map_or("", |kept| kept.state.as_str())).await {
                 Ok(synced) => Some(synced),
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => None,
             };
-            if let (Some(kept), Some((state, false))) = (kept, &synced) {
+            if let (Some(kept), Some((_, false))) = (kept, &synced) {
                 // (With the position it was asked from: taken in only while the folder is still
                 // there, #3027 review.)
                 out.contacts_unchanged_since.push(kept.clone());
@@ -597,7 +600,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     complete: false,
                     contacts: Vec::new(),
                     folder: Some(book),
-                    delta: state.clone(),
+                    delta: kept.state.clone(),
                     read_at: request.read_at,
                     ..Default::default()
                 });

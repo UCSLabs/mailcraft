@@ -17,11 +17,14 @@ const DAY: i64 = 86_400;
 const FROM: i64 = 1_791_000_000;
 const TO: i64 = 1_793_000_000;
 
-/// The stand-in, whose calendar and contacts folders are at state `S{version}`: asked from that
-/// state, nothing changed; from any other, one change. Every request is written down.
+/// The stand-in, whose calendar and contacts folders are at `version`: asked from a state it gave
+/// at that version, nothing changed; from any other, one change. As an Exchange server does, it
+/// gives a new state with every answer (`S{version}.{answer}`), when nothing changed too, and goes
+/// on answering for the older ones. Every request is written down.
 struct Versioned {
     standin: crate::standin::StandIn,
     version: AtomicU32,
+    answers: AtomicU32,
     /// `SyncFolderItems` is refused, as by a server that won't sync those folders.
     refuse: AtomicBool,
     bodies: Mutex<Vec<String>>,
@@ -29,7 +32,13 @@ struct Versioned {
 
 impl Versioned {
     fn new() -> Self {
-        Self { standin: crate::standin::StandIn::new(), version: AtomicU32::new(1), refuse: AtomicBool::new(false), bodies: Mutex::new(Vec::new()) }
+        Self {
+            standin: crate::standin::StandIn::new(),
+            version: AtomicU32::new(1),
+            answers: AtomicU32::new(0),
+            refuse: AtomicBool::new(false),
+            bodies: Mutex::new(Vec::new()),
+        }
     }
 
     /// How many requests since the last time asked had `what` in them.
@@ -52,8 +61,9 @@ impl crate::http::HttpExchange for Versioned {
                     r#"<m:SyncFolderItemsResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorInvalidOperation</m:ResponseCode></m:SyncFolderItemsResponseMessage>"#,
                 );
             }
-            let now = format!("S{}", self.version.load(Ordering::Relaxed));
-            let changes = if body.contains(&format!("<m:SyncState>{now}</m:SyncState>")) { "" } else { r#"<t:Create><t:CalendarItem><t:ItemId Id="any" /></t:CalendarItem></t:Create>"# };
+            let version = format!("S{}.", self.version.load(Ordering::Relaxed));
+            let now = format!("{version}{}", self.answers.fetch_add(1, Ordering::Relaxed));
+            let changes = if body.contains(&format!("<m:SyncState>{version}")) { "" } else { r#"<t:Create><t:CalendarItem><t:ItemId Id="any" /></t:CalendarItem></t:Create>"# };
             crate::standin::response(
                 "SyncFolderItems",
                 &format!(
@@ -114,8 +124,8 @@ fn an_unchanged_calendar_and_address_book_are_not_read_again() {
     assert!(server.asked("<m:FindItem") > 0, "read whole");
     assert!(!first.events.is_empty() && first.events.iter().all(|d| !d.unchanged && d.complete));
     assert_eq!(first.calendar_states.len(), first.events.len());
-    assert!(first.calendar_states.iter().all(|c| c.state == "S1" && (c.from, c.to) == (FROM, TO)));
-    assert!(!first.contacts.is_empty() && first.contacts.iter().all(|d| d.delta == "S1" && d.complete));
+    assert!(first.calendar_states.iter().all(|c| c.state.starts_with("S1.") && (c.from, c.to) == (FROM, TO)));
+    assert!(!first.contacts.is_empty() && first.contacts.iter().all(|d| d.delta.starts_with("S1.") && d.complete));
     let (calendars, contacts) = kept(&first);
 
     // Nothing changed: nothing is read, and nothing here changes. (A stretch within the one read.)
@@ -125,16 +135,20 @@ fn an_unchanged_calendar_and_address_book_are_not_read_again() {
     assert_eq!(second.events.len(), first.events.len());
     assert!(second.calendar_states.iter().all(|c| (c.from, c.to) == (FROM, TO)), "still read for the stretch it was read for");
     assert_eq!(second.calendars_unchanged_since, calendars, "each with where it was asked from");
-    assert!(second.contacts.iter().all(|d| !d.complete && d.contacts.is_empty() && d.delta == "S1" && d.folder.is_some()));
+    assert!(second.contacts.iter().all(|d| !d.complete && d.contacts.is_empty() && d.folder.is_some()));
     assert_eq!(second.contacts.len(), first.contacts.len());
     assert_eq!(second.contacts_unchanged_since, contacts, "each with the position it was asked from");
+    // (The server gave a new state all the same. An address book's is kept in the mailbox, which a
+    // run that found nothing is not to change: it stays at the one it was asked from.)
+    let (calendars, positions) = kept(&second);
+    assert_eq!(positions, contacts, "where each address book is at doesn't move while nothing changes");
 
-    // A change there: read whole again.
+    // A change there, since that older position: read whole again.
     server.version.store(2, Ordering::Relaxed);
     let third = run(&server, &request(calendars.clone(), contacts.clone(), FROM, TO));
     assert!(server.asked("<m:FindItem") > 0);
-    assert!(third.events.iter().all(|d| !d.unchanged) && third.calendar_states.iter().all(|c| c.state == "S2"));
-    assert!(third.contacts.iter().all(|d| d.complete && d.delta == "S2"));
+    assert!(third.events.iter().all(|d| !d.unchanged) && third.calendar_states.iter().all(|c| c.state.starts_with("S2.")));
+    assert!(third.contacts.iter().all(|d| d.complete && d.delta.starts_with("S2.")), "and each is at its new position");
 }
 
 #[test]

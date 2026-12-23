@@ -291,6 +291,12 @@ fn apply(s: &mut Session, v: &Value) -> CmdResult {
     apply_ews_directory(s, &result)
 }
 
+/// Whether `download` is a contacts folder found unchanged: a list that isn't whole and keeps a
+/// position (a run keeps one with a whole list only).
+fn found_unchanged(download: &mailcraft_model::remote::ContactsDownload) -> bool {
+    !download.complete && !download.delta.is_empty()
+}
+
 /// Take in what a directory run brought: what the server said of the changes, then the calendars,
 /// the events and the address books. Answers counts and the lines worth showing.
 pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdResult {
@@ -394,8 +400,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // The contacts merge through the same code a Microsoft account's do, folder by folder.
     let mut contacts = 0usize;
     for download in &result.contacts {
-        // So with a folder found unchanged (a list that isn't whole and keeps a position: a run
-        // keeps one with a whole list only) that isn't at the position the run asked from any
+        // So with a folder found unchanged that isn't at the position the run asked from any
         // more: gone since, or put back by an undo or a redo as it was at an older one. Taken in,
         // it would make the folder again, empty, or move an older one on to the server's
         // position, and no later run would read what it lacks (#3027 review).
@@ -408,7 +413,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
                 && !f.delta.is_empty()
                 && asked_from == Some(f.delta.as_str())
         };
-        if !download.complete && !download.delta.is_empty() && !s.mailbox.contact_folders.iter().any(kept) {
+        if found_unchanged(download) && !s.mailbox.contact_folders.iter().any(kept) {
             refused = refused.saturating_add(1);
             continue;
         }
@@ -427,7 +432,11 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         books_gone = dropped;
         said.extend(kept);
     }
-    if uploaded || contacts_sent || books_gone || result.calendars.is_some() || !result.events.is_empty() || !result.contacts.is_empty() {
+    // (What was found unchanged leaves the mailbox as it is, and nothing to save. The list of
+    // calendars and a folder's new name or rights have said so themselves when they changed
+    // anything, #3027 review.)
+    let read = result.events.iter().any(|download| !download.unchanged) || result.contacts.iter().any(|download| !found_unchanged(download));
+    if uploaded || contacts_sent || books_gone || read {
         s.mailbox_changed();
     }
     said.truncate(20);

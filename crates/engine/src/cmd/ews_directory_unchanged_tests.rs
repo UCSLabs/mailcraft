@@ -571,3 +571,100 @@ fn a_state_the_server_wouldnt_answer_for_is_not_asked_with_again() {
     apply_ews_directory(&mut s, &lost).unwrap();
     assert!(asks(&s, account).calendar_states.is_empty());
 }
+
+/// Where the address book of `account` is read up to, as the mailbox keeps it.
+fn position(s: &Session, account: Id) -> String {
+    s.mailbox.contact_folders.iter().find(|f| f.account == account).unwrap().delta.clone()
+}
+
+/// `asked`, answered by a server where nothing changed: a new state for the calendar, as an
+/// Exchange server gives with every answer, and the address book's as it was asked from.
+fn nothing_new(asked: &EwsDirectoryRequest, at: &str) -> EwsDirectoryResult {
+    let mut r = result(asked.account, true, at, asked.from, asked.to);
+    r.calendars_unchanged_since = asked.calendar_states.clone();
+    r.contacts_unchanged_since = asked.contact_states.clone();
+    r.contacts[0].delta = asked.contact_states[0].state.clone();
+    r
+}
+
+/// A run that found nothing changed leaves the mailbox as it is, with nothing to save: it is not
+/// written again after each run (#3027 review).
+#[test]
+fn a_run_that_found_nothing_changed_leaves_nothing_to_save() {
+    let (mut s, account, _) = read_once();
+    s.dirty = false;
+    let (before, rev) = (s.mailbox.clone(), s.rev());
+    for at in ["S1b", "S1c"] {
+        let asked = asks(&s, account);
+        let applied = apply_ews_directory(&mut s, &nothing_new(&asked, at)).unwrap();
+        assert_eq!((applied["calendarsTaken"].as_bool(), applied["refused"].as_u64()), (Some(true), Some(0)));
+        assert!(s.mailbox == before, "{at}: the mailbox is as it was");
+        assert_eq!((s.dirty, s.rev()), (false, rev), "{at}: nothing to save");
+        // (The calendar's is not in the mailbox: it goes on with the server's.)
+        assert_eq!(asks(&s, account).calendar_states, vec![state(at, 1_000, 9_000)]);
+    }
+    // The days on screen alone, found unchanged: the same.
+    let asked = ews_directory_request(&s, account, Some(2_000), Some(3_000), Part::Calendar, false).unwrap();
+    let mut answer = nothing_new(&asked, "S1d");
+    (answer.contacts, answer.contacts_unchanged_since) = (Vec::new(), Vec::new());
+    apply_ews_directory(&mut s, &answer).unwrap();
+    assert_eq!((s.dirty, s.rev()), (false, rev));
+}
+
+/// What did change is taken in and saved, beside a part of the run that found nothing: an
+/// appointment beside an unchanged address book, a contact (with the folder's new position)
+/// beside an unchanged calendar, and a new name of a folder with the same contacts (#3027 review).
+#[test]
+fn what_changed_beside_an_unchanged_part_is_taken_in_and_saved() {
+    let (mut s, account, event) = read_once();
+    let saved = |s: &mut Session| {
+        s.dirty = false;
+        s.rev()
+    };
+    // The calendar changed, the address book didn't.
+    let rev = saved(&mut s);
+    let asked = asks(&s, account);
+    let mut r = nothing_new(&asked, "S2");
+    let mut read = answer(&asked, "S2", Vec::new());
+    r.calendars_unchanged_since.clear();
+    r.events = std::mem::take(&mut read.events);
+    apply_ews_directory(&mut s, &r).unwrap();
+    assert_eq!((title(&s, event).as_str(), position(&s, account).as_str()), (MOVED, "S1"));
+    assert!(s.dirty && s.rev() > rev);
+
+    // The address book changed, the calendar didn't.
+    let rev = saved(&mut s);
+    let asked = asks(&s, account);
+    let mut r = nothing_new(&asked, "S3");
+    r.contacts_unchanged_since.clear();
+    r.contacts = result(account, false, "S3", 1_000, 9_000).contacts;
+    r.contacts[0].contacts.push(RemoteContact { id: "contact-2".into(), display_name: "Ivo Hart".into(), ..Default::default() });
+    apply_ews_directory(&mut s, &r).unwrap();
+    assert_eq!((s.mailbox.contacts.len(), position(&s, account).as_str()), (2, "S3"));
+    assert!(s.dirty && s.rev() > rev);
+
+    // Neither did, but the address book has a new name.
+    let rev = saved(&mut s);
+    let asked = asks(&s, account);
+    let mut r = nothing_new(&asked, "S4");
+    r.contacts[0].folder.as_mut().unwrap().name = "People".into();
+    apply_ews_directory(&mut s, &r).unwrap();
+    assert_eq!(position(&s, account), "S3");
+    assert!(s.mailbox.contact_folders.iter().any(|f| f.account == account && f.name == "People"));
+    assert!(s.dirty && s.rev() > rev);
+}
+
+/// The calendars are put right beside the server's by a run that found nothing changed as well (a
+/// calendar of the mailbox's own under the server's name goes when it is empty): that is saved.
+#[test]
+fn a_calendar_put_right_by_a_run_that_found_nothing_changed_is_saved() {
+    let (mut s, account, _) = read_once();
+    let id = s.mailbox.alloc_id();
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id, name: "Calendar".into(), ..Default::default() });
+    s.dirty = false;
+    let rev = s.rev();
+    let asked = asks(&s, account);
+    apply_ews_directory(&mut s, &nothing_new(&asked, "S1b")).unwrap();
+    assert!(!s.mailbox.calendars.iter().any(|c| c.id == id));
+    assert!(s.dirty && s.rev() > rev);
+}
