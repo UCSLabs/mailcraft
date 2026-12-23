@@ -390,6 +390,8 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         skip_conversation_question: _,
         skip_sync_question: _,
         color: _,
+        // How the times of its mail are shown, not where anything goes (#1903).
+        time_zone: _,
         hide_gmail_categories: _,
         alert_primary_only: _,
         signing: _,

@@ -325,7 +325,7 @@ fn a_duplicate_left_behind_is_told() {
     entry(&mock, &format!("{KEY}#n")).set_password("1").unwrap();
     entry(&mock, "zero-a").set_password("token").unwrap();
     entry(&mock, "zero-b").set_password("token").unwrap();
-    store.delete(KEY);
+    assert!(store.remove(KEY).is_err(), "said to be gone");
     assert!(entry(&mock, "zero-b").get_password().is_ok(), "the locked one stays");
     assert_eq!(store.take_trouble(), Some(mailcraft_host::StoreTrouble::Locked));
 }
@@ -339,7 +339,7 @@ fn one_item_listed_twice_is_deleted_without_a_false_alarm() {
     let (store, mock) = listed(&[(&zero, vec![twice.clone(), twice])]);
     entry(&mock, &format!("{KEY}#n")).set_password("1").unwrap();
     entry(&mock, "zero").set_password("token").unwrap();
-    store.delete(KEY);
+    assert_eq!(store.remove(KEY), Ok(()));
     assert!(matches!(entry(&mock, "zero").get_password(), Err(Error::NoEntry)));
     assert_eq!(store.take_trouble(), None);
 }

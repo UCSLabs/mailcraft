@@ -99,6 +99,7 @@ mod graph_folders_flow;
 #[cfg(test)]
 mod graph_mail_flow;
 mod graphics;
+mod graphics_start;
 mod install;
 #[cfg(test)]
 mod jmap_mail_flow;
@@ -797,10 +798,17 @@ impl winit::application::ApplicationHandler<eframe::UserEvent> for WithTokens<'_
 }
 
 /// Run the window: on Linux and FreeBSD on an event loop of our own, so that the activation
-/// tokens reach `WithTokens`; elsewhere as eframe runs it.
-fn run_window(options: eframe::NativeOptions, creator: eframe::AppCreator<'_>, close_to_tray: bool) -> eframe::Result {
+/// tokens reach `WithTokens`; on Windows with the graphics `drawing` names, or the other one when
+/// that can't draw it (`graphics_start`); elsewhere as eframe runs it.
+fn run_window(
+    options: eframe::NativeOptions,
+    drawing: Option<graphics_start::Drawing>,
+    creator: eframe::AppCreator<'_>,
+    close_to_tray: bool,
+) -> eframe::Result {
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     {
+        let _ = drawing;
         let _ = BROWSER.set(browser::Browser::new(std::sync::Arc::new(browser::Desktop)));
         let mut builder = winit::event_loop::EventLoop::<eframe::UserEvent>::with_user_event();
         // winit 0.30's native Wayland set_visible is a no-op. X11 (including XWayland)
@@ -830,7 +838,10 @@ fn run_window(options: eframe::NativeOptions, creator: eframe::AppCreator<'_>, c
     #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     {
         let _ = close_to_tray;
-        eframe::run_native("MailCraft", options, creator)
+        match drawing {
+            Some(drawing) => graphics_start::run(&options, drawing, creator),
+            None => eframe::run_native("MailCraft", options, creator),
+        }
     }
 }
 
@@ -1894,24 +1905,15 @@ fn main() -> eframe::Result {
             _ => files.push(a),
         }
     }
-    // A copy that updates itself: a new version waits for the one it replaced to have gone, and
-    // finds out what came of the last update (`self_update`); a start that lasts a minute worked.
+    // A copy that updates itself: a new version waits for the one it replaced to have gone,
+    // and finds out what came of the last update (`self_update`).
     let updates = HostUpdates::of_this_copy();
-    let update_start = match &updates {
+    let mut update_start = match &updates {
         Some(updates) => {
             if after_update {
                 self_update::wait_for_the_old_one(&updates.folders);
             }
-            let start = self_update::at_start(&updates.folders, env!("CARGO_PKG_VERSION"));
-            let folders = updates.folders.clone();
-            let _ = std::thread::Builder::new().name("update settle".into()).spawn(move || {
-                std::thread::sleep(self_update::SETTLED_AFTER);
-                // Not into a folder MailCraft's data was removed from (#177).
-                if !wipe::begun() {
-                    self_update::settle(&folders, env!("CARGO_PKG_VERSION"));
-                }
-            });
-            start
+            self_update::at_start(&updates.folders, env!("CARGO_PKG_VERSION"))
         }
         None => Default::default(),
     };
@@ -1962,6 +1964,23 @@ fn main() -> eframe::Result {
         // Nothing held yet: a mailbox file opened later in the window is locked all the same.
         None => Some(single_instance::none()),
     };
+    // A start of a new version is counted, and one whose window lasts a minute worked. Only now that
+    // this start makes a window of its own: one that handed its files to the window already open is
+    // not a start that failed.
+    let (window_there, window) = std::sync::mpsc::channel();
+    if let Some(updates) = &updates {
+        update_start.didnt_start = self_update::count_start(&updates.folders, env!("CARGO_PKG_VERSION"));
+        let folders = updates.folders.clone();
+        let _ = std::thread::Builder::new().name("update settle".into()).spawn(move || {
+            let there = || self_update::window_is_there(&folders);
+            self_update::settle_after_window(&window, there, self_update::SETTLED_AFTER, || {
+                // Not into a folder MailCraft's data was removed from (#177).
+                if !wipe::begun() {
+                    self_update::settle(&folders, env!("CARGO_PKG_VERSION"));
+                }
+            });
+        });
+    }
     // The log file lives in the settings directory, next to the preferences; opened after the
     // arguments, so `--version` leaves no file behind. Runs without preferences (agents' test
     // runs) log to standard error only, so they don't rotate away the user's own logs.
@@ -2007,7 +2026,9 @@ fn main() -> eframe::Result {
     // premultiplied alpha, so that NVIDIA's overlay doesn't take a maximized window for a game
     // (see graphics.rs).
     #[cfg(target_os = "windows")]
-    graphics::configure(&mut options, eframe::wgpu::Backends::from_env(), eframe::wgpu::Dx12SwapchainKind::from_env());
+    let drawing = Some(graphics::choose(&options, eframe::wgpu::Backends::from_env(), eframe::wgpu::Dx12SwapchainKind::from_env()));
+    #[cfg(not(target_os = "windows"))]
+    let drawing = None;
     // Ask the device for no more than the graphics chip offers, so a smaller one (a Raspberry Pi)
     // still opens the window (#2069). After the Windows probe, which judges by what eframe wants.
     graphics::fit_limits_to_adapter(&mut options);
@@ -2035,7 +2056,10 @@ fn main() -> eframe::Result {
     }
     run_window(
         options,
+        drawing,
         Box::new(move |cc| {
+            // (Nobody listens in a copy that doesn't update itself.)
+            let _ = window_there.send(());
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             if let Some(browser) = BROWSER.get() {
                 browser.set_window(&cc.egui_ctx);
