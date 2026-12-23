@@ -1367,40 +1367,6 @@ fn the_retry_confirms_against_the_ordinary_ask_beside_a_padded_mirror_ask() {
     assert!(!out.events[0].gone.iter().any(|said| said == "s-mirror"), "the padded mirror's series is nobody's gone here: {:?}", out.events[0].gone);
 }
 
-/// The completeness check a finished retry answers for stands on the cut's own group: an
-/// ordinary retry carries the group its ask came in under, and a check on the empty group
-/// would leave the list short of whole after a finished retry — with it, the calendars the
-/// server no longer lists are beyond removal (#1270 review round 22).
-#[test]
-fn a_finished_ordinary_retry_wholes_the_list_by_its_own_group() {
-    fn download(group: &str, complete: bool) -> mailcraft_model::remote::EventsDownload {
-        mailcraft_model::remote::EventsDownload { calendar: "cal-1".into(), group: group.into(), complete, ..Default::default() }
-    }
-    fn out(downloads: Vec<mailcraft_model::remote::EventsDownload>) -> mailcraft_model::sync::EwsDirectoryResult {
-        mailcraft_model::sync::EwsDirectoryResult { events: downloads, ..Default::default() }
-    }
-    let cut = crate::directory_run::CutCalendar {
-        folder: calendar_folder(),
-        calendar: "cal-1".into(),
-        group: "My Calendars".into(),
-        from: 0,
-        to: 2_000_000_000,
-        plain: false,
-    };
-    assert!(
-        crate::directory_run::cut_read_whole(&out(vec![download("My Calendars", true)]), &cut),
-        "the finished ordinary retry answers for its cut"
-    );
-    assert!(
-        !crate::directory_run::cut_read_whole(&out(vec![download(mailcraft_model::PUBLIC_GROUP, true)]), &cut),
-        "a mirror's whole download is no word for the ordinary cut of the same id"
-    );
-    assert!(
-        !crate::directory_run::cut_read_whole(&out(vec![download("My Calendars", false)]), &cut),
-        "an unfinished retry of the right group leaves the check short"
-    );
-}
-
 /// A server that names no versions: an event read to know what it is is read again for the
 /// stretch, as it may have changed, and still takes one place.
 #[test]
@@ -1982,6 +1948,72 @@ fn a_stopped_retry_clears_the_removal_its_batch_had_listed() {
     let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
     assert_eq!(ids, ["a"], "the cut read stands as it was — the trial download isn't committed: {ids:?}");
     assert_eq!(room.events, 1, "the trial room isn't committed: {:?}", room.events);
+}
+
+/// The listing says a known series is a single appointment now, and the next request answers HTTP
+/// 401: one within the stretch stands, so the older removal goes; one outside it says nothing
+/// that clears a removal (#3184 review).
+#[test]
+fn a_stopped_retry_clears_the_removal_of_a_series_listed_as_a_single_of_the_stretch() {
+    use mailcraft_model::remote::RemoteEvent;
+    // (In the stretch, and years after it: only the first says the item stands in it.)
+    for (day, cleared) in [("2026-10-14", true), ("2040-10-14", false)] {
+        let single = format!(
+            r#"<t:CalendarItem><t:ItemId Id="s" ChangeKey="k"/><t:Subject>s</t:Subject><t:Start>{day}T09:00:00Z</t:Start><t:End>{day}T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        );
+        let answers = vec![view(&single)];
+        let server = AfterAnswers401 { answers: Mutex::new(answers.into_iter().collect()) };
+        let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+        static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        let mut run = crate::run::Run {
+            client: &client,
+            exchange: &server,
+            cancel: &CANCEL,
+            wait: Box::leak(Box::new(|_| true)),
+            shape: crate::items::Shape::Full,
+            flag_lacking: false,
+            preview_lacking: false,
+            read_unsaid: false,
+            own: Default::default(),
+            reread_folders: false,
+            needs_change_key: false,
+            recipients_unsaid: false,
+            one_at_a_time: crate::run::ONE_AT_A_TIME,
+            answered: false,
+            sends: 0,
+            send_cap: usize::MAX,
+            route: None,
+            routes: Default::default(),
+            page: crate::run::PAGE,
+            page_said: false,
+            store: crate::folder::Store::Primary,
+            on_screen: &crate::run::no_folder,
+        };
+        let request = mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            from: 0,
+            to: 2_000_000_000,
+            series: vec![mailcraft_model::remote::CalendarAsk { calendar: String::new(), series: vec!["s".to_owned()], ..Default::default() }],
+            ..Default::default()
+        };
+        let held = |id: &str| RemoteEvent { id: id.to_owned(), ..Default::default() };
+        let had = mailcraft_model::remote::EventsDownload { events: vec![held("a")], gone: vec!["s".to_owned()], ..Default::default() };
+        let mut out = mailcraft_model::sync::EwsDirectoryResult { events: vec![had], ..Default::default() };
+        let mut room = crate::directory_run::EventsRoom::for_tests(1, 1 << 20);
+        let cut = [crate::directory_run::CutCalendar {
+            folder: calendar_folder(),
+            calendar: String::new(),
+            group: String::new(),
+            from: 0,
+            to: 2_000_000_000,
+            plain: false,
+        }];
+        let stopped = crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut room, &cut));
+        assert!(matches!(stopped, Some(Err(crate::run::Asked::Stop(crate::run::Stop::Auth)))), "the 401 stops the run");
+        assert_eq!(out.events[0].gone.is_empty(), cleared, "{day}: {:?}", out.events[0].gone);
+        let ids: Vec<&str> = out.events[0].events.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, ["a"], "the cut read stands as it was");
+    }
 }
 
 /// A batch asked for known series by name answers only part of it: the row that came back as

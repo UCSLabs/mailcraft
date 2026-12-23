@@ -2739,8 +2739,8 @@ fn a_pick_whose_id_stands_for_an_own_calendar_the_list_left_out_is_refused() {
     let mut result = EwsDirectoryResult::default();
     let mut events = crate::directory_run::EventsRoom::new();
     let mut run = public_run(&client, &server);
-    let held = crate::standin::block_on(run.public_folders(&request, &mut result, &mut events, &["own-100".to_owned()])).unwrap().ok().unwrap();
-    assert!(held);
+    crate::standin::block_on(run.public_folders(&request, &mut result, &mut events, &["own-100".to_owned()])).unwrap().ok().unwrap();
+    assert!(!result.public_unread);
     let list = result.calendars.unwrap();
     assert!(list.calendars.is_empty(), "{:?}", list.calendars);
     assert!(!list.complete, "the list says the pick didn't come through");
@@ -3034,9 +3034,9 @@ fn a_failed_public_calendar_is_unread_and_holds_no_own_calendar_back() {
     request.public = vec![picked("pf-holidays", "Holidays", PublicFolderKind::Calendar)];
     let mut run = public_run(&client, &server);
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
-    let mut events = crate::directory_run::EventsRoom::keeping_back(1);
-    let held = crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
-    assert!(!held && out.public_unread, "a calendar that couldn't be read is unread, no more");
+    let mut events = crate::directory_run::EventsRoom::of_public();
+    crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+    assert!(out.public_unread, "a calendar that couldn't be read is unread, no more");
     assert!(out.errors.iter().any(|e| e.contains("calendar")), "and is said: {:?}", out.errors);
 }
 
@@ -4137,9 +4137,9 @@ fn a_refusal_after_a_pick_under_an_own_id_does_not_let_go_of_the_list() {
         let mut run = public_run(&client, &server);
         run.answered = true;
         let mut events = crate::directory_run::EventsRoom::new();
-        let held = crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+        crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
         assert!(out.errors.iter().any(|e| e.contains("turned the sign-in down for them")), "{:?}", out.errors);
-        assert_eq!((held, out.calendars.unwrap().complete), (holds, !holds), "{own}");
+        assert_eq!(out.calendars.unwrap().complete, !holds, "{own}");
     }
 }
 
@@ -4211,7 +4211,7 @@ fn a_series_named_over_and_over_is_noted_once() {
         rights: Rights::Read,
     };
     let (mut answered, mut gone) = (Vec::new(), Vec::new());
-    let mut room = crate::directory_run::EventsRoom::keeping_back(1);
+    let mut room = crate::directory_run::EventsRoom::of_public();
     let mut run = public_run(&client, &server);
     let known = ["s-a".to_owned()];
     let read = run.read_events_answered(&folder, "pf-holidays", 1, 2_000_000_000, true, &known, &mut room, &mut answered, &mut gone);

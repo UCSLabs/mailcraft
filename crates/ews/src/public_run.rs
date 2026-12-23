@@ -327,13 +327,9 @@ impl<E: HttpExchange> Run<'_, E> {
         out: &mut EwsDirectoryResult,
         events: &mut EventsRoom,
         unlisted_own: &[String],
-    ) -> Result<bool, Asked> {
+    ) -> Result<(), Asked> {
         let noted = self.exchange.sign_in_noted();
-        // (Whether a pick keeps the list of the account's own calendars from being whole: one
-        // whose id stands for an own calendar (#1365 review). Kept apart from the answer: a
-        // refusal that ends the picks takes none of it back (#3184 review).)
-        let mut held = false;
-        let read = self.public_parts(request, out, events, unlisted_own, &mut held).await;
+        let read = self.public_parts(request, out, events, unlisted_own).await;
         self.route = None;
         self.routes.clear();
         match read {
@@ -346,10 +342,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 picks_unread(request, out);
                 out.errors.push("Couldn't read the calendars in the public folders: the server turned the sign-in down for them".to_owned());
-                Ok(held)
+                Ok(())
             }
-            Ok(()) => Ok(held),
-            Err(stop) => Err(stop),
+            other => other,
         }
     }
 
@@ -360,7 +355,6 @@ impl<E: HttpExchange> Run<'_, E> {
         out: &mut EwsDirectoryResult,
         events: &mut EventsRoom,
         unlisted_own: &[String],
-        held: &mut bool,
     ) -> Result<(), Asked> {
         // (Where requests about the public folders go, when the server says. A listing that
         // couldn't learn it leaves the picks asked without the fields, not asked for it again.)
@@ -409,7 +403,7 @@ impl<E: HttpExchange> Run<'_, E> {
             hierarchy = self.hierarchy_route(request).await?;
         }
         self.content_routes(request, hierarchy).await?;
-        self.read_public(request, out, events, unlisted_own, held).await
+        self.read_public(request, out, events, unlisted_own).await
     }
 
     /// The calendars and address books in the public folders, as far as the caps go, and whether
@@ -603,9 +597,6 @@ impl<E: HttpExchange> Run<'_, E> {
         events: &mut EventsRoom,
         // The account's own calendars the capped list left out, by their ids (#1270 review).
         unlisted_own: &[String],
-        // Set where a pick keeps the list of the account's own calendars from being whole; what
-        // wasn't read of the picked ones is said in `public_unread`.
-        held: &mut bool,
     ) -> Result<(), Asked> {
         let mut late_cals = 0usize;
         // (Each picked calendar gets a share of the events left, so a full one can't leave the
@@ -652,7 +643,6 @@ impl<E: HttpExchange> Run<'_, E> {
                         list.complete = false;
                         out.errors
                             .push("Couldn't read a calendar in the public folders: its id stands for one of the account's own calendars".to_owned());
-                        *held = true;
                         continue;
                     }
                     list.calendars.push(RemoteCalendar {
@@ -681,8 +671,8 @@ impl<E: HttpExchange> Run<'_, E> {
                         .map(|ask| ask.series.as_slice())
                         .unwrap_or_default();
                     if events.spent() {
-                        // (The run holds as many events as one run may, and the account's own
-                        // calendars came first: this one waits for the next run. The result says
+                        // (The run holds as many events of picked calendars as one run may, and
+                        // the ones before took them: this one waits for the next run. The result says
                         // so, and no download takes anything for gone (#1270 review).)
                         out.public_unread = true;
                         late_cals = late_cals.saturating_add(1);

@@ -1047,24 +1047,42 @@ fn uris_under<'a>(sent: &'a str, op: &str, key: &str) -> Vec<&'a str> {
     uris
 }
 
-/// Full own calendars leave the picked public ones their quarter of the run's events.
+/// The picked public calendars' events have a room of their own: own calendars that need every
+/// place of theirs are read whole beside a public one, which is read too (#3184 review).
 #[test]
-fn the_own_calendars_leave_the_picked_public_ones_a_quarter() {
-    let small = RemoteEvent::default();
-    let mut room = EventsRoom::keeping_back(1);
-    let mut kept = 0usize;
-    while room.spend(&small) {
-        kept += 1;
+fn a_public_calendar_takes_no_room_from_full_own_ones() {
+    let exchange = CalendarReads::new(false, false);
+    let client = calendar_client();
+    let mut run = directory_run(&client, &exchange);
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        calendars: true,
+        from: 1,
+        to: 2_000_000_000,
+        public: vec![mailcraft_model::PublicFolder {
+            id: "pf-SecondDiary".into(),
+            name: "Team".into(),
+            kind: mailcraft_model::PublicFolderKind::Calendar,
+        }],
+        ..Default::default()
+    };
+    // Room for exactly the two appointments of the own calendars and for the public one's, in a
+    // room of its own or in what the own ones leave.
+    for (own, public) in [(2, 1), (3, 0)] {
+        let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+        let (mut own, mut public) = (EventsRoom { events: own, ..EventsRoom::new() }, EventsRoom { events: public, ..EventsRoom::of_public() });
+        let Some(Ok(())) = crate::standin::block_on(run.directory_within(&request, &mut out, &mut own, &mut public)) else { panic!("not read") };
+        let read: Vec<(&str, bool, usize)> = out.events.iter().map(|d| (d.calendar.as_str(), d.complete, d.events.len())).collect();
+        assert!(read.iter().all(|(_, whole, _)| *whole), "{read:?}");
+        assert_eq!(read.iter().map(|(_, _, events)| events).sum::<usize>(), 3, "{read:?}");
+        assert!(out.calendars.is_some_and(|list| list.complete) && !out.public_unread, "{:?}", out.errors);
     }
-    assert_eq!(kept, MAX_EVENTS_RUN - MAX_EVENTS_RUN / 4);
-    assert!(room.spent(), "the own reads are done at the reserve");
-    room.release();
-    assert!(!room.spent() && room.spend(&small));
-    // An own event too big for what isn't kept back doesn't take the reserve with it.
-    let mut room = EventsRoom { bytes: MAX_EVENT_BYTES_RUN / 4 + 1, ..EventsRoom::keeping_back(1) };
-    assert!(!room.spend(&small) && room.spent());
-    room.release();
-    assert!(room.spend(&small));
+    // (And a run stays bounded: theirs is a quarter of the own ones' beside it.)
+    let small = RemoteEvent::default();
+    let mut room = EventsRoom::of_public();
+    assert!((0..MAX_EVENTS_RUN / 4).all(|_| room.spend(&small)) && !room.spend(&small));
 }
 
 /// What a plain list's items turn out to be: one that is neither a series nor in the stretch is
@@ -1378,13 +1396,11 @@ fn a_last_complete_read_that_spends_the_room_leaves_the_list_whole() {
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     // Room for exactly the two appointments the two calendars hold.
     let mut room = EventsRoom { events: 2, ..EventsRoom::new() };
-    let mut cut = Vec::new();
     let mut unlisted = Vec::new();
-    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut, &mut unlisted)) else {
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut unlisted)) else {
         panic!("the calendars weren't read")
     };
     let list = out.calendars.unwrap();
-    assert!(cut.is_empty(), "nothing was cut short: {}", cut.len());
     assert!(list.complete, "a room spent after the last kept read leaves the list whole: {:?}", out.errors);
     assert!(out.events.iter().all(|download| download.complete), "{:?}", out.events.iter().map(|d| (&d.calendar, d.complete)).collect::<Vec<_>>());
     // (The whole claim is about the last read: its download has to stand here, complete, with
@@ -1425,9 +1441,8 @@ fn a_read_that_keeps_no_download_gives_its_room_back() {
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
-    let mut cut = Vec::new();
     let mut unlisted = Vec::new();
-    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut, &mut unlisted)) else {
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut unlisted)) else {
         panic!("the calendars weren't read")
     };
     assert!(out.errors.iter().any(|e| e.contains("calendar")), "{:?}", out.errors);
@@ -1445,12 +1460,11 @@ fn a_read_that_keeps_no_download_gives_its_room_back() {
     );
 }
 
-/// The ordinary group isn't only on the list: a kept download names the group its ask came in
-/// under, and a calendar the spent room left unread comes back in the retry list under it — so
-/// the engine answers both where a mirror of the same server id can't take the retry's days
-/// (#1270 review round 21).
+/// The ordinary group isn't only on the list: a kept download names it too, so a mirror of the
+/// same server id can't take its days (#1270 review round 21). The calendar the spent room left
+/// unread keeps the list from being whole.
 #[test]
-fn a_generated_cut_and_its_kept_downloads_carry_the_ordinary_group() {
+fn a_kept_download_carries_the_ordinary_group() {
     let exchange = CalendarReads::new(false, false);
     let client = calendar_client();
     let mut run = directory_run(&client, &exchange);
@@ -1464,26 +1478,16 @@ fn a_generated_cut_and_its_kept_downloads_carry_the_ordinary_group() {
         ..Default::default()
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
-    // (Room for exactly the one appointment of the first calendar: the second is cut before its
-    // read and waits in the retry list.)
+    // (Room for exactly the one appointment of the first calendar.)
     let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
-    let mut cut = Vec::new();
     let mut unlisted = Vec::new();
-    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut, &mut unlisted)) else {
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut unlisted)) else {
         panic!("the calendars weren't read")
     };
-    assert_eq!(cut.len(), 1, "the second calendar waits for its read: {:?}", cut.iter().map(|c| &c.calendar).collect::<Vec<_>>());
-    assert!(!out.events.is_empty(), "the first calendar keeps its download");
-    assert!(
-        out.events.iter().all(|d| d.group == "My Calendars"),
-        "a kept download names the group its ask came in under: {:?}",
-        out.events.iter().map(|d| (&d.calendar, d.group.as_str())).collect::<Vec<_>>()
-    );
-    assert!(
-        cut.iter().all(|c| c.group == "My Calendars"),
-        "the retry ask goes out under the ordinary group, not groupless where a mirror could answer: {:?}",
-        cut.iter().map(|c| (&c.calendar, c.group.as_str())).collect::<Vec<_>>()
-    );
+    let groups: Vec<(&str, &str)> = out.events.iter().map(|d| (d.calendar.as_str(), d.group.as_str())).collect();
+    assert!(!groups.is_empty() && groups.iter().all(|(_, group)| *group == "My Calendars"), "{groups:?}");
+    assert!(groups.iter().all(|(calendar, _)| *calendar != "AAMkSecondDiaryAAA="), "{groups:?}");
+    assert!(out.calendars.is_some_and(|list| !list.complete));
 }
 
 /// An ordinary ask that comes in with no group is taken by the first read on its kind; the
@@ -1523,12 +1527,27 @@ fn a_groupless_ask_still_names_its_series_to_the_retry() {
     // (Room for the first calendar's appointment alone: the second calendar's read never
     // starts, and it is the retry that has to know the series.)
     let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
-    let mut cut = Vec::new();
     let mut unlisted = Vec::new();
-    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut, &mut unlisted)) else {
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut unlisted)) else {
         panic!("the calendars weren't read")
     };
-    assert_eq!(cut.len(), 1, "the second calendar waits for its read: {:?}", cut.iter().map(|c| &c.calendar).collect::<Vec<_>>());
+    let cut = [CutCalendar {
+        folder: crate::folder::FolderInfo {
+            id: crate::folder::FolderId::new("AAMkSecondDiaryAAA=").unwrap(),
+            change_key: None,
+            display_name: "SecondDiary".into(),
+            total_count: None,
+            unread_count: None,
+            child_folder_count: None,
+            class: String::new(),
+            rights: mailcraft_model::Rights::Edit,
+        },
+        calendar: "AAMkSecondDiaryAAA=".into(),
+        group: "My Calendars".into(),
+        from: 1,
+        to: 2_000_000_000,
+        plain: false,
+    }];
     let mut again = EventsRoom::new();
     if !matches!(crate::standin::block_on(run.read_calendars_again(&request, &mut out, &mut again, &cut)), Some(Ok(()))) {
         panic!("the retry didn't run through")
@@ -1577,12 +1596,11 @@ fn a_padded_public_ask_never_names_its_series_to_the_ordinary_read() {
     };
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut room = EventsRoom::new();
-    let mut cut = Vec::new();
     let mut unlisted = Vec::new();
-    let Some(Ok(_)) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut cut, &mut unlisted)) else {
+    let Some(Ok(())) = crate::standin::block_on(run.read_calendars(&request, None, &mut out, &mut room, &mut unlisted)) else {
         panic!("the calendars weren't read")
     };
-    assert!(cut.is_empty(), "both calendars were read: {}", cut.len());
+    assert!(out.events.iter().all(|d| d.complete), "both calendars were read");
     let bodies = exchange.bodies.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
     assert!(
         !bodies.iter().any(|body| body.contains("<m:GetItem") && body.contains("Id=\"s-1\"")),
@@ -1838,7 +1856,7 @@ fn a_by_name_negative_in_a_batch_that_names_nobody_is_confirmed_on_its_own() {
     let has_it = r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="s-b" ChangeKey="k-2"/><t:UID>uid-b</t:UID><t:Start>2026-11-02T10:00:00Z</t:Start><t:End>2026-11-02T11:00:00Z</t:End></t:CalendarItem></m:Items></m:GetItemResponseMessage>"#;
     let server = Script::new(&[response("GetItem", &format!("{nameless}{not_found}")), response("GetItem", has_it)]);
     let mut run = directory_run(&client, &server);
-    let mut room = EventsRoom::keeping_back(0);
+    let mut room = EventsRoom::new();
     let (mut changed, mut answered) = (Vec::new(), Vec::new());
     let ids = ["s-a".to_owned(), "s-b".to_owned()];
     let by_name = ["s-b".to_owned()];
@@ -1937,7 +1955,7 @@ fn a_kind_flip_is_carried_over_a_stop_in_the_row_by_row_asks() {
     };
     let client = calendar_client();
     let mut run = directory_run(&client, &server);
-    let mut room = EventsRoom::keeping_back(0);
+    let mut room = EventsRoom::new();
     let (mut changed, mut answered, mut said_gone) = (Vec::new(), Vec::new(), Vec::new());
     let ids = ["s-flip".to_owned(), "s-stop".to_owned()];
     let by_name = ["s-flip".to_owned(), "s-stop".to_owned()];
@@ -1989,7 +2007,7 @@ fn a_kind_flip_the_batch_answered_is_carried_over_a_stop_in_the_same_batch() {
     let server = Until401 { answers: Mutex::new(std::collections::VecDeque::from([response("GetItem", &format!("{single}{failed}"))])) };
     let client = calendar_client();
     let mut run = directory_run(&client, &server);
-    let mut room = EventsRoom::keeping_back(0);
+    let mut room = EventsRoom::new();
     let (mut changed, mut answered, mut said_gone) = (Vec::new(), Vec::new(), Vec::new());
     let ids = ["s-mix".to_owned(), "s-stop".to_owned()];
     let by_name = ["s-stop".to_owned()];
