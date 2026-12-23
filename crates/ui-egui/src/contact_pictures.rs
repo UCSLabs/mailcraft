@@ -16,8 +16,10 @@
 //! Beside mail from them, only when the server that took the mail in vouches for its sender
 //! (DMARC, [`crate::reading::remote::vouched`], as for a sender's picture from the web): anybody
 //! can write a `From:`, and a forgery must not wear the real person's face, so an unconfirmed
-//! sender keeps the initials, and there is no switch to show it anyway. Whoever the mail went to
-//! is the owner's own word, and needs no server's.
+//! sender keeps the initials, and there is no switch to show it anyway. Whoever the owner's own mail
+//! went to is the owner's word, and needs no server's; but only when the owner sent it
+//! ([`sent_by_owner`]): mail that came in and was moved to Sent Items is listed there by whom it
+//! went to as well, and that is its sender's word.
 //!
 //! Only the contacts the owner made or has confirmed are matched to mail: one an agent made, or
 //! gave an address to, until the owner edits it ([`mailcraft_model::Contact::by_agent`]), is
@@ -179,12 +181,13 @@ pub fn contact_of(app: &mut MailApp, ctx: &egui::Context, address: &str) -> Opti
 pub enum Role {
     /// The sender: a stranger's word, until the server vouches for it.
     Sender,
-    /// Whoever mail went to (the owner's own mail): the owner's word.
+    /// Whoever mail went to: the owner's word, when the owner sent it.
     Recipient,
 }
 
 /// The picture of the contact `who` is, beside the mail `m`, as its `role`: never in Junk E-mail,
-/// and as its sender only when the server vouches for them. (By the role the row gives, not by
+/// as its sender only when the server vouches for them, and as whoever it went to only when the
+/// owner sent it. (By the role the row gives, not by
 /// the address: the owner's mail to themselves shows a recipient whose address is the sender's
 /// too.)
 pub fn on_mail(app: &mut MailApp, ctx: &egui::Context, m: &Message, who: &Address, role: Role) -> Option<egui::TextureHandle> {
@@ -192,10 +195,23 @@ pub fn on_mail(app: &mut MailApp, ctx: &egui::Context, m: &Message, who: &Addres
     if app.session.mailbox.in_junk(m.folder) {
         return None;
     }
-    if role == Role::Sender && !crate::reading::remote::vouched(app.session.mailbox.account(m.account), m) {
+    let trusted = match role {
+        Role::Sender => crate::reading::remote::vouched(app.session.mailbox.account(m.account), m),
+        Role::Recipient => sent_by_owner(app, m),
+    };
+    if !trusted {
         return None;
     }
     of_contact(app, ctx, id)
+}
+
+/// Whether the owner sent `m`, so that whom it went to is their word: it is from the owner
+/// ([`mailcraft_engine::cmd::compose::is_from_owner`]), and no server that took it in says its
+/// sender failed the checks (a forged `From:` of the owner's own address). The folder isn't
+/// asked: anything can be moved to Sent Items.
+fn sent_by_owner(app: &MailApp, m: &Message) -> bool {
+    let account = app.session.mailbox.account(m.account);
+    mailcraft_engine::cmd::compose::is_from_owner(&app.session, m) && mailcraft_model::auth_results::failed_check(account, m).is_none()
 }
 
 /// A picture, round, in place of the initials avatar of `radius` at `center`: on the avatars'

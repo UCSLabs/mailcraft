@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Contacts' own pictures: decoded once within the caps, shown in People and on the contact form,
-//! and beside mail: from a contact only when the server vouches for them, to a contact always,
+//! and beside mail: from a contact only when the server vouches for them, to one only when the owner sent it,
 //! never in Junk E-mail, and never for a contact an agent made or gave the address to.
 
 use mailcraft_engine::Session;
@@ -52,6 +52,11 @@ fn mail(folder: Id, from: &str, vouched: bool) -> Message {
         hops_kept: true,
         ..Default::default()
     }
+}
+
+/// The owner's own copy of mail sent from `from`: no server took it in, so none says anything of it.
+fn own_mail(folder: Id, from: &str) -> Message {
+    Message { headers: Vec::new(), ..mail(folder, from, false) }
 }
 
 fn app(mailbox: Mailbox) -> MailApp {
@@ -171,7 +176,7 @@ fn beside_mail_from_them_only_when_vouched_for_and_never_in_junk() {
     assert!(app.run("ui.contactPicturesConfirmed", json!({"value": false})).is_err());
     // Whoever the owner's mail went to has theirs, with no server's word needed (the owner's own
     // mail isn't vouched for: it was never taken in).
-    let mut sent = mail(inbox, "avery@lumen-works.example", false);
+    let mut sent = own_mail(inbox, "avery@lumen-works.example");
     sent.to = vec![Address::new("Ada", "ada@example.org")];
     let to = sent.to[0].clone();
     assert_eq!(frames(&mut app, &ctx, 1, |app, ctx| on_mail(app, ctx, &sent, &to, Role::Recipient).is_some()), Some(true));
@@ -262,7 +267,7 @@ fn a_recipient_needs_no_servers_word_even_when_the_sender_has_the_same_address()
     // avatar stands for whoever it went to, whose address the sender has too.
     let (mut mailbox, inbox, _) = mailbox();
     mailbox.add_contact(pictured("Avery", "avery@lumen-works.example", png(4, 4)));
-    let mut to_self = mail(inbox, "avery@lumen-works.example", false);
+    let mut to_self = own_mail(inbox, "avery@lumen-works.example");
     to_self.to = vec![Address::new("Avery", "avery@lumen-works.example")];
     let id = mailbox.add_message(to_self).unwrap();
     let m = (**mailbox.messages.get(&id).unwrap()).clone();
@@ -274,6 +279,41 @@ fn a_recipient_needs_no_servers_word_even_when_the_sender_has_the_same_address()
     });
     // As whoever it went to: shown. As its sender, not vouched for: the initials.
     assert_eq!(got, Some((true, false)));
+}
+
+#[test]
+fn mail_that_came_in_shows_no_recipients_picture_in_sent_items() {
+    // Sent Items lists whom its mail went to. A stranger's mail moved there names them too, but
+    // that is the stranger's word, also when the server vouches for the stranger.
+    const TEAM: &str = "team@company.example";
+    let (mut mailbox, _, _) = mailbox();
+    let account = mailbox.accounts[0].id;
+    let sent = mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
+    mailbox.add_contact(pictured("Ada", "ada@example.org", png(4, 4)));
+    let owner = "avery@lumen-works.example";
+    let shown: Vec<Message> = [
+        // The owner's own, whatever the letter case, and as a send-as address.
+        own_mail(sent, owner),
+        own_mail(sent, "Avery@Lumen-Works.example"),
+        own_mail(sent, TEAM),
+        // Came in: from strangers, vouched for or not, and forged as the owner's.
+        mail(sent, "stranger@example.net", true),
+        mail(sent, "stranger@example.net", false),
+        own_mail(sent, "stranger@example.net"),
+        mail(sent, owner, false),
+    ]
+    .into_iter()
+    .map(|m| {
+        let id = mailbox.add_message(Message { account, to: vec![Address::new("Ada", "ada@example.org")], ..m }).unwrap();
+        (**mailbox.messages.get(&id).unwrap()).clone()
+    })
+    .collect();
+    let mut app = app(mailbox);
+    app.session.run("account.setSenderAddresses", &json!({"id": account, "addresses": [{"email": TEAM, "kind": "sendAs"}]})).unwrap();
+    let ctx = egui::Context::default();
+    let looked =
+        |app: &mut MailApp, ctx: &egui::Context| shown.iter().map(|m| on_mail(app, ctx, m, &m.to[0], Role::Recipient).is_some()).collect::<Vec<_>>();
+    assert_eq!(frames(&mut app, &ctx, 3, looked), Some(vec![true, true, true, false, false, false, false]));
 }
 
 #[test]
