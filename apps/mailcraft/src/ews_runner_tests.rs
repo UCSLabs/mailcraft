@@ -187,11 +187,13 @@ fn a_lookup_before_everything_else_leaves_the_services_sign_in_to_the_service() 
 #[test]
 fn a_lookup_is_sent_the_password_only_when_its_own_address_asks_for_it() {
     use std::io::{Read, Write};
-    for (says, lookup) in [
-        ("200 OK", vec![false, false]),
-        ("401 Unauthorized", vec![false, true]),
+    for (service_asks, says, lookup) in [
+        ("Basic", "200 OK", vec![false, false]),
+        ("Basic", "401 Unauthorized", vec![false, true]),
         // (To the request without its body, which it can't use; then it asks.)
-        ("400 Bad Request", vec![false, false, true]),
+        ("Basic", "400 Bad Request", vec![false, false, true]),
+        // (Nor is a service of the NTLM way a reason to ask Autodiscover that way.)
+        ("NTLM", "401 Unauthorized", vec![false, true]),
     ] {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -214,7 +216,8 @@ fn a_lookup_is_sent_the_password_only_when_its_own_address_asks_for_it() {
                     _ => "401 Unauthorized",
                 };
                 first &= !autodiscover;
-                let ask = if status.starts_with("401") { "WWW-Authenticate: Basic realm=\"x\"\r\n" } else { "" };
+                let way = if autodiscover { "Basic" } else { service_asks };
+                let ask = if status.starts_with("401") { format!("WWW-Authenticate: {way}\r\n") } else { String::new() };
                 let answer = format!("HTTP/1.1 {status}\r\n{ask}Content-Length: 0\r\nConnection: close\r\n\r\n");
                 // (Told before it is answered: every request is known by the time its answer is read.)
                 if tell.send((autodiscover, signed)).is_err() {
@@ -227,13 +230,16 @@ fn a_lookup_is_sent_the_password_only_when_its_own_address_asks_for_it() {
         let basic = ("Authorization", "Basic YWRhOnNlY3JldA==");
         let to = |path: &str| HttpRequest::new(mailcraft_ews::Method::Post, &format!("http://127.0.0.1:{port}{path}"), &[basic], Vec::new()).unwrap();
         let (service, autodiscover) = ("/EWS/Exchange.asmx", "/autodiscover/autodiscover.svc");
-        assert_eq!(transport.send(&to(service)).unwrap().status(), 200);
+        // (This transport has no NTLM key: a service that asks for that way isn't signed in to.)
+        let status = if service_asks == "Basic" { 200 } else { 401 };
+        assert_eq!(transport.send(&to(service)).unwrap().status(), status);
         assert_eq!(transport.send(&to(autodiscover).optional()).unwrap().status(), 200);
-        assert_eq!(transport.send(&to(service).optional()).unwrap().status(), 200);
+        assert_eq!(transport.send(&to(service).optional()).unwrap().status(), status);
         let asked: Vec<(bool, bool)> = heard.try_iter().collect();
         let of = |which: bool| asked.iter().filter(|(autodiscover, _)| *autodiscover == which).map(|(_, signed)| *signed).collect::<Vec<_>>();
-        assert_eq!(of(true), lookup, "{says}: the lookup's own address decides");
-        assert_eq!(of(false), [false, true, true], "{says}: the service is asked once how to sign in");
+        assert_eq!(of(true), lookup, "{service_asks}, {says}: the lookup's own address decides");
+        let service: &[bool] = if service_asks == "Basic" { &[false, true, true] } else { &[false] };
+        assert_eq!(of(false), service, "{service_asks}, {says}: the service is asked once how to sign in");
     }
 }
 
