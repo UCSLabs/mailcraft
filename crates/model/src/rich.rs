@@ -407,6 +407,28 @@ pub enum Align {
     Right,
 }
 
+/// Text raised above its line, or lowered below it. It comes with what is pasted or opened (an
+/// ordinal's `5<sup>th</sup>`) and is kept as it goes out; there is no command that makes one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Raised {
+    Super,
+    Sub,
+}
+
+impl Raised {
+    /// Of a text a message raises by `rise` hundredths of the size of the text round it (lowers,
+    /// below 0): `None` for a slight shift (a badge's
+    /// `vertical-align: 2px`), which is no superscript.
+    pub fn of(rise: i8) -> Option<Raised> {
+        match rise {
+            20.. => Some(Raised::Super),
+            ..=-15 => Some(Raised::Sub),
+            _ => None,
+        }
+    }
+}
+
 /// How a run of text looks.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -434,6 +456,9 @@ pub struct Style {
     /// A highlight behind the text, `#rrggbb` ([`safe_color`]); `None` for none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub highlight: Option<String>,
+    /// Superscript or subscript; `None` for text on its line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub raised: Option<Raised>,
 }
 
 impl Style {
@@ -1001,6 +1026,27 @@ impl Paragraph {
         Paragraph { runs: tail, list: self.list, level: self.level, align: self.align, signature: self.signature }
     }
 
+    /// [`RichText::typing_style_at`], its link still in it.
+    fn typing_style_at(&self, offset: usize) -> Style {
+        let style = self.style_at(offset);
+        let next = || self.style_at(offset.saturating_add(1)).raised;
+        if style.raised.is_none() || (offset > 0 && offset < self.chars() && next().is_some()) {
+            return style;
+        }
+        let mut seen = 0;
+        let mut on_the_line = None;
+        for run in &self.runs {
+            if seen >= offset {
+                break;
+            }
+            seen += run.chars();
+            if run.style.raised.is_none() && run.picture.is_none() && run.table.is_none() {
+                on_the_line = Some(&run.style);
+            }
+        }
+        on_the_line.cloned().unwrap_or(Style { raised: None, size: None, ..style })
+    }
+
     /// The style of the character before `offset`, or of the first character at the start.
     fn style_at(&self, offset: usize) -> Style {
         if offset == 0 {
@@ -1418,6 +1464,18 @@ impl RichText {
         }
     }
 
+    /// The style of what is typed at `pos`: of the character before it, without its link (a link
+    /// doesn't grow by typing at its end); right after a superscript or a subscript, of the text
+    /// on the line before it.
+    pub fn typing_style_at(&self, pos: usize) -> Style {
+        let mut style = match self.locate(pos) {
+            Ok((p, o)) => self.paragraphs.get(p).map(|p| p.typing_style_at(o)).unwrap_or_default(),
+            Err(_) => Style::default(),
+        };
+        style.link = None;
+        style
+    }
+
     /// How the paragraph `pos` is in is aligned (left past the end).
     pub fn align_at(&self, pos: usize) -> Align {
         self.locate(pos).ok().and_then(|(p, _)| self.paragraphs.get(p)).map_or(Align::Left, |p| p.align)
@@ -1752,8 +1810,7 @@ impl RichText {
         }
         let (old_end, new_end) = (old.len() - suffix, new.len() - suffix);
         let typed: String = new.get(prefix..new_end).map(|s| s.iter().collect()).unwrap_or_default();
-        let mut style = self.style_at(prefix);
-        style.link = None;
+        let style = self.typing_style_at(prefix);
         let mut next = self.clone();
         next.delete(prefix, old_end)?;
         next.insert(prefix, &typed, &style)?;
@@ -1829,6 +1886,8 @@ mod auto_link_tests;
 mod picture_link_tests;
 #[cfg(test)]
 mod plain_link_tests;
+#[cfg(test)]
+mod raised_tests;
 #[cfg(test)]
 mod table_cell_tests;
 #[cfg(test)]

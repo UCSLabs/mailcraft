@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
@@ -146,6 +147,16 @@ private fun decorationOf(span: SpanView, linked: Boolean): TextDecoration? {
 /** The size a span asks for, in sp, within [MAX_SIZE]; null when it asks for none. */
 internal fun sizeOf(span: SpanView): Int? = span.size?.toInt()?.coerceIn(1, MAX_SIZE)
 
+/**
+ * How far Compose shifts a text for each hundredth of the size of the text round it that the core raises
+ * it by: Compose counts in the ascent of the raised, smaller text itself.
+ */
+private const val SHIFT_PER_HUNDREDTH = 0.014f
+
+/** Superscript and subscript: a shift up, or below 0 down; null for text on its line. */
+internal fun shiftOf(span: SpanView): BaselineShift? =
+    span.rise.toInt().takeIf { it != 0 }?.let { BaselineShift(it * SHIFT_PER_HUNDREDTH) }
+
 /** The style of one span on [paper]: what it asks for, with the colours adjusted to read. */
 internal fun styleOf(span: SpanView, paper: Paper, linked: Boolean): SpanStyle = SpanStyle(
     color = composeColor(inkOf(span, paper, linked)),
@@ -156,6 +167,7 @@ internal fun styleOf(span: SpanView, paper: Paper, linked: Boolean): SpanStyle =
     textDecoration = decorationOf(span, linked),
     fontSize = sizeOf(span)?.sp ?: TextUnit.Unspecified,
     fontFamily = familyOf(span.face, span.code),
+    baselineShift = shiftOf(span),
 )
 
 /** The spans as styled text. A link that is not followable ([links] has no word of it) is plain text. */

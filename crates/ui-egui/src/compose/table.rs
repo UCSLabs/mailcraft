@@ -27,8 +27,10 @@ struct Cell {
     background: Option<Color32>,
 }
 
-/// The text of `cell` as it is drawn, not yet wrapped, and its background.
-fn cell_job(cell: &TableCell, tokens: &Tokens, fonts: &mut crate::fonts::Chooser) -> (LayoutJob, Option<Color32>) {
+/// The text of `cell` as it is drawn, not yet wrapped, how many of its characters are raised
+/// how far, and its background.
+fn cell_job(cell: &TableCell, tokens: &Tokens, fonts: &mut crate::fonts::Chooser) -> (LayoutJob, Vec<(usize, i8)>, Option<Color32>) {
+    let mut rises = Vec::new();
     let mut job = LayoutJob {
         halign: match cell.alignment {
             CellAlignment::Left => egui::Align::Min,
@@ -55,12 +57,14 @@ fn cell_job(cell: &TableCell, tokens: &Tokens, fonts: &mut crate::fonts::Chooser
     for (i, line) in cell.lines.iter().enumerate() {
         if i > 0 {
             job.append("\n", 0.0, format(&Style::default()));
+            rises.push((1, 0));
         }
         for run in line {
             job.append(&run.text, 0.0, format(&run.style));
+            rises.push((run.text.chars().count(), crate::raised::rise(run.style.raised)));
         }
     }
-    (job, background)
+    (job, rises, background)
 }
 
 /// A frame of typing in the cell `(row, index)` shown at `rect`: a text box over it, looking as
@@ -164,7 +168,7 @@ impl TableLayout {
                 if end_column <= column || end_row <= row_index {
                     continue;
                 }
-                let (job, background) = cell_job(cell, tokens, &mut fonts);
+                let (job, rises, background) = cell_job(cell, tokens, &mut fonts);
                 // The paragraph mark needs room at the right. Without it, a right-aligned token
                 // is shifted into the clip and its first characters are cut off.
                 let wanted = ctx.fonts_mut(|f| f.layout_job(job.clone()).size().x).min(440.0) + 2.0 * PADDING + mark_room;
@@ -173,7 +177,7 @@ impl TableLayout {
                     *slot = (*slot).max(end_row);
                     *width = width.max(per_column);
                 }
-                cells.push(((row_index, index), end_row, column, end_column, job, background));
+                cells.push(((row_index, index), end_row, column, end_column, job, rises, background));
                 column = end_column;
             }
         }
@@ -191,10 +195,13 @@ impl TableLayout {
         };
         let xs = edges(&widths);
         let mut laid = Vec::new();
-        for ((row, index), end_row, column, end_column, mut job, background) in cells {
+        for ((row, index), end_row, column, end_column, mut job, rises, background) in cells {
             let (Some(&left), Some(&right)) = (xs.get(column), xs.get(end_column)) else { continue };
             job.wrap.max_width = (right - left - 2.0 * PADDING - mark_room).max(1.0);
-            let text = ctx.fonts_mut(|f| f.layout_job(job));
+            let text = ctx.fonts_mut(|f| {
+                let laid = f.layout_job(job);
+                crate::raised::lay_again(f, &laid, &rises, None)
+            });
             let Some(spanned) = heights.get_mut(row..end_row) else { continue };
             let missing = (text.size().y + 2.0 * PADDING - spanned.iter().sum::<f32>()).max(0.0);
             if let Some(last) = spanned.last_mut() {

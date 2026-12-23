@@ -41,6 +41,7 @@ mod table;
 use crate::MailApp;
 use crate::clicks::{Anchor, Unit};
 use crate::fonts::{Chooser, Pick};
+use crate::raised::Marks;
 use crate::spelling;
 use crate::theme::{Tokens, regular, semibold};
 
@@ -289,6 +290,8 @@ struct Para {
     /// Its number in a numbered list (0 otherwise).
     number: u32,
     galley: Arc<Galley>,
+    /// The highlights and underlines that go on through its superscripts and subscripts.
+    raised: Marks,
     /// How far its text stands in, at the zoom it was laid out at.
     indent: f32,
     /// How wide the room its rows stand in is (epaint wraps them at that width rounded to a whole
@@ -536,6 +539,8 @@ impl Layout {
         // gaps, the one before its character (which egui drops at the start of a row) and the
         // one after it, and is drawn in whichever its row has: one marked that needn't be only
         // leaves a blank as wide as itself, and nothing is ever drawn over it.
+        // How many characters are raised how far: a superscript's.
+        let mut rises: Vec<(usize, i8)>;
         let mut wrapped: Vec<bool> = sized.iter().map(|(_, local, ..)| *local == 0).collect();
         let starts_row = |glyph: Rect, size: Vec2| glyph.min.x < size.x - 0.5;
         let mut galley;
@@ -543,6 +548,7 @@ impl Layout {
         loop {
             let mut job = LayoutJob::default();
             job.wrap.max_width = room;
+            rises = Vec::with_capacity(p.runs.len());
             let (mut k, mut carry) = (0, 0.0);
             for (r, run) in p.runs.iter().enumerate() {
                 match sized.get(k).filter(|(at, ..)| *at == r) {
@@ -551,6 +557,7 @@ impl Layout {
                         let mark = if *glued { BREAKS_BEFORE } else { OBJECT };
                         job.append(&mark.to_string(), carry + before, TextFormat { line_height: Some(size.y), ..object.clone() });
                         carry = if wrapped.get(k).copied().unwrap_or(false) { size.x } else { 0.0 };
+                        rises.push((1, 0));
                         k += 1;
                     }
                     None => {
@@ -558,6 +565,7 @@ impl Layout {
                         // caret's positions stay the text's.
                         let laid = layout_text(&run.text);
                         job.append(&laid, carry, zoomed(text_format(&run.style, plain, t, fonts), zoom));
+                        rises.push((laid.chars().count(), if plain { 0 } else { crate::raised::rise(run.style.raised) }));
                         carry = 0.0;
                     }
                 }
@@ -582,6 +590,11 @@ impl Layout {
                 Some(w) => *w = true,
                 None => break,
             }
+        }
+        let mut raised = Marks::default();
+        if rises.iter().any(|(_, rise)| *rise != 0) {
+            // (No row changes its height or its place: what was found out above holds.)
+            galley = ctx.fonts_mut(|f| crate::raised::lay_again(f, &galley, &rises, Some(&mut raised)));
         }
         self.laid += 1;
         // Each picture is drawn where its gap is: in the gap before its character, or right of
@@ -613,6 +626,7 @@ impl Layout {
                 pictures.iter().map(|(row, b)| (*row, b.rect.max.x)).chain(grids.iter().map(|(row, g)| (*row, g.rect.max.x + GROW_GAP + GROW_STRIP))).collect();
             let shifts = align_rows(&mut galley, p.align, room, ctx.pixels_per_point(), &reach);
             let shift = |row: usize| vec2(shifts.get(row).copied().unwrap_or(0.0), 0.0);
+            raised.shift(&shifts);
             for (row, b) in &mut pictures {
                 b.rect = b.rect.translate(shift(*row));
             }
@@ -625,6 +639,7 @@ impl Layout {
             source: p.clone(),
             number,
             galley,
+            raised,
             indent,
             room,
             start: 0,
@@ -1832,7 +1847,9 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         if !sel.is_empty() && sel.start() <= p.end() && sel.end() >= p.start {
             paint_selection(painter, p, at, sel, fill);
         }
+        p.raised.paint_under(painter, at);
         painter.galley(at, p.galley.clone(), t.text);
+        p.raised.paint_over(painter, at);
         if app.ui.show_formatting_marks {
             paint_marks(painter, p, at, t.blue);
         }

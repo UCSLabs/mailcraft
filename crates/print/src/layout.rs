@@ -337,6 +337,9 @@ struct Run {
     link: Option<Arc<str>>,
     ascent: f32,
     descent: f32,
+    /// How far it is raised above the line (superscript), or below 0 lowered, in hundredths of
+    /// the size of the text beside it.
+    rise: i8,
 }
 
 impl Run {
@@ -353,6 +356,7 @@ impl Run {
             && self.link == other.link
             && self.ascent == other.ascent
             && self.descent == other.descent
+            && self.rise == other.rise
     }
 }
 
@@ -394,10 +398,21 @@ impl TextLine {
     /// The runs as ops with the baseline at `y`, from `x`.
     fn ops(&self, x: f32, y: f32) -> Vec<Op> {
         let mut ops = Vec::new();
+        let line = y;
+        // The text on the line a raised one stands beside: the last before it, else the first after.
+        let mut beside = self.runs.iter().map(|(_, r)| r).find(|r| r.rise == 0);
         for (rx, run) in &self.runs {
             let x0 = x + rx;
+            if run.rise == 0 {
+                beside = Some(run);
+            }
+            // (Alone on its line, it is raised from nothing.)
+            let y = beside.filter(|_| run.rise != 0).map_or(line, |b| line - f32::from(run.rise) / 100.0 * b.size);
+            // A highlight and an underline that the text beside it has go on through it.
+            let filled = beside.filter(|b| b.background == run.background).map_or((y, run), |b| (line, b));
             if let Some(bg) = run.background {
-                ops.push(Op::Rect { x: x0, y: y - run.ascent, w: run.width, h: run.ascent - run.descent, color: bg });
+                let (y, r) = filled;
+                ops.push(Op::Rect { x: x0, y: y - r.ascent, w: run.width, h: r.ascent - r.descent, color: bg });
             }
             if !run.glyphs.is_empty() {
                 ops.push(Op::Text {
@@ -414,7 +429,7 @@ impl TextLine {
             }
             let thick = (run.size * 0.06).max(0.5);
             if run.underline {
-                let uy = y + run.size * 0.12;
+                let uy = beside.filter(|b| b.underline).map_or(y + run.size * 0.12, |b| line + b.size * 0.12);
                 ops.push(Op::Line { x1: x0, y1: uy, x2: x0 + run.width, y2: uy, width: thick, color: run.color, style: LineStyle::Solid });
             }
             if run.strike {
@@ -526,6 +541,7 @@ fn each_atom(faces: &mut FaceSet, spans: &[Span], para: &Para, each: impl FnMut(
             link: link.clone(),
             ascent: asc * size,
             descent: desc * size,
+            rise: span.rise,
         };
         for c in span.text.chars() {
             if sink.done {

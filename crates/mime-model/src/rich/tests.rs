@@ -827,3 +827,37 @@ fn characters_rich_text_cleans_do_not_make_a_short_original_too_large() {
     let run = Run::new(format!("Keep\rthis\tline\u{0001}\u{0007}{OBJECT}please"), Style::default());
     assert!(paragraphs_fit(&[Paragraph::new(vec![run], ListKind::None)]));
 }
+
+/// Superscript and subscript that are pasted, or in a draft, go out as they came in.
+#[test]
+fn superscript_and_subscript_survive_the_round_trip() {
+    use mailcraft_model::rich::Raised;
+    let text =
+        from_html("<p>the 5<sup>th</sup>, H<sub>2</sub>O, <a href=\"https://example.org\">x<span style=\"vertical-align:super\">1</span></a></p>");
+    assert_eq!(text.to_plain().lines().next().unwrap().split(',').next(), Some("the 5th"));
+    let raised: Vec<(&str, Option<Raised>)> = text.paragraphs()[0].runs.iter().map(|r| (r.text.as_str(), r.style.raised)).collect();
+    assert_eq!(
+        raised,
+        [
+            ("the 5", None),
+            ("th", Some(Raised::Super)),
+            (", H", None),
+            ("2", Some(Raised::Sub)),
+            ("O, ", None),
+            ("x", None),
+            ("1", Some(Raised::Super))
+        ]
+    );
+    let html = to_html(&text);
+    assert!(html.contains("the 5<sup><span style=\"font-size:8pt\">th</span></sup>") && html.contains("<sub>"), "{html}");
+    let back = from_html_with_pictures(&html, &mut |_| None);
+    assert_eq!(back, text, "a draft reopens as it was");
+    // A heading is bold text of the ordinary size here: what is raised in it is smaller than that.
+    let heading = from_html("<h1>The 5<sup>th</sup></h1><p>a <span style=\"font-size:32px\">5<sup>th</sup></span></p>");
+    let sizes: Vec<Option<u8>> =
+        heading.paragraphs().iter().flat_map(|p| &p.runs).filter(|r| r.style.raised.is_some()).map(|r| r.style.size).collect();
+    assert_eq!(sizes, [Some(8), Some(17)]);
+    // In a table's cell too.
+    let table = from_html_for_compose("<table border=1><tr><td>m<sup>2</sup></td><td>b</td></tr></table>");
+    assert!(to_html(&table).contains("m<sup>"), "{}", to_html(&table));
+}

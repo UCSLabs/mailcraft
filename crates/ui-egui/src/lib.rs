@@ -302,6 +302,9 @@ pub mod printing;
 #[cfg(test)]
 mod printing_tests;
 mod problem_log;
+mod raised;
+#[cfg(test)]
+mod raised_tests;
 mod read_delay;
 #[cfg(test)]
 mod read_delay_pane_tests;

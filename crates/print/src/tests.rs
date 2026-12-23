@@ -668,3 +668,33 @@ fn pictures_are_capped_by_the_bytes_they_take_too() {
     // 64 MB a document, about 0.5 MB each.
     assert!(kept > 0 && kept < 200, "{kept}");
 }
+
+/// Superscript prints above its line and subscript below it, each line as tall as it was, and what
+/// is under and behind the text goes on through it.
+#[test]
+fn superscript_prints_raised_and_subscript_lowered() {
+    let mut faces = font::FaceSet::new(&fonts()).unwrap();
+    let mut pictures = picture::Pictures::default();
+    let html = "<p>Xe 5<sup>th</sup> H<sub>2</sub>O</p><p>after</p><p><u style='background:#ff0'>Ya<sup>up</sup></u></p>";
+    let mut ops = |html: &str| -> Vec<layout::Op> {
+        layout::pages(&[doc(html)], &mut faces, &mut pictures, &Options::default()).into_iter().flat_map(|p| p.ops).collect()
+    };
+    let at = |ops: &[layout::Op], want: &str| {
+        ops.iter()
+            .find_map(|op| match op {
+                layout::Op::Text { y, size, text, .. } if text.trim() == want => Some((*y, *size)),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no {want}"))
+    };
+    let raised = ops(html);
+    let ((line, size), (up, small)) = (at(&raised, "Xe 5"), at(&raised, "th"));
+    assert!(((line - up) / size - 0.33).abs() < 0.01 && small < size, "{line} {up} {size} {small}");
+    assert!(((at(&raised, "2").0 - line) / size - 0.2).abs() < 0.01);
+    let flat = ops(&html.replace("sup>", "b>").replace("sub>", "b>"));
+    assert_eq!(at(&raised, "after").0, at(&flat, "after").0, "no line is taller");
+    let lines: Vec<f32> = raised.iter().filter_map(|op| if let layout::Op::Line { y1, .. } = op { Some(*y1) } else { None }).collect();
+    assert!(lines.iter().rev().take(2).all(|y| *y == lines[lines.len() - 1]), "one underline: {lines:?}");
+    let fills: Vec<(f32, f32)> = raised.iter().filter_map(|op| if let layout::Op::Rect { y, h, .. } = op { Some((*y, *h)) } else { None }).collect();
+    assert!(fills.len() >= 2 && fills[fills.len() - 1] == fills[fills.len() - 2], "one highlight: {fills:?}");
+}
