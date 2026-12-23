@@ -295,7 +295,7 @@ impl MailApp {
         let sent = Some(secret.clone());
         // Whether this request carries the listing of the public folders the owner asked for.
         let browse = request.directory.as_ref().filter(|directory| directory.browse_public).map(|directory| directory.browse_token);
-        let job = EwsJob { request, secret, cancel: cancel.clone(), on_screen: self.ews_on_screen.clone() };
+        let job = EwsJob { request, secret: secret.into(), cancel: cancel.clone(), on_screen: self.ews_on_screen.clone() };
         // (One that can't be handed over carries nothing: the browse it would have read fails, so the
         // owner can ask again, instead of waiting with no run and no turn in line, CodeRabbit on #1270.)
         let Ok(pieces) = self.hand_ews(account, job) else {

@@ -123,6 +123,7 @@ crates/net/src/graph/mail/threads.rs 1  # a Graph request's or reply's body (JSO
 crates/net/src/graph/mail/up.rs 2  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/people.rs 1  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/recategorize.rs 3  # a Graph request's or reply's body (JSON), not a message's
+crates/net/src/graph/sessions.rs 1  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/settings.rs 2  # a Graph request's or reply's body (JSON), not a message's
 crates/net/src/graph/standin/todo.rs 1  # a stand-in server's own bodies (a test server)
 crates/net/src/graph/tasks.rs 3  # a Graph request's or reply's body (JSON), not a message's

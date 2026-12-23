@@ -137,6 +137,8 @@ const SAFE: &[&str] = &[
     "file.print",
     "file.saveAsPdf",
     "file.info",
+    // Whether the mailbox is encrypted on disk: never its key, and nothing is changed.
+    "file.encryption",
     // Reads what is known of the automatic replies (and has the window read them again).
     "account.automaticReplies",
     "edit.undo",
@@ -702,6 +704,7 @@ const SETTINGS: &[&str] = &[
     "ui.keepPictures",
     "ui.senderImages",
     "ui.desktopAlerts",
+    "ui.privateTitles",
     "ui.closeToTray",
     "ui.dockBadge",
     "ui.repliesInWindow",
@@ -715,6 +718,10 @@ const SETTINGS: &[&str] = &[
 ];
 
 const NEVER: &[&str] = &[
+    // Pictures by plain http, where https didn't bring them: the owner's yes alone.
+    "ui.downloadPicturesUnencrypted",
+    // Every sign-in of the owner's Microsoft account, in every program: the owner's click alone.
+    "ui.endMicrosoftSessions",
     // Opening an Encrypted message again may bring up the owner's PIN or passphrase prompt (#30 part 6).
     "mail.decryptAgain",
     // Which key an account Digitally signs with, and whether always (#30): the owner's alone.
@@ -723,6 +730,11 @@ const NEVER: &[&str] = &[
     "account.setEncryption",
     "ui.signatureFile",
     "ui.chooseSignatureFile",
+    // Whether the mailbox is encrypted on this computer, and its recovery key: the owner's alone.
+    "ui.encryptMailbox",
+    "ui.decryptMailbox",
+    "ui.encryptionLeftovers",
+    "ui.showRecoveryKey",
     // The owner's Dismiss and Snooze of a follow-up reminder (#948): an agent never does either
     // for the owner.
     "mail.dismissReminder",

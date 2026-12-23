@@ -104,7 +104,7 @@ impl MailApp {
         let ask = GraphRequest {
             account: mailbox,
             oauth: self.effective_oauth(oauth),
-            refresh,
+            refresh: refresh.to_string(),
             // (Renewed for the run, with what reading a shared mailbox takes.)
             access: String::new(),
             outbox: Vec::new(),
