@@ -3312,6 +3312,12 @@ msgstr "Por importancia"
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
+msgid "By Read"
+msgstr "Por lidas"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Size"
 msgstr "Por tamaño"
 
@@ -10703,6 +10709,12 @@ msgstr "Correo, ou o módulo que estaba aberto cando se pechou MailCraft: Correo
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft xa pode mantener {account} sincronizada con Microsoft a través de Microsoft Graph, como fai Outlook na Web, en troques de IMAP. Así os seus cartafoles, marcas, categorías e borradores coinciden con o que ve en Outlook, e seu correo sigue llegando aínda que a súa organización haxa desactivado IMAP."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft non lle pode preguntar ao servidor que garda este calendario cando outras persoas están ocupadas: só se amosa o seu propio calendario."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11562,6 +11574,12 @@ msgstr "Microsoft non deixa que MailCraft manteña esta caixa de correo sincroni
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft non ofrece isto para este tipo de conta."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft non lle indica a unha conta persoal (Outlook.com) cando outras persoas están ocupadas: só se amosa o seu propio calendario."
 
 #. name
 #: crates/model/src/sync.rs
@@ -13262,7 +13280,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Non coincide ningún de os seus contactos, ou coincide máis de uno: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Ningún"
@@ -15713,8 +15731,8 @@ msgstr "Intervalo"
 msgid "React"
 msgstr "Reaccionar"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Lido"
@@ -15736,6 +15754,12 @@ msgstr "Ler invitación"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Lido de novo para cada nova mensaxe. Se non está dispoñíbel, emprégase a sinatura habitual."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "Lidas arriba"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -22868,6 +22892,12 @@ msgid "Theme"
 msgstr "Tema"
 
 #. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "Logo por"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Then run it over the mail already in {folder}"
@@ -24804,6 +24834,12 @@ msgstr "Non lido"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Mensaxes non lidas da propia cartafol"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "Non lidas arriba"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -27839,8 +27875,8 @@ msgstr "necesita o inicio de sesión de Google"
 msgid "needs a Gmail account"
 msgstr "necesita unha conta de Gmail"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "precisa de dúas caixas de correo como mínimo (unha caixa compartida conta)"
@@ -29582,6 +29618,12 @@ msgstr "a mensaxe é de texto sen formato; cámbielo primeiro a HTML"
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "a mensaxe non está cifrada"
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "a mensaxe agarda para ser descargada de novo do seu servidor; poderase eliminar un anexo cando chegue"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32432,6 +32474,14 @@ msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} mensaxe xa está aquí e se excluye"
 msgstr[1] "{n} mensaxes xa están aquí e se excluyen"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "descárgase de novo {n} mensaxe do seu servidor."
+msgstr[1] "descárganse de novo {n} mensaxes dos seus servidores."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
