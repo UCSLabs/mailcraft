@@ -1402,6 +1402,7 @@ fn view(app: &MailApp) -> Tab {
 fn view_of_any(app: &MailApp) -> Tab {
     let v = &app.session.view;
     let (tight, shade) = (app.session.prefs.tight_spacing, app.session.prefs.shade_rows);
+    let highlight_unread = app.session.prefs.highlight_unread;
     let mut layout = vec![
         Item::big("folderPane", "Folder\nPane", "view.folderPane", no()).checked(v.folder_pane || v.folder_list).at(0, 1),
         Item::big_menu("readingPane", "readingPane", "Reading\nPane", "Reading Pane", Menu::ReadingPane).at(0, 2),
@@ -1422,6 +1423,7 @@ fn view_of_any(app: &MailApp) -> Tab {
                 Item::big_menu("preview", "previewLines", "Message\nPreview", "Message Preview", Menu::Preview).at(1, 3),
                 Item::big("density", "Tighter\nSpacing", "view.density", no()).checked(tight).at(1, 4),
                 Item::big("shadeRows", "Shade\nRows", "view.shadeRows", no()).checked(shade).at(1, 4),
+                Item::big("highlightUnread", "Highlight\nUnread", "view.highlightUnread", no()).checked(highlight_unread).at(1, 4),
             ],
         ),
         g(
