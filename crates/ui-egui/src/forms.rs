@@ -1181,6 +1181,7 @@ pub(crate) mod kit {
 mod event {
     use egui::{Ui, vec2};
     use mailcraft_engine::Session;
+    use mailcraft_model::zoned::instant_of;
     use mailcraft_model::{
         Address, Attendee, Event, Freq, Id, Importance, OnlineMeeting, Origin, Recurrence, Response, ResponseOptions, ShowAs, format_list,
     };
@@ -2866,8 +2867,9 @@ mod event {
         /// form runs: only what was changed here goes over what the item has by now
         /// ([`command`](Self::command)), which another command may have changed since the form
         /// opened. The zone is said when that clock isn't the computer's own: an agent can have
-        /// changed it. A series with a zone of its own repeats by the days there, so its rule is
-        /// said by those, with that zone when the calendar is shown by another clock.
+        /// changed it. Of a time that clock shows twice (they go back), it is said which of the two
+        /// it is. A series with a zone of its own repeats by the days there, so its rule is said by
+        /// those, with that zone when the calendar is shown by another clock.
         pub(crate) fn saves(&self, s: &Session) -> Saves {
             let now = self.id.filter(|_| !self.changed().contains_key("attendees")).and_then(|id| EventForm::edit(s, &json!({"id": id})));
             let meeting = now.as_ref().unwrap_or(self).meeting();
@@ -2877,9 +2879,15 @@ mod event {
                 return Saves { people, item: json!({"title": self.title, "start": null, "end": null}), all: None };
             };
             let mut item = json!({"title": e.title, "start": e.start.iso(), "end": e.end.iso(), "allDay": e.all_day});
+            let here = |instant| s.offset_at(instant);
+            for (key, at, repeated) in [("startRepeated", e.start, e.start_repeated), ("endRepeated", e.end, e.end_repeated)] {
+                if instant_of(at, false, &here) != instant_of(at, true, &here) {
+                    item[key] = json!(repeated);
+                }
+            }
             if let Some(rule) = &e.recurrence {
                 let own = e.zone();
-                let first = own.map_or(e.start, |zone| zone.wall(e.instants(&|instant| s.offset_at(instant)).0)).date;
+                let first = own.map_or(e.start, |zone| zone.wall(e.instants(&here).0)).date;
                 item["repeats"] = json!(rule.describe(first).replacen("Every", "every", 1));
                 if let Some(zone) = own.filter(|zone| *zone != s.zone()) {
                     item["repeatsZone"] = json!(zone.id());

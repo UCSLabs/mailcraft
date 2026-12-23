@@ -182,7 +182,8 @@ have when the owner was in the main window.
 The question about saving or sending an appointment's window (`ui.eventWindow`) names the title,
 when it is, how it repeats and the people invited, as the save would leave them and never as the
 agent says: the window itself may not be on screen yet. It names the zone too while the calendar is
-shown in another than the computer's own (`view.timeZone`). A series with a zone of its own repeats
+shown in another than the computer's own (`view.timeZone`). Of a time the clocks show twice, as they
+go back, it says which of the two it is. A series with a zone of its own repeats
 by the days there: the question says those, and names that zone when the calendar is shown in
 another. If anything the save would leave has changed when the owner says yes, also what the
 question doesn't say, such as the place or the text, by an agent or by the owner in the window,

@@ -651,8 +651,113 @@ fn a_rule_that_changes_and_reads_the_same_isnt_the_one_named() {
     refused(&mut w, &rx);
 }
 
+/// What the question says of the appointment "Planning" that is there from `start` to `end` (UTC),
+/// in the calendar of a computer in the zone `here` that is shown by the clock in `shown`; a yes
+/// saves it at those times.
+fn instants_said(here: &str, shown: &str, start: &str, end: &str) -> String {
+    let mut w = in_zone(Zone::named(here).unwrap());
+    unasked(&mut w, "view.timeZone", json!({"zone": shown}));
+    let id = planning(&mut w, json!({"start": start, "end": end, "startZone": "UTC"}));
+    let was = event(&w, id);
+    opened(&mut w, json!({"event": id}));
+    let (what, rx) = asked(&mut w, json!({"do": "save"}));
+    granted(&mut w, &rx);
+    let now = event(&w, id);
+    assert_eq!((now.start, now.start_repeated, now.end, now.end_repeated), (was.start, was.start_repeated, was.end, was.end_repeated));
+    what
+}
+
+/// On the night the clocks go back they show an hour twice: the question says which of the two a
+/// time in it is, for the start and for the end, by the clock it goes by. A time they show once
+/// reads as ever.
+#[test]
+fn a_time_the_clocks_show_twice_says_which_of_the_two_it_is() {
+    let (york, tokyo) = ("America/New_York", "Asia/Tokyo");
+    // The computer's zone, the calendar's, the start and the end in UTC, and what is said.
+    for (here, shown, start, end, says) in [
+        // Both in the first, both in the second, and from the first into the second.
+        (york, york, "2026-11-01T05:30", "2026-11-01T05:45", "2026-11-01 01:30 (before the clocks go back) to 01:45 (before the clocks go back)"),
+        (york, york, "2026-11-01T06:30", "2026-11-01T06:45", "2026-11-01 01:30 (after the clocks go back) to 01:45 (after the clocks go back)"),
+        (york, york, "2026-11-01T05:30", "2026-11-01T06:30", "2026-11-01 01:30 (before the clocks go back) to 01:30 (after the clocks go back)"),
+        // Only the start, only the end, and an end on the next day.
+        (york, york, "2026-11-01T06:30", "2026-11-01T07:00", "2026-11-01 01:30 (after the clocks go back) to 02:00"),
+        (york, york, "2026-11-01T04:30", "2026-11-01T05:30", "2026-11-01 00:30 to 01:30 (before the clocks go back)"),
+        (york, york, "2026-11-01T03:00", "2026-11-01T06:00", "2026-10-31 23:00 to 2026-11-01 01:00 (after the clocks go back)"),
+        // The hours around it, the same time a day later, and the night they go forward.
+        (york, york, "2026-11-01T04:00", "2026-11-01T07:00", "2026-11-01 00:00 to 02:00"),
+        (york, york, "2026-11-02T06:30", "2026-11-02T06:45", "2026-11-02 01:30 to 01:45"),
+        (york, york, "2027-03-14T06:30", "2027-03-14T07:30", "2027-03-14 01:30 to 03:30"),
+        // By the clock the calendar is shown by, whatever the computer's own does.
+        (york, tokyo, "2026-11-01T06:30", "2026-11-01T06:45", "2026-11-01 15:30 to 15:45 by the clock in Asia/Tokyo"),
+        (
+            tokyo,
+            york,
+            "2026-11-01T05:30",
+            "2026-11-01T06:30",
+            "2026-11-01 01:30 (before the clocks go back) to 01:30 (after the clocks go back) by the clock in America/New_York",
+        ),
+    ] {
+        let what = instants_said(here, shown, start, end);
+        assert!(what.contains(&format!("\u{201c}Planning\u{201d} ({says}) in its window")), "{says}: {what}");
+    }
+}
+
+/// A new appointment is at the first of the two, as the command reads a time. Whole days are by no
+/// clock, also where midnight is what comes twice, as in the Azores.
+#[test]
+fn a_new_one_is_at_the_first_of_the_two_and_whole_days_are_at_neither() {
+    for (more, says) in [
+        (
+            json!({"start": "2026-10-25T00:00", "end": "2026-10-25T00:30"}),
+            "2026-10-25 00:00 (before the clocks go back) to 00:30 (before the clocks go back)",
+        ),
+        (json!({"start": "2026-10-25", "end": "2026-10-25", "allDay": true}), "all day on 2026-10-25"),
+        (json!({"start": "2026-10-23", "end": "2026-10-24", "allDay": true}), "all day from 2026-10-23 to 2026-10-24"),
+    ] {
+        let mut w = in_zone(Zone::named("Atlantic/Azores").unwrap());
+        let mut params = more.clone();
+        (params["new"], params["title"]) = (json!("appointment"), json!("Planning"));
+        opened(&mut w, params);
+        let (what, rx) = asked(&mut w, json!({"do": "save"}));
+        assert!(what.contains(&format!("\u{201c}Planning\u{201d} ({says}) in its window")), "{says}: {what}");
+        granted(&mut w, &rx);
+        assert_eq!(starts(&w, "Planning").len(), 1);
+    }
+}
+
+/// A series is said by its first day and one of it by its own, so by the clocks of that day; by
+/// another zone's clock that one can be in the second of the two.
+#[test]
+fn one_of_a_series_in_the_hour_that_comes_twice_says_which_it_is() {
+    let one = |day: &str| json!({"scope": "occurrence", "occurrence": day});
+    let series = json!({"scope": "series"});
+    // The first day and the zone of a daily series, what is opened, and what is said of it.
+    for (start, zone, which, says) in [
+        ("2026-10-30T01:30", None, &series, "2026-10-30 01:30 to 01:45, repeats every day"),
+        ("2026-10-30T01:30", None, &one("2026-11-01"), "2026-11-01 01:30 (before the clocks go back) to 01:45 (before the clocks go back)"),
+        ("2026-10-30T01:30", None, &one("2026-11-02"), "2026-11-02 01:30 to 01:45"),
+        ("2026-10-30T06:30", Some("UTC"), &one("2026-11-02"), "2026-11-02 01:30 to 01:45"),
+        ("2026-10-30T06:30", Some("UTC"), &one("2026-11-01"), "2026-11-01 01:30 (after the clocks go back) to 01:45 (after the clocks go back)"),
+        (
+            "2026-11-01T06:30",
+            Some("UTC"),
+            &series,
+            "2026-11-01 01:30 (after the clocks go back) to 01:45 (after the clocks go back), repeats by the clock in UTC every day",
+        ),
+    ] {
+        let mut w = in_zone(Zone::named("America/New_York").unwrap());
+        let made = json!({"start": start, "end": start.replacen(":30", ":45", 1), "startZone": zone, "recurrence": {"freq": "daily"}});
+        let id = planning(&mut w, made);
+        let mut params = which.clone();
+        params["event"] = json!(id);
+        opened(&mut w, params);
+        let what = asked(&mut w, json!({"do": "save"})).0;
+        assert!(what.contains(&format!("\u{201c}Planning\u{201d} ({says}) in its window")), "{says}: {what}");
+    }
+}
+
 /// On the night the clocks go back they show 01:30 twice. An appointment at the second one that an
-/// agent puts at the first is an hour earlier, and reads the same.
+/// agent puts at the first is an hour earlier, and not the one the question named.
 #[test]
 fn the_other_of_two_times_that_read_the_same_isnt_the_one_named() {
     for after_the_yes in [false, true] {
@@ -662,7 +767,7 @@ fn the_other_of_two_times_that_read_the_same_isnt_the_one_named() {
         assert!(event(&w, id).start_repeated, "or this tries nothing");
         opened(&mut w, json!({"event": id}));
         let (what, rx) = asked(&mut w, json!({"do": "save"}));
-        assert!(what.contains("(2026-11-01 01:30 to 01:45)"), "{what}");
+        assert!(what.contains("(2026-11-01 01:30 (after the clocks go back) to 01:45 (after the clocks go back))"), "{what}");
         if after_the_yes {
             answer(w.state_mut(), true);
             assert_eq!(rx.try_recv().unwrap()["ok"], true);

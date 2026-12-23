@@ -124,6 +124,11 @@ fn the_question_about_an_appointments_window_names_its_title_and_time() {
     let at = |start: &str, end: &str| json!({"title": "Planning", "start": start, "end": end});
     let day = |start: &str, end: &str| json!({"title": "Planning", "start": start, "end": end, "allDay": true});
     let by = |zone: &str, whole: bool| json!({"title": "Planning", "start": "2026-10-16T00:00:00", "end": "2026-10-17T00:00:00", "allDay": whole, "zone": zone, "repeats": "every day"});
+    let twice = |more: Value| {
+        let mut item = at("2026-11-01T01:30:00", "2026-11-01T01:45:00");
+        item.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        item
+    };
     for (item, says) in [
         // The zone, for a calendar that is shown by another clock than the computer's.
         (by("Asia/Tokyo", false), " \u{201c}Planning\u{201d} (2026-10-16 00:00 to 2026-10-17 00:00 by the clock in Asia/Tokyo, repeats every day)"),
@@ -134,6 +139,15 @@ fn the_question_about_an_appointments_window_names_its_title_and_time() {
             " \u{201c}Planning\u{201d} (2026-10-30 15:30 to 16:30 by the clock in UTC, repeats by the clock in Asia/Tokyo every month on day 31)",
         ),
         (at("2026-10-16T09:00:00", "2026-10-16T10:05:00"), " \u{201c}Planning\u{201d} (2026-10-16 09:00 to 10:05)"),
+        // Of a time the clocks show twice, which of the two it is; whole days are by no clock.
+        (
+            twice(json!({"startRepeated": false, "endRepeated": true, "zone": "America/New_York", "repeats": "every day"})),
+            " \u{201c}Planning\u{201d} (2026-11-01 01:30 (before the clocks go back) to 01:45 (after the clocks go back) by the clock in America/New_York, repeats every day)",
+        ),
+        (twice(json!({"startRepeated": true})), " \u{201c}Planning\u{201d} (2026-11-01 01:30 (after the clocks go back) to 01:45)"),
+        (twice(json!({"endRepeated": false})), " \u{201c}Planning\u{201d} (2026-11-01 01:30 to 01:45 (before the clocks go back))"),
+        (twice(json!({"startRepeated": "yes", "endRepeated": 1})), " \u{201c}Planning\u{201d} (2026-11-01 01:30 to 01:45)"),
+        (twice(json!({"startRepeated": true, "endRepeated": true, "allDay": true})), " \u{201c}Planning\u{201d} (all day on 2026-11-01)"),
         (at("2026-10-16T22:00:00", "2026-10-17T06:15:00"), " \u{201c}Planning\u{201d} (2026-10-16 22:00 to 2026-10-17 06:15)"),
         (day("2026-10-16T00:00:00", "2026-10-17T00:00:00"), " \u{201c}Planning\u{201d} (all day on 2026-10-16)"),
         (day("2026-10-16T00:00:00", "2026-10-19T00:00:00"), " \u{201c}Planning\u{201d} (all day from 2026-10-16 to 2026-10-18)"),
