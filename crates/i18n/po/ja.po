@@ -1060,6 +1060,12 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "テキストの署名ファイルは 10,000 文字までです。"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A time zone of its own"
+msgstr "独自のタイム ゾーン"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
@@ -7558,6 +7564,12 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "現時点では、自動応答は変更されません: {error}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr "このアカウントのメールの一覧と閲覧ウィンドウでの時刻に使います。指定しない場合は ファイル › オプション に従います。"
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Forget"
@@ -12960,7 +12972,7 @@ msgid "No file manager could be started to show the folder."
 msgstr "フォルダーを表示するファイル マネージャーを起動できませんでした。"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "No folders match"
 msgstr "一致するフォルダーはありません"
@@ -17507,7 +17519,7 @@ msgid "Search contacts"
 msgstr "連絡先を検索"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
 msgstr "フォルダーを検索"
@@ -17561,7 +17573,7 @@ msgid "Searching the server…"
 msgstr "サーバーを検索しています…"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 #, fuzzy
 msgid "Searching…"
 msgstr "検索しています…"
@@ -24299,7 +24311,7 @@ msgid "Time scale"
 msgstr "時間スケール"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "タイム ゾーン"

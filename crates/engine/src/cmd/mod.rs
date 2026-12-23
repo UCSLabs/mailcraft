@@ -10,6 +10,8 @@ mod account_name_tests;
 #[cfg(test)]
 mod account_order_tests;
 #[cfg(test)]
+mod account_zone_tests;
+#[cfg(test)]
 mod after_removal_read_tests;
 #[cfg(test)]
 mod after_removal_tests;
