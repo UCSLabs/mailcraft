@@ -11960,7 +11960,7 @@ msgid "Move All…"
 msgstr "Mută tot…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "Mutare în jos"
@@ -12014,7 +12014,7 @@ msgid "Move These Appointments?"
 msgstr "Mutați aceste programări?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "Mutare în sus"

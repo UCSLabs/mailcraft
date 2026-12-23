@@ -4,14 +4,14 @@
 
 use std::collections::BTreeSet;
 
-use mailcraft_model::contact_sync::ContactField;
+use mailcraft_model::contact_sync::{ContactField, ContactOp};
 use mailcraft_model::remote::RemoteContact;
 use mailcraft_model::{Labeled, PostalAddress};
 use mailcraft_time::Date;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
-use super::card::{made, patch, read};
+use super::card::{made, patch, read, with_those_that_came};
 use crate::connection::tests::any_json;
 
 /// A card as another program wrote it, with what MailCraft doesn't show beside what it does.
@@ -366,7 +366,7 @@ proptest! {
     /// from), however its text changed; or, where no row names it, if it says word for word what
     /// that entry does and that text and entry are each the only one of their kind. Any other row
     /// is a new entry with nothing hidden; an entry no row keeps goes. Hidden parts never move, and
-    /// the order of the rows changes nothing.
+    /// the order of the rows changes nothing but the order the card reads back in.
     #[test]
     fn a_saved_address_keeps_only_the_hidden_parts_of_the_entry_it_is(
         streets in prop::collection::vec(prop::sample::select(vec!["1 Mill Lane", "1 Mill Lanes", "11 Mill Lane", "2 Engine Row", ""]), 0..4),
@@ -436,13 +436,20 @@ proptest! {
                 prop_assert_eq!(copies, 1, "{} {:?}", key, rows);
             }
         }
-        // The order changes nothing.
+        // The card reads back in the order of the rows.
+        let card = json!({"id": "CC1", "addresses": out.clone()});
+        let said: Vec<PostalAddress> = read(&card).unwrap().addresses.iter().map(text).collect();
+        prop_assert_eq!(said, wanted.iter().map(|a| text(a)).collect::<Vec<_>>(), "{:?} -> {:?}", rows, out);
+        // The order changes nothing else.
         let reversed: Vec<PostalAddress> = rows.iter().rev().cloned().collect();
         let mut back = saved(&reversed);
         let mut forth = out.clone();
         // (New keys are given in order: only those the server had are compared.)
         back.retain(|k, _| had.contains_key(k));
         forth.retain(|k, _| had.contains_key(k));
+        for entry in forth.values_mut().chain(back.values_mut()) {
+            entry.as_object_mut().unwrap().remove("pref");
+        }
         prop_assert_eq!(forth, back);
     }
 }
@@ -662,6 +669,68 @@ fn the_order_of_the_addresses_saved_does_not_change_which_is_which() {
         a.reverse();
     });
     assert_eq!(got, [is("a1", "A"), is("a3", "C")]);
+}
+
+/// The owner's order is what the card reads back in: said by preferences where the keys don't, and
+/// what an entry hides goes along with it (#3041).
+#[test]
+fn the_owners_order_reads_back_from_the_card() {
+    let mut server = at_home(&[("1 Mill Lane", "", "A"), ("2 Mill Lane", "", "B"), ("3 Mill Lane", "", "C")]);
+    server["emails"] = json!({
+        "k1": {"address": "one@example.org", "contexts": {"work": true}, "x": 1},
+        "k2": {"address": "two@example.org", "contexts": {"private": true}, "pref": 1},
+    });
+    server["phones"] = json!({"p1": {"number": "+1 555 0100"}, "p2": {"number": "+1 555 0101"}});
+    let mut c = read(&server).unwrap();
+    assert_eq!(c.emails.iter().map(|e| e.value.as_str()).collect::<Vec<_>>(), ["two@example.org", "one@example.org"]);
+    let fields = [ContactField::Emails, ContactField::Phones, ContactField::Addresses].into();
+    // As it is, nothing is written; and an address added at the end leaves the others' entries alone.
+    assert!(patch(&server, &c, &fields).is_empty());
+    let mut more = c.clone();
+    more.phones.push(Labeled::new("work", "+1 555 0102"));
+    let phones = &patch(&server, &more, &fields)["phones"];
+    assert_eq!((&phones["p1"], &phones["p2"]), (&server["phones"]["p1"], &server["phones"]["p2"]));
+    c.emails.swap(0, 1);
+    c.phones.swap(0, 1);
+    c.addresses.swap(1, 2);
+    let written = patch(&server, &c, &fields);
+    assert_eq!(written["emails"]["k1"], json!({"address": "one@example.org", "contexts": {"work": true}, "x": 1, "pref": 1}));
+    assert_eq!((&written["emails"]["k2"]["pref"], &written["addresses"]["a3"]["pref"]), (&json!(2), &json!(2)));
+    for (property, value) in &written {
+        server[property.as_str()] = value.clone();
+    }
+    let back = read(&server).unwrap();
+    assert_eq!((&back.emails, &back.phones), (&c.emails, &c.phones));
+    assert_eq!(back.addresses.iter().map(PostalAddress::text).collect::<Vec<_>>(), c.addresses.iter().map(PostalAddress::text).collect::<Vec<_>>());
+    assert_eq!(flat_of(&server["addresses"]["a3"]), "C");
+    // And said so, it is nothing to write again.
+    assert!(patch(&server, &back, &fields).is_empty());
+}
+
+/// An address another device put first while an edit here waited stays first, unless the owner put
+/// the list in another order (#3041).
+#[test]
+fn a_preference_given_elsewhere_stands_unless_the_order_was_changed_here() {
+    let known = read(&at_home(&[("1 Mill Lane", "", "A"), ("2 Mill Lane", "", "B")])).unwrap().addresses;
+    let mut server = at_home(&[("1 Mill Lane", "", "A"), ("2 Mill Lane", "", "B"), ("3 Mill Lane", "", "C")]);
+    server["addresses"]["a3"]["pref"] = json!(1);
+    let order = |change: &dyn Fn(&mut Vec<PostalAddress>)| {
+        let mut op = ContactOp { known_addresses: Some(known.clone()), ..Default::default() };
+        op.values.addresses = known.clone();
+        change(&mut op.values.addresses);
+        let p = patch(&server, &with_those_that_came(&server, &op), &[ContactField::Addresses].into());
+        let card = json!({"id": "CC1", "addresses": p["addresses"]});
+        (read(&card).unwrap().addresses.iter().map(|a| a.street.clone()).collect::<Vec<_>>(), p["addresses"]["a3"] == server["addresses"]["a3"])
+    };
+    assert_eq!(order(&|a| a[0].street = "11 Mill Lane".into()), (["3 Mill Lane", "11 Mill Lane", "2 Mill Lane"].map(String::from).to_vec(), true));
+    assert_eq!(order(&|a| a.swap(0, 1)), (["2 Mill Lane", "1 Mill Lane", "3 Mill Lane"].map(String::from).to_vec(), false));
+}
+
+/// Put in another order, copies whose entries are no longer known each keep one, whole (#3041).
+#[test]
+fn copies_put_in_another_order_lose_nothing_they_hide() {
+    let server = at_home(&[("1 Mill Lane", "", "A"), ("1 Mill Lane", "", "B"), ("2 Mill Lane", "", "C")]);
+    assert_eq!(flats_unkeyed(&server, |a| a.rotate_right(1)), [is("a1", "A"), is("a2", "B"), is("a3", "C")]);
 }
 
 #[test]

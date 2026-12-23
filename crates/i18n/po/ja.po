@@ -11915,7 +11915,7 @@ msgid "Move All…"
 msgstr "すべて移動…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "下へ移動"
@@ -11969,7 +11969,7 @@ msgid "Move These Appointments?"
 msgstr "これらの予定を移動しますか?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "上へ移動"

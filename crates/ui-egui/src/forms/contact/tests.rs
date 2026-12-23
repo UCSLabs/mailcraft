@@ -286,6 +286,98 @@ fn another_address_is_added_with_the_button() {
     assert!(w.query_by_label("Add another address").is_none());
 }
 
+/// Each row of a list with several has buttons that move it up and down; with the keyboard, pressing
+/// again moves the same row on (#3041).
+#[test]
+fn a_contacts_entries_are_moved_up_and_down() {
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    let mut w = crate::people_view::testing::window("view.people");
+    w.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    let lin = contact_id(&w.state().session, "Lin Zhao");
+    // One of each: nothing to move.
+    w.state_mut().execute("people.edit", json!({"id": lin, "emails": [{"label": "work", "value": "a@example.org"}], "phones": []})).unwrap();
+    w.state_mut().execute("ui.dialog", json!({"name": "editContact", "id": lin})).unwrap();
+    w.run_steps(5);
+    assert!(w.query_by_label("Move Down").is_none());
+    w.state_mut().execute("ui.closeDialog", json!({})).unwrap();
+    let mails = json!([{"label": "work", "value": "a@example.org"}, {"label": "home", "value": "b@example.org"}, {"label": "other", "value": "c@example.org"}]);
+    w.state_mut().execute("people.edit", json!({"id": lin, "emails": mails})).unwrap();
+    w.state_mut().execute("ui.dialog", json!({"name": "editContact", "id": lin})).unwrap();
+    w.run_steps(5);
+    let order = |w: &crate::people_view::testing::Window| match &w.state().dialog {
+        Some(crate::dialogs::Dialog::Form(crate::forms::Form::Contact(f))) => {
+            f.emails.iter().map(|e| format!("{} {}", e.label, e.value.split('@').next().unwrap())).collect::<Vec<_>>()
+        }
+        _ => panic!("no contact form"),
+    };
+    let off = |w: &crate::people_view::testing::Window, label: &str| {
+        w.get_all_by_label(label).map(|n| n.accesskit_node().is_disabled()).collect::<Vec<_>>()
+    };
+    assert_eq!((off(&w, "Move Up"), off(&w, "Move Down")), (vec![true, false, false], vec![false, false, true]));
+    // By the mouse: the label goes with its address.
+    w.get_all_by_label("Move Up").nth(2).unwrap().click();
+    w.run_steps(5);
+    assert_eq!(order(&w), ["work a", "other c", "home b"]);
+    // By the keyboard: the same row down twice, and then, at the end, up again.
+    w.get_all_by_label("Move Down").next().unwrap().focus();
+    w.run_steps(2);
+    for now in [["other c", "work a", "home b"], ["other c", "home b", "work a"], ["other c", "work a", "home b"]] {
+        w.key_press(egui::Key::Space);
+        w.run_steps(5);
+        assert_eq!(order(&w), now);
+    }
+    w.get_by_label("Save").click();
+    w.run_steps(5);
+    let c = w.state().session.mailbox.contact(lin).unwrap().clone();
+    assert_eq!(c.emails.iter().map(|e| e.value.as_str()).collect::<Vec<_>>(), ["c@example.org", "a@example.org", "b@example.org"]);
+    assert_eq!(c.primary_email(), Some("c@example.org"));
+    // A postal address goes with all of its fields.
+    let home =
+        PostalAddress { label: "home".into(), street: "1 Hill Street".into(), city: "Riverton".into(), country: "UK".into(), ..Default::default() };
+    w.state_mut().session.mailbox.contact_mut(lin).unwrap().addresses.push(home.clone());
+    let was = w.state().session.mailbox.contact(lin).unwrap().addresses.clone();
+    w.state_mut().execute("ui.dialog", json!({"name": "editContact", "id": lin})).unwrap();
+    w.run_steps(5);
+    w.get_all_by_label("Move Up").last().unwrap().scroll_to_me();
+    w.run_steps(5);
+    w.get_all_by_label("Move Up").last().unwrap().click();
+    w.run_steps(5);
+    w.get_by_label("Save").click();
+    w.run_steps(5);
+    assert_eq!(w.state().session.mailbox.contact(lin).unwrap().addresses, [home, was[0].clone()]);
+}
+
+/// Undo in a field of a row that moved doesn't bring back what the other row said (#3041).
+#[test]
+fn undo_after_a_move_keeps_both_entries() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut w = crate::people_view::testing::window("view.people");
+    w.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    let lin = contact_id(&w.state().session, "Lin Zhao");
+    let mails = json!([{"label": "work", "value": "first@example.org"}, {"label": "home", "value": "second@example.org"}]);
+    w.state_mut().execute("people.edit", json!({"id": lin, "emails": mails, "phones": []})).unwrap();
+    w.state_mut().execute("ui.dialog", json!({"name": "editContact", "id": lin})).unwrap();
+    w.run_steps(5);
+    let emails = |w: &crate::people_view::testing::Window| match &w.state().dialog {
+        Some(crate::dialogs::Dialog::Form(crate::forms::Form::Contact(f))) => f.emails.iter().map(|e| e.value.clone()).collect::<Vec<_>>(),
+        _ => panic!("no contact form"),
+    };
+    let id = field_id(("email", 0usize));
+    w.ctx.memory_mut(|m| m.request_focus(id));
+    w.run_steps(3);
+    w.key_press(egui::Key::End);
+    w.event(egui::Event::Text("x".into()));
+    w.run_steps(3);
+    assert_eq!(emails(&w), ["first@example.orgx", "second@example.org"]);
+    w.get_all_by_label("Move Down").next().unwrap().click();
+    w.run_steps(5);
+    w.ctx.memory_mut(|m| m.request_focus(id));
+    w.run_steps(3);
+    w.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    w.run_steps(3);
+    assert_eq!(emails(&w), ["second@example.org", "first@example.orgx"]);
+}
+
 #[test]
 fn ok_waits_for_someone_to_save() {
     let mut f = ContactForm::new(&json!({}));

@@ -11918,7 +11918,7 @@ msgid "Move All…"
 msgstr "Összes áthelyezése…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "Lefelé"
@@ -11972,7 +11972,7 @@ msgid "Move These Appointments?"
 msgstr "Áthelyezi ezeket a találkozókat?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "Felfelé"

@@ -11939,7 +11939,7 @@ msgid "Move All…"
 msgstr "ყველას გადატანა…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "ჩამოწევა"
@@ -11993,7 +11993,7 @@ msgid "Move These Appointments?"
 msgstr "გადავიტანო ეს ჩანაწერები?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "აწევა"

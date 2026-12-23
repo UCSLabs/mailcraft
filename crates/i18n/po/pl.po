@@ -11964,7 +11964,7 @@ msgid "Move All…"
 msgstr "Przenieś wszystko…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "Przenieś w dół"
@@ -12018,7 +12018,7 @@ msgid "Move These Appointments?"
 msgstr "Przenieść te terminy?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "Przenieś w górę"

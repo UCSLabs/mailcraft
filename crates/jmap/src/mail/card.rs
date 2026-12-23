@@ -12,7 +12,8 @@
 //!   changed, each worked out from the server's card as it is now, so that what the card holds and
 //!   MailCraft doesn't show (a name's title, an address's extra parts, an entry's preference, other
 //!   notes' authors, members no field names) is kept: an entry the contact still has keeps its key and
-//!   everything else of it.
+//!   everything else of it. Only where a list would read back in another order than the owner's are
+//!   its entries given preferences that say it.
 
 use mailcraft_model::Labeled;
 use mailcraft_model::PostalAddress;
@@ -51,9 +52,13 @@ fn entries<'a>(card: &'a Value, property: &str) -> Vec<(&'a String, &'a Map<Stri
     let Some(map) = card.get(property).and_then(Value::as_object) else { return Vec::new() };
     let mut list: Vec<(&String, &Map<String, Value>)> =
         map.iter().filter_map(|(key, entry)| Some((key, entry.as_object()?))).take(MAX_ENTRIES).collect();
-    let pref = |entry: &Map<String, Value>| entry.get("pref").and_then(Value::as_u64).unwrap_or(u64::MAX);
-    list.sort_by(|a, b| pref(a.1).cmp(&pref(b.1)).then_with(|| a.0.cmp(b.0)));
+    list.sort_by(|a, b| preference(a.1).cmp(&preference(b.1)).then_with(|| a.0.cmp(b.0)));
     list
+}
+
+/// An entry's preference (`pref`): 1 first, none last.
+fn preference(entry: &Map<String, Value>) -> u64 {
+    entry.get("pref").and_then(Value::as_u64).unwrap_or(u64::MAX)
 }
 
 fn text<'a>(entry: &'a Map<String, Value>, member: &str) -> &'a str {
@@ -353,10 +358,26 @@ fn rebuilt<T: PartialEq>(
 /// left on both sides (no guess); any other is a new entry. So an entry's hidden parts (an
 /// apartment, coordinates) stay with it or are lost with it, and never go to another address.
 /// Entries no longer wanted go; those never shown (past [`MAX_ENTRIES`], or with nothing MailCraft
-/// shows) stay as they are. The order of `wanted` changes nothing.
+/// shows) stay as they are. Which is which doesn't hang on the order `wanted` is in.
 fn addresses_rebuilt(server: &Value, wanted: &[PostalAddress]) -> Value {
     let had: Vec<(&String, &Map<String, Value>)> = entries(server, "addresses").into_iter().filter(|(_, e)| !address_of(e).is_empty()).collect();
     let text = PostalAddress::text;
+    // The same ones in another order: each is an entry that says what it does, copies too, and none
+    // loses what it hides.
+    let sorted = |mut said: Vec<String>| {
+        said.sort();
+        said
+    };
+    if sorted(had.iter().map(|(_, e)| address_of(e).said()).collect()) == sorted(wanted.iter().map(PostalAddress::said).collect()) {
+        let mut free: Vec<usize> = (0..had.len()).collect();
+        let mut take = |w: &PostalAddress| {
+            let is = |i: &usize, key: &str| had.get(*i).is_some_and(|(k, e)| (key.is_empty() || *k == key) && address_of(e) == text(w));
+            let at = free.iter().position(|i| is(i, &w.key)).or_else(|| free.iter().position(|i| is(i, "")))?;
+            Some(free.remove(at))
+        };
+        let slots = wanted.iter().map(&mut take).collect();
+        return written(server, "addresses", "a", &had, slots, wanted, |e, _| e.clone(), address_entry);
+    }
     let named = |key: &str| !key.is_empty() && wanted.iter().filter(|w| w.key == key).count() == 1;
     let mut slots: Vec<Option<usize>> = wanted
         .iter()
@@ -409,7 +430,8 @@ fn as_written(said: &str) -> String {
 
 /// The map property `property` as written: the entries of `server` that are not among those read
 /// (`had`) as they are; each wanted one under the key of the entry its slot names, made by `edit`
-/// from it, or by `new` under a new key; `null` when nothing is left.
+/// from it, or by `new` under a new key; `null` when nothing is left. Where they would read back in
+/// another order than `wanted` is in ([`entries`]), each is given its place as its preference.
 #[allow(clippy::too_many_arguments)]
 fn written<T>(
     server: &Value,
@@ -432,15 +454,26 @@ fn written<T>(
             }
         }
     }
+    let mut order: Vec<(u64, String)> = Vec::with_capacity(wanted.len());
     for (slot, want) in slots.into_iter().zip(wanted) {
-        match slot.and_then(|i| had.get(i)) {
-            Some((key, e)) => out.insert((*key).clone(), Value::Object(edit(e, want))),
+        let (key, entry) = match slot.and_then(|i| had.get(i)) {
+            Some((key, e)) => ((*key).clone(), edit(e, want)),
             None => {
                 let key = fresh_key(&taken, prefix);
                 taken.insert(key.clone(), Value::Null);
-                out.insert(key, Value::Object(new(want)))
+                (key, new(want))
             }
         };
+        order.push((preference(&entry), key.clone()));
+        out.insert(key, Value::Object(entry));
+    }
+    if !order.is_sorted() {
+        for (place, (_, key)) in order.iter().enumerate() {
+            if let Some(Value::Object(entry)) = out.get_mut(key) {
+                // (1 to 100, RFC 9553 §1.5.3.)
+                entry.insert("pref".into(), json!(place.saturating_add(1).min(100)));
+            }
+        }
     }
     if out.is_empty() { Value::Null } else { Value::Object(out) }
 }
@@ -545,11 +578,17 @@ pub(super) fn made(values: &RemoteContact, book: &str, uid: &str) -> Map<String,
 }
 
 /// The values of `op`, with the addresses another device added to the card `server`, or changed
-/// there, since the owner's list was made: they stay.
+/// there, since the owner's list was made: they stay, and where the card has them, unless the owner
+/// put the list in another order.
 pub(super) fn with_those_that_came(server: &Value, op: &ContactOp) -> RemoteContact {
     let mut values = op.values.clone();
     if let Some(known) = &op.known_addresses {
-        values.addresses = with_addresses_that_came(&op.values.addresses, known, &fields_of(server).addresses);
+        let theirs = fields_of(server).addresses;
+        values.addresses = with_addresses_that_came(&op.values.addresses, known, &theirs);
+        let place = |list: &[PostalAddress], a: &PostalAddress| list.iter().position(|b| !a.key.is_empty() && b.key == a.key).unwrap_or(usize::MAX);
+        if op.values.addresses.iter().map(|a| place(known, a)).is_sorted() {
+            values.addresses.sort_by_key(|a| place(&theirs, a));
+        }
     }
     values
 }
@@ -684,12 +723,8 @@ pub(super) fn patch(server: &Value, values: &RemoteContact, fields: &std::collec
         out.insert("phones".into(), rebuilt(server, "phones", "p", &filled(&values.phones), read, same, make));
     }
     let addresses: Vec<PostalAddress> = values.addresses.iter().filter(|a| !a.is_empty()).cloned().collect();
-    // (Which entry each is, and their order, change nothing the card says.)
-    let said = |list: &[PostalAddress]| {
-        let mut all: Vec<String> = list.iter().map(PostalAddress::said).collect();
-        all.sort();
-        all
-    };
+    // (Which entry each is changes nothing the card says.)
+    let said = |list: &[PostalAddress]| list.iter().map(PostalAddress::said).collect::<Vec<_>>();
     if wants(F::Addresses) && said(&now.addresses) != said(&addresses) {
         out.insert("addresses".into(), addresses_rebuilt(server, &addresses));
     }

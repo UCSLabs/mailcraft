@@ -11919,7 +11919,7 @@ msgid "Move All…"
 msgstr "Sposta tutto…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "Sposta giù"
@@ -11973,7 +11973,7 @@ msgid "Move These Appointments?"
 msgstr "Spostare questi appuntamenti?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "Sposta su"
