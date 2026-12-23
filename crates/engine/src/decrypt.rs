@@ -751,7 +751,7 @@ impl Session {
         // is: what is inside usually names nobody, and one that names someone else is nobody's
         // word for them (#2420).
         let outer = self.content(stored.id, Part::Original).ok();
-        let sender = outer.as_deref().and_then(|o| crate::digital_signature::sender_inside(stored, o, entity)).unwrap_or_default();
+        let sender = outer.as_deref().and_then(|o| crate::digital_signature::sender_inside(o, entity)).unwrap_or_default();
         let found = match format {
             SignatureFormat::OpenPgp if !plain.signatures.is_empty() => {
                 let outer = outer?;

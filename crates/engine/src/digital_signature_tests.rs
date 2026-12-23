@@ -610,19 +610,52 @@ fn no_kind_of_signature_is_said_of_words_the_pane_does_not_show() {
     }
 }
 
-/// #3106: a message sent from here keeps the body it went as, whose header is the mailbox's own:
-/// the signature is for the sender the mailbox names. One kept with a header that names nobody is
-/// for nobody.
+/// #3106: a signed message sent from here is kept under the header it went with, though the run
+/// hands back its signed body alone: it is checked for its sender, and saved whole.
 #[test]
-fn an_smime_signed_message_kept_without_its_header_is_checked_for_its_sender() {
+fn a_signed_message_sent_from_here_is_kept_with_its_header() {
+    use mailcraft_model::sync::{SENT_SIGNED_COPY_MARKER, SignedFiling, SyncResult};
     let whole = String::from_utf8(DETACHED.to_vec()).unwrap();
-    let body = &whole[whole.find("Content-Type: multipart/signed").unwrap()..];
-    let (mut s, ids) = session_with(&[DETACHED, DETACHED]);
-    s.set_trust_anchors([CA]);
-    for (id, header) in ids.iter().zip(["MIME-Version: 1.0\r\n", "Subject: Hi\r\n"]) {
-        s.mailbox.message_mut(*id).unwrap().original = mailcraft_model::Original::new(format!("{header}{body}").into_bytes());
+    let body = &whole[whole.find("MIME-Version").unwrap()..];
+    let alice = "alice@smime.example";
+    // (The last is one that came with a header, sent again: that header stays.)
+    for (from, went, verdict) in
+        [(alice, body, Verdict::Verified), ("mallory@example.org", body, Verdict::NotVerified), (alice, whole.as_str(), Verdict::Verified)]
+    {
+        let mut s = Session::empty();
+        s.clock.now = Some(NOW);
+        s.set_trust_anchors([CA]);
+        let a = s.run("account.add", &json!({"email": from, "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+        let mut m = mailcraft_mime_model::parse(DETACHED);
+        (m.account, m.from.email) = (a, from.into());
+        m.folder = s.mailbox.folder_of_kind(a, mailcraft_model::FolderKind::Outbox).unwrap();
+        m.bcc = vec![mailcraft_model::Address::new("", "hidden@example.org")];
+        let id = s.mailbox.add_message(m).unwrap();
+        let signed = SignedFiling {
+            message: id,
+            original: mailcraft_model::Original::new(went.as_bytes().to_vec()).unwrap(),
+            attachments: s.mailbox.message(id).unwrap().attachments.len(),
+        };
+        let result = SyncResult {
+            account: a,
+            email: from.into(),
+            sent: vec![id],
+            filed: vec![id],
+            filing: vec![(id, format!("{SENT_SIGNED_COPY_MARKER}{}", "0".repeat(32)))],
+            signed_filing: vec![signed],
+            ..Default::default()
+        };
+        s.run("sync.apply", &json!({"result": result})).unwrap();
+        assert_eq!(s.digital_signature(id).unwrap().verdict, verdict, "{from}");
+        if went == whole {
+            assert_eq!(s.mailbox.message(id).unwrap().original_bytes(), Some(DETACHED));
+            continue;
+        }
+        let said = s.run("file.exportMessage", &json!({"id": id})).unwrap();
+        let file = mailcraft_charset::base64::STANDARD.decode(said["data"].as_str().unwrap()).unwrap();
+        let file = String::from_utf8(file).unwrap();
+        assert!(file.contains(&format!("{from}\r\n")) && file.contains("\r\nSubject: Signed minutes\r\n"), "{file}");
+        assert!(file.ends_with(body.split_once("\r\n\r\n").unwrap().1), "{file}");
+        assert!(!file.contains("hidden@example.org") && !file.contains("X-Status") && !file.contains("mailcraft-sent"), "{file}");
     }
-    let mut said = |id: mailcraft_model::Id| s.digital_signature(id).map(|d| (d.verdict, d.why)).unwrap();
-    assert_eq!(said(ids[0]), (Verdict::Verified, None));
-    assert_eq!(said(ids[1]), (Verdict::NotVerified, Some(Why::AddressMismatch)));
 }

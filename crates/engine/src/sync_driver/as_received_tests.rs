@@ -257,25 +257,3 @@ fn what_cant_be_had_as_it_came_says_why() {
     (m.draft, m.parts_removed) = (false, true);
     assert_eq!(why(&mut s).as_deref(), Some("partsRemoved"));
 }
-
-/// #3106: of a signed message sent from here only the signed body is kept: it is saved with the
-/// message's header, and the signature still checks in the file.
-#[test]
-fn a_signed_message_sent_from_here_is_saved_with_its_header() {
-    let mut mb = Mailbox::with_local_account("Alice", "alice@smime.example");
-    let mut m = mailcraft_mime_model::parse_fetched(DETACHED);
-    m.folder = mb.inbox().unwrap();
-    let whole = String::from_utf8(DETACHED.to_vec()).unwrap();
-    m.original = mailcraft_model::Original::new(whole.as_bytes()[whole.find("MIME-Version").unwrap()..].to_vec());
-    let sent = mb.add_message(m).unwrap();
-    let mut s = Session::new(mb);
-    s.clock.now = Some(NOW);
-    let said = s.run("file.exportMessage", &json!({"id": sent})).unwrap();
-    assert_eq!(said["asReceived"], false);
-    let file = mailcraft_charset::base64::STANDARD.decode(said["data"].as_str().unwrap()).unwrap();
-    let text = String::from_utf8_lossy(&file);
-    assert!(text.contains("From: alice@smime.example\r\n") && text.contains("Subject: Signed minutes\r\n"), "{text}");
-    let parts = |bytes: &[u8]| mailcraft_mime::signed_parts(bytes).unwrap();
-    assert!(parts(&file).one_from);
-    assert_eq!((parts(&file).content, parts(&file).signature), (parts(DETACHED).content, parts(DETACHED).signature));
-}

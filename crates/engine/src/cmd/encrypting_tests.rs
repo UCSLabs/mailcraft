@@ -835,7 +835,10 @@ fn a_sent_encrypted_message_keeps_the_encrypted_message_and_never_the_clear_text
     s.run("sync.apply", &json!({"result": SyncResult { account: a, email, sent: vec![id], ..Default::default() }})).unwrap();
     // Sent Items holds the Encrypted message; its text is a note.
     let sent = s.mailbox.message(id).unwrap();
-    assert_eq!(sent.original_bytes(), Some(body.as_slice()));
+    let kept = String::from_utf8(sent.original_bytes().unwrap().to_vec()).unwrap();
+    // (Under the header it went with, #3106.)
+    assert!(kept.ends_with("\r\n\r\nMAMCAQE=\r\n") && kept.contains("To: maya@lumen.example\r\n"), "{kept}");
+    assert!(kept.contains("Subject: Rota\r\n") && !kept.contains("4417"), "{kept}");
     assert!(!sent.body.text.contains("4417") && sent.attachments.is_empty());
     assert!(sent.sealed.take().is_none(), "handed back once");
     // It can't be sent again as a new message: there is no text to send.
