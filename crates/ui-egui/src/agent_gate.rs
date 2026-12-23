@@ -112,6 +112,9 @@ pub struct Asking {
     shown: agent::bind::Shown,
     /// And the windows as it saw them (AU3-20).
     windows: crate::windows::Seen,
+    /// What the save or the send of an appointment's window would leave: a yes is to all of it,
+    /// also what the question doesn't say (#2233). Kept here, and never in the agent's params.
+    saves: Option<crate::forms::Saves>,
     /// The main window, where it is drawn, was asked to come forward for it, while not minimized
     /// ([`hold`], #2233).
     raised: bool,
@@ -249,6 +252,7 @@ fn queue(
     let (taken, items) = undo_takes(app, id);
     let steps = app.session.undo_steps_moved();
     let recipients = if id == "compose.send" { crate::send_warnings::snapshot(app, &params) } else { Value::Null };
+    let saves = crate::windows::event_window_saves(app, id, &params);
     let up = app.asking.is_empty();
     app.asking.push_back(Asking {
         id: id.to_string(),
@@ -270,6 +274,7 @@ fn queue(
         warnings,
         shown,
         windows: crate::windows::seen(app),
+        saves,
         raised: false,
         drawn_in: None,
         held_until: None,
@@ -286,8 +291,8 @@ fn queue(
 /// would write to (`attendees`), which the question names (#2233).
 fn as_the_window_has_it(app: &MailApp, id: &str, mut params: Value) -> Value {
     if id == "ui.eventWindow" && params.is_object() {
-        let (people, item) = crate::windows::event_window_saves(app, &params);
-        (params["attendees"], params["item"]) = (json!(people), item);
+        let saves = crate::windows::event_window_saves(app, id, &params).unwrap_or_default();
+        (params["attendees"], params["item"]) = (json!(saves.people), saves.item);
     }
     let removes = matches!(id, "calendar.delete" | "calendar.removeCalendar" | "edit.undo" | "edit.redo")
         || (id == "calendar.paste" && params.get("cut").and_then(Value::as_bool) == Some(true));
@@ -513,8 +518,9 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
             || (undoing && (app.session.undo_steps_moved() != a.steps || agent::describe(&app.session, &a.id, &params) != a.what));
         // Nor anything but what the question showed (AU3-24): what the command would take from the
         // window, what it names, and the windows, as they were. (An appointment's window is held
-        // to its title and time in full, also what the question had no room for.)
-        let reach = if crate::windows::seen(app) != a.windows || (a.id == "ui.eventWindow" && params != a.params) {
+        // to all it would save, also what the question has no room for or doesn't say.)
+        let saves = crate::windows::event_window_saves(app, &a.id, &params);
+        let reach = if crate::windows::seen(app) != a.windows || saves != a.saves {
             Err(format!("the windows `{}` was asked about have changed since the owner was asked: nothing was done. Ask the owner again", a.id))
         } else {
             a.shown.check(&app.session, &a.id, &params)
@@ -547,13 +553,13 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
                     _ => None,
                 };
                 // (An appointment's window saves or sends when it is next drawn: that yes is for
-                // what the question named then too.)
-                let window = (a.id == "ui.eventWindow").then(|| params.clone());
+                // the same then too.)
+                let window = saves.map(|saves| (params.clone(), saves));
                 let out = run(app, &a.id, params, &allow, only);
-                if let (Some(params), Outcome::Done(done)) = (window, &out)
+                if let (Some((params, saves)), Outcome::Done(done)) = (window, &out)
                     && done.get("ok").and_then(Value::as_bool) == Some(true)
                 {
-                    crate::windows::agreed(app, &params);
+                    crate::windows::agreed(app, &params, saves);
                 }
                 out
             }

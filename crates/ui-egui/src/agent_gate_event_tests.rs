@@ -212,6 +212,46 @@ fn a_series_is_said_to_repeat_and_one_of_it_is_named_by_its_own_day() {
     assert!(what.contains("\u{201c}Planning\u{201d} (2026-10-30 09:00 to 10:00) in its window"), "only that one: {what}");
 }
 
+/// Which of a series a window saves is what that window was opened for. What the owner said of
+/// another window of it, which they closed without saving, isn't said of this one.
+#[test]
+fn a_window_of_the_series_the_question_names_saves_no_other_part_of_it() {
+    for selected in [true, false] {
+        let mut w = testing::window("view.calendar");
+        let id = planning(&mut w, json!({"recurrence": {"freq": "weekly"}}));
+        let day = mailcraft_time::Date::parse_iso("2026-10-30");
+        (w.state_mut().session.sel.event, w.state_mut().session.sel.event_day) = (Some(id), day);
+        assert_eq!(w.state_mut().run("ui.openWindow", json!({"event": id})).unwrap()["pending"], "confirm");
+        w.run_steps(4);
+        pressed(&mut w, "Just This One");
+        assert!(w.state().windows.of_event(id).is_some());
+        w.state_mut().execute("ui.closeWindow", json!({"all": true})).unwrap();
+        // The next one is for the series, or for whichever the owner says once it saves.
+        unasked(&mut w, "ui.openWindow", json!({"event": id}));
+        w.run_steps(4);
+        testing::text(&mut w, " A");
+        if !selected {
+            (w.state_mut().session.sel.event, w.state_mut().session.sel.event_day) = (None, None);
+        }
+        let (what, rx) = asked(&mut w, json!({"do": "save"}));
+        assert!(what.contains("\u{201c}Planning A\u{201d} (2026-10-16 09:00 to 10:00, repeats every week on Friday) in its window"), "{what}");
+        granted(&mut w, &rx);
+        if selected {
+            assert_eq!((testing::dialog(&w), starts(&w, "Planning A").len()), (Some("confirm"), 0), "asked which, and nothing saved until then");
+            pressed(&mut w, "The Entire Series");
+        }
+        assert_eq!((starts(&w, "Planning A"), starts(&w, "Planning").len()), (vec!["2026-10-16T09:00:00".to_string()], 0), "selected: {selected}");
+        assert!(event(&w, id).recurrence.is_some() && event(&w, id).exceptions.is_empty());
+    }
+}
+
+/// The button `label` of the dialog in the main window is clicked.
+fn pressed(w: &mut Window, label: &str) {
+    let pos = w.query_all_by_label_contains(label).last().unwrap_or_else(|| panic!("nothing says {label}")).rect().center();
+    testing::click(w, pos, egui::PointerButton::Primary, 1);
+    w.run_steps(4);
+}
+
 #[test]
 fn one_of_a_series_is_named_where_the_save_puts_it() {
     let mut w = testing::window("view.calendar");
@@ -531,4 +571,423 @@ fn an_agent_allowed_to_send_in_advance_isnt_asked() {
     assert_eq!(now.unwrap()["ok"], true);
     w.run_steps(4);
     assert_eq!(starts(&w, "Planning"), ["2026-10-16T09:00:00"]);
+}
+
+/// The series "Planning" with the rule `rule`, from `start` for an hour by the clock in `zone`, in a
+/// calendar shown by the clock in `here`, and what the question about saving it says.
+fn series_said(here: &str, zone: &str, start: &str, rule: Value) -> (Window, Id, String, Receiver<Value>) {
+    let mut w = in_zone(Zone::named(here).unwrap());
+    let end = start.replacen(":30", ":45", 1);
+    let made = json!({"title": "Planning", "start": start, "end": end, "startZone": zone, "recurrence": rule});
+    let id = w.state_mut().execute("calendar.new", made).unwrap()["id"].as_u64().unwrap();
+    opened(&mut w, json!({"event": id, "scope": "series"}));
+    let (what, rx) = asked(&mut w, json!({"do": "save"}));
+    (w, id, what, rx)
+}
+
+/// A series repeats by the days of its own zone, which are others than those here where the date
+/// changes in between: the question says those days, and whose they are.
+#[test]
+fn a_rule_is_said_by_the_clock_it_goes_by() {
+    // The calendar's zone, the series' own, its first start there and here, its rule, that rule in
+    // words, and the next day it happens on there.
+    let east = ("UTC", "Asia/Tokyo");
+    let west = ("Asia/Tokyo", "America/New_York");
+    for ((here, zone), start, first, freq, words, next) in [
+        (east, "2026-10-31T00:30", "2026-10-30 15:30 to 15:45", "monthly", "every month on day 31", "2026-11-30"),
+        (east, "2026-10-16T00:30", "2026-10-15 15:30 to 15:45", "weekly", "every week on Friday", "2026-10-23"),
+        (east, "2027-01-01T00:30", "2026-12-31 15:30 to 15:45", "yearly", "every year on January 1", "2028-01-01"),
+        (west, "2026-10-30T20:30", "2026-10-31 09:30 to 09:45", "monthly", "every month on day 30", "2026-11-30"),
+        (west, "2026-10-16T20:30", "2026-10-17 09:30 to 09:45", "weekly", "every week on Friday", "2026-10-23"),
+        (west, "2026-12-31T20:30", "2027-01-01 10:30 to 10:45", "yearly", "every year on December 31", "2027-12-31"),
+    ] {
+        let (mut w, id, what, rx) = series_said(here, zone, start, json!({"freq": freq}));
+        let said = format!("\u{201c}Planning\u{201d} ({first}, repeats by the clock in {zone} {words}) in its window");
+        assert!(what.contains(&said), "{said}: {what}");
+        // Nothing has changed: the yes counts, and the series is what the question said.
+        granted(&mut w, &rx);
+        let saved = event(&w, id);
+        let (here, zone) = (Zone::named(here).unwrap(), Zone::named(zone).unwrap());
+        let days = saved.occurrences_in(saved.start.date.add_days(1), saved.start.date.add_days(400), &|instant| here.offset_at(instant));
+        assert_eq!(here.wall_in(days[0].start, zone).date.iso(), next, "{what}");
+    }
+}
+
+/// The zone of a series is said only when the calendar is shown by another clock.
+#[test]
+fn a_rule_by_the_calendars_own_clock_names_no_zone() {
+    let (mut w, _, what, rx) = series_said("Europe/Berlin", "Europe/Berlin", "2026-10-16T00:30", json!({"freq": "weekly"}));
+    assert!(what.contains("(2026-10-16 00:30 to 00:45, repeats every week on Friday) in its window"), "{what}");
+    granted(&mut w, &rx);
+}
+
+/// A rule can end after a number of times and by a day, whichever comes first: the question says
+/// both, and another day isn't what the yes was to.
+#[test]
+fn a_series_that_ends_by_a_number_and_by_a_day_says_both() {
+    let mut w = testing::window("view.calendar");
+    let rule = |until: &str| json!({"freq": "daily", "count": 10, "until": until});
+    let id = planning(&mut w, json!({"recurrence": rule("2026-10-30")}));
+    opened(&mut w, json!({"event": id, "scope": "series"}));
+    let (what, rx) = asked(&mut w, json!({"do": "save"}));
+    unasked(&mut w, "calendar.edit", json!({"id": id, "scope": "series", "recurrence": rule("2026-10-17")}));
+    refused(&mut w, &rx);
+    assert!(what.contains("repeats every day, at most 10 times, until Oct 30, 2026)"), "{what}");
+    let (what, rx) = asked(&mut w, json!({"do": "save"}));
+    assert!(what.contains("repeats every day, at most 10 times, until Oct 17, 2026)"), "{what}");
+    granted(&mut w, &rx);
+}
+
+/// Two rules that read the same are two rules: a weekly one on its own day, and one that goes by
+/// the day the series starts on.
+#[test]
+fn a_rule_that_changes_and_reads_the_same_isnt_the_one_named() {
+    let mut w = testing::window("view.calendar");
+    let id = planning(&mut w, json!({"recurrence": {"freq": "weekly"}}));
+    opened(&mut w, json!({"event": id, "scope": "series"}));
+    let (what, rx) = asked(&mut w, json!({"do": "save"}));
+    unasked(&mut w, "calendar.edit", json!({"id": id, "scope": "series", "recurrence": {"freq": "weekly", "byDay": ["fri"]}}));
+    assert_eq!(asked(&mut w, json!({"do": "save"})).0, what, "the two read the same");
+    refused(&mut w, &rx);
+}
+
+/// On the night the clocks go back they show 01:30 twice. An appointment at the second one that an
+/// agent puts at the first is an hour earlier, and reads the same.
+#[test]
+fn the_other_of_two_times_that_read_the_same_isnt_the_one_named() {
+    for after_the_yes in [false, true] {
+        let mut w = in_zone(Zone::named("America/New_York").unwrap());
+        let made = json!({"title": "Planning", "start": "2026-11-01T06:30", "end": "2026-11-01T06:45", "startZone": "UTC"});
+        let id = unasked(&mut w, "calendar.new", made)["id"].as_u64().unwrap();
+        assert!(event(&w, id).start_repeated, "or this tries nothing");
+        opened(&mut w, json!({"event": id}));
+        let (what, rx) = asked(&mut w, json!({"do": "save"}));
+        assert!(what.contains("(2026-11-01 01:30 to 01:45)"), "{what}");
+        if after_the_yes {
+            answer(w.state_mut(), true);
+            assert_eq!(rx.try_recv().unwrap()["ok"], true);
+        }
+        unasked(&mut w, "calendar.move", json!({"id": id, "start": "2026-11-01T01:30"}));
+        assert_eq!((event(&w, id).start.iso().as_str(), event(&w, id).start_repeated), ("2026-11-01T01:30:00", false));
+        if after_the_yes {
+            w.run_steps(4);
+            told_it_changed(&w);
+        } else {
+            refused(&mut w, &rx);
+        }
+    }
+}
+
+/// The owner was told that nothing was done, since what the agent asked about has changed.
+fn told_it_changed(w: &Window) {
+    let told = w.state().status_msg.as_ref().map(|(text, _)| text.as_str());
+    assert_eq!(told, Some("Nothing was done: what the agent asked about changed after you were asked."));
+}
+
+/// The question doesn't say all that is saved. A yes doesn't cover the rest either once it has
+/// changed.
+#[test]
+fn what_the_question_doesnt_say_is_held_to_the_yes_too() {
+    for change in [
+        json!({"location": "Room 2"}),
+        json!({"description": "Bring the keys"}),
+        json!({"reminder": 60}),
+        json!({"showAs": "free"}),
+        json!({"private": true}),
+        json!({"categories": ["Red"]}),
+    ] {
+        let mut w = testing::window("view.calendar");
+        let id = planning(&mut w, json!({"location": "Room 1", "description": "Bring the plans"}));
+        opened(&mut w, json!({"event": id}));
+        let (what, rx) = asked(&mut w, json!({"do": "save"}));
+        // (By the owner's script: an agent would be asked about some of these.)
+        let mut params = change.clone();
+        params["id"] = json!(id);
+        w.state_mut().execute("calendar.edit", params.clone()).unwrap();
+        let (again, second) = asked(&mut w, json!({"do": "save"}));
+        assert_eq!(again, what, "{change}: the question says nothing of it");
+        refused(&mut w, &rx);
+        // The yes to what it is now is one, until it changes again before the window saves.
+        answer(w.state_mut(), true);
+        assert_eq!(second.try_recv().unwrap()["ok"], true, "{change}");
+        w.state_mut().status_msg = None;
+        w.state_mut().execute("edit.undo", json!({})).unwrap();
+        w.run_steps(4);
+        told_it_changed(&w);
+    }
+}
+
+/// The place and the text of an appointment are compared, and told to nobody: not in the question,
+/// nor in what is kept with it, what `ui.inspect` says or an agent is answered.
+#[test]
+fn the_text_of_the_appointment_isnt_said_to_an_agent() {
+    let mut w = testing::window("view.calendar");
+    let id = planning(&mut w, json!({"location": "Harbour Street", "description": "The safe opens at nine"}));
+    opened(&mut w, json!({"event": id}));
+    let (what, rx) = asked(&mut w, json!({"do": "save"}));
+    let asking = w.state().asking.back().unwrap().params.to_string();
+    let ctx = w.ctx.clone();
+    let inspected = crate::control::inspect(w.state_mut(), &ctx).to_string();
+    unasked(&mut w, "calendar.edit", json!({"id": id, "location": "Quay Street"}));
+    answer(w.state_mut(), true);
+    let refused = rx.try_recv().unwrap().to_string();
+    assert!(refused.contains("changed since the owner was asked"), "{refused}");
+    let status = w.state().status_msg.clone().unwrap().0;
+    for text in [what, asking, inspected, refused, status] {
+        assert!(!text.contains("Street") && !text.contains("safe opens"), "{text}");
+    }
+}
+
+/// What a server's download brings along with an appointment (its marks, who has answered, a link
+/// to join it by) is nothing the owner was asked about, and doesn't stop the save, also when the
+/// owner invites one more.
+#[test]
+fn what_a_server_notes_of_an_appointment_doesnt_stop_the_save() {
+    for invites in [false, true] {
+        let mut w = testing::window("view.calendar");
+        let id = planning(&mut w, json!({"attendees": "maya@lumen.example"}));
+        // (Teams meetings are a server's to make.)
+        w.state_mut().session.mailbox.event_mut(id).unwrap().online = Some(mailcraft_model::OnlineMeeting::default());
+        opened(&mut w, json!({"event": id}));
+        w.run_steps(4);
+        testing::text(&mut w, " A");
+        if invites {
+            testing::key(&mut w, egui::Key::Tab);
+            testing::text(&mut w, "; Bo <bo@example.org>");
+        }
+        let (_, rx) = asked(&mut w, json!({"do": "send"}));
+        for round in ["1", "2"] {
+            let e = w.state_mut().session.mailbox.event_mut(id).unwrap();
+            e.origin.change_key = format!("key-{round}");
+            e.organizer = Some(mailcraft_model::Address::new(format!("Ada {round}"), "ada@example.org"));
+            e.attendees[0].response = if round == "1" { mailcraft_model::Response::Tentative } else { mailcraft_model::Response::Accepted };
+            e.attendees[0].address.name = format!("Maya {round}");
+            e.online = Some(mailcraft_model::OnlineMeeting { join_url: format!("https://teams.example.org/{round}"), ..Default::default() });
+            e.proposals.push(mailcraft_model::Proposal::default());
+            e.has_attachments = round == "2";
+            if round == "1" {
+                answer(w.state_mut(), true);
+                assert_eq!(rx.try_recv().unwrap()["ok"], true);
+            }
+        }
+        w.run_steps(4);
+        let saved = event(&w, id);
+        assert_eq!((saved.title.as_str(), saved.attendees.len()), ("Planning A", if invites { 2 } else { 1 }));
+        assert_eq!(saved.attendees[0].response, mailcraft_model::Response::Accepted, "and the answer that came is kept");
+    }
+}
+
+/// The yes to an appointment that stays as it is does what it was asked for, whatever kind it is.
+#[test]
+fn an_unchanged_item_is_saved_on_the_yes() {
+    let night = json!({"start": "2026-11-01T06:30", "end": "2026-11-01T06:45", "startZone": "UTC"});
+    for (more, how, action) in [
+        (json!({}), json!({}), "save"),
+        (json!({"allDay": true, "start": "2026-10-16", "end": "2026-10-17"}), json!({}), "saveAndClose"),
+        (json!({"recurrence": {"freq": "daily", "count": 10, "until": "2026-10-30"}}), json!({"scope": "series"}), "save"),
+        (json!({"recurrence": {"freq": "monthly"}, "startZone": "Asia/Tokyo"}), json!({"scope": "series"}), "save"),
+        (json!({"recurrence": {"freq": "weekly"}, "startZone": "Europe/Berlin"}), json!({"scope": "occurrence", "occurrence": "2026-11-06"}), "save"),
+        (night, json!({}), "save"),
+        (
+            json!({"attendees": "maya@lumen.example", "optional": "bo@example.org", "location": "Room 1", "description": "One\nTwo\n"}),
+            json!({}),
+            "send",
+        ),
+    ] {
+        let mut w = in_zone(Zone::named("America/New_York").unwrap());
+        let id = planning(&mut w, more.clone());
+        let was = event(&w, id);
+        let mut params = how.clone();
+        params["event"] = json!(id);
+        opened(&mut w, params);
+        w.run_steps(4);
+        testing::text(&mut w, " A");
+        let (_, rx) = asked(&mut w, json!({"do": action}));
+        granted(&mut w, &rx);
+        assert_eq!(starts(&w, "Planning A").len(), 1, "{more} is saved");
+        if how["scope"] != "occurrence" {
+            let now = event(&w, id);
+            assert_eq!((now.start, now.start_repeated, now.recurrence), (was.start, was.start_repeated, was.recurrence), "{more}");
+        }
+    }
+    // A new one, and a new meeting that is sent.
+    for (new, action) in [("appointment", "save"), ("meeting", "send")] {
+        let mut w = testing::window("view.calendar");
+        let people = if new == "meeting" { "maya@lumen.example" } else { "" };
+        opened(
+            &mut w,
+            json!({"new": new, "title": "Planning", "start": "2026-10-16T09:00", "end": "2026-10-16T10:00", "attendees": people, "location": "Room 1"}),
+        );
+        w.run_steps(4);
+        let (_, rx) = asked(&mut w, json!({"do": action}));
+        granted(&mut w, &rx);
+        assert_eq!(starts(&w, "Planning"), ["2026-10-16T09:00:00"], "{new}");
+    }
+}
+
+/// The keyboard goes to the field `key` of the form in the window `window`.
+fn into(w: &mut Window, window: Id, key: &'static str) {
+    use crate::forms::kit::{Host, field_id, hosted};
+    let id = hosted(Host { id: window, fill: false }, || field_id(key));
+    w.ctx.memory_mut(|m| m.request_focus(id));
+    w.run_steps(2);
+}
+
+/// `text` typed over what is in a field, as events of one frame.
+fn typed(text: &str) -> Vec<egui::Event> {
+    let all = egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND };
+    vec![all, egui::Event::Text(text.to_string())]
+}
+
+/// A click at `pos`, as events of one frame. The pointer is there already.
+fn clicked(w: &mut Window, pos: egui::Pos2) -> Vec<egui::Event> {
+    w.input_mut().events.push(egui::Event::PointerMoved(pos));
+    w.run_steps(45);
+    [true, false]
+        .map(|pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE })
+        .to_vec()
+}
+
+/// Where the button `key` of the window's bar is.
+fn bar(w: &Window, window: Id, key: &str) -> egui::Pos2 {
+    w.state().hit.rect("windowBar", crate::forms::kit::bar::hit_id(window, key)).unwrap().center()
+}
+
+/// The window saves in the frame it is next drawn, which takes in what was typed and clicked by
+/// then. What the owner does to the appointment in that very frame isn't what the yes was to.
+#[test]
+fn what_the_owner_changes_in_the_frame_that_saves_isnt_saved_on_the_yes() {
+    let fields = ["title", "required", "optional", "start_date", "start_time", "end_date", "end_time", "location", "description"];
+    let clicks = ["All day", "private", "importanceHigh", "invite", "recurrence"];
+    let (mut saved, mut untold) = (Vec::new(), Vec::new());
+    for what in fields.into_iter().chain(clicks) {
+        let mut w = testing::window("view.calendar");
+        let id = planning(&mut w, json!({"attendees": "maya@lumen.example", "location": "Room 1", "description": "Bring the plans"}));
+        let window = opened(&mut w, json!({"event": id}));
+        w.run_steps(4);
+        let input = match what {
+            "All day" => {
+                let pos = w.query_all_by_label_contains("All day").last().unwrap().rect().center();
+                clicked(&mut w, pos)
+            }
+            key if clicks.contains(&key) => {
+                let pos = bar(&w, window, key);
+                clicked(&mut w, pos)
+            }
+            key => {
+                into(&mut w, window, key);
+                typed(match key {
+                    "required" | "optional" => "bo@example.org",
+                    "start_date" | "end_date" => "2026-10-19",
+                    "start_time" | "end_time" => "14:00",
+                    _ => "Something else",
+                })
+            }
+        };
+        let before = w.state().session.mailbox.clone();
+        let (_, rx) = asked(&mut w, json!({"do": "save"}));
+        answer(w.state_mut(), true);
+        assert_eq!(rx.try_recv().unwrap()["ok"], true, "{what}");
+        assert!(crate::windows::told(w.state(), window), "or this tries nothing");
+        w.input_mut().events.extend(input);
+        w.run_steps(4);
+        assert!(!crate::windows::told(w.state(), window));
+        if w.state().session.mailbox != before {
+            saved.push(what);
+            continue;
+        }
+        if w.state().status_msg.is_none() {
+            untold.push(what);
+            continue;
+        }
+        told_it_changed(&w);
+        // (Opening the recurrence dialog changes nothing yet.)
+        assert_eq!(w.state().windows.unsaved(), usize::from(what != "recurrence"), "{what}: the window keeps it");
+    }
+    assert!(saved.is_empty() && untold.is_empty(), "saved on the yes to something else: {saved:?}; not saved, and nobody told: {untold:?}");
+}
+
+/// Nor is another name for somebody who is invited, which goes out with the invitation: the
+/// question says only their addresses, and the yes was to the names in the window then.
+#[test]
+fn a_name_the_owner_gives_somebody_in_that_frame_isnt_saved_on_the_yes() {
+    for new in [true, false] {
+        let mut w = testing::window("view.calendar");
+        let window = if new {
+            let meeting = json!({"new": "meeting", "title": "Planning", "start": "2026-10-16T09:00", "end": "2026-10-16T10:00"});
+            opened(&mut w, meeting)
+        } else {
+            let id = planning(&mut w, json!({"attendees": "maya@lumen.example"}));
+            opened(&mut w, json!({"event": id}))
+        };
+        w.run_steps(4);
+        into(&mut w, window, "required");
+        w.input_mut().events.extend(typed("Maya <maya@lumen.example>"));
+        w.run_steps(4);
+        let before = w.state().session.mailbox.clone();
+        let (what, rx) = asked(&mut w, json!({"do": "send"}));
+        assert!(what.contains("1 person (maya@lumen.example)"), "{what}");
+        answer(w.state_mut(), true);
+        assert_eq!(rx.try_recv().unwrap()["ok"], true);
+        w.input_mut().events.extend(typed("The Boss <maya@lumen.example>"));
+        w.run_steps(4);
+        assert!(w.state().session.mailbox == before, "nothing is saved, new: {new}");
+        told_it_changed(&w);
+        // Asked again, the yes is to that name.
+        let (_, rx) = asked(&mut w, json!({"do": "send"}));
+        granted(&mut w, &rx);
+        let named = w.state().session.mailbox.events.values().filter(|e| e.title == "Planning").map(|e| e.attendees[0].address.name.clone());
+        assert_eq!(named.collect::<Vec<_>>(), ["The Boss"], "new: {new}");
+    }
+}
+
+/// A save of the owner's own in that frame, with the button, its key or Enter, is of what there is
+/// then, as ever: only the agent's isn't done, and nobody is told that nothing was.
+#[test]
+fn the_owners_own_save_in_that_frame_is_done() {
+    let pressed = |key, modifiers| vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }];
+    for with in ["the button", "its key", "Enter"] {
+        let mut w = testing::window("view.calendar");
+        let id = planning(&mut w, json!({}));
+        let window = opened(&mut w, json!({"event": id}));
+        w.run_steps(4);
+        testing::text(&mut w, " A");
+        let input = match with {
+            "the button" => {
+                let pos = bar(&w, window, "save");
+                clicked(&mut w, pos)
+            }
+            "its key" => pressed(egui::Key::S, egui::Modifiers::COMMAND),
+            _ => pressed(egui::Key::Enter, egui::Modifiers::NONE),
+        };
+        let (_, rx) = asked(&mut w, json!({"do": "save"}));
+        answer(w.state_mut(), true);
+        assert_eq!(rx.try_recv().unwrap()["ok"], true);
+        unasked(&mut w, "calendar.edit", json!({"id": id, "location": "Room 2"}));
+        w.input_mut().events.extend(input);
+        w.run_steps(4);
+        let now = event(&w, id);
+        assert_eq!((now.title.as_str(), now.location.as_str()), ("Planning A", "Room 2"), "with {with}");
+        let told = w.state().status_msg.as_ref().map(|(text, _)| text.as_str()).unwrap_or_default();
+        assert!(!told.contains("Nothing was done"), "with {with}: {told}");
+    }
+}
+
+/// A time that is only written another way as its field is left is no change.
+#[test]
+fn a_field_that_is_tidied_in_the_frame_that_saves_is_saved() {
+    let mut w = testing::window("view.calendar");
+    let id = planning(&mut w, json!({}));
+    let window = opened(&mut w, json!({"event": id}));
+    w.run_steps(4);
+    into(&mut w, window, "end_time");
+    w.input_mut().events.extend(typed("14"));
+    w.run_steps(2);
+    let (what, rx) = asked(&mut w, json!({"do": "save"}));
+    assert!(what.contains("(2026-10-16 09:00 to 14:00)"), "{what}");
+    answer(w.state_mut(), true);
+    assert_eq!(rx.try_recv().unwrap()["ok"], true);
+    testing::key(&mut w, egui::Key::Tab);
+    w.run_steps(4);
+    assert_eq!(event(&w, id).end.iso(), "2026-10-16T14:00:00");
 }

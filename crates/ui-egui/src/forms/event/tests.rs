@@ -257,7 +257,7 @@ fn what_a_save_leaves_is_by_the_zones_picked_in_the_form() {
     f.set_zones(true);
     f.pick_zone(zone("Europe/Berlin"), false);
     f.pick_zone(zone("Europe/London"), true);
-    let said = f.saves(&s).1;
+    let said = f.saves(&s).item;
     assert_eq!((said["start"].as_str(), said["end"].as_str()), (Some("2026-10-16T07:00:00"), Some("2026-10-16T09:00:00")));
     let (command, params) = f.command();
     s.run(command, &params).unwrap();

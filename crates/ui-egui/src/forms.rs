@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::MailApp;
 
-pub(crate) use event::Page;
+pub(crate) use event::{Page, Saves};
 
 /// A form the dialog window hosts, with what was typed into it so far.
 pub enum Form {
@@ -141,8 +141,8 @@ impl Form {
     }
 
     /// Lay out the form in a window of its own ([`crate::windows`]): an appointment or a meeting
-    /// under that window's bar of commands. `ask` is what the window's keys asked for.
-    pub(crate) fn show_in_window(&mut self, app: &mut MailApp, ui: &mut Ui, ask: Option<Ask>) -> Verdict {
+    /// under that window's bar of commands. `ask` is what the window asks of it.
+    pub(crate) fn show_in_window(&mut self, app: &mut MailApp, ui: &mut Ui, ask: Asked) -> Verdict {
         match self {
             Form::Event(f) => f.show_in_window(app, ui, ask),
             other => {
@@ -245,6 +245,19 @@ pub(crate) enum Ask {
     SaveAndClose,
     /// Send a meeting.
     Send,
+}
+
+/// What a window asks of its form in a frame, and on whose word.
+#[derive(Default)]
+pub(crate) struct Asked {
+    /// What it was told before the frame, by an agent's `ui.eventWindow` or in answer to "save the
+    /// changes?".
+    pub told: Option<Ask>,
+    /// For what an agent told it: what the owner said yes to. It is done only if that is still what
+    /// it would leave.
+    pub agreed: Option<Saves>,
+    /// What the window's keys stand for: done unless what it was told is.
+    pub keys: Option<Ask>,
 }
 
 /// What came of laying out a form in a window of its own.
@@ -1168,7 +1181,9 @@ pub(crate) mod kit {
 mod event {
     use egui::{Ui, vec2};
     use mailcraft_engine::Session;
-    use mailcraft_model::{Address, Freq, Id, Importance, Recurrence, ResponseOptions, ShowAs, format_list};
+    use mailcraft_model::{
+        Address, Attendee, Event, Freq, Id, Importance, OnlineMeeting, Origin, Recurrence, Response, ResponseOptions, ShowAs, format_list,
+    };
     use mailcraft_time::{Date, DateTime, Weekday, Zone, month_name, time_short};
     use serde_json::{Map, Value, json};
 
@@ -1176,7 +1191,7 @@ mod event {
         self, Pass, bar, body_sized, category_chips, changes, chip, date_note, date_ok, day_chip, error, error_room, footer, multiline_rest, object,
         parse_clock, row, segmented, stamp, tall_row, time_ok,
     };
-    use super::{Ask, Verdict};
+    use super::{Ask, Asked, Verdict};
     use crate::MailApp;
     use crate::theme::{Tokens, c32, semibold};
 
@@ -2202,6 +2217,19 @@ mod event {
         shown_zone: String,
     }
 
+    /// What a save or a send of the form would leave ([`EventForm::saves`]). (It has the text of the
+    /// appointment, which is not for a log, an error or an agent: so it can't be printed.)
+    #[derive(Clone, Default, PartialEq)]
+    pub(crate) struct Saves {
+        /// The people invited, which the question about an agent's save names.
+        pub people: Vec<String>,
+        /// The title, when it is and how it repeats, which the question names too.
+        pub item: Value,
+        /// All of it, also what the question doesn't say, such as the place and the text; `None`
+        /// while it can't be saved as it is.
+        all: Option<Event>,
+    }
+
     impl EventForm {
         /// A new appointment (a meeting when `meeting`), prefilled from `p` where it says
         /// something and otherwise as `calendar.new` would make it.
@@ -2832,29 +2860,54 @@ mod event {
             changes(&self.baseline, &self.fields(), &[&["start", "end", "allDay", "startZone", "endZone"], &["attendees", "optional"]])
         }
 
-        /// What a save or a send of the form would leave now, as the question about an agent's
-        /// names it: the people invited, and its title, when it is by the calendar's clock
-        /// (`null` while it can't be saved as it is) and how it repeats. The engine says it, of
-        /// the command the form runs: only what was changed here goes over what the item has by
-        /// now ([`command`](Self::command)), which another command may have changed since the form
+        /// What a save or a send of the form would leave now. The question about an agent's names
+        /// the people invited, and its title, when it is by the calendar's clock (`null` while it
+        /// can't be saved as it is) and how it repeats. The engine says it, of the command the
+        /// form runs: only what was changed here goes over what the item has by now
+        /// ([`command`](Self::command)), which another command may have changed since the form
         /// opened. The zone is said when that clock isn't the computer's own: an agent can have
-        /// changed it.
-        pub(crate) fn saves(&self, s: &Session) -> (Vec<String>, Value) {
+        /// changed it. A series with a zone of its own repeats by the days there, so its rule is
+        /// said by those, with that zone when the calendar is shown by another clock.
+        pub(crate) fn saves(&self, s: &Session) -> Saves {
             let now = self.id.filter(|_| !self.changed().contains_key("attendees")).and_then(|id| EventForm::edit(s, &json!({"id": id})));
             let meeting = now.as_ref().unwrap_or(self).meeting();
             let people = meeting.required.iter().chain(meeting.optional.iter()).map(|a| a.email.clone()).collect();
             let (command, params) = self.save_command();
             let Ok(e) = mailcraft_engine::cmd::calendar::left_by(s, command, &params) else {
-                return (people, json!({"title": self.title, "start": null, "end": null}));
+                return Saves { people, item: json!({"title": self.title, "start": null, "end": null}), all: None };
             };
             let mut item = json!({"title": e.title, "start": e.start.iso(), "end": e.end.iso(), "allDay": e.all_day});
             if let Some(rule) = &e.recurrence {
-                item["repeats"] = json!(rule.describe(e.start.date).replacen("Every", "every", 1));
+                let own = e.zone();
+                let first = own.map_or(e.start, |zone| zone.wall(e.instants(&|instant| s.offset_at(instant)).0)).date;
+                item["repeats"] = json!(rule.describe(first).replacen("Every", "every", 1));
+                if let Some(zone) = own.filter(|zone| *zone != s.zone()) {
+                    item["repeatsZone"] = json!(zone.id());
+                }
             }
             if !e.all_day && s.zone() != s.system_zone() {
                 item["zone"] = json!(s.zone().id());
             }
-            (people, item)
+            // What a server notes with it is left out, since that can come at any time: its marks,
+            // who organizes it, what those invited have answered, other times proposed, the link to
+            // join it by, and whether it has files. So is what they are called, unless the form
+            // gives the people: then those are the names the save would leave.
+            let named = params.get("attendees").is_some();
+            let invited = |a: &Attendee| Attendee {
+                address: if named { a.address.clone() } else { Address::new("", a.address.email.as_str()) },
+                optional: a.optional,
+                response: Response::None,
+            };
+            let all = Event {
+                origin: Origin::default(),
+                organizer: None,
+                attendees: e.attendees.iter().map(invited).collect(),
+                online: e.online.as_ref().map(|_| OnlineMeeting::default()),
+                proposals: Vec::new(),
+                has_attachments: false,
+                ..e
+            };
+            Saves { people, item, all: Some(all) }
         }
 
         /// [`command`](Self::command), for saving what there is rather than sending it: a
@@ -3362,16 +3415,27 @@ mod event {
 
         /// Lay out the form in the dialog. Returns `true` when the dialog should close.
         pub fn show(&mut self, app: &mut MailApp, ui: &mut Ui) -> bool {
-            self.lay_out(app, ui, None) == Verdict::Close
+            self.lay_out(app, ui, Asked::default()) == Verdict::Close
         }
 
         /// Lay out the form in a window of its own, under that window's bar. `ask` is what the
-        /// window's keys asked for.
-        pub(crate) fn show_in_window(&mut self, app: &mut MailApp, ui: &mut Ui, ask: Option<Ask>) -> Verdict {
+        /// window asks of it.
+        pub(crate) fn show_in_window(&mut self, app: &mut MailApp, ui: &mut Ui, ask: Asked) -> Verdict {
             self.lay_out(app, ui, ask)
         }
 
-        fn lay_out(&mut self, app: &mut MailApp, ui: &mut Ui, ask: Option<Ask>) -> Verdict {
+        /// What `ask` is for the item in the form.
+        fn act_for(&self, ask: Ask) -> Act {
+            match ask {
+                Ask::Save => Act::Save { close: false },
+                Ask::SaveAndClose => Act::Save { close: true },
+                // (In an appointment's window the keys that send a meeting save and close.)
+                Ask::Send if self.meeting && !self.guest => Act::Send { pressed: false },
+                Ask::Send => Act::Save { close: true },
+            }
+        }
+
+        fn lay_out(&mut self, app: &mut MailApp, ui: &mut Ui, ask: Asked) -> Verdict {
             let windowed = kit::windowed();
             // The zones that were picked in the form are listed near the top from now on.
             for zone in std::mem::take(&mut self.picked_zones) {
@@ -3389,13 +3453,7 @@ mod event {
             }
             let mut pass = Pass::new(ui, &app.session, &mut self.focus);
             let twelve = pass.twelve;
-            let mut act = ask.map(|ask| match ask {
-                Ask::Save => Act::Save { close: false },
-                Ask::SaveAndClose => Act::Save { close: true },
-                // (In an appointment's window the keys that send a meeting save and close.)
-                Ask::Send if self.meeting && !self.guest => Act::Send { pressed: false },
-                Ask::Send => Act::Save { close: true },
-            });
+            let mut act = ask.told.or(ask.keys).map(|ask| self.act_for(ask));
             let mut asked = if windowed { self.bar(app, ui) } else { None };
             // In a window of its own the fields go down to the window's foot, less the room for
             // what a command refused.
@@ -3488,10 +3546,22 @@ mod event {
                     Some(Left::Remove) => self.repeat = Repeat::default(),
                 }
             }
+            // What an agent told it to do is done as the owner said yes to it, or not at all. This is
+            // looked at once the form has taken what was typed and clicked in this frame: nothing
+            // changes it from here to the command. (What the owner does in the frame, with a button
+            // or a key, is theirs, and done.)
+            let own = matches!(asked, Some("save" | "send" | "delete"));
+            let changed = ask.agreed.filter(|_| !own).is_some_and(|agreed| modal || self.saves(&app.session) != agreed);
+            if changed {
+                act = ask.keys.filter(|_| !modal).map(|ask| self.act_for(ask));
+            }
             // Enter in a one-line field, or with nothing focused: what the window's first
             // button does (in the dialog: OK, when it can run).
             if act.is_none() && pass.submit && !modal && (windowed || self.ready()) {
                 act = Some(if self.meeting && !self.guest && windowed { Act::Send { pressed: false } } else { Act::Save { close: true } });
+            }
+            if changed && act.is_none() {
+                crate::agent_gate::say_it_changed(app);
             }
             let Some(act) = act.filter(|_| !modal && self.waiting.is_none()) else { return Verdict::Stay };
             let (command, params, after) = match act {
@@ -3537,8 +3607,9 @@ mod event {
         /// a window of its own waits for the answer, and one in the dialog gives way to it.
         fn run(&mut self, app: &mut MailApp, command: &'static str, params: Value, after: After) -> Verdict {
             // The command says itself which of a series is meant: what the main window noted of
-            // that when the item was opened is used up, and is not applied to anything later.
-            if self.scope.is_some() && app.session.driver.calendar.opened.is_some_and(|(event, _)| Some(event) == self.id) {
+            // that when the item was opened is used up, and is not applied to anything later. (A
+            // window of its own has what was said of it, or is asked.)
+            if (kit::windowed() || self.scope.is_some()) && app.session.driver.calendar.opened.is_some_and(|(event, _)| Some(event) == self.id) {
                 app.session.driver.calendar.opened = None;
             }
             let seq = app.ran.0;

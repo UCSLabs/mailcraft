@@ -128,6 +128,11 @@ fn the_question_about_an_appointments_window_names_its_title_and_time() {
         // The zone, for a calendar that is shown by another clock than the computer's.
         (by("Asia/Tokyo", false), " \u{201c}Planning\u{201d} (2026-10-16 00:00 to 2026-10-17 00:00 by the clock in Asia/Tokyo, repeats every day)"),
         (by("Asia/Tokyo", true), " \u{201c}Planning\u{201d} (all day on 2026-10-16, repeats every day)"),
+        // And that of a series that repeats by another clock than the calendar's.
+        (
+            json!({"title": "Planning", "start": "2026-10-30T15:30:00", "end": "2026-10-30T16:30:00", "zone": "UTC", "repeats": "every month on day 31", "repeatsZone": "Asia/Tokyo"}),
+            " \u{201c}Planning\u{201d} (2026-10-30 15:30 to 16:30 by the clock in UTC, repeats by the clock in Asia/Tokyo every month on day 31)",
+        ),
         (at("2026-10-16T09:00:00", "2026-10-16T10:05:00"), " \u{201c}Planning\u{201d} (2026-10-16 09:00 to 10:05)"),
         (at("2026-10-16T22:00:00", "2026-10-17T06:15:00"), " \u{201c}Planning\u{201d} (2026-10-16 22:00 to 2026-10-17 06:15)"),
         (day("2026-10-16T00:00:00", "2026-10-17T00:00:00"), " \u{201c}Planning\u{201d} (all day on 2026-10-16)"),
@@ -145,7 +150,7 @@ fn the_question_about_an_appointments_window_names_its_title_and_time() {
     // Times and texts that are junk: no panic, one line, and never too long to ask about.
     for (start, end) in [("0001-01-01", "0001-01-01"), ("9999-12-31T23:59", "0001-01-01"), ("9999-12-31", "9999-12-31T23:59:59+23:59")] {
         for whole in [true, false] {
-            let item = json!({"title": "\u{202e}\r\n\u{201d}x".repeat(10_000), "start": start, "end": end, "allDay": whole, "repeats": "\n".repeat(9_000) + &"y".repeat(9_000), "zone": "\u{202e}\n)z".repeat(9_000)});
+            let item = json!({"title": "\u{202e}\r\n\u{201d}x".repeat(10_000), "start": start, "end": end, "allDay": whole, "repeats": "\n".repeat(9_000) + &"y".repeat(9_000), "zone": "\u{202e}\n)z".repeat(9_000), "repeatsZone": "\u{202e}\n)z".repeat(9_000)});
             let what = said(item);
             assert!(!what.contains(|c: char| c.is_control() || c == '\u{202e}') && what.matches('\u{201d}').count() == 1, "{what}");
         }

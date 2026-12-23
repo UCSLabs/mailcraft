@@ -182,11 +182,15 @@ have when the owner was in the main window.
 The question about saving or sending an appointment's window (`ui.eventWindow`) names the title,
 when it is, how it repeats and the people invited, as the save would leave them and never as the
 agent says: the window itself may not be on screen yet. It names the zone too while the calendar is
-shown in another than the computer's own (`view.timeZone`). If one of them has changed when the
-owner says yes, by an agent or by the owner in the window, nothing is saved or sent, the window
-stays as it is, and the agent is told to ask again. The window saves or sends a moment after the
-yes, when it is next drawn: if one of them has changed by then, it doesn't, and the status bar says
-so (#2233).
+shown in another than the computer's own (`view.timeZone`). A series with a zone of its own repeats
+by the days there: the question says those, and names that zone when the calendar is shown in
+another. If anything the save would leave has changed when the owner says yes, also what the
+question doesn't say, such as the place or the text, by an agent or by the owner in the window,
+nothing is saved or sent, the window stays as it is, and the agent is told to ask again. (What only
+a server notes, such as who has answered, doesn't count, nor does what people are called unless the
+window gives the people.) The window saves or sends a moment after the yes, when it is next drawn:
+if anything has changed by then, or the owner changes it in that very moment, it doesn't, and the
+status bar says so (#2233).
 
 **Whom the gate binds.** An agent that reaches MailCraft only through MCP. The control channel
 takes a request without the bridge's `agent` marking for the owner's own script, and runs it

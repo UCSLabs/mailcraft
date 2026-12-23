@@ -2772,7 +2772,8 @@ fn is_quote(c: char) -> bool {
 
 /// The appointment in a window (`item`, as the window has it, never as an agent says): its title
 /// and when it is, ` “Planning” (2026-10-16 09:00 to 10:00)`, with the zone when the calendar is
-/// shown by another clock than the computer's. An agent can have written the title: it is shown on
+/// shown by another clock than the computer's, and how it repeats, with the zone when that is by
+/// another clock than the calendar's. An agent can have written the title: it is shown on
 /// one line, without characters that show nothing or turn the text around, and with each run of
 /// its own quotation marks as one `'`, so that it doesn't seem to end where it doesn't.
 fn window_item(item: Option<&Value>) -> String {
@@ -2784,6 +2785,7 @@ fn window_item(item: Option<&Value>) -> String {
     let title = if title.is_empty() { " without a title".to_string() } else { format!(" \u{201c}{title}\u{201d}") };
     let time = |key: &str| p::str(item, key).and_then(mailcraft_time::parse_iso).map(|(at, _)| at);
     let (Some(start), Some(end)) = (time("start"), time("end")) else { return format!("{title} (which can't be saved as it is now)") };
+    let by = |key: &str| p::str(item, key).map(|zone| format!(" by the clock in {}", mailcraft_names::shown(zone, 60))).unwrap_or_default();
     let (first, clock) = (start.date.iso(), |at: mailcraft_time::DateTime| format!("{:02}:{:02}", at.hour, at.minute));
     let when = if p::bool(item, "allDay") == Some(true) {
         // (It ends at the midnight after its last day.)
@@ -2791,10 +2793,9 @@ fn window_item(item: Option<&Value>) -> String {
         if last == first { format!("all day on {first}") } else { format!("all day from {first} to {last}") }
     } else {
         let day = if end.date == start.date { String::new() } else { format!("{} ", end.date.iso()) };
-        let zone = p::str(item, "zone").map(|zone| format!(" by the clock in {}", mailcraft_names::shown(zone, 60))).unwrap_or_default();
-        format!("{first} {} to {day}{}{zone}", clock(start), clock(end))
+        format!("{first} {} to {day}{}{}", clock(start), clock(end), by("zone"))
     };
-    let repeats = p::str(item, "repeats").map(|rule| format!(", repeats {}", clip(rule, 200))).unwrap_or_default();
+    let repeats = p::str(item, "repeats").map(|rule| format!(", repeats{} {}", by("repeatsZone"), clip(rule, 200))).unwrap_or_default();
     format!("{title} ({when}{repeats})")
 }
 
