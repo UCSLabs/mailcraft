@@ -118,7 +118,7 @@ That list is read back, so an entry turned off in Task Manager's Startup
 apps, by a Linux desktop's own tools or in macOS's Login Items (macOS 13 or later), shows so and is never turned back on from MailCraft, and a change that fails is said and not
 shown as made. Started that way, MailCraft opens in the tray without showing its window or taking
 the keyboard, with the mailbox loaded and Send/Receive running; clicking the icon shows the window,
-and closing it keeps MailCraft in the tray whatever Close to system tray says. When the taskbar
+and closing it does what Close to system tray says, as in any other run: hidden in the tray, or quit. When the taskbar
 hasn't taken the icon within 30 seconds, or loses it later for as long, the window is shown (minimized
 on Linux and the BSDs, where a desktop may have no tray, and at once on Wayland alone, where a window can't be hidden), and a question that needs the owner
 (a sign-in, an error) brings the window back. A copy that was moved puts its entry right at its

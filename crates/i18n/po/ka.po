@@ -11029,8 +11029,8 @@ msgstr "MailCraft სერვერს {host} უგზავნის მხ�
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "შესვლისას MailCraft ეშვება სისტემურ უჯრაში, ფოსტა ჩატვირთული და სინქრონიზებულია, და გაცნობებთ ახალი წერილის მოსვლისას. ფანჯრის დახურვის შემდეგ ის უჯრაში აგრძელებს მუშაობას; გასასვლელად ხატულის მენიუში აირჩიეთ MailCraft-იდან გასვლა."
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "შესვლისას MailCraft ეშვება სისტემურ უჯრაში, ფოსტა ჩატვირთული და სინქრონიზებულია, და გაცნობებთ ახალი წერილის მოსვლისას."
 
 #. interface
 #: crates/ui-egui/src/opening.rs

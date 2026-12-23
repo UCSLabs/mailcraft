@@ -339,9 +339,9 @@ impl Tray {
             self.put_away = false;
         }
         self.keep_minimizing(ctx);
-        // A start at sign-in keeps the tray whatever Close to system tray says: the icon is the
-        // way back to the window.
-        self.configure(app.keeps_running_in_tray() || self.waiting.is_some(), backend::Backend::start);
+        // A run started at sign-in has the icon whatever Close to system tray says: it is the way
+        // to the window while that is hidden.
+        self.configure(app.keeps_tray_icon() || self.waiting.is_some(), backend::Backend::start);
         let unread = self.backend.is_some() && has_unread(&mut app.session);
         if let Some(backend) = &mut self.backend {
             backend.poll(unread);
@@ -375,7 +375,7 @@ impl Tray {
         if pending & (SHOW | QUIT) != 0
             || app.quit_requested
             || self.put_away && new_question
-            || self.hidden && (focus || new_question || unreachable || !app.keeps_running_in_tray() && self.waiting.is_none())
+            || self.hidden && (focus || new_question || unreachable || !app.keeps_tray_icon() && self.waiting.is_none())
         {
             self.show(ctx);
             self.waiting = None;

@@ -11015,8 +11015,8 @@ msgstr "MailCraft envía a {host} la dirección que esta lista dio para darse de
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "MailCraft se inicia en la bandeja del sistema al iniciar sesión, con el correo cargado y sincronizado, y le avisa cuando llega correo nuevo. Al cerrar su ventana sigue en ejecución en la bandeja; elija Salir de MailCraft en el menú del icono para cerrarlo."
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "MailCraft se inicia en la bandeja del sistema al iniciar sesión, con el correo cargado y sincronizado, y le avisa cuando llega correo nuevo."
 
 #. interface
 #: crates/ui-egui/src/opening.rs

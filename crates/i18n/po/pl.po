@@ -11052,8 +11052,8 @@ msgstr "MailCraft wysyła do {host} adres podany przez tę listę do rezygnacji 
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "MailCraft uruchamia się w zasobniku systemowym po zalogowaniu, z wczytaną i zsynchronizowaną pocztą, i powiadamia o nowych wiadomościach. Zamknięcie okna pozostawia go wtedy w zasobniku; aby zakończyć, wybierz Zakończ MailCraft z menu ikony."
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "MailCraft uruchamia się w zasobniku systemowym po zalogowaniu, z wczytaną i zsynchronizowaną pocztą, i powiadamia o nowych wiadomościach."
 
 #. interface
 #: crates/ui-egui/src/opening.rs

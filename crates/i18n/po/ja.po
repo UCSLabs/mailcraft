@@ -11007,8 +11007,8 @@ msgstr "MailCraft は、このリストが配信停止用に示したアドレ�
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "サインインすると MailCraft がシステム トレイで起動し、メールを読み込んで同期した状態で新着メールをお知らせします。ウィンドウを閉じてもトレイで動作し続けます。終了するにはアイコンのメニューから [MailCraft の終了] を選びます。"
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "サインインすると MailCraft がシステム トレイで起動し、メールを読み込んで同期した状態で新着メールをお知らせします。"
 
 #. interface
 #: crates/ui-egui/src/opening.rs

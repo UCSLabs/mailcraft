@@ -11003,8 +11003,8 @@ msgstr "MailCraft 只会把此列表提供的退订地址发送给 {host}，该�
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "登录时 MailCraft 会在系统托盘中启动，邮件已加载并保持同步，并在有新邮件时通知你。之后关闭其窗口它仍在托盘中运行；要退出，请从图标的菜单中选择“退出 MailCraft”。"
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "登录时 MailCraft 会在系统托盘中启动，邮件已加载并保持同步，并在有新邮件时通知你。"
 
 #. interface
 #: crates/ui-egui/src/opening.rs

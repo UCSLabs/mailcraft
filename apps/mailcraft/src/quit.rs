@@ -81,7 +81,7 @@ fn on_frame_with(ctx: &Context, app: &mut MailApp, take_over: impl FnOnce(&Conte
 fn on_frame_with_tray(ctx: &Context, app: &mut MailApp, tray_available: impl Fn() -> bool, take_over: impl FnOnce(&Context) -> bool) -> bool {
     let after_notice = mailcraft_ui_egui::close_to_tray::take_hide_request(ctx);
     if after_notice && !ctx.input(|i| i.viewport().close_requested()) && !app.quit_requested && !app.removing_data() {
-        if app.keeps_running_in_tray() && tray_available() {
+        if app.ui.close_to_tray && tray_available() {
             crate::tray::hide(ctx);
         }
         return false;
@@ -91,7 +91,7 @@ fn on_frame_with_tray(ctx: &Context, app: &mut MailApp, tray_available: impl Fn(
         if explicit || app.quit_requested {
             mailcraft_ui_egui::close_to_tray::cancel_notice(ctx);
         }
-        if app.keeps_running_in_tray() && !explicit && !app.quit_requested && !app.removing_data() && tray_available() {
+        if app.ui.close_to_tray && !explicit && !app.quit_requested && !app.removing_data() && tray_available() {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             if mailcraft_ui_egui::close_to_tray::confirm_hide(ctx, app) {
                 crate::tray::hide(ctx);

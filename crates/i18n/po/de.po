@@ -10467,8 +10467,8 @@ msgstr "MailCraft sendet {host} die Adresse, die diese Liste zum Abmelden angege
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "MailCraft startet bei der Anmeldung im Infobereich, mit geladener und synchronisierter Post, und meldet neue Nachrichten. Wird das Fenster dann geschlossen, läuft es im Infobereich weiter; zum Beenden im Menü des Symbols MailCraft beenden wählen."
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "MailCraft startet bei der Anmeldung im Infobereich, mit geladener und synchronisierter Post, und meldet neue Nachrichten."
 
 #. interface
 #: crates/ui-egui/src/opening.rs

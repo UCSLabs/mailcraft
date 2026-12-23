@@ -213,9 +213,10 @@ impl MailApp {
         host.is_some_and(|host| matches!(host.read(), Ok(SignInStart::On | SignInStart::Asking)))
     }
 
-    /// The window keeps running in the system tray when closed: the owner asked for it, or this
-    /// run was started at sign-in, in the tray, and the tray is the only way back to it.
-    pub fn keeps_running_in_tray(&self) -> bool {
+    /// MailCraft has its icon in the system tray: the owner asked for it (Close to system tray), or
+    /// this run was started at sign-in, in the tray, and the icon is the way to its window. What
+    /// closing the window does is Close to system tray's alone, however this run was started.
+    pub fn keeps_tray_icon(&self) -> bool {
         self.ui.close_to_tray || self.background_start
     }
 
@@ -240,7 +241,7 @@ pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
     let switch = ui
         .add_enabled(enabled, egui::Checkbox::new(&mut on, tl!("Start MailCraft when I sign in")))
         .on_hover_text(tl!(
-            "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
+            "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
         ));
     app.hit.add("optionStartAtSignIn", 0, switch.rect);
     // Only the owner's own hand ticks it: a click injected through the control channel changes

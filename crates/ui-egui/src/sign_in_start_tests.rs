@@ -157,15 +157,15 @@ fn old_settings_load_with_the_option_off_and_nothing_of_it_is_saved() {
     assert!(saved.get("startAtLogin").is_none() && saved.get("backgroundStart").is_none());
     let app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), Services::default());
     assert!(!app.background_start);
-    assert!(!app.keeps_running_in_tray());
+    assert!(!app.keeps_tray_icon());
 }
 
 #[test]
-fn a_start_in_the_tray_keeps_running_there_when_closed() {
+fn a_start_in_the_tray_has_its_icon_there_with_close_to_tray_off() {
     let mut app = MailApp::new(mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()), Services::default());
     app.background_start = true;
     assert!(!app.ui.close_to_tray);
-    assert!(app.keeps_running_in_tray());
+    assert!(app.keeps_tray_icon());
 }
 
 #[test]

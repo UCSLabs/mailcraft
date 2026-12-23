@@ -11032,8 +11032,8 @@ msgstr "MailCraft, {host} sunucusuna bu listenin abonelikten çıkmak için verd
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "MailCraft, oturum açtığınızda postanız yüklenmiş ve eşitlenmiş olarak sistem tepsisinde başlar ve yeni posta geldiğinde size haber verir. Penceresini kapatmak onu tepside çalışır durumda bırakır; çıkmak için simgenin menüsünden MailCraft'tan Çık'ı seçin."
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "MailCraft, oturum açtığınızda postanız yüklenmiş ve eşitlenmiş olarak sistem tepsisinde başlar ve yeni posta geldiğinde size haber verir."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
