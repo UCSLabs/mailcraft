@@ -99,7 +99,7 @@ impl Known {
             self.changed();
         }
         let outgoing: HashSet<Id> =
-            mailbox.folders.iter().filter(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Outbox)).map(|f| f.id).collect();
+            mailbox.folders.iter().filter(|f| f.kind == FolderKind::Outbox || mailbox.files_sent_mail(f)).map(|f| f.id).collect();
         // Other folders the mail went out from: every chunk read again.
         if outgoing != self.outgoing {
             self.outgoing = outgoing;
@@ -369,7 +369,7 @@ impl Session {
             return warnings;
         }
         let facts = checks.facts();
-        let kind = self.mailbox.folder(m.folder).map(|f| f.kind);
+        let kind = self.mailbox.folder(m.folder).map(|f| if self.mailbox.files_sent_mail(f) { FolderKind::Sent } else { f.kind });
         let body = links.then(|| m.body.html.as_deref().map(links_in_every_look)).flatten();
         let pairs = body.as_ref().map(|(pairs, _)| pairs.iter().map(|(text, href)| (text.as_str(), href.as_str())));
         let mut warnings = sender_warnings::check(m, account, kind, &facts, pairs);

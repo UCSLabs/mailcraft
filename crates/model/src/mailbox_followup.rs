@@ -144,7 +144,7 @@ impl Mailbox {
     fn is_own_sent(&self, m: &Message) -> bool {
         !m.draft
             && m.recipients().any(|r| !r.email.trim().is_empty())
-            && self.folder(m.folder).is_some_and(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Outbox))
+            && self.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox || self.files_sent_mail(f))
     }
 
     /// Why `ids` can't take "if nobody replies", when one can't.
@@ -319,7 +319,7 @@ impl Mailbox {
             let from = norm(&r.from.email);
             let counts = !r.draft
                 && !mine.contains(&from)
-                && !self.folder(r.folder).is_some_and(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox));
+                && !self.folder(r.folder).is_some_and(|f| matches!(f.kind, FolderKind::Drafts | FolderKind::Outbox) || self.files_sent_mail(f));
             if counts {
                 for i in hits {
                     if due.get(i).is_some_and(|(_, after)| r.id > *after) && people.get(i).is_some_and(|p| p.contains(&from)) {

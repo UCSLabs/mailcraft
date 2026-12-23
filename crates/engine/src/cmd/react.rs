@@ -201,7 +201,7 @@ fn react(s: &mut Session, v: &Value) -> CmdResult {
         m.account == original.account
             && m.in_reply_to == original.message_id
             && canonical(&m.shown_text()) == Some(emoji)
-            && s.mailbox.folder(m.folder).is_some_and(|f| matches!(f.kind, FolderKind::Outbox | FolderKind::Sent))
+            && s.mailbox.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Outbox || s.mailbox.files_sent_mail(f))
     });
     if again {
         return Err(failed!("you already reacted to this message with {emoji}", emoji = emoji.to_string()));

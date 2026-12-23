@@ -1,0 +1,82 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Whose a shared folder is and what it is for there (#1660), and the markers of the copies of
+//! what is sent.
+
+use crate::sync::{SENT_COPY_MARKER, is_sent_copy, is_shared_sent_copy, is_signed_sent_copy, own_sent_copy, sent_copy_start};
+use crate::{Account, AccountKind, Address, Folder, FolderKind, Id, Mailbox, Message, SenderAddress, SenderKind, SharedPlace};
+
+fn mailbox() -> (Mailbox, Id) {
+    let mut mb = Mailbox::default();
+    let account = mb.add_account(Account { email: "grace@example.org".into(), kind: AccountKind::Imap, ..Default::default() });
+    (mb, account)
+}
+
+fn shared(mb: &mut Mailbox, account: Id, owner: &str, job: FolderKind) -> Id {
+    let name = format!("{owner} {job:?} {}", mb.folders.len());
+    let id = mb.add_folder(account, None, &name).unwrap();
+    let f = mb.folder_mut(id).unwrap();
+    (f.remote, f.theirs, f.shared_place) = (name, Some(true), Some(SharedPlace { owner: owner.into(), job }));
+    id
+}
+
+#[test]
+fn an_owners_folder_is_found_by_the_whole_address() {
+    let (mut mb, account) = mailbox();
+    shared(&mut mb, account, "xteam@example.org", FolderKind::Sent);
+    shared(&mut mb, account, "team@example.org", FolderKind::Custom);
+    let sent = shared(&mut mb, account, "Team@Example.org", FolderKind::Sent);
+    assert_eq!(mb.shared_folder(account, " team@example.org ", FolderKind::Sent), Some(sent));
+    for owner in ["", " ", "team", "team@example", "eam@example.org", "team@example.org.example"] {
+        assert_eq!(mb.shared_folder(account, owner, FolderKind::Sent), None, "{owner}");
+    }
+    assert_eq!(mb.shared_folder(account, "team@example.org", FolderKind::Deleted), None);
+    assert_eq!(mb.shared_folder(account, "team@example.org", FolderKind::Custom), None);
+    assert_eq!(mb.shared_folder(account + 1, "team@example.org", FolderKind::Sent), None);
+    // Not one the server no longer lists.
+    mb.folder_mut(sent).unwrap().unlisted = true;
+    assert_eq!(mb.shared_folder(account, "team@example.org", FolderKind::Sent), None);
+}
+
+#[test]
+fn only_a_send_as_address_files_its_mail_there() {
+    let (mut mb, account) = mailbox();
+    let sent = shared(&mut mb, account, "team@example.org", FolderKind::Sent);
+    let m = Message { account, from: Address::new("Team", "TEAM@example.org"), ..Default::default() };
+    let files = |mb: &Mailbox| mb.files_sent_mail(mb.folder(sent).unwrap());
+    assert_eq!((mb.shared_sent_items(&m), files(&mb)), (None, false));
+    for (kind, there) in [(SenderKind::Alias, false), (SenderKind::SendAs, true)] {
+        mb.account_mut(account).unwrap().sender_addresses = vec![SenderAddress { email: "team@example.org".into(), kind, ..Default::default() }];
+        assert_eq!((mb.shared_sent_items(&m), files(&mb)), (there.then_some(sent), there), "{kind:?}");
+    }
+    let own = Message { account, from: Address::new("Grace", "grace@example.org"), ..Default::default() };
+    assert_eq!(mb.shared_sent_items(&own), None);
+}
+
+#[test]
+fn a_shared_copys_marker_is_told_apart_and_becomes_one_of_the_owners_own() {
+    for signed in [false, true] {
+        let shared = format!("{}0a1b", sent_copy_start(true, signed));
+        let own = format!("{}0a1b", sent_copy_start(false, signed));
+        assert!(is_sent_copy(&shared) && is_shared_sent_copy(&shared) && is_signed_sent_copy(&shared) == signed);
+        assert!(is_sent_copy(&own) && !is_shared_sent_copy(&own) && is_signed_sent_copy(&own) == signed);
+        assert_eq!(own_sent_copy(&shared), own);
+        assert_eq!(own_sent_copy(&own), own);
+        // What an earlier version tells by: to it, this is no copy of what was sent.
+        assert!(!shared.starts_with(SENT_COPY_MARKER));
+    }
+    assert_eq!(own_sent_copy(""), "");
+    assert!(!is_sent_copy("mailcraft-place-1") && !is_sent_copy(""));
+}
+
+#[test]
+fn a_file_keeps_whose_a_folder_is_and_reads_anything_in_its_place() {
+    let kept = Folder { shared_place: Some(SharedPlace { owner: "team@example.org".into(), job: FolderKind::Sent }), ..Default::default() };
+    let text = serde_json::to_string(&kept).unwrap();
+    assert!(text.contains(r#""sharedPlace":{"owner":"team@example.org","job":"sent"}"#), "{text}");
+    assert_eq!(serde_json::from_str::<Folder>(&text).unwrap(), kept);
+    for odd in ["3", "null", r#"{"owner":7}"#, r#"{"job":"none such"}"#] {
+        let read: Folder = serde_json::from_str(&format!(r#"{{"sharedPlace":{odd}}}"#)).unwrap();
+        assert_eq!(read.shared_place, None, "{odd}");
+    }
+}

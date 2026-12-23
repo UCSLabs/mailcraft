@@ -71,6 +71,83 @@ fn a_view_a_standard_folder_follows_is_left_out() {
 #[test]
 fn a_view_of_anothers_is_left_out() {
     let list = [mailbox("shared/All", &["\\All"]), mailbox("shared/All/Old", &[])];
-    let others = Others { prefixes: vec![("shared/".to_string(), Some('/'))] };
+    let others = Others { prefixes: vec![("shared/".to_string(), Some('/'))], ..Others::default() };
     assert_eq!(planned_names(&list, &[("shared/All", FolderKind::Custom)], &others), [("shared/All/Old".to_string(), FolderKind::Custom)]);
+}
+
+fn space(prefix: &str, delimiter: char) -> Namespace {
+    Namespace { prefix: prefix.into(), delimiter: Some(delimiter) }
+}
+
+/// Whose each of `list` is and what for, as `ns` says.
+fn placed(list: &[Mailbox], ns: &Namespaces) -> Vec<(String, String, FolderKind)> {
+    let others = Others::of(ns);
+    let places = others.places(&plan_for(list, &[], &others));
+    let place = |m: &Mailbox| places.get(m.name.as_str()).cloned().or_else(|| others.place_of(&m.name));
+    list.iter().filter_map(|m| place(m).map(|p| (m.name.clone(), p.owner, p.job))).collect()
+}
+
+/// #1660: another user's folders are his by the namespace alone, and one of his is for each job.
+#[test]
+fn another_users_folders_are_told_by_the_namespace() {
+    let ns =
+        Namespaces { personal: vec![space("", '/')], other_users: vec![space("Users/", '/')], shared: vec![space("Public", '/')], incomplete: false };
+    let list = [
+        mailbox("Users/ann@example.org/INBOX", &[]),
+        mailbox("Users/ann@example.org/Sent", &[]),
+        mailbox("Users/ann@example.org/Sent Items", &[]),
+        mailbox("Users/ann@example.org/Papierkorb", &["\\Trash"]),
+        mailbox("Users/ann@example.org/Trash", &[]),
+        mailbox("Users/ann@example.org/Old/Drafts", &[]),
+        mailbox("Users/bob@example.org", &[]),
+        mailbox("Users/bob@example.org/INBOX/Sent", &[]),
+        mailbox("Public/ann@example.org/Sent", &["\\Sent"]),
+        mailbox("Users", &[]),
+    ];
+    let (ann, bob, nobody) = ("ann@example.org", "bob@example.org", "");
+    let of = |owner: &str, job| (owner.to_string(), job);
+    let found: Vec<(String, FolderKind)> = placed(&list, &ns).into_iter().map(|(_, owner, job)| (owner, job)).collect();
+    assert_eq!(
+        found,
+        [
+            of(ann, FolderKind::Custom),
+            of(ann, FolderKind::Sent),
+            of(ann, FolderKind::Custom),
+            of(ann, FolderKind::Deleted),
+            of(ann, FolderKind::Custom),
+            of(ann, FolderKind::Custom),
+            of(bob, FolderKind::Custom),
+            of(bob, FolderKind::Sent),
+            of(nobody, FolderKind::Custom),
+            of(nobody, FolderKind::Custom),
+        ]
+    );
+}
+
+/// A server that parts the levels with a `.` spells an address across two of them: nobody's
+/// folders are taken for those of another whose address begins the same.
+#[test]
+fn an_address_the_levels_cut_in_two_is_nobodys() {
+    let ns = Namespaces { personal: vec![space("", '.')], other_users: vec![space("user.", '.')], ..Default::default() };
+    let dotted = |name: &str| Mailbox { delimiter: Some('.'), ..mailbox(name, &[]) };
+    let list = [dotted("user.ann@example.org.Trash"), dotted("user.ann@example.com.Trash"), dotted("user.bob.Trash")];
+    let found: Vec<(String, FolderKind)> = placed(&list, &ns).into_iter().map(|(_, owner, job)| (owner, job)).collect();
+    assert_eq!(found, [(String::new(), FolderKind::Custom), (String::new(), FolderKind::Custom), ("bob".into(), FolderKind::Deleted)]);
+}
+
+/// A prefix others' mailboxes share with everyone's is nobody's; and from an answer read in part,
+/// a folder that is in no namespace it has is not known.
+#[test]
+fn what_the_server_doesnt_say_for_sure_is_nobodys_or_not_known() {
+    let list = [mailbox("Shared/ann@example.org/Sent", &[])];
+    let both = Namespaces {
+        personal: vec![space("", '/')],
+        other_users: vec![space("Shared/", '/')],
+        shared: vec![space("Shared/", '/')],
+        incomplete: false,
+    };
+    assert_eq!(placed(&list, &both), [("Shared/ann@example.org/Sent".to_string(), String::new(), FolderKind::Custom)]);
+    let part = Namespaces { personal: vec![space("", '/')], incomplete: true, ..Default::default() };
+    assert_eq!(placed(&list, &part), []);
+    assert_eq!(placed(&list, &Namespaces::default()), [("Shared/ann@example.org/Sent".to_string(), String::new(), FolderKind::Custom)]);
 }

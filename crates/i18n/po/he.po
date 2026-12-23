@@ -5099,10 +5099,20 @@ msgid "Couldn't find out whether a new version is out: {why}."
 msgstr "לא ניתן לבדוק אם זמינה גרסה חדשה: {why}."
 
 #. why a mail server couldn't be used
+#: crates/net/src/push.rs
+msgid "Couldn't keep a copy of \"{subject}\" in \"{folder}\", so it goes to your own Sent Items: {error}"
+msgstr ""
+
+#. why a mail server couldn't be used
 #: crates/net/src/push.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't keep a copy of \"{subject}\" on the server: {error}"
 msgstr "לא ניתן היה לשמור עותק של \"{subject}\" בשרת: {error}"
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "Couldn't keep a copy of '{subject}' in the Sent Items of {address}, so it goes to your own Sent Items."
+msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

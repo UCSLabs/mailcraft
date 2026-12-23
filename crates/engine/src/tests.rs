@@ -3917,6 +3917,7 @@ fn the_servers_folder_tree_is_here_before_its_mail() {
         name: name.into(),
         holds_only: false,
         theirs: false,
+        place: None,
     };
     let tree = vec![
         // Children before their parents, as a server may list them.

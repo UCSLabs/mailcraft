@@ -344,6 +344,9 @@ pub struct ImapWorld {
     pub offer_starttls: bool,
     /// How many STARTTLS commands are agreed to; after that each is answered NO.
     pub starttls_good_for: Option<usize>,
+    /// Find nothing by a header field, and say so as if there were none: a Stalwart server's
+    /// searches don't look at `Message-ID`, nor at a field of our own.
+    pub finds_no_header: bool,
     /// Know UID MOVE (RFC 6851), and say so.
     pub can_move: bool,
     /// Keep the original in the source mailbox after a MOVE, as some servers do.
@@ -369,6 +372,9 @@ pub struct ImapWorld {
     pub hang_up_at_uid: Option<u32>,
     /// Answer NO to every command, once signed in, whose line has one of these in it.
     pub refuse: Vec<String>,
+    /// Mailboxes (by raw name) the account may only read (RFC 4314): they open as any other, and a
+    /// change to one is answered `NO [NOPERM]`, as a Stalwart server does.
+    pub no_right: Vec<String>,
     /// Answer this many more commands of signed-in sessions; then say NO `[LIMIT]` to one, and
     /// close every session at its next command, as a server that counts a user's commands does.
     pub commands_left: Option<usize>,
@@ -1121,6 +1127,8 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                 let size: usize = args.rsplit_once('{').and_then(|(_, n)| n.trim_end_matches('}').parse().ok()).unwrap_or(0);
                 if !world.mailboxes.iter().any(|m| m.raw == name) {
                     reply.extend(format!("{tag} NO [TRYCREATE] no such mailbox\r\n").bytes());
+                } else if world.no_right.contains(&name) {
+                    reply.extend(format!("{tag} NO [NOPERM] You do not have the required permissions.\r\n").bytes());
                 } else {
                     let uidplus = world.uidplus;
                     // The message is read without holding the state.
@@ -1178,6 +1186,7 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                     },
                     _ if said.len() != 5 || !asked(1, "UNDELETED") || !asked(2, "HEADER") => reply.extend(format!("{tag} BAD what\r\n").bytes()),
                     None => reply.extend(format!("{tag} NO nothing is open\r\n").bytes()),
+                    Some(_) if world.finds_no_header => reply.extend(format!("* SEARCH\r\n{tag} OK found\r\n").bytes()),
                     Some(mailbox) => {
                         let found: String = mailbox
                             .messages

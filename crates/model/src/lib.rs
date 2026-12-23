@@ -67,6 +67,7 @@ pub mod sender_warnings;
 pub mod senders;
 #[cfg(test)]
 mod senders_tests;
+mod shared_folders;
 pub mod shown;
 mod sign_in_wait;
 pub mod signature;
@@ -135,6 +136,7 @@ pub use rule::{
     same_word,
 };
 pub use senders::{MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem, clean_sender_addresses, sender_state};
+pub use shared_folders::SharedPlace;
 pub use sign_in_wait::{MOST_WAIT, SignInWait, wait_after as sign_in_wait_after};
 pub use signature::Signature;
 pub use task::{LocalTasks, MAX_TASK_GONE, SharedTaskList, SharedTaskLists, Task, TaskFields, TaskGone, TaskPatch};

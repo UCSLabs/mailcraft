@@ -272,7 +272,7 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
     // marker, may have none there: it is kept, as what only is here is, never dropped for a copy
     // that may not come down (#2657 review; the rules: `account.rs`, above
     // `nowhere_for_sent_copies`). Its copy no longer goes up by IMAP.
-    let sent_copy = |marker: &str| marker.starts_with(mailcraft_model::sync::SENT_COPY_MARKER);
+    let sent_copy = |marker: &str| mailcraft_model::sync::is_sent_copy(marker);
     let waits: std::collections::HashSet<Id> = mb
         .queued
         .iter()

@@ -350,12 +350,13 @@ fn a_send_as_address_is_never_the_owners_own_and_an_alias_is() {
 /// list itself, never for "is this the owner's own" (that is `own_addresses` / `is_own`, aliases
 /// only). A new one fails here: if it asks whose an address is, use `own_addresses` / `is_own`
 /// and add it to `a_send_as_address_is_never_the_owners_own_and_an_alias_is`; else count it here.
-const SENDER_ADDRESS_READERS: [(&str, usize); 7] = [
+const SENDER_ADDRESS_READERS: [(&str, usize); 8] = [
     ("crates/engine/src/cmd/compose.rs", 4),
     ("crates/engine/src/cmd/senders.rs", 2),
     ("crates/engine/src/cmd/signature.rs", 2),
     // (12: three of them take a JMAP server's identities in, `take_server_senders`, #2377.)
     ("crates/model/src/senders.rs", 12),
+    ("crates/model/src/shared_folders.rs", 2),
     ("crates/net/src/send.rs", 1),
     ("crates/ui-egui/src/account_setup/senders.rs", 1),
     ("crates/ui-egui/src/compose/from_list.rs", 2),

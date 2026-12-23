@@ -307,9 +307,13 @@ fn sent_from(s: &Session, account: Id, email: &str) -> bool {
 /// The sender address (either kind) a message the owner sent is from: `m` in its account's Sent
 /// Items or Outbox, from one of that account's sender addresses (#1313). Mail a colleague sent as a
 /// list never lands there, so the owner's own copy sent as a send-as address is still the owner's
-/// for a reply and Resend, and only there.
+/// for a reply and Resend, and only there. So is one in the Sent Items of the mailbox shared under
+/// that very address, where such mail is filed when the account has it (#1660): what is there was
+/// sent as that address, whoever of those who share it did.
 fn own_sent_copy_from(s: &Session, m: &Message) -> Option<String> {
-    let folder = s.mailbox.folder(m.folder).filter(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Outbox))?;
+    let filed =
+        |f: &&mailcraft_model::Folder| s.mailbox.files_sent_mail(f) && f.owner().is_none_or(|owner| owner.eq_ignore_ascii_case(m.from.email.trim()));
+    let folder = s.mailbox.folder(m.folder).filter(|f| f.kind == FolderKind::Outbox || filed(f))?;
     s.mailbox.account(folder.account)?.sender_address(&m.from.email).map(|x| x.email.clone())
 }
 
@@ -3388,7 +3392,10 @@ fn folder_sets(s: &Session) -> (HashSet<Id>, HashSet<Id>, HashSet<Id>) {
             FolderKind::Drafts => {
                 drafts.insert(folder.id);
             }
-            FolderKind::Sent | FolderKind::Outbox => {
+            FolderKind::Outbox => {
+                outgoing.insert(folder.id);
+            }
+            _ if s.mailbox.files_sent_mail(folder) => {
                 outgoing.insert(folder.id);
             }
             _ => {}
