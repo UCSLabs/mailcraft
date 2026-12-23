@@ -156,7 +156,7 @@ issues, not by estimate. Where each stands
 | B8 | Accounts of up to 200,000 messages: open under 3 s, a save under 1 s, under 1 GB of memory, measured on the reference machine and reported by testers | Met on the reference machine (R6.4, R6.2: open 1.5 s, a save 8 ms, at most 849 MB with a search); testers' reports to come |
 | B9 | Sign-ins remembered on every beta platform | In progress: seen across a restart and a reboot on Windows by a tester (0.12.0, IMAP and SMTP accounts, [#11](https://github.com/UCSLabs/mailcraft/issues/11), 2026-11-12); built for macOS, not yet seen there; Linux through the Secret Service (R5), across a restart on GNOME and KDE still to be seen |
 | B10 | The Windows and macOS builds signed; the Microsoft registration publisher-verified | In progress: publisher verification under way; the Windows builds are signed since v0.17.0; the macOS ones aren't signed with an Apple certificate yet |
-| B11 | Every applicable requirement of the App Defense Alliance's CASA and DASA specifications met, as the minimum ([docs/casa-requirements.md](docs/casa-requirements.md)) | In progress (2026-12-22, against v2.2.0): CASA 7 PASS, 3 FAIL, 27 UNKNOWN, 11 N/A of 48; DASA 21 PASS, 12 FAIL, 7 UNKNOWN, 1 N/A of 41; CASA assessment passed at AL1, December 2026; no DASA assessment |
+| B11 | Every applicable requirement of the App Defense Alliance's CASA and DASA specifications met, as the minimum ([docs/casa-requirements.md](docs/casa-requirements.md)) | In progress (2026-12-22, against v2.2.0): CASA 8 PASS, 2 FAIL, 27 UNKNOWN, 11 N/A of 48; DASA 21 PASS, 11 FAIL, 8 UNKNOWN, 1 N/A of 41; CASA assessment passed at AL1, December 2026; no DASA assessment |
 
 ## The steps of the roadmap reset
 

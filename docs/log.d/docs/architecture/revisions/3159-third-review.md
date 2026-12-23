@@ -1,0 +1,1 @@
+| 2026-12-22 | patch | Turning encryption on or off: what is left is removed only when the marker, the file and its content agree; a file in the clear in an encrypted mailbox's place is asked about; what stays in the clear is listed |

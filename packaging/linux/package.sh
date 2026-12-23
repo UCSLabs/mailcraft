@@ -44,6 +44,8 @@ BASENAME="mailcraft-$VERSION-linux-$ARCH"
 echo "==> MailCraft $VERSION for Linux $ARCH ($FORMATS)"
 
 if [[ $SKIP_BUILD == 0 ]]; then
+  # For what C there is (ring's): the C library's checked copies where a size is known.
+  export CFLAGS="${CFLAGS:-} -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3"
   if [[ -n "${CROSS_TARGET:-}" ]]; then
     (cd "$ROOT" && cargo build --release --locked -p mailcraft -p mailcraft-cli --target "$CROSS_TARGET")
   else

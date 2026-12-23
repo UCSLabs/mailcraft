@@ -35,7 +35,7 @@ fn app() -> (MailApp, u64, Pipe, Arc<Mutex<Vec<String>>>) {
     let (pipe, sent) = (Pipe::default(), Arc::new(Mutex::new(Vec::new())));
     let (feed, went) = (pipe.clone(), sent.clone());
     a.services.ews = Some(Box::new(move |job| {
-        went.lock().unwrap().push(job.secret.clone());
+        went.lock().unwrap().push(job.secret.to_string());
         let (tx, rx) = mpsc::channel();
         *feed.lock().unwrap() = Some(tx);
         rx

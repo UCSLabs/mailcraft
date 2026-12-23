@@ -279,6 +279,17 @@ mod os {
             Ok(self.piece(key, "n")?.and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=MAX_PIECES).contains(n)))
         }
 
+        /// The secret under `key`, put together; nothing when a piece isn't there or can't be read.
+        fn whole(&self, key: &str) -> Result<Option<String>, StoreTrouble> {
+            let Some(count) = self.count(key)? else { return Ok(None) };
+            let mut secret = String::new();
+            for i in 0..count {
+                let Some(piece) = self.piece(key, &i.to_string())? else { return Ok(None) };
+                secret.push_str(&piece);
+            }
+            Ok(Some(secret))
+        }
+
         /// Delete all that is kept under `key`: whether anything was, or nothing when some of it
         /// couldn't be. The first time the store can't be used is the last it is asked: every
         /// question could prompt again (#3186).
@@ -329,11 +340,20 @@ mod os {
 
     impl SecretStore for OsStore {
         fn get(&self, key: &str) -> Option<String> {
-            let mut secret = String::new();
-            for i in 0..self.count(key).ok()?? {
-                secret.push_str(&self.piece(key, &i.to_string()).ok()??);
-            }
-            Some(secret)
+            self.whole(key).ok().flatten()
+        }
+
+        /// (An entry that is there and can't be read, such as one found twice that doesn't agree, is
+        /// no "nothing there": whoever would then make a new one must not take its place.)
+        fn read(&self, key: &str) -> Result<Option<String>, SecretError> {
+            // (The first trouble is the last question, and is noted.)
+            let read = || -> Result<_, StoreTrouble> {
+                match self.whole(key)? {
+                    None if self.present(key, "n")? || self.present(key, "0")? => Ok(Err(SecretError::Refused)),
+                    got => Ok(Ok(got)),
+                }
+            };
+            read().unwrap_or(Err(SecretError::Refused))
         }
 
         fn set(&self, key: &str, secret: &str) -> Result<(), mailcraft_host::SecretError> {

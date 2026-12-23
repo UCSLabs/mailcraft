@@ -86,7 +86,7 @@ fn app(store: &Store, seen: &Seen) -> MailApp {
     let s2 = seen.clone();
     a.services.sync = Some(Box::new(move |req: SyncRequest| {
         let host = req.account.incoming.as_ref().map(|s| s.host.clone()).unwrap_or_default();
-        s2.lock().unwrap().push((req.account.id, host, req.password.clone()));
+        s2.lock().unwrap().push((req.account.id, host, req.password.to_string()));
         let (tx, rx) = mpsc::channel();
         tx.send(SyncResult { account: req.account.id, ..Default::default() }).unwrap();
         rx
