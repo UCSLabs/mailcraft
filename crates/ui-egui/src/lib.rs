@@ -7054,6 +7054,9 @@ impl MailApp {
             return;
         }
         opening::after(self, ctx);
+        // Before a calendar run is started or taken in below: its times go by the new clock, and
+        // nothing is drawn while the window is minimized.
+        self.follow_zone();
         // The conversations (#795), which the message list and the reading pane look a message's
         // up in: worked out on the first frame over the mailbox, rather than at the first click
         // or the first list in conversation view, and kept through the changes that don't
