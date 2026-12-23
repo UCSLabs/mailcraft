@@ -7,7 +7,7 @@
 //! on it, inline, as Outlook writes it), `<ul>` and `<ol>` lists, `<b>`, `<i>`, `<u>`,
 //! `<span style="…">` with a font size, a colour and a font from the model's list, `<a href>`,
 //! and pictures as `<img src="cid:…">` when the text's holder says which ([`to_html_with`]), one
-//! with a link inside its `<a href>` as text with one is, and bounded tables. Every character of
+//! with a link inside its `<a href>` as text with one is, bounded tables, and horizontal lines (`<hr>`). Every character of
 //! text and of an address is escaped, and a link is written only when its address is one the
 //! model accepts (`rich::safe_link`: any scheme but `javascript`, `vbscript`, `data`, `file` and
 //! `cid`). [`signature_html`] lays a signature out, its first picture beside or above the text
@@ -19,7 +19,8 @@
 //! draft of this program's, [`from_html_with_pictures`], keeps any the model accepts).
 //! [`from_html_for_compose`] and draft reopening preserve bounded text tables with cell alignment,
 //! colours, and merged cells. [`from_html`] and tables outside those bounds give their cells'
-//! paragraphs in reading order. A paragraph's indent and its alignment (a list item's excepted)
+//! paragraphs in reading order. A horizontal line stays one, whatever drew it (an `<hr>`, the border
+//! of a block), but for one in a cell of a table that is kept. A paragraph's indent and its alignment (a list item's excepted)
 //! are kept.
 
 use mailcraft_html::{Block, BlockKind, Marker, Span};
@@ -338,6 +339,12 @@ fn runs(out: &mut String, p: &Paragraph, pictures: &dyn Fn(u32) -> Option<Img>) 
         let style = run.style.clone().clean();
         if let Some(table) = &run.table {
             write_table(out, table);
+            index += 1;
+            after_space = true;
+            continue;
+        }
+        if run.rule {
+            out.push_str("<hr>");
             index += 1;
             after_space = true;
             continue;
@@ -700,7 +707,7 @@ fn read_in(html: &str, claimed: Claimed, tables: bool, own_links: bool, keep_bre
     let capped = report && blocks_hit_cap(&blocks);
     let read = html.len().min(mailcraft_html::MAX_INPUT_WITH_PICTURES);
     let copies = read.saturating_mul(COPY_ALLOWANCE).saturating_add(COPY_FLOOR);
-    let mut reader = Reader { out: Vec::new(), claimed, copies, tables, short: false, keep_breaks, lines: 0 };
+    let mut reader = Reader { out: Vec::new(), claimed, copies, tables, short: false, keep_breaks, lines: 0, in_cell: false };
     reader.blocks(&blocks);
     let short = reader.short;
     let (lead, trail) = edge_blank_lines(html);
@@ -846,6 +853,8 @@ struct Reader {
     /// document: each paragraph may keep [`MAX_PARAGRAPHS`] lines, and the document may keep
     /// that many in total. Past it, a later line is not made into a run.
     lines: usize,
+    /// The cells of a table that is kept are read: they hold text alone, so a line in one is left out.
+    in_cell: bool,
 }
 
 impl Reader {
@@ -869,6 +878,15 @@ impl Reader {
                         }
                     }
                 }
+                // A line inside a list item is that item's: a paragraph of its own would end the list,
+                // and its numbers would start again.
+                BlockKind::Rule if !self.in_cell => match self.out.last_mut().filter(|p| b.in_item && p.list != ListKind::None) {
+                    Some(item) => item.runs.push(Run::rule()),
+                    None => {
+                        self.gap(b.space);
+                        self.out.push(Paragraph::new(vec![Run::rule()], ListKind::None));
+                    }
+                },
                 BlockKind::Rule | BlockKind::Image { .. } => {}
                 kind => {
                     // A nested list keeps its level, as deep as the model goes; an item is left,
@@ -920,6 +938,7 @@ impl Reader {
                     short: false,
                     keep_breaks: false,
                     lines: 0,
+                    in_cell: true,
                 };
                 reader.blocks(&cell.blocks);
                 self.claimed = std::mem::take(&mut reader.claimed);
@@ -1078,8 +1097,7 @@ impl Reader {
 /// `text` on the run being built when it looks the same, otherwise a run of its own.
 fn push_text(cur: &mut Vec<Run>, text: &str, style: &Style) {
     if let Some(run) = cur.last_mut()
-        && run.picture.is_none()
-        && run.table.is_none()
+        && !run.is_object()
         && run.style == *style
     {
         run.text.push_str(text);

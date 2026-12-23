@@ -67,6 +67,7 @@ fn assert_in_set(html: &str) {
                 | "<div style=\"text-align:right\">"
                 | "</div>"
                 | "<br>"
+                | "<hr>"
                 | "<li>"
                 | "</li>"
                 | "</ul>"
@@ -218,15 +219,16 @@ fn pasted_html_is_reduced_to_the_set() {
         </body></html>"#;
     let t = from_html(pasted);
     assert_clean(&t);
-    assert_eq!(t.text(), "Title\n\nBig struck code strong em\n\nfirst\nbad link cid ok\n\ncell 1\nin a cell\n\nline\nbreak");
+    assert_eq!(t.text(), "Title\n\nBig struck code strong em\n\u{fffc}\n\nfirst\nbad link cid ok\n\ncell 1\nin a cell\n\nline\nbreak");
     let p = t.paragraphs();
     assert!(p[2].runs.iter().all(|r| r.style.size == Some(24)), "40px is shown at the most, 32px: 24pt");
     assert!(p[2].runs.iter().any(|r| r.style.bold && r.text == "strong"));
     assert_eq!(p[2].align, Align::Center);
-    assert_eq!(p[4].list, ListKind::Numbered);
-    assert_eq!(p[5].runs.iter().filter_map(|r| r.style.link.as_deref()).collect::<Vec<_>>(), ["mailto:ada@example.org"]);
-    assert_eq!(p[8].list, ListKind::Bullet);
-    assert_eq!(p[10].list, ListKind::None);
+    assert!(p[3].runs[0].rule, "the line stays one");
+    assert_eq!(p[5].list, ListKind::Numbered);
+    assert_eq!(p[6].runs.iter().filter_map(|r| r.style.link.as_deref()).collect::<Vec<_>>(), ["mailto:ada@example.org"]);
+    assert_eq!(p[9].list, ListKind::Bullet);
+    assert_eq!(p[11].list, ListKind::None);
     assert_in_set(&to_html(&t));
 }
 
@@ -826,4 +828,36 @@ fn characters_rich_text_cleans_do_not_make_a_short_original_too_large() {
     // disagree (`\r` becomes a break, the others go).
     let run = Run::new(format!("Keep\rthis\tline\u{0001}\u{0007}{OBJECT}please"), Style::default());
     assert!(paragraphs_fit(&[Paragraph::new(vec![run], ListKind::None)]));
+}
+
+#[test]
+fn a_horizontal_line_stays_a_line_and_one_in_a_kept_table_leaves_no_character_behind() {
+    let html = r#"<div>a</div><hr><div style="border-bottom:2px solid red">b</div><div>c</div>"#;
+    let t = from_html(html);
+    let lines = |t: &RichText| t.paragraphs().iter().flat_map(|p| &p.runs).filter(|r| r.rule).count();
+    assert_eq!(lines(&t), 2);
+    assert_eq!(from_html(&to_html(&t)), t, "it comes back as it went");
+    assert_eq!(t.to_plain().matches("----------").count(), 2);
+    assert_eq!(serde_json::from_str::<RichText>(&serde_json::to_string(&t).unwrap()).unwrap(), t);
+    // Words beside a line stay beside it, in their order.
+    let beside = RichText::from_paragraphs(vec![Paragraph::new(vec![Run::plain("x"), Run::rule(), Run::plain("y")], ListKind::None)]);
+    assert_eq!(from_html(&to_html(&beside)).to_plain().split_whitespace().collect::<Vec<_>>(), ["x", "----------", "y"]);
+    // A kept table's cells hold text alone.
+    let table = from_html_for_compose("<table border=1><tr><td>a<hr>b</td><td>c</td></tr></table>");
+    let run = &table.paragraphs()[0].runs[0];
+    assert!(run.table.as_ref().is_some_and(|t| !t.plain().contains(mailcraft_model::rich::OBJECT)), "{run:?}");
+}
+
+#[test]
+fn a_line_in_a_numbered_item_leaves_the_numbers_going() {
+    for html in [
+        "<ol><li>One<hr></li><li>Two</li></ol>",
+        "<ol><li><div style='border-bottom:1px solid #ccc'>One</div></li><li>Two</li></ol>",
+        "<ol><li style='border-bottom:1px solid #ccc'>One</li><li>Two</li></ol>",
+        "<ol><li>One</li><li><div style='border-top:1px solid #ccc'>Two</div></li></ol>",
+    ] {
+        let t = from_html(html);
+        assert!(t.to_plain().contains("2. Two"), "{html}: {:?}", t.to_plain());
+        assert_eq!(from_html(&to_html(&t)), t, "{html}");
+    }
 }

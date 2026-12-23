@@ -388,7 +388,7 @@ pub struct Block {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub beside: bool,
     /// The block is part of a list item: the item itself, or a further paragraph, heading,
-    /// preformatted text, picture or table inside one, and the blocks of that table's cells. What
+    /// preformatted text, picture, rule or table inside one, and the blocks of that table's cells. What
     /// it looks like is its `kind`; a paste into the composer reads all of it as the item's.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub in_item: bool,

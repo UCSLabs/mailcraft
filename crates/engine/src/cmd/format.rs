@@ -592,13 +592,13 @@ pub(crate) const MAX_PASTE: usize = 4 << 20;
 
 /// Web and mail addresses in pasted rich text become links, keeping each run's formatting.
 ///
-/// A run that is already a link, a picture, or a table is left as it is, and an address never
+/// A run that is already a link, a picture, a table or a horizontal line is left as it is, and an address never
 /// reaches across one. The unlinked text between them is read as one with
 /// [`mailcraft_html::autolink`], so an address whose formatting changes part way is one link, and
 /// each run it covers keeps its own formatting. [`RichText::from_paragraphs`] then cleans styles
 /// and keeps the document within its caps.
 fn autolink_rich(text: RichText) -> RichText {
-    let linkable = |run: &Run| run.picture.is_none() && run.table.is_none() && run.style.link.is_none();
+    let linkable = |run: &Run| !run.is_object() && run.style.link.is_none();
     let mut paragraphs = Vec::new();
     for p in text.paragraphs() {
         let mut runs = Vec::new();
@@ -686,7 +686,9 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
             } else {
                 mailcraft_mime_model::rich::from_html(html)
             };
-            Some(if plain { RichText::from_plain(&rich.text()) } else { rich }).filter(|rich| !rich.is_empty())
+            // (The only object this HTML gives a plain message is a horizontal line.)
+            Some(if plain { RichText::from_plain(&rich.text().replace(mailcraft_model::rich::OBJECT, "----------")) } else { rich })
+                .filter(|rich| !rich.is_empty())
         }
         None => None,
     };

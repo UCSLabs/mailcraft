@@ -1785,7 +1785,7 @@ impl Builder {
         }
         self.flush();
         self.settle();
-        let block = Block { quote: self.quote_depth(), line, ..Block::new(BlockKind::Rule, Vec::new()) };
+        let block = Block { quote: self.quote_depth(), in_item: self.inside_item(), line, ..Block::new(BlockKind::Rule, Vec::new()) };
         self.emit(block, false);
         self.put = self.put.saturating_add(1);
     }

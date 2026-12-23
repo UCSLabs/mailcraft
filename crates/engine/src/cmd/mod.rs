@@ -83,6 +83,8 @@ pub mod device_limits;
 mod device_limits_relist_tests;
 #[cfg(test)]
 mod device_limits_tests;
+#[cfg(test)]
+mod draft_line_tests;
 pub mod edit;
 pub mod encrypting;
 #[cfg(test)]
