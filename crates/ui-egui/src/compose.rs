@@ -463,7 +463,7 @@ fn maybe_edit_quote_on_open(app: &mut MailApp) {
         .session
         .compose
         .as_ref()
-        .filter(|c| c.quote.is_some() && c.format == BodyFormat::Html && !c.dirty && c.body.undo_len() == 0 && !c.body.can_redo())
+        .filter(|c| c.quote.is_some() && c.format == BodyFormat::Html && !c.dirty && c.body.undo_len() == 0 && !c.body.can_redo() && !c.agent_started)
         .map(|c| c.id)
     else {
         return;

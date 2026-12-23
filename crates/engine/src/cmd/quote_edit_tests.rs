@@ -505,12 +505,15 @@ fn opening_is_refused_on_a_plain_text_forward() {
 }
 
 /// A draft an agent started keeps that on the saved message, including when close saves it.
+/// Headless, the engine marks it: there is no window to do that afterwards.
 #[test]
 fn a_draft_an_agent_started_keeps_that_when_it_is_saved() {
     let mut s = session();
     let id = thread(&mut s, THREAD, Vec::new());
+    s.agent = Some(vec![crate::agent::Class::Send]);
     run(&mut s, "mail.forward", json!({"id": id}));
-    s.compose.as_mut().unwrap().agent_started = true;
+    s.agent = None;
+    assert!(compose(&s).agent_started);
     run(&mut s, "compose.set", json!({"to": "maya@lumen.example"}));
     run(&mut s, "compose.close", json!({}));
     let draft = s.mailbox.messages.values().find(|m| m.draft && m.subject == "FW: Thread").map(|m| m.id).unwrap();
@@ -518,6 +521,23 @@ fn a_draft_an_agent_started_keeps_that_when_it_is_saved() {
     run(&mut s, "mail.editDraft", json!({"id": draft}));
     assert!(compose(&s).agent_started);
     assert!(compose(&s).quote.is_some());
+}
+
+/// Content-IDs `a&b` and the literal `a&amp;b` are different parts. The picture's `src` is
+/// written with the character reference, as HTML writes it: conversion and the retention
+/// check must read the same id, or a web picture can be lost.
+#[test]
+fn opening_does_not_credit_a_cid_whose_character_reference_was_not_decoded() {
+    let mut s = session();
+    let real = Attachment { content_id: "a&b".into(), inline: true, ..Attachment::new("real.png", "image/png", b"\x89PNG\r\n\x1a\n".to_vec()) };
+    let decoy = Attachment { content_id: "a&amp;b".into(), inline: true, ..Attachment::new("decoy.png", "image/png", b"\x89PNG\r\n\x1a\n".to_vec()) };
+    let html = "<html><body><p>The chart</p><img src=\"cid:a&amp;b\"><img src=\"https://pics.example/chart.png\"></body></html>";
+    let id = thread(&mut s, html, vec![real, decoy]);
+    run(&mut s, "mail.forward", json!({"id": id}));
+    let err = s.run("compose.editQuote", &json!({"opening": true}));
+    assert!(err.is_err(), "{err:?}");
+    assert_eq!(err.unwrap_err().to_string(), "a picture of the original would be left out");
+    assert!(compose(&s).quote.as_ref().is_some_and(|q| q.html.contains("https://pics.example/chart.png")));
 }
 
 /// File › Options › Mail: edit the original in a reply or forward. Off unless the owner turns it on.

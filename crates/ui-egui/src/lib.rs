@@ -3633,12 +3633,13 @@ impl MailApp {
                 // opened again keeps what was said, which nothing else will say again.
                 if id == "file.new" || self.session.mailbox_place() != was_open {
                     self.forget_refused_documents();
-                    // Draft ids belong to the mailbox they were saved in (#1584).
-                    self.quote_auto_edited.clear();
-                    self.quote_owner_opened.clear();
-                    self.quote_agent_started.clear();
-                    self.quote_agent_drafts.clear();
                 }
+                // Draft ids belong to the mailbox they were saved in. Two mailboxes with no
+                // path both have none, so this cannot wait on the path (#1584).
+                self.quote_auto_edited.clear();
+                self.quote_owner_opened.clear();
+                self.quote_agent_started.clear();
+                self.quote_agent_drafts.clear();
             }
         }
         self.drop_secrets_if_replaced();
