@@ -669,6 +669,10 @@ impl State {
             return Err(invalid("this stand-in renames folders only"));
         }
         let name = set.child_in(TYPES, "Folder").map(|f| f.text_of("DisplayName").trim().to_owned()).ok_or_else(|| invalid("Folder is missing"))?;
+        // (As Exchange does: a folder is changed only when it is named with its change key.)
+        if id.attribute("ChangeKey").is_none_or(str::is_empty) {
+            return no("UpdateFolder", "ErrorChangeKeyRequiredForWriteOperations");
+        }
         let id = Check::attribute(id, "Id")?.to_owned();
         // (A distinguished folder is renamed as any other: what Exchange does is not documented
         // here, and a client never asks it, #779.)
@@ -691,6 +695,11 @@ impl State {
         // (The server's own folders stay where they are.)
         if self.folders.iter().any(|f| f.id == id && !f.distinguished.is_empty()) {
             return no("MoveFolder", "ErrorMoveDistinguishedFolder");
+        }
+        // (Nor does one go where another of its name is.)
+        let name = self.folders.iter().find(|f| f.id == id).map(|f| f.name.clone()).unwrap_or_default();
+        if self.folders.iter().any(|f| f.id != id && f.parent == parent.id && f.name.eq_ignore_ascii_case(&name)) {
+            return no("MoveFolder", "ErrorMoveCopyFailed");
         }
         self.rev = self.rev.saturating_add(1);
         let rev = self.rev;

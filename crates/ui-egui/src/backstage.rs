@@ -1298,6 +1298,17 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     // Said in the status bar once; kept in sight here for as long as the session lasts.
     if remember && let Some(trouble) = app.secrets_trouble {
         ui.label(egui::RichText::new(crate::store_trouble_notice(trouble)).color(t.text_dim));
+    } else if let Some(said) = app.kept_notice() {
+        ui.label(egui::RichText::new(said).color(t.text_dim));
+        ui.horizontal(|ui| {
+            if ui.button(tl!("Remove Sign-ins")).clicked() {
+                let _ = app.run("ui.rememberSignIn", json!({"value": false}));
+            }
+            // (For entries that aren't there any more, or in a store that is gone.)
+            if ui.button(tl!("Stop Tracking")).on_hover_text(crate::names_forgotten()).clicked() {
+                let _ = app.run("ui.rememberSignIn", json!({"forgetNames": true}));
+            }
+        });
     }
     row(ui, tl!("Microsoft application ID"), |ui| {
         // What Microsoft knows this installation by when an account signs in on its page; an
