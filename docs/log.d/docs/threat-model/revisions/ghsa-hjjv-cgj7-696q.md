@@ -1,0 +1,1 @@
+| 2026-12-23 | patch | GHSA-hjjv-cgj7-696q: any armour header in an inline signature's block, a program's own `Version:` too, and a `Hash:` line longer than a program writes, make the message at best partly signed |

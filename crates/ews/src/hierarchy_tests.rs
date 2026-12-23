@@ -11,6 +11,7 @@ use mailcraft_model::sync::{EwsMailRequest, EwsMailResult};
 
 use super::*;
 use crate::http::{HttpExchange, HttpRequest, HttpResponse, TransportError};
+use crate::items_tests::StartsOver;
 use crate::standin::{AUTHORIZATION, StandIn, block_on};
 use crate::{Client, Secret, sync_mail};
 
@@ -160,7 +161,7 @@ fn run(server: &Flagged) -> EwsMailResult {
 }
 
 /// A run that lists the folders, from the folder list's state `hierarchy` (empty: from the start).
-fn run_from(server: &Flagged, hierarchy: &str) -> EwsMailResult {
+fn run_from<E: HttpExchange>(server: &E, hierarchy: &str) -> EwsMailResult {
     let client = Client::new(URL, Secret::new(AUTHORIZATION)).unwrap();
     let request =
         EwsMailRequest { email: "ada@example.org".into(), url: URL.into(), list_folders: true, hierarchy: hierarchy.into(), ..Default::default() };
@@ -225,4 +226,20 @@ fn a_folder_list_read_afresh_for_a_lost_state_reads_the_most_pages() {
     let deltas = all.folders.unwrap();
     assert!(deltas.afresh && deltas.changed.iter().any(|f| f.name == "Inbox"), "{deltas:?}");
     assert!(all.errors.is_empty() && !all.pages.is_empty(), "{:?}", all.errors);
+}
+
+/// A server whose folder list never ends, each page full of folders, is read no further than what
+/// can be taken in (`MAX_LISTED_FOLDERS`): what it sends isn't held page after page, up to the most
+/// pages, to be refused then.
+#[test]
+fn a_folder_list_longer_than_is_taken_in_is_read_no_further() {
+    let stand_in = with_mail();
+    for n in 0..2_600 {
+        stand_in.state().add_folder(&format!("Folder {n}"));
+    }
+    let server = Flagged::new(&stand_in, &["false"]);
+    let all = run_from(&StartsOver(&server), "");
+    assert_eq!(server.answers(), mailcraft_model::sync::MAX_LISTED_FOLDERS / 2_600 + 1);
+    assert!(all.folders.is_none() && all.hierarchy.is_empty() && !all.whole && all.pages.is_empty());
+    assert!(all.errors.iter().any(|line| line == "Couldn't read the folders from the server"), "{:?}", all.errors);
 }
