@@ -623,6 +623,18 @@ msgid "A calendar link was left alone: close the open dialog, then open the link
 msgstr "Odkaz na kalendář zůstal nepoužit: zavřete otevřené dialogové okno a otevřete odkaz znovu"
 
 #. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
+msgstr "Kalendář na kalendářovém serveru odsud přijímá schůzky, zatím ne porady: server by mohl sám rozesílat pozvánky. Ponechte poradu v kalendáři v tomto počítači."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer."
+msgstr "Kalendář na kalendářovém serveru odsud přijímá jen jednotlivé schůzky, zatím ne série. Ponechte sérii v kalendáři v tomto počítači."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
 msgid "A calendar that only shows when people are busy has no appointment to copy: open one of the calendars that can be read."
@@ -639,6 +651,15 @@ msgstr "Kalendář, který ukazuje jen to, kdy jsou lidé zaneprázdnění, neob
 #, fuzzy
 msgid "A certificate or key to sign with is chosen"
 msgstr "Je vybrán certifikát nebo klíč pro podepisování"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
+msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
+msgstr[0] "Změna, která ještě čekala na odeslání na předchozí kalendářový server, je ztracena: {titles}."
+msgstr[1] "Změny {n} událostí, které ještě čekaly na odeslání na předchozí kalendářový server, jsou ztraceny: {titles}."
+msgstr[2] "Změny {n} událostí, které ještě čekaly na odeslání na předchozí kalendářový server, jsou ztraceny: {titles}."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -814,6 +835,12 @@ msgstr "Schůzku nelze přesunout do kalendáře jiné poštovní schránky: vš
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "Schůzka se najednou přeposílá nejvýše {n} lidem."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be deleted from here yet: the server could send cancellations by itself."
+msgstr "Poradu na kalendářovém serveru zatím odsud nelze smazat: server by mohl sám rozesílat zrušení."
+
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
@@ -975,6 +1002,12 @@ msgstr "Zabezpečené připojení k serveru se nepodařilo navázat. Zadejte adr
 #, fuzzy
 msgid "A series and one of its days are both named; nothing was changed."
 msgstr "Je uvedena řada i jeden z jejích dnů; nic se nezměnilo."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "Opakovanou událost nebo poradu na kalendářovém serveru zatím odsud nelze změnit: změňte ji na serveru."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -2033,6 +2066,12 @@ msgstr "ID aplikace tvoří písmena, číslice, tečky a pomlčky"
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
 msgstr "Událost označená jako soukromá ukazuje jen, že jste zaneprázdněni. Nikdo pozvaný se nejmenuje."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "An appointment on a calendar server can't be moved to another calendar from here yet."
+msgstr "Schůzku na kalendářovém serveru zatím odsud nelze přesunout do jiného kalendáře."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -3280,6 +3319,12 @@ msgstr "Podle odesílatele"
 #, fuzzy
 msgid "By Importance"
 msgstr "Podle důležitosti"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "By Read"
+msgstr "Podle přečtení"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -10716,6 +10761,12 @@ msgstr "Pošta, nebo modul, který byl otevřený při zavření MailCraftu: Po�
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft teď může účet {account} synchronizovat s Microsoftem přes Microsoft Graph, stejně jako Outlook na webu, místo přes IMAP. Vaše složky, příznaky, kategorie a koncepty pak odpovídají tomu, co vidíte v Outlooku, a pošta chodí i tam, kde vaše organizace IMAP vypnula."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft se nemůže serveru, na kterém je tento kalendář, ptát, kdy jsou ostatní zaneprázdněni: zobrazuje se jen váš vlastní kalendář."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11577,6 +11628,12 @@ msgstr "Microsoft nedovoluje MailCraftu synchronizovat tuto schránku s Outlooke
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft to pro tento druh účtu nenabízí."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft osobnímu účtu (Outlook.com) nesděluje, kdy jsou ostatní zaneprázdněni: zobrazuje se jen váš vlastní kalendář."
 
 #. name
 #: crates/model/src/sync.rs
@@ -13283,7 +13340,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Neodpovídá nikdo, nebo více vašich kontaktů: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Žádné"
@@ -13930,6 +13987,12 @@ msgstr "Zapnuto"
 msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
 msgstr "Ve Waylandu po zapnutí této možnosti MailCraft restartujte. Je nutný dostupný server X11/XWayland a oznamovací oblast."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+msgstr "Na kalendářovém serveru lze odsud zatím měnit jen název, čas, místo, popis, připomenutí, kategorie a soukromí schůzky: zbytek změňte na serveru."
+
 #. interface
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -14049,6 +14112,12 @@ msgstr "Jakmile to bude fungovat, úložiště přihlašovacích údajů systém
 #, fuzzy
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
 msgstr "Jakmile ho server přijme, MailCraft ho uloží do úložiště přihlašovacích údajů vašeho systému, jak to dovolí Soubor › Možnosti."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+msgstr "Jeden den opakované události na kalendářovém serveru zatím odsud nelze smazat: smažte celou řadu, nebo ten den na serveru."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -15424,14 +15493,14 @@ msgstr "Řádky náhledu v seznamu zpráv"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars and contacts are read-only for now."
-msgstr "Zkušební verze: kalendáře a kontakty jsou zatím jen pro čtení."
+msgid "Preview: appointments and contacts can be changed here too where the server allows it."
+msgstr "Náhled: schůzky a kontakty lze měnit i zde, pokud to server dovolí."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars are read-only for now."
-msgstr "Zkušební verze: kalendáře jsou zatím jen pro čtení."
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "Zkušební verze: kalendáře a kontakty jsou zatím jen pro čtení."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -15746,8 +15815,8 @@ msgstr "Rozsah"
 msgid "React"
 msgstr "Reagovat"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Přečtené"
@@ -15769,6 +15838,12 @@ msgstr "Přečíst pozvánku"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Čte se znovu pro každou novou zprávu. Pokud není dostupný, použije se obvyklý podpis."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "Přečtené nahoře"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -20768,8 +20843,20 @@ msgstr "Kalendář \"{name}\" je na serveru JMAP: tato verze ho čte, ale zatím
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
+msgstr "Kalendář \"{name}\" je na kalendářovém serveru: tato verze mu zatím nemůže tuto změnu odeslat."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "Kalendář \"{name}\" je na kalendářovém serveru: tato verze ho čte, ale zatím do něj nemůže odesílat změny."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
+msgstr "Kalendář \"{name}\" na kalendářovém serveru je jen pro čtení: server tomuto účtu změny nedovoluje."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -20914,6 +21001,24 @@ msgstr ""
 "Kalendář uživatele {name} je teď ve vašem seznamu kalendářů, protože byl s vámi sdílen a přijali jste ho. Otevřeli jste ho také podle adresy, takže je tam dvakrát.\n"
 "\n"
 "Odebrat kopii otevřenou podle adresy? Druhá zůstane a na serveru se nic nezmění."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on this computer."
+msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
+msgstr[0] "Kalendářový server nepřijal \"{title}\": zůstává v kalendáři v tomto počítači."
+msgstr[1] "Kalendářový server nepřijal {n} nové události: zůstávají v kalendáři v tomto počítači."
+msgstr[2] "Kalendářový server nepřijal {n} nových událostí: zůstávají v kalendáři v tomto počítači."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
+msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
+msgstr[0] "Kalendářový server ponechal \"{title}\": byla tam změněna, nebo ji odsud nelze změnit ani smazat. Znovu se zobrazuje."
+msgstr[1] "Kalendářový server ponechal {n} události: byly tam změněny, nebo je odsud nelze změnit ani smazat. Znovu se zobrazují."
+msgstr[2] "Kalendářový server ponechal {n} událostí: byly tam změněny, nebo je odsud nelze změnit ani smazat. Znovu se zobrazují."
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -21202,6 +21307,15 @@ msgstr "Předchozí den"
 #, fuzzy
 msgid "The day of this meeting is not one the account's calendar can be asked about."
 msgstr "Na den této schůzky se nelze kalendáře účtu zeptat."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
+msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
+msgstr[0] "Odstranění {n} události bylo odesláno na kalendářový server dříve, než bylo vráceno: pokud ho server provedl, událost už neexistuje."
+msgstr[1] "Odstranění {n} událostí bylo odesláno na kalendářový server dříve, než bylo vráceno: ty, které server odstranil, už neexistují."
+msgstr[2] "Odstranění {n} událostí bylo odesláno na kalendářový server dříve, než bylo vráceno: ty, které server odstranil, už neexistují."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -22894,6 +23008,12 @@ msgid "Theme"
 msgstr "Motiv"
 
 #. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "Potom podle"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Then run it over the mail already in {folder}"
@@ -23261,6 +23381,24 @@ msgstr "Kalendáře tohoto účtu se zatím nelze ptát: Odeslat/přijmout ho ne
 #, fuzzy
 msgid "This account's sign-in never goes to these servers: they need a password of their own."
 msgstr "Přihlašovací údaje tohoto účtu se na tyto servery nikdy neposílají: potřebují vlastní heslo."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
+msgstr "Dokument této schůzky z kalendářového serveru není v tomto počítači uložen, takže ji odsud teď nelze změnit. Načítá se znovu: zkuste to za několik minut, nebo ji změňte na serveru."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here now. It is read again: try again in a few minutes, or delete it on the server."
+msgstr "Dokument této schůzky z kalendářového serveru není v tomto počítači uložen, takže ji odsud teď nelze odstranit. Načítá se znovu: zkuste to za několik minut, nebo ji odstraňte na serveru."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "Dokument této schůzky na serveru kalendáře obsahuje víc, než z něj MailCraft zobrazuje (další dny, osoby nebo více než jednu schůzku), proto ji odsud nelze změnit ani smazat: udělejte to na serveru."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -24823,6 +24961,12 @@ msgstr "Nepřečtené"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Nepřečtené zprávy v samotné složce"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "Nepřečtené nahoře"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -27868,8 +28012,8 @@ msgstr "vyžaduje přihlášení přes Google"
 msgid "needs a Gmail account"
 msgstr "vyžaduje účet Gmail"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "vyžaduje alespoň dvě poštovní schránky (sdílená schránka se počítá)"
@@ -29616,6 +29760,12 @@ msgstr "zpráva je prostý text; nejprve ji přepněte na HTML"
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "zpráva není zašifrována"
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "zpráva čeká na opětovné stažení ze svého serveru; přílohu lze odebrat, až dorazí"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32543,6 +32693,15 @@ msgstr[0] "{n} zpráva už tu je a vynechá se"
 msgstr[1] "{n} zprávy už tu jsou a vynechají se"
 msgstr[2] "{n} zpráv už tu je a vynechá se"
 
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "{n} zpráva se znovu stahuje ze svého serveru."
+msgstr[1] "{n} zprávy se znovu stahují ze svých serverů."
+msgstr[2] "{n} zpráv se znovu stahuje ze svých serverů."
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -33578,6 +33737,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now."
+#~ msgstr "Zkušební verze: kalendáře jsou zatím jen pro čtení."
 
 #, fuzzy
 #~ msgid "Add address"

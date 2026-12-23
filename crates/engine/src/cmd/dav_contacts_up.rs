@@ -636,7 +636,8 @@ fn give_up_on(s: &mut Session, note: &ContactChange, why: &str, took: &mut Took)
 
 /// Whether nobody but the owner changed the card of a contact deleted here since it was last read:
 /// it is still that version, or says to the letter what that one did or what was sent of it. What
-/// isn't shown here counts too (a photo). With no copy of that version to tell by, somebody did.
+/// isn't shown here counts too (a photo). With no copy of that version to tell by, or where U+FFFD
+/// stands for what was no text, somebody did.
 fn nobody_else(s: &Session, note: &ContactChange, one: &DavWritten, was: &Unsure, theirs: &Contact, raw: &str) -> bool {
     let Some(base) = note.base.as_deref() else { return false };
     // (None where a new one turned out to be there: what it was is what was sent.)
@@ -644,11 +645,18 @@ fn nobody_else(s: &Session, note: &ContactChange, one: &DavWritten, was: &Unsure
     if known && base.origin.change_key == theirs.origin.change_key {
         return true;
     }
+    // (Another byte there would read the same.)
+    if raw.contains(char::REPLACEMENT_CHARACTER) {
+        return false;
+    }
     if one.result == DavWriteResult::Written {
         // (Read back as the server took it: its own rewriting of it is nobody's change. What isn't
         // shown here somebody may have changed before it was read: it has to be as it was sent.)
         let (sent, now) = (was.rest.as_str(), rest(raw));
-        return !now.is_empty()
+        // (Its values are compared as they are read, `=FF` in a quoted-printable one as U+FFFD too.)
+        let text = serde_json::to_string(theirs).is_ok_and(|all| !all.contains(char::REPLACEMENT_CHARACTER));
+        return text
+            && !now.is_empty()
             && sent == now
             && ContactField::ALL
                 .iter()

@@ -2220,7 +2220,35 @@ struct Redirect {
     port: u16,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many [`Redirect`]s this thread holds, so a test can see that a sign-in let go of its
+    /// port without knocking on it: by then the port may be somebody else's, such as another
+    /// test's server, which the knock would also disturb.
+    static REDIRECTS_HELD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many [`Redirect`]s this thread holds.
+#[cfg(test)]
+fn redirects_held() -> usize {
+    REDIRECTS_HELD.with(std::cell::Cell::get)
+}
+
+#[cfg(test)]
+impl Drop for Redirect {
+    fn drop(&mut self) {
+        REDIRECTS_HELD.with(|held| held.set(held.get().saturating_sub(1)));
+    }
+}
+
 impl Redirect {
+    /// The redirect these listeners make, counted for the tests while it is held.
+    fn holding(listeners: Vec<TcpListener>, port: u16) -> Redirect {
+        #[cfg(test)]
+        REDIRECTS_HELD.with(|held| held.set(held.get().saturating_add(1)));
+        Redirect { listeners, port }
+    }
+
     /// Listen on a free port of 127.0.0.1 and, where there is IPv6, on the same port of `::1`:
     /// a browser may take `localhost` to be either.
     fn listen() -> Result<Redirect, NetError> {
@@ -2237,7 +2265,7 @@ impl Redirect {
         let v4 = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
             .map_err(|_| NetError::Config(said!("port {port} on this computer is in use: choose another redirect port, or automatic", port)))?;
         v4.set_nonblocking(true).map_err(|_| NetError::Config(said!("couldn't open a port on this computer for the sign-in to come back to")))?;
-        Ok(Redirect { listeners: vec![v4], port })
+        Ok(Redirect::holding(vec![v4], port))
     }
 
     /// [`listen`](Self::listen) with the test for a port a browser refuses given, so a test can drive it.
@@ -2262,7 +2290,7 @@ impl Redirect {
             if listeners.iter().any(|listener| listener.set_nonblocking(true).is_err()) {
                 return Err(failed());
             }
-            return Ok(Redirect { listeners, port });
+            return Ok(Redirect::holding(listeners, port));
         }
         Err(failed())
     }

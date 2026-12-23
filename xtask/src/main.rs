@@ -6,6 +6,7 @@
 
 mod affected;
 mod assets;
+mod baseline;
 mod docs_log;
 mod doctests;
 mod i18n;
@@ -39,6 +40,11 @@ commands:
                   the tests a pull request's CI runs: the changed packages and what depends on them,
                   as a nextest filter, or the whole suite (and why); CI passes it to `ci` as XTASK_TEST_FILTER
   assets          check that every icon/image/font/asset is attributed in ATTRIBUTION.md
+  baseline [--base <rev>] [--results <file> [--released <rev>]]
+                  the security baseline (docs/casa-requirements.md) has every CASA and DASA requirement once, with a
+                  valid status and evidence that exists; --base: no status is worse than at <rev>; --results:
+                  what the release artifact checks found agrees with it (--released: the release they were run on,
+                  when it is older than this tree: what it was known to fail only warns)
   spdx [--fix]    check that every Rust file starts with its SPDX copyright and licence lines
   test-files      tests live in files of their own: no new inline `#[cfg(test)] mod … { }` (CONTRIBUTING.md)
   text-part       a message's text part is read as it is (`body.text`) only where xtask/text-part-readers.txt
@@ -55,7 +61,7 @@ commands:
                   write <folder>/manifest.json (every file's SHA-256, sorted, plus the version) for the
                   browser build and print its SHA-256; --check fails on an unlisted, missing or changed file
   deny            cargo deny check (advisories, licences, bans, sources; see deny.toml)
-  ci              the cheap checks first (fmt --check, assets, spdx, test-files, text-part, workflows, layers, wasm-clock,
+  ci              the cheap checks first (fmt --check, assets, baseline, spdx, test-files, text-part, workflows, layers, wasm-clock,
                   i18n --check, release-notes, docs-log), then clippy -D warnings, test, wasm, deny
                   (stops at first failure; XTASK_CI_ONLY=a,b runs only those steps, XTASK_CI_SKIP=a,b skips them)
   stats [--exact] count tests and lines per crate (--exact: ask the test harness via `-- --list`)
@@ -91,6 +97,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("affected") => metadata().and_then(|m| affected::run(&root(), &m, &rest)),
         Some("assets") => assets::run(&root()),
+        Some("baseline") => baseline::run(&root(), &rest),
         Some("spdx") => spdx::run(&root(), rest.contains(&"--fix")),
         Some("test-files") => test_files::run(&root()),
         Some("text-part") => text_part::run(&root()),
@@ -326,6 +333,7 @@ fn cmd_ci() -> Result<(), String> {
             }),
         ),
         ("assets", Box::new(|| assets::run(&root()))),
+        ("baseline", Box::new(|| baseline::run(&root(), &[]))),
         ("spdx", Box::new(|| spdx::run(&root(), false))),
         ("test-files", Box::new(|| test_files::run(&root()))),
         ("text-part", Box::new(|| text_part::run(&root()))),

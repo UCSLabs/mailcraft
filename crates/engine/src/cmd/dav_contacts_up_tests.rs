@@ -1257,6 +1257,52 @@ fn a_contact_deleted_here_whose_photo_changed_there_is_back() {
     assert!(d.server.cards.is_empty() && d.said.is_empty(), "{:?}", d.said);
 }
 
+/// Bytes that are no text all come as U+FFFD: a card that has one says nothing of whether somebody
+/// changed it, so its deletion is given up, whether it was refused or the card read back after a write.
+#[test]
+fn a_contact_deleted_here_whose_card_is_not_all_text_there_is_back() {
+    let mut d = desk("not-text");
+    d.server.edit("AY-da", "A\u{fffd}");
+    d.read();
+    d.delete();
+    // (Another byte there now: it reads the same.)
+    d.server.edit("A\u{fffd}", "A\u{fffd}");
+    d.settle();
+    assert_eq!((d.server.cards.len(), d.said.len()), (1, 1), "{:?}", d.said);
+    // As it is now it can be deleted: the version is known.
+    d.said.clear();
+    d.delete();
+    d.settle();
+    assert!(d.server.cards.is_empty() && d.said.is_empty(), "{:?}", d.said);
+
+    let mut d = desk("not-text-between");
+    let id = d.make();
+    d.s.run("people.edit", &json!({"id": id, "notes": "A\u{fffd}"})).unwrap();
+    let w = d.ask().writes[0].clone();
+    assert!(w.raw.contains('\u{fffd}'), "{}", w.raw);
+    let written = d.server.write(&w, Wire::Fine);
+    d.s.run("people.delete", &json!({"id": id})).unwrap();
+    d.take_in(DavDownload { written: vec![written], ..Default::default() });
+    d.settle();
+    assert_eq!((d.count("Cleo"), d.said.len()), ((1, 1), 1), "{:?}", d.said);
+
+    // Nor where it is only as its value is read that they come: changed before it was read back.
+    for now in ["=FF", "=FE"] {
+        let mut d = desk("not-text-as-read");
+        d.server.edit("NOTE:Old", "NOTE;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=FF");
+        d.read();
+        d.set("title", "Analyst");
+        let w = d.ask().writes[0].clone();
+        let mut written = d.server.write(&w, Wire::Fine);
+        d.server.edit(":=FF", &format!(":{now}"));
+        written.card = Some(d.server.now(&w.href));
+        d.delete();
+        d.take_in(DavDownload { written: vec![written], ..Default::default() });
+        d.settle();
+        assert_eq!((d.server.cards.len(), d.said.len()), (1, 1), "{now}: {:?}", d.said);
+    }
+}
+
 /// A refused change says nothing of the deletion after it, nor a refused deletion of an edit.
 #[test]
 fn a_refusal_is_of_what_was_asked_alone() {
@@ -1958,4 +2004,27 @@ fn a_move_whose_card_went_stays_on_this_computer_after_a_restart_too() {
     assert_eq!(d.s.mailbox.contact(id).unwrap().moved_from, 0);
     assert!(d.ask().writes.is_empty() && d.s.mailbox.contact_changes.is_empty());
     assert_eq!((d.s.mailbox.contact(id).unwrap().folder, d.said.len()), (0, 1), "{:?}", d.said);
+}
+
+/// A server put away with both a contact's and an appointment's change still waiting tells of both:
+/// the contacts in `messages`, the events by name in `lost`.
+#[test]
+fn a_server_put_away_tells_of_contacts_and_events_that_waited() {
+    let mut d = desk("both");
+    d.read();
+    d.make();
+    let work = "https://dav.example.org/cal/ada/work/";
+    let state = mailcraft_model::DavCollectionState { href: work.into(), ..Default::default() };
+    d.s.mailbox.account_mut(d.id).unwrap().dav.as_mut().unwrap().collections.push(state);
+    let base = mailcraft_model::Event { title: "Termin".into(), ..Default::default() };
+    d.s.mailbox.event_changes.push(mailcraft_model::remote::EventChange {
+        account: d.id,
+        kind: mailcraft_model::remote::EventChangeKind::Delete,
+        remote: format!("{work}1.ics"),
+        base: Some(Box::new(base)),
+        ..Default::default()
+    });
+    let answer = d.s.run("account.davOff", &json!({"id": d.id})).unwrap();
+    assert_eq!(answer["lost"], json!(["Termin"]));
+    assert_eq!(answer["messages"].as_array().map(Vec::len), Some(1), "{answer}");
 }

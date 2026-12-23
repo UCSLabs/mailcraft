@@ -87,6 +87,14 @@ const MOST_LAYOUTS: usize = 32;
 /// How wide the sliver is that shows a paragraph's break selected.
 const SLIVER: f32 = 5.0;
 
+/// The room between a signature's picture and the text beside it, as it goes out
+/// (`padding-right` of the picture's cell, #2068).
+const BESIDE_GAP: f32 = 12.0;
+
+/// The narrowest the text beside a signature's picture is drawn: in a narrower body the signature
+/// is drawn as it stands in the text, the picture above it.
+const MIN_BESIDE: f32 = 120.0;
+
 /// Which text the editor shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Which {
@@ -294,6 +302,11 @@ struct Para {
     spelling: Option<spelling::Checked>,
     spelling_retry_at: f64,
     tables: Vec<TableBox>,
+    /// How far right of its indent it is drawn: beside a signature's picture (#2068), else 0.
+    left: f32,
+    /// It holds a signature's picture alone, drawn left of the rest of the signature (#2068): it
+    /// takes no height of its own in the body, the paragraphs beside it do.
+    lead: bool,
 }
 
 impl Para {
@@ -315,11 +328,17 @@ impl Para {
     }
 
     fn indent(&self) -> f32 {
-        self.indent
+        self.indent + self.left
     }
 
     fn height(&self) -> f32 {
         self.galley.size().y.max(1.0)
+    }
+
+    /// How far it moves what follows it down: nothing for a signature's picture with the text
+    /// beside it (#2068).
+    fn flow(&self) -> f32 {
+        if self.lead { 0.0 } else { self.height() }
     }
 
     fn end(&self) -> usize {
@@ -370,12 +389,25 @@ pub(crate) struct Layout {
     /// The scroll area's visible clip from the last paint, in screen coordinates.
     /// `None` until the body has been painted.
     visible: Option<Rect>,
+    /// The paragraph holding a signature's picture drawn beside the rest of it (#2068).
+    lead: Option<usize>,
 }
 
 impl Layout {
     /// Bring the layout up to `doc`: the paragraphs that changed (and only those) are laid out
-    /// again. Whether anything did.
-    fn sync(&mut self, ctx: &egui::Context, paragraphs: &[Paragraph], pictures: &[Picture], key: LayoutKey, t: &Tokens, width: f32) -> bool {
+    /// again. Whether anything did. `beside`: the paragraph holding a signature's picture to draw
+    /// left of the rest of the signature ([`beside`]).
+    #[allow(clippy::too_many_arguments)]
+    fn sync(
+        &mut self,
+        ctx: &egui::Context,
+        paragraphs: &[Paragraph],
+        pictures: &[Picture],
+        beside: Option<usize>,
+        key: LayoutKey,
+        t: &Tokens,
+        width: f32,
+    ) -> bool {
         let atlas = ctx.fonts(|f| f.font_atlas_fill_ratio());
         if self.key != Some(key) || atlas < self.atlas {
             self.paras.clear();
@@ -383,7 +415,24 @@ impl Layout {
         }
         self.atlas = atlas;
         let numbers = numbers(paragraphs);
-        let same = |new: usize, old: usize| matches!((paragraphs.get(new), numbers.get(new), self.paras.get(old)), (Some(p), Some(n), Some(o)) if o.number == *n && o.source == *p);
+        // A signature laid out with its picture beside the text (#2068): the picture's paragraph,
+        // and the rest of the signature after it right of the picture, as it goes out. Where the
+        // body is too narrow for the text beside it, it is drawn as it stands.
+        let column = beside.and_then(|lead| {
+            let p = paragraphs.get(lead)?;
+            let id = p.runs.iter().find_map(|r| r.picture)?;
+            let picture = pictures.iter().find(|x| x.id == id)?;
+            let left = size_of(ctx, picture, (width - indent_of(p) * f32::from_bits(key.zoom)).max(24.0)).x + BESIDE_GAP;
+            let end = lead + 1 + paragraphs.get(lead + 1..)?.iter().take_while(|p| p.signature).count();
+            (end > lead + 1 && width - left >= MIN_BESIDE).then_some((lead, end, left))
+        });
+        let place = |i: usize| match column {
+            Some((lead, _, _)) if i == lead => (0.0, true),
+            Some((lead, end, left)) if i > lead && i < end => (left, false),
+            _ => (0.0, false),
+        };
+        self.lead = column.map(|(lead, ..)| lead);
+        let same = |new: usize, old: usize| matches!((paragraphs.get(new), numbers.get(new), self.paras.get(old)), (Some(p), Some(n), Some(o)) if o.number == *n && o.source == *p && (o.left, o.lead) == place(new));
         let (n_new, n_old) = (paragraphs.len(), self.paras.len());
         let shorter = n_new.min(n_old);
         let prefix = (0..shorter).take_while(|&i| same(i, i)).count();
@@ -395,18 +444,32 @@ impl Layout {
         // what isn't there yet is asked for once, at the end.
         let mut fonts = Chooser::new(ctx);
         let fresh: Vec<Para> = (prefix..n_new - suffix)
-            .filter_map(|i| Some(self.lay(ctx, paragraphs.get(i)?, numbers.get(i).copied().unwrap_or(0), key, pictures, t, width, &mut fonts)))
+            .filter_map(|i| {
+                let (left, lead) = place(i);
+                let mut p = self.lay(ctx, paragraphs.get(i)?, numbers.get(i).copied().unwrap_or(0), key, pictures, t, width - left, &mut fonts);
+                p.left = left;
+                p.lead = lead;
+                Some(p)
+            })
             .collect();
         fonts.finish(ctx);
         self.paras.splice(prefix..n_old - suffix, fresh);
-        let (mut start, mut top) = (0, 0.0);
+        // A signature's picture drawn beside the text takes no height of its own: the text beside
+        // it starts at its top, and what follows the signature under the taller of the two.
+        let (mut start, mut top, mut picture_bottom) = (0, 0.0, 0.0_f32);
         for p in &mut self.paras {
+            if p.left == 0.0 {
+                top = f32::max(top, picture_bottom);
+            }
             p.start = start;
             p.top = top;
             start += p.chars + 1;
-            top += p.height();
+            if p.lead {
+                picture_bottom = top + p.height();
+            }
+            top += p.flow();
         }
-        self.height = top;
+        self.height = f32::max(top, picture_bottom);
         true
     }
 
@@ -570,6 +633,8 @@ impl Layout {
             tables: grids.into_iter().map(|(_, g)| g).collect(),
             spelling: None,
             spelling_retry_at: 0.0,
+            left: 0.0,
+            lead: false,
         }
     }
 
@@ -580,8 +645,34 @@ impl Layout {
 
     /// The paragraph a height in the body is in (the nearest one above or below it).
     fn para_at_y(&self, y: f32) -> Option<&Para> {
-        let i = self.paras.partition_point(|p| p.top + p.height() <= y);
+        let i = self.paras.partition_point(|p| p.top + p.flow() <= y);
         self.paras.get(i.min(self.paras.len().saturating_sub(1)))
+    }
+
+    /// The paragraph a point of the body is in: a signature's picture drawn beside the text where
+    /// the point is on it or left of the text (#2068), otherwise by its height.
+    fn para_at_point(&self, at: Vec2) -> Option<&Para> {
+        self.para_toward(at, false)
+    }
+
+    /// As [`Self::para_at_point`], for a point the caret moves to: `up` from below. Right of a
+    /// picture taller than the text beside it and under that text, Up goes to the text's last
+    /// paragraph, so it reaches the text from what follows the signature rather than finding
+    /// that line again; Down (and the pointer) goes on to what follows, as before.
+    fn para_toward(&self, at: Vec2, up: bool) -> Option<&Para> {
+        let beside = self.lead.filter(|&i| self.paras.get(i).is_some_and(|p| p.lead && at.y >= p.top && at.y < p.top + p.height()));
+        if let Some(i) = beside {
+            let p = self.paras.get(i)?;
+            let right = p.indent() + p.pictures.first().map_or(0.0, |b| b.rect.max.x) + BESIDE_GAP / 2.0;
+            if at.x < right {
+                return Some(p);
+            }
+            let last = self.paras.get(i + 1..)?.iter().take_while(|q| q.left > 0.0).last();
+            if let Some(last) = last.filter(|q| up && at.y >= q.top + q.height()) {
+                return Some(last);
+            }
+        }
+        self.para_at_y(at.y)
     }
 
     /// The paragraph a position is in.
@@ -601,7 +692,25 @@ impl Layout {
 
     /// The position nearest to a point of the body.
     fn hit(&self, at: Vec2) -> usize {
-        let Some(p) = self.para_at_y(at.y) else { return 0 };
+        self.para_at_point(at).map_or(0, |p| Self::hit_in(p, at))
+    }
+
+    /// As [`Self::hit`], for the caret moving `up` or down to the point ([`Self::para_toward`]).
+    /// A point in the gap beside a tall signature picture is off the rows of the paragraph it
+    /// goes to, so it is taken to that paragraph's nearest row, keeping the caret's column.
+    fn hit_toward(&self, at: Vec2, up: bool) -> usize {
+        let Some(p) = self.para_toward(at, up) else { return 0 };
+        let gap = !p.lead && self.lead.and_then(|i| self.paras.get(i)).is_some_and(|l| l.lead && at.y >= l.top && at.y < l.top + l.height());
+        let rows = p.galley.rows.first().zip(p.galley.rows.last()).map(|(a, b)| (a.rect().center().y, b.rect().center().y));
+        let at = match rows {
+            Some((first, last)) if gap => vec2(at.x, (at.y - p.top).clamp(first, last.max(first)) + p.top),
+            _ => at,
+        };
+        Self::hit_in(p, at)
+    }
+
+    /// The position nearest to a point of the body in one paragraph.
+    fn hit_in(p: &Para, at: Vec2) -> usize {
         let local = vec2(at.x - p.indent(), at.y - p.top);
         if let Some(b) = p.pictures.iter().find(|b| b.rect.contains(local.to_pos2())) {
             return p.start + b.local + usize::from(local.x > b.rect.center().x);
@@ -615,7 +724,7 @@ impl Layout {
     /// The character under a point of the body, when it is on one (not the nearest gap, as for
     /// the caret): what a double click takes the word of.
     fn char_under(&self, at: Vec2) -> Option<usize> {
-        let p = self.para_at_y(at.y)?;
+        let p = self.para_at_point(at)?;
         let local = vec2(at.x - p.indent(), at.y - p.top);
         if let Some(b) = p.pictures.iter().find(|b| b.rect.contains(local.to_pos2())) {
             return Some(p.start + b.local);
@@ -625,7 +734,7 @@ impl Layout {
 
     /// The picture under a point of the body: its place in the text, its id and where it is.
     fn picture_hit(&self, at: Vec2) -> Option<(usize, u32, Rect)> {
-        let p = self.para_at_y(at.y)?;
+        let p = self.para_at_point(at)?;
         let local = vec2(at.x - p.indent(), at.y - p.top);
         let b = p.pictures.iter().find(|b| b.rect.contains(local.to_pos2()))?;
         Some((p.start + b.local, b.id, b.rect.translate(vec2(p.indent(), p.top))))
@@ -673,7 +782,7 @@ impl Layout {
     }
 
     fn table_hit(&self, at: Vec2) -> Option<usize> {
-        let p = self.para_at_y(at.y)?;
+        let p = self.para_at_point(at)?;
         let local = pos2(at.x - p.indent(), at.y - p.top);
         p.tables.iter().find(|b| b.rect.contains(local)).map(|b| p.start + b.local)
     }
@@ -1164,6 +1273,32 @@ pub(crate) fn unedited_html_signature(app: &MailApp) -> Option<&str> {
     (c.format == mailcraft_engine::BodyFormat::Html && ends && c.signature_unedited()).then_some(html)
 }
 
+/// The paragraph holding a signature's picture to draw left of the rest of the signature, as it
+/// goes out (#2068): in a message in HTML whose signature is laid out with its picture beside the
+/// text, the signature's first paragraph when it holds that picture alone and more of the
+/// signature follows it.
+fn beside(app: &MailApp, which: Which, plain: bool, all: &[Paragraph]) -> Option<usize> {
+    if which != Which::Message || plain {
+        return None;
+    }
+    let inserted = app.session.compose.as_ref()?.signature.as_ref()?;
+    if inserted.layout != mailcraft_model::signature::Layout::PictureLeft {
+        return None;
+    }
+    let lead = all.iter().position(|p| p.signature)?;
+    let p = all.get(lead)?;
+    // The picture alone in its paragraph and first in it: no other picture, table or text, no
+    // manual line break (whitespace to `trim`, but a line of its own beside the picture), and no
+    // spaces before it (they would push it into the text beside it; they go out in the text).
+    let alone = p.runs.first().is_some_and(|r| r.picture.is_some())
+        && p.runs.iter().filter(|r| r.picture.is_some()).count() == 1
+        && p.runs.iter().all(|r| r.picture.is_some() || (r.table.is_none() && !r.text.contains(LINE_BREAK) && r.text.trim().is_empty()));
+    // And at the left margin, where it goes out (the first cell of the table): a centred,
+    // right-aligned or indented picture paragraph is drawn as it stands.
+    let at_margin = p.align == Align::Left && indent_of(p) == 0.0;
+    (alone && at_margin && all.get(lead + 1).is_some_and(|n| n.signature)).then_some(lead)
+}
+
 /// The selection, the caret and whether the text is plain.
 fn now(app: &MailApp, which: Which) -> Option<(Selection, bool)> {
     body(app, which).map(|(b, plain)| (b.selection(), plain))
@@ -1210,7 +1345,8 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             // An HTML signature drawn as it goes out is not in the text laid out here.
             let html = which == Which::Message && signature_below_text(app);
             let end = if html { all.iter().position(|p| p.signature).unwrap_or(all.len()) } else { all.len() };
-            layout.sync(&ctx, all.get(..end).unwrap_or(all), &shown, key, &t, width);
+            let all = all.get(..end).unwrap_or(all);
+            layout.sync(&ctx, all, &shown, beside(app, which, plain, all), key, &t, width);
         }
     };
     resync(&mut layout, app);
@@ -1680,7 +1816,10 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     layout.visible = Some(clip);
     let fill = ui.visuals().selection.bg_fill;
     let fill = if focused { fill } else { fill.gamma_multiply(0.55) };
-    let first = layout.paras.partition_point(|p| origin.y + p.top + p.height() < clip.min.y);
+    let first = layout.paras.partition_point(|p| origin.y + p.top + p.flow() < clip.min.y);
+    // A signature's picture beside the text takes no height of its own: drawn while any of it shows.
+    let first =
+        layout.lead.filter(|&l| l < first && layout.paras.get(l).is_some_and(|p| origin.y + p.top + p.height() >= clip.min.y)).unwrap_or(first);
     let mut checks = 0;
     let mut marks = 0;
     let as_you_type = app.ui.check_spelling_as_you_type;
@@ -2276,7 +2415,7 @@ fn key_press(layout: &Layout, st: &mut State, sel: Selection, plain: bool, key: 
         let caret = layout.caret(head);
         let column = *st.column.get_or_insert(caret.center().x);
         let y = if dy < 0.0 { caret.min.y + dy } else { caret.max.y + dy };
-        layout.hit(vec2(column, y))
+        layout.hit_toward(vec2(column, y), dy < 0.0)
     };
     let asked = match key {
         Key::B | Key::I | Key::U if chord && !m.shift => {
@@ -2382,6 +2521,10 @@ mod spreadsheet_tests;
 #[cfg(test)]
 #[path = "formatting_marks_tests.rs"]
 mod formatting_marks_tests;
+
+#[cfg(test)]
+#[path = "signature_beside_tests.rs"]
+mod signature_beside_tests;
 
 #[cfg(test)]
 #[path = "light_page_tests.rs"]

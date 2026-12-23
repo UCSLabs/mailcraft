@@ -51,15 +51,46 @@ fn a_selected_rows_quick_actions_stay_inside_its_card() {
     for overlay in [false, true] {
         let mut harness = window(overlay);
         let (row, rect) = first_row(&mut harness);
-        let _ = harness.state_mut().execute("mail.select", json!({"id": row.id}));
+        harness.state_mut().execute("mail.select", json!({"id": row.id})).unwrap();
         harness.event(egui::Event::PointerMoved(rect.center()));
         harness.run_steps(3);
         let t = Tokens::get(&harness.ctx);
         assert!(!t.row_bar, "the default look draws the selection as a card");
+        assert!(harness.state().session.sel.messages.contains(&row.id), "overlay {overlay}: row {} is selected", row.id);
         let card_right = rect.max.x - ROW_CARD_INSET;
         let flag = harness.state().hit.rect("messageFlag", row.id).unwrap_or_else(|| panic!("no flag on row {}", row.id));
         let delete = harness.state().hit.rect("messageDelete", row.id).unwrap_or_else(|| panic!("no delete on row {}", row.id));
         assert!(flag.max.x <= card_right - QUICK_CARD_GAP + 0.01, "overlay {overlay}: flag {flag:?} reaches the card's edge at {card_right}");
         assert!(delete.max.x < flag.min.x, "overlay {overlay}: delete {delete:?} and flag {flag:?} overlap");
+    }
+}
+
+/// With the selection drawn as a bar (Classic Light, #1203), the row runs to the list's edge and
+/// has no card to keep inside: the flag keeps only the room a floating scroll bar needs.
+#[test]
+fn a_selection_drawn_as_a_bar_leaves_the_quick_actions_at_the_edge() {
+    for overlay in [false, true] {
+        let mut harness = window(overlay);
+        harness.state_mut().execute("ui.theme", json!({"value": "classicLight"})).unwrap();
+        harness.run_steps(3);
+        let (row, rect) = first_row(&mut harness);
+        harness.state_mut().execute("mail.select", json!({"id": row.id})).unwrap();
+        harness.event(egui::Event::PointerMoved(rect.center()));
+        harness.run_steps(3);
+        let t = Tokens::get(&harness.ctx);
+        assert!(t.row_bar, "Classic Light draws the selection as a bar");
+        assert!(harness.state().session.sel.messages.contains(&row.id), "overlay {overlay}: row {} is selected", row.id);
+        let inset = if overlay { crate::widgets::OVERLAY_SCROLL_INSET } else { 0.0 };
+        let flag = harness.state().hit.rect("messageFlag", row.id).unwrap_or_else(|| panic!("no flag on row {}", row.id));
+        let delete = harness.state().hit.rect("messageDelete", row.id).unwrap_or_else(|| panic!("no delete on row {}", row.id));
+        assert!((flag.max.x - (rect.max.x - inset)).abs() < 0.01, "overlay {overlay}: flag {flag:?} not at {}", rect.max.x - inset);
+        // Delete may sit beside the flag or under it: either way it stays inside that edge and
+        // doesn't cover the flag (they may meet along one); under it, it ends at the same edge.
+        assert!(delete.max.x <= rect.max.x - inset + 0.01, "overlay {overlay}: delete {delete:?} passes {}", rect.max.x - inset);
+        if delete.min.y >= flag.max.y - 0.01 {
+            assert!((delete.max.x - flag.max.x).abs() < 0.01, "overlay {overlay}: delete {delete:?} under flag {flag:?} ends at another edge");
+        }
+        let shared = delete.intersect(flag);
+        assert!(shared.width() <= 0.0 || shared.height() <= 0.0, "overlay {overlay}: delete {delete:?} and flag {flag:?} overlap");
     }
 }

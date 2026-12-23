@@ -620,6 +620,18 @@ msgid "A calendar link was left alone: close the open dialog, then open the link
 msgstr "קישור ליומן לא נפתח: סגור את תיבת הדו-שיח הפתוחה ופתח שוב את הקישור"
 
 #. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
+msgstr "לוח שנה בשרת לוח שנה מקבל מכאן פעילויות, אך עדיין לא פגישות: השרת עלול לשלוח הזמנות בעצמו. יש לשמור את הפגישה בלוח שנה במחשב זה."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer."
+msgstr "לוח שנה בשרת לוח שנה מקבל מכאן פעילויות בודדות, אך עדיין לא סדרות. יש לשמור את הסדרה בלוח שנה במחשב זה."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
 msgid "A calendar that only shows when people are busy has no appointment to copy: open one of the calendars that can be read."
@@ -636,6 +648,14 @@ msgstr "בלוח שנה שמציג רק מתי אנשים תפוסים אין ד
 #, fuzzy
 msgid "A certificate or key to sign with is chosen"
 msgstr "נבחרה תעודה או מפתח לחתימה"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
+msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
+msgstr[0] "שינוי שעדיין המתין לשליחה לשרת היומן הקודם אבד: {titles}."
+msgstr[1] "שינויים ב-{n} אירועים שעדיין המתינו לשליחה לשרת היומן הקודם אבדו: {titles}."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -811,6 +831,12 @@ msgstr "לא ניתן להעביר פגישה ללוח השנה של תיבת ד
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "פגישה מועברת ל־{n} אנשים לכל היותר בבת אחת."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be deleted from here yet: the server could send cancellations by itself."
+msgstr "עדיין לא ניתן למחוק מכאן פגישה בשרת לוח שנה: השרת עלול לשלוח ביטולים בעצמו."
+
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
@@ -972,6 +998,12 @@ msgstr "לא ניתן היה ליצור חיבור מאובטח לשרת. יש �
 #, fuzzy
 msgid "A series and one of its days are both named; nothing was changed."
 msgstr "צוינו גם סדרה וגם אחד מימיה; דבר לא שונה."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "עדיין לא ניתן לשנות מכאן סדרה או פגישה בשרת לוח שנה: יש לשנות אותה בשרת."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -2031,6 +2063,12 @@ msgstr "מזהה יישום מורכב מאותיות, ספרות, נקודות 
 #, fuzzy
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
 msgstr "פעילות המסומנת כפרטית מציגה רק מצב „עסוק”. אף מוזמן אינו מצוין בשמו."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "An appointment on a calendar server can't be moved to another calendar from here yet."
+msgstr "עדיין לא ניתן להעביר מכאן פעילות בשרת לוח שנה ללוח שנה אחר."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -3275,6 +3313,12 @@ msgstr "לפי שולח"
 #, fuzzy
 msgid "By Importance"
 msgstr "לפי חשיבות"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "By Read"
+msgstr "לפי נקרא"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -10696,6 +10740,12 @@ msgstr "דואר, או המודול שהיה פתוח כש-MailCraft נסגר: �
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "כעת MailCraft יכול לסנכרן את {account} מול Microsoft באמצעות Microsoft Graph, בדומה ל־Outlook באינטרנט, במקום IMAP. התיקיות, הדגלים, הקטגוריות והטיוטות יתאימו למה שמוצג ב־Outlook, והדואר ימשיך להגיע גם אם הארגון כיבה את IMAP."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft אינה יכולה לשאול את השרת ששומר את לוח השנה הזה מתי אנשים אחרים עסוקים: מוצג רק לוח השנה המקומי."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11555,6 +11605,12 @@ msgstr "Microsoft לא מאפשרת ל-MailCraft לסנכרן תיבת דואר 
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft אינה מציעה אפשרות זו עבור סוג חשבון זה."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft אינה מוסרת לחשבון אישי (Outlook.com) מתי אנשים אחרים עסוקים: מוצג רק לוח השנה המקומי."
 
 #. name
 #: crates/model/src/sync.rs
@@ -13260,7 +13316,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "אף אחד מאנשי הקשר אינו תואם, או שקיימת יותר מהתאמה אחת, עבור: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "ללא"
@@ -13907,6 +13963,12 @@ msgstr "מופעל"
 msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
 msgstr "ב־Wayland, יש להפעיל מחדש את MailCraft לאחר הפעלת אפשרות זו. נדרשים שרת X11/XWayland זמין ומגש מערכת."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+msgstr "בשרת לוח שנה ניתן בינתיים לשנות מכאן רק את הכותרת, השעה, המיקום, התיאור, התזכורת, הקטגוריות והפרטיות של פעילות: את השאר יש לשנות בשרת."
+
 #. interface
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -14026,6 +14088,12 @@ msgstr "לאחר שההתחברות תצליח, מאגר פרטי ההתחברו
 #, fuzzy
 msgid "Once the server has taken it, MailCraft keeps it in your system's credential store, as File › Options lets it."
 msgstr "לאחר שהשרת קיבל את הסיסמה, MailCraft שומר אותה במאגר פרטי ההתחברות של המערכת, בהתאם להגדרה תחת קובץ › אפשרויות."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+msgstr "עדיין לא ניתן למחוק מכאן יום אחד מסדרה בשרת לוח שנה: יש למחוק את הסדרה כולה, או את אותו יום בשרת."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -15400,14 +15468,14 @@ msgstr "שורות תצוגה מקדימה ברשימת ההודעות"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars and contacts are read-only for now."
-msgstr "גרסת ניסיון: לוחות השנה ואנשי הקשר הם לקריאה בלבד בינתיים."
+msgid "Preview: appointments and contacts can be changed here too where the server allows it."
+msgstr "תצוגה מקדימה: אפשר לשנות פגישות ואנשי קשר גם כאן היכן שהשרת מאפשר."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars are read-only for now."
-msgstr "גרסת ניסיון: לוחות השנה הם לקריאה בלבד בינתיים."
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "גרסת ניסיון: לוחות השנה ואנשי הקשר הם לקריאה בלבד בינתיים."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -15721,8 +15789,8 @@ msgstr "טווח"
 msgid "React"
 msgstr "הבע תגובה"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "נקרא"
@@ -15744,6 +15812,12 @@ msgstr "קריאת הזמנה"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "נקרא מחדש עבור כל הודעה חדשה. אם הקובץ אינו זמין, נעשה שימוש בחתימה הרגילה."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "נקראו למעלה"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -20739,8 +20813,20 @@ msgstr "לוח השנה \"{name}\" נמצא בשרת JMAP: גרסה זו קור�
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
+msgstr "לוח השנה \"{name}\" נמצא בשרת לוח שנה: גרסה זו עדיין לא יכולה לשלוח אליו את השינוי הזה."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "לוח השנה \"{name}\" נמצא בשרת לוח שנה: גרסה זו קוראת אותו אך עדיין אינה יכולה לשלוח אליו שינויים."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
+msgstr "לוח השנה \"{name}\" בשרת לוח השנה הוא לקריאה בלבד: השרת אינו מתיר לחשבון זה לשנות אותו."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -20885,6 +20971,22 @@ msgstr ""
 "לוח השנה של {name} נמצא כעת ברשימת לוחות השנה, מפני שהוא שותף ואושר. הוא נפתח גם לפי כתובת, ולכן הוא מופיע פעמיים.\n"
 "\n"
 "להסיר את העותק שנפתח לפי כתובת? האחר יישאר, ודבר אינו משתנה בשרת."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on this computer."
+msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
+msgstr[0] "שרת לוח השנה לא קיבל את \"{title}\": האירוע נשמר בלוח שנה במחשב זה."
+msgstr[1] "שרת לוח השנה לא קיבל {n} אירועים חדשים: הם נשמרים בלוח שנה במחשב זה."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
+msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
+msgstr[0] "שרת לוח השנה השאיר את \"{title}\": האירוע השתנה שם, או שלא ניתן לשנות או למחוק אותו מכאן. הוא מוצג שוב."
+msgstr[1] "שרת לוח השנה השאיר {n} אירועים: הם השתנו שם, או שלא ניתן לשנות או למחוק אותם מכאן. הם מוצגים שוב."
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -21171,6 +21273,14 @@ msgstr "ביום שלפני כן"
 #, fuzzy
 msgid "The day of this meeting is not one the account's calendar can be asked about."
 msgstr "לא ניתן לתשאל את לוח השנה של החשבון לגבי היום של פגישה זו."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
+msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
+msgstr[0] "המחיקה של אירוע {n} כבר נשלחה לשרת היומן לפני שבוטלה: אם השרת ביצע אותה, האירוע איננו."
+msgstr[1] "המחיקות של {n} אירועים כבר נשלחו לשרת היומן לפני שבוטלו: אלה שהשרת מחק אינם."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -22855,6 +22965,12 @@ msgid "Theme"
 msgstr "ערכת נושא"
 
 #. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "ואז לפי"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Then run it over the mail already in {folder}"
@@ -23221,6 +23337,24 @@ msgstr "עדיין אי אפשר לקבל נתונים מלוח השנה של ח
 #, fuzzy
 msgid "This account's sign-in never goes to these servers: they need a password of their own."
 msgstr "פרטי הכניסה של חשבון זה לעולם אינם נשלחים לשרתים אלה: הם צריכים סיסמה משלהם."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
+msgstr "המסמך של פגישה זו משרת היומן אינו שמור במחשב זה, ולכן אי אפשר לשנות אותה מכאן כעת. הוא נקרא שוב: נסו שוב בעוד כמה דקות, או שנו אותה בשרת."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here now. It is read again: try again in a few minutes, or delete it on the server."
+msgstr "המסמך של פגישה זו משרת היומן אינו שמור במחשב זה, ולכן אי אפשר למחוק אותה מכאן כעת. הוא נקרא שוב: נסו שוב בעוד כמה דקות, או מחקו אותה בשרת."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "המסמך של פגישה זו בשרת היומן מכיל יותר ממה ש-MailCraft מציג ממנו (ימים נוספים, אנשים או יותר מפגישה אחת), ולכן אי אפשר לשנות או למחוק אותה מכאן: עשה זאת בשרת."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -24773,6 +24907,12 @@ msgstr "לא נקראו"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "הודעות שלא נקראו בתיקייה עצמה"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "שלא נקראו למעלה"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -27809,8 +27949,8 @@ msgstr "דורש כניסה באמצעות Google"
 msgid "needs a Gmail account"
 msgstr "דורש חשבון Gmail"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "נדרשות שתי תיבות דואר לפחות (תיבת דואר משותפת נספרת)"
@@ -29557,6 +29697,12 @@ msgstr "ההודעה היא טקסט רגיל; יש להעביר אותה תחי
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "ההודעה אינה מוצפנת"
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "ההודעה ממתינה להורדה מחדש מהשרת שלה; ניתן יהיה להסיר קובץ מצורף לאחר שתגיע"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32408,6 +32554,14 @@ msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} הודעה כבר נמצאת כאן והיא הושמטה"
 msgstr[1] "{n} הודעות כבר נמצאות כאן והן הושמטו"
 
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "{n} הודעה מורדת שוב מהשרת שלה."
+msgstr[1] "{n} הודעות מורדות שוב מהשרת שלהן."
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -33369,6 +33523,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now."
+#~ msgstr "גרסת ניסיון: לוחות השנה הם לקריאה בלבד בינתיים."
 
 #, fuzzy
 #~ msgid "Add address"
