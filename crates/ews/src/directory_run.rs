@@ -442,6 +442,7 @@ pub(crate) async fn sync_directory_after<E: HttpExchange>(
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         page: crate::run::PAGE,
         page_said: false,
+        waits: 0,
         store: crate::folder::Store::Primary,
         on_screen: &crate::run::no_folder,
     };

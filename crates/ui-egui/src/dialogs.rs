@@ -3220,7 +3220,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     });
                 } else {
                     button_row(ui, |ui| {
-                        let cancel = ui.add(egui::Button::new(ask.cancel.as_deref().unwrap_or(tl!("Cancel"))).min_size(vec2(72.0, 26.0)));
+                        // (Giving a key up is asked right after its Remove was pressed: Cancel takes
+                        // the half of the row that button was in, so that a double click isn't a yes.)
+                        let after_remove = ask.with.get("stopTracking").is_some();
+                        let wide = if after_remove { ui.available_width() / 2.0 } else { 72.0 };
+                        let cancel = ui.add(egui::Button::new(ask.cancel.as_deref().unwrap_or(tl!("Cancel"))).min_size(vec2(wide, 26.0)));
                         app.hit.add("questionCancel", 0, cancel.rect);
                         if cancel.clicked() {
                             close = true;
