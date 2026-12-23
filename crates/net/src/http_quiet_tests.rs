@@ -126,3 +126,32 @@ fn a_body_that_runs_to_the_end_of_the_connection_is_handed_over_not_copied() {
     assert_eq!(out, body);
     assert_eq!(reader.buf.capacity(), 0, "the reader kept {} bytes of room", reader.buf.capacity());
 }
+
+/// #3003 review: an answer there isn't the memory for is not an answer too long, whose message
+/// would count as too large from then on: it is an error of its own, however its end is told.
+#[test]
+fn an_answer_there_is_no_memory_for_is_not_too_long() {
+    let body = "x".repeat(300_000);
+    for head in [
+        format!("Content-Length: {}\r\n\r\n{body}", body.len()),
+        format!("\r\n{body}"),
+        format!("Transfer-Encoding: chunked\r\n\r\n{:x}\r\n{body}\r\n0\r\n\r\n", body.len()),
+    ] {
+        let answer = format!("HTTP/1.1 200 OK\r\n{head}");
+        let read = || read_reply(&mut answer.as_bytes(), Instant::now(), Duration::from_secs(30), MAX_LARGE_BODY);
+        assert_eq!(read().unwrap().body.len(), body.len());
+        let error = with_memory_for(200_000, read).unwrap_err();
+        assert!(is_out_of_memory(&error) && !is_too_long(&error) && !error.is_unreachable(), "{error}");
+    }
+    // One that is too long is that still.
+    let error = read_reply(&mut "HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n".as_bytes(), Instant::now(), Duration::from_secs(30), 10).unwrap_err();
+    assert!(is_too_long(&error) && !is_out_of_memory(&error), "{error}");
+}
+
+#[test]
+fn an_answer_in_chunks_is_given_no_more_room_than_it_may_have() {
+    let chunk = format!("{:x}\r\n{}\r\n", 1000, "x".repeat(1000));
+    let answer = format!("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{}0\r\n\r\n", chunk.repeat(150));
+    let reply = read_reply(&mut answer.as_bytes(), Instant::now(), Duration::from_secs(30), 150_000).unwrap();
+    assert_eq!((reply.body.len(), reply.body.capacity()), (150_000, 150_000));
+}

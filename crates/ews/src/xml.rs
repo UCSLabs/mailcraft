@@ -201,6 +201,13 @@ fn heap(len: usize) -> usize {
     if len == 0 { 0 } else { len.max(32) }
 }
 
+/// How much room a buffer that has room for `have` is given to hold `needed`, when it may hold
+/// `most`: what it has when that will do, else what it needs, or twice what it has when that is more
+/// (so that a text in many small pieces isn't copied again for every one), never past the most.
+pub(crate) fn room_for(have: usize, needed: usize, most: usize) -> usize {
+    if needed <= have { have } else { have.saturating_mul(2).min(most).max(needed) }
+}
+
 fn name_of(local: &str) -> String {
     if local.len() <= MAX_NAME { local.to_string() } else { String::new() }
 }
@@ -339,15 +346,20 @@ impl Walk {
         Ok(())
     }
 
+    /// Whether the element that is open is a `MimeContent`: its text goes to [`Walk::mime_text`].
+    fn in_content(&self) -> bool {
+        self.stack.last().is_some_and(|open| open.decoder.is_some())
+    }
+
     fn text(&mut self, text: &str) -> Result<(), Malformed> {
+        if self.in_content() {
+            return self.mime_text(text);
+        }
         let text = clean(text);
         let parent = self.stack.iter().rev().nth(1).map(|parent| parent.node.name.as_str());
         let in_dictionary = parent == Some("DictionaryValue");
         let in_reply = matches!(parent, Some("InternalReply" | "ExternalReply"));
         let Some(open) = self.stack.last_mut() else { return Ok(()) };
-        if open.decoder.is_some() {
-            return self.mime_text(text.as_bytes());
-        }
         let cap = match open.node.name.as_str() {
             "SyncState" => MAX_SYNC_STATE,
             // (An automatic reply's HTML, [MS-OXWOOF]: the schema advises 128 000 bytes at most.)
@@ -370,10 +382,12 @@ impl Walk {
         Ok(())
     }
 
-    /// A piece of a `MimeContent`'s text: decoded onto what came before it, never kept itself. The
-    /// room is charged before it is taken: as much as the piece can decode to (no more than is
-    /// kept), and whatever more it grew to.
-    fn mime_text(&mut self, text: &[u8]) -> Result<(), Malformed> {
+    /// A piece of a `MimeContent`'s text, as it stands in the document: decoded onto what came
+    /// before it, never kept itself, and never copied either (base64 takes any line's end, so none
+    /// is made another; what XML has no place for is passed over). The room is charged before it is
+    /// taken: as much as the piece can decode to (no more than is kept), or more when it comes in
+    /// many ([`room_for`]), and whatever more it grew to.
+    fn mime_text(&mut self, text: &str) -> Result<(), Malformed> {
         let Some(open) = self.stack.last_mut() else { return Ok(()) };
         if open.spoiled || open.decoder.is_none() {
             return Ok(());
@@ -382,16 +396,22 @@ impl Walk {
         let held = open.content.len();
         let room = (text.len() / 4).saturating_add(1).saturating_mul(3).min(self.mime_most.saturating_sub(held));
         let before = open.content.capacity();
-        let wanted = held.saturating_add(room).saturating_sub(before);
         let most = self.mime_most;
+        let to = room_for(before, held.saturating_add(room), most);
+        let wanted = to.saturating_sub(before);
         // (Charged first: what can't be afforded is never asked for.)
         self.charge_content(wanted)?;
         let Some(open) = self.stack.last_mut() else { return Ok(()) };
-        open.content.try_reserve_exact(room).map_err(|_| Malformed)?;
-        let fed = match open.decoder.as_mut() {
-            Some(decoder) => decoder.feed(text, &mut open.content, most),
-            None => b64::Fed::Taken,
-        };
+        open.content.try_reserve_exact(to.saturating_sub(held)).map_err(|_| Malformed)?;
+        let mut fed = b64::Fed::Taken;
+        if let Some(decoder) = open.decoder.as_mut() {
+            for piece in text.split(|c| !allowed(c)) {
+                fed = decoder.feed(piece.as_bytes(), &mut open.content, most);
+                if fed != b64::Fed::Taken {
+                    break;
+                }
+            }
+        }
         let grown = open.content.capacity().saturating_sub(before.saturating_add(wanted));
         match fed {
             b64::Fed::Taken => {}
@@ -470,6 +490,10 @@ pub(crate) fn parse_within(body: &[u8], mime_most: usize) -> Result<(Node, usize
                 walk.close()?;
             }
             Event::End(_) => walk.close()?,
+            // (A message's base64 is read where it stands: made one kind of line's end, as other
+            // text is, it would be a second copy of the whole of it.)
+            Event::Text(text) if walk.in_content() => walk.text(&text)?,
+            Event::CData(text) if walk.in_content() => walk.text(&text)?,
             Event::Text(text) => walk.text(&text.xml10_content())?,
             Event::CData(text) => walk.text(&text.xml10_content())?,
             Event::GeneralRef(reference) => walk.reference(&reference)?,

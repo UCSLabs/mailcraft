@@ -84,8 +84,10 @@ const MAX_FETCH: usize = 100;
 /// held either: its answer may be no larger than the room left, and it waits for the next fetch.
 /// A message's base64 is decoded as its answer is read, never kept as text, so a fetch holds the
 /// most for one message of the largest size: its answer
-/// ([`MAX_RESPONSE_LIMIT`](crate::http::MAX_RESPONSE_LIMIT), about 216 MiB) and what it decodes
-/// to (150 MiB), about 366 MiB. With messages held already it is under half of that.
+/// ([`MAX_RESPONSE_LIMIT`](crate::http::MAX_RESPONSE_LIMIT), about 206 MiB) and what it decodes
+/// to (150 MiB), about 356 MiB, its base64 in lines or not. In many pieces (a character reference at
+/// the end of each line) the room for what it decodes to is doubled as it fills, and the most is about
+/// 450 MiB. With messages held already it is under half of that.
 const MAX_BATCH_OCTETS: usize = 64 << 20;
 /// After this many folders in a row that couldn't be read, the run ends.
 const MAX_IN_A_ROW: usize = 3;
@@ -311,6 +313,10 @@ impl<E: HttpExchange> Run<'_, E> {
                     return Err(Asked::TooLarge);
                 }
                 Error::Transport(TransportError::BodyTooLarge) if !once => return Err(Asked::Bad),
+                // (No memory for the answer: a folder's page is asked smaller; anything else goes
+                // without, a message too, which isn't too large for that. The server is there.)
+                Error::Transport(TransportError::OutOfMemory) if !once && operation.name() == SyncFolderItems::NAME => return Err(Asked::TooLarge),
+                Error::Transport(TransportError::OutOfMemory) if !once => return Err(Asked::Bad),
                 Error::Transport(_) if once => return Err(Asked::Lost),
                 Error::Transport(_) => return Err(Asked::Stop(Stop::Unreachable)),
                 Error::Server(code) => return Err(Asked::Code(code)),

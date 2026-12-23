@@ -277,22 +277,27 @@ impl MailApp {
         match way {
             Way::Graph(access) => {
                 let fetch = self.services.graph_fetch.as_ref()?;
-                let request = asked(messages, |m| graph_mail::graph_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
+                let request = asked(messages, |m| graph_mail::graph_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids, |_, _| ())?;
                 Some(fetch(GraphFetchJob { request, access, cancel }))
             }
             Way::Jmap(secret) => {
                 let fetch = self.services.jmap_fetch.as_ref()?;
-                let request = asked(messages, |m| jmap_mail::jmap_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
+                let request = asked(messages, |m| jmap_mail::jmap_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids, |_, _| ())?;
                 Some(fetch(JmapFetchJob { request, secret, cancel }))
             }
             Way::Ews(secret) => {
                 let fetch = self.services.ews_fetch.as_ref()?;
-                let request = asked(messages, |m| ews_mail::ews_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
+                let request = asked(
+                    messages,
+                    |m| ews_mail::ews_fetch_request(&self.session, account, m, most).ok(),
+                    |r| &mut r.ids,
+                    |all, more| all.sizes.append(&mut more.sizes),
+                )?;
                 Some(fetch(EwsFetchJob { request, secret, cancel }))
             }
             Way::Imap(secret) => {
                 let fetch = self.services.imap_fetch.as_ref()?;
-                let request = asked(messages, |m| imap_fetch::imap_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
+                let request = asked(messages, |m| imap_fetch::imap_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids, |_, _| ())?;
                 Some(fetch(ImapFetchJob { request, language: self.session.interface_language, secret, cancel }))
             }
         }
@@ -513,13 +518,15 @@ impl MailApp {
     }
 }
 
-/// The engine's request for `messages` alone (the first one's, with the others' ids in it too), or
-/// with none, for the background's next. `None` when there is nothing in it to fetch.
-fn asked<R>(messages: &[Id], request: impl Fn(Option<Id>) -> Option<R>, ids: fn(&mut R) -> &mut Vec<String>) -> Option<R> {
+/// The engine's request for `messages` alone (the first one's, with the others' ids in it too, and
+/// by `join` whatever else the request says of each), or with none, for the background's next.
+/// `None` when there is nothing in it to fetch.
+fn asked<R>(messages: &[Id], request: impl Fn(Option<Id>) -> Option<R>, ids: fn(&mut R) -> &mut Vec<String>, join: fn(&mut R, &mut R)) -> Option<R> {
     let mut all = request(messages.first().copied())?;
     for m in messages.iter().skip(1) {
         let mut more = request(Some(*m))?;
         ids(&mut all).append(ids(&mut more));
+        join(&mut all, &mut more);
     }
     if ids(&mut all).is_empty() { None } else { Some(all) }
 }
