@@ -584,6 +584,7 @@ fn a_quiet_turn_waits_for_the_credential_store() {
 fn a_reload_after_a_refusal_doesnt_ask_the_browse_again() {
     for (beside, cut_short) in [(false, false), (true, false), (false, true), (true, true)] {
         let (mut a, account) = app_with_asked_browse(4);
+        a.passwords.insert(account, "turned down".into());
         let (tx, rx) = std::sync::mpsc::channel();
         if beside {
             let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
@@ -610,6 +611,9 @@ fn a_reload_after_a_refusal_doesnt_ask_the_browse_again() {
             }
         }
         assert_eq!(a.sync_rx.is_none() && a.ews_extra.is_empty(), cut_short, "beside {beside}");
+        // (A run that is over has the password forgotten; one under way does so at its end.)
+        assert_eq!(a.passwords.contains_key(&account), !cut_short, "beside {beside}, cut short {cut_short}");
+        assert_eq!(a.ews_refused.contains(&account), cut_short, "beside {beside}, cut short {cut_short}");
         let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
         a.session.replace_mailbox(mailbox, path);
         a.drop_secrets_if_replaced();
