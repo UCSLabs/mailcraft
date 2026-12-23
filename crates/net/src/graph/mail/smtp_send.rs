@@ -51,7 +51,11 @@ impl std::fmt::Debug for SmtpRoute {
 impl SmtpRoute {
     /// Through Microsoft's own server for personal accounts, with `token` (for `SMTP.Send`).
     pub fn outlook(account: &Account, token: &str) -> SmtpRoute {
-        SmtpRoute::at(account, token, Server { host: OUTLOOK_SMTP.into(), port: OUTLOOK_SMTP_PORT, security: Security::StartTls })
+        SmtpRoute::at(
+            account,
+            token,
+            Server { host: OUTLOOK_SMTP.into(), port: OUTLOOK_SMTP_PORT, security: Security::StartTls, ..Default::default() },
+        )
     }
 
     /// Through `server` (a test's own on this computer; a Microsoft sign-in's token goes nowhere

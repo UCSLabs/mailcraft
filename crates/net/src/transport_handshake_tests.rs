@@ -15,7 +15,7 @@ fn serving(serve: impl FnOnce(TcpStream) + Send + 'static) -> Server {
             serve(peer);
         }
     });
-    Server { host: "127.0.0.1".into(), port, security: Security::Tls }
+    Server { host: "127.0.0.1".into(), port, security: Security::Tls, trusted: String::new() }
 }
 
 #[test]

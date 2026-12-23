@@ -499,6 +499,8 @@ mod list_multi_sort_tests;
 #[cfg(test)]
 mod list_sort_tests;
 #[cfg(test)]
+mod mail_server_trust_tests;
+#[cfg(test)]
 mod many_folders_tests;
 #[cfg(test)]
 mod pop_out_tests;

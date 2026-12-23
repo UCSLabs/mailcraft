@@ -28,7 +28,7 @@ fn servers(oauthbearer: bool, xoauth2: bool) -> (FakeImap, FakeSmtp) {
 }
 
 fn account(imap: &FakeImap, smtp: &FakeSmtp, mechanism: SaslChoice) -> Account {
-    let server = |port: u16| Some(Server { host: "127.0.0.1".into(), port, security: Security::None });
+    let server = |port: u16| Some(Server { host: "127.0.0.1".into(), port, security: Security::None, ..Default::default() });
     Account {
         id: 3,
         email: "alice@example.org".into(),
@@ -142,7 +142,7 @@ fn the_token_never_goes_to_a_server_the_account_doesnt_name() {
     let (imap, smtp) = servers(true, true);
     let mut a = account(&imap, &smtp, SaslChoice::Auto);
     // Edited to point at Google's server after signing in: refused before anything connects.
-    a.incoming = Some(Server { host: "imap.gmail.com".into(), port: 993, security: Security::Tls });
+    a.incoming = Some(Server { host: "imap.gmail.com".into(), port: 993, security: Security::Tls, ..Default::default() });
     let error = test_account(&a, TOKEN).unwrap_err();
     assert!(matches!(error, NetError::Config(_)), "{error:?}");
     assert_eq!(imap.world().connections, 0);

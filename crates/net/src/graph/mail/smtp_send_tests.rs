@@ -34,7 +34,7 @@ fn world() -> SmtpWorld {
 }
 
 fn route(smtp: &FakeSmtp) -> SmtpRoute {
-    SmtpRoute::at(&account(), SMTP_TOKEN, Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None })
+    SmtpRoute::at(&account(), SMTP_TOKEN, Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None, ..Default::default() })
 }
 
 fn message(id: u64) -> Message {
@@ -153,7 +153,7 @@ fn a_server_that_says_later_or_cant_be_reached_leaves_it_waiting() {
     assert_eq!(why.count(), 1, "{:?}", all.errors);
     // Nobody listening.
     let (port, _held) = crate::fake::refusing_port();
-    let gone = SmtpRoute::at(&account(), SMTP_TOKEN, Server { host: "127.0.0.1".into(), port, security: Security::None });
+    let gone = SmtpRoute::at(&account(), SMTP_TOKEN, Server { host: "127.0.0.1".into(), port, security: Security::None, ..Default::default() });
     let all = run(&server, Some(&gone), vec![up(message(5), "")]);
     assert!(all.sent.is_empty(), "{:?}", all.sent);
     assert!(!all.errors.is_empty());
@@ -204,7 +204,11 @@ fn the_token_goes_only_to_microsoft_over_an_encrypted_connection() {
     let server = StandIn::start().unwrap();
     // STARTTLS asked for, and the server doesn't offer it: no sign-in, nothing sent, it waits.
     let smtp = Fake::smtp(world());
-    let plain = SmtpRoute::at(&account(), SMTP_TOKEN, Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::StartTls });
+    let plain = SmtpRoute::at(
+        &account(),
+        SMTP_TOKEN,
+        Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::StartTls, ..Default::default() },
+    );
     let all = run(&server, Some(&plain), vec![up(message(5), "")]);
     assert!(all.sent.is_empty(), "{:?}", all.sent);
     let world = smtp.world();
@@ -212,7 +216,11 @@ fn the_token_goes_only_to_microsoft_over_an_encrypted_connection() {
     assert!(world.delivered.is_empty());
     drop(world);
     // Another server: never connected to.
-    let elsewhere = SmtpRoute::at(&account(), SMTP_TOKEN, Server { host: "mail.example.org".into(), port: 587, security: Security::StartTls });
+    let elsewhere = SmtpRoute::at(
+        &account(),
+        SMTP_TOKEN,
+        Server { host: "mail.example.org".into(), port: 587, security: Security::StartTls, ..Default::default() },
+    );
     let all = run(&server, Some(&elsewhere), vec![up(message(5), "")]);
     assert!(all.sent.is_empty() && !all.errors.is_empty(), "{:?}", all.errors);
 }

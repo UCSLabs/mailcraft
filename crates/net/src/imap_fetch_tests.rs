@@ -46,7 +46,7 @@ fn account(imap: &FakeImap) -> Account {
         email: "ada@example.org".into(),
         kind: AccountKind::Imap,
         username: "ada".into(),
-        incoming: Some(Server { host: "127.0.0.1".into(), port: imap.port, security: Security::None }),
+        incoming: Some(Server { host: "127.0.0.1".into(), port: imap.port, security: Security::None, ..Default::default() }),
         ..Default::default()
     }
 }
@@ -178,7 +178,7 @@ fn folder_list_errors_use_the_interface_language() {
 fn a_server_that_is_not_there_is_offline_and_a_wrong_password_is_said_without_it() {
     let imap = server();
     let mut lost = account(&imap);
-    lost.incoming = Some(Server { host: "127.0.0.1".into(), port: 1, security: Security::None });
+    lost.incoming = Some(Server { host: "127.0.0.1".into(), port: 1, security: Security::None, ..Default::default() });
     let result = fetch_imap(&ImapFetchRequest { account: lost, ids: vec![key("INBOX", 11, 4)], background: true }, PASSWORD, &AtomicBool::new(false));
     assert!(result.offline && result.fetched.is_empty());
     let wrong = "wrong-secret-77";
