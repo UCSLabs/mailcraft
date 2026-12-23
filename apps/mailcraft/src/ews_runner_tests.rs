@@ -112,6 +112,8 @@ fn an_answer_past_the_size_limit_is_told_apart_from_an_unreachable_server() {
     let said = |why: &str| NetError::Proto(mailcraft_proto::ProtoError::Protocol(why.into()));
     assert_eq!(transport.judged(said("the server's answer is longer than 64 KB")), TransportError::BodyTooLarge);
     assert_eq!(transport.judged(said("the server's answer is garbled")), TransportError::Other);
+    // Nor is one there wasn't the memory for longer than was asked for.
+    assert_eq!(transport.judged(said("there isn't enough memory for the server's answer")), TransportError::OutOfMemory);
 }
 
 #[test]

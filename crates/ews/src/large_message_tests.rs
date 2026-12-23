@@ -7,7 +7,7 @@
 //! is read rather than kept as text; a larger message is said to be too large, not merely refused.
 //!
 //! The large messages are made here as the test runs, and let go of as soon as they are done
-//! with: the heaviest test holds about 700 MiB at its peak.
+//! with: the heaviest test holds about 560 MiB at its peak.
 
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
@@ -324,4 +324,63 @@ fn a_message_listed_smaller_than_it_is_waits_for_a_fetch_of_its_own() {
     drop(got);
     let got = fetched(&standin, &fetch_listed(&[(large.clone(), 1_000), (last.clone(), 1_000)]));
     assert_eq!(got.fetched.iter().map(|f| (f.id.clone(), f.mime.len())).collect::<Vec<_>>(), [(large, 60 << 20), (last, 1_000)]);
+}
+
+/// #3003 review: base64 comes in lines, by any of the ways XML has to write a line's end, or in
+/// pieces of any size: it is the same message.
+#[test]
+fn base64_in_lines_or_in_small_pieces_is_the_same_message() {
+    let lines = 20_000;
+    let line = "QUJD".repeat(19);
+    let message = "ABC".repeat(19 * lines);
+    for end in ["\r\n", "\n", "\r", "&#xD;\n", "&#13;&#10;", " ", "<!-- -->", "\u{1}", "\r\n\u{1}"] {
+        let base64: String = (0..lines).flat_map(|_| [line.as_str(), end]).collect();
+        let tree = xml::parse(format!("<a><MimeContent>{base64}</MimeContent></a>").as_bytes()).unwrap();
+        let node = &tree.children[0];
+        assert!(!node.text_cut && node.content.as_slice() == message.as_bytes(), "{end:?}: {} octets", node.content.len());
+        assert!(node.content.capacity() < node.content.len() + 1024, "{end:?}: {} kept for {}", node.content.capacity(), node.content.len());
+    }
+    let sections = format!("<![CDATA[{line}\r\n]]>").repeat(lines);
+    let tree = xml::parse(format!("<a><MimeContent>{sections}</MimeContent></a>").as_bytes()).unwrap();
+    assert!(tree.children[0].content.as_slice() == message.as_bytes(), "in CDATA sections");
+}
+
+/// #3003 review: a message in many small pieces is given room that doubles, up to the most one may
+/// be, not a little more for each piece: that would copy what is held so far again and again.
+#[test]
+fn a_message_in_many_pieces_is_given_room_that_doubles() {
+    // The first piece has the room it needs and no more: nearly every message comes in one.
+    assert_eq!(xml::room_for(0, 1_000, 10_000), 1_000);
+    // What is there already is used first.
+    assert_eq!(xml::room_for(1_000, 900, 10_000), 1_000);
+    // Then twice as much, or what the piece needs when that is more, and never past the most.
+    assert_eq!(xml::room_for(1_000, 1_003, 10_000), 2_000);
+    assert_eq!(xml::room_for(1_000, 3_000, 10_000), 3_000);
+    assert_eq!(xml::room_for(6_000, 6_003, 10_000), 10_000);
+    assert_eq!(xml::room_for(usize::MAX, usize::MAX, 10_000), usize::MAX);
+}
+
+/// The stand-in, but there is no memory for the answer that has the message `huge` whole.
+struct NoRoom<'a>(&'a StandIn, String);
+
+impl HttpExchange for NoRoom<'_> {
+    fn exchange(&self, request: &HttpRequest) -> impl std::future::Future<Output = Result<HttpResponse, TransportError>> {
+        let body = String::from_utf8_lossy(request.body());
+        let huge = body.contains("IncludeMimeContent>true") && body.contains(&self.1);
+        std::future::ready(if huge { Err(TransportError::OutOfMemory) } else { block_on(self.0.exchange(request)).unwrap() })
+    }
+}
+
+/// #3003 review: a message there wasn't the memory for is not one too large to download: it is
+/// passed over, and the rest comes.
+#[test]
+fn a_message_there_was_no_memory_for_is_not_too_large() {
+    let standin = StandIn::new();
+    let huge = deliver_of(&standin, "Every photo of the year", 1_000);
+    let small = deliver_of(&standin, "Kickoff", 1_000);
+    let got = fetched(&NoRoom(&standin, huge.clone()), &fetch(&[huge.clone(), small.clone()]));
+    assert!(got.too_large.is_empty(), "{:?}", got.too_large);
+    assert_eq!(got.failed, [huge]);
+    assert_eq!(got.fetched.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), [small]);
+    assert!(!got.offline && got.errors.is_empty(), "{:?}", got.errors);
 }

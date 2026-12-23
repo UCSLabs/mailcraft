@@ -50,7 +50,15 @@ WordCraft does.
    them. Pull requests don't touch status lines, so this is the only place they change.
    Before the release run, a maintainer reads every row of
    [`casa-requirements.md`](casa-requirements.md) against the commit to be released. A requirement
-   that no longer holds stops the release, as a failing check would.
+   that no longer holds stops the release, as a failing check would. Once the release is
+   published, the Release artifact checks workflow (`.github/workflows/release-artifacts.yml`)
+   looks at the published files' hardening and signatures and holds them against that document: a
+   red run there is a release blocker for the next one, at least. A failure that is known is in
+   `xtask/artifact-failures.txt`, check by check; take a line out when it is fixed. On a pull
+   request the files are those of the last release, so what that release was known to fail is only
+   a warning there, and the change that fixes a gap can make its row a PASS. A run started by
+   hand uses the baseline of the branch it is started on and says so: it doesn't clear a red run
+   made at publication.
 2. Bump the version in a pull request of its own: `cargo xtask version set 0.2.0` (the one source
    of truth is `[workspace.package] version`; the app shows it in `--version` and About, with the
    commit from `MAILCRAFT_BUILD_SHA`) and `Cargo.lock`, nothing else, so it says nothing about the
@@ -205,8 +213,8 @@ account may have merged); only an admin's account could then publish it. Run art
 while they exist: a release run's are kept a day and deleted as soon as the draft holds the
 files, so they are there for about as long as the run takes; when the Android run failed, or the
 run failed before the draft, they stay their day, and `android-signed-aab` always does. Without the secrets the builds are unsigned
-(ad-hoc on macOS) and the scripts say so, so forks still build. None is set yet, so every
-release so far is unsigned. There is no riscv64 Linux build, and no Flathub manifest is published.
+(ad-hoc on macOS) and the scripts say so, so forks still build. The Windows files are
+signed since v0.17.0; the Apple secrets aren't set yet, so the macOS builds are signed ad hoc. There is no riscv64 Linux build, and no Flathub manifest is published.
 
 ### Repository settings
 
@@ -260,9 +268,9 @@ re-verification and the yearly CASA revalidation):
    or mismatched registration must explain why Google sign-in is unavailable and retain
    app-password setup.
 2. Confirm the requested scopes (`https://mail.google.com/ openid email`), audience, support and
-   privacy information. MailCraft meets every applicable CASA requirement
-   ([`casa-requirements.md`](casa-requirements.md)) whether or not Google asks for an assessment:
-   it is the project's own minimum and the evidence for one. Complete the applicable [restricted-scope verification][google-verification]
+   privacy information. MailCraft holds itself to every applicable CASA requirement
+   ([`casa-requirements.md`](casa-requirements.md), which says which are open) whether or not
+   Google asks for an assessment: it is the project's own minimum and the evidence for one. Complete the applicable [restricted-scope verification][google-verification]
    before unrestricted public rollout; review Google's assessment requirements for the actual
    data flow rather than assuming either that a server assessment is always required or that a
    native client is exempt from all verification. Changing publishing status alone is not proof

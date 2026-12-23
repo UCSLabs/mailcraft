@@ -10707,6 +10707,12 @@ msgstr "Posta veya MailCraft kapatıldığında açık olan modül: Posta, Takvi
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft artık {account} hesabını IMAP yerine web üzerindeki Outlook gibi Microsoft Graph üzerinden Microsoft ile eşzamanlı tutabilir. Böylece klasörleriniz, bayraklarınız, kategorileriniz ve taslaklarınız Outlook'ta gördüklerinizle eşleşir ve kuruluşunuz IMAP'i kapatmış olsa bile postalarınız gelmeye devam eder."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft, bu takvimi tutan sunucuya diğer kişilerin ne zaman meşgul olduğunu soramaz: yalnızca kendi takviminiz gösterilir."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11578,6 +11584,12 @@ msgstr "Microsoft, MailCraft'ın bu posta kutusunu Outlook ile eşitlemesine izi
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft bunu bu tür bir hesap için sunmuyor."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft, kişisel bir hesaba (Outlook.com) diğer kişilerin ne zaman meşgul olduğunu bildirmez: yalnızca kendi takviminiz gösterilir."
 
 #. name
 #: crates/model/src/sync.rs
@@ -27924,8 +27936,8 @@ msgstr "Google ile oturum açmayı gerektirir"
 msgid "needs a Gmail account"
 msgstr "bir Gmail hesabı gerektirir"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "en az iki posta kutusu gerekir (paylaşılan posta kutusu sayılır)"
@@ -29667,6 +29679,12 @@ msgstr "ileti düz metin biçiminde; önce HTML biçimine geçirin"
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "ileti Şifreli değil"
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "ileti sunucusundan yeniden indirilmeyi bekliyor; ek, ileti geldikten sonra kaldırılabilir"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32517,6 +32535,14 @@ msgid "{n} message is already here and is left out"
 msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} ileti zaten burada olduğu için hariç tutuldu"
 msgstr[1] "{n} ileti zaten burada olduğu için hariç tutuldu"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "{n} ileti sunucusundan yeniden indiriliyor."
+msgstr[1] "{n} ileti sunucusundan yeniden indiriliyor."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

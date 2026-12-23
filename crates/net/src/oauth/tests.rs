@@ -594,7 +594,11 @@ fn a_sign_in_can_be_called_off() {
 fn a_sign_in_nobody_finishes_times_out() {
     let server = FakeHttp::answering(ok(TOKENS));
     let opened = Mutex::new(String::new());
-    let open = |url: &str| *opened.lock().unwrap() = url.to_string();
+    let held = std::cell::Cell::new(0);
+    let open = |url: &str| {
+        *opened.lock().unwrap() = url.to_string();
+        held.set(redirects_held());
+    };
     let started = Instant::now();
     let result = sign_in_within(&endpoints_of(&server), &oauth(), "", &open, &AtomicBool::new(false), Duration::from_millis(300));
     assert_eq!(result, Err(NetError::SignInTimedOut));
@@ -602,9 +606,10 @@ fn a_sign_in_nobody_finishes_times_out() {
     // Told apart from a sign-in that was called off, in words too.
     assert_ne!(NetError::SignInTimedOut.to_string(), NetError::SignInCancelled.to_string());
     assert!(NetError::SignInTimedOut.to_string().contains("in time") && NetError::SignInCancelled.to_string().contains("cancelled"));
-    // The port is closed again: a browser that comes back late finds nobody.
-    let port = port_of(&fields(opened.lock().unwrap().split_once('?').unwrap().1)["redirect_uri"]);
-    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+    // The port is let go of again: a browser that comes back late finds nobody. Counted rather
+    // than knocked on, because by now the port may be another test's server.
+    assert!(!opened.lock().unwrap().is_empty());
+    assert_eq!((held.get(), redirects_held()), (1, 0));
     assert_eq!(server.asked(), 0);
 }
 
@@ -1921,7 +1926,11 @@ fn an_approval_nobody_gives_times_out_or_is_called_off() {
     let settings = OAuth { client_id: APPLICATION.into(), ..oauth() };
     // Called off before it starts: nobody is sent anywhere.
     let opened = Mutex::new(Vec::<String>::new());
-    let open = |url: &str| opened.lock().unwrap().push(url.to_string());
+    let held = std::cell::Cell::new(0);
+    let open = |url: &str| {
+        opened.lock().unwrap().push(url.to_string());
+        held.set(redirects_held());
+    };
     assert_eq!(admin_consent(&settings, "", &open, &AtomicBool::new(true)), Err(AdminRefusal::Cancelled));
     assert!(opened.lock().unwrap().is_empty());
     // Nobody comes back: said as that, and the port is closed again.
@@ -1929,8 +1938,8 @@ fn an_approval_nobody_gives_times_out_or_is_called_off() {
     let late = admin_consent_within(&settings, "", &open, &AtomicBool::new(false), Duration::from_millis(300));
     assert_eq!(late, Err(AdminRefusal::TimedOut));
     assert!((Duration::from_millis(300)..Duration::from_secs(10)).contains(&started.elapsed()), "{:?}", started.elapsed());
-    let port = port_of(&fields(opened.lock().unwrap()[0].split_once('?').unwrap().1)["redirect_uri"]);
-    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+    assert_eq!(opened.lock().unwrap().len(), 1);
+    assert_eq!((held.get(), redirects_held()), (1, 0));
     // Called off while the page is open.
     let cancel = Arc::new(AtomicBool::new(false));
     let flag = cancel.clone();

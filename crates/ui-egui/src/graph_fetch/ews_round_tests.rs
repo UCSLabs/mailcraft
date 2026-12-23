@@ -84,3 +84,39 @@ fn the_background_of_a_jmap_account_still_asks_for_ten() {
     app.drive_fetch();
     assert_eq!(*asked.lock().unwrap(), [10], "one round, of ten");
 }
+
+/// #3003 review: messages asked for together (a forward or a print of several) are asked for with
+/// the size of each: a fetch takes one it isn't told the size of for the largest there is, and
+/// stops before it, so that ten small messages would come in ten rounds.
+#[test]
+fn several_messages_of_an_exchange_account_are_asked_for_with_the_size_of_each() {
+    let mut app = window();
+    let added = app.execute(
+        "account.add",
+        json!({"email": "ada@example.org", "kind": "exchange", "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}}),
+    );
+    let ada = added.unwrap()["id"].as_u64().unwrap();
+    app.passwords.insert(ada, "invented-password".into());
+    not_here_whole(&mut app, ada, 3);
+    // Nothing in the background: only what the owner waits for is asked for.
+    app.session.sync_progress.full_paused = true;
+    let mut ids: Vec<Id> = app.session.mailbox.messages.values().map(|m| m.id).collect();
+    ids.sort_by_key(|id| std::cmp::Reverse(app.session.mailbox.message(*id).unwrap().received));
+    for (id, size) in ids.iter().zip([1_000, 2_000, 3_000]) {
+        Arc::make_mut(app.session.mailbox.messages.get_mut(id).unwrap()).server.as_mut().unwrap().size = size;
+    }
+    type Asked = Vec<(Vec<String>, Vec<u64>)>;
+    for command in ["mail.forward", "file.print"] {
+        let asked: Arc<Mutex<Asked>> = Default::default();
+        let kept = asked.clone();
+        app.services.ews_fetch = Some(Box::new(move |job: EwsFetchJob| {
+            kept.lock().unwrap().push((job.request.ids, job.request.sizes));
+            mpsc::channel().1
+        }));
+        app.fetching.now = None;
+        app.session.sel.messages = ids.clone();
+        assert_eq!(app.run(command, json!({})).unwrap()["pending"], "download", "{command}");
+        let named = ["M0", "M1", "M2"].map(String::from).to_vec();
+        assert_eq!(*asked.lock().unwrap(), [(named, vec![1_000, 2_000, 3_000])], "{command}: one round, each with its size");
+    }
+}
