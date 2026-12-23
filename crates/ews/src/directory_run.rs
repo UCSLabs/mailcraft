@@ -1224,6 +1224,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
             for item in page.items {
+                // (The view naming an appointment in the stretch is the server's word that it
+                // stands, recorded as the listing's is above, before the reads that follow can stop
+                // the retry; what those answer is newer, and takes it back (#3184 review). A day of
+                // a series has an id of its own, which no removal names.)
+                let whole_item = matches!(item.kind, RemoteEventKind::Single | RemoteEventKind::SeriesMaster);
+                if whole_item && item.start != 0 && wanted(&item) && (known_ids.contains(item.id.as_str()) || held.contains(item.id.as_str())) {
+                    answered_out.insert(item.id.clone());
+                }
                 // (A window later in the walk that names an item already walked: only a matching,
                 // nonempty version says the copy read a moment ago still stands. A newer key or a
                 // missing one says it may be stale — the reused copy gives its room back and the
@@ -2113,6 +2121,9 @@ fn took(
                 // (#1270 review).)
                 if !by_name.iter().any(|k| k == id) {
                     whole = false;
+                    // (What listed it no longer says it stands: an older removal of it stays, and
+                    // none is made of this (#3184 review).)
+                    answered.remove(id);
                 } else {
                     // (A by-name "not found" is the server's own word about an id the caller
                     // holds, recorded right here: a later request that stops the read takes the

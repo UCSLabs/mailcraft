@@ -614,12 +614,7 @@ fn a_move_s_source_copy_follows_the_source_account_s_new_number() {
 fn a_stale_mirror_takes_no_number_an_orphan_appointment_still_names() {
     let mut mb = Mailbox::default();
     mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
-    mb.calendars.push(Calendar {
-        id: 40,
-        name: "Work".into(),
-        origin: Origin { account: 7, id: "cal-w".into(), ..Default::default() },
-        ..Default::default()
-    });
+    mb.calendars.push(Calendar { id: 40, name: "Calendar".into(), ..Default::default() });
     mb.calendars.push(Calendar {
         id: OUT_OF_RANGE,
         name: "Public Holidays".into(),
@@ -1092,7 +1087,9 @@ fn an_orphan_goes_onto_a_calendar_named_like_a_public_folder_that_is_nobody_s_mi
         origin: Origin { account: 9, id: "cal-1".into(), ..Default::default() },
         ..Default::default()
     });
-    mb.events.insert(90, std::sync::Arc::new(Event { id: 90, calendar: 999, title: "Orphan".into(), ..Default::default() }));
+    // (One the server has: the mailbox's own would go to a calendar no server keeps.)
+    let origin = Origin { account: 9, id: "ev-1".into(), ..Default::default() };
+    mb.events.insert(90, std::sync::Arc::new(Event { id: 90, calendar: 999, title: "Orphan".into(), origin, ..Default::default() }));
     mb.repair();
     let held = mb.event(90).expect("the appointment stands");
     assert_eq!(held.calendar, 80, "a Microsoft calendar of that group name is no mirror: the orphan goes there");
@@ -3374,6 +3371,44 @@ fn an_appointment_that_waited_to_go_up_outlives_a_mirror_no_longer_picked() {
     assert_eq!(mb.event(others).expect("stands").origin.account, 8, "somebody else's keeps its account");
 }
 
+/// With no calendar here but one the server keeps, it gets a calendar of this computer's own:
+/// nothing is queued to send it any more, so in the server's it would leave with that calendar
+/// (#3184 review).
+#[test]
+fn an_appointment_that_waited_to_go_up_stays_out_of_the_servers_own_calendar() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let own = Origin { account: 7, id: "calendar".into(), ..Default::default() };
+    mb.calendars.push(Calendar { id: 40, name: "Calendar".into(), origin: own, ..Default::default() });
+    let pick = Origin { account: 7, id: "pf-holidays".into(), ..Default::default() };
+    mb.calendars.push(Calendar { id: 46, name: "Holidays".into(), group: PUBLIC_GROUP.into(), origin: pick, ..Default::default() });
+    let origin = Origin { account: 7, ..Default::default() };
+    let unsent = mb.add_event(Event { calendar: 46, title: "Dentist".into(), origin, ..Default::default() }).unwrap();
+    mb.repair();
+    let kept = mb.event(unsent).expect("the appointment the server never had stands");
+    assert!(kept.origin.is_local(), "on this computer: {:?}", kept.origin);
+    assert!(mb.calendar(kept.calendar).is_some_and(|c| c.origin.is_local()), "in a calendar no server keeps: {}", kept.calendar);
+    assert!(mb.calendar(40).is_some_and(|c| !c.origin.is_local()), "the server's own calendar stands beside it");
+}
+
+/// The same for an appointment made on this computer that a damaged file left on a picked mirror:
+/// moved off it, it doesn't go into a calendar the server keeps (#3184 review).
+#[test]
+fn an_appointment_made_here_leaves_a_mirror_for_no_calendar_of_the_servers() {
+    let mut mb = Mailbox::default();
+    let opened_public = vec![PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar }];
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, opened_public, ..Default::default() });
+    let own = Origin { account: 7, id: "calendar".into(), ..Default::default() };
+    mb.calendars.push(Calendar { id: 40, name: "Calendar".into(), origin: own, ..Default::default() });
+    let pick = Origin { account: 7, id: "pf-holidays".into(), ..Default::default() };
+    mb.calendars.push(Calendar { id: 46, name: "Holidays".into(), group: PUBLIC_GROUP.into(), origin: pick, ..Default::default() });
+    let here = mb.add_event(Event { calendar: 46, title: "Dentist".into(), ..Default::default() }).unwrap();
+    mb.repair();
+    let kept = mb.event(here).expect("stands");
+    assert!(mb.calendar(kept.calendar).is_some_and(|c| c.origin.is_local()), "in a calendar no server keeps: {}", kept.calendar);
+    assert!(mb.calendar(46).is_some(), "the picked mirror stands");
+}
+
 /// The same where the file damaged the mirror's number, to 0 or to one out of range that two
 /// mirrors share: those mirrors' copies go before the numbers are mended, and what waited to go up
 /// stays all the same (#3184 review).
@@ -3383,6 +3418,9 @@ fn an_appointment_that_waited_to_go_up_outlives_a_mirror_with_a_damaged_number()
     for number in [0, OUT_OF_RANGE] {
         let mut mb = Mailbox::default();
         mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+        // (The only other calendar is one the server keeps: no home for it either.)
+        let own = Origin { account: 7, id: "calendar".into(), ..Default::default() };
+        mb.calendars.push(Calendar { id: 40, name: "Calendar".into(), origin: own, ..Default::default() });
         for pick in ["pf-a", "pf-b"] {
             let origin = Origin { account: 7, id: pick.into(), ..Default::default() };
             mb.calendars.push(Calendar { id: number, name: pick.into(), group: PUBLIC_GROUP.into(), origin, ..Default::default() });

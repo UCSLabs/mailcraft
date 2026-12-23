@@ -5166,8 +5166,9 @@ impl Mailbox {
             // (An appointment its account's server never named is no copy of anything there: it
             // was made here and hadn't gone up. The change that would have sent it is dropped
             // above with the calendar it names, so it is this computer's from now on. It leaves
-            // the number, which another account's calendar may share, and the orphan pass below
-            // gives it a calendar (#3184 review).)
+            // the number, which another account's calendar may share, for a calendar no server
+            // keeps: with nothing queued to send it, it would leave with a server's (#3184
+            // review).)
             let unsent: Vec<Id> = self
                 .events
                 .values()
@@ -5181,11 +5182,14 @@ impl Mailbox {
                 })
                 .map(|e| e.id)
                 .collect();
-            for id in unsent {
-                if let Some(event) = self.events.get_mut(&id) {
-                    let event = Arc::make_mut(event);
-                    event.origin = Default::default();
-                    event.calendar = 0;
+            if !unsent.is_empty() {
+                let home = self.own_calendar_or_new();
+                for id in unsent {
+                    if let Some(event) = self.events.get_mut(&id) {
+                        let event = Arc::make_mut(event);
+                        event.origin = Default::default();
+                        event.calendar = home;
+                    }
                 }
             }
             let events: Vec<Id> = self
@@ -5391,11 +5395,26 @@ impl Mailbox {
         self.calendars.iter().find(|c| !c.is_subscribed() && c.can_edit() && !is_mirror(c) && !mirror_ids.contains(&c.id)).map(|c| c.id)
     }
 
+    /// The first calendar that is this computer's alone: no server keeps it, none is a copy from
+    /// the web, and no server's calendar stands under its number. What the owner wrote and no
+    /// server has goes here when nothing is queued to send it: in a calendar a server keeps it
+    /// would leave with that calendar (#3184 review).
+    fn own_calendar(&self) -> Option<Id> {
+        let kept: HashSet<Id> = self.calendars.iter().filter(|c| !c.origin.is_local()).map(|c| c.id).collect();
+        self.calendars.iter().find(|c| c.id != 0 && c.origin.is_local() && !c.is_subscribed() && c.can_edit() && !kept.contains(&c.id)).map(|c| c.id)
+    }
+
+    /// [`Self::own_calendar`], made when there is none.
+    fn own_calendar_or_new(&mut self) -> Id {
+        self.own_calendar().unwrap_or_else(|| self.new_own_calendar())
+    }
+
     /// [`Self::default_calendar`], and a calendar of the mailbox's own made when there is none.
     fn default_calendar_or_new(&mut self) -> Id {
-        if let Some(id) = self.default_calendar() {
-            return id;
-        }
+        self.default_calendar().unwrap_or_else(|| self.new_own_calendar())
+    }
+
+    fn new_own_calendar(&mut self) -> Id {
         let id = self.alloc_id();
         self.calendars.push(Calendar { id, name: "Calendar".into(), color: Rgb(0x2F, 0x6F, 0xD0), visible: true, ..Default::default() });
         id
@@ -7755,7 +7774,7 @@ impl Mailbox {
                 .collect();
             // (Nor can one of another account be the mirror's: it is that account's, and closing
             // the pick would take it away. One whose account can't be told stays where it is.)
-            let homeless: Vec<Id> = self
+            let homeless: Vec<(Id, bool)> = self
                 .events
                 .values()
                 .filter(|e| {
@@ -7765,13 +7784,19 @@ impl Mailbox {
                         None => false,
                     })
                 })
-                .map(|e| e.id)
+                .map(|e| (e.id, split_meant(e) == Some(0)))
                 .collect();
-            if !homeless.is_empty() {
-                // (Where the mailbox has a calendar of its own, that is the home — the same one
-                // the orphan pass would have chosen; only when none stands does one get made.)
-                if let Some(home) = self.default_calendar() {
-                    for id in homeless {
+            // (Where the mailbox has a calendar of its own, that is the home — the same one the
+            // orphan pass would have chosen; only when none stands does one get made. The
+            // mailbox's own appointments go to no calendar a server keeps, as there (#3184 review).)
+            let (own, others): (Vec<_>, Vec<_>) = homeless.into_iter().partition(|(_, own)| *own);
+            for (homeless, own) in [(own, true), (others, false)] {
+                if homeless.is_empty() {
+                    continue;
+                }
+                let home = if own { self.own_calendar() } else { self.default_calendar() };
+                if let Some(home) = home {
+                    for (id, _) in homeless {
                         if let Ok(e) = self.event_mut(id) {
                             e.calendar = home;
                         }
@@ -7794,7 +7819,7 @@ impl Mailbox {
                             visible: true,
                             ..Default::default()
                         });
-                        for id in homeless {
+                        for (id, _) in homeless {
                             if let Ok(e) = self.event_mut(id) {
                                 e.calendar = fresh;
                             }
@@ -8132,10 +8157,22 @@ impl Mailbox {
         let known: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
         if (self.calendars.is_empty() && !self.events.is_empty()) || self.events.values().any(|e| !known.contains(&e.calendar)) {
             // (Orphans go to a calendar of the mailbox's own, made when there is none: never to one
-            // that is a copy of a calendar on the web.)
-            let default = self.default_calendar_or_new();
-            for e in self.events.values_mut().filter(|e| !known.contains(&e.calendar)) {
-                Arc::make_mut(e).calendar = default;
+            // that is a copy of a calendar on the web. One no server has goes to none a server
+            // keeps either: nothing is queued to send it, and it would leave with that calendar
+            // (#3184 review).)
+            let orphans = self.events.iter().filter(|(_, e)| !known.contains(&e.calendar));
+            let (own, others): (Vec<_>, Vec<_>) =
+                orphans.map(|(id, e)| (*id, e.origin.is_local() && e.origin.id.is_empty())).partition(|(_, own)| *own);
+            for (ids, own) in [(own, true), (others, false)] {
+                if ids.is_empty() {
+                    continue;
+                }
+                let home = if own { self.own_calendar_or_new() } else { self.default_calendar_or_new() };
+                for (id, _) in ids {
+                    if let Some(e) = self.events.get_mut(&id) {
+                        Arc::make_mut(e).calendar = home;
+                    }
+                }
             }
         }
         // The Favorites a server listed: one list an account, of folders that account has.
