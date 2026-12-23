@@ -11,7 +11,7 @@ use mailcraft_model::{FlagStatus, FolderKind, Id, Importance, Message, ThreadInd
 use mailcraft_time::{Date, DateGroup, Timestamp};
 use serde::Serialize;
 
-use crate::{Filter, Scope, Session, SortBy};
+use crate::{Filter, Scope, Session, SortBy, SortKey};
 
 /// One row of the message list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -286,7 +286,7 @@ fn group_label(s: &Session, m: &Message) -> Option<String> {
         ),
         // Each row of a message arranged by categories has a heading of its own (`by_category`).
         SortBy::Categories => None,
-        SortBy::Subject | SortBy::Size | SortBy::Attachments | SortBy::Flag => None,
+        SortBy::Subject | SortBy::Size | SortBy::Attachments | SortBy::Flag | SortBy::Read => None,
     }
 }
 
@@ -558,7 +558,9 @@ pub(crate) fn listing(
         .collect();
 
     let desc = s.view.sort_descending;
-    if matches!(s.view.sort, SortBy::Date | SortBy::Importance | SortBy::Categories) {
+    if !s.view.then_by.is_empty() {
+        sort_by_keys(mb, &mut shown, s.view.sort, desc, &s.view.then_by);
+    } else if matches!(s.view.sort, SortBy::Date | SortBy::Importance | SortBy::Categories) {
         sort_by_dates(&mut shown, s.view.sort, desc);
     } else {
         sort_by_words(mb, &mut shown, s.view.sort, desc);
@@ -720,6 +722,7 @@ fn sort_by_words(mb: &mailcraft_model::Mailbox, shown: &mut Vec<&Message>, sort:
             // Newest first; `by_category` then lists each under its categories.
             SortBy::Categories => when(b).cmp(&when(a)),
             SortBy::Date => when(a).cmp(&when(b)),
+            SortBy::Read => (!a.read).cmp(&!b.read).then(when(a).cmp(&when(b))),
         };
         // Pinned messages stay on top whichever way the list is sorted; ids break ties so the
         // order never depends on the map's iteration.
@@ -729,6 +732,56 @@ fn sort_by_words(mb: &mailcraft_model::Mailbox, shown: &mut Vec<&Message>, sort:
     });
     shown.clear();
     shown.extend(keyed.into_iter().map(|k| k.2));
+}
+
+/// What one key of a sort by several keys compares, taken once from each message.
+#[derive(Default)]
+struct Keyed {
+    when: Option<Timestamp>,
+    name: String,
+    size: Option<u64>,
+    rank: u8,
+}
+
+/// `shown` arranged by `primary` and then by each of `then` (#2828), pinned mail on top, what
+/// every key ranks alike newest first and then by id. Each key compares its own value alone;
+/// the keys are worked out once for each message, as in [`sort_by_words`]. Categories, which
+/// groups the rows, only ever leads: its own order is then left to the keys after it.
+fn sort_by_keys(mb: &mailcraft_model::Mailbox, shown: &mut Vec<&Message>, primary: SortBy, desc: bool, then: &[SortKey]) {
+    let keys: Vec<SortKey> = std::iter::once(SortKey { by: primary, descending: desc }).chain(then.iter().copied()).collect();
+    let take = |m: &Message, by: SortBy| -> Keyed {
+        match by {
+            SortBy::Date => Keyed { when: Some(when(m)), ..Keyed::default() },
+            SortBy::From => Keyed { name: crate::columns::person_key(mb, m), ..Keyed::default() },
+            SortBy::Subject => Keyed { name: m.topic().to_lowercase(), ..Keyed::default() },
+            SortBy::Size => Keyed { size: m.list_size(), ..Keyed::default() },
+            SortBy::Importance => Keyed { rank: m.importance as u8, ..Keyed::default() },
+            SortBy::Attachments => Keyed { rank: u8::from(crate::columns::sorts_with_files(m)), ..Keyed::default() },
+            SortBy::Flag => Keyed { rank: flag_order(m.flag), ..Keyed::default() },
+            SortBy::Read => Keyed { rank: u8::from(!m.read), ..Keyed::default() },
+            SortBy::Categories => Keyed::default(),
+        }
+    };
+    let mut rows: Vec<(Vec<Keyed>, Timestamp, &Message)> =
+        shown.iter().map(|m| (keys.iter().map(|k| take(m, k.by)).collect(), when(m), *m)).collect();
+    rows.sort_by(|(ak, aw, a), (bk, bw, b)| {
+        let mut order = b.pinned.cmp(&a.pinned);
+        for (i, k) in keys.iter().enumerate() {
+            if order.is_ne() {
+                break;
+            }
+            let (x, y) = match (ak.get(i), bk.get(i)) {
+                (Some(x), Some(y)) => (x, y),
+                _ => continue,
+            };
+            let o = x.when.cmp(&y.when).then_with(|| x.name.cmp(&y.name)).then_with(|| x.size.cmp(&y.size)).then_with(|| x.rank.cmp(&y.rank));
+            // The categories, not the dates, are what turning the list over turns over.
+            order = if k.descending && k.by != SortBy::Categories { o.reverse() } else { o };
+        }
+        order.then_with(|| bw.cmp(aw)).then_with(|| b.id.cmp(&a.id))
+    });
+    shown.clear();
+    shown.extend(rows.into_iter().map(|r| r.2));
 }
 
 /// `shown` in the order of a sort by date, importance or categories, as [`sort_by_words`]

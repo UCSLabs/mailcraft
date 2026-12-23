@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! How the mail looks on screen: the list's ready-made views, its tighter spacing and shaded
-//! rows, the zoom of the message being read, and the searches run lately. All of it is this
+//! How the mail looks on screen: the list's ready-made views, its tighter spacing, shaded rows
+//! and highlighted unread mail, the zoom of the message being read, and the searches run lately. All of it is this
 //! computer's settings ([`crate::Prefs`]) and the view: nothing here changes the mailbox or goes
 //! to a server.
 
@@ -21,6 +21,9 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.shadeRows", "Shade Alternate Rows", "View › Messages", shade_rows)
             .reads()
             .params(r#"{"value"?: bool} (default: toggle) — every other row of the message list wears a faint band (#1657)"#),
+        CommandSpec::new("view.highlightUnread", "Highlight Unread Messages", "View › Messages", highlight_unread)
+            .reads()
+            .params(r#"{"value"?: bool} (default: toggle) — an unread message wears a bar in the accent down its row's left edge in place of the dot, with its subject and time in the accent too (#2817)"#),
         CommandSpec::new("view.zoom", "Zoom", "View › Zoom", zoom).reads().params(
             r#"{"value"?: 50-300 (percent), "step"?: "in"|"out"|"reset"} — how large the text of the message being read is (in the reading pane and in a window of its own); omit both to read it"#,
         ),
@@ -116,6 +119,11 @@ fn density(s: &mut Session, v: &Value) -> CmdResult {
 fn shade_rows(s: &mut Session, v: &Value) -> CmdResult {
     s.prefs.shade_rows = p::bool(v, "value").unwrap_or(!s.prefs.shade_rows);
     Ok(json!({"value": s.prefs.shade_rows}))
+}
+
+fn highlight_unread(s: &mut Session, v: &Value) -> CmdResult {
+    s.prefs.highlight_unread = p::bool(v, "value").unwrap_or(!s.prefs.highlight_unread);
+    Ok(json!({"value": s.prefs.highlight_unread}))
 }
 
 /// The zooms In and Out step through, in percent.
