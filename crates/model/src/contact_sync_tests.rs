@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 use proptest::prelude::*;
 
 use crate::contact_sync::{
-    ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactResult, FolderOwner, MAX_CONTACT_CHANGES, MAX_CONTACT_FOLDERS, wait_after,
+    ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactResult, FolderOwner, MAX_CONTACT_CHANGES, MAX_CONTACT_FOLDERS,
+    in_their_order, wait_after,
 };
 use crate::{Account, Contact, Id, Labeled, Mailbox, Origin};
 
@@ -849,4 +850,27 @@ fn a_kept_entry_is_held_out_by_two_when_the_server_lets_two_places_go_at_once() 
     keep_graph_overflow(&mut fresh, &old);
     let held = hold_graph_overflow(&fresh, &old, sent);
     assert_eq!(numbers(&held), ["+1 555 0101", "+1 555 0102", "+1 555 0103"], "the mobile number doesn't go back");
+}
+
+/// #3041: what another device put in another order is in that one here, unless the owner moved
+/// something too; an entry the server doesn't have stays where the owner has it.
+#[test]
+fn an_order_given_elsewhere_moves_only_what_the_server_has() {
+    for (known, mine, theirs, wanted) in [
+        ("a b", "a b", "b a", "b a"),
+        ("a b c", "b a c", "c a b", "b a c"),
+        ("a b", "n a b", "b a", "n b a"),
+        ("a b c", "a2 b c", "c a b", "a2 c b"),
+        ("a b c", "a c", "c b a", "c a"),
+        ("a b", "a2 b", "a new b", "a2 b"),
+        ("a b a", "a c a", "a b a", "a c a"),
+        ("a b a", "a b a", "b a a", "b a a"),
+        ("", "a b", "b a", "a b"),
+        ("a b", "", "b a", ""),
+    ] {
+        let list = |text: &str| text.split_whitespace().map(|v| Labeled::new("", v)).collect::<Vec<_>>();
+        let mut got = list(mine);
+        in_their_order(&mut got, &list(known), &list(theirs));
+        assert_eq!(got, list(wanted), "{known} | {mine} | {theirs}");
+    }
 }

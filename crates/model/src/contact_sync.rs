@@ -463,13 +463,24 @@ pub struct ContactOp {
     pub known_phones: Vec<Labeled>,
 }
 
-/// The owner's list `mine` in the order of the server's, `theirs`, where that isn't the order the
-/// server was last known to have them in (`known`) and the owner didn't put them in another.
+/// Puts the owner's list `mine` in the order of the server's, `theirs`, where that isn't the order
+/// the server was last known to have them in (`known`) and the owner didn't put them in another
+/// (#3041). One the server doesn't have (new or corrected here) keeps its place in the list.
 pub fn in_their_order(mine: &mut [Labeled], known: &[Labeled], theirs: &[Labeled]) {
-    let place = |list: &[Labeled], a: &Labeled| list.iter().position(|b| b.value.trim().eq_ignore_ascii_case(a.value.trim()));
-    let as_known = |list: &[Labeled]| list.iter().filter_map(|a| place(known, a)).is_sorted();
-    if as_known(mine) && !as_known(theirs) {
-        mine.sort_by_key(|a| place(theirs, a).unwrap_or(usize::MAX));
+    let values = |list: &[Labeled]| list.iter().map(|a| a.value.trim().to_ascii_lowercase()).collect::<Vec<_>>();
+    let (ours, known, theirs) = (values(mine), values(known), values(theirs));
+    // (Whether those that both lists have stand in the same order in both.)
+    let alike = |a: &[String], b: &[String]| a.iter().filter(|v| b.contains(v)).eq(b.iter().filter(|v| a.contains(v)));
+    if !alike(&ours, &known) || alike(&theirs, &known) {
+        return;
+    }
+    let (at, mut had): (Vec<usize>, Vec<(usize, Labeled)>) =
+        ours.iter().zip(&*mine).enumerate().filter_map(|(i, (v, a))| Some((i, (theirs.iter().position(|t| t == v)?, a.clone())))).unzip();
+    had.sort_by_key(|(place, _)| *place);
+    for (i, (_, a)) in at.into_iter().zip(had) {
+        if let Some(slot) = mine.get_mut(i) {
+            *slot = a;
+        }
     }
 }
 
