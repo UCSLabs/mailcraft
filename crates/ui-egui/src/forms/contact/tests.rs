@@ -326,6 +326,17 @@ fn a_contacts_entries_are_moved_up_and_down() {
         w.run_steps(5);
         assert_eq!(order(&w), now);
     }
+    // Held, Space is one press: its repeats don't take the row further.
+    for repeat in [false, true, true] {
+        w.event(egui::Event::Key { key: egui::Key::Space, physical_key: None, pressed: true, repeat, modifiers: Default::default() });
+        w.run_steps(3);
+    }
+    assert_eq!(order(&w), ["work a", "other c", "home b"]);
+    w.event(egui::Event::Key { key: egui::Key::Space, physical_key: None, pressed: false, repeat: false, modifiers: Default::default() });
+    w.run_steps(2);
+    w.key_press(egui::Key::Space);
+    w.run_steps(5);
+    assert_eq!(order(&w), ["other c", "work a", "home b"]);
     w.get_by_label("Save").click();
     w.run_steps(5);
     let c = w.state().session.mailbox.contact(lin).unwrap().clone();

@@ -731,6 +731,49 @@ fn a_preference_given_elsewhere_stands_unless_the_order_was_changed_here() {
 fn copies_put_in_another_order_lose_nothing_they_hide() {
     let server = at_home(&[("1 Mill Lane", "", "A"), ("1 Mill Lane", "", "B"), ("2 Mill Lane", "", "C")]);
     assert_eq!(flats_unkeyed(&server, |a| a.rotate_right(1)), [is("a1", "A"), is("a2", "B"), is("a3", "C")]);
+    // One that says which entry it is gets that one, though a copy that doesn't comes before it.
+    let mut values = read(&server).unwrap();
+    values.addresses.swap(0, 1);
+    values.addresses[0] = values.addresses[0].text();
+    values.addresses.swap(1, 2);
+    let p = patch(&server, &values, &[ContactField::Addresses].into());
+    let pref = |key: &str| p["addresses"][key]["pref"].as_u64();
+    assert_eq!((pref("a2"), pref("a3"), pref("a1")), (Some(1), Some(2), Some(3)));
+}
+
+/// Another device puts an e-mail address or a number first while a label changed here waits: it
+/// stays first. One the owner moved here goes where the owner put it (#3041).
+#[test]
+fn an_order_given_elsewhere_stands_unless_it_was_changed_here() {
+    let mut server = at_home(&[]);
+    server["emails"] = json!({"e1": {"address": "one@example.org"}, "e2": {"address": "two@example.org"}, "e3": {"address": "three@example.org"}});
+    server["phones"] = json!({"p1": {"number": "+1 555 0100"}, "p2": {"number": "+1 555 0101"}});
+    let known = read(&server).unwrap();
+    server["emails"]["e2"]["pref"] = json!(1);
+    server["phones"]["p2"]["pref"] = json!(1);
+    let order = |change: &dyn Fn(&mut RemoteContact)| {
+        let mut op =
+            ContactOp { known_emails: known.emails.clone(), known_phones: known.phones.clone(), values: known.clone(), ..Default::default() };
+        change(&mut op.values);
+        let mut card = server.clone();
+        for (property, value) in patch(&server, &with_those_that_came(&server, &op), &[ContactField::Emails, ContactField::Phones].into()) {
+            card[property.as_str()] = value;
+        }
+        let back = read(&card).unwrap();
+        let said = |list: &[Labeled]| list.iter().map(|l| format!("{} {}", l.label, l.value).trim().to_string()).collect::<Vec<_>>().join(", ");
+        (said(&back.emails), said(&back.phones))
+    };
+    let got = order(&|c| (c.emails[0].label, c.phones[0].label) = ("work".into(), "home".into()));
+    assert_eq!(got, ("two@example.org, work one@example.org, three@example.org".into(), "+1 555 0101, home +1 555 0100".into()));
+    let got = order(&|c| c.emails.rotate_right(1));
+    assert_eq!(got.0, "three@example.org, one@example.org, two@example.org");
+    // An address corrected here, with nothing moved anywhere, stays in its place.
+    server["emails"]["e2"].as_object_mut().unwrap().remove("pref");
+    let mut op = ContactOp { known_emails: known.emails.clone(), values: known.clone(), ..Default::default() };
+    op.values.emails[0].value = "first@example.org".into();
+    let p = patch(&server, &with_those_that_came(&server, &op), &[ContactField::Emails].into());
+    let back = read(&json!({"id": "CC1", "emails": p["emails"]})).unwrap();
+    assert_eq!(back.emails.iter().map(|e| e.value.as_str()).collect::<Vec<_>>(), ["first@example.org", "two@example.org", "three@example.org"]);
 }
 
 #[test]

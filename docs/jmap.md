@@ -187,7 +187,8 @@ to its server, and sends mail through it. The command line has no way to reach a
   from the card as the server has it then, so what the card holds and MailCraft doesn't show (instant
   messaging addresses, a title in a name, an entry's preference) stays. The order you give its numbers
   and addresses is kept on the card too, as each entry's preference where the card doesn't read in that
-  order by itself (#3041). A change made on both sides
+  order by itself (#3041); an order another device gave it stays unless you changed it here too. A change
+  made on both sides
   keeps yours for the fields you changed and the server's for the rest. A change the server refuses
   is put back to how the server has it and said once; one it can't take now (busy, failing) is tried
   again later. A contact deleted from one folder leaves only that address book: the server deletes

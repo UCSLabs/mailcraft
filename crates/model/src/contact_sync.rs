@@ -455,6 +455,22 @@ pub struct ContactOp {
     /// ([`with_addresses_that_came`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub known_addresses: Option<Vec<PostalAddress>>,
+    /// For a change of the e-mail addresses, and of the phone numbers: those its server was last
+    /// known to have, in its order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub known_emails: Vec<Labeled>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub known_phones: Vec<Labeled>,
+}
+
+/// The owner's list `mine` in the order of the server's, `theirs`, where that isn't the order the
+/// server was last known to have them in (`known`) and the owner didn't put them in another.
+pub fn in_their_order(mine: &mut [Labeled], known: &[Labeled], theirs: &[Labeled]) {
+    let place = |list: &[Labeled], a: &Labeled| list.iter().position(|b| b.value.trim().eq_ignore_ascii_case(a.value.trim()));
+    let as_known = |list: &[Labeled]| list.iter().filter_map(|a| place(known, a)).is_sorted();
+    if as_known(mine) && !as_known(theirs) {
+        mine.sort_by_key(|a| place(theirs, a).unwrap_or(usize::MAX));
+    }
 }
 
 /// The owner's list `mine`, which waits to go up, with the addresses another device added to those
@@ -470,6 +486,8 @@ pub struct ContactOp {
 ///
 /// One that arrived with its answer lost and was edited here since can't be told from another
 /// device's: both are kept, rather than one lost. One removed there goes up again with the list.
+///
+/// Put in another order there, they are in that one, unless the owner reordered the list here too (#3041).
 pub fn with_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress], theirs: &[PostalAddress]) -> Vec<PostalAddress> {
     let place = |a: &PostalAddress| [&a.street, &a.city, &a.region, &a.postal_code, &a.country].map(|part| part.trim().to_string());
     // (A key alone tells nothing: its entry may say another address now. Its text here may have been
@@ -514,6 +532,11 @@ pub fn with_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress],
             Some(own) => (own.key, own.read_as) = (came.key.clone(), came.read_as.clone()),
             None => out.push(came.clone()),
         }
+    }
+    let at = |list: &[PostalAddress], a: &PostalAddress| list.iter().position(|b| !a.key.is_empty() && b.key == a.key).unwrap_or(usize::MAX);
+    let as_known = |list: &[PostalAddress]| list.iter().map(|a| at(known, a)).is_sorted();
+    if as_known(mine) && !as_known(theirs) {
+        out.sort_by_key(|a| at(theirs, a));
     }
     out
 }

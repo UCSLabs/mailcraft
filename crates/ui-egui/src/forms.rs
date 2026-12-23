@@ -4092,6 +4092,8 @@ mod contact {
 
         /// Lay out the form. Returns `true` when the dialog should close.
         pub fn show(&mut self, app: &mut MailApp, ui: &mut Ui) -> bool {
+            // A held Space on Move Down is one press: its repeats would take the row to the end and back.
+            ui.input_mut(|i| crate::keys::drop_repeats(i, &[egui::Key::Space]));
             let mut add_key = false;
             let mut pass = Pass::new(ui, &app.session, &mut self.focus);
             // A new contact takes the categories of the account it goes to.

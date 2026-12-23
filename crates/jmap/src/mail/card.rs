@@ -17,7 +17,7 @@
 
 use mailcraft_model::Labeled;
 use mailcraft_model::PostalAddress;
-use mailcraft_model::contact_sync::{ContactField, ContactOp, with_addresses_that_came};
+use mailcraft_model::contact_sync::{ContactField, ContactOp, in_their_order, with_addresses_that_came};
 use mailcraft_model::remote::RemoteContact;
 use mailcraft_time::Date;
 use serde_json::{Map, Value, json};
@@ -362,20 +362,21 @@ fn rebuilt<T: PartialEq>(
 fn addresses_rebuilt(server: &Value, wanted: &[PostalAddress]) -> Value {
     let had: Vec<(&String, &Map<String, Value>)> = entries(server, "addresses").into_iter().filter(|(_, e)| !address_of(e).is_empty()).collect();
     let text = PostalAddress::text;
-    // The same ones in another order: each is an entry that says what it does, copies too, and none
-    // loses what it hides.
+    // The same ones in another order: each is an entry that says what it does, copies too (first the
+    // one its key names), and none loses what it hides.
     let sorted = |mut said: Vec<String>| {
         said.sort();
         said
     };
     if sorted(had.iter().map(|(_, e)| address_of(e).said()).collect()) == sorted(wanted.iter().map(PostalAddress::said).collect()) {
         let mut free: Vec<usize> = (0..had.len()).collect();
-        let mut take = |w: &PostalAddress| {
-            let is = |i: &usize, key: &str| had.get(*i).is_some_and(|(k, e)| (key.is_empty() || *k == key) && address_of(e) == text(w));
-            let at = free.iter().position(|i| is(i, &w.key)).or_else(|| free.iter().position(|i| is(i, "")))?;
-            Some(free.remove(at))
-        };
-        let slots = wanted.iter().map(&mut take).collect();
+        let mut slots: Vec<Option<usize>> = vec![None; wanted.len()];
+        for named in [true, false] {
+            for (slot, w) in slots.iter_mut().zip(wanted).filter(|(slot, _)| slot.is_none()) {
+                let is = |i: &usize| had.get(*i).is_some_and(|(k, e)| (!named || **k == w.key) && address_of(e) == text(w));
+                *slot = free.iter().position(is).map(|at| free.remove(at));
+            }
+        }
         return written(server, "addresses", "a", &had, slots, wanted, |e, _| e.clone(), address_entry);
     }
     let named = |key: &str| !key.is_empty() && wanted.iter().filter(|w| w.key == key).count() == 1;
@@ -580,14 +581,17 @@ pub(super) fn made(values: &RemoteContact, book: &str, uid: &str) -> Map<String,
 /// The values of `op`, with the addresses another device added to the card `server`, or changed
 /// there, since the owner's list was made: they stay, and where the card has them, unless the owner
 /// put the list in another order.
+/// The order of e-mail addresses and phone numbers another device gave the card stands too.
 pub(super) fn with_those_that_came(server: &Value, op: &ContactOp) -> RemoteContact {
     let mut values = op.values.clone();
+    let now = fields_of(server);
+    in_their_order(&mut values.emails, &op.known_emails, &now.emails);
+    in_their_order(&mut values.phones, &op.known_phones, &now.phones);
     if let Some(known) = &op.known_addresses {
-        let theirs = fields_of(server).addresses;
-        values.addresses = with_addresses_that_came(&op.values.addresses, known, &theirs);
+        values.addresses = with_addresses_that_came(&op.values.addresses, known, &now.addresses);
         let place = |list: &[PostalAddress], a: &PostalAddress| list.iter().position(|b| !a.key.is_empty() && b.key == a.key).unwrap_or(usize::MAX);
         if op.values.addresses.iter().map(|a| place(known, a)).is_sorted() {
-            values.addresses.sort_by_key(|a| place(&theirs, a));
+            values.addresses.sort_by_key(|a| place(&now.addresses, a));
         }
     }
     values
