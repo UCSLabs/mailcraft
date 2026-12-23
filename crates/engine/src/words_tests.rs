@@ -688,12 +688,13 @@ mod in_step {
         let mut s = session(&path);
         s.view.search.clear();
         let _ = s.rows();
-        if s.word_index() != crate::WordIndex::Complete {
-            assert!(!s.let_go_of_words());
+        // (The build is on a thread of its own, and can end between any two lines here: then the
+        // index is let go of at once. Told no, it is still there.)
+        if !s.let_go_of_words() {
             assert_ne!(s.word_index(), crate::WordIndex::Off);
+            s.wait_for_word_index();
+            assert!(s.let_go_of_words());
         }
-        s.wait_for_word_index();
-        assert!(s.let_go_of_words());
         assert_eq!(s.word_index(), crate::WordIndex::Off);
     }
 
