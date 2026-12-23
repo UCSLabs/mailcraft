@@ -875,6 +875,10 @@ fn an_order_given_elsewhere_moves_only_what_the_server_has() {
         ("w:a h:a b", "x:a h:a b", "b w:a h:a", "b x:a h:a"),
         ("w:a h:a b", "w:a h:a x:b", "h:a w:a b", "h:a w:a x:b"),
         ("w:a h:a b", "h:a h:a b", "b w:a h:a", "b h:a h:a"),
+        // One deleted and the other given a new label.
+        ("w:a b h:a", "b x:a", "h:a b", "x:a b"),
+        ("w:a b h:a", "x:a b", "h:a b", "x:a b"),
+        ("w:a b h:a", "h:a b", "b h:a", "h:a b"),
         ("", "a b", "b a", "a b"),
         ("a b", "", "b a", ""),
     ] {

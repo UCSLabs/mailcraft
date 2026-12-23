@@ -488,19 +488,28 @@ fn places<T: PartialEq>(list: &[T], there: &[T], same: impl Fn(&T, &T) -> bool) 
     places
 }
 
-/// Whether what `list` and `known` both have (`same`) stands in another order in `list`.
+/// Whether what `list` and `known` both have (`same`) stands in another order in `list`: it can't be
+/// paired off from the top down without leaving one out, or parting two that are just the same.
 pub fn reordered<T: PartialEq>(list: &[T], known: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
-    let ours: Vec<&T> = list.iter().filter(|a| known.iter().any(|k| same(a, k))).collect();
-    let was: Vec<&T> = known.iter().filter(|k| list.iter().any(|a| same(a, k))).collect();
-    // (One number under two labels: each still there, and at the other's place.)
-    let swapped = |a: &T, k: &T| a != k && was.contains(&a) && ours.contains(&k);
-    if ours.len() == was.len() && ours.iter().zip(&was).all(|(a, k)| same(a, k) && !swapped(a, k)) {
-        return false;
+    // (How many pairs, and how many of them just the same.)
+    let mut all = (0usize, 0usize);
+    for (place, a) in places(list, known, &same).into_iter().zip(list) {
+        if let Some(k) = place.and_then(|at| known.get(at)) {
+            all = (all.0.saturating_add(1), all.1.saturating_add(usize::from(a == k)));
+        }
     }
-    // (One of several alike is gone: whichever leaves the others in their order.)
-    let mut left = known.iter();
-    let mut had = places(list, known, same).into_iter().flatten().filter_map(|at| known.get(at));
-    had.any(|k| !left.any(|l| l == k))
+    // The most of them in order: for each of `known`, with those up to it.
+    let mut most = vec![(0usize, 0usize); known.len()];
+    for a in list {
+        let (mut above, mut left) = ((0usize, 0usize), (0, 0));
+        for (cell, k) in most.iter_mut().zip(known) {
+            let pair = if same(a, k) { (above.0.saturating_add(1), above.1.saturating_add(usize::from(a == k))) } else { (0, 0) };
+            above = *cell;
+            *cell = above.max(left).max(pair);
+            left = *cell;
+        }
+    }
+    most.last().is_some_and(|in_order| *in_order < all)
 }
 
 /// Puts what `mine` shares with `theirs` (`same`) in the order it has there. What `theirs` doesn't
