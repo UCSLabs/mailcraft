@@ -45,7 +45,7 @@ use crate::delete_check::Found;
 use crate::error::{Error, ResponseCode};
 use crate::folder::Store;
 use crate::http::HttpExchange;
-use crate::run::{Asked, Run, base};
+use crate::run::{Asked, BUSY_TRIES, Run, Stop, base};
 
 /// Most markers one run looks for clear copies of (the engine asks for no more).
 const MAX_CLEAR_COPIES: usize = 10;
@@ -330,24 +330,44 @@ impl<E: HttpExchange> Run<'_, E> {
                 self.ask_once(&op.element(), &|reply| op.answer(reply)).await.map(|id| folder(&id, "", parent))
             }
             FolderChange::Delete { id, shown } => {
-                // Only what the owner was shown goes with it (AU3-H7): the server is asked what it
-                // holds there first, and anything more keeps the folder (and the folder list is read
-                // afresh, so that it comes back here).
-                match self.unshown(id, shown).await? {
-                    Found::Gone => return Ok(Some(ChangeOutcome::Gone)),
-                    Found::Unshown(0) => {}
-                    Found::Unshown(items) => {
-                        self.reread_folders = true;
-                        return Ok(Some(ChangeOutcome::NotShown { items }));
+                let op = DeleteFolder::new(id, DeleteMode::SoftDelete);
+                // (How many times the check was made again: at most as often as one request is, #3141.)
+                let mut again = 0u32;
+                loop {
+                    // Only what the owner was shown goes with it (AU3-H7): the server is asked what it
+                    // holds there first, and anything more keeps the folder (and the folder list is read
+                    // afresh, so that it comes back here).
+                    match self.unshown(id, shown).await? {
+                        Found::Gone => return Ok(Some(ChangeOutcome::Gone)),
+                        Found::Unshown(0) => {}
+                        Found::Unshown(items) => {
+                            self.reread_folders = true;
+                            return Ok(Some(ChangeOutcome::NotShown { items }));
+                        }
+                        Found::Stale if again < BUSY_TRIES => {
+                            again = again.saturating_add(1);
+                            continue;
+                        }
+                        // (A server that has to be waited for in every check: none of them says what
+                        // it holds now.)
+                        Found::Stale | Found::Unknown => {
+                            self.reread_folders = true;
+                            let why = "what the server holds in it couldn't be checked first, so nothing was deleted".to_owned();
+                            return Ok(Some(ChangeOutcome::Refused { why }));
+                        }
                     }
-                    Found::Unknown => {
-                        self.reread_folders = true;
-                        let why = "what the server holds in it couldn't be checked first, so nothing was deleted".to_owned();
-                        return Ok(Some(ChangeOutcome::Refused { why }));
+                    match self.ask_now(&op.element(), &|reply| op.answer(reply)).await {
+                        // (A busy server may ask for minutes, and mail may come in meanwhile: what it
+                        // holds is checked again before it is asked again, #3141.)
+                        Err(Asked::Stop(Stop::Busy(seconds))) if again < BUSY_TRIES => {
+                            again = again.saturating_add(1);
+                            if !(self.wait)(seconds.saturating_mul(1000)) {
+                                return Err(Asked::Stop(Stop::Cancelled));
+                            }
+                        }
+                        asked => break asked.map(|()| GraphFolder::default()),
                     }
                 }
-                let op = DeleteFolder::new(id, DeleteMode::SoftDelete);
-                self.ask(&op.element(), &|reply| op.answer(reply)).await.map(|()| GraphFolder::default())
             }
         };
         match asked {

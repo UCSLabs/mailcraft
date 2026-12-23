@@ -208,6 +208,9 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) page: u32,
     /// The pages were shrunk this run: said once, with no folder named.
     pub(crate) page_said: bool,
+    /// How many times a request was made again after a busy server's wait: what was read before one
+    /// may be minutes old (the check before a folder is deleted for good, #3141).
+    pub(crate) waits: u32,
 }
 
 /// No host saying which folder is on screen: the request's word stands.
@@ -240,6 +243,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             on_screen: &no_folder,
             page: PAGE,
             page_said: false,
+            waits: 0,
         }
     }
 }
@@ -247,16 +251,23 @@ impl<'a, E: HttpExchange> Run<'a, E> {
 impl<E: HttpExchange> Run<'_, E> {
     /// Sends `operation` and reads the answer with `read`, again after a busy server's wait.
     pub(crate) async fn ask<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>) -> Result<T, Asked> {
-        self.ask_with(operation, read, false).await
+        self.ask_with(operation, read, false, BUSY_TRIES).await
+    }
+
+    /// [`Run::ask`] for a request that rests on what was read just before it: a busy server isn't
+    /// waited for here but is [`Stop::Busy`] at once, so that the caller waits and reads that again.
+    pub(crate) async fn ask_now<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>) -> Result<T, Asked> {
+        self.ask_with(operation, read, false, 0).await
     }
 
     /// [`Run::ask`] for an operation that makes or sends something: never sent twice, and an answer
     /// that was lost, or that is none the service gives, is [`Asked::Lost`].
     pub(crate) async fn ask_once<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>) -> Result<T, Asked> {
-        self.ask_with(operation, read, true).await
+        self.ask_with(operation, read, true, BUSY_TRIES).await
     }
 
-    async fn ask_with<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>, once: bool) -> Result<T, Asked> {
+    /// `waits`: how many times a busy server is waited for before the request is given up.
+    async fn ask_with<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>, once: bool, waits: u32) -> Result<T, Asked> {
         let mut tries = 0u32;
         loop {
             if self.cancel.load(Ordering::Relaxed) {
@@ -309,9 +320,10 @@ impl<E: HttpExchange> Run<'_, E> {
                         }
                         return Err(Asked::Bad);
                     }
-                    if tries > BUSY_TRIES {
+                    if tries > waits {
                         return Err(Asked::Stop(Stop::Busy(back_off_ms.div_ceil(1000).max(1))));
                     }
+                    self.waits = self.waits.saturating_add(1);
                     if !(self.wait)(back_off_ms) {
                         return Err(Asked::Stop(Stop::Cancelled));
                     }

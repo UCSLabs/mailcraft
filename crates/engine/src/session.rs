@@ -260,10 +260,26 @@ pub enum Pane {
 #[serde(rename_all = "camelCase")]
 pub enum AfterRemoval {
     /// The row that takes its place, the one below.
-    #[default]
     Below,
     /// The nearest row above it.
     Above,
+    /// The way the keyboard last went through the list: above after Up, below after Down, and
+    /// below when the keyboard has not moved since the list was clicked or changed
+    /// ([`Selection::heading`]). The default: it is "below" until the owner goes up the list.
+    #[default]
+    Heading,
+}
+
+/// Which way the keyboard last went through the message list, and where to: the row it came to,
+/// in which list, sorted how. It is the list's heading while the focus stays on that row of that
+/// list: a click elsewhere, another folder, tab or search, or another sort leave none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Heading {
+    /// `Below` going down, `Above` going up.
+    way: AfterRemoval,
+    row: (Id, u16),
+    list: ListOf,
+    sort: (SortBy, bool, bool),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -475,6 +491,11 @@ impl ViewState {
     pub fn selected_weeks(&self) -> Option<i64> {
         (2..=6).contains(&self.weeks).then_some(i64::from(self.weeks))
     }
+
+    /// How the message list is put in order: by what, which way, and in conversations or not.
+    pub(crate) fn order(&self) -> (SortBy, bool, bool) {
+        (self.sort, self.sort_descending, self.conversations)
+    }
 }
 
 impl Default for ViewState {
@@ -613,6 +634,10 @@ pub struct Selection {
     /// or pick messages (#428). See [`Session::kept`]. Shared with the undo steps that hold it.
     #[serde(skip)]
     pub stays: Option<Arc<Stays>>,
+    /// Which way the keyboard last went through the list, for File › Options › Mail › After moving
+    /// or deleting › the way I was going ([`Session::heading`]). Never saved.
+    #[serde(skip)]
+    pub(crate) heading: Option<Heading>,
 }
 
 /// The messages the message list keeps while they are selected, and the list it keeps them in.
@@ -792,6 +817,7 @@ impl Selection {
         self.anchor_row = other.anchor_row;
         self.whole = other.whole.clone();
         self.stays = other.stays.clone();
+        self.heading = other.heading.clone();
     }
 }
 
@@ -1230,6 +1256,12 @@ pub struct Prefs {
     /// and the next begins is seen at a glance (`view.shadeRows`, #1657).
     #[serde(skip_serializing_if = "is_false")]
     pub shade_rows: bool,
+    /// An unread message wears a bar in the accent down its row's left edge in place of the dot,
+    /// and its subject and time are in the accent's colour too, so that unread mail stands out
+    /// down the list (`view.highlightUnread`, #2817). Off unless the owner turns it on, so the list
+    /// keeps its dot for everybody else.
+    #[serde(skip_serializing_if = "is_false")]
+    pub highlight_unread: bool,
     /// How large the text of the message being read is, in percent (`view.zoom`): read through
     /// [`Prefs::zoom_percent`], which keeps it in range whatever the settings file says.
     pub zoom: u16,
@@ -1286,7 +1318,7 @@ impl Default for Prefs {
             work_start: 8,
             work_end: 17,
             mark_read_on_open: true,
-            after_removal: AfterRemoval::Below,
+            after_removal: AfterRemoval::Heading,
             read_delay: 0,
             default_reminder: Some(15),
             quote_on_reply: true,
@@ -1310,6 +1342,7 @@ impl Default for Prefs {
             recent_zones: Vec::new(),
             tight_spacing: false,
             shade_rows: false,
+            highlight_unread: false,
             zoom: Prefs::ZOOM_DEFAULT,
             recent_searches: Vec::new(),
             offline: false,
@@ -2342,6 +2375,20 @@ impl Session {
         }
     }
 
+    /// The offset at `ts`, in minutes east of UTC, that the times of `account`'s mail are shown
+    /// by (#1903): its own time zone's, when the owner gave it one; else the zone the calendar is
+    /// shown in ([`Session::offset_at`]), as for every account before there were zones of their own.
+    pub fn mail_offset_at(&self, account: Id, ts: Timestamp) -> i32 {
+        // (Asked for with every row of a list: most mailboxes have no account with a zone of its own.)
+        if self.mailbox.accounts.iter().all(|a| a.time_zone.is_empty()) {
+            return self.offset_at(ts);
+        }
+        match self.mailbox.account(account).and_then(mailcraft_model::Account::own_zone) {
+            Some(zone) => zone.offset_at(ts),
+            None => self.offset_at(ts),
+        }
+    }
+
     /// The wall-clock time in the zone the calendar is shown in at `ts`, by the same offset as
     /// [`Session::offset_at`] (the phone's, where the system names no zone).
     pub fn wall_at(&self, ts: Timestamp) -> DateTime {
@@ -2467,6 +2514,32 @@ impl Session {
 
     pub fn today(&self) -> Date {
         self.local_now().date
+    }
+
+    /// The keyboard went `way` (`Below` or `Above`) through the message list, to the row the focus
+    /// is on now. An agent's moves leave no heading, and take the owner's with them: where the
+    /// owner's Delete goes is the owner's, and the focus is no longer where they left it.
+    pub(crate) fn went(&mut self, way: AfterRemoval) {
+        if self.agent.is_none() {
+            self.keep_heading(way);
+        } else {
+            self.sel.heading = None;
+        }
+    }
+
+    /// The list's heading is `way`, from the row the focus is on now: after a removal, so that
+    /// Delete, Delete goes on the same way.
+    pub(crate) fn keep_heading(&mut self, way: AfterRemoval) {
+        let sort = self.view.order();
+        self.sel.heading = self.sel.focus().map(|id| Heading { way, row: (id, self.sel.focus_copy()), list: self.list_of(), sort });
+    }
+
+    /// Which way the keyboard last went through the list, while the focus is still on the row it
+    /// came to, in the same list sorted the same way; `None` otherwise.
+    pub(crate) fn heading(&self) -> Option<AfterRemoval> {
+        let h = self.sel.heading.as_ref()?;
+        let here = (self.sel.focus()?, self.sel.focus_copy());
+        (h.row == here && h.sort == self.view.order() && h.list == self.list_of()).then_some(h.way)
     }
 
     /// The list in view ([`ListOf`]), as made on today's date in this zone.
@@ -6392,6 +6465,12 @@ impl Session {
                 if list_before != self.list_of() {
                     self.view.open.clear();
                     self.keep_shown();
+                    // And no heading: coming back to the list it was made in doesn't find it again.
+                    self.sel.heading = None;
+                }
+                // Another order leaves none either: sorted back as it was, it isn't found again.
+                if view.order() != self.view.order() {
+                    self.sel.heading = None;
                 }
                 // A message is picked as its conversation only while it is selected: let go of in
                 // any way (another folder, a search), it isn't when it is picked again (#503).

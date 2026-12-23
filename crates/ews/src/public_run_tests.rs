@@ -1620,6 +1620,7 @@ fn public_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, serve
         send_cap: usize::MAX,
         route: None,
         routes: Default::default(),
+        waits: 0,
         page: crate::run::PAGE,
         page_said: false,
         store: crate::folder::Store::Primary,
