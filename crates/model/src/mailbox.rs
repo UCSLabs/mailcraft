@@ -5408,20 +5408,19 @@ impl Mailbox {
                         && row.owner == crate::contact_sync::FolderOwner::Public
                         && shown.contains(&(row.account, row.remote.clone()))
                         && let Some(swap_in) = f.clone().tidied()
+                        && per.get(&place(&f)).is_none_or(|n| *n < folder_cap(&f.owner))
                     {
-                        if per.get(&place(&f)).is_none_or(|n| *n < folder_cap(&f.owner)) {
-                            let kept = std::mem::replace(row, swap_in);
-                            public_rows.remove(&(kept.account, kept.remote.clone()));
-                            if let Some(n) = per.get_mut(&place(&kept)) {
-                                *n = n.saturating_sub(1);
-                            }
-                            *per.entry(place(&f)).or_default() += 1;
-                            public_held.insert((id, kept.account));
-                            dropped_mirrors.insert(id);
-                            mirror_accts.entry(id).or_default().insert(kept.account);
-                            changed = true;
-                            continue;
+                        let kept = std::mem::replace(row, swap_in);
+                        public_rows.remove(&(kept.account, kept.remote.clone()));
+                        if let Some(n) = per.get_mut(&place(&kept)) {
+                            *n = n.saturating_sub(1);
                         }
+                        *per.entry(place(&f)).or_default() += 1;
+                        public_held.insert((id, kept.account));
+                        dropped_mirrors.insert(id);
+                        mirror_accts.entry(id).or_default().insert(kept.account);
+                        changed = true;
+                        continue;
                     }
                     changed = true;
                     if !dropped_ids.insert(id) {
