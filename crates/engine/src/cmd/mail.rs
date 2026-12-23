@@ -121,7 +121,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"id"?: number} — a Digitally signed or Encrypted message read before the bytes it came as were kept (#30) has them downloaded again from its server at its account's next Send/Receive; nothing else of it changes. Refused for any other message, one that has them, and one no server has"#)
             .selection(check_again::needs_checkable),
         CommandSpec::new("mail.removeAttachment", "Remove Attachment", "Attachments › Actions", remove_attachment)
-            .params(r#"{"index": number, "id"?: number} — of a Digitally signed or Encrypted message, the bytes it came as go too (#30)"#)
+            .params(r#"{"index": number, "id"?: number} — of a Digitally signed or Encrypted message, the bytes it came as go too (#30). Refused while the message waits to be downloaded again from its server whole (#3100), which would bring the file back"#)
             .selection(needs_message),
     ]
 }
@@ -288,7 +288,9 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
 
 /// Reading a message marks it read (File › Options). Not an undo step: it follows the selection.
 /// Marked once the command is done ([`Session::opened`]): selecting changes nothing else of the
-/// mailbox, and is a reading command, which takes no copy of it.
+/// mailbox, and is a reading command, which takes no copy of it. Nor when a command that is a
+/// step selected it (the message a removal goes to, [`super::select_after_removal`], #2004):
+/// [`Session::run`] keeps the mark out of that step, so its Undo leaves the message read.
 /// Only when the reading pane shows it, or `open` says it is opened some other way (in a window
 /// of its own, #1734): with the pane off, selecting reads nothing.
 /// When File › Options waits some seconds first (#1757), a message in the reading pane is not
@@ -306,9 +308,25 @@ pub(crate) fn mark_opened(s: &mut Session, open: bool) {
     if open || s.prefs.read_delay == 0 {
         s.opened = Some(unread);
     } else {
-        s.read_waits = s.read_waits.wrapping_add(1);
-        s.waiting_read = Some((unread, s.read_waits));
+        wait_to_read(s, unread);
     }
+}
+
+/// [`mark_opened`], for a message the reading pane may not show yet: what a removal selects while
+/// a message is being written (#2004), which may have the reading pane (a reply written there,
+/// its message deleted by the trash icon of its row). Whether it does is the window's to say, so
+/// the message is not marked now but waits ([`Session::read_waiting`]), with no seconds to wait
+/// too, for the window to run `mail.markShownRead` once the pane shows it.
+pub(crate) fn mark_when_shown(s: &mut Session) {
+    mark_opened(s, false);
+    if let Some(unread) = s.opened.take() {
+        wait_to_read(s, unread);
+    }
+}
+
+fn wait_to_read(s: &mut Session, unread: Id) {
+    s.read_waits = s.read_waits.wrapping_add(1);
+    s.waiting_read = Some((unread, s.read_waits));
 }
 
 /// The one message selected, when it is unread and the reading pane shows it (or `open` says it
@@ -328,9 +346,13 @@ fn shown_unread(s: &Session, open: bool) -> Option<Id> {
 /// pane still shows it, alone and unread, and File › Options still marks it. Otherwise nothing
 /// changes. Either way it waits no more.
 fn mark_shown_read(s: &mut Session, _: &Value) -> CmdResult {
-    let Some((waiting, _)) = s.waiting_read.take() else { return done() };
+    let Some((waiting, wait)) = s.waiting_read.take() else { return done() };
     let in_mail = s.view.module == crate::session::Module::Mail;
     let marked = shown_unread(s, false).filter(|id| in_mail && *id == waiting);
+    // (The message a removal went to: no part of its step, as when marked at once, #2004.)
+    if let Some(id) = marked {
+        s.read_into_step(id, wait);
+    }
     s.opened = marked;
     Ok(json!({"marked": marked.is_some()}))
 }
@@ -1207,6 +1229,14 @@ fn open_attachment(s: &mut Session, v: &Value) -> CmdResult {
 
 fn remove_attachment(s: &mut Session, v: &Value) -> CmdResult {
     let (id, index) = attachment_target(s, v)?;
+    // One waiting to be downloaded whole from its server (its content gone from the content
+    // folder, #3100, or text read wrongly, #185) would have the file brought back by that
+    // download, and the bytes it came as with it: refused until it has come. (One whose original
+    // alone is asked for keeps its files, [`check_again::ask`], unless its server has had another
+    // version of it since, [`Message::stale`]: what comes is then taken whole, `take_mime`.)
+    if s.mailbox.message(id).is_some_and(|m| m.unfetched && (!m.original_wanted || m.stale)) {
+        return Err(fail("the message waits to be downloaded again from its server; an attachment can be removed once it has come"));
+    }
     let m = s.mailbox.message_mut(id)?;
     let removed = m.attachments.remove(index);
     // The bytes it came as hold the file still: they go with it (#30), so that a copy of the
@@ -1214,8 +1244,8 @@ fn remove_attachment(s: &mut Session, v: &Value) -> CmdResult {
     (m.original, m.parts_removed) = (None, true);
     // The server isn't told: what it says of whether the message has attachments no longer
     // holds, and what its parts say now stands for it until the server's copy is fetched again
-    // (#575). One waiting to be fetched again has its parts here: they say, not the hint kept
-    // for it. A draft goes by its own files anyway.
+    // (#575). One waiting for the bytes it came as alone has its parts here: they say, not the
+    // hint kept for it. A draft goes by its own files anyway.
     if !m.draft {
         m.attachments_on_server = false;
         // What is left is judged as it reads whole: a calendar file by its bytes (meeting mail or

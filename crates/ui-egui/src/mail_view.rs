@@ -72,6 +72,12 @@ const TEXT_RIGHT: f32 = 98.0;
 const QUICK_TARGET: egui::Vec2 = egui::vec2(28.0, 22.0);
 /// The clear space between the quick actions, and between them and the marks before them.
 const QUICK_GAP: f32 = 6.0;
+/// How far in from the list's sides a selected row's card is drawn (where it has an outline
+/// rather than a bar).
+const ROW_CARD_INSET: f32 = 4.0;
+/// The clear space between the quick actions and the card's right edge, so that a hovered
+/// action's shade stays inside the card's outline.
+const QUICK_CARD_GAP: f32 = 2.0;
 /// The middle of the sender's capitals, from a row's top: they stand 15 below the line above.
 const SENDER_Y: f32 = 21.0;
 /// The middle of the subject's (and the time's) capitals, from a row's top.
@@ -115,7 +121,8 @@ fn drag_ghost(ui: &Ui) {
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     drag_ghost(ui);
-    if app.session.view.folder_pane {
+    // (The Folders view, #2727, is the pane: it shows even where the pane was hidden.)
+    if app.session.view.folder_pane || app.session.view.folder_list {
         crate::nav::folder_pane(app, ui);
     } else {
         // Hidden: a narrow strip stays, with the button that brings the pane back.
@@ -268,6 +275,17 @@ const DENSE_ROWS: f32 = 8.0;
 
 /// How wide the bar in the accent is down a selected row's left edge ([`Tokens::row_bar`]).
 const ROW_BAR_W: f32 = 3.0;
+/// How wide the bar in the accent is down an unread row's left edge with View › Highlight Unread
+/// Messages (#2817).
+const UNREAD_BAR_W: f32 = 4.0;
+
+/// Where an unread row's bar (View › Highlight Unread Messages, #2817) starts: beside the
+/// account's stripe when there is one, never under it, and in a look whose selection is a bar
+/// (#1203) just right of where that bar goes, so that a selected row shows both.
+fn unread_bar_left(rect: Rect, stripe: bool, row_bar: bool) -> f32 {
+    let edge = if stripe { rect.min.x + 2.0 + ACCOUNT_STRIPE } else { rect.min.x + ROW_INSET };
+    if row_bar { edge + ROW_BAR_W + 1.0 } else { edge }
+}
 
 /// How much shorter a row is in all: tighter spacing (`tight`) and a dense look (`dense`).
 fn row_tightening(tight: bool, dense: bool, one_line: bool) -> f32 {
@@ -357,6 +375,7 @@ fn sort_label(sort: SortBy) -> &'static str {
         SortBy::Categories => tl!("By Categories"),
         SortBy::Attachments => tl!("By Attachments"),
         SortBy::Flag => tl!("By Flag"),
+        SortBy::Read => tl!("By Read"),
     }
 }
 
@@ -373,6 +392,8 @@ fn direction_label(sort: SortBy, descending: bool) -> &'static str {
         (SortBy::Importance, false) => tl!("Low on top"),
         (SortBy::Attachments | SortBy::Flag, true) => tl!("Marked on top"),
         (SortBy::Attachments | SortBy::Flag, false) => tl!("Unmarked on top"),
+        (SortBy::Read, true) => tl!("Unread on top"),
+        (SortBy::Read, false) => tl!("Read on top"),
     }
 }
 
@@ -418,6 +439,23 @@ fn list_header(app: &mut MailApp, ui: &mut Ui) {
         for s in SortBy::ALL {
             crate::widgets::mi_check(ui, app, s.label(), s == sort, "view.sort", json!({"by": s}));
         }
+        // A second key (#2828): what the first ranks alike is put in order by it.
+        let then_by = app.session.view.then_by.first().copied();
+        let (primary, descending) = (sort, descending);
+        ui.menu_button(tl!("Then By"), |ui| {
+            crate::widgets::mi_check(ui, app, "None", then_by.is_none(), "view.sort", json!({"by": primary, "descending": descending}));
+            for s in SortBy::ALL.into_iter().filter(|s| *s != primary && *s != SortBy::Categories) {
+                let then = json!([{"by": s, "descending": s.starts_high()}]);
+                crate::widgets::mi_check(
+                    ui,
+                    app,
+                    s.label(),
+                    then_by.is_some_and(|k| k.by == s),
+                    "view.sort",
+                    json!({"by": primary, "descending": descending, "then": then}),
+                );
+            }
+        });
         ui.separator();
         crate::widgets::mi(ui, app, "Reverse Sort", "view.reverseSort", json!({}));
         let conv = app.session.view.conversations;
@@ -1179,7 +1217,18 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
             if unread { tl!("Mark as read") } else { tl!("Mark as unread") },
         )
     };
-    let strip = Rect::from_min_max(rect.min, pos2(rect.min.x + READ_STRIP, rect.max.y));
+    // Where mail of several accounts is listed together, its account's colour (#893): painted below.
+    let stripe_color = account_stripe(&app.session, &m);
+    // With View › Highlight Unread Messages the switch reaches over all of the row's bar (an
+    // unread row's, or the outline a read row shows under the pointer), which can end past
+    // `READ_STRIP` (#2817).
+    let highlighted = unread && app.session.prefs.highlight_unread;
+    let strip_end = if app.session.prefs.highlight_unread {
+        (rect.min.x + READ_STRIP).max(unread_bar_left(rect, stripe_color.is_some(), t.row_bar) + UNREAD_BAR_W)
+    } else {
+        rect.min.x + READ_STRIP
+    };
+    let strip = Rect::from_min_max(rect.min, pos2(strip_end, rect.max.y));
     let read_resp = read_switch(ui, strip, "msg_read");
     app.hit.add("messageRead", row.id, strip);
     let one = app.session.prefs.one_line || in_columns;
@@ -1235,7 +1284,11 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     let over = ui.rect_contains_pointer(rect) && egui::DragAndDrop::payload::<MessageDrag>(ui.ctx()).is_none();
     // Wide enough to hit without aiming, a gap between them, and short enough to stay off the
     // time on the subject's line.
-    let quick_inset = if app.overlay_scroll_bars { OVERLAY_SCROLL_INSET } else { 0.0 };
+    // In from a floating scroll bar's thumb, and inside a selected row's outlined card so that a
+    // hovered action's shade never crosses the card's edge (the card is drawn in from the list's
+    // edge; a selection drawn as a bar runs to the edge and needs no room).
+    let card_room = if t.row_bar { 0.0 } else { ROW_CARD_INSET + QUICK_CARD_GAP };
+    let quick_inset = (if app.overlay_scroll_bars { OVERLAY_SCROLL_INSET } else { 0.0 }).max(card_room);
     let flag_target = Rect::from_center_size(pos2(rect.max.x - quick_inset - QUICK_TARGET.x / 2.0, line1), QUICK_TARGET);
     let delete_rect = flag_target.translate(vec2(-(QUICK_TARGET.x + QUICK_GAP), 0.0));
     let flagged = m.flag == FlagStatus::Flagged;
@@ -1278,9 +1331,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // through the selection rather than being replaced by it; the pointer's shade goes over the
     // tint of a row that is not selected.
     // (With a bar in the accent instead of the outline, #1203, the card runs to the list's edge.)
-    let card = if t.row_bar { body.shrink2(vec2(0.0, 1.0)) } else { body.shrink2(vec2(4.0, 1.0)) };
-    // Where mail of several accounts is listed together, its account's colour (#893): painted below.
-    let stripe_color = account_stripe(&app.session, &m);
+    let card = if t.row_bar { body.shrink2(vec2(0.0, 1.0)) } else { body.shrink2(vec2(ROW_CARD_INSET, 1.0)) };
     let corner = f32::from(t.control_radius);
     if let Some(tint) = layers.flag {
         p.rect_filled(card, corner, tint);
@@ -1313,8 +1364,20 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     // Unread wears a dot in the accent; under the pointer a read message shows a ring, so the
     // switch can be found. Placed at body.min.x + 10 (8.5..15.5 from the row's edge) so it clears
     // both the left card/selection bar (<= 8) and a conversation's arrow (17..29, #2475).
+    // With View › Highlight Unread Messages it wears a bar in the accent down the row's left edge
+    // instead, as unread results from the server do, and a read row under the pointer the bar's
+    // faint outline in the ring's place (#2817; [`unread_bar_left`]).
     let dot = pos2(body.min.x + 10.0, line1);
-    if unread {
+    let bar_on = app.session.prefs.highlight_unread;
+    let bar_left = unread_bar_left(rect, stripe_color.is_some(), t.row_bar);
+    let bar = Rect::from_min_max(pos2(bar_left, body.min.y + 1.0), pos2(bar_left + UNREAD_BAR_W, body.max.y - 1.0));
+    if highlighted {
+        p.rect_filled(bar, 0.0, t.accent);
+        app.hit.add("messageUnreadBar", row.id, bar);
+    } else if read_hovered && bar_on {
+        p.rect_stroke(bar, 0.0, Stroke::new(1.0, t.selection_edge_unfocused), egui::StrokeKind::Inside);
+        app.hit.add("messageReadBarOutline", row.id, bar);
+    } else if unread {
         p.circle_filled(dot, 3.5, t.accent);
         app.hit.add("messageUnreadDot", row.id, Rect::from_center_size(dot, vec2(7.0, 7.0)));
     } else if read_hovered {
@@ -1348,7 +1411,7 @@ fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, lo
     if in_columns {
         // The count is the conversation's in every folder, as the row's lines give it (#503).
         let count = if row.conversation() { row.size() } else { 1 };
-        columns::paint(app, ui, &m, rect, unread, count, row.under.is_some(), false);
+        columns::paint(app, ui, &m, rect, unread, count, row.under.is_some(), false, under);
         if let Some((delete, flag)) = &quick {
             let flag_icon = if complete { "complete" } else { "flag" };
             for (resp, at, icon) in [(delete, delete_rect, "delete"), (flag, flag_target, flag_icon)] {
@@ -1512,10 +1575,13 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     let flag_mark = Rect::from_center_size(flag_target.center(), vec2(12.0, 12.0));
     let sender_line_end = if m.flag == FlagStatus::None { time_end } else { time_end.min(flag_mark.min.x - 2.0) };
     let mut x = sender_line_end;
-    let date =
-        crate::dates::list_label(mailcraft_engine::list::when(&m), app.session.now(), app.session.offset_at(m.date), app.session.prefs.twelve_hour);
+    let date = crate::dates::mail_label(&app.session, m.account, mailcraft_engine::list::when(&m));
+    // With View › Highlight Unread Messages an unread message's subject and time are in the
+    // accent's text colour too, not only its sender (#2817).
+    let highlight = app.session.prefs.highlight_unread;
+    let unread_ink = if highlight { ink(t.accent_text) } else { t.text };
     let (date_font, date_color) = match (unread, overdue) {
-        (true, false) => (semibold(LIST_TEXT), t.text),
+        (true, false) => (semibold(LIST_TEXT), unread_ink),
         (true, true) => (semibold(LIST_TEXT), ink(t.overdue)),
         (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
     };
@@ -1694,7 +1760,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     }
     let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
     let (sfont, scolor) = match (unread, overdue) {
-        (true, false) => (semibold(LIST_TEXT), t.text),
+        (true, false) => (semibold(LIST_TEXT), unread_ink),
         (true, true) => (semibold(LIST_TEXT), ink(t.overdue)),
         (false, _) => (regular(LIST_TEXT), if overdue { ink(t.overdue) } else { t.text }),
     };
@@ -1878,6 +1944,8 @@ mod from_sender_menu_tests;
 #[cfg(test)]
 mod hidden_selection_tests;
 #[cfg(test)]
+mod highlight_unread_tests;
+#[cfg(test)]
 mod list_height_tests;
 #[cfg(test)]
 mod open_conversation_tests;
@@ -1885,6 +1953,8 @@ mod open_conversation_tests;
 mod overlay_scroll_tests;
 #[cfg(test)]
 mod pane_width_tests;
+#[cfg(test)]
+mod quick_inside_card_tests;
 #[cfg(test)]
 mod readability_tests;
 #[cfg(test)]

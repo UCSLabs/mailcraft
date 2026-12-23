@@ -182,6 +182,41 @@ fn what_check_again_brings_after_the_message_changed_elsewhere_is_taken_whole() 
     assert_eq!(m.original_bytes(), Some(new.as_slice()));
 }
 
+/// A message Check again asked the original of, which its server has had another version of
+/// since, waits for a download taken whole, files and all (#566): Remove Attachment is refused
+/// until it has come, as for any message waiting to be downloaded whole (#3100), or the download
+/// would bring the file back. Before, the ask for the original alone let it through.
+#[test]
+fn a_file_is_not_removed_while_a_message_changed_elsewhere_waits_to_be_downloaded_whole() {
+    let (mut s, id) = read_before(AccountKind::Microsoft, SIGNED);
+    let account = s.mailbox.message(id).unwrap().account;
+    for (kind, server) in [(mailcraft_model::FolderKind::Inbox, "F"), (mailcraft_model::FolderKind::Drafts, "FD")] {
+        let folder = s.mailbox.folder_of_kind(account, kind).unwrap();
+        s.mailbox.folder_mut(folder).unwrap().server = Some(mailcraft_model::ServerFolder { id: server.into(), ..Default::default() });
+    }
+    s.run("mail.checkAgain", &json!({"id": id})).unwrap();
+    let mut index = Default::default();
+    let gone = mailcraft_model::sync::MessagePage { folder: "F".into(), removed: vec!["AAkA1".into()], link: "next".into(), ..Default::default() };
+    graph_down::take_page(&mut s.mailbox, &mut index, account, &gone, &mut Default::default());
+    let server = ServerMessage { id: "AAkA1".into(), folder: "FD".into(), change_key: "CK2".into(), ..Default::default() };
+    let back = mailcraft_model::sync::GraphMessage { server, subject: "Signed".into(), draft: Some(true), ..Default::default() };
+    let page = mailcraft_model::sync::MessagePage { folder: "FD".into(), messages: vec![back], ..Default::default() };
+    graph_down::take_page(&mut s.mailbox, &mut index, account, &page, &mut Default::default());
+    let m = s.mailbox.message(id).unwrap();
+    assert!(m.stale && m.unfetched && m.original_wanted, "{m:?}");
+    let had = m.attachments.len();
+    assert!(had > 0);
+    let refused = s.run("mail.removeAttachment", &json!({"id": id, "index": 0})).unwrap_err();
+    assert!(refused.to_string().contains("waits to be downloaded again"), "{refused}");
+    let m = s.mailbox.message(id).unwrap();
+    assert_eq!((m.attachments.len(), m.parts_removed, m.attachments_changed_here), (had, false, None));
+    // Come, it can be.
+    assert!(graph_down::take_fetched(&mut s.mailbox, &mut index, account, "AAkA1", SIGNED));
+    assert!(!s.mailbox.message(id).unwrap().unfetched);
+    s.run("mail.removeAttachment", &json!({"id": id, "index": 0})).unwrap();
+    assert!(s.mailbox.message(id).unwrap().parts_removed);
+}
+
 #[test]
 fn a_message_a_part_was_removed_from_is_never_checked_again() {
     for kind in [AccountKind::Imap, AccountKind::Microsoft] {

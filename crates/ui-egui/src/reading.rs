@@ -614,7 +614,14 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
         signature::bar(app, ui, m, place, &t);
         let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
         let mut show_subject = |ui: &mut Ui| {
-            fields.add(ui, select::Field::Subject, egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text)).wrap());
+            // A number or a Latin word in an Arabic or Hebrew subject keeps its order (#2909).
+            let (shown, written) = ui.ctx().fonts_mut(|f| crate::upright::text(f, subject, semibold(17.0)));
+            fields.add_written(
+                ui,
+                select::Field::Subject,
+                egui::Label::new(egui::RichText::new(shown).font(semibold(17.0)).color(t.text)).wrap(),
+                written,
+            );
         };
         if place == Place::Pane {
             let spacing = 4.0;
@@ -670,7 +677,7 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
             }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
-                let when = crate::dates::header_label(m.date, app.session.offset_at(m.date), app.session.prefs.twelve_hour);
+                let when = crate::dates::header_label(m.date, app.session.mail_offset_at(m.account, m.date), app.session.prefs.twelve_hour);
                 // The date at the right; the name and address get what is left, cut short when
                 // the pane is narrow rather than run under the date (#630). A pane too narrow
                 // for both puts the date on a line of its own.
@@ -887,11 +894,7 @@ fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, t: &Tokens, pictures:
             );
             for id in thread.iter().rev().take(12) {
                 let Some(other) = app.session.mailbox.message(*id) else { continue };
-                let label = format!(
-                    "{} · {}",
-                    other.from.display(),
-                    crate::dates::list_label(other.date, app.session.now(), app.session.offset_at(other.date), app.session.prefs.twelve_hour)
-                );
+                let label = format!("{} · {}", other.from.display(), crate::dates::mail_label(&app.session, other.account, other.date));
                 let button = ui.add_enabled(
                     *id != m.id,
                     egui::Button::new(egui::RichText::new(label).font(regular(11.5))).min_size(vec2(0.0, 22.0)).corner_radius(6),
@@ -981,11 +984,14 @@ fn chip(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a: &mailcraft
     // The name it is opened and saved under, not the one the sender wrote: a right-to-left
     // override can make `fdp.exe` read as `exe.pdf`.
     let shown = mailcraft_engine::opening::file_name(&a.name);
-    let name_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(shown.clone(), regular(12.0), t.text).size().x).min(220.0);
+    // A number or a Latin word in an Arabic or Hebrew name keeps its order (#2909); what is read
+    // out and opened is the name as it is.
+    let (drawn, _) = ui.ctx().fonts_mut(|f| crate::upright::text(f, &shown, regular(12.0)));
+    let name_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(drawn.clone(), regular(12.0), t.text).size().x).min(220.0);
     let size = vec2(name_w + 44.0 + crate::ribbon::DROP_W, 38.0);
     file_item(app, ui, m, index, &shown, size, t, |painter, main| {
         icons::paint(painter, Rect::from_center_size(pos2(main.min.x + 17.0, main.center().y), vec2(20.0, 20.0)), "attach", t.icon, t.accent);
-        paint_clipped(painter, pos2(main.min.x + 34.0, main.min.y + 13.0), name_w + 4.0, &shown, regular(12.0), t.text);
+        paint_clipped(painter, pos2(main.min.x + 34.0, main.min.y + 13.0), name_w + 4.0, &drawn, regular(12.0), t.text);
         painter.text(
             pos2(main.min.x + 34.0, main.min.y + 27.0),
             Align2::LEFT_CENTER,
