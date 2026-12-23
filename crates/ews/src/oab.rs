@@ -8,7 +8,8 @@
 //!
 //! 1. Autodiscover (POX, [MS-OXDSCLI]) at the host of the account's Exchange Web Services address,
 //!    for `OABUrl`, where the address book is published. An `OABUrl` on any other host is not
-//!    followed: the sign-in goes to the account's server alone.
+//!    followed: the sign-in goes to the account's server alone, which is asked for that path
+//!    itself when the answer names no address of its own ([`oab_url_here`]).
 //! 2. `oab.xml` there, the table of contents ([MS-OXWOAB] 2.2.4.1): for the first address list,
 //!    the name of its full file of version 4 (`Full`, `ver="32"`), its sequence number and size.
 //! 3. That file, at most [`MAX_FILE`] bytes, unpacked and read by `mailcraft_oab` within its caps.
@@ -81,19 +82,37 @@ pub fn autodiscover_request(ews_url: &str, email: &str, authorization: &Secret) 
 /// Where the address book is, from an Autodiscover answer: the first `OABUrl` on the same server
 /// as `ews_url`, ending in `/`. `None` when the answer names none there.
 pub fn oab_url(body: &[u8], ews_url: &str) -> Result<Option<String>, Error> {
+    let here = origin(ews_url).ok_or(Error::Unexpected)?;
+    Ok(oab_urls(body)?.into_iter().find(|url| origin(url).as_deref() == Some(here.as_str())))
+}
+
+/// The address book's address on the account's own server, when the answer names it under another
+/// host alone: a server known by two names may write the one the account doesn't use. Only that
+/// `OABUrl`'s path is taken, asked for at the host of `ews_url`: the sign-in still goes to the
+/// account's server alone.
+pub fn oab_url_here(body: &[u8], ews_url: &str) -> Result<Option<String>, Error> {
+    let here = origin(ews_url).ok_or(Error::Unexpected)?;
+    Ok(oab_urls(body)?.iter().find_map(|url| {
+        let path = url.get(origin(url)?.len()..)?;
+        let plain = path.len() > 1 && !path.contains("//") && !path.contains('%') && !path.split('/').any(|part| part == "..");
+        (url.starts_with("https://") && plain).then(|| format!("{here}{path}"))
+    }))
+}
+
+/// Every `OABUrl` of an Autodiscover answer that is a whole, plain address, ending in `/`.
+fn oab_urls(body: &[u8]) -> Result<Vec<String>, Error> {
     let root = xml::parse(body).map_err(|_| Error::Malformed)?;
     if root.name != "Autodiscover" || *root.namespace != *ANSWER_SCHEMA {
         return Err(Error::Unexpected);
     }
     let account = root.find(&["Response", "Account"]).ok_or(Error::Unexpected)?;
-    let here = origin(ews_url).ok_or(Error::Unexpected)?;
-    let found = account
+    Ok(account
         .all("Protocol")
         .map(|protocol| protocol.text_of("OABUrl"))
         .filter(|url| !url.is_empty() && url.len() <= 2048 && !url.contains(['?', '#', '\\']) && !url.chars().any(char::is_whitespace))
-        .find(|url| origin(url).as_deref() == Some(here.as_str()))
-        .map(|url| if url.ends_with('/') { url.to_owned() } else { format!("{url}/") });
-    Ok(found)
+        .filter(|url| origin(url).is_some())
+        .map(|url| if url.ends_with('/') { url.to_owned() } else { format!("{url}/") })
+        .collect())
 }
 
 /// A GET of `url` with the sign-in.
@@ -306,9 +325,18 @@ pub async fn fetch<E: HttpExchange>(
 ) -> Result<Option<EwsAddressList>, OabError> {
     let go_on = || if cancel.load(Ordering::Relaxed) { Err(OabError::Cancelled) } else { Ok(()) };
     let answer = exchange.exchange(&autodiscover_request(ews_url, email, authorization)?).await.map_err(Error::from)?;
-    let url = oab_url(judged(&answer, MAX_ANSWER)?, ews_url)?.ok_or(OabError::NotPublished)?;
+    let body = judged(&answer, MAX_ANSWER)?;
+    let (url, by_path) = match oab_url(body, ews_url)? {
+        Some(url) => (url, false),
+        None => (oab_url_here(body, ews_url)?.ok_or(OabError::NotPublished)?, true),
+    };
     go_on()?;
     let manifest = exchange.exchange(&get(&format!("{url}oab.xml"), authorization, MAX_MANIFEST)?).await.map_err(Error::from)?;
+    // Nobody said it is here: a server that has none at that path, or won't show it, publishes
+    // none. (The sign-in was taken a request ago, so a 401 here isn't about the password.)
+    if by_path && matches!(manifest.status(), 400..=499) && manifest.status() != 429 {
+        return Err(OabError::NotPublished);
+    }
     let full = full_file(judged(&manifest, MAX_MANIFEST)?)?.ok_or(OabError::NotPublished)?;
     if held == Some(full.sequence) {
         return Ok(None);

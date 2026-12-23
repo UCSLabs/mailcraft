@@ -9,7 +9,7 @@ use mailcraft_model::sync::DirectoryKind;
 use crate::http::HttpResponse;
 use crate::oab::{
     FullFile, MAX_FILE, MAX_KEPT_BYTES, MAX_UNPACKED, MAX_VALUES, OabError, address_list, address_list_within, fetch, file_failure, full_file,
-    judged, oab_url, origin,
+    judged, oab_url, oab_url_here, origin,
 };
 use crate::standin::{AUTHORIZATION, StandIn, block_on};
 use crate::standin_directory::Person;
@@ -107,14 +107,54 @@ fn a_file_found_too_large_after_the_request_is_too_large() {
 }
 
 #[test]
-fn an_address_book_published_elsewhere_is_not_asked_for() {
+fn an_address_book_published_under_another_name_is_asked_for_on_the_accounts_own_server() {
+    let standin = organisation();
+    standin.state().oab.elsewhere = Some("https://srv01.example".into());
+    standin.state().oab.here_too = true;
+    let list = block_on(fetch(&standin, URL, ME, &Secret::new(AUTHORIZATION), &AtomicBool::new(false), None)).unwrap().unwrap().unwrap();
+    assert!(!list.people.is_empty());
+    assert_eq!(operations(&standin), ["Autodiscover", "oab.xml", "OAB file"]);
+}
+
+/// The stand-in answers for one host alone, so this counts what is asked: once, on the account's
+/// own server, where there is none.
+#[test]
+fn an_address_book_published_elsewhere_alone_is_none() {
     let standin = organisation();
     standin.state().oab.elsewhere = Some("https://elsewhere.example".into());
     assert!(matches!(
         block_on(fetch(&standin, URL, ME, &Secret::new(AUTHORIZATION), &AtomicBool::new(false), None)).unwrap(),
         Err(OabError::NotPublished)
     ));
-    assert_eq!(operations(&standin), ["Autodiscover"]);
+    assert_eq!(operations(&standin), ["Autodiscover", "OAB"]);
+}
+
+/// Whatever name the answer gives, only its path is used, on the account's own server.
+#[test]
+fn another_name_gives_its_path_alone() {
+    let answer = |url: &str| {
+        format!(
+            "<Autodiscover xmlns=\"http://schemas.microsoft.com/exchange/autodiscover/responseschema/2006\">\
+             <Response xmlns=\"http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a\"><Account>\
+             <Protocol><OABUrl>{url}</OABUrl></Protocol></Account></Response></Autodiscover>"
+        )
+    };
+    let here = |url: &str| oab_url_here(answer(url).as_bytes(), URL).unwrap();
+    assert_eq!(here("https://srv01.example/OAB/x").as_deref(), Some("https://exchange.example/OAB/x/"));
+    assert_eq!(here("https://srv01.example:444/OAB/x/").as_deref(), Some("https://exchange.example/OAB/x/"));
+    for none in [
+        "http://srv01.example/OAB/x/",
+        "https://user@srv01.example/OAB/x/",
+        "https://srv01.example/OAB/?x=1",
+        "https://srv01.example",
+        "https://srv01.example//other.example/x/",
+        "https://srv01.example/OAB/../EWS/",
+        "https://srv01.example/OAB/%2e%2e/EWS/",
+        "/OAB/x/",
+        "",
+    ] {
+        assert_eq!(here(none), None, "{none}");
+    }
 }
 
 #[test]
