@@ -38,7 +38,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mailcraft_model::contact_sync::{
     ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactOp, ContactResult, ContactsUpload, ContactsUploaded, LONGEST_WAIT,
-    MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, RemoteContactFolder, delta, in_their_order, wait_after, with_addresses_that_came,
+    MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, RemoteContactFolder, addresses_merged, delta, in_their_order, same_value, wait_after,
 };
 use mailcraft_model::remote::{ContactsDownload, MAX_CONTACTS, RemoteContact, clean_key};
 use mailcraft_model::sync::JmapContactPlace;
@@ -597,13 +597,13 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                         let mut new = ContactField::merged(&old, &fresh, fields);
                         if let Some(base) = waiting.and_then(|c| c.base.as_deref()) {
                             if fields.contains(&ContactField::Addresses) {
-                                new.addresses = with_addresses_that_came(&old.addresses, &base.addresses, &fresh.addresses);
+                                new.addresses = addresses_merged(&old.addresses, &base.addresses, &fresh.addresses);
                             }
                             // (Where they aren't the owner's, they are the server's, in its order. After
                             // a lost answer that order may be one sent from here: the owner's stands.)
                             if waiting.is_some_and(|c| c.unsure.is_none()) {
-                                in_their_order(&mut new.emails, &base.emails, &fresh.emails);
-                                in_their_order(&mut new.phones, &base.phones, &fresh.phones);
+                                in_their_order(&mut new.emails, &base.emails, &fresh.emails, same_value);
+                                in_their_order(&mut new.phones, &base.phones, &fresh.phones, same_value);
                             }
                         }
                         new

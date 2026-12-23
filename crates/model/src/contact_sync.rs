@@ -463,24 +463,50 @@ pub struct ContactOp {
     pub known_phones: Vec<Labeled>,
 }
 
-/// Puts the owner's list `mine` in the order of the server's, `theirs`, where that isn't the order
-/// the server was last known to have them in (`known`) and the owner didn't put them in another
-/// (#3041). One the server doesn't have (new or corrected here) keeps its place in the list.
-pub fn in_their_order(mine: &mut [Labeled], known: &[Labeled], theirs: &[Labeled]) {
-    let values = |list: &[Labeled]| list.iter().map(|a| a.value.trim().to_ascii_lowercase()).collect::<Vec<_>>();
-    let (ours, known, theirs) = (values(mine), values(known), values(theirs));
-    // (Whether those that both lists have stand in the same order in both.)
-    let alike = |a: &[String], b: &[String]| a.iter().filter(|v| b.contains(v)).eq(b.iter().filter(|v| a.contains(v)));
-    if !alike(&ours, &known) || alike(&theirs, &known) {
-        return;
-    }
-    let (at, mut had): (Vec<usize>, Vec<(usize, Labeled)>) =
-        ours.iter().zip(&*mine).enumerate().filter_map(|(i, (v, a))| Some((i, (theirs.iter().position(|t| t == v)?, a.clone())))).unzip();
-    had.sort_by_key(|(place, _)| *place);
-    for (i, (_, a)) in at.into_iter().zip(had) {
-        if let Some(slot) = mine.get_mut(i) {
-            *slot = a;
+/// Whether two e-mail addresses or phone numbers are the same one, whatever their labels.
+pub fn same_value(a: &Labeled, b: &Labeled) -> bool {
+    a.value.trim().eq_ignore_ascii_case(b.value.trim())
+}
+
+/// Whether two postal addresses are the same entry of the server's.
+pub fn same_entry(a: &PostalAddress, b: &PostalAddress) -> bool {
+    !a.key.is_empty() && a.key == b.key
+}
+
+/// Whether what `list` and `known` both have (`same`) stands in another order in `list`.
+pub fn reordered<T: PartialEq>(list: &[T], known: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
+    let ours: Vec<&T> = list.iter().filter(|a| known.iter().any(|k| same(a, k))).collect();
+    let was: Vec<&T> = known.iter().filter(|k| list.iter().any(|a| same(a, k))).collect();
+    // (One number under two labels: each still there, and at the other's place.)
+    let swapped = |a: &T, k: &T| a != k && was.contains(&a) && ours.contains(&k);
+    ours.len() != was.len() || ours.iter().zip(&was).any(|(a, k)| !same(a, k) || swapped(a, k))
+}
+
+/// Puts what `mine` shares with `theirs` (`same`) in the order it has there. What `theirs` doesn't
+/// have (new or corrected here) keeps its place in the list.
+pub fn put_in_order_of<T: Clone + PartialEq>(mine: &mut [T], theirs: &[T], same: impl Fn(&T, &T) -> bool) {
+    let mut free: Vec<usize> = (0..theirs.len()).collect();
+    let mut places: Vec<Option<usize>> = vec![None; mine.len()];
+    // (Each its own place there, of several alike first the one that is just the same.)
+    for exact in [true, false] {
+        for (place, a) in places.iter_mut().zip(&*mine).filter(|(place, _)| place.is_none()) {
+            let is = |i: &usize| theirs.get(*i).is_some_and(|t| same(a, t) && (!exact || a == t));
+            *place = free.iter().position(is).map(|at| free.remove(at));
         }
+    }
+    let mut had: Vec<(usize, T)> = places.iter().zip(&*mine).filter_map(|(place, a)| Some(((*place)?, a.clone()))).collect();
+    had.sort_by_key(|(place, _)| *place);
+    let slots = mine.iter_mut().zip(&places).filter(|(_, place)| place.is_some());
+    for ((slot, _), (_, a)) in slots.zip(had) {
+        *slot = a;
+    }
+}
+
+/// Puts the owner's list `mine` in the order of the server's, `theirs`, where that isn't the order
+/// the server was last known to have it in (`known`) and the owner didn't put it in another (#3041).
+pub fn in_their_order<T: Clone + PartialEq>(mine: &mut [T], known: &[T], theirs: &[T], same: impl Fn(&T, &T) -> bool) {
+    if !reordered(mine, known, &same) && reordered(theirs, known, &same) {
+        put_in_order_of(mine, theirs, same);
     }
 }
 
@@ -497,8 +523,6 @@ pub fn in_their_order(mine: &mut [Labeled], known: &[Labeled], theirs: &[Labeled
 ///
 /// One that arrived with its answer lost and was edited here since can't be told from another
 /// device's: both are kept, rather than one lost. One removed there goes up again with the list.
-///
-/// Put in another order there, they are in that one, unless the owner reordered the list here too (#3041).
 pub fn with_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress], theirs: &[PostalAddress]) -> Vec<PostalAddress> {
     let place = |a: &PostalAddress| [&a.street, &a.city, &a.region, &a.postal_code, &a.country].map(|part| part.trim().to_string());
     // (A key alone tells nothing: its entry may say another address now. Its text here may have been
@@ -544,10 +568,15 @@ pub fn with_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress],
             None => out.push(came.clone()),
         }
     }
-    let at = |list: &[PostalAddress], a: &PostalAddress| list.iter().position(|b| !a.key.is_empty() && b.key == a.key).unwrap_or(usize::MAX);
-    let as_known = |list: &[PostalAddress]| list.iter().map(|a| at(known, a)).is_sorted();
-    if as_known(mine) && !as_known(theirs) {
-        out.sort_by_key(|a| at(theirs, a));
+    out
+}
+
+/// [`with_addresses_that_came`], each where the server has it unless the owner put the list in
+/// another order (#3041).
+pub fn addresses_merged(mine: &[PostalAddress], known: &[PostalAddress], theirs: &[PostalAddress]) -> Vec<PostalAddress> {
+    let mut out = with_addresses_that_came(mine, known, theirs);
+    if !reordered(mine, known, same_entry) {
+        put_in_order_of(&mut out, theirs, same_entry);
     }
     out
 }

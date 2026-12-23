@@ -1297,8 +1297,8 @@ fn an_address_changed_elsewhere_while_a_change_waits_is_taken_in() {
     let (added, edited) =
         (json!({"label": "other", "street": "5 New Row"}), json!({"key": "a1", "label": "home", "street": "3 Hill Street", "city": "Hull"}));
     assert_eq!(after(json!([row(&x), row(&w), added]), &[&y, &w]), ["9 Oak Ave a1", "2 Dock Road a2", "5 New Row "]);
-    assert_eq!(after(json!([edited, row(&w)]), &[&y, &w]), ["3 Hill Street ", "2 Dock Road a2", "9 Oak Ave a1"]);
-    assert_eq!(after(json!([row(&w), added]), &[&y, &w]), ["2 Dock Road a2", "5 New Row ", "9 Oak Ave a1"]);
+    assert_eq!(after(json!([edited, row(&w)]), &[&y, &w]), ["3 Hill Street ", "9 Oak Ave a1", "2 Dock Road a2"]);
+    assert_eq!(after(json!([row(&w), added]), &[&y, &w]), ["9 Oak Ave a1", "5 New Row ", "2 Dock Road a2"]);
     assert_eq!(after(json!([edited, row(&w)]), &[&x, &w]), ["3 Hill Street a1", "2 Dock Road a2"]);
     assert_eq!(after(json!([row(&w), added]), &[&x, &w]), ["2 Dock Road a2", "5 New Row "]);
     // Changed there into the one added here: it is there once, so nothing is left to send.
@@ -1309,7 +1309,7 @@ fn an_address_changed_elsewhere_while_a_change_waits_is_taken_in() {
     assert_eq!(after(json!([row(&x), row(&w), added]), &[&twin, &w]), ["2 Dock Road a1", "2 Dock Road a2", "5 New Row "]);
     // The server gave its entries new keys: "a1" is another address, and the one it was is there.
     let moved = PostalAddress { key: "a3".into(), ..x.clone() };
-    assert_eq!(after(json!([row(&x), row(&w), added]), &[&y, &w, &moved]), ["1 Hill Street a3", "2 Dock Road a2", "5 New Row ", "9 Oak Ave a1"]);
+    assert_eq!(after(json!([row(&x), row(&w), added]), &[&y, &w, &moved]), ["9 Oak Ave a1", "2 Dock Road a2", "5 New Row ", "1 Hill Street a3"]);
 }
 
 /// #3105: two of a contact's addresses at one place (home and work), one changed elsewhere: it isn't

@@ -767,6 +767,14 @@ fn an_order_given_elsewhere_stands_unless_it_was_changed_here() {
     assert_eq!(got, ("two@example.org, work one@example.org, three@example.org".into(), "+1 555 0101, home +1 555 0100".into()));
     let got = order(&|c| c.emails.rotate_right(1));
     assert_eq!(got.0, "three@example.org, one@example.org, two@example.org");
+    // A postal address deleted there stays where the owner has it, whatever is changed beside it.
+    let address = |key: &str, street: &str| PostalAddress { key: key.into(), street: street.into(), ..Default::default() };
+    let (mill, dock) = (address("a1", "1 Mill Lane"), address("a2", "2 Dock Road"));
+    let one_gone = json!({"id": "CC1", "addresses": {"a2": {"components": [{"kind": "name", "value": "2 Dock Road"}]}}});
+    let mut op = ContactOp { known_addresses: Some(vec![mill.clone(), dock.clone()]), ..Default::default() };
+    op.values.addresses = vec![mill, address("a2", "3 Dock Road")];
+    let streets = with_those_that_came(&one_gone, &op).addresses.iter().map(|a| a.street.clone()).collect::<Vec<_>>();
+    assert_eq!(streets, ["1 Mill Lane", "3 Dock Road"]);
     // An address corrected here, with nothing moved anywhere, stays in its place.
     server["emails"]["e2"].as_object_mut().unwrap().remove("pref");
     let mut op = ContactOp { known_emails: known.emails.clone(), values: known.clone(), ..Default::default() };

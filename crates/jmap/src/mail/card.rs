@@ -17,7 +17,7 @@
 
 use mailcraft_model::Labeled;
 use mailcraft_model::PostalAddress;
-use mailcraft_model::contact_sync::{ContactField, ContactOp, in_their_order, with_addresses_that_came};
+use mailcraft_model::contact_sync::{ContactField, ContactOp, addresses_merged, in_their_order, same_value};
 use mailcraft_model::remote::RemoteContact;
 use mailcraft_time::Date;
 use serde_json::{Map, Value, json};
@@ -585,14 +585,10 @@ pub(super) fn made(values: &RemoteContact, book: &str, uid: &str) -> Map<String,
 pub(super) fn with_those_that_came(server: &Value, op: &ContactOp) -> RemoteContact {
     let mut values = op.values.clone();
     let now = fields_of(server);
-    in_their_order(&mut values.emails, &op.known_emails, &now.emails);
-    in_their_order(&mut values.phones, &op.known_phones, &now.phones);
+    in_their_order(&mut values.emails, &op.known_emails, &now.emails, same_value);
+    in_their_order(&mut values.phones, &op.known_phones, &now.phones, same_value);
     if let Some(known) = &op.known_addresses {
-        values.addresses = with_addresses_that_came(&op.values.addresses, known, &now.addresses);
-        let place = |list: &[PostalAddress], a: &PostalAddress| list.iter().position(|b| !a.key.is_empty() && b.key == a.key).unwrap_or(usize::MAX);
-        if op.values.addresses.iter().map(|a| place(known, a)).is_sorted() {
-            values.addresses.sort_by_key(|a| place(&now.addresses, a));
-        }
+        values.addresses = addresses_merged(&op.values.addresses, known, &now.addresses);
     }
     values
 }

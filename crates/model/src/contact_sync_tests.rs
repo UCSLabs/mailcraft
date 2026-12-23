@@ -6,9 +6,9 @@ use proptest::prelude::*;
 
 use crate::contact_sync::{
     ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactResult, FolderOwner, MAX_CONTACT_CHANGES, MAX_CONTACT_FOLDERS,
-    in_their_order, wait_after,
+    addresses_merged, in_their_order, same_value, wait_after,
 };
-use crate::{Account, Contact, Id, Labeled, Mailbox, Origin};
+use crate::{Account, Contact, Id, Labeled, Mailbox, Origin, PostalAddress};
 
 fn ada() -> Contact {
     Contact { first: "Ada".into(), last: "Lovelace".into(), emails: vec![Labeled::new("work", "ada@example.org")], ..Default::default() }
@@ -865,12 +865,42 @@ fn an_order_given_elsewhere_moves_only_what_the_server_has() {
         ("a b", "a2 b", "a new b", "a2 b"),
         ("a b a", "a c a", "a b a", "a c a"),
         ("a b a", "a b a", "b a a", "b a a"),
+        // One value twice: each has its own place there, and moved here, they stay as they are.
+        ("a a b", "a a b", "a b a", "a b a"),
+        ("w:a h:a b", "w:a h:a x:b", "h:a b w:a", "h:a x:b w:a"),
+        ("w:a h:a b", "h:a w:a b", "b w:a h:a", "h:a w:a b"),
+        ("w:a h:a b", "x:a h:a b", "b w:a h:a", "b x:a h:a"),
+        ("w:a h:a b", "w:a h:a x:b", "h:a w:a b", "h:a w:a x:b"),
         ("", "a b", "b a", "a b"),
         ("a b", "", "b a", ""),
     ] {
-        let list = |text: &str| text.split_whitespace().map(|v| Labeled::new("", v)).collect::<Vec<_>>();
+        // ("home:a" is `a` under the label home.)
+        let one = |v: &str| v.split_once(':').map_or_else(|| Labeled::new("", v), |(label, v)| Labeled::new(label, v));
+        let list = |text: &str| text.split_whitespace().map(one).collect::<Vec<_>>();
         let mut got = list(mine);
-        in_their_order(&mut got, &list(known), &list(theirs));
+        in_their_order(&mut got, &list(known), &list(theirs), same_value);
         assert_eq!(got, list(wanted), "{known} | {mine} | {theirs}");
+    }
+}
+
+/// #3041: so are postal addresses; one deleted there, or new here, stays where the owner has it.
+#[test]
+fn postal_addresses_go_in_the_servers_order_and_one_it_lacks_stays() {
+    let list = |text: &str| {
+        let one = |v: &str| {
+            let (key, street) = v.split_once(':').unwrap_or((v, v));
+            PostalAddress { key: key.into(), street: street.into(), ..Default::default() }
+        };
+        text.split_whitespace().map(one).collect::<Vec<_>>()
+    };
+    for (known, mine, theirs, wanted) in [
+        ("a1 a2 a3", "a1:new a2 a3", "a3 a2", "a1 a3 a2"),
+        ("a1 a2", ":new a1 a2", "a2 a1", " a2 a1"),
+        ("a1 a2 a3", "a2 a1 a3", "a3 a2 a1", "a2 a1 a3"),
+        // One added there stands where it was put.
+        ("a1 a2", "a1 a2:new", "n a1 a2", "n a1 a2"),
+    ] {
+        let got = addresses_merged(&list(mine), &list(known), &list(theirs));
+        assert_eq!(got.iter().map(|a| a.key.as_str()).collect::<Vec<_>>().join(" "), wanted, "{known} | {mine} | {theirs}");
     }
 }
