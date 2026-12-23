@@ -3625,6 +3625,17 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     after_show(app);
 }
 
+/// The Public Folders dialog's line for a List whose Send/Receive couldn't start, by whether the ask
+/// `waits` for the next one. As the status bar does, it names a file and not where that is.
+pub(crate) fn list_not_started(why: &str, waits: bool) -> String {
+    let why = crate::file_names::names_only(why);
+    if waits {
+        crate::i18n::fmt(tl!("{why} The list is read at the next Send/Receive."), &[("why", &why)])
+    } else {
+        crate::i18n::fmt(tl!("{why} Press List again to ask for it."), &[("why", &why)])
+    }
+}
+
 /// What a dialog asked for that must wait for the dialog's frame: the Public Folders listing's
 /// Send/Receive (#1263). Started while the dialog is drawn, a password question it opens would be
 /// restored over by the dialog itself; started here, once the dialog is back in place (or gone),
@@ -3644,11 +3655,7 @@ pub(crate) fn after_show(app: &mut MailApp) {
         // status line when the same frame closed it — a List pressed under Work Offline would
         // else leave the owner without a word (#1365 review).)
         if let Some(Dialog::PublicFolders { error, .. }) = &mut app.dialog {
-            *error = if waits {
-                crate::i18n::fmt(tl!("{why} The list is read at the next Send/Receive."), &[("why", &e)])
-            } else {
-                crate::i18n::fmt(tl!("{why} Press List again to ask for it."), &[("why", &e)])
-            };
+            *error = list_not_started(&e, waits);
         } else {
             app.status(e);
         }
