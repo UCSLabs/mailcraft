@@ -3369,19 +3369,20 @@ impl Session {
                     return true;
                 }
             }
-            // The index of a mailbox open before (another opened by a command since) is dropped
-            // as it is: nothing of this mailbox goes into its file (#2883 review).
-            if let Some(mut words) = self.words.take().filter(|w| self.path.as_deref() == Some(w.mailbox())) {
-                if words.building() {
+            // Dropping the index joins its worker, including one still reading the previous
+            // mailbox's index file. Wait for it on a later tick, even after a mailbox switch.
+            if self.words.as_ref().is_some_and(crate::words::Words::building) {
+                return false;
+            }
+            // The previous mailbox's finished index is dropped as it is: nothing of this
+            // mailbox goes into its file (#2883 review).
+            if let Some(mut words) = self.words.take().filter(|w| self.path.as_deref() == Some(w.mailbox()))
+                && (!words.complete() || words.account_gone(&self.mailbox))
+            {
+                words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
+                if words.building() || !words.complete() || words.account_gone(&self.mailbox) {
                     self.words = Some(words);
                     return false;
-                }
-                if !words.complete() || words.account_gone(&self.mailbox) {
-                    words.in_step(&self.mailbox, &|m, budget| self.kept_text_within(m, budget));
-                    if words.building() || !words.complete() || words.account_gone(&self.mailbox) {
-                        self.words = Some(words);
-                        return false;
-                    }
                 }
             }
             self.words_parked = self

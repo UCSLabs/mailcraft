@@ -1562,3 +1562,33 @@ fn allocation_failure_during_replace_invalidates_old_slot_and_retries() {
     assert!(index.slot_of(1).is_some());
     assert_eq!(found(&index, "brandnewtoken", words::ALL), [1]);
 }
+
+#[cfg(unix)]
+#[test]
+fn parking_a_different_mailbox_does_not_wait_for_an_old_index_open() {
+    let tmp = Temp::new("switch-while-opening");
+    let (path, _, _) = in_step::kept(&tmp);
+    let index = crate::store::words_file(&path);
+    assert!(std::process::Command::new("mkfifo").arg(&index).status().unwrap().success());
+    let mut session = in_step::session(&path);
+    let _ = session.rows();
+    let words = session.words().unwrap();
+    assert!(words.building());
+    let shared = words.shared.clone();
+    let (returned, gate) = std::sync::mpsc::channel();
+    let writer = std::thread::spawn(move || {
+        // Release the old read after the call returns, or when Drop asks it to cancel.
+        while !shared.cancel.load(Ordering::Relaxed) {
+            match gate.recv_timeout(std::time::Duration::from_millis(10)) {
+                Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            }
+        }
+        std::fs::OpenOptions::new().write(true).open(index).unwrap();
+    });
+    session.path = Some(tmp.0.join("other.mailcraft"));
+    let parked = session.let_go_of_words();
+    let _ = returned.send(());
+    writer.join().unwrap();
+    assert!(!parked, "parking joined the old mailbox's index worker");
+}
