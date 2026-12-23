@@ -398,8 +398,8 @@ builds everything on `main`, unsigned, and keeps the files as workflow artifacts
 (FreeBSD only when asked for, `-f freebsd=true`: it is slow), and their `SHA256SUMS.txt` as
 `dry-run-sums` (the signing step says "unsigned"). Any maintainer may start one. It goes through
 the same jobs as a release run (build, then package, then check), checks every file against the
-digest of the job that made it, and checks that OpenSSL and xtask sign alike with a throwaway
-key. A test build names no environment, is given no secrets and publishes nothing; the Android
+digest of the job that made it, checks that OpenSSL and xtask sign alike with a throwaway key, and
+rehearses the GPG signing with another (`packaging/ci/rehearse-gpg.sh`). A test build names no environment, is given no secrets and publishes nothing; the Android
 emulator run happens on test builds, not on release runs.
 
 
@@ -407,6 +407,32 @@ Each release also carries `mailcraft-<version>.intoto.jsonl`: the build provenan
 (which workflow run, at which commit, made each file), as a file, so it can be checked without
 GitHub's command line (`gh attestation verify <file> -R UCSLabs/mailcraft` does the same
 online).
+## The GPG key
+
+Linux package managers check GPG signatures, not the ed25519 one above. `packaging/sign-gpg.sh`
+signs each .deb inside itself (`_gpgorigin`, as `debsigs` does) and `SHA256SUMS.txt` beside itself
+(`SHA256SUMS.txt.asc`), and checks every signature with the public key alone before it is published.
+Until there is a key it says so and the release goes on without. The dry run rehearses it on copies of
+its own files with a throwaway key (`packaging/ci/rehearse-gpg.sh <folder>`, which runs on any computer
+with `gpg` and `ar`): each signature must verify, and one by another key must not.
+
+- **Making the key (once, by the owner, offline):** an ed25519 signing key of the project's own, with
+  no passphrase and an expiry date: `gpg --quick-generate-key "MailCraft releases" ed25519 sign 2y`.
+- **Why ed25519, which a quantum computer would break:** what checks these signatures can check nothing
+  stronger yet. RFC 9980 gives OpenPGP post-quantum signatures (ML-DSA, SLH-DSA), but GnuPG, up to
+  2.5.25 (December 2026), neither makes nor checks them, and `gpg` is what people check
+  `SHA256SUMS.txt.asc` with and what `debsig-verify` runs by default. A signature is of no use to
+  somebody who records it today: the risk is a forged one later, which the key's two years bound.
+  Look again each time the key is renewed, and when a stable GnuPG checks RFC 9980 signatures: then
+  the new key is one of those (ML-DSA-87 with Ed448, or SLH-DSA-SHAKE-256s, as mailbox keys have).
+- **The public key** goes into the repository as `packaging/release-gpg.asc`
+  (`gpg --armor --export <fingerprint>`), and its fingerprint on the website.
+- **The secret** goes into the `release` environment as `MAILCRAFT_GPG_KEY`
+  (`gpg --armor --export-secret-keys <fingerprint>`), and nowhere else. The script holds it in a folder
+  of its own, removed when it ends.
+- **Checking by hand:** `gpg --import packaging/release-gpg.asc`, then
+  `gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt`.
+
 ## The Android release
 
 **On again from 0.17.0:** `release.yml`'s `android` and `android-e2e` jobs run only when the
