@@ -8564,6 +8564,22 @@ msgstr "A legfontosabb elöl"
 msgid "Highlight"
 msgstr "Kiemelés"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Olvasatlanok\n"
+"kiemelése"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Olvasatlan üzenetek kiemelése"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy
