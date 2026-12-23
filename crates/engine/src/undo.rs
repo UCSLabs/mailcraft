@@ -995,17 +995,41 @@ fn dav_books_stay(out: &mut Mailbox, now: &Mailbox) {
     }
 }
 
+/// Whether a DAV task in `now` is retained by [`dav_tasks_stay`] across an undo to `then`.
+pub(crate) fn dav_task_stays(then: &Mailbox, now: &Mailbox, task: &mailcraft_model::Task) -> bool {
+    if !now.is_dav_task(task) {
+        return false;
+    }
+    let Some(now_acc) = now.account(task.origin.account) else { return false };
+    let Some(now_dav) = now_acc.dav.as_ref() else { return false };
+    let Some(then_acc) = then.account(task.origin.account) else { return false };
+    then_acc.dav.as_ref().is_some_and(|was| !was.is_another_place(&then_acc.email, now_dav, &now_acc.email))
+}
+
 /// CalDAV `VTODO`-only lists, their tasks, and their `task_gone` tombstones stay in step with
 /// `now` across an undo (or redo) for accounts that keep the same DAV server, since CalDAV tasks
 /// are read-only and never modified by local undoable actions.
 fn dav_tasks_stay(out: &mut Mailbox, now: &Mailbox) {
     let mut kept_dav_accounts: HashSet<Id> = HashSet::new();
     let mut dav_lists: HashSet<(Id, String)> = HashSet::new();
+    let pending: HashSet<Id> = out.event_changes.iter().map(|c| c.event).collect();
     for account in &now.accounts {
         let Some(dav) = account.dav.as_ref() else { continue };
+        let can_reconcile = out
+            .account(account.id)
+            .and_then(|back| back.dav.as_ref().filter(|was| !was.is_another_place(&back.email, dav, &account.email)))
+            .is_some();
+        if !can_reconcile {
+            continue;
+        }
+        for col in
+            dav.collections.iter().filter(|c| !c.contacts && c.components.iter().any(|k| k == "VTODO") && !c.components.iter().any(|k| k == "VEVENT"))
+        {
+            let _ = crate::cmd::dav_sync::drop_vtodo_calendar(out, account.id, &col.href, &pending);
+        }
         let calendar_hrefs: HashSet<String> = out.calendars.iter().filter(|c| c.origin.account == account.id).map(|c| c.origin.id.clone()).collect();
         let Ok(back) = out.account_mut(account.id) else { continue };
-        let Some(was) = back.dav.as_mut().filter(|was| !was.is_another_place(&back.email, dav, &account.email)) else { continue };
+        let Some(was) = back.dav.as_mut() else { continue };
         kept_dav_accounts.insert(account.id);
         for c in was.collections.iter().chain(dav.collections.iter()).filter(|c| !c.contacts) {
             dav_lists.insert((account.id, c.href.clone()));

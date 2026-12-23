@@ -300,3 +300,61 @@ fn dav_connection_name_strips_control_and_format_chars_before_fallback() {
     };
     assert_eq!(dav_connection_name(&a), "cloud.example.org");
 }
+
+#[test]
+fn duplicate_dav_account_names_are_disambiguated_in_list_labels() {
+    use mailcraft_model::{Account, AccountKind, DavCollectionState, DavServer, Mailbox};
+    let mut m = Mailbox::default();
+    let a1 = m.add_account(Account {
+        kind: AccountKind::Imap,
+        name: "Work".into(),
+        email: "alice@example.com".into(),
+        dav: Some(DavServer {
+            collections: vec![DavCollectionState {
+                href: "https://dav1.example.com/tasks/".into(),
+                name: "Tasks".into(),
+                components: vec!["VTODO".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let a2 = m.add_account(Account {
+        kind: AccountKind::Imap,
+        name: "Work".into(),
+        email: "bob@example.org".into(),
+        dav: Some(DavServer {
+            collections: vec![DavCollectionState {
+                href: "https://dav2.example.org/tasks/".into(),
+                name: "Tasks".into(),
+                components: vec!["VTODO".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let a3 = m.add_account(Account {
+        kind: AccountKind::Imap,
+        name: "Personal".into(),
+        email: "me@home.org".into(),
+        dav: Some(DavServer {
+            collections: vec![DavCollectionState {
+                href: "https://dav3.example.org/tasks/".into(),
+                name: "Home".into(),
+                components: vec!["VTODO".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    let lists = visible_vtodo_lists(&m, true, AccountChoice::All);
+    assert_eq!(lists.len(), 3);
+    assert_eq!(lists[0].1, "Tasks (Work · alice@example.com)");
+    assert_eq!(lists[1].1, "Tasks (Work · bob@example.org)");
+    assert_eq!(lists[2].1, "Home (Personal)");
+    let _ = (a1, a2, a3);
+}

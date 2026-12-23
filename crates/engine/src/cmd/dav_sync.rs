@@ -1246,7 +1246,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         .map(|c| {
             let task_init = !wanted.iter().any(|href| within(&c.href, href))
                 && calendars.iter().find(|s| s.href == c.href).is_some_and(|s| supports_vtodo(&s.components) && !s.tasks_synced);
-            let pair = if task_init {
+            let (token, ctag) = if task_init {
                 calendars
                     .iter()
                     .find(|s| s.href == c.href)
@@ -1254,7 +1254,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
             } else {
                 (c.sync_token.clone(), c.ctag.clone())
             };
-            (c.href.clone(), pair)
+            (c.href.clone(), (token, ctag, task_init))
         })
         .collect();
     s.dav_asked_from.insert(ask.account, from);
@@ -1680,14 +1680,15 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
         {
             // (What the read went on from was let go of meanwhile, by an undo or a deletion, for the
             // collection to be read whole: this read, asked before, doesn't stand for that.)
-            if asked_from.get(&read.href).is_some_and(|(token, ctag)| (token, ctag) != (&c.sync_token, &c.ctag)) {
+            if asked_from.get(&read.href).is_some_and(|(token, ctag, _)| (token, ctag) != (&c.sync_token, &c.ctag)) {
                 continue;
             }
             let new_ctag = if read.complete { tag } else { c.ctag.clone() };
             // (A read that stopped short with nothing to go on from leaves the token where it
             // was: asked again from there, the server answers as it did, and nothing is lost.)
             let token = if read.complete || !token.is_empty() { token } else { c.sync_token.clone() };
-            let mark_tasks_synced = read.complete && supports_vtodo(&c.components) && !c.tasks_synced;
+            let forced_task_init = asked_from.get(&read.href).map_or_else(|| c.sync_token.is_empty() && c.ctag.is_empty(), |(_, _, forced)| *forced);
+            let mark_tasks_synced = read.complete && supports_vtodo(&c.components) && !c.tasks_synced && forced_task_init;
             if c.sync_token != token || c.ctag != new_ctag || mark_tasks_synced {
                 (c.sync_token, c.ctag) = (token, new_ctag);
                 if mark_tasks_synced {
@@ -2041,31 +2042,43 @@ fn take_listing(
     changed
 }
 
-fn drop_calendar_events(s: &mut Session, account: Id, href: &str, pending: &HashSet<Id>, took: &mut Took) -> bool {
-    let ids: HashSet<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == href).map(|c| c.id).collect();
+/// Drops a server `Calendar` and its synced events when a collection transitions to VTODO-only.
+/// Returns `None` if any event in the affected calendars has a pending local change, or
+/// `Some(removed)` with the count of removed server events otherwise.
+pub(crate) fn drop_vtodo_calendar(mailbox: &mut Mailbox, account: Id, href: &str, pending: &HashSet<Id>) -> Option<usize> {
+    let ids: HashSet<Id> = mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == href).map(|c| c.id).collect();
     if ids.is_empty() {
-        return true;
+        return Some(0);
     }
-    let events: Vec<Id> = s
-        .mailbox
+    if mailbox.events.values().any(|e| ids.contains(&e.calendar) && pending.contains(&e.id)) {
+        return None;
+    }
+    let events: Vec<Id> = mailbox
         .events
         .values()
         .filter(|e| ids.contains(&e.calendar) && e.origin.account == account && !e.origin.id.is_empty())
         .map(|e| e.id)
         .collect();
-    if events.iter().any(|e| pending.contains(e)) {
-        return false;
-    }
+    let mut removed = 0;
     for event in events {
-        let _ = s.mailbox.remove_event(event);
-        took.removed += 1;
+        if mailbox.remove_event(event).is_ok() {
+            removed += 1;
+        }
     }
-    let in_use: HashSet<Id> = s.mailbox.events.values().map(|e| e.calendar).filter(|c| ids.contains(c)).collect();
-    for c in s.mailbox.calendars.iter_mut().filter(|c| in_use.contains(&c.id)) {
+    let in_use: HashSet<Id> = mailbox.events.values().map(|e| e.calendar).filter(|c| ids.contains(c)).collect();
+    for c in mailbox.calendars.iter_mut().filter(|c| in_use.contains(&c.id)) {
         c.origin = Origin::default();
         c.rights = Rights::default();
     }
-    s.mailbox.calendars.retain(|c| !ids.contains(&c.id) || in_use.contains(&c.id));
+    mailbox.calendars.retain(|c| !ids.contains(&c.id) || in_use.contains(&c.id));
+    Some(removed)
+}
+
+fn drop_calendar_events(s: &mut Session, account: Id, href: &str, pending: &HashSet<Id>, took: &mut Took) -> bool {
+    let Some(removed) = drop_vtodo_calendar(&mut s.mailbox, account, href, pending) else {
+        return false;
+    };
+    took.removed += removed;
     true
 }
 

@@ -376,15 +376,7 @@ fn open_message(app: &mut MailApp, id: Id) {
 
 // ---- the filter pane ----
 
-fn dav_connection_name(a: &mailcraft_model::Account) -> String {
-    let name = one_line(&a.name, 200);
-    if !name.is_empty() {
-        return name;
-    }
-    let email = one_line(&a.email, 200);
-    if !email.is_empty() {
-        return email;
-    }
+fn dav_host(a: &mailcraft_model::Account) -> String {
     a.dav
         .as_ref()
         .and_then(|d| d.home_origins().into_iter().next())
@@ -394,10 +386,42 @@ fn dav_connection_name(a: &mailcraft_model::Account) -> String {
         .unwrap_or_default()
 }
 
-fn dav_list_label(a: &mailcraft_model::Account, col: &mailcraft_model::DavCollectionState) -> String {
+fn dav_connection_name_in(mailbox: Option<&mailcraft_model::Mailbox>, a: &mailcraft_model::Account) -> String {
+    let name = one_line(&a.name, 200);
+    let email = one_line(&a.email, 200);
+    if !name.is_empty() {
+        let same_name: Vec<&mailcraft_model::Account> = mailbox
+            .map(|m| m.accounts.iter().filter(|other| other.id != a.id && other.may_have_dav() && one_line(&other.name, 200) == name).collect())
+            .unwrap_or_default();
+        if !same_name.is_empty() {
+            let email_unique = !email.is_empty() && email != name && same_name.iter().all(|other| one_line(&other.email, 200) != email);
+            let detail = if email_unique {
+                email
+            } else {
+                let host = dav_host(a);
+                if !host.is_empty() && host != name { host } else { email }
+            };
+            if !detail.is_empty() && detail != name {
+                return format!("{name} · {detail}");
+            }
+        }
+        return name;
+    }
+    if !email.is_empty() {
+        return email;
+    }
+    dav_host(a)
+}
+
+#[cfg(test)]
+fn dav_connection_name(a: &mailcraft_model::Account) -> String {
+    dav_connection_name_in(None, a)
+}
+
+fn dav_list_label(mailbox: &mailcraft_model::Mailbox, a: &mailcraft_model::Account, col: &mailcraft_model::DavCollectionState) -> String {
     let list_name = one_line(&col.name, 200);
     let list_name = if list_name.is_empty() { one_line(&col.href, 200) } else { list_name };
-    let conn = dav_connection_name(a);
+    let conn = dav_connection_name_in(Some(mailbox), a);
     if conn.is_empty() { list_name } else { format!("{list_name} ({conn})") }
 }
 
@@ -417,7 +441,7 @@ fn visible_vtodo_list_entries(mailbox: &mailcraft_model::Mailbox, dav_enabled: b
         }
         if let Some(d) = a.dav.as_ref() {
             for col in d.collections.iter().filter(|c| tasks::is_vtodo_col(c)) {
-                lists.push((a.id, col.href.clone(), dav_list_label(a, col)));
+                lists.push((a.id, col.href.clone(), dav_list_label(mailbox, a, col)));
             }
         }
     }
@@ -434,7 +458,7 @@ fn task_place_label(mailbox: &mailcraft_model::Mailbox, task: &Task) -> String {
         && let Some(a) = mailbox.account(task.origin.account).filter(|a| a.may_have_dav())
         && let Some(col) = a.dav.as_ref().and_then(|d| d.collections.iter().find(|c| tasks::is_vtodo_col(c) && c.href == task.list))
     {
-        return dav_list_label(a, col);
+        return dav_list_label(mailbox, a, col);
     }
     widgets::place_name(mailbox, task.origin.account)
 }

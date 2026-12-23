@@ -1900,7 +1900,7 @@ pub struct Session {
     pub dav_again: std::collections::HashSet<Id>,
     /// For each account, the sync token and change tag each collection was last asked from (#209
     /// D6), until the answer comes. Never saved.
-    pub dav_asked_from: std::collections::HashMap<Id, std::collections::HashMap<String, (String, String)>>,
+    pub dav_asked_from: std::collections::HashMap<Id, std::collections::HashMap<String, (String, String, bool)>>,
     /// The width and theme each message was last read at in each place (the reading pane, a window
     /// of its own), whether its text part was shown instead of its HTML, and when it was last said
     /// ([`Session::read_at`]): a reply or forward quotes it as it was read where it was asked for,
@@ -5266,7 +5266,7 @@ impl Session {
             self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &gone.to_string())]));
         }
         // (A read that is out was asked before this: what it brings is taken in, and asked again.)
-        for (token, _) in self.dav_asked_from.values_mut().flat_map(|from| from.values_mut()) {
+        for (token, _, _) in self.dav_asked_from.values_mut().flat_map(|from| from.values_mut()) {
             token.push('\n');
         }
         // The contacts it puts back go to their servers as such (#1917): undone after a change
@@ -5365,7 +5365,7 @@ impl Session {
         // step's snapshot may hold fewer, or other, than there are now, since a download.)
         let event = uid(now).is_some() && uid(&step.mailbox) != uid(now) && crate::undo::event_as_then(&step.mailbox, &step.touched, now, item);
         let there = |m: &Mailbox| m.event(item).is_some() || m.task(item).is_some();
-        let other = now.task(item).is_some() && !there(&step.mailbox);
+        let other = now.task(item).is_some_and(|t| !there(&step.mailbox) && !crate::undo::dav_task_stays(&step.mailbox, now, t));
         let contact = now.contact(item).is_some() && step.mailbox.contact(item).is_none() && step.touched.changed_contact(item);
         event || other || contact
     }

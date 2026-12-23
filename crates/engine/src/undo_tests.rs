@@ -205,3 +205,93 @@ fn an_undo_of_a_full_list_kept_in_step_is_worked_out_in_one_pass() {
     }
     assert!(started.elapsed().as_millis() < 2000, "{:?}", started.elapsed());
 }
+
+#[test]
+fn undo_removes_is_false_for_retained_dav_task() {
+    use mailcraft_model::{Account, AccountKind, DavCollectionState, DavServer, Origin, Task};
+
+    let mut s = Session::new(Mailbox::default());
+    let acct = s.mailbox.add_account(Account {
+        email: "ada@example.org".into(),
+        kind: AccountKind::Imap,
+        dav: Some(DavServer {
+            collections: vec![DavCollectionState {
+                href: "https://dav.example.org/tasks/".into(),
+                components: vec!["VTODO".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    // Create a local undoable step (adding a local task).
+    s.run("tasks.new", &json!({"title": "Local"})).unwrap();
+
+    // Simulate a DAV task arriving afterwards (not present in the undo step's snapshot).
+    let dav_task_id = s.mailbox.add_task(Task {
+        title: "Server Task".into(),
+        list: "https://dav.example.org/tasks/".into(),
+        origin: Origin { account: acct, id: "https://dav.example.org/tasks/t1.ics#t1".into(), ..Default::default() },
+        ..Default::default()
+    });
+
+    assert!(!s.undo_removes(false, dav_task_id), "retained DAV task must not be predicted as removed by undo");
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(s.mailbox.task(dav_task_id).is_some(), "DAV task actually survives undo");
+}
+
+#[test]
+fn undo_reconciles_mixed_to_vtodo_only_calendar_and_preserves_pending_local_events() {
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    use mailcraft_model::{Account, AccountKind, Calendar, DavCollectionState, DavServer, Event, Origin, Rights};
+
+    const HREF: &str = "https://dav.example.org/cal/mixed/";
+    let mut now = Mailbox::default();
+    let acct = now.add_account(Account {
+        email: "ada@example.org".into(),
+        kind: AccountKind::Imap,
+        dav: Some(DavServer {
+            collections: vec![DavCollectionState { href: HREF.into(), components: vec!["VTODO".into()], ..Default::default() }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    // `then` (undo snapshot) still had the collection as mixed with a Calendar and a synced event.
+    let mut then = now.clone();
+    then.account_mut(acct).unwrap().dav.as_mut().unwrap().collections[0].components = vec!["VEVENT".into(), "VTODO".into()];
+    let cal_id = then.alloc_id();
+    then.calendars.push(Calendar {
+        id: cal_id,
+        name: "Mixed".into(),
+        visible: true,
+        origin: Origin { account: acct, id: HREF.into(), ..Default::default() },
+        rights: Rights::Read,
+        ..Default::default()
+    });
+    let synced_ev = then
+        .add_event(Event {
+            calendar: cal_id,
+            title: "Synced".into(),
+            origin: Origin { account: acct, id: format!("{HREF}e1.ics#e1"), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+
+    // Case 1: no pending local events -> phantom Calendar and synced event are cleaned up immediately during undo.
+    let mut out = then.clone();
+    dav_tasks_stay(&mut out, &now);
+    assert!(!out.calendars.iter().any(|c| c.id == cal_id), "phantom Calendar must be removed during undo");
+    assert!(out.event(synced_ev).is_none(), "synced event of dropped VEVENT-less Calendar must be removed");
+    assert!(out.account(acct).unwrap().dav.as_ref().unwrap().collections.iter().any(|c| c.href == HREF && c.components == vec!["VTODO"]));
+
+    // Case 2: pending unsent local event in `then` -> Calendar stays attached and local event is preserved.
+    let mut then_pending = then.clone();
+    let local_ev = then_pending.add_event(Event { calendar: cal_id, title: "Pending Local".into(), ..Default::default() }).unwrap();
+    then_pending.event_changes.push(EventChange { account: acct, event: local_ev, kind: EventChangeKind::Create, ..Default::default() });
+    let mut out_pending = then_pending.clone();
+    dav_tasks_stay(&mut out_pending, &now);
+    assert!(out_pending.calendars.iter().any(|c| c.id == cal_id), "Calendar with pending local event must be preserved");
+    assert!(out_pending.event(local_ev).is_some(), "pending local event must be preserved");
+}

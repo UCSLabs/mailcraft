@@ -6335,3 +6335,143 @@ fn the_documents_thread_says_it_is_busy_while_a_job_is_held() {
     hold.send(()).unwrap();
     crate::dav_raw::settle();
 }
+
+#[test]
+fn mixed_to_vtodo_only_keeps_calendar_attached_when_pending_create_has_empty_remote_id() {
+    const MIXED: &str = "https://dav.example.org/cal/ada/mixed/";
+    let (mut s, id) = session();
+
+    // 1. Start with a mixed calendar (VEVENT + VTODO) so a Calendar is created.
+    let listing_mixed = DavListing {
+        calendars: vec![mailcraft_model::DavCalendar {
+            href: MIXED.into(),
+            name: "Mixed".into(),
+            components: vec!["VEVENT".into(), "VTODO".into()],
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    apply(&mut s, id, Some(listing_mixed), vec![]);
+    let cal_id = s.mailbox.calendars.iter().find(|c| c.origin.account == id && c.origin.id == MIXED).unwrap().id;
+
+    // 2. Create an unsent local event in that calendar (empty origin.id, queued in event_changes).
+    let ev_res = s
+        .run("calendar.new", &json!({"calendar": cal_id, "title": "Pending Create", "start": "2026-10-12T10:00:00", "end": "2026-10-12T11:00:00"}))
+        .unwrap();
+    let ev_id = ev_res["id"].as_u64().unwrap();
+    assert!(s.mailbox.event(ev_id).unwrap().origin.id.is_empty());
+    assert!(s.mailbox.event_changes.iter().any(|c| c.event == ev_id));
+
+    // 3. Server relists the collection as VTODO-only: Calendar must stay attached while pending create exists.
+    let listing_vtodo = DavListing {
+        task_lists: vec![mailcraft_model::DavCalendar {
+            href: MIXED.into(),
+            name: "Mixed".into(),
+            components: vec!["VTODO".into()],
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    apply(&mut s, id, Some(listing_vtodo), vec![]);
+
+    let cal = s.mailbox.calendar(cal_id).expect("calendar stays while pending create exists");
+    assert_eq!(cal.origin.account, id);
+    assert_eq!(cal.origin.id, MIXED);
+    assert!(s.mailbox.event(ev_id).is_some());
+}
+
+#[test]
+fn delta_read_with_old_token_does_not_mark_tasks_synced_until_backfill_completes() {
+    const MIXED: &str = "https://dav.example.org/cal/ada/mixed/";
+    let (mut s, id) = session();
+
+    // 1. Start as VEVENT-only with an established sync_token.
+    let listing_vevent = DavListing {
+        calendars: vec![mailcraft_model::DavCalendar {
+            href: MIXED.into(),
+            name: "Mixed".into(),
+            components: vec!["VEVENT".into()],
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    apply(&mut s, id, Some(listing_vevent), vec![]);
+    let ask_delta = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    assert_eq!(ask_delta["ask"]["collections"][0]["syncToken"], "");
+    apply(
+        &mut s,
+        id,
+        None,
+        vec![DavRead {
+            href: MIXED.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: "tok-1".into(),
+            ctag: "ct-1".into(),
+            changes: vec![],
+            members: Some(vec![]),
+        }],
+    );
+
+    // 2. Ask again while still VEVENT-only: ask carries the old sync_token (not forced_task_init).
+    let ask_old = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    assert_eq!(ask_old["ask"]["collections"][0]["syncToken"], "tok-1");
+
+    // 3. Response brings a listing showing VTODO was added, plus a completed delta from tok-1.
+    // Because the request did NOT force task_init, tasks_synced must remain false!
+    let listing_mixed = DavListing {
+        calendars: vec![mailcraft_model::DavCalendar {
+            href: MIXED.into(),
+            name: "Mixed".into(),
+            components: vec!["VEVENT".into(), "VTODO".into()],
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    apply(
+        &mut s,
+        id,
+        Some(listing_mixed),
+        vec![DavRead {
+            href: MIXED.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: "tok-2".into(),
+            ctag: "ct-2".into(),
+            changes: vec![],
+            members: None,
+        }],
+    );
+    let col = s.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections.iter().find(|c| c.href == MIXED).unwrap();
+    assert!(!col.tasks_synced, "delta read from old token must not mark tasks_synced");
+    assert_eq!(col.sync_token, "tok-2");
+
+    // 4. Next davRequest forces task_init (empty syncToken), and completing it marks tasks_synced = true.
+    let ask_backfill = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    assert_eq!(ask_backfill["ask"]["collections"][0]["syncToken"], "");
+    apply(
+        &mut s,
+        id,
+        None,
+        vec![DavRead {
+            href: MIXED.into(),
+            state: DavReadState::Read,
+            complete: true,
+            sync_token: "tok-3".into(),
+            ctag: "ct-3".into(),
+            changes: vec![DavChange {
+                href: format!("{MIXED}todo1.ics"),
+                etag: "\"et1\"".into(),
+                raw: Some(vtodo_ics("u-bf", "Backfilled Task")),
+                gone: false,
+            }],
+            members: Some(vec![format!("{MIXED}todo1.ics")]),
+        }],
+    );
+    let col = s.mailbox.account(id).unwrap().dav.as_ref().unwrap().collections.iter().find(|c| c.href == MIXED).unwrap();
+    assert!(col.tasks_synced, "forced backfill completion marks tasks_synced");
+}
