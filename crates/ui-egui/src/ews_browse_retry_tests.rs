@@ -699,6 +699,15 @@ fn a_list_that_cant_start_keeps_its_turn_or_says_to_ask_again() {
     }
 }
 
+/// What stopped a List names a file and not the folder it is in, as the status bar does.
+#[test]
+fn a_list_that_cant_start_shows_no_path() {
+    for (waits, then) in [(true, "The list is read at the next Send/Receive."), (false, "Press List again to ask for it.")] {
+        let said = crate::dialogs::list_not_started("Nothing was sent (/home/ada/mail/a.mailcraft: no space left)", waits);
+        assert_eq!(said, format!("Nothing was sent (a.mailcraft: no space left) {then}"));
+    }
+}
+
 /// A List pressed while the mailbox waits for Confirm Servers: the open dialog is in the way of
 /// that question, so the dialog says why nothing starts rather than saying nothing (CodeRabbit on
 /// #1270); with nothing open, the question still comes up and nothing is bypassed.
