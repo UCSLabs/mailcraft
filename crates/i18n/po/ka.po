@@ -1067,6 +1067,12 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "ტექსტური ხელმოწერის ფაილი 10 000 სიმბოლოზე გრძელი არ უნდა იყოს."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A time zone of its own"
+msgstr "საკუთარი სასაათო სარტყელი"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
@@ -7586,6 +7592,12 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "ჯერჯერობით თქვენი ავტომატური პასუხები არ იცვლება: {error}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr "ამ ანგარიშის ფოსტის დროებისთვის სიაში და წაკითხვის პანელში. მის გარეშე გამოიყენება ფაილი › პარამეტრები."
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Forget"
@@ -10955,6 +10967,18 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "შესასვლელად MailCraft-ს თქვენი სისტემური ბრაუზერი სჭირდება. ასევე შეგიძლიათ Google-ის აპლიკაციის პაროლი გამოიყენოთ."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft ამ შესვლებს თვალყურს აღარ ადევნებს. ისინი შესაძლოა კვლავ სისტემის ავტორიზაციის მონაცემების საცავში იყოს, ჩანაწერებში სახელით MailCraft."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft ამ გასაღებს თვალყურს აღარ ადევნებს. ის შესაძლოა კვლავ სისტემის ავტორიზაციის მონაცემების საცავში იყოს, ჩანაწერში სახელით MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12946,12 +12970,6 @@ msgstr "ამ ასლში მონაწილეების სია �
 msgid "No copies on this computer of mail its server has were found"
 msgstr "ამ კომპიუტერზე სერვერზე არსებული ფოსტის ასლები ვერ მოიძებნა"
 
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "ავტორიზაციის მონაცემების არცერთმა საცავმა არ უპასუხა (Linux-ზე მას GNOME Keyring ან KWallet უზრუნველყოფს)"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -13007,7 +13025,7 @@ msgid "No file manager could be started to show the folder."
 msgstr "საქაღალდის საჩვენებლად ფაილების მენეჯერის გაშვება ვერ მოხერხდა."
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "No folders match"
 msgstr "შესაბამისი საქაღალდე არ არის"
@@ -14333,6 +14351,12 @@ msgstr "მხოლოდ ჩემი მოთხოვნით"
 #, fuzzy
 msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
 msgstr "მხოლოდ მაშინ, როცა MailCraft წინა პლანზე არ არის, და მხოლოდ თქვენი საკუთარი ანგარიშების „შემოსულებისთვის“."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr "შესვლების თვალყურის დევნების შეწყვეტა მხოლოდ თქვენ შეგიძლიათ, ფანჯარაში"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -16282,6 +16306,12 @@ msgstr "გაზიარებული კალენდრის წაშ�
 msgid "Remove Shared Mailbox"
 msgstr "საერთო საფოსტო ყუთის წაშლა"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "შესვლების წაშლა"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17564,7 +17594,7 @@ msgid "Search contacts"
 msgstr "კონტაქტების ძიება"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
 msgstr "საქაღალდეების ძიება"
@@ -17618,7 +17648,7 @@ msgid "Searching the server…"
 msgstr "სერვერზე ძიება…"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 #, fuzzy
 msgid "Searching…"
 msgstr "ძიება…"
@@ -19538,6 +19568,12 @@ msgid "Some of these invite the people to a new meeting and some tell them of a 
 msgstr "ზოგი მათგანი მონაწილეებს ახალ შეხვედრაზე იწვევს, ზოგი კი ცვლილებას ატყობინებს: ამოჭერით სათითაოდ, რომ თითოეულზე ცალკე გკითხოთ. არაფერი შეცვლილა."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "დამახსოვრებული შესვლების ნაწილი შესაძლოა კვლავ სისტემის ავტორიზაციის მონაცემების საცავში იყოს. თუ ჩაკეტილია, განბლოკეთ, შემდეგ დააჭირეთ „შესვლების წაშლას“ აქ: ფაილი › პარამეტრები."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Somebody"
@@ -19758,6 +19794,12 @@ msgstr "ინდექსირება ჯერ მიმდინარე�
 #, fuzzy
 msgid "Stop"
 msgstr "შეჩერება"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "თვალყურის დევნების შეწყვეტა"
 
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
@@ -22835,6 +22877,12 @@ msgstr "სისტემის ავტორიზაციის მონ�
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "სისტემის ავტორიზაციის მონაცემების საცავმა არ უპასუხა (Linux-ზე მას GNOME Keyring ან KWallet უზრუნველყოფს)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "სისტემის ავტორიზაციის მონაცემების საცავი ჩაკეტილია, ან მისი განბლოკვა უარყოფილია"
 
@@ -24381,7 +24429,7 @@ msgid "Time scale"
 msgstr "დროის მასშტაბი"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "სასაათო სარტყელი"
@@ -24723,6 +24771,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "ჩართეთ დანართების წინასწარი ნახვა მენიუში ფაილი › პარამეტრები."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "ჯერ გამორთეთ დამახსოვრება"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -24853,6 +24907,12 @@ msgstr "დაბრუნება: {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "გაშლილია"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "განბლოკეთ საცავი და სცადეთ ხელახლა, ან ნება მიეცით MailCraft-ს, აღარ ადევნოს გასაღებს თვალყური: ის შესაძლოა კვლავ იქ დარჩეს."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25557,6 +25617,12 @@ msgstr "ამოჭრილი მას შემდეგ შეიცვა
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "რაც დახურვისას იყო გახსნილი"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "დამახსოვრებული მონაცემები შესაძლოა კვლავ სისტემის ავტორიზაციის მონაცემების საცავში იყოს, ჩანაწერებში სახელით MailCraft."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -28780,6 +28846,12 @@ msgstr "ზოგიერთ ფარული ასლის მიმღე
 #, fuzzy
 msgid "someone@example.org or @example.org"
 msgstr "someone@example.org ან @example.org"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "რაღაც, რაც MailCraft-მა იქ შეინახა, შესაძლოა კვლავ იქ იყოს: თუ ჩაკეტილია, განბლოკეთ, მოძებნეთ ჩანაწერები სახელით MailCraft და წაშალეთ"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -32932,14 +33004,6 @@ msgstr[0] "პრობლემა: {n}"
 msgstr[1] "პრობლემა: {n}"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "ავტორიზაციის მონაცემების საცავიდან ვერ წაიშალა დამახსოვრებული შესვლა: {n}"
-msgstr[1] "ავტორიზაციის მონაცემების საცავიდან ვერ წაიშალა დამახსოვრებული შესვლა: {n}"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33484,6 +33548,16 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "ავტორიზაციის მონაცემების არცერთმა საცავმა არ უპასუხა (Linux-ზე მას GNOME Keyring ან KWallet უზრუნველყოფს)"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "ავტორიზაციის მონაცემების საცავიდან ვერ წაიშალა დამახსოვრებული შესვლა: {n}"
+#~ msgstr[1] "ავტორიზაციის მონაცემების საცავიდან ვერ წაიშალა დამახსოვრებული შესვლა: {n}"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

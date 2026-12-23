@@ -1073,6 +1073,12 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "Datoteka z besedilnim podpisom ima lahko največ 10.000 znakov."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A time zone of its own"
+msgstr "Lasten časovni pas"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
@@ -7621,6 +7627,12 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "Za zdaj se vaši samodejni odgovori ne spremenijo: {error}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr "Za čase pošte tega računa na seznamu in v podoknu za branje. Brez njega veljajo nastavitve v Datoteka › Možnosti."
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Forget"
@@ -11002,6 +11014,18 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "MailCraft za prijavo potrebuje vaš sistemski brskalnik. Uporabite lahko tudi geslo aplikacije Google."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft tem prijavam ne sledi več. Morda so še vedno v sistemski shrambi poverilnic, v vnosih z imenom MailCraft."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft temu ključu ne sledi več. Morda je še vedno v sistemski shrambi poverilnic, v vnosu z imenom MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12999,12 +13023,6 @@ msgstr "V to kopijo niso vgrajene zahvale sodelavcem."
 msgid "No copies on this computer of mail its server has were found"
 msgstr "Na tem računalniku ni bilo najdenih kopij pošte, ki jo ima strežnik"
 
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "Nobena shramba poverilnic ni odgovorila (v Linuxu jo zagotavlja GNOME Keyring ali KWallet)"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -13060,7 +13078,7 @@ msgid "No file manager could be started to show the folder."
 msgstr "Upravitelja datotek ni bilo mogoče zagnati za prikaz mape."
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "No folders match"
 msgstr "Nobena mapa se ne ujema"
@@ -14388,6 +14406,12 @@ msgstr "Samo ko zahtevam"
 #, fuzzy
 msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
 msgstr "Samo kadar MailCraft ni okno v ospredju in samo za mape Prejeto vaših lastnih računov."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr "Sledenje prijavam lahko ustavite samo vi, v oknu"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -16339,6 +16363,12 @@ msgstr "Odstrani koledar v skupni rabi"
 msgid "Remove Shared Mailbox"
 msgstr "Odstrani skupni nabiralnik"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Odstrani prijave"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17628,7 +17658,7 @@ msgid "Search contacts"
 msgstr "Išči stike"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
 msgstr "Išči mape"
@@ -17682,7 +17712,7 @@ msgid "Searching the server…"
 msgstr "Iskanje po strežniku…"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 #, fuzzy
 msgid "Searching…"
 msgstr "Iskanje…"
@@ -19606,6 +19636,12 @@ msgid "Some of these invite the people to a new meeting and some tell them of a 
 msgstr "Nekateri od teh vabijo ljudi na nov sestanek, nekateri pa jih obveščajo o spremembi: izrežite jih enega za drugim, da je vsak vprašan posebej. Nič ni bilo spremenjeno."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "Nekatere zapomnjene prijave so morda še vedno v sistemski shrambi poverilnic. Če je zaklenjena, jo odklenite, nato pritisnite Odstrani prijave v Datoteka › Možnosti."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Somebody"
@@ -19826,6 +19862,12 @@ msgstr "Indeksiranje še poteka: nekatera starejša pošta se išče počasneje"
 #, fuzzy
 msgid "Stop"
 msgstr "Ustavi"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "Prenehaj slediti"
 
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
@@ -22930,6 +22972,12 @@ msgstr "Sistemska shramba poverilnic"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "Sistemska shramba poverilnic se ni odzvala (v Linuxu jo zagotavlja GNOME Keyring ali KWallet)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "Sistemska shramba poverilnic je zaklenjena ali pa je bilo odklepanje zavrnjeno"
 
@@ -24498,7 +24546,7 @@ msgid "Time scale"
 msgstr "Časovno merilo"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "Časovni pas"
@@ -24840,6 +24888,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "Vklopite predoglede prilog v Datoteka › Možnosti."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "Najprej izklopite pomnjenje"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -24970,6 +25024,12 @@ msgstr "Razveljavi {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "Razprto"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "Odklenite shrambo in poskusite znova ali pustite, da MailCraft ključu ne sledi več: morda je potem še vedno tam."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25683,6 +25743,12 @@ msgstr "Izrezano se je medtem spremenilo; izrežite znova, da prilepite"
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "Kar je bilo odprto ob zaprtju"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "Kar je bilo zapomnjeno, je morda še vedno v sistemski shrambi poverilnic, v vnosih z imenom MailCraft."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -28913,6 +28979,12 @@ msgstr "nekateri prejemniki skrite kopije že imajo svojo kopijo tega sporočila
 #, fuzzy
 msgid "someone@example.org or @example.org"
 msgstr "someone@example.org ali @example.org"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "nekaj, kar je MailCraft tam shranil, je morda še vedno tam: če je zaklenjena, jo odklenite, poiščite vnose z imenom MailCraft in jih izbrišite"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -33311,16 +33383,6 @@ msgstr[2] "{n} problemi"
 msgstr[3] "{n} problemov"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} zapomnjena prijava se ni dala odstraniti iz shrambe poverilnic"
-msgstr[1] "{n} zapomljeni prijavi se nista dali odstraniti iz shrambe poverilnic"
-msgstr[2] "{n} zapomnjene prijave se niso dale odstraniti iz shrambe poverilnic"
-msgstr[3] "{n} zapomnjenih prijav se ni dalo odstraniti iz shrambe poverilnic"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33919,6 +33981,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "Nobena shramba poverilnic ni odgovorila (v Linuxu jo zagotavlja GNOME Keyring ali KWallet)"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} zapomnjena prijava se ni dala odstraniti iz shrambe poverilnic"
+#~ msgstr[1] "{n} zapomljeni prijavi se nista dali odstraniti iz shrambe poverilnic"
+#~ msgstr[2] "{n} zapomnjene prijave se niso dale odstraniti iz shrambe poverilnic"
+#~ msgstr[3] "{n} zapomnjenih prijav se ni dalo odstraniti iz shrambe poverilnic"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

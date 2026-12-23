@@ -772,6 +772,12 @@ pub struct Account {
     /// form this version can't read.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub color: Option<Rgb>,
+    /// The time zone the times of this account's mail are shown in (#1903), by name
+    /// (`America/Halifax`): the list, the reading pane and its conversation say when a message
+    /// came by that zone's clock. Empty, as for a new account and in a file from before there was
+    /// one: by the time zone in File › Options ([`Account::own_zone`]).
+    #[serde(skip_serializing_if = "String::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub time_zone: String,
     /// For a Gmail account: its owner turned off Gmail's categories (#911), which the folder pane
     /// then doesn't show under its Inbox. Off for a new account and in a file from before there
     /// was one: they are shown. Every other account has none to show, whatever this says.
@@ -805,6 +811,15 @@ pub struct Account {
 }
 
 impl Account {
+    /// The time zone of its own the times of its mail are shown in (#1903): `None` when it has
+    /// none, or names one this version doesn't know, and they follow File › Options.
+    pub fn own_zone(&self) -> Option<mailcraft_time::Zone> {
+        if self.time_zone.trim().is_empty() {
+            return None;
+        }
+        mailcraft_time::Zone::named(&self.time_zone).filter(|zone| !zone.is_local())
+    }
+
     /// The name the folder pane gives an account the owner hasn't named (#1017): its address, or
     /// `Mailbox` for one without an address.
     pub fn name_by_default(&self) -> String {
