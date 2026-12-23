@@ -600,6 +600,7 @@ fn test_run<'a>(client: &'a crate::Client, server: &'a Script) -> crate::run::Ru
         route: None,
         page: crate::run::PAGE,
         page_said: false,
+        waits: 0,
         store: crate::folder::Store::Primary,
         on_screen: &crate::run::no_folder,
     }

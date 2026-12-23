@@ -84,6 +84,30 @@ fn within_means_below_and_never_equal() {
 }
 
 #[test]
+fn an_address_is_the_same_in_either_spelling_and_only_then() {
+    let o = o();
+    for (a, b) in [
+        ("/o@example.org/", "/o%40example.org/"),
+        ("/o@example.org", "https://dav.example.org/o%40example.org/"),
+        ("/a!$&'()*+,;=:@b/", "/a%21%24%26%27%28%29%2a%2b%2c%3b%3d%3a%40b/"),
+    ] {
+        assert!(o.is_same(a, b) && o.is_same(b, a), "{a} {b}");
+    }
+    for (a, b) in [
+        ("/o@example.org/", "/p%40example.org/"),
+        ("/o@example.org/", "/o%40example.org/work/"),
+        // (An escaped percent sign is a percent sign, not the start of an escape.)
+        ("/o@example.org/", "/o%2540example.org/"),
+        ("/o@example.org/", "https://evil.example.net/o%40example.org/"),
+        ("/a%2Fb/", "/a%2Fb/"),
+        ("/o/", "/o/?export"),
+        ("/o/?x=a+b", "/o/?x=a%2Bb"),
+    ] {
+        assert!(!o.is_same(a, b) && !o.is_same(b, a), "{a} {b}");
+    }
+}
+
+#[test]
 fn encoded_separators_and_dot_segments_with_parameters_are_refused() {
     let o = o();
     for href in [

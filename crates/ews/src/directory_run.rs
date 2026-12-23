@@ -206,6 +206,7 @@ pub(crate) async fn sync_directory_after<E: HttpExchange>(
         route: None,
         page: crate::run::PAGE,
         page_said: false,
+        waits: 0,
         store: crate::folder::Store::Primary,
         on_screen: &crate::run::no_folder,
     };
