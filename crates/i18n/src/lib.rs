@@ -92,6 +92,7 @@ pub enum Lang {
     /// European Portuguese, as spoken in Portugal (`pt_PT`).
     PortuguesePortugal,
     Turkish,
+    Russian,
     /// Accented look-alikes of the English text, for finding text that skips translation. Set by
     /// command only; never offered.
     Pseudo,
@@ -99,7 +100,7 @@ pub enum Lang {
 
 impl Lang {
     /// Every language there is a name for (whether or not it has a catalogue yet).
-    pub const ALL: [Lang; 19] = [
+    pub const ALL: [Lang; 20] = [
         Lang::English,
         Lang::French,
         Lang::German,
@@ -118,6 +119,7 @@ impl Lang {
         Lang::PortugueseBrazil,
         Lang::PortuguesePortugal,
         Lang::Turkish,
+        Lang::Russian,
         Lang::Pseudo,
     ];
 
@@ -147,6 +149,7 @@ impl Lang {
             Lang::PortugueseBrazil => "pt_BR",
             Lang::PortuguesePortugal => "pt_PT",
             Lang::Turkish => "tr",
+            Lang::Russian => "ru",
             Lang::Pseudo => "pseudo",
         }
     }
@@ -189,6 +192,7 @@ impl Lang {
             "sl" => Some(Lang::Slovenian),
             "cs" => Some(Lang::Czech),
             "ka" => Some(Lang::Georgian),
+            "ru" => Some(Lang::Russian),
             "ja" => Some(Lang::Japanese),
             "he" | "iw" => Some(Lang::Hebrew),
             // `pt` alone, or with a region other than Portugal's, is Brazilian Portuguese: the
@@ -224,6 +228,7 @@ impl Lang {
             Lang::PortugueseBrazil => "Português do Brasil",
             Lang::PortuguesePortugal => "Português europeu",
             Lang::Turkish => "Türkçe",
+            Lang::Russian => "Русский",
             Lang::Pseudo => "Pseudo",
         }
     }
@@ -249,6 +254,7 @@ impl Lang {
                 | Lang::PortugueseBrazil
                 | Lang::PortuguesePortugal
                 | Lang::Turkish
+                | Lang::Russian
         )
     }
 
