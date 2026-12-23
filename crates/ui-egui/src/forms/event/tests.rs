@@ -245,6 +245,26 @@ fn the_commands_run_and_their_errors_come_back() {
     assert_eq!(s.mailbox.events.len(), before);
 }
 
+/// What a save leaves, as the question about an agent's names it (#2233), is by the zones that
+/// were picked in the form too.
+#[test]
+fn what_a_save_leaves_is_by_the_zones_picked_in_the_form() {
+    let zone = |name: &str| Zone::named(name).unwrap();
+    let mut s = session();
+    let made = s.run("calendar.new", &json!({"title": "Flight", "start": "2026-10-16T09:00", "end": "2026-10-16T10:00"})).unwrap();
+    let id = made["id"].as_u64().unwrap();
+    let mut f = EventForm::edit(&s, &json!({"id": id})).unwrap();
+    f.set_zones(true);
+    f.pick_zone(zone("Europe/Berlin"), false);
+    f.pick_zone(zone("Europe/London"), true);
+    let said = f.saves(&s).1;
+    assert_eq!((said["start"].as_str(), said["end"].as_str()), (Some("2026-10-16T07:00:00"), Some("2026-10-16T09:00:00")));
+    let (command, params) = f.command();
+    s.run(command, &params).unwrap();
+    let saved = s.mailbox.event(id).unwrap();
+    assert_eq!((saved.start.iso().as_str(), saved.end.iso().as_str()), ("2026-10-16T07:00:00", "2026-10-16T09:00:00"));
+}
+
 #[test]
 fn time_zones_keep_the_clock_time_and_go_with_the_times_they_are_for() {
     let zone = |name: &str| Zone::named(name).unwrap();

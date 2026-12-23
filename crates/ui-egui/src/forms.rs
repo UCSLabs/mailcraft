@@ -2813,8 +2813,7 @@ mod event {
             let mut now = self.fields();
             match self.id {
                 Some(id) => {
-                    // (A time goes with the zone it is by.)
-                    let mut m = changes(&self.baseline, &now, &[&["start", "end", "allDay", "startZone", "endZone"], &["attendees", "optional"]]);
+                    let mut m = self.changed();
                     m.insert("id".into(), json!(id));
                     ("calendar.edit", self.scoped(Value::Object(m)))
                 }
@@ -2825,6 +2824,37 @@ mod event {
                     (if self.meeting { "calendar.newMeeting" } else { "calendar.new" }, Value::Object(now))
                 }
             }
+        }
+
+        /// The fields that differ from what the form opened with.
+        fn changed(&self) -> Map<String, Value> {
+            // (A time goes with the zone it is by.)
+            changes(&self.baseline, &self.fields(), &[&["start", "end", "allDay", "startZone", "endZone"], &["attendees", "optional"]])
+        }
+
+        /// What a save or a send of the form would leave now, as the question about an agent's
+        /// names it: the people invited, and its title, when it is by the calendar's clock
+        /// (`null` while it can't be saved as it is) and how it repeats. The engine says it, of
+        /// the command the form runs: only what was changed here goes over what the item has by
+        /// now ([`command`](Self::command)), which another command may have changed since the form
+        /// opened. The zone is said when that clock isn't the computer's own: an agent can have
+        /// changed it.
+        pub(crate) fn saves(&self, s: &Session) -> (Vec<String>, Value) {
+            let now = self.id.filter(|_| !self.changed().contains_key("attendees")).and_then(|id| EventForm::edit(s, &json!({"id": id})));
+            let meeting = now.as_ref().unwrap_or(self).meeting();
+            let people = meeting.required.iter().chain(meeting.optional.iter()).map(|a| a.email.clone()).collect();
+            let (command, params) = self.save_command();
+            let Ok(e) = mailcraft_engine::cmd::calendar::left_by(s, command, &params) else {
+                return (people, json!({"title": self.title, "start": null, "end": null}));
+            };
+            let mut item = json!({"title": e.title, "start": e.start.iso(), "end": e.end.iso(), "allDay": e.all_day});
+            if let Some(rule) = &e.recurrence {
+                item["repeats"] = json!(rule.describe(e.start.date).replacen("Every", "every", 1));
+            }
+            if !e.all_day && s.zone() != s.system_zone() {
+                item["zone"] = json!(s.zone().id());
+            }
+            (people, item)
         }
 
         /// [`command`](Self::command), for saving what there is rather than sending it: a

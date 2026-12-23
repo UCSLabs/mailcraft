@@ -3,7 +3,7 @@
 //! The agent gate on undo and redo, the clipboard and the appointment window (AU2-03, 04, 13, 17).
 
 use mailcraft_model::remote::EventChange;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::Session;
 use crate::agent::*;
@@ -105,5 +105,49 @@ fn the_appointment_window_saves_and_sends_only_with_the_owners_yes() {
     }
     for params in [json!({}), json!({"do": "close"}), json!({"page": "scheduling"}), json!({"recurrence": true})] {
         assert_eq!(check(&s, "ui.eventWindow", &params, &[]), Verdict::Run, "{params}");
+    }
+}
+
+/// What the window has (`item`) is named: the title, and when it is (#2233). The window puts it
+/// there, over whatever an agent said; junk is said as what it is, and breaks nothing.
+#[test]
+fn the_question_about_an_appointments_window_names_its_title_and_time() {
+    let s = sample();
+    let said = |item: Value| {
+        let params = json!({"do": "save", "attendees": [], "item": item});
+        let Verdict::Ask(Class::Send, what) = check(&s, "ui.eventWindow", &params, &[]) else { panic!("{params}") };
+        what.strip_prefix("save the appointment or meeting")
+            .and_then(|rest| rest.strip_suffix(" in its window, which can make the account's server write to nobody (no one is invited)"))
+            .unwrap_or_else(|| panic!("{what}"))
+            .to_string()
+    };
+    let at = |start: &str, end: &str| json!({"title": "Planning", "start": start, "end": end});
+    let day = |start: &str, end: &str| json!({"title": "Planning", "start": start, "end": end, "allDay": true});
+    let by = |zone: &str, whole: bool| json!({"title": "Planning", "start": "2026-10-16T00:00:00", "end": "2026-10-17T00:00:00", "allDay": whole, "zone": zone, "repeats": "every day"});
+    for (item, says) in [
+        // The zone, for a calendar that is shown by another clock than the computer's.
+        (by("Asia/Tokyo", false), " \u{201c}Planning\u{201d} (2026-10-16 00:00 to 2026-10-17 00:00 by the clock in Asia/Tokyo, repeats every day)"),
+        (by("Asia/Tokyo", true), " \u{201c}Planning\u{201d} (all day on 2026-10-16, repeats every day)"),
+        (at("2026-10-16T09:00:00", "2026-10-16T10:05:00"), " \u{201c}Planning\u{201d} (2026-10-16 09:00 to 10:05)"),
+        (at("2026-10-16T22:00:00", "2026-10-17T06:15:00"), " \u{201c}Planning\u{201d} (2026-10-16 22:00 to 2026-10-17 06:15)"),
+        (day("2026-10-16T00:00:00", "2026-10-17T00:00:00"), " \u{201c}Planning\u{201d} (all day on 2026-10-16)"),
+        (day("2026-10-16T00:00:00", "2026-10-19T00:00:00"), " \u{201c}Planning\u{201d} (all day from 2026-10-16 to 2026-10-18)"),
+        (json!({"title": " \u{200b} ", "start": null, "end": null}), " without a title (which can't be saved as it is now)"),
+        (at("soon", "later"), " \u{201c}Planning\u{201d} (which can't be saved as it is now)"),
+        (json!({}), " without a title (which can't be saved as it is now)"),
+        // No such window: the command says so.
+        (Value::Null, ""),
+        (json!("Planning"), ""),
+        (json!([{"title": "Planning"}]), ""),
+    ] {
+        assert_eq!(said(item.clone()), says, "{item}");
+    }
+    // Times and texts that are junk: no panic, one line, and never too long to ask about.
+    for (start, end) in [("0001-01-01", "0001-01-01"), ("9999-12-31T23:59", "0001-01-01"), ("9999-12-31", "9999-12-31T23:59:59+23:59")] {
+        for whole in [true, false] {
+            let item = json!({"title": "\u{202e}\r\n\u{201d}x".repeat(10_000), "start": start, "end": end, "allDay": whole, "repeats": "\n".repeat(9_000) + &"y".repeat(9_000), "zone": "\u{202e}\n)z".repeat(9_000)});
+            let what = said(item);
+            assert!(!what.contains(|c: char| c.is_control() || c == '\u{202e}') && what.matches('\u{201d}').count() == 1, "{what}");
+        }
     }
 }

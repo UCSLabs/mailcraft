@@ -2759,6 +2759,45 @@ fn event_title(s: &Session, id: &str, params: &Value) -> String {
     }
 }
 
+/// Whether `c` is a quotation mark, single or double, or looks like one: a title in a question
+/// shows it as `'` ([`window_item`]).
+fn is_quote(c: char) -> bool {
+    matches!(
+        c,
+        '"' | '\'' | '`' | '\u{ab}' | '\u{b4}' | '\u{bb}' | '\u{2b9}'..='\u{2bd}' | '\u{2c8}' | '\u{2ca}' | '\u{2cb}' | '\u{2dd}' | '\u{2ee}'
+            | '\u{5f3}' | '\u{5f4}' | '\u{2018}'..='\u{201f}' | '\u{2032}'..='\u{2037}' | '\u{2039}' | '\u{203a}' | '\u{2057}' | '\u{275b}'..='\u{2760}'
+            | '\u{2e42}' | '\u{3003}' | '\u{301d}'..='\u{301f}' | '\u{ff02}' | '\u{ff07}' | '\u{1f676}'..='\u{1f678}'
+    )
+}
+
+/// The appointment in a window (`item`, as the window has it, never as an agent says): its title
+/// and when it is, ` “Planning” (2026-10-16 09:00 to 10:00)`, with the zone when the calendar is
+/// shown by another clock than the computer's. An agent can have written the title: it is shown on
+/// one line, without characters that show nothing or turn the text around, and with each run of
+/// its own quotation marks as one `'`, so that it doesn't seem to end where it doesn't.
+fn window_item(item: Option<&Value>) -> String {
+    let Some(item) = item.filter(|item| item.is_object()) else { return String::new() };
+    let mut title = mailcraft_names::shown(p::str(item, "title").unwrap_or(""), 80).replace(is_quote, "'");
+    while title.contains("''") {
+        title = title.replace("''", "'");
+    }
+    let title = if title.is_empty() { " without a title".to_string() } else { format!(" \u{201c}{title}\u{201d}") };
+    let time = |key: &str| p::str(item, key).and_then(mailcraft_time::parse_iso).map(|(at, _)| at);
+    let (Some(start), Some(end)) = (time("start"), time("end")) else { return format!("{title} (which can't be saved as it is now)") };
+    let (first, clock) = (start.date.iso(), |at: mailcraft_time::DateTime| format!("{:02}:{:02}", at.hour, at.minute));
+    let when = if p::bool(item, "allDay") == Some(true) {
+        // (It ends at the midnight after its last day.)
+        let last = end.date.add_days(-1).max(start.date).iso();
+        if last == first { format!("all day on {first}") } else { format!("all day from {first} to {last}") }
+    } else {
+        let day = if end.date == start.date { String::new() } else { format!("{} ", end.date.iso()) };
+        let zone = p::str(item, "zone").map(|zone| format!(" by the clock in {}", mailcraft_names::shown(zone, 60))).unwrap_or_default();
+        format!("{first} {} to {day}{}{zone}", clock(start), clock(end))
+    };
+    let repeats = p::str(item, "repeats").map(|rule| format!(", repeats {}", clip(rule, 200))).unwrap_or_default();
+    format!("{title} ({when}{repeats})")
+}
+
 /// The event a call names, or else the selected one, as the command finds it ([`p::id_strict`],
 /// #553): one named wrongly is none, never the selected one.
 fn named_event<'a>(s: &'a Session, params: &Value) -> Option<&'a mailcraft_model::Event> {
@@ -3354,7 +3393,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             } else {
                 format!("{} ({})", plural(who.len(), "{n} person", "{n} people"), some(&who, 8))
             };
-            format!("{} the appointment or meeting in its window, which can make the account's server write to {to}", clip(st("do"), 20))
+            let item = window_item(params.get("item"));
+            format!("{} the appointment or meeting{item} in its window, which can make the account's server write to {to}", clip(st("do"), 20))
         }
         "people.delete" => {
             let c = p::id_strict(params, "id").ok().and_then(|c| c.or(s.sel.contact)).and_then(|c| s.mailbox.contact(c));

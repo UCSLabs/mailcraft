@@ -192,12 +192,7 @@ fn screen_request(app: &mut MailApp, req: &ControlRequest, allow: &[Class]) -> O
     }
 }
 
-fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, allow: &[Class]) -> Outcome {
-    // The question names the people the window would write to, as the form has them now.
-    if id == "ui.eventWindow" && params.is_object() {
-        let people = crate::windows::event_window_people(app, &params);
-        params["attendees"] = json!(people);
-    }
+fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, params: Value, allow: &[Class]) -> Outcome {
     let params = as_the_window_has_it(app, id, params);
     if let Some(why) = overwrites(app, id, &params) {
         return err(why);
@@ -286,8 +281,14 @@ fn queue(
 /// says (#494): an appointment, a contact or a task with changes that aren't saved, in the dialog
 /// that `ui.closeDialog` closes or `ui.dialog` puts another in place of, or in a window of its
 /// own that `ui.closeWindow` closes, that another mailbox in view (`file.new`, `file.open`)
-/// closes, or that closes with its appointment when that is taken away.
+/// closes, or that closes with its appointment when that is taken away. And with the appointment
+/// that `ui.eventWindow` would save or send (`item`: its title and when it is) and the people it
+/// would write to (`attendees`), which the question names (#2233).
 fn as_the_window_has_it(app: &MailApp, id: &str, mut params: Value) -> Value {
+    if id == "ui.eventWindow" && params.is_object() {
+        let (people, item) = crate::windows::event_window_saves(app, &params);
+        (params["attendees"], params["item"]) = (json!(people), item);
+    }
     let removes = matches!(id, "calendar.delete" | "calendar.removeCalendar" | "edit.undo" | "edit.redo")
         || (id == "calendar.paste" && params.get("cut").and_then(Value::as_bool) == Some(true));
     if !removes && !matches!(id, "ui.closeDialog" | "ui.dialog" | "ui.closeWindow" | "file.new" | "file.open") {
@@ -471,6 +472,11 @@ pub fn answer(app: &mut MailApp, yes: bool) {
     answer_with(app, if yes { Answer::Yes } else { Answer::No });
 }
 
+/// Tells the owner that a yes did nothing: it was to something else than there is now.
+pub(crate) fn say_it_changed(app: &mut MailApp) {
+    app.status(tl!("Nothing was done: what the agent asked about changed after you were asked."));
+}
+
 /// The owner's answer to the question on screen.
 pub fn answer_with(app: &mut MailApp, said: Answer) {
     let Some(a) = app.asking.pop_front() else { return };
@@ -506,8 +512,9 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
             }
             || (undoing && (app.session.undo_steps_moved() != a.steps || agent::describe(&app.session, &a.id, &params) != a.what));
         // Nor anything but what the question showed (AU3-24): what the command would take from the
-        // window, what it names, and the windows, as they were.
-        let reach = if crate::windows::seen(app) != a.windows {
+        // window, what it names, and the windows, as they were. (An appointment's window is held
+        // to its title and time in full, also what the question had no room for.)
+        let reach = if crate::windows::seen(app) != a.windows || (a.id == "ui.eventWindow" && params != a.params) {
             Err(format!("the windows `{}` was asked about have changed since the owner was asked: nothing was done. Ask the owner again", a.id))
         } else {
             a.shown.check(&app.session, &a.id, &params)
@@ -520,7 +527,7 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
             _ if more => err(format!("`{}` would now do more than the owner was asked about; nothing was done", a.id)),
             _ if let Some(why) = overwrites(app, &a.id, &params) => err(why),
             _ if let Err(why) = &reach => {
-                app.status(tl!("Nothing was done: what the agent asked about changed after you were asked."));
+                say_it_changed(app);
                 err(why)
             }
             // The owner's answer to the send warnings they were shown, and only to those (#509).
@@ -539,7 +546,16 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
                     Ok(agent::bind::Reach::Only(only)) => Some(only),
                     _ => None,
                 };
-                run(app, &a.id, params, &allow, only)
+                // (An appointment's window saves or sends when it is next drawn: that yes is for
+                // what the question named then too.)
+                let window = (a.id == "ui.eventWindow").then(|| params.clone());
+                let out = run(app, &a.id, params, &allow, only);
+                if let (Some(params), Outcome::Done(done)) = (window, &out)
+                    && done.get("ok").and_then(Value::as_bool) == Some(true)
+                {
+                    crate::windows::agreed(app, &params);
+                }
+                out
             }
             Verdict::Refuse(why) => err(why),
             Verdict::Ask(..) => err(format!("`{}` would now do more than the owner was asked about; nothing was done", a.id)),

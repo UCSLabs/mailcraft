@@ -631,7 +631,12 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   `ui.copySelection` (text the owner selected in a message) is never for agents, as
   `ui.copyLinkAddress` is; saving or sending an appointment in its window
   (`ui.eventWindow` `do`) runs later as the owner, so it asks `send` and the question names the
-  people invited.
+  title, when it is (with the zone while the calendar is shown in another than the computer's
+  own, which an agent can change unasked), how it repeats and the people invited, as the save would
+  leave them and never as the agent says; the title is shown on one line, without characters that
+  turn text around or show nothing, and with its own quotation marks as `'`. A yes saves and sends
+  nothing once one of them has changed, also when that happens after the yes and before the window
+  has saved (#2233).
 - **The bridge checks the app.** The MCP bridge (`mailcraft-cli mcp --connect`) sends the control
   key only to a program that has proved it holds it: it sends a random nonce and the app answers
   HMAC-SHA256 over it keyed with the control key (`auth.challenge`,

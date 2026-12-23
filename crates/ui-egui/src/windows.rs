@@ -152,6 +152,9 @@ pub(crate) struct Open {
     asking: bool,
     /// What its form is asked to do when it is next laid out (the answer to that question).
     ask: Option<Ask>,
+    /// The people and the item the owner said yes to, when an agent asked for that
+    /// ([`agreed`]): a save or a send that would leave anything else by now isn't done.
+    agreed: Option<Value>,
     /// A window of the system: the size it opened at and where, once that is settled
     /// ([`window_places::place_new`]).
     start: Option<window_places::Opening>,
@@ -310,6 +313,7 @@ impl Windows {
             title: String::new(),
             asking: false,
             ask: None,
+            agreed: None,
             start: None,
             waited: false,
             positioned: false,
@@ -762,18 +766,24 @@ fn event_state(window: &Open) -> Value {
     state
 }
 
-/// `ui.eventWindow`: the window of an appointment or a meeting, by its number or the one in
-/// front. It shows a page (`page`), opens or closes its Appointment Recurrence dialog
-/// (`recurrence`), and does what its keys and its close button do (`do`): whatever asks the
-/// owner first there, asks first here. `freeBusy` hands Find a Time an answer
-/// about the people invited in a server's place (a stand-in: nothing is asked of anybody).
-/// The people the appointment window `p` names (default: the one in front) is to invite, as the
-/// form has them now: for the question an agent's save or send is asked first.
-pub(crate) fn event_window_people(app: &MailApp, p: &Value) -> Vec<String> {
+/// The people the appointment window `p` names (default: the one in front) is to invite, and the
+/// title and the time of its item (`null` when there is no such window), as a save or a send of
+/// it would leave them now: for the question an agent's is asked first.
+pub(crate) fn event_window_saves(app: &MailApp, p: &Value) -> (Vec<String>, Value) {
     let wanted = p.get("window").and_then(Value::as_u64);
     let form = app.windows.open.iter().rev().filter(|w| wanted.is_none_or(|id| w.id == id)).find_map(|w| w.what.form().and_then(Form::event));
-    let Some(meeting) = form.map(|f| f.meeting()) else { return Vec::new() };
-    meeting.required.iter().chain(meeting.optional.iter()).map(|a| a.email.clone()).collect()
+    form.map_or_else(|| (Vec::new(), Value::Null), |form| form.saves(&app.session))
+}
+
+/// The owner said yes to the save or the send an agent told the appointment window `p` names to
+/// do, of the people and the item in `p` ([`event_window_saves`]). The window does it when it is
+/// next drawn, and does it only if it is still that ([`frame`]).
+pub(crate) fn agreed(app: &mut MailApp, p: &Value) {
+    let wanted = p.get("window").and_then(Value::as_u64);
+    let is_event = |w: &&mut Open| wanted.is_none_or(|id| w.id == id) && w.what.form().is_some_and(|f| f.event().is_some());
+    if let Some(window) = app.windows.open.iter_mut().rev().find(is_event).filter(|w| w.ask.is_some()) {
+        window.agreed = Some(json!([p.get("attendees"), p.get("item")]));
+    }
 }
 
 /// The windows as an agent's question saw them (AU3-20): which are open and in what order, what
@@ -808,6 +818,11 @@ pub(crate) fn told(app: &MailApp, id: u64) -> bool {
     app.windows.open.iter().any(|w| w.id == id && w.ask.is_some())
 }
 
+/// `ui.eventWindow`: the window of an appointment or a meeting, by its number or the one in
+/// front. It shows a page (`page`), opens or closes its Appointment Recurrence dialog
+/// (`recurrence`), and does what its keys and its close button do (`do`): whatever asks the
+/// owner first there, asks first here. `freeBusy` hands Find a Time an answer
+/// about the people invited in a server's place (a stand-in: nothing is asked of anybody).
 fn event_window(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let wanted = match p.get("window").filter(|v| !v.is_null()) {
         Some(v) => Some(v.as_u64().ok_or_else(|| "`window` is a number".to_string())?),
@@ -1186,7 +1201,17 @@ fn title(app: &MailApp, what: &What) -> String {
 /// its keys or its close button; the question about its unsaved changes). `wish` is what its
 /// keys asked, `closing` that its close button was pressed. `true` when it is to close.
 fn frame(app: &mut MailApp, ui: &mut Ui, window: &mut Open, wish: Keys, closing: bool, own_keys: bool) -> bool {
-    let ask = window.ask.take().or(wish.ask);
+    let mut told = window.ask.take();
+    // What an agent asked for is done as the owner said yes to it, or not at all: another command
+    // may have changed the item since.
+    if let (Some(agreed), Some(form)) = (window.agreed.take(), window.what.form().and_then(Form::event))
+        && told.is_some()
+        && agreed != json!(form.saves(&app.session))
+    {
+        told = None;
+        crate::agent_gate::say_it_changed(app);
+    }
+    let ask = told.or(wish.ask);
     let waited = window.what.form().is_some_and(Form::waiting);
     let verdict = if window.what.compose().is_some() {
         let keyboard = !window.behind;
