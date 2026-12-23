@@ -3373,3 +3373,30 @@ fn an_appointment_that_waited_to_go_up_outlives_a_mirror_no_longer_picked() {
     assert!(mb.event_changes.is_empty(), "nothing waits for the calendar that is gone: {:?}", mb.event_changes);
     assert_eq!(mb.event(others).expect("stands").origin.account, 8, "somebody else's keeps its account");
 }
+
+/// The same where the file damaged the mirror's number, to 0 or to one out of range that two
+/// mirrors share: those mirrors' copies go before the numbers are mended, and what waited to go up
+/// stays all the same (#3184 review).
+#[test]
+fn an_appointment_that_waited_to_go_up_outlives_a_mirror_with_a_damaged_number() {
+    use crate::remote::{EventChange, EventChangeKind};
+    for number in [0, OUT_OF_RANGE] {
+        let mut mb = Mailbox::default();
+        mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+        for pick in ["pf-a", "pf-b"] {
+            let origin = Origin { account: 7, id: pick.into(), ..Default::default() };
+            mb.calendars.push(Calendar { id: number, name: pick.into(), group: PUBLIC_GROUP.into(), origin, ..Default::default() });
+        }
+        for (event, id) in [(901, ""), (902, "pf-ev")] {
+            let origin = Origin { account: 7, id: id.into(), ..Default::default() };
+            mb.events.insert(event, std::sync::Arc::new(Event { id: event, calendar: number, origin, ..Default::default() }));
+        }
+        mb.event_changes.push(EventChange { account: 7, kind: EventChangeKind::Create, event: 901, token: "t".into(), ..Default::default() });
+        mb.repair();
+        let kept = mb.event(901).expect("the appointment the server never had stands");
+        assert!(kept.origin.is_local(), "{number}: on this computer: {:?}", kept.origin);
+        assert!(mb.calendar(kept.calendar).is_some_and(|c| c.origin.is_local()), "{number}: in a calendar of the mailbox's own");
+        assert!(mb.event(902).is_none(), "{number}: the mirror's copy goes with it");
+        assert!(mb.event_changes.is_empty(), "{number}: {:?}", mb.event_changes);
+    }
+}

@@ -1124,6 +1124,23 @@ fn a_series_read_a_moment_ago_that_came_back_as_an_out_of_window_single_is_gone(
     assert_eq!(changed, ["s-1"], "the days the view names of it are no longer linked to it");
 }
 
+/// The room a dropped series gives back doesn't undo that a copy was refused before it: the read
+/// is still one the budget cut, so the run makes it again with the room there is now (#3184
+/// review).
+#[test]
+fn a_series_dropped_after_a_refused_copy_leaves_the_read_cut_by_the_room() {
+    let master = |id: &str| RemoteEvent { id: id.into(), kind: RemoteEventKind::SeriesMaster, ..Default::default() };
+    let single = RemoteEvent { id: "s-1".into(), start: 10, end: 20, kind: RemoteEventKind::Single, ..Default::default() };
+    let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
+    let ids = ["s-1".to_owned(), "s-2".to_owned(), "s-1".to_owned()];
+    let items = [master("s-1"), master("s-2"), single].map(|event| directory::Got::Item(Box::new(event))).to_vec();
+    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    assert!(!took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut Vec::new(), &mut changed, &mut room, &[], &[], &|e| e.kind
+        == RemoteEventKind::SeriesMaster));
+    assert!(out.is_empty());
+    assert!(room.spent(), "the second series was refused for want of room");
+}
+
 /// A picked public calendar is scanned by id first: the id of a known series stands in that
 /// listing even after the server turned the series into an out-of-window single, and the read
 /// then didn't ask by name. The kind change must still be reported: the merge can't see it, and

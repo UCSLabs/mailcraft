@@ -1480,16 +1480,19 @@ fn says_nothing(mailbox: &Mailbox, change: &EventChange) -> bool {
 
 /// Take an event that can't be on a server out of the server's calendar and keep it in one of
 /// the mailbox's own (made when there is none): what the owner wrote is never thrown away.
-/// Whether it is kept so.
+/// Whether it is kept so. One whose number a public folder's calendar has too (a damaged file) is
+/// taken only when no other can be made: the event would be held for the public folder's (#3184
+/// review).
 pub(super) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
     if mailbox.event(id).is_none() {
         return false;
     }
-    let own = mailbox
-        .calendars
-        .iter()
-        .find(|calendar| keeper(mailbox, &calendar.origin).is_none() && !calendar.is_subscribed())
-        .map(|calendar| calendar.id);
+    let locals = || {
+        let local = |calendar: &&Calendar| keeper(mailbox, &calendar.origin).is_none() && !calendar.is_subscribed();
+        mailbox.calendars.iter().filter(local).map(|calendar| calendar.id)
+    };
+    let own = locals().find(|id| !super::public_folders::is_mirror(mailbox, *id));
+    let any = locals().next();
     let own = match own {
         Some(own) => own,
         None if mailbox.calendars.len() < MAX_CALENDARS => {
@@ -1497,7 +1500,10 @@ pub(super) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
             mailbox.calendars.push(Calendar { id: calendar, name: LOCAL_CALENDAR.into(), color, visible: true, ..Default::default() });
             calendar
         }
-        None => return false,
+        None => match any {
+            Some(any) => any,
+            None => return false,
+        },
     };
     match mailbox.event_mut(id) {
         Ok(event) => {

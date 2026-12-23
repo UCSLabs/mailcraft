@@ -354,14 +354,20 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         // (The calendars of folders closed meanwhile are left out: they aren't on the server's
         // list for this account any more, and what was there of them is already removed.)
         let kept;
+        // (Whether a pulled-out descriptor's id is that of an ordinary calendar here.)
+        let stands_for_own = || {
+            s.mailbox.calendars.iter().any(|c| {
+                c.origin.account == account && c.group != mailcraft_model::PUBLIC_GROUP && closed_public.iter().any(|id| id == c.origin.id.trim())
+            })
+        };
         let list = if list.calendars.iter().any(|c| is_public(c) && stale_public(c.id.trim())) {
             kept = mailcraft_model::remote::CalendarsDownload {
                 calendars: list.calendars.iter().filter(|c| !(is_public(c) && stale_public(c.id.trim()))).cloned().collect(),
-                // (A list with a descriptor pulled out of it says nothing about the rest: left
-                // complete, its sweep would read the ordinary calendar of the same server id as
-                // deleted, when the dropped descriptor was the only word about it (#1270
-                // review).)
-                complete: false,
+                // (Left complete, the list's sweep would read the ordinary calendar of the same
+                // server id as deleted, when the dropped descriptor was the only word about it
+                // (#1270 review). Where there is none, the list of the account's own calendars is
+                // as whole as it said (#3184 review).)
+                complete: list.complete && !stands_for_own(),
                 ..list.clone()
             };
             &kept
@@ -468,8 +474,8 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         "refused": refused,
         "calendarsRefused": calendars_refused,
         // The calendars came whole: their list taken in, none of them refused (#2416), and those
-        // picked in the public folders read.
-        "calendarsTaken": list_taken && calendars_refused == 0 && !result.public_unread,
+        // picked in the public folders read and still the ones picked.
+        "calendarsTaken": list_taken && calendars_refused == 0 && !result.public_unread && closed_public.is_empty(),
         "errors": said,
         "busyFor": result.busy_for,
         "authRefused": result.auth_refused,

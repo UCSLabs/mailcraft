@@ -6493,3 +6493,47 @@ fn closing_a_mirror_keeps_an_appointment_that_waited_to_go_up() {
     assert!(s.mailbox.event(copy).is_none(), "the folder's own copy goes");
     assert!(s.mailbox.event_changes.is_empty(), "and nothing waits for a calendar that is gone: {:?}", s.mailbox.event_changes);
 }
+
+/// A folder closed while its run was on its way is left out of what the run brought, and says
+/// nothing of the account's own calendars: one the server no longer lists goes, one under the
+/// closed folder's own id stays, as the descriptor left out was the only word about it (#3184
+/// review).
+#[test]
+fn a_folder_closed_meanwhile_does_not_keep_a_deleted_own_calendar() {
+    for (id, goes) in [("own-old", true), ("pf-holidays", false)] {
+        let (mut s, account) = session();
+        let origin = Origin { account, id: id.into(), ..Default::default() };
+        s.mailbox.calendars.push(Calendar { id: 801, name: "Old".into(), origin, rights: Rights::Edit, ..Default::default() });
+        let said = crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+        assert_eq!(!s.mailbox.calendars.iter().any(|c| c.id == 801), goes, "{id}");
+        assert!(!s.mailbox.calendars.iter().any(|c| c.group == mailcraft_model::PUBLIC_GROUP), "{id}: the closed folder stays away");
+        assert_eq!(said["calendarsTaken"], false, "{id}: the read was of another selection");
+    }
+}
+
+/// An appointment kept from a closing folder doesn't go into a calendar whose number another
+/// public folder's calendar has too, as a damaged file can have it: it would be held for that
+/// folder's and only be read (#3184 review).
+#[test]
+fn an_appointment_kept_from_a_closing_folder_keeps_off_another_folders_number() {
+    let (mut s, account) = session();
+    s.mailbox.calendars.clear();
+    s.mailbox.calendars.push(Calendar { id: 47, name: "Mine".into(), ..Default::default() });
+    for (id, pick) in [(46, "pf-a"), (47, "pf-b")] {
+        let folder = PublicFolder { id: pick.into(), name: pick.into(), kind: PublicFolderKind::Calendar };
+        s.mailbox.account_mut(account).unwrap().opened_public.push(folder);
+        s.mailbox.calendars.push(Calendar {
+            id,
+            name: pick.into(),
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            rights: Rights::Read,
+            origin: Origin { account, id: pick.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    let kept = s.mailbox.add_event(mailcraft_model::Event { calendar: 46, title: "Dentist".into(), ..Default::default() }).unwrap();
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-a"})).unwrap();
+    let kept = s.mailbox.event(kept).expect("the appointment stands");
+    assert!(s.mailbox.calendar(kept.calendar).is_some_and(|c| c.origin.is_local()));
+    assert!(!super::holds_on_mirror(&s.mailbox, kept), "in calendar {}", kept.calendar);
+}

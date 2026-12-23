@@ -4105,6 +4105,36 @@ fn a_public_calendar_that_refuses_the_sign_in_is_not_the_accounts_refusal() {
     nothing_written(&server.inner);
 }
 
+/// A pick whose id stands for an own calendar holds the own list back, also when the server turns
+/// the sign-in down for the next pick (#3184 review).
+#[test]
+fn a_refusal_after_a_pick_under_an_own_id_does_not_let_go_of_the_list() {
+    let server = Instead {
+        inner: PublicServer::new(),
+        instead: |body: &str| (body.contains("<m:FindItem") && body.contains("Id=\"pf-other\"")).then(|| Ok(HttpResponse::new(401, Vec::new()))),
+    };
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let mut request = request();
+    request.public = vec![picked("own-1", "Look-alike", PublicFolderKind::Calendar), picked("pf-other", "Other", PublicFolderKind::Calendar)];
+    for (own, holds) in [("own-1", true), ("own-2", false)] {
+        request.public.retain(|p| holds || p.id != "own-1");
+        let list = mailcraft_model::remote::CalendarsDownload {
+            account: request.account,
+            email: request.email.clone(),
+            complete: true,
+            calendars: vec![mailcraft_model::remote::RemoteCalendar { id: own.to_owned(), name: "Mine".to_owned(), ..Default::default() }],
+            ..Default::default()
+        };
+        let mut out = EwsDirectoryResult { calendars: Some(list), ..Default::default() };
+        let mut run = public_run(&client, &server);
+        run.answered = true;
+        let mut events = crate::directory_run::EventsRoom::new();
+        let held = crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+        assert!(out.errors.iter().any(|e| e.contains("turned the sign-in down for them")), "{:?}", out.errors);
+        assert_eq!((held, out.calendars.unwrap().complete), (holds, !holds), "{own}");
+    }
+}
+
 /// A run stopped while a picked calendar is still to be read, on the way to it included, says so:
 /// the days would else count as read for that calendar too. One stopped in a
 /// listing, with nothing picked, has read all the calendars there were to read (#3184 review).

@@ -71,6 +71,9 @@ struct Job {
     /// an answer for one that was removed since — the folder closed while the read was on its way —
     /// is about nothing that is shown, and leaves no retry or freshness behind (#1270 review).
     caches: Vec<(String, Id)>,
+    /// The number of the selection the request was made for (`public_selection`): a pick closed
+    /// since, by the dialog or by an undo, ended it though the same folder may be picked again.
+    selection: u64,
     cancel: Arc<AtomicBool>,
     rx: Receiver<EwsDirectoryResult>,
 }
@@ -202,6 +205,14 @@ impl MailApp {
         }
     }
 
+    /// Whether the answer of `job` is about nothing that is shown: its caches or picks are gone,
+    /// or a pick of it was closed since, though an undo and a redo, say, picked it again (#3184
+    /// review).
+    fn ews_calendar_job_lost(&self, job: &Job) -> bool {
+        self.ews_calendar_caches_lost(job.account, &job.picks, &job.caches)
+            || mailcraft_engine::cmd::public_folders::closed_since(&self.session, job.selection, job.account, &job.picks)
+    }
+
     /// A pick whose cache was removed since it was last looked at — closing the folder takes its
     /// calendar and events away, and opening it again restores the selection without them — takes
     /// the reads, the waits and the failures that name it with it: they were about a cache that
@@ -308,10 +319,10 @@ impl MailApp {
             };
             let Some(run) = self.services.ews_calendar.as_ref() else { return false };
             let cancel = Arc::new(AtomicBool::new(false));
-            let stretch = (request.from, request.to);
+            let (stretch, selection) = ((request.from, request.to), request.public_selection);
             let rx = run(EwsCalendarJob { request, secret, cancel: cancel.clone() });
             let caches = self.ews_calendar_caches(account);
-            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, picks, caches, cancel, rx });
+            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, picks, caches, selection, cancel, rx });
             return true;
         }
         false
@@ -428,7 +439,7 @@ impl MailApp {
             Err(TryRecvError::Disconnected) => {
                 log::warn!("ews calendar: the read stopped without an answer (its thread ended early)");
                 if let Some(job) = self.ews_calendar.job.take()
-                    && !self.ews_calendar_caches_lost(job.account, &job.picks, &job.caches)
+                    && !self.ews_calendar_job_lost(&job)
                 {
                     self.ews_calendar_failed(job.account, job.picks, now);
                 }
@@ -443,7 +454,7 @@ impl MailApp {
         // (A cache removed, or a pick closed, while the read was on its way — the folder closed —
         // leaves the answer about nothing that is shown: no read, no retry and no failure is
         // recorded for it, and the folder, opened again, is read at once (#1270 review).)
-        let lost = self.ews_calendar_caches_lost(job.account, &job.picks, &job.caches);
+        let lost = self.ews_calendar_job_lost(&job);
         // Nor what the server or user name the account had before it was changed brings: not
         // even a sign-in it turned down (#962 review). It counts as a read that failed, so that
         // it isn't asked again on every tick.

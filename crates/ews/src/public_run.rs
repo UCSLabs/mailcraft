@@ -329,7 +329,11 @@ impl<E: HttpExchange> Run<'_, E> {
         unlisted_own: &[String],
     ) -> Result<bool, Asked> {
         let noted = self.exchange.sign_in_noted();
-        let read = self.public_parts(request, out, events, unlisted_own).await;
+        // (Whether a pick keeps the list of the account's own calendars from being whole: one it
+        // had no place for, or one whose id stands for an own calendar (#1365 review). Kept apart
+        // from the answer: a refusal that ends the picks takes none of it back (#3184 review).)
+        let mut held = false;
+        let read = self.public_parts(request, out, events, unlisted_own, &mut held).await;
         self.route = None;
         self.routes.clear();
         match read {
@@ -342,9 +346,10 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 picks_unread(request, out);
                 out.errors.push("Couldn't read the calendars in the public folders: the server turned the sign-in down for them".to_owned());
-                Ok(false)
+                Ok(held)
             }
-            read => read,
+            Ok(()) => Ok(held),
+            Err(stop) => Err(stop),
         }
     }
 
@@ -355,7 +360,8 @@ impl<E: HttpExchange> Run<'_, E> {
         out: &mut EwsDirectoryResult,
         events: &mut EventsRoom,
         unlisted_own: &[String],
-    ) -> Result<bool, Asked> {
+        held: &mut bool,
+    ) -> Result<(), Asked> {
         // (Where requests about the public folders go, when the server says. A listing that
         // couldn't learn it leaves the picks asked without the fields, not asked for it again.)
         let mut hierarchy = None;
@@ -403,7 +409,7 @@ impl<E: HttpExchange> Run<'_, E> {
             hierarchy = self.hierarchy_route(request).await?;
         }
         self.content_routes(request, hierarchy).await?;
-        self.read_public(request, out, events, unlisted_own).await
+        self.read_public(request, out, events, unlisted_own, held).await
     }
 
     /// The calendars and address books in the public folders, as far as the caps go, and whether
@@ -590,8 +596,6 @@ impl<E: HttpExchange> Run<'_, E> {
 
     /// The public calendars the owner picked, beside the account's own: one whose own list
     /// couldn't be read this time waits for the next run, as there is no list to keep it in.
-    /// Answers whether a pick keeps the list of the account's own calendars from being whole;
-    /// what wasn't read of the picked ones is said in `public_unread`.
     async fn read_public(
         &mut self,
         request: &EwsDirectoryRequest,
@@ -599,10 +603,10 @@ impl<E: HttpExchange> Run<'_, E> {
         events: &mut EventsRoom,
         // The account's own calendars the capped list left out, by their ids (#1270 review).
         unlisted_own: &[String],
-    ) -> Result<bool, Asked> {
-        // (Whether a pick keeps the list of the account's own calendars from being whole: one it
-        // had no place for, or one whose id stands for an own calendar (#1365 review).)
-        let mut held = false;
+        // Set where a pick keeps the list of the account's own calendars from being whole; what
+        // wasn't read of the picked ones is said in `public_unread`.
+        held: &mut bool,
+    ) -> Result<(), Asked> {
         let mut late_cals = 0usize;
         // (Each picked calendar gets a share of the events left, so a full one can't leave the
         // later picks unread for good; what the others leave goes to those cut short.)
@@ -647,7 +651,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         out.errors.push(
                             "Couldn't read a calendar in the public folders: the account already has as many calendars as one run reads".to_owned(),
                         );
-                        held = true;
+                        *held = true;
                         continue;
                     }
                     // (A server that hands out one folder id twice - this pick's id standing for
@@ -663,7 +667,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         list.complete = false;
                         out.errors
                             .push("Couldn't read a calendar in the public folders: its id stands for one of the account's own calendars".to_owned());
-                        held = true;
+                        *held = true;
                         continue;
                     }
                     list.calendars.push(RemoteCalendar {
@@ -760,7 +764,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 "Couldn't read {stalled_cals} calendar(s) in the public folders all the way: what stands here may be only part of them, and a later send and receive reads them again"
             ));
         }
-        Ok(held)
+        Ok(())
     }
 }
 

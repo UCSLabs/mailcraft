@@ -68,6 +68,13 @@ impl Closes {
     }
 }
 
+/// Whether one of `account`'s folders `picks` was taken off the list after the request that
+/// carried the selection number `asked`: its answer is about a selection that ended, though the
+/// same folders may be picked again.
+pub fn closed_since(s: &Session, asked: u64, account: Id, picks: &[String]) -> bool {
+    picks.iter().any(|id| s.public_closes.since(asked, account, id))
+}
+
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("publicFolders.list", "List Public Folders", "Home › Manage Calendars", list)

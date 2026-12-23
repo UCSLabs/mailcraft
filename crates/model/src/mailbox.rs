@@ -4984,6 +4984,20 @@ impl Mailbox {
         self.main_contact_folder(account).or_else(|| self.add_contact_folder(crate::contact_sync::ContactFolder::main(account)))
     }
 
+    /// Remove an event cached for a public folder's calendar that goes. One that names its account
+    /// and no server's name is no copy of anything there: it was made here and hadn't gone up. It
+    /// stays, on this computer, and the orphan pass gives it a calendar (#3184 review).
+    fn drop_mirror_copy(&mut self, id: Id) {
+        match self.events.get_mut(&id) {
+            Some(event) if event.origin.account != 0 && event.origin.id.is_empty() && event.origin.series.is_empty() => {
+                Arc::make_mut(event).origin = Default::default();
+            }
+            _ => {
+                let _ = self.remove_event(id);
+            }
+        }
+    }
+
     /// What a shown public calendar left cached, with its pick gone from the account: the load
     /// clamp drops a pick that could never be closed again, and an older file may have had one
     /// trimmed — the calendar a run made of that folder goes with it, and the events a run
@@ -7064,7 +7078,7 @@ impl Mailbox {
             let gone_names: HashMap<Id, (String, Id)> =
                 doomed.iter().filter_map(|id| self.events.get(id).map(|e| (*id, (e.origin.id.clone(), e.origin.account)))).collect();
             for id in &doomed {
-                let _ = self.remove_event(*id);
+                self.drop_mirror_copy(*id);
             }
             // (A queued write of one of these mirrors names its calendar by the number this
             // repair renumbers: the base it carries then names a number that stands for
@@ -7132,7 +7146,7 @@ impl Mailbox {
             let gone_names: HashMap<Id, (String, Id)> =
                 gone.iter().filter_map(|id| self.events.get(id).map(|e| (*id, (e.origin.id.clone(), e.origin.account)))).collect();
             for id in &gone {
-                let _ = self.remove_event(*id);
+                self.drop_mirror_copy(*id);
             }
             // (A queued write of one of these mirrors names it by the account its saved copy
             // carries — the one mark a copy under 0 has. Left queued it would outlive the

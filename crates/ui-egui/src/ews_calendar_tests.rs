@@ -714,6 +714,7 @@ fn an_answer_for_a_cache_removed_on_its_way_leaves_no_failure() {
         stretch: (0, 10),
         picks: picked.clone(),
         caches: vec![("pf-1".to_owned(), 777)],
+        selection: 0,
         cancel: Arc::default(),
         rx,
     });
@@ -747,8 +748,16 @@ fn an_answer_for_a_pick_closed_on_its_way_without_a_cache_leaves_no_failure() {
     // By the answer's time the owner has closed the folder: nothing picks pf-1 any more.)
     let (mut a, account, _) = app(found);
     let (tx, rx) = std::sync::mpsc::channel();
-    a.ews_calendar.job =
-        Some(Job { account, opening: a.session.openings(), stretch: (0, 10), picks: picked.clone(), caches: Vec::new(), cancel: Arc::default(), rx });
+    a.ews_calendar.job = Some(Job {
+        account,
+        opening: a.session.openings(),
+        stretch: (0, 10),
+        picks: picked.clone(),
+        caches: Vec::new(),
+        selection: 0,
+        cancel: Arc::default(),
+        rx,
+    });
     tx.send(refused(account)).unwrap();
     a.poll_ews_calendar(5.0);
     assert!(a.ews_calendar.failures.is_empty(), "no wait for a folder the owner closed: {:?}", a.ews_calendar.failures);
@@ -760,8 +769,16 @@ fn an_answer_for_a_pick_closed_on_its_way_without_a_cache_leaves_no_failure() {
         kind: mailcraft_model::PublicFolderKind::Calendar,
     });
     let (tx, rx) = std::sync::mpsc::channel();
-    b.ews_calendar.job =
-        Some(Job { account, opening: b.session.openings(), stretch: (0, 10), picks: picked.clone(), caches: Vec::new(), cancel: Arc::default(), rx });
+    b.ews_calendar.job = Some(Job {
+        account,
+        opening: b.session.openings(),
+        stretch: (0, 10),
+        picks: picked.clone(),
+        caches: Vec::new(),
+        selection: 0,
+        cancel: Arc::default(),
+        rx,
+    });
     tx.send(refused(account)).unwrap();
     b.poll_ews_calendar(5.0);
     assert!(b.ews_calendar.failures.contains_key(&(account, picked)), "the selection that stands keeps its wait: {:?}", b.ews_calendar.failures);
@@ -795,6 +812,7 @@ fn closing_a_pick_while_a_read_covers_it_calls_that_read_off() {
         stretch: (0, 10),
         picks: vec!["pf-1".to_owned()],
         caches: Vec::new(),
+        selection: 0,
         cancel: Arc::clone(&cancel),
         rx,
     });
@@ -813,6 +831,7 @@ fn closing_a_pick_while_a_read_covers_it_calls_that_read_off() {
         stretch: (0, 10),
         picks: vec!["pf-2".to_owned()],
         caches: Vec::new(),
+        selection: 0,
         cancel: Arc::default(),
         rx,
     });
@@ -831,6 +850,7 @@ fn closing_a_pick_while_a_read_covers_it_calls_that_read_off() {
         stretch: (0, 10),
         picks: vec!["pf-1".to_owned(), "pf-2".to_owned()],
         caches: Vec::new(),
+        selection: 0,
         cancel: Arc::clone(&cancel),
         rx,
     });
@@ -867,6 +887,7 @@ fn closing_a_folder_leaves_another_accounts_read_of_it_alone() {
             stretch: (0, 10),
             picks: vec!["pf-1".to_owned()],
             caches: Vec::new(),
+            selection: 0,
             cancel: Arc::default(),
             rx,
         });
@@ -876,4 +897,26 @@ fn closing_a_folder_leaves_another_accounts_read_of_it_alone() {
         assert!(a.ews_calendar.job.is_some(), "the other account's read goes on");
         assert_eq!(a.ews_calendar.failures.keys().map(|(id, _)| *id).collect::<Vec<_>>(), [other]);
     }
+}
+
+/// A folder never downloaded, closed by an undo and picked again by a redo while a read is on its
+/// way: the read's failure is about the selection that ended, and the folder picked again waits
+/// for nothing (#3184 review).
+#[test]
+fn a_pick_undone_and_redone_during_a_read_does_not_take_its_wait_over() {
+    let (mut a, account, _) = app(|request| EwsDirectoryResult { errors: vec!["The server said no.".into()], ..found(request) });
+    let folder = mailcraft_model::PublicFolder { id: "pf-1".into(), name: "Holidays".into(), kind: mailcraft_model::PublicFolderKind::Calendar };
+    a.session.public_folders.entry(account).or_default().folders = Some(vec![folder]);
+    a.execute("publicFolders.open", json!({"account": account, "id": "pf-1"})).unwrap();
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.execute("edit.undo", json!({})).unwrap();
+    assert!(a.ews_calendar_picks(account).is_empty());
+    a.execute("edit.redo", json!({})).unwrap();
+    assert_eq!(a.ews_calendar_picks(account), ["pf-1"]);
+    a.poll_ews_calendar(1.0);
+    assert!(a.ews_calendar.job.is_none() && a.ews_calendar.failures.is_empty(), "{:?}", a.ews_calendar.failures);
+    assert!(a.ews_calendar_tick_at(2.0), "it is read at once");
+    // (The failure of a selection that stands is waited out.)
+    a.poll_ews_calendar(3.0);
+    assert!(!a.ews_calendar_tick_at(4.0));
 }

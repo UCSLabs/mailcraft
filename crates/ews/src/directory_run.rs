@@ -2064,7 +2064,11 @@ fn took(
                     // goes, and its room comes back (#3184 review).)
                     let older = out.iter().position(|kept| kept.id == *id).map(|at| out.swap_remove(at));
                     if let Some(older) = &older {
+                        // (A copy refused before this for want of room stays refused: the read is
+                        // short, and is made again with the room there is now.)
+                        let full = room.full;
                         room.give_back(std::slice::from_ref(older));
+                        room.full = full;
                     }
                     let was_series = older.is_some_and(|older| older.kind == RemoteEventKind::SeriesMaster);
                     if event.kind != RemoteEventKind::SeriesMaster && (was_series || expected.iter().any(|k| k == id)) {
