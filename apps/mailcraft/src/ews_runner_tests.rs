@@ -138,6 +138,49 @@ fn an_optional_request_s_ntlm_failure_is_not_the_runs() {
     assert!(matches!(transport.auth_problem(), Some(AuthProblem::NtlmFailed)), "a required request's failure is the run's");
 }
 
+/// An Autodiscover that answers without asking for a sign-in, looked up before anything else, doesn't
+/// decide how the account's service is signed in to: the first request to that one goes without a
+/// credential and hears its own challenge, and a service that asks for NTLM is never sent the
+/// password the Basic way (CodeRabbit on #1270).
+#[test]
+fn a_lookup_before_everything_else_leaves_the_services_sign_in_to_the_service() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tell, heard) = std::sync::mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut head = Vec::new();
+            let mut byte = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") && matches!(stream.read(&mut byte), Ok(1)) {
+                head.push(byte[0]);
+            }
+            let head = String::from_utf8_lossy(&head).into_owned();
+            let answer = if head.contains("/autodiscover/") {
+                "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            } else {
+                "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: NTLM\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            };
+            // (Told before it is answered: every request is known by the time its answer is read.)
+            if tell.send(head).is_err() {
+                return;
+            }
+            let _ = stream.write_all(answer.as_bytes());
+        }
+    });
+    let transport = Transport::new("");
+    let basic = ("Authorization", "Basic YWRhOnNlY3JldA==");
+    let to = |path: &str| HttpRequest::new(mailcraft_ews::Method::Post, &format!("http://127.0.0.1:{port}{path}"), &[basic], Vec::new()).unwrap();
+    assert_eq!(transport.send(&to("/autodiscover/autodiscover.svc").optional()).unwrap().status(), 200);
+    assert_eq!(transport.send(&to("/EWS/Exchange.asmx")).unwrap().status(), 401);
+    // (This transport has no NTLM key, so the sign-in ends there, and says so.)
+    assert_eq!(transport.auth_problem(), Some(AuthProblem::NtlmFailed));
+    let service: Vec<String> = heard.try_iter().filter(|head| head.contains("/EWS/")).collect();
+    assert!(!service.is_empty() && service.iter().all(|head| !head.to_lowercase().contains("authorization:")), "{service:?}");
+}
+
 /// The NTLM sign-in a public folder request couldn't have, after the run's sign-in was taken, is
 /// forgotten by the run (`forget_sign_in_trouble`): the run's last piece then says nothing of a
 /// sign-in that could not be had, and stays whole (CodeRabbit on #1270).
