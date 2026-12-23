@@ -779,6 +779,26 @@ fn at_the_bound_an_agents_message_is_refused_and_the_owners_reading_pane_stays_t
 }
 
 #[test]
+fn messages_sent_while_no_frame_is_drawn_leave_room_for_the_next() {
+    // Hidden or behind other programs, the window draws nothing between an agent's commands.
+    let mut h = window(app());
+    let message = h.state().session.mailbox.messages.values().find(|m| !m.draft).map(|m| m.id).unwrap();
+    let mut say = |command: &str, params: Value| {
+        let said = agent(h.state_mut(), command, params, Class::ALL.to_vec()).expect("answered at once");
+        assert_eq!(said["ok"], true, "{command}: {said}");
+        said["result"].clone()
+    };
+    for _ in 0..2 {
+        let written: Vec<Value> = (0..MAX_WINDOWS).map(|_| say("mail.reply", json!({"id": message}))["compose"].clone()).collect();
+        for compose in written {
+            say("compose.send", json!({"compose": compose}));
+        }
+    }
+    say("ui.openWindow", json!({"message": message}));
+    assert_eq!(h.state().windows.len(), 1);
+}
+
+#[test]
 fn at_the_bound_a_double_clicked_draft_in_the_reading_pane_stays_there() {
     let mut h = window(app());
     let draft = h.state().session.mailbox.messages.values().find(|m| m.draft).map(|m| m.id).unwrap();
