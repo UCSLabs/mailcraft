@@ -11029,8 +11029,8 @@ msgstr "MailCraft სერვერს {host} უგზავნის მხ�
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "შესვლისას MailCraft ეშვება სისტემურ უჯრაში, ფოსტა ჩატვირთული და სინქრონიზებულია, და გაცნობებთ ახალი წერილის მოსვლისას. ფანჯრის დახურვის შემდეგ ის უჯრაში აგრძელებს მუშაობას; გასასვლელად ხატულის მენიუში აირჩიეთ MailCraft-იდან გასვლა."
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "შესვლისას MailCraft ეშვება სისტემურ უჯრაში, ფოსტა ჩატვირთული და სინქრონიზებულია, და გაცნობებთ ახალი წერილის მოსვლისას."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -11183,6 +11183,14 @@ msgstr "MailCraft-ის მონაცემები ამ კომპი�
 #, fuzzy
 msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "MailCraft-მა თქვენი გასაღებების ძიება პასუხის გარეშე შეწყვიტა. კიდევ სცადეთ."
+
+#. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} ანგარიში ელოდება თქვენს შესვლას"
+msgstr[1] "MailCraft: {n} ანგარიში ელოდება თქვენს შესვლას"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
@@ -19560,8 +19568,8 @@ msgstr "სოციალური"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
-msgstr "ზოგიერთი ანგარიში გაშვების შემდეგ მხოლოდ მასში შესვლის შემდეგ სინქრონიზდება, რადგან მათი პაროლები არ ინახება: JMAP ანგარიშები და Exchange სერვერის ანგარიშები, სანამ „პაროლებისა და შესვლების დამახსოვრება ამ კომპიუტერზე“ გამორთულია."
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "ზოგიერთი ანგარიში გაშვების შემდეგ მხოლოდ მასში შესვლის შემდეგ სინქრონიზდება, რადგან მათი პაროლები არ ინახება: JMAP ანგარიშები და ყველა სხვა ანგარიში, სანამ „პაროლებისა და შესვლების დამახსოვრება ამ კომპიუტერზე“ გამორთულია."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

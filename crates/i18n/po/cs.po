@@ -11050,8 +11050,8 @@ msgstr "MailCraft pošle na {host} adresu, kterou tato konference uvedla pro odh
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "MailCraft se při přihlášení spustí v oznamovací oblasti, s načtenou a synchronizovanou poštou, a oznámí příchod nové pošty. Zavřením okna pak dál běží v oznamovací oblasti; k ukončení zvolte v nabídce ikony Ukončit MailCraft."
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "MailCraft se při přihlášení spustí v oznamovací oblasti, s načtenou a synchronizovanou poštou, a oznámí příchod nové pošty."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -11205,6 +11205,15 @@ msgstr "Data MailCraftu byla z tohoto počítače odstraněna"
 #, fuzzy
 msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "Hledání vašich klíčů v MailCraftu skončilo bez odpovědi. Zkuste to znovu."
+
+#. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} účet čeká na přihlášení"
+msgstr[1] "MailCraft: {n} účty čekají na přihlášení"
+msgstr[2] "MailCraft: {n} účtů čeká na přihlášení"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
@@ -19591,8 +19600,8 @@ msgstr "Sociální sítě"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
-msgstr "Některé účty se po spuštění synchronizují až poté, co se k nim přihlásíte, protože jejich hesla se nepamatují: účty JMAP a účty serveru Exchange, pokud je vypnuto „Pamatovat si hesla a přihlášení v tomto počítači“."
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Některé účty se po spuštění synchronizují až poté, co se k nim přihlásíte, protože jejich hesla se nepamatují: účty JMAP a všechny ostatní účty, pokud je vypnuto „Pamatovat si hesla a přihlášení v tomto počítači“."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

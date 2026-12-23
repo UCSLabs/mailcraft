@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use egui::{Context, ViewportCommand};
 use mailcraft_ui_egui::MailApp;
+use mailcraft_ui_egui::window_geometry::WindowGeometry;
 
 #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
 #[path = "tray_unix.rs"]
@@ -25,6 +26,10 @@ mod backend;
 mod template;
 #[cfg(target_os = "macos")]
 use template::template_icons;
+
+#[path = "tray_mark.rs"]
+mod mark;
+use mark::Look;
 
 /// How long a start at sign-in waits for the system tray to take MailCraft's icon (#1373): the
 /// taskbar may come up after the programs it starts. Then the window is shown, so that MailCraft
@@ -189,6 +194,17 @@ pub struct Tray {
     minimizing: u8,
     /// Started at sign-in and minimized, and the owner hasn't brought the window up since.
     put_away: bool,
+    /// Started at sign-in with a window that was maximized: it is, once it is first shown
+    /// ([`window_at_start`]).
+    maximize: bool,
+}
+
+/// How the window of this start is made, and whether it is maximized only once it is shown. On
+/// Windows maximizing a window shows it and gives it the keyboard, whatever it was asked to be made
+/// like, so a start at sign-in (`background`), which must do neither, makes it at its normal size.
+pub fn window_at_start(window: WindowGeometry, background: bool) -> (WindowGeometry, bool) {
+    let later = window.maximized && background && cfg!(target_os = "windows");
+    (WindowGeometry { maximized: window.maximized && !later, ..window }, later)
 }
 
 /// A desktop that may have no tray at all (GNOME without an extension, Wayland on its own) keeps
@@ -212,7 +228,19 @@ impl Tray {
             settling: None,
             minimizing: 0,
             put_away: false,
+            maximize: false,
         }
+    }
+
+    /// The window is maximized when it is first shown ([`window_at_start`]).
+    pub fn maximize_when_shown(&mut self) {
+        self.maximize = true;
+    }
+
+    /// The window as it is saved: one still to be maximized counts as maximized, so that a run whose
+    /// window never comes up doesn't lose it.
+    pub fn saved_window(&self, window: Option<WindowGeometry>) -> Option<WindowGeometry> {
+        window.map(|window| WindowGeometry { maximized: window.maximized || self.maximize, ..window })
     }
 
     /// A start at sign-in (`--background`, #1373): the window is hidden at once, in the pass whose
@@ -339,12 +367,11 @@ impl Tray {
             self.put_away = false;
         }
         self.keep_minimizing(ctx);
-        // A start at sign-in keeps the tray whatever Close to system tray says: the icon is the
-        // way back to the window.
-        self.configure(app.keeps_running_in_tray() || self.waiting.is_some(), backend::Backend::start);
-        let unread = self.backend.is_some() && has_unread(&mut app.session);
+        // A run started at sign-in has the icon whatever Close to system tray says: it is the way
+        // to the window while that is hidden.
+        self.configure(app.keeps_tray_icon() || self.waiting.is_some(), backend::Backend::start);
         if let Some(backend) = &mut self.backend {
-            backend.poll(unread);
+            backend.poll(Look { unread: has_unread(&mut app.session), sign_in: app.waiting_for_sign_in() });
         }
         let pending = self.signals.pending.swap(0, Ordering::Relaxed);
         let sync = ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("mailcraft.tray.sync"))).unwrap_or(false);
@@ -375,7 +402,7 @@ impl Tray {
         if pending & (SHOW | QUIT) != 0
             || app.quit_requested
             || self.put_away && new_question
-            || self.hidden && (focus || new_question || unreachable || !app.keeps_running_in_tray() && self.waiting.is_none())
+            || self.hidden && (focus || new_question || unreachable || !app.keeps_tray_icon() && self.waiting.is_none())
         {
             self.show(ctx);
             self.waiting = None;
@@ -427,6 +454,9 @@ impl Tray {
         }
         if self.hidden {
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        } else if std::mem::take(&mut self.maximize) {
+            // Shown in this frame, whatever showed it.
+            ctx.send_viewport_cmd(ViewportCommand::Maximized(true));
         }
     }
 }
@@ -484,7 +514,7 @@ mod backend {
         pub fn start(_: std::sync::Arc<super::Signals>) -> Self {
             Self
         }
-        pub fn poll(&mut self, _: bool) {}
+        pub fn poll(&mut self, _: super::Look) {}
         pub fn ready(&self) -> bool {
             false
         }

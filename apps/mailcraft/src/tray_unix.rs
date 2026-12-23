@@ -9,6 +9,7 @@ use std::sync::{
 
 use ksni::blocking::TrayMethods;
 
+use super::mark::{self, Look};
 use super::{QUIT, SHOW, SYNC, Signals};
 use mailcraft_ui_egui::i18n::{self, Lang};
 
@@ -31,7 +32,7 @@ pub struct Backend {
     arriving: Receiver<Result<TrayHandle, String>>,
     handle: Option<TrayHandle>,
     lang: Lang,
-    badged: bool,
+    look: Look,
     #[cfg(test)]
     stand_in: bool,
 }
@@ -63,13 +64,13 @@ impl Backend {
             arriving,
             handle: None,
             lang: i18n::current(),
-            badged: false,
+            look: Look::default(),
             #[cfg(test)]
             stand_in: false,
         }
     }
 
-    pub fn poll(&mut self, badged: bool) {
+    pub fn poll(&mut self, look: Look) {
         let mut started = false;
         if let Ok(result) = self.arriving.try_recv() {
             match result {
@@ -80,11 +81,11 @@ impl Backend {
                 Err(e) => log::warn!("system tray unavailable; closing will exit MailCraft: {e}"),
             }
         }
-        if started || self.badged != badged || self.lang != i18n::current() {
+        if started || self.look != look || self.lang != i18n::current() {
             self.lang = i18n::current();
-            self.badged = badged;
+            self.look = look;
             if let Some(handle) = &self.handle {
-                handle.handle.update(|item| item.badged = badged);
+                handle.handle.update(|item| item.look = look);
             }
         }
     }
@@ -105,12 +106,17 @@ impl Backend {
     #[cfg(test)]
     pub fn stand_in() -> Self {
         let (_, arriving) = channel();
-        Self { arriving, handle: None, lang: i18n::current(), badged: false, stand_in: true }
+        Self { arriving, handle: None, lang: i18n::current(), look: Look::default(), stand_in: true }
     }
 
     #[cfg(test)]
     pub fn badged(&self) -> bool {
-        self.badged
+        self.look.unread
+    }
+
+    #[cfg(test)]
+    pub fn sign_in(&self) -> usize {
+        self.look.sign_in
     }
 }
 
@@ -127,13 +133,13 @@ fn start_item<T>(signals: Arc<Signals>, spawn: impl FnOnce(Item) -> Result<T, St
 
 pub(super) struct Item {
     signals: Arc<Signals>,
-    icons: [ksni::Icon; 2],
-    badged: bool,
+    icons: [ksni::Icon; 4],
+    look: Look,
 }
 
 fn make_item(signals: Arc<Signals>) -> Result<Item, String> {
-    let [plain, badged] = super::icons().ok_or("MailCraft icon couldn't be read")?;
-    Ok(Item { signals, icons: [sni_icon(plain)?, sni_icon(badged)?], badged: false })
+    let [plain, unread, sign_in, both] = mark::all(super::icons().ok_or("MailCraft icon couldn't be read")?, false);
+    Ok(Item { signals, icons: [sni_icon(plain)?, sni_icon(unread)?, sni_icon(sign_in)?, sni_icon(both)?], look: Look::default() })
 }
 
 fn sni_icon(icon: egui::IconData) -> Result<ksni::Icon, String> {
@@ -157,8 +163,10 @@ impl ksni::Tray for Item {
         "MailCraft".into()
     }
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        let [plain, badged] = &self.icons;
-        vec![if self.badged { badged } else { plain }.clone()]
+        vec![self.look.of(&self.icons).clone()]
+    }
+    fn tool_tip(&self) -> ksni::ToolTip {
+        ksni::ToolTip { title: mailcraft_ui_egui::menubar::tray_tooltip(self.look.sign_in), ..Default::default() }
     }
     fn activate(&mut self, _: i32, _: i32) {
         self.signals.send(SHOW);

@@ -10467,8 +10467,8 @@ msgstr "MailCraft sendet {host} die Adresse, die diese Liste zum Abmelden angege
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "MailCraft startet bei der Anmeldung im Infobereich, mit geladener und synchronisierter Post, und meldet neue Nachrichten. Wird das Fenster dann geschlossen, läuft es im Infobereich weiter; zum Beenden im Menü des Symbols MailCraft beenden wählen."
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "MailCraft startet bei der Anmeldung im Infobereich, mit geladener und synchronisierter Post, und meldet neue Nachrichten."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -10608,6 +10608,14 @@ msgstr "Die Daten von MailCraft wurden von diesem Computer entfernt"
 #: crates/ui-egui/src/security.rs
 msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "Die Suche von MailCraft nach Ihren Schlüsseln wurde ohne Ergebnis abgebrochen. Versuchen Sie es erneut."
+
+#. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} Konto wartet auf Ihre Anmeldung"
+msgstr[1] "MailCraft: {n} Konten warten auf Ihre Anmeldung"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
@@ -18593,8 +18601,8 @@ msgstr "Soziale Netzwerke"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
-msgstr "Einige Konten werden nach dem Start erst synchronisiert, wenn Sie sich bei ihnen angemeldet haben, weil ihre Kennwörter nicht gespeichert werden: JMAP-Konten und Exchange-Server-Konten, solange „Kennwörter und Anmeldungen auf diesem Computer speichern“ ausgeschaltet ist."
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Einige Konten werden nach dem Start erst synchronisiert, wenn Sie sich bei ihnen angemeldet haben, weil ihre Kennwörter nicht gespeichert werden: JMAP-Konten und alle anderen Konten, solange „Kennwörter und Anmeldungen auf diesem Computer speichern“ ausgeschaltet ist."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

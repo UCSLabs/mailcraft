@@ -11076,8 +11076,8 @@ msgstr "MailCraft pošlje {host} naslov, ki ga je ta seznam navedel za odjavo in
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "MailCraft se ob prijavi zažene v sistemski vrstici, s pošto naloženo in usklajeno, in vas obvesti o novi pošti. Zaprtje okna ga nato pusti delovati v sistemski vrstici; za izhod v meniju ikone izberite Končaj MailCraft."
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "MailCraft se ob prijavi zažene v sistemski vrstici, s pošto naloženo in usklajeno, in vas obvesti o novi pošti."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -11232,6 +11232,16 @@ msgstr "Podatki MailCrafta so bili odstranjeni s tega računalnika"
 #, fuzzy
 msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "Iskanje vaših ključev v MailCraftu se je ustavilo brez odgovora. Poskusite znova."
+
+#. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} račun čaka na vašo prijavo"
+msgstr[1] "MailCraft: {n} računa čakata na vašo prijavo"
+msgstr[2] "MailCraft: {n} računi čakajo na vašo prijavo"
+msgstr[3] "MailCraft: {n} računov čaka na vašo prijavo"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
@@ -19628,8 +19638,8 @@ msgstr "Družabno"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
-msgstr "Nekateri računi se po zagonu sinhronizirajo šele, ko se vanje prijavite, ker se njihova gesla ne shranijo: računi JMAP in računi strežnika Exchange, dokler je »Zapomni si gesla in prijave na tem računalniku« izklopljeno."
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Nekateri računi se po zagonu sinhronizirajo šele, ko se vanje prijavite, ker se njihova gesla ne shranijo: računi JMAP in vsi drugi računi, dokler je »Zapomni si gesla in prijave na tem računalniku« izklopljeno."
 
 #. interface
 #: crates/ui-egui/src/reading.rs

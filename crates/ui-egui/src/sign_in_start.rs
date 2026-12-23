@@ -213,10 +213,36 @@ impl MailApp {
         host.is_some_and(|host| matches!(host.read(), Ok(SignInStart::On | SignInStart::Asking)))
     }
 
-    /// The window keeps running in the system tray when closed: the owner asked for it, or this
-    /// run was started at sign-in, in the tray, and the tray is the only way back to it.
-    pub fn keeps_running_in_tray(&self) -> bool {
+    /// MailCraft has its icon in the system tray: the owner asked for it (Close to system tray), or
+    /// this run was started at sign-in, in the tray, and the icon is the way to its window. What
+    /// closing the window does is Close to system tray's alone, however this run was started.
+    pub fn keeps_tray_icon(&self) -> bool {
         self.ui.close_to_tray || self.background_start
+    }
+
+    /// How many of the owner's accounts aren't kept in step until the owner signs in to them: their
+    /// password or sign-in isn't at hand (never remembered, or forgotten because the server turned
+    /// it down), so Send/Receive by itself leaves them out and asks nothing
+    /// ([`Self::can_sync_quietly`]). The tray's icon says so, as nothing else can while the window is
+    /// hidden. 0 while there is no telling (the mailbox still opens, the credential store hasn't
+    /// answered) and while nothing starts by itself (Work Offline).
+    pub fn waiting_for_sign_in(&self) -> usize {
+        let unasked = self.ui.remember_sign_in
+            && self.services.secrets.is_some()
+            && self.secrets_asked != Some((self.session.openings(), self.ui.remember_sign_in));
+        if self.is_opening() || self.unconfirmed || self.data_removed || self.secret_read.is_some() || unasked {
+            return 0;
+        }
+        if !self.services.can_sync() || self.offline() || !self.session.driver.auto_sync() {
+            return 0;
+        }
+        let waits = |id: &mailcraft_model::Id| {
+            // (A shared mailbox and an online archive go with their owner's sign-in, and a desktop's
+            // own account with the desktop's.)
+            let own = self.session.mailbox.account(*id).is_some_and(|a| !a.is_shared() && !a.is_archive() && a.goa.is_none());
+            own && !self.can_sync_quietly(*id)
+        };
+        self.server_accounts().iter().filter(|id| waits(id)).count()
     }
 
     /// Something in the window waits for the owner (a sign-in, a question, an error to read, an
@@ -237,11 +263,9 @@ pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(lasts(&state) as u64 + 100));
     let mut on = state == Ok(SignInStart::On);
     let enabled = !matches!(state, Ok(SignInStart::TurnedOffBySystem | SignInStart::Asking));
-    let switch = ui
-        .add_enabled(enabled, egui::Checkbox::new(&mut on, tl!("Start MailCraft when I sign in")))
-        .on_hover_text(tl!(
-            "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-        ));
+    let switch = ui.add_enabled(enabled, egui::Checkbox::new(&mut on, tl!("Start MailCraft when I sign in"))).on_hover_text(tl!(
+        "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+    ));
     app.hit.add("optionStartAtSignIn", 0, switch.rect);
     // Only the owner's own hand ticks it: a click injected through the control channel changes
     // nothing (an agent's `ui.startAtLogin` asks the owner every time).
@@ -273,20 +297,21 @@ pub(crate) fn option(app: &mut MailApp, ui: &mut egui::Ui) {
         }
         Ok(SignInStart::On) => {
             // What a start at sign-in can't do by itself, said where it is chosen: these accounts'
-            // passwords are kept in memory only (a JMAP account's always, an Exchange server
-            // account's while Remember sign-in is off), so they wait until the owner signs in.
+            // passwords are kept in memory only (a JMAP account's always, any other's while
+            // Remember sign-in is off), so they wait until the owner signs in.
             let remembers = app.ui.remember_sign_in;
             let waiting = app.session.mailbox.accounts.iter().any(|a| {
+                // (A desktop's own account signs in with the desktop.)
                 !a.is_shared()
+                    && a.goa.is_none()
                     && match a.kind {
                         mailcraft_model::AccountKind::Jmap => true,
-                        mailcraft_model::AccountKind::Exchange => !remembers,
-                        _ => false,
+                        kind => kind.has_server() && !remembers,
                     }
             });
             if waiting {
                 ui.label(tl!(
-                    "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
+                    "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
                 ));
             }
         }

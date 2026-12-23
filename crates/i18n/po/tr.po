@@ -11032,8 +11032,8 @@ msgstr "MailCraft, {host} sunucusuna bu listenin abonelikten çıkmak için verd
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives. Closing its window then keeps it running in the tray; choose Quit MailCraft from the icon's menu to exit."
-msgstr "MailCraft, oturum açtığınızda postanız yüklenmiş ve eşitlenmiş olarak sistem tepsisinde başlar ve yeni posta geldiğinde size haber verir. Penceresini kapatmak onu tepside çalışır durumda bırakır; çıkmak için simgenin menüsünden MailCraft'tan Çık'ı seçin."
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "MailCraft, oturum açtığınızda postanız yüklenmiş ve eşitlenmiş olarak sistem tepsisinde başlar ve yeni posta geldiğinde size haber verir."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -11186,6 +11186,14 @@ msgstr "MailCraft'ın verileri bu bilgisayardan kaldırıldı"
 #, fuzzy
 msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "MailCraft'ın anahtarlarınız için yaptığı arama yanıt alınmadan durdu. Tekrar deneyin."
+
+#. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} hesap oturum açmanızı bekliyor"
+msgstr[1] "MailCraft: {n} hesap oturum açmanızı bekliyor"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
@@ -19564,8 +19572,8 @@ msgstr "Sosyal"
 #. interface
 #: crates/ui-egui/src/sign_in_start.rs
 #, fuzzy
-msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and Exchange server accounts while \"Remember passwords and sign-ins on this computer\" is off."
-msgstr "Bazı hesaplar, parolaları hatırlanmadığı için başlatmadan sonra yalnızca onlarda oturum açtığınızda eşitlenir: JMAP hesapları ve \"Bu bilgisayarda parolaları ve oturum açma bilgilerini hatırla\" kapalıyken Exchange sunucusu hesapları."
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Bazı hesaplar, parolaları hatırlanmadığı için başlatmadan sonra yalnızca onlarda oturum açtığınızda eşitlenir: JMAP hesapları ve \"Bu bilgisayarda parolaları ve oturum açma bilgilerini hatırla\" kapalıyken diğer tüm hesaplar."
 
 #. interface
 #: crates/ui-egui/src/reading.rs
