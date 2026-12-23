@@ -300,6 +300,11 @@ impl Slot {
         Slot { save_calendar: Some(calendar), ..self }
     }
 
+    /// Keep the display calendar and quick-entry save destination of `from`.
+    fn same_target(self, from: &Slot) -> Slot {
+        Slot { calendar: from.calendar, save_calendar: from.save_calendar, ..self }
+    }
+
     /// Stretch a pick of rows from where it began to the one at `minute` of its day.
     pub(crate) fn stretch_to(&mut self, minute: i64) {
         let (start, end) = slot_at(self.anchor.date, minute, self.step);
@@ -320,9 +325,9 @@ impl Slot {
     /// the whole of it.
     fn on_day(&self, day: Date, step: i64) -> Slot {
         if self.all_day {
-            return Slot::day(day).in_calendar(self.calendar);
+            return Slot::day(day).same_target(self);
         }
-        let mut slot = Slot::timed(day, i64::from(self.anchor.minutes_of_day()), step).in_calendar(self.calendar);
+        let mut slot = Slot::timed(day, i64::from(self.anchor.minutes_of_day()), step).same_target(self);
         slot.stretch_to(i64::from(self.cursor.minutes_of_day()));
         slot
     }
@@ -3465,7 +3470,7 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
             Key::ArrowLeft | Key::ArrowRight => day.add_days(dir),
             Key::ArrowUp | Key::ArrowDown if month => day.add_days(7 * dir),
             // Out of the row of whole days, down into the hours.
-            Key::ArrowDown => return place(app, ctx, frame, Slot::timed(day, work_start, scale.slot).in_calendar(slot.calendar)),
+            Key::ArrowDown => return place(app, ctx, frame, Slot::timed(day, work_start, scale.slot).same_target(&slot)),
             // The first and the last day of the week.
             Key::Home | Key::End if month => from.add_days(from.days_until(day).div_euclid(7) * 7 + if back { 0 } else { 6 }),
             Key::PageUp | Key::PageDown if month => return app.run(if back { "view.previous" } else { "view.next" }, json!({})).is_ok(),
@@ -3476,7 +3481,7 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
             slot.stretch_to_day(target);
             slot
         } else {
-            Slot::day(target).in_calendar(slot.calendar)
+            Slot::day(target).same_target(&slot)
         }
     } else {
         let step = scale.slot;
@@ -3485,7 +3490,7 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
         let screen = frame.before.hours.map_or(8, |hours| ((hours.seen.height() / ROW_H).floor() as i64 - 1).clamp(1, 24 * 60));
         let target = match key {
             // Up out of the hours: the row of whole days.
-            Key::ArrowUp if at == 0 && !shift => return place(app, ctx, frame, Slot::day(day).in_calendar(slot.calendar)),
+            Key::ArrowUp if at == 0 && !shift => return place(app, ctx, frame, Slot::day(day).same_target(&slot)),
             Key::ArrowUp => at - step,
             Key::ArrowDown => at + step,
             Key::PageUp => at - screen * step,
@@ -3501,7 +3506,7 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
             slot.stretch_to(target);
             slot
         } else {
-            Slot::timed(day, target, step).in_calendar(slot.calendar)
+            Slot::timed(day, target, step).same_target(&slot)
         }
     };
     place(app, ctx, frame, next)
@@ -8871,6 +8876,16 @@ mod tests {
         assert_eq!(slot.calendar, other);
         assert_eq!(slot.save_calendar, Some(own));
         assert_eq!(slot.appointment("Quick")["calendar"], json!(own));
+
+        // Moving the keyboard slot without Shift must keep `save_calendar` as `own`.
+        rig.key(egui::Key::ArrowDown);
+        rig.frames(1);
+        rig.key(egui::Key::ArrowRight);
+        rig.frames(1);
+        let moved = rig.slot().expect("slot stays selected after non-Shift move");
+        assert_eq!(moved.calendar, other);
+        assert_eq!(moved.save_calendar, Some(own));
+        assert_eq!(moved.appointment("Quick")["calendar"], json!(own));
     }
 }
 
