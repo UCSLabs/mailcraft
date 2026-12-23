@@ -181,6 +181,62 @@ fn a_lookup_before_everything_else_leaves_the_services_sign_in_to_the_service() 
     assert!(!service.is_empty() && service.iter().all(|head| !head.to_lowercase().contains("authorization:")), "{service:?}");
 }
 
+/// A service that takes the password the Basic way says nothing of Autodiscover's address: that one
+/// is sent the password only when it asks for it itself, be it of the whole request alone. The service's own optional requests go on
+/// with the sign-in it asked for (CodeRabbit on #1270).
+#[test]
+fn a_lookup_is_sent_the_password_only_when_its_own_address_asks_for_it() {
+    use std::io::{Read, Write};
+    for (says, lookup) in [
+        ("200 OK", vec![false, false]),
+        ("401 Unauthorized", vec![false, true]),
+        // (To the request without its body, which it can't use; then it asks.)
+        ("400 Bad Request", vec![false, false, true]),
+    ] {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (tell, heard) = std::sync::mpsc::channel::<(bool, bool)>();
+        std::thread::spawn(move || {
+            let mut first = true;
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut head = Vec::new();
+                let mut byte = [0u8; 1];
+                while !head.ends_with(b"\r\n\r\n") && matches!(stream.read(&mut byte), Ok(1)) {
+                    head.push(byte[0]);
+                }
+                let head = String::from_utf8_lossy(&head).to_lowercase();
+                let (autodiscover, signed) = (head.contains("/autodiscover/"), head.contains("authorization: basic"));
+                let status = match (autodiscover, signed) {
+                    (_, true) => "200 OK",
+                    (true, false) if first || says == "200 OK" => says,
+                    _ => "401 Unauthorized",
+                };
+                first &= !autodiscover;
+                let ask = if status.starts_with("401") { "WWW-Authenticate: Basic realm=\"x\"\r\n" } else { "" };
+                let answer = format!("HTTP/1.1 {status}\r\n{ask}Content-Length: 0\r\nConnection: close\r\n\r\n");
+                // (Told before it is answered: every request is known by the time its answer is read.)
+                if tell.send((autodiscover, signed)).is_err() {
+                    return;
+                }
+                let _ = stream.write_all(answer.as_bytes());
+            }
+        });
+        let transport = Transport::new("");
+        let basic = ("Authorization", "Basic YWRhOnNlY3JldA==");
+        let to = |path: &str| HttpRequest::new(mailcraft_ews::Method::Post, &format!("http://127.0.0.1:{port}{path}"), &[basic], Vec::new()).unwrap();
+        let (service, autodiscover) = ("/EWS/Exchange.asmx", "/autodiscover/autodiscover.svc");
+        assert_eq!(transport.send(&to(service)).unwrap().status(), 200);
+        assert_eq!(transport.send(&to(autodiscover).optional()).unwrap().status(), 200);
+        assert_eq!(transport.send(&to(service).optional()).unwrap().status(), 200);
+        let asked: Vec<(bool, bool)> = heard.try_iter().collect();
+        let of = |which: bool| asked.iter().filter(|(autodiscover, _)| *autodiscover == which).map(|(_, signed)| *signed).collect::<Vec<_>>();
+        assert_eq!(of(true), lookup, "{says}: the lookup's own address decides");
+        assert_eq!(of(false), [false, true, true], "{says}: the service is asked once how to sign in");
+    }
+}
+
 /// The NTLM sign-in a public folder request couldn't have, after the run's sign-in was taken, is
 /// forgotten by the run (`forget_sign_in_trouble`): the run's last piece then says nothing of a
 /// sign-in that could not be had, and stays whole (CodeRabbit on #1270).
