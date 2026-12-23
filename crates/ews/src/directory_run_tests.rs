@@ -1095,7 +1095,8 @@ fn an_old_single_item_read_to_know_it_takes_no_room() {
     let ids = ["old".to_owned(), "now".to_owned()];
     let items = vec![directory::Got::Item(Box::new(old)), directory::Got::Item(Box::new(now))];
     let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
-    assert!(took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut Vec::new(), &mut changed, &mut room, &[], &[], &|e| e.start < 2_000
+    assert!(took(&ids, items, &mut out, &mut gone, &mut BTreeSet::new(), &mut BTreeSet::new(), &mut changed, &mut room, &[], &[], &|e| e.start
+        < 2_000
         && e.end >= 500));
     assert_eq!(out.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["now"]);
     assert!(gone.is_empty(), "an unknown id the stretch doesn't want is nobody's, not a gone");
@@ -1114,7 +1115,7 @@ fn a_known_series_that_came_back_as_an_out_of_window_single_is_gone() {
     let known = ["s-1".to_owned()];
     let items = vec![directory::Got::Item(Box::new(single))];
     let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
-    assert!(took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut Vec::new(), &mut changed, &mut room, &known, &known, &|e| e.kind
+    assert!(took(&ids, items, &mut out, &mut gone, &mut BTreeSet::new(), &mut BTreeSet::new(), &mut changed, &mut room, &known, &known, &|e| e.kind
         == RemoteEventKind::SeriesMaster
         || (e.start < 2_000 && e.end >= 500)));
     assert!(out.is_empty(), "the out-of-window single takes no room of the stretch");
@@ -1135,7 +1136,7 @@ fn a_series_read_a_moment_ago_that_came_back_as_an_out_of_window_single_is_gone(
     let last = RemoteEvent { id: "s-3".into(), ..other.clone() };
     let items = [master, single, other, last].map(|event| directory::Got::Item(Box::new(event))).to_vec();
     let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
-    assert!(took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut Vec::new(), &mut changed, &mut room, &[], &[], &|e| e.kind
+    assert!(took(&ids, items, &mut out, &mut gone, &mut BTreeSet::new(), &mut BTreeSet::new(), &mut changed, &mut room, &[], &[], &|e| e.kind
         == RemoteEventKind::SeriesMaster
         || (e.start < 2_000 && e.end >= 500)));
     assert_eq!(out.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["s-2", "s-3"]);
@@ -1153,7 +1154,7 @@ fn a_series_dropped_after_a_refused_copy_leaves_the_read_cut_by_the_room() {
     let ids = ["s-1".to_owned(), "s-2".to_owned(), "s-1".to_owned()];
     let items = [master("s-1"), master("s-2"), single].map(|event| directory::Got::Item(Box::new(event))).to_vec();
     let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
-    assert!(!took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut Vec::new(), &mut changed, &mut room, &[], &[], &|e| e.kind
+    assert!(!took(&ids, items, &mut out, &mut gone, &mut BTreeSet::new(), &mut BTreeSet::new(), &mut changed, &mut room, &[], &[], &|e| e.kind
         == RemoteEventKind::SeriesMaster));
     assert!(out.is_empty());
     assert!(room.spent(), "the second series was refused for want of room");
@@ -1174,7 +1175,7 @@ fn a_listed_known_series_that_came_back_as_an_out_of_window_single_is_gone_too()
     // (The `by_name` set is empty: the listing named this id, so it wasn't asked about by name.
     // ItemNotFound keeps its narrower rule — `gone` stays gated by `by_name` — while the kind
     // change rides the full expected set.)
-    assert!(took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut Vec::new(), &mut changed, &mut room, &[], &expected, &|e| e.kind
+    assert!(took(&ids, items, &mut out, &mut gone, &mut BTreeSet::new(), &mut BTreeSet::new(), &mut changed, &mut room, &[], &expected, &|e| e.kind
         == RemoteEventKind::SeriesMaster
         || (e.start < 2_000 && e.end >= 500)));
     assert!(out.is_empty());
@@ -1193,7 +1194,8 @@ fn a_listed_id_the_server_does_not_have_leaves_the_read_incomplete() {
     let items = vec![directory::Got::Gone];
     let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
     assert!(
-        !took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut Vec::new(), &mut changed, &mut room, &[], &expected, &|e| e.start < 2_000
+        !took(&ids, items, &mut out, &mut gone, &mut BTreeSet::new(), &mut BTreeSet::new(), &mut changed, &mut room, &[], &expected, &|e| e.start
+            < 2_000
             && e.end >= 500),
         "an expected id that isn't `by_name` doesn't answer with a gone of its own"
     );
@@ -1857,11 +1859,11 @@ fn a_by_name_negative_in_a_batch_that_names_nobody_is_confirmed_on_its_own() {
     let server = Script::new(&[response("GetItem", &format!("{nameless}{not_found}")), response("GetItem", has_it)]);
     let mut run = directory_run(&client, &server);
     let mut room = EventsRoom::new();
-    let (mut changed, mut answered) = (Vec::new(), Vec::new());
+    let (mut changed, mut answered) = (Vec::new(), BTreeSet::new());
     let ids = ["s-a".to_owned(), "s-b".to_owned()];
     let by_name = ["s-b".to_owned()];
     let Some(Ok((events, whole, gone))) =
-        crate::standin::block_on(run.read_whole(&ids, &mut room, &by_name, &[], &mut changed, &|_| true, &mut answered, &mut Vec::new()))
+        crate::standin::block_on(run.read_whole(&ids, &mut room, &by_name, &[], &mut changed, &|_| true, &mut answered, &mut BTreeSet::new()))
     else {
         panic!("the read didn't answer")
     };
@@ -1956,7 +1958,7 @@ fn a_kind_flip_is_carried_over_a_stop_in_the_row_by_row_asks() {
     let client = calendar_client();
     let mut run = directory_run(&client, &server);
     let mut room = EventsRoom::new();
-    let (mut changed, mut answered, mut said_gone) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut changed, mut answered, mut said_gone) = (Vec::new(), BTreeSet::new(), BTreeSet::new());
     let ids = ["s-flip".to_owned(), "s-stop".to_owned()];
     let by_name = ["s-flip".to_owned(), "s-stop".to_owned()];
     let expected = ["s-flip".to_owned(), "s-stop".to_owned()];
@@ -1973,7 +1975,7 @@ fn a_kind_flip_is_carried_over_a_stop_in_the_row_by_row_asks() {
         &mut said_gone,
     ));
     assert!(matches!(stop, Some(Err(Asked::Stop(Stop::Auth)))), "the second row's ask meets 401");
-    assert_eq!(said_gone, ["s-flip".to_owned()], "the kind flip the batch never reached rides the stop: {said_gone:?}");
+    assert_eq!(said_gone, BTreeSet::from(["s-flip".to_owned()]), "the kind flip the batch never reached rides the stop: {said_gone:?}");
 }
 
 /// A mixed batch: one row answers an expected series whole — as a kind the stretch doesn't
@@ -2008,7 +2010,7 @@ fn a_kind_flip_the_batch_answered_is_carried_over_a_stop_in_the_same_batch() {
     let client = calendar_client();
     let mut run = directory_run(&client, &server);
     let mut room = EventsRoom::new();
-    let (mut changed, mut answered, mut said_gone) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut changed, mut answered, mut said_gone) = (Vec::new(), BTreeSet::new(), BTreeSet::new());
     let ids = ["s-mix".to_owned(), "s-stop".to_owned()];
     let by_name = ["s-stop".to_owned()];
     let expected = ["s-mix".to_owned(), "s-stop".to_owned()];
@@ -2026,5 +2028,5 @@ fn a_kind_flip_the_batch_answered_is_carried_over_a_stop_in_the_same_batch() {
     ));
     assert!(matches!(stop, Some(Err(Asked::Stop(Stop::Auth)))), "the by-name ask meets 401");
     assert!(changed.is_empty(), "the stop returns before `took` ever sees the batch");
-    assert_eq!(said_gone, ["s-mix".to_owned()], "the kind flip the batch answered rides the stop: {said_gone:?}");
+    assert_eq!(said_gone, BTreeSet::from(["s-mix".to_owned()]), "the kind flip the batch answered rides the stop: {said_gone:?}");
 }

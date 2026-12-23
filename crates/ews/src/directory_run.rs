@@ -19,7 +19,7 @@
 //! putting its address in every folder request (`t:Mailbox`, [MS-OXWSFOLD]), never by an
 //! administrator's right: the server answers only what the owner was given access to.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::contact_sync::{
@@ -741,11 +741,11 @@ impl<E: HttpExchange> Run<'_, E> {
             self.route = self.routes.get(&short.calendar).cloned();
             // (What the retry's answers said exists, the copy kept or not: a newer word than the
             // first read's removal of the same series.)
-            let mut newer: Vec<String> = Vec::new();
-            // (By-name series the server's own rows said it no longer has, recorded as the
-            // answers come: a later request stopping the retry takes the trial with it and
-            // these with it unless they stand apart (#1270 review round 30).)
-            let mut confirmed_gone: Vec<String> = Vec::new();
+            let mut newer: BTreeSet<String> = BTreeSet::new();
+            // (Series the server's own rows said it no longer has, or not as series in the
+            // stretch, recorded as the answers come: a later request stopping the retry takes the
+            // trial with it and these with it unless they stand apart (#1270 review round 30).)
+            let mut confirmed_gone: BTreeSet<String> = BTreeSet::new();
             let read = self
                 .read_events_answered(
                     &short.folder,
@@ -768,20 +768,17 @@ impl<E: HttpExchange> Run<'_, E> {
                     // server's newer word just as they are after a failed retry: returning the
                     // first read with an older removal of a series the retry found would delete
                     // it while the server has it (#1270 review round 19).)
-                    let stands: Vec<String> = confirmed_gone.iter().filter(|said| !newer.iter().any(|found| found == *said)).cloned().collect();
+                    let stands: Vec<String> = confirmed_gone.difference(&newer).cloned().collect();
                     match at.and_then(|at| out.events.get_mut(at)) {
                         Some(old) => {
-                            old.gone.retain(|kept| !newer.iter().any(|found| found == kept));
+                            old.gone.retain(|kept| !newer.contains(kept));
                             // (A removal the server's own row already confirmed about a by-name
                             // series stands on its own just as it does after a failed retry: the
                             // held copy leaves with its room and the download carries the word —
                             // the trial room is still thrown away with the retry, and the stop
                             // still goes up (#1270 review round 30) — only while nothing this
-                            // retry answered for existence contradicts it. A series its listing
-                            // named is recorded as standing, so the words stay apart on their own
-                            // today (only an unlisted series is ever row-confirmed); the filter
-                            // keeps a widened recording from ever resuming a removal against a
-                            // series the retry itself saw (#1270 review round 32).)
+                            // retry answered for existence contradicts it: a series that a later
+                            // answer brought back stands (#1270 review round 32).)
                             apply_gone(old, &stands, room);
                         }
                         // (A calendar cut short before its first download was ever pushed has no
@@ -813,10 +810,10 @@ impl<E: HttpExchange> Run<'_, E> {
                     // server's newer word: a series its by-name probe found is not gone, and
                     // the older removal must not delete it while the server has it (#1270
                     // review).)
-                    let stands: Vec<String> = confirmed_gone.iter().filter(|said| !newer.iter().any(|found| found == *said)).cloned().collect();
+                    let stands: Vec<String> = confirmed_gone.difference(&newer).cloned().collect();
                     match at.and_then(|at| out.events.get_mut(at)) {
                         Some(old) => {
-                            old.gone.retain(|kept| !newer.iter().any(|found| found == kept));
+                            old.gone.retain(|kept| !newer.contains(kept));
                             // (The same confirmed removals cross a plain failure boundary (#1270
                             // review round 30) — only while a later view answer hasn't brought
                             // the series back (#1270 review round 32).)
@@ -868,7 +865,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         // (Older removals a newer word supersedes go first, so that what the retry
                         // itself confirms gone below — also a series it first read as a master
                         // and then found to be none — is added after, and kept (#1270 review).)
-                        old.gone.retain(|kept| !fresh.contains(kept.as_str()) && !newer.iter().any(|found| found == kept));
+                        old.gone.retain(|kept| !fresh.contains(kept.as_str()) && !newer.contains(kept));
                         // (The refund is only for the copies actually taken out; the
                         // confirmation stands either way — a series the by-name probe found
                         // gone is gone whether or not the first pass kept a copy of it here,
@@ -884,10 +881,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     for confirmed in &old.gone {
                         // (The retry's answers count even where its room kept no copy: the
                         // series it read as an item and could not retain is no longer gone.)
-                        if !fresh.contains(confirmed.as_str())
-                            && !newer.iter().any(|found| found == confirmed)
-                            && !download.gone.iter().any(|said| said == confirmed)
-                        {
+                        if !fresh.contains(confirmed.as_str()) && !newer.contains(confirmed) && !download.gone.iter().any(|said| said == confirmed) {
                             download.gone.push(confirmed.clone());
                         }
                     }
@@ -1054,7 +1048,7 @@ impl<E: HttpExchange> Run<'_, E> {
         known: &[String],
         room: &mut EventsRoom,
     ) -> Result<EventsDownload, Asked> {
-        self.read_events_answered(folder, remote_id, from, to, plain, known, room, &mut Vec::new(), &mut Vec::new()).await
+        self.read_events_answered(folder, remote_id, from, to, plain, known, room, &mut BTreeSet::new(), &mut BTreeSet::new()).await
     }
 
     /// As [`Run::read_events`], and `answered` gets the id of every series or appointment the
@@ -1071,8 +1065,8 @@ impl<E: HttpExchange> Run<'_, E> {
         plain: bool,
         known: &[String],
         room: &mut EventsRoom,
-        answered_out: &mut Vec<String>,
-        said_gone: &mut Vec<String>,
+        answered_out: &mut BTreeSet<String>,
+        said_gone: &mut BTreeSet<String>,
     ) -> Result<EventsDownload, Asked> {
         // The series themselves: `FindItem` without a view lists them (and the single items),
         // and their occurrences are the `CalendarView` below. A list says only which they are;
@@ -1086,7 +1080,6 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut masters_complete = false;
         let mut capped = false;
         let known_ids: std::collections::HashSet<&str> = known.iter().map(String::as_str).collect();
-        let mut named: std::collections::HashSet<&str> = Default::default();
         for _ in 0..MAX_PAGES {
             let find = directory::FindItems::new(folder.id.as_str(), offset, directory::MAX_PAGE);
             let find = if plain { find.plain() } else { find };
@@ -1096,24 +1089,24 @@ impl<E: HttpExchange> Run<'_, E> {
             for item in page.items {
                 // (A list that said nothing of the kind: read whole to know.)
                 let maybe = item.kind == RemoteEventKind::SeriesMaster || (plain && item.start == 0);
-                // (A known series listed as a single appointment now isn't read here, but it stands
-                // when it is in the stretch, and that is recorded too. One outside the stretch
-                // clears no older removal, as in the answers below (#3184 review).)
+                // (A series listed as a single appointment now isn't read here, but it stands when
+                // it is in the stretch, and that is recorded too. One outside the stretch clears
+                // no older removal, as in the answers below (#3184 review).)
                 let stands = maybe || (item.start != 0 && wanted(&item));
                 if !stands {
                     continue;
                 }
-                // (A series the batch itself listed is the server's word that it stands, recorded
+                // (What the listing itself names is the server's word that it stands, recorded
                 // before the reads that follow can stop the retry: a stopped read leaves this with
                 // the caller, and its by-name confirmations never get sent. An older read's
                 // removal of the same series must not delete what the server just listed
-                // (#1270 review round 20).)
-                // (Once each: a server may name one series on every row of every page.)
-                if let Some(id) = known_ids.get(item.id.as_str())
-                    && named.insert(*id)
-                    && !answered_out.iter().any(|told| told == id)
-                {
-                    answered_out.push((*id).to_owned());
+                // (#1270 review round 20) — nor of one the request didn't know, which that read
+                // found by itself (#3184 review).)
+                // (Of those not known, only what the list says the kind or the days of, and no
+                // more than there are series read.)
+                let said = item.kind == RemoteEventKind::SeriesMaster || item.start != 0;
+                if known_ids.contains(item.id.as_str()) || (said && answered_out.len() < MAX_SERIES) {
+                    answered_out.insert(item.id.clone());
                 }
                 if !maybe {
                     continue;
@@ -1275,7 +1268,8 @@ impl<E: HttpExchange> Run<'_, E> {
         // (The masters this read holds are expected here: one that answers as another kind is a
         // kind change the way the series read records one — the server has said the series is no
         // more, and the obsolete master may not stand again below while the download says it is
-        // whole. A single the view merely listed is no master's answer and goes unrecorded. The
+        // whole. A single the view merely listed is no master's answer and goes unrecorded,
+        // unless an earlier answer had said it stands in the stretch (#3184 review). The
         // window test again, not a plain "keep everything": the view named the id at its own
         // moment, but an answer standing outside the stretch — a series that moved back out
         // between the listing and this read — says nothing that should clear a removal, and
@@ -1322,8 +1316,11 @@ impl<E: HttpExchange> Run<'_, E> {
         // deletions. An occurrence may not stay linked to one of those: the download says the
         // series is no more, and a day pointing at its id would ask the engine to keep an event
         // of a series it was told to remove. Such an occurrence stands as an event of its own,
-        // like one whose master was never read (#1270 review).)
-        let retired: std::collections::HashSet<&str> = download.gone.iter().map(String::as_str).collect();
+        // like one whose master was never read (#1270 review). Not so for a master this read
+        // holds whose newest answer is that it stands: its removal goes below, and its days stay
+        // with it (#3184 review).)
+        let stands = |id: &str| read_masters.contains(id) && answered_out.contains(id);
+        let retired: std::collections::HashSet<&str> = download.gone.iter().map(String::as_str).filter(|id| !stands(id)).collect();
         // (Charged by the room is every event of this list: the items read now, and the reused
         // ones, which kept their charge — the give back above let go of the copies not taken
         // over, and a reused event was taken out of that set before it.)
@@ -1429,7 +1426,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // word, and a whole read must not be the one path that loses it to a retained body.
         // A later answer naming the series alive stands it again: those ids are not retired
         // here and their copies keep their places (#1270 review round 39).)
-        let retired: Vec<String> = said_gone.iter().filter(|said| !answered_out.iter().any(|found| found == *said)).cloned().collect();
+        let retired: Vec<String> = said_gone.difference(answered_out).cloned().collect();
         if !retired.is_empty() {
             let mut leaving: Vec<RemoteEvent> = Vec::new();
             download.events.retain(|event| {
@@ -1479,8 +1476,8 @@ impl<E: HttpExchange> Run<'_, E> {
         expected: &[String],
         changed_kind: &mut Vec<String>,
         wanted: &dyn Fn(&RemoteEvent) -> bool,
-        answered: &mut Vec<String>,
-        said_gone: &mut Vec<String>,
+        answered: &mut BTreeSet<String>,
+        said_gone: &mut BTreeSet<String>,
     ) -> Result<(Vec<RemoteEvent>, bool, Vec<String>), Asked> {
         let mut out = Vec::new();
         let mut gone = Vec::new();
@@ -1511,14 +1508,13 @@ impl<E: HttpExchange> Run<'_, E> {
                     // series stands, recorded before the one-at-a-time confirmations below
                     // can stop the retry: a 401 behind it must not leave the caller's older
                     // removal of this id in force just because `took` never ran
-                    // (#1270 review round 20 follow-up).)
+                    // (#1270 review round 20 follow-up). Any row, asked for by the request or
+                    // not: the older read may have found the series by itself (#3184 review).)
                     for (id, item) in get.ids().iter().zip(items.iter()) {
-                        if expected.iter().any(|k| k == id)
-                            && !answered.contains(id)
-                            && let directory::Got::Item(event) = item
+                        if let directory::Got::Item(event) = item
                             && wanted(event)
                         {
-                            answered.push(id.clone());
+                            answered.insert(id.clone());
                         }
                         // (And the kind word `took` takes from a matched row, recorded at the
                         // same moment: a series the batch already answers as something the
@@ -1528,16 +1524,15 @@ impl<E: HttpExchange> Run<'_, E> {
                         // The retirement takes the id out of what earlier answers said stood —
                         // the listing's own word included: it is the older answer now, and only
                         // a wanted answer behind this one puts the id back (#1270 review
-                        // round 38).)
-                        if expected.iter().any(|k| k == id)
-                            && let directory::Got::Item(event) = item
+                        // round 38). So it is for an id nobody expected that an earlier answer
+                        // of this read said stood (#3184 review).)
+                        if let directory::Got::Item(event) = item
                             && !wanted(event)
                             && event.kind != RemoteEventKind::SeriesMaster
+                            && (expected.iter().any(|k| k == id) || answered.contains(id))
                         {
-                            answered.retain(|found| found != id);
-                            if !said_gone.iter().any(|said| said == id) {
-                                said_gone.push(id.clone());
-                            }
+                            answered.remove(id);
+                            said_gone.insert(id.clone());
                         }
                     }
                     // (An answer settles nothing it can't pair: no row it failed, and no
@@ -1572,11 +1567,10 @@ impl<E: HttpExchange> Run<'_, E> {
                                         // older removal in force, and the stop still goes up
                                         // whole (#1270 review round 29).)
                                         if expected.iter().any(|k| k == id)
-                                            && !answered.contains(id)
                                             && let directory::Got::Item(event) = &got
                                             && wanted(event)
                                         {
-                                            answered.push(id.clone());
+                                            answered.insert(id.clone());
                                         }
                                         // (And the same recording `took` does for a "not found"
                                         // row — here the moment the confirmation answers, as a
@@ -1597,10 +1591,8 @@ impl<E: HttpExchange> Run<'_, E> {
                                             // for this id — a wanted answer behind it here or in
                                             // a later batch puts it back (#1270 review
                                             // round 38).)
-                                            answered.retain(|found| found != id);
-                                            if !said_gone.iter().any(|said| said == id) {
-                                                said_gone.push(id.clone());
-                                            }
+                                            answered.remove(id);
+                                            said_gone.insert(id.clone());
                                         }
                                         *item = got;
                                     }
@@ -1892,7 +1884,8 @@ impl<E: HttpExchange> Run<'_, E> {
         // (One day of one series, from one page, within a room of its own. A lookup the room cut
         // short may have missed the very occurrence: nothing is picked from it, it is tried later.)
         let mut room = EventsRoom::new();
-        let (items, read_whole, _) = self.read_whole(&ids, &mut room, &[], &[], &mut Vec::new(), &|_| true, &mut Vec::new(), &mut Vec::new()).await?;
+        let (items, read_whole, _) =
+            self.read_whole(&ids, &mut room, &[], &[], &mut Vec::new(), &|_| true, &mut BTreeSet::new(), &mut BTreeSet::new()).await?;
         if room.spent() {
             return Err(Asked::Bad);
         }
@@ -1999,8 +1992,8 @@ fn took(
     items: Vec<directory::Got>,
     out: &mut Vec<RemoteEvent>,
     gone: &mut Vec<String>,
-    answered: &mut Vec<String>,
-    said_gone: &mut Vec<String>,
+    answered: &mut BTreeSet<String>,
+    said_gone: &mut BTreeSet<String>,
     changed_kind: &mut Vec<String>,
     room: &mut EventsRoom,
     by_name: &[String],
@@ -2021,9 +2014,11 @@ fn took(
                     // is a kind the merge cannot see: a recurring series is never removed for
                     // standing outside the stretch, so the read says the server no longer has
                     // it as a series and the cached occurrences go with it (#1270 review).)
-                    // (So does one this very read brought as a series a moment ago, known here
-                    // before or not. Whatever copy the read kept of the id is the older word: it
-                    // goes, and its room comes back (#3184 review).)
+                    // (So does one this very read brought as a series a moment ago, or that an
+                    // earlier answer of it, the listing included, said stood, known here before
+                    // or not: `said_gone` may have it already, from the look over the batch.
+                    // Whatever copy the read kept of the id is the older word: it goes, and its
+                    // room comes back (#3184 review).)
                     let older = out.iter().position(|kept| kept.id == *id).map(|at| out.swap_remove(at));
                     if let Some(older) = &older {
                         // (A copy refused before this for want of room stays refused: the read is
@@ -2033,7 +2028,9 @@ fn took(
                         room.full = full;
                     }
                     let was_series = older.is_some_and(|older| older.kind == RemoteEventKind::SeriesMaster);
-                    if event.kind != RemoteEventKind::SeriesMaster && (was_series || expected.iter().any(|k| k == id)) {
+                    if event.kind != RemoteEventKind::SeriesMaster
+                        && (was_series || answered.contains(id) || said_gone.contains(id) || expected.iter().any(|k| k == id))
+                    {
                         changed_kind.push(id.clone());
                         // (The same word the caller's `gone` gets from this vector — carried into
                         // the sink that crosses a stop too: a later request can end the read
@@ -2042,17 +2039,15 @@ fn took(
                         // retirement supersedes every earlier answer for the id; a wanted answer
                         // behind this one — here or in a later batch — puts it back
                         // (#1270 review round 38).)
-                        answered.retain(|found| found != id);
-                        if !said_gone.iter().any(|said| said == id) {
-                            said_gone.push(id.clone());
-                        }
+                        answered.remove(id);
+                        said_gone.insert(id.clone());
                     }
                     continue;
                 }
                 // (The server has this appointment, whether or not this run still has room for
                 // the copy: a caller that asked because it holds the id clears its own removal
                 // from this answer even where the copy doesn't fit (#1270 review).)
-                answered.push(id.clone());
+                answered.insert(id.clone());
                 if refused {
                     continue;
                 }
@@ -2098,8 +2093,8 @@ fn took(
                     // trial answers with it, and a caller that carries a held download across
                     // that boundary keeps this one (#1270 review round 30). It supersedes any
                     // earlier word that the id stands (#1270 review round 38).)
-                    answered.retain(|found| found != id);
-                    said_gone.push(id.clone());
+                    answered.remove(id);
+                    said_gone.insert(id.clone());
                 }
                 gone.push(id.clone());
             }
