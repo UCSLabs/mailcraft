@@ -234,7 +234,7 @@ fn synced(ctx: &egui::Context, layout: &mut Layout, paragraphs: &[Paragraph], pi
         ink: 0,
     };
     ctx.run_ui(egui::RawInput::default(), |ui| {
-        layout.sync(ui.ctx(), paragraphs, pictures, key, &Tokens::light(), width);
+        layout.sync(ui.ctx(), paragraphs, pictures, None, key, &Tokens::light(), width);
     })
     .textures_delta
     .clear();

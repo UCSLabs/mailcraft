@@ -3333,6 +3333,12 @@ msgstr "Podle důležitosti"
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
+msgid "By Read"
+msgstr "Podle přečtení"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Size"
 msgstr "Podle velikosti"
 
@@ -10770,6 +10776,12 @@ msgstr "Pošta, nebo modul, který byl otevřený při zavření MailCraftu: Po�
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft teď může účet {account} synchronizovat s Microsoftem přes Microsoft Graph, stejně jako Outlook na webu, místo přes IMAP. Vaše složky, příznaky, kategorie a koncepty pak odpovídají tomu, co vidíte v Outlooku, a pošta chodí i tam, kde vaše organizace IMAP vypnula."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft se nemůže serveru, na kterém je tento kalendář, ptát, kdy jsou ostatní zaneprázdněni: zobrazuje se jen váš vlastní kalendář."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -11631,6 +11643,12 @@ msgstr "Microsoft nedovoluje MailCraftu synchronizovat tuto schránku s Outlooke
 #, fuzzy
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft to pro tento druh účtu nenabízí."
+
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft osobnímu účtu (Outlook.com) nesděluje, kdy jsou ostatní zaneprázdněni: zobrazuje se jen váš vlastní kalendář."
 
 #. name
 #: crates/model/src/sync.rs
@@ -13337,7 +13355,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Neodpovídá nikdo, nebo více vašich kontaktů: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Žádné"
@@ -15822,8 +15840,8 @@ msgstr "Rozsah"
 msgid "React"
 msgstr "Reagovat"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Přečtené"
@@ -15845,6 +15863,12 @@ msgstr "Přečíst pozvánku"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Čte se znovu pro každou novou zprávu. Pokud není dostupný, použije se obvyklý podpis."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "Přečtené nahoře"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -23039,6 +23063,12 @@ msgid "Theme"
 msgstr "Motiv"
 
 #. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "Potom podle"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Then run it over the mail already in {folder}"
@@ -24996,6 +25026,12 @@ msgstr "Nepřečtené"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Nepřečtené zprávy v samotné složce"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "Nepřečtené nahoře"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -28041,8 +28077,8 @@ msgstr "vyžaduje přihlášení přes Google"
 msgid "needs a Gmail account"
 msgstr "vyžaduje účet Gmail"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "vyžaduje alespoň dvě poštovní schránky (sdílená schránka se počítá)"
@@ -29794,6 +29830,12 @@ msgstr "zpráva je prostý text; nejprve ji přepněte na HTML"
 #, fuzzy
 msgid "the message isn't Encrypted"
 msgstr "zpráva není zašifrována"
+
+#. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "zpráva čeká na opětovné stažení ze svého serveru; přílohu lze odebrat, až dorazí"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -32720,6 +32762,15 @@ msgid_plural "{n} messages are already here and are left out"
 msgstr[0] "{n} zpráva už tu je a vynechá se"
 msgstr[1] "{n} zprávy už tu jsou a vynechají se"
 msgstr[2] "{n} zpráv už tu je a vynechá se"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "{n} zpráva se znovu stahuje ze svého serveru."
+msgstr[1] "{n} zprávy se znovu stahují ze svých serverů."
+msgstr[2] "{n} zpráv se znovu stahuje ze svých serverů."
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs

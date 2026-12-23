@@ -364,6 +364,7 @@ fn sort_label(sort: SortBy) -> &'static str {
         SortBy::Categories => tl!("By Categories"),
         SortBy::Attachments => tl!("By Attachments"),
         SortBy::Flag => tl!("By Flag"),
+        SortBy::Read => tl!("By Read"),
     }
 }
 
@@ -380,6 +381,8 @@ fn direction_label(sort: SortBy, descending: bool) -> &'static str {
         (SortBy::Importance, false) => tl!("Low on top"),
         (SortBy::Attachments | SortBy::Flag, true) => tl!("Marked on top"),
         (SortBy::Attachments | SortBy::Flag, false) => tl!("Unmarked on top"),
+        (SortBy::Read, true) => tl!("Unread on top"),
+        (SortBy::Read, false) => tl!("Read on top"),
     }
 }
 
@@ -425,6 +428,23 @@ fn list_header(app: &mut MailApp, ui: &mut Ui) {
         for s in SortBy::ALL {
             crate::widgets::mi_check(ui, app, s.label(), s == sort, "view.sort", json!({"by": s}));
         }
+        // A second key (#2828): what the first ranks alike is put in order by it.
+        let then_by = app.session.view.then_by.first().copied();
+        let (primary, descending) = (sort, descending);
+        ui.menu_button(tl!("Then By"), |ui| {
+            crate::widgets::mi_check(ui, app, "None", then_by.is_none(), "view.sort", json!({"by": primary, "descending": descending}));
+            for s in SortBy::ALL.into_iter().filter(|s| *s != primary && *s != SortBy::Categories) {
+                let then = json!([{"by": s, "descending": s.starts_high()}]);
+                crate::widgets::mi_check(
+                    ui,
+                    app,
+                    s.label(),
+                    then_by.is_some_and(|k| k.by == s),
+                    "view.sort",
+                    json!({"by": primary, "descending": descending, "then": then}),
+                );
+            }
+        });
         ui.separator();
         crate::widgets::mi(ui, app, "Reverse Sort", "view.reverseSort", json!({}));
         let conv = app.session.view.conversations;

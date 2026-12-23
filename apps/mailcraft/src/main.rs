@@ -2025,8 +2025,8 @@ fn main() -> eframe::Result {
             let wayland_display = clipboard::wayland_display(cc);
             let (first_prefs, host_updates) = (prefs.clone(), updates.clone());
             let build: mailcraft_ui_egui::opening::Build = Box::new(move |arrival| {
-                let (mailbox, path, unavailable, unchecked, damaged) =
-                    (arrival.mailbox, arrival.path, arrival.unavailable, arrival.unchecked, arrival.damaged);
+                let (mailbox, path, unavailable, again, unchecked, damaged) =
+                    (arrival.mailbox, arrival.path, arrival.unavailable, arrival.again, arrival.unchecked, arrival.damaged);
                 let mut session = Session::new(mailbox);
                 session.zimbra = zimbra_switch();
                 let kept = path.is_some();
@@ -2070,7 +2070,7 @@ fn main() -> eframe::Result {
                     _ => None,
                 };
                 let later = later.map(|(missing, bodies)| {
-                    app.check_parts_later(missing, unavailable, !damaged);
+                    app.check_parts_later(missing, unavailable, again, !damaged);
                     app.take_bodies_later(bodies);
                 });
                 if damaged {
@@ -2078,7 +2078,7 @@ fn main() -> eframe::Result {
                 } else if later.is_some() {
                     // (Said once the look is over.)
                 } else if unavailable > 0 {
-                    app.status(format!("{unavailable} bodies or attachments are missing from the mailbox's content folder, or damaged."));
+                    app.status(mailcraft_ui_egui::opening::missing_content_notice(unavailable, again));
                 }
                 // A mailbox whose Outlook Favorites were read another way than Microsoft Graph,
                 // which is no more: said once, and the file is saved without it. Mail of
