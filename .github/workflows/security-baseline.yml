@@ -1,0 +1,85 @@
+# What the security baseline (docs/casa-requirements.md) needs beyond `ci.yml`: a scan of the
+# browser build, served on the runner itself with the headers its hosts are told to send, and a
+# secret scan of the whole history. Nothing outside the runner is scanned, ever. This finds
+# regressions; it is not the authenticated scan CASA's test guide asks for.
+name: Security baseline
+
+on:
+  schedule:
+    - cron: '23 4 * * 3'
+  pull_request:
+    paths:
+      - 'apps/mailcraft-web/**'
+      - 'packaging/web/**'
+      - 'packaging/ci/serve-web.py'
+      - 'packaging/ci/zap-rules.tsv'
+      - 'packaging/ci/install-gitleaks.sh'
+      - 'packaging/ci/secret-scan.sh'
+      - '.gitleaks.toml'
+      - '.github/workflows/security-baseline.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-baseline-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  history:
+    name: Secrets in the history
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: packaging/ci/install-gitleaks.sh
+      - env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: packaging/ci/secret-scan.sh git "$BASE"
+
+  web:
+    name: Scan the browser build
+    runs-on: ubuntu-24.04
+    env:
+      # ghcr.io/zaproxy/zaproxy:stable, by digest (ZAP: Apache-2.0).
+      ZAP: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (no releases; pinned by hash) # zizmor: ignore[ref-version-mismatch]
+        with:
+          toolchain: 1.98.1
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: trunk@0.21.14,wasm-bindgen@0.2.129
+      - name: Install wasm-opt
+        run: |
+          url=https://github.com/WebAssembly/binaryen/releases/download/version_123/binaryen-version_123-x86_64-linux.tar.gz
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/binaryen.tar.gz" "$url"
+          echo "e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe  $RUNNER_TEMP/binaryen.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/binaryen.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-version_123/bin" >>"$GITHUB_PATH"
+      - run: packaging/web/build.sh
+      # Exit 1 is a rule zap-rules.tsv fails on; -I leaves the others as warnings in the log.
+      - name: Scan it on this runner
+        run: |
+          set -euo pipefail
+          python3 packaging/ci/serve-web.py dist/web 8772 &
+          timeout 30 bash -c 'until (exec 3<>/dev/tcp/127.0.0.1/8772) 2>/dev/null; do sleep 1; done'
+          mkdir -p "$RUNNER_TEMP/zap"
+          cp packaging/ci/zap-rules.tsv "$RUNNER_TEMP/zap/"
+          chmod 777 "$RUNNER_TEMP/zap"
+          docker run --rm --network host -v "$RUNNER_TEMP/zap:/zap/wrk:rw" "$ZAP" \
+            zap-baseline.py -t https://127.0.0.1:8772/ -c zap-rules.tsv -I -r report.html
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-report
+          path: ${{ runner.temp }}/zap/report.html
+          if-no-files-found: ignore
+          retention-days: 30

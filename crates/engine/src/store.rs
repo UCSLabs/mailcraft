@@ -1634,6 +1634,9 @@ pub struct Opened {
     pub split: bool,
     /// Bodies and attachments whose content file was found to be missing or damaged.
     pub unavailable: usize,
+    /// Messages among them with a part surely gone, asked of their server again whole (#3100,
+    /// `check_again::content_lost`).
+    pub again: usize,
     /// Bodies and attachments brought into memory.
     pub loaded: usize,
     /// Bodies and attachments left on disk, to be loaded when something needs them
@@ -1690,6 +1693,13 @@ impl Opened {
         }
         if self.unavailable > 0 {
             said.push(format!("{} bodies or attachments are missing from the mailbox's content folder, or damaged", self.unavailable));
+        }
+        if self.again > 0 {
+            said.push(if self.again == 1 {
+                "1 message is downloaded again from its server".to_string()
+            } else {
+                format!("{} messages are downloaded again from their server", self.again)
+            });
         }
         (!said.is_empty()).then(|| {
             let mut text = said.join("; ");
@@ -2019,6 +2029,7 @@ fn open_locked(st: &mut State, path: &Path, progress: &OpenProgress, launch: Lau
         mailbox,
         split,
         unavailable: filled.missing,
+        again: filled.again,
         loaded: filled.loaded,
         deferred: filled.deferred,
         unfinished: 0,
@@ -2270,6 +2281,7 @@ fn open_index(st: &mut State, file: &Path, len: u64, progress: &OpenProgress, la
         mailbox,
         split: true,
         unavailable: filled.missing,
+        again: filled.again,
         loaded: filled.loaded,
         deferred: filled.deferred,
         unfinished,
@@ -2529,6 +2541,8 @@ struct Filled {
     deferred: usize,
     /// Parts whose file is missing or damaged.
     missing: usize,
+    /// Messages asked of their server again whole, a part of theirs surely gone (#3100).
+    again: usize,
 }
 
 /// Whether the content `r` is on disk under `dir`, by a look at the file alone (its kind and
@@ -2612,7 +2626,13 @@ pub fn check_parts(path: &Path) -> crate::session::Missing {
     // (The originals found gone are named too, and counted nowhere: without one a message is
     // whole, #30. `Session::mark_unavailable` asks the server for each again.)
     let gone = absent_of(&dir, &originals, &folders);
-    crate::session::Missing { count, refs: missing.into_iter().map(|(r, _)| r).chain(gone).map(|r| r.to_model()).collect() }
+    // Of the rest, those surely gone are fetched again from a server that has their message
+    // (#3100, `Session::ask_for_lost_content`): no file, or one of another length, which can't be
+    // the content. One merely not seen in time, or there at its length with bytes that aren't
+    // what they were (a read that fails can't be told from a file held for a moment), is not.
+    let missing: Vec<Ref> = missing.into_iter().map(|(r, _)| r).collect();
+    let lost = absent_of(&dir, &missing, &folders).into_iter().map(|r| r.to_model()).collect();
+    crate::session::Missing { count, refs: missing.into_iter().chain(gone).map(|r| r.to_model()).collect(), gone: lost }
 }
 
 /// The bodies the memory budget holds that the opening of the file at `path` for a window left on
@@ -2807,17 +2827,31 @@ fn fill(st: &mut State, dir: &Path, mailbox: &mut Mailbox, head: Head, mut parts
     let mut originals: Vec<Ref> = plan.iter().filter_map(|p| p.5.as_ref().and_then(|w| w.r)).collect();
     originals.sort_unstable_by_key(|r| r.hash.0);
     originals.dedup();
-    let (missing, gone_originals): (HashSet<Ref>, HashSet<Ref>) = if launch.checks_later {
+    let (missing, gone_originals, mut gone_parts): (HashSet<Ref>, HashSet<Ref>, HashSet<Ref>) = if launch.checks_later {
         st.unchecked = Some((dir.to_path_buf(), on_disk, originals));
-        (HashSet::new(), HashSet::new())
+        (HashSet::new(), HashSet::new(), HashSet::new())
     } else {
-        let missing = missing_of(dir, &on_disk, &folders).into_iter().map(|(r, _)| r).collect();
-        (missing, absent_of(dir, &originals, &folders).into_iter().collect())
+        let missing: Vec<Ref> = missing_of(dir, &on_disk, &folders).into_iter().map(|(r, _)| r).collect();
+        // (Of what is missing, what is surely gone: its message is fetched again, #3100.)
+        let gone_parts = absent_of(dir, &missing, &folders).into_iter().collect();
+        (missing.into_iter().collect(), absent_of(dir, &originals, &folders).into_iter().collect(), gone_parts)
     };
     let mut filled = Filled::default();
     // Three ways a part can stand after this: in memory (`Some(true)`), on disk (`Some(false)`),
     // missing (`None`).
     let readable: Vec<bool> = data.iter().map(Option::is_some).collect();
+    // A part read now that couldn't be is gone, cut short or damaged: only one surely gone (no
+    // file, or one of another length) has its message fetched again (#3100), as for one left on
+    // disk above.
+    let mut unread: Vec<Ref> = plan
+        .iter()
+        .flat_map(|(_, text, html, _, attachments, _, _)| text.iter().chain(html).chain(attachments.iter().flatten()))
+        .filter(|w| w.slot.is_some_and(|slot| !readable.get(slot).copied().unwrap_or(false)))
+        .filter_map(|w| w.r)
+        .collect();
+    unread.sort_unstable_by_key(|r| r.hash.0);
+    unread.dedup();
+    gone_parts.extend(absent_of(dir, &unread, &folders));
     let stand = |want: &Want, filled: &mut Filled| -> Option<bool> {
         match (want.slot, want.r) {
             (Some(slot), _) if readable.get(slot).copied().unwrap_or(false) => {
@@ -2930,6 +2964,14 @@ fn fill(st: &mut State, dir: &Path, mailbox: &mut Mailbox, head: Head, mut parts
             if m.original.as_ref().and_then(|o| o.kept).is_some_and(|r| gone_originals.contains(&Ref::from_model(&r))) {
                 let kind = mailbox.accounts.iter().find(|a| a.id == m.account).map(|a| a.kind);
                 crate::cmd::mail::check_again::lost(kind, m);
+            }
+        }
+        // Its text, HTML or a file surely gone (#3100): a server that has it whole gives it again.
+        let gone = |w: &Option<Want>| w.as_ref().and_then(|w| w.r).is_some_and(|r| gone_parts.contains(&r));
+        if gone(&text) || gone(&html) || attachments.iter().any(gone) {
+            let kind = mailbox.accounts.iter().find(|a| a.id == m.account).map(|a| a.kind);
+            if crate::cmd::mail::check_again::content_lost(kind, m) {
+                filled.again = filled.again.saturating_add(1);
             }
         }
         // The header block stays on disk, named on the message (HS); a name that isn't one: no
