@@ -609,3 +609,20 @@ fn no_kind_of_signature_is_said_of_words_the_pane_does_not_show() {
         }
     }
 }
+
+/// #3106: a message sent from here keeps the body it went as, whose header is the mailbox's own:
+/// the signature is for the sender the mailbox names. One kept with a header that names nobody is
+/// for nobody.
+#[test]
+fn an_smime_signed_message_kept_without_its_header_is_checked_for_its_sender() {
+    let whole = String::from_utf8(DETACHED.to_vec()).unwrap();
+    let body = &whole[whole.find("Content-Type: multipart/signed").unwrap()..];
+    let (mut s, ids) = session_with(&[DETACHED, DETACHED]);
+    s.set_trust_anchors([CA]);
+    for (id, header) in ids.iter().zip(["MIME-Version: 1.0\r\n", "Subject: Hi\r\n"]) {
+        s.mailbox.message_mut(*id).unwrap().original = mailcraft_model::Original::new(format!("{header}{body}").into_bytes());
+    }
+    let mut said = |id: mailcraft_model::Id| s.digital_signature(id).map(|d| (d.verdict, d.why)).unwrap();
+    assert_eq!(said(ids[0]), (Verdict::Verified, None));
+    assert_eq!(said(ids[1]), (Verdict::NotVerified, Some(Why::AddressMismatch)));
+}

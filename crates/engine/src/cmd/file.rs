@@ -401,7 +401,10 @@ fn export_message(s: &mut Session, v: &Value) -> CmdResult {
     let why = as_received::rebuilt_why(kind, m, copy.as_ref());
     if m.has_original() && !m.parts_removed {
         let bytes = s.content(id, crate::Part::Original)?;
-        return saved_as_received(v, &name, std::sync::Arc::unwrap_or_clone(bytes), "kept");
+        // (Of one sent from here only the body is kept as it went: it is written under its header, #3106.)
+        if m.draft || !mailcraft_mime::body_alone(&bytes) {
+            return saved_as_received(v, &name, std::sync::Arc::unwrap_or_clone(bytes), "kept");
+        }
     }
     // Whole: what the mailbox keeps outside memory goes into the file.
     let m = s.loaded_to_write(id)?;

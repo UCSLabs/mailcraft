@@ -96,6 +96,21 @@ fn several_senders_are_told() {
     assert_eq!(sender(b"From: \r\n\r\n"), Sender::Unclear);
 }
 
+/// #3106: what a message signed here is kept as has no header of its own.
+#[test]
+fn a_body_alone_is_told_from_a_message() {
+    let entity = b"Content-Type: text/plain\r\n\r\nhi\r\n";
+    let body = crate::multipart_signed(entity, crate::SignatureKind::Smime, "sha-256", b"x").unwrap_or_else(|e| panic!("{e}"));
+    assert!(crate::body_alone(&body) && crate::body_alone(entity));
+    // (One whose header breaks off, or has more fields than are read, may name a sender after that.)
+    let many = format!("{}From: a@example.org\r\n\r\nhi", "Content-X: a\r\n".repeat(5_000));
+    let broken = b"MIME-Version: 1.0\r\njunk\r\nFrom: a@example.org\r\n\r\nhi";
+    for bytes in [DETACHED, b"Subject: a\r\nContent-Type: text/plain\r\n\r\nhi", broken, many.as_bytes(), b"Content-Type: text/plain", b"\r\nhi", b""]
+    {
+        assert!(!crate::body_alone(bytes), "{}", String::from_utf8_lossy(bytes.get(..60).unwrap_or(bytes)));
+    }
+}
+
 const OPAQUE_FILES: &[u8] = include_bytes!("../../smime/testdata/opaque-files.eml");
 const OPAQUE_BER: &[u8] = include_bytes!("../../smime/testdata/opaque-ber.eml");
 

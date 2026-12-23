@@ -256,14 +256,25 @@ fn one_from_field(bytes: &[u8]) -> String {
     fields.pop().unwrap_or_default()
 }
 
-/// The sender a Digital signature inside the Encrypted message `outer` is for, `entity` being
-/// what it opened to: the one mailbox `outer`'s From field names, as for a signature outside an
+/// The sender of `m` when `bytes`, what is kept of it as it went, are its body alone: one sent from
+/// here, whose header is the mailbox's own (#3106). `None` for one that came with its header.
+fn kept_sender(m: &Message, bytes: &[u8]) -> Option<String> {
+    let from = m.from.email.trim();
+    (!from.is_empty() && mailcraft_mime::body_alone(bytes)).then(|| from.to_string())
+}
+
+/// The sender a Digital signature inside the Encrypted message `m`, kept as `outer`, is for,
+/// `entity` being what it opened to: the one mailbox `outer`'s From field names, as for a signature outside an
 /// encryption (the owner reads that sender), when `entity` names no sender (as it usually
 /// doesn't) or the same one. `None`, nobody alone, when either names several or `entity` another
 /// (#2420).
-pub(crate) fn sender_inside(outer: &[u8], entity: &[u8]) -> Option<String> {
+pub(crate) fn sender_inside(m: &Message, outer: &[u8], entity: &[u8]) -> Option<String> {
     use mailcraft_mime::Sender;
-    let Sender::One(sender) = mailcraft_mime::sender(outer) else { return None };
+    let sender = match mailcraft_mime::sender(outer) {
+        Sender::One(sender) => sender,
+        Sender::Missing => kept_sender(m, outer)?,
+        Sender::Unclear => return None,
+    };
     match mailcraft_mime::sender(entity) {
         Sender::Missing => Some(sender),
         Sender::One(inner) if inner.trim().eq_ignore_ascii_case(sender.trim()) => Some(sender),
@@ -625,9 +636,13 @@ impl Session {
     /// S/MIME or OpenPGP. The bytes of a message are its own; they are also what an Encrypted
     /// message opened to ([`Session::finish_decrypt`]), whose signature rests on the same keys.
     pub(crate) fn check_signed_bytes(&mut self, m: &Message, bytes: &[u8]) -> Found {
+        let kept = kept_sender(m, bytes);
         match mailcraft_mime::signed_parts(bytes) {
-            Some(parts) if parts.kind != mailcraft_mime::SignedKind::PgpDetached => self.check_smime(m, parts),
-            parts => self.check_openpgp(m, bytes, &one_from_field(bytes), parts.as_ref(), None),
+            Some(mut parts) if parts.kind != mailcraft_mime::SignedKind::PgpDetached => {
+                parts.one_from |= kept.is_some();
+                self.check_smime(m, parts)
+            }
+            parts => self.check_openpgp(m, bytes, &kept.unwrap_or_else(|| one_from_field(bytes)), parts.as_ref(), None),
         }
     }
 

@@ -73,6 +73,20 @@ pub fn sender(bytes: &[u8]) -> Sender {
     sender_of(&header::split(bytes, true).0)
 }
 
+/// Whether `bytes` are a message's body alone, with only the fields that say what it is
+/// (`MIME-Version`, `Content-…`): how a message signed or encrypted here is kept, its header being
+/// the mailbox's. Not one whose header is cut short or ends in anything but an empty line: what more
+/// it named can't be told. Never fails.
+pub fn body_alone(bytes: &[u8]) -> bool {
+    let (Headers(fields, cut), body) = header::split(bytes, true);
+    let head = bytes.get(..bytes.len().saturating_sub(body.len())).unwrap_or_default();
+    if cut || !head.ends_with(b"\r\n\r\n") {
+        return false;
+    }
+    let of_body = |name: &str| name.eq_ignore_ascii_case("mime-version") || name.to_ascii_lowercase().starts_with("content-");
+    !fields.is_empty() && fields.iter().all(|f| of_body(&f.name))
+}
+
 fn sender_of(headers: &Headers) -> Sender {
     let froms: Vec<&str> = headers.0.iter().filter(|f| f.name.eq_ignore_ascii_case("from")).map(|f| f.value.as_str()).take(2).collect();
     match froms.as_slice() {

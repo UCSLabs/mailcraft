@@ -121,6 +121,36 @@ fn a_from_shown_that_isnt_the_one_checked_is_a_mismatch() {
     assert_eq!(said(&mut s, ids[1]).0, Verdict::Verified, "the same address, in another case and with spaces");
 }
 
+/// #3106: a message sent from here keeps the body it went as, whose header is the mailbox's own:
+/// the signature is for the sender the mailbox names. One kept with a header that names nobody is
+/// for nobody.
+#[test]
+fn a_sent_message_kept_without_its_header_is_checked_for_its_sender() {
+    let with = |from: &str, header: &str| {
+        let bytes = crlf(SIGNED);
+        let whole = String::from_utf8(bytes.clone()).unwrap();
+        let body = &whole[whole.find("Content-Type: multipart/signed").unwrap()..];
+        let mut m = mailcraft_mime_model::parse_fetched(&bytes);
+        m.from.email = from.into();
+        m.original = mailcraft_model::Original::new(format!("{header}{body}").into_bytes());
+        m
+    };
+    let mut mb = Mailbox::with_local_account("Alice", ALICE);
+    let sent = mb.inbox().unwrap();
+    let mut ids = Vec::new();
+    for mut m in [with(ALICE, "MIME-Version: 1.0\r\n"), with("mallory@example.org", ""), with(ALICE, "Subject: Hi\r\n")] {
+        m.folder = sent;
+        ids.push(mb.add_message(m).unwrap());
+    }
+    let mut s = Session::new(mb);
+    s.clock.now = Some(NOW);
+    s.run("keys.import", &json!({"data": mailcraft_charset::base64::STANDARD.encode(ALICE_ASC)})).unwrap();
+    s.set_key_verified(ALICE, ALICE_FPR, true).unwrap();
+    assert_eq!(said(&mut s, ids[0]), (Verdict::Verified, None));
+    assert_ne!(said(&mut s, ids[1]).0, Verdict::Verified);
+    assert_eq!(said(&mut s, ids[2]), (Verdict::NotVerified, Some(Why::AddressMismatch)));
+}
+
 /// CodeRabbit on #1116: a message with two From fields is nobody's alone: the key it brings is
 /// never kept for the address the first names, though the key names it.
 #[test]

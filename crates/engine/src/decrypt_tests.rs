@@ -744,6 +744,17 @@ fn an_smime_signature_inside_is_for_the_messages_own_sender() {
     assert_eq!(check(reheaded(DETACHED, &["From", "To", "Subject"], "")), Verdict::Verified);
     assert_eq!(check(reheaded(DETACHED, &["From"], "From: mallory@example.org\n")), Verdict::NotVerified);
     assert_eq!(check(reheaded(DETACHED, &[], "From: mallory@example.org\n")), Verdict::NotVerified);
+    // One sent from here is kept without its header, which is the mailbox's own (#3106).
+    for (inner_from, verdict) in [("", Verdict::Verified), ("From: mallory@example.org\n", Verdict::NotVerified)] {
+        let (mut s, ids) = session_with(&[&smime("alice@smime.example", "Signed minutes")]);
+        s.set_trust_anchors([CA]);
+        let whole = String::from_utf8(smime("alice@smime.example", "Signed minutes")).unwrap();
+        let body = &whole[whole.find("MIME-Version").unwrap()..];
+        s.mailbox.message_mut(ids[0]).unwrap().original = mailcraft_model::Original::new(body.as_bytes().to_vec());
+        let inner = reheaded(DETACHED, &["From", "To", "Subject"], inner_from);
+        open(&mut s, ids[0], Plain { data: Zeroizing::new(inner), inline: false, signatures: Vec::new(), authenticated: true });
+        assert_eq!(s.digital_signature(ids[0]).unwrap().verdict, verdict);
+    }
     // And of an outer message from several people, whatever is inside.
     let (mut s, ids) = session_with(&[&smime("alice@smime.example, carol@example.org", "Signed minutes")]);
     s.set_trust_anchors([CA]);
