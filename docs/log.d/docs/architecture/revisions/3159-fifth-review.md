@@ -1,0 +1,1 @@
+| 2026-12-23 | patch | the mailbox file is looked at while the old form is removed; a marker that didn't fit once removes nothing; folders moved aside stay listed; a yes to a file in the clear counts while the program runs |

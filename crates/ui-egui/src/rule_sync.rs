@@ -103,7 +103,7 @@ impl MailApp {
         self.rules_ask_tick();
         let facts = RulesFacts { reachable: self.services.graph_rules.is_some(), running: self.rules.rx.is_some(), busy: self.job_busy() };
         let tokens = &self.tokens;
-        let due = self.session.rules_due(&facts, |account| tokens.get(&account).map(|t| t.refresh.clone()), now);
+        let due = self.session.rules_due(&facts, |account| tokens.get(&account).map(|t| t.refresh.to_string()), now);
         for plan in due {
             if self.start_rules_job(plan.account, plan.writes, now) {
                 return true;
@@ -150,7 +150,14 @@ impl MailApp {
             .collect();
         let given = fingerprint(&refresh);
         let sent = upload.clone();
-        let job = RulesJob { account: owner, oauth: self.effective_oauth(oauth), refresh, upload, folders, cancel: Default::default() };
+        let job = RulesJob {
+            account: owner,
+            oauth: self.effective_oauth(oauth),
+            refresh: refresh.to_string(),
+            upload,
+            folders,
+            cancel: Default::default(),
+        };
         let Some(graph) = self.services.graph_rules.as_ref().filter(|_| !self.offline()) else { return false };
         let rx = graph(job);
         // What goes to be made is not sent again until an answer, or the server's rules read

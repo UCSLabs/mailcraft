@@ -75,16 +75,23 @@ fn a_flag_that_says_neither_true_nor_false_is_not_the_last_page() {
 
 /// An answer without the flag is taken as the last page, as before. This pins today's reading:
 /// whether it should be is what #2589 settles for `IncludesLastItemInRange` in `SyncFolderItems`,
-/// and the folder list follows its answer in a change of its own (#3001).
+/// and the folder list follows its answer in a change of its own (#3001). One that brings a folder
+/// says that it didn't say, for the check before a folder is deleted for good (#3141).
 #[test]
 fn an_answer_without_the_flag_is_still_the_last_page() {
-    assert!(page_with(None, &["Plans"]).last);
+    for (flag, names, unsaid) in [(None, &["Plans"][..], true), (None, &[], false), (Some("1"), &["Plans"], false), (Some(""), &["Plans"], false)] {
+        let page = page_with(flag, names);
+        assert_eq!((page.last, page.unsaid), (flag != Some(""), unsaid), "{flag:?}, {names:?}");
+    }
 }
+
+/// In [`Flagged`]'s flags: the answer doesn't have the flag.
+pub(crate) const UNSAID: &str = "unsaid";
 
 /// The stand-in, with the last-page flag of its folder list's answers rewritten, as a server that
 /// speaks EWS other than Exchange may write it: answer `n` (from 0) of each read from the start (no
-/// `SyncState`) says `flags[n]`, and every answer after them the last of `flags`, so that each such
-/// read is as many pages long.
+/// `SyncState`) says `flags[n]` (nothing for [`UNSAID`]), and every answer after them the last of
+/// `flags`, so that each such read is as many pages long.
 pub(crate) struct Flagged<'a> {
     stand_in: &'a StandIn,
     flags: &'a [&'a str],
@@ -139,9 +146,10 @@ impl HttpExchange for Flagged<'_> {
         }
         let page = answer.saturating_sub(self.read_from.load(Ordering::SeqCst));
         let says = self.flags.get(page).or(self.flags.last()).copied().unwrap_or_default();
-        let flag = format!("<m:IncludesLastFolderInRange>{says}</m:IncludesLastFolderInRange>");
-        let text = String::from_utf8_lossy(reply.body()).replace("<m:IncludesLastFolderInRange>true</m:IncludesLastFolderInRange>", &flag);
-        assert!(text.contains(&flag), "the stand-in's answer has the flag");
+        let flag = |says: &str| format!("<m:IncludesLastFolderInRange>{says}</m:IncludesLastFolderInRange>");
+        let text = String::from_utf8_lossy(reply.body()).into_owned();
+        assert!(text.contains(&flag("true")), "the stand-in's answer has the flag");
+        let text = text.replace(&flag("true"), &if says == UNSAID { String::new() } else { flag(says) });
         Ok(HttpResponse::new(reply.status(), text.into_bytes()))
     }
 }

@@ -212,16 +212,16 @@ impl MailApp {
         let access = if check {
             self.graph_tokens.get(&account).filter(|t| t.fresh_for(mailcraft_time::now(), 60)).map(|t| t.access.clone()).unwrap_or_default()
         } else {
-            String::new()
+            String::new().into()
         };
         let cancel = if check { Arc::new(AtomicBool::new(false)) } else { self.services.sync_cancel.clone() };
         let (pieces, taken) = std::sync::mpsc::sync_channel(8);
         let ask = GraphRequest {
             account: mailbox,
             oauth: self.effective_oauth(oauth),
-            refresh,
+            refresh: refresh.to_string(),
             // (A round's is renewed for the job, as the run's own is.)
-            access,
+            access: access.to_string(),
             outbox: Vec::new(),
             directory: false,
             calendar: None,

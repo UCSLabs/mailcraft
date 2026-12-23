@@ -531,8 +531,11 @@ Watches or changes traffic between MailCraft and its servers.
   the domain, and has the sign-in only after the owner's yes inside it too (AU3-V1, as §3.1.5.4 asks
   the user, and RFC 9525 §6.1.1 lets a name from the DNS be checked against only once the user has
   associated it). A forged or stale alias costs a question, never the password.
-- The one thing fetched over plain `http` is a picture the owner asked for, when that is the address
-  the message gives; nothing of the owner's travels with it.
+- The one thing that can be fetched over plain `http` is a picture the owner asked for whose address
+  is `http`: it is asked for over `https` first, and over `http` only when no encrypted
+  connection to its server can be made and the owner says so for that message; with that yes too, each
+  server a redirect leads to is asked over `https` first, and one that had less than ten seconds left to
+  answer there isn't taken to have none; nothing of the owner's travels with it.
 
 ### A hostile mailbox or import file
 
@@ -691,7 +694,10 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   from `Debug` output (`SyncRequest`, `Tokens` in `crates/model/src/sync.rs`) and from error text. Access tokens are never stored.
   `ui.json` holds the key names of the entries MailCraft wrote, moved or read (`rememberedKeys`,
   names only), so that the full wipe and turning Remember sign-in off delete all of them, whichever
-  mailbox they were for, and report any that stay (AU2-18, AU3-18); removing an account deletes
+  mailbox they were for, and report any that stay (AU2-18, AU3-18). Those names are sealed with the
+  settings: while they can't be read (the credential store is locked, or has another key), turning it
+  off deletes the entries of the accounts of the mailbox that is open, says that others may remain, and
+  deletes the others once the names can be read, even if it is on again by then; removing an account deletes
   its entries under every name it may have had. A secret belongs to one confirmed account as it
   is: it is kept under that account's own name (its address and its servers, and for an Exchange
   server account the certificate it trusts besides the system's) and read and written by that
@@ -957,8 +963,16 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
   S/MIME and OpenPGP signatures are checked where a message is read (S/MIME without a revocation
   check), but signing and encrypting what is sent, and opening encrypted mail, are not built
   (#30).
-- **The mailbox isn't encrypted at rest.** It relies on the operating system's disk encryption
-  (BitLocker, FileVault, LUKS, GELI).
+- **The mailbox isn't encrypted at rest unless its owner turns that on** (File › Info; desktop only).
+  Off, it relies on the operating system's disk encryption (BitLocker, FileVault, LUKS, GELI). On,
+  the mailbox file, content, header blocks and calendar documents are sealed (AES-256-GCM) under a
+  key in the system's credential store, against somebody who has the disk or a copy of the files.
+  It doesn't protect against a program running as the owner, who can ask that store; it doesn't
+  cover MailCraft's settings, downloaded pictures, opened attachments, logs, or what is exported or
+  saved; sizes, counts and times of files show; an earlier state of the whole mailbox put back isn't
+  noticed, but a file in the clear put in its place isn't opened until its owner says so. What couldn't
+  be removed, or may be another mailbox's, is listed in File › Info while it is there. What was in the clear before it was turned on is deleted, and may survive on an SSD, in
+  a snapshot or in a backup. With the key and the recovery key both lost, the mailbox is lost.
 - **Builds not signed by Windows or macOS.** Releases carry MailCraft's own signature over their
   checksums, which the program checks before it installs an update, but the Windows and macOS
   builds aren't code-signed yet, so the systems warn before running them; check a first download

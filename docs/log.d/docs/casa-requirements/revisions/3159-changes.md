@@ -1,0 +1,1 @@
+| 2026-12-22 | patch | CASA-2.2.1, CASA-4.1.1, DASA-1.1.1, DASA-1.2.2 and DASA-1.6.3: evidence follows the review of #3159 (administrator approval, when plain `http` is offered, what stays after encrypting, the GPG rehearsal); no status changed |

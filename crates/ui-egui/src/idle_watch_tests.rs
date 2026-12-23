@@ -314,7 +314,7 @@ fn an_exchange_watch_whose_password_is_turned_down_forgets_it_tells_the_owner_an
     app.passwords.insert(ews, "new-one".into());
     host.lock().unwrap().say[0].0.send(IdleNote::Ended(IdleEnd::Refused)).unwrap();
     app.idle_tick();
-    assert_eq!(app.passwords.get(&ews).map(String::as_str), Some("new-one"));
+    assert_eq!(app.passwords.get(&ews).map(|s| s.as_str()), Some("new-one"));
     assert!(!app.jmap_refused.contains(&ews));
     // ...and a new watch went out with it, the old one being gone.
     assert!(app.idle.watching(ews));
@@ -346,7 +346,7 @@ fn jmap_window() -> (MailApp, Id, Arc<Mutex<PushHost>>) {
     app.services.jmap_push = Some(Box::new(move |job: crate::jmap_mail::JmapJob| {
         let (tx, notes) = mpsc::channel();
         let mut host = note.lock().unwrap();
-        host.asked.push((job.request, job.secret));
+        host.asked.push((job.request, job.secret.to_string()));
         host.say.push((tx, job.cancel.clone()));
         IdleWatch { stop: job.cancel, notes }
     }));
@@ -585,7 +585,7 @@ fn a_jmap_watch_that_ends_otherwise_keeps_the_secret_and_tells_nobody() {
         app.idle_tick();
         host.lock().unwrap().say[0].0.send(IdleNote::Ended(end)).unwrap();
         app.idle_tick();
-        assert_eq!(app.passwords.get(&account).map(String::as_str), Some("token-typed"), "{end:?}");
+        assert_eq!(app.passwords.get(&account).map(|s| s.as_str()), Some("token-typed"), "{end:?}");
         assert!(!app.jmap_refused.contains(&account) && app.can_sync_quietly(account), "{end:?}");
         assert!(app.status_msg.is_none() && !app.has_sync_problems(), "{end:?}");
         assert!(app.dialog.is_none(), "{end:?}");

@@ -3570,7 +3570,7 @@ mod tests {
         let log = asked.clone();
         let running: Log<mpsc::Sender<SyncResult>> = Default::default();
         app.services.sync = Some(Box::new(move |req: SyncRequest| {
-            log.lock().unwrap().push((req.account.clone(), req.access_token.clone(), req.password.clone()));
+            log.lock().unwrap().push((req.account.clone(), req.access_token.to_string(), req.password.to_string()));
             let (tx, rx) = mpsc::channel();
             running.lock().unwrap().push(tx);
             rx
