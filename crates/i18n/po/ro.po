@@ -29678,8 +29678,8 @@ msgstr "mesajul nu conține o astfel de imagine"
 msgid "the message has too many recipients"
 msgstr "mesajul are prea mulți destinatari"
 
-#. why a command can't run
-#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
 msgid "the message is plain text; switch it to HTML first"
 msgstr "mesajul este text simplu; treceți-l întâi la HTML"
@@ -29691,16 +29691,16 @@ msgid "the message isn't Encrypted"
 msgstr "mesajul nu este criptat"
 
 #. what a command says
-#: crates/engine/src/cmd/quote_edit.rs
-#, fuzzy
-msgid "the message was already edited"
-msgstr "mesajul a fost deja editat"
-
-#. what a command says
 #: crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
 msgstr "mesajul așteaptă să fie descărcat din nou de pe serverul său; un atașament poate fi eliminat după ce sosește"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "mesajul a fost deja editat"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

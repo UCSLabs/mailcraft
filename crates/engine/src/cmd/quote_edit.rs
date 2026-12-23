@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 
 use super::{bad, fail, p};
 use crate::session::QuoteAway;
-use crate::{CmdResult, CommandSpec, Compose, ComposeMode, Quote, Session};
+use crate::{BodyFormat, CmdResult, CommandSpec, Compose, ComposeMode, Quote, Session};
 
 /// The picture a step of undo names when it takes the original out or puts it back: no picture
 /// has it (a message's own start at [`model::FIRST_ID`]).
@@ -37,11 +37,14 @@ pub(super) const QUOTE_STEP: u32 = 0;
 /// Most different pictures of the original looked for; any others are left out.
 const MAX_LOOKED: usize = 1000;
 
+/// Tokens [`mailcraft_html::cid_sources`] may read when opening weighs a forward's pictures.
+const MAX_CID_TOKENS: usize = 1 << 20;
+
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("compose.editQuote", "Edit Original", "Message", edit_quote)
             .pure()
-            .params(r#"{"opening"?: bool} — the original a reply or forward in HTML carries below the text becomes text of the message, after it, to be edited, cut and deleted in part as any other; its pictures (cid:) become pictures of the text within the caps (at most 5 MB each, 20 MB and 30 together), and a forward's file it draws goes as that picture, no longer as a file. Pictures from the web and past the caps are left out of the text; on a forward, one the original draws that the text cannot take is put among the files, so it still goes. Fails, and changes nothing, when the original is too large to take in whole. One step of the message's undo (compose.undo), which puts the original back as it was and takes those added files off again. With `opening` true the original is folded in as part of opening an untouched message: no undo step, and the message is not marked changed; refused once the message has edits, and refused when a picture would be lost (from the web, or one a reply cannot keep). Answers {"picturesLeftOut": number}"#)
+            .params(r#"{"opening"?: bool} — the original a reply or forward in HTML carries below the text becomes text of the message, after it, to be edited, cut and deleted in part as any other; its pictures (cid:) become pictures of the text within the caps (at most 5 MB each, 20 MB and 30 together), and a forward's file it draws goes as that picture, no longer as a file. Pictures from the web and past the caps are left out of the text; on a forward, one the original draws that the text cannot take is put among the files, so it still goes. Fails, and changes nothing, when the original is too large to take in whole. One step of the message's undo (compose.undo), which puts the original back as it was and takes those added files off again. With `opening` true the original is folded in as part of opening an untouched message: no undo step, and the message is not marked changed; refused once the message has edits, when the message is plain text, and when a picture would be lost (from the web, or one a reply cannot keep). Answers {"picturesLeftOut": number}"#)
             .when_writing(needs_quote),
         CommandSpec::new("compose.removeQuote", "Remove Original", "Message", remove_quote)
             .pure()
@@ -127,6 +130,11 @@ fn edit_quote(s: &mut Session, v: &Value) -> CmdResult {
     let (c, quote) = the_quote(s)?;
     if opening && (c.dirty || c.body.undo_len() > 0 || c.body.can_redo()) {
         return Err(fail("the message was already edited"));
+    }
+    // Plain Text send leaves body pictures out, so opening would drop a forward's pictures
+    // that still go as files while the original is carried.
+    if opening && c.format != BodyFormat::Html {
+        return Err(fail("the message is plain text; switch it to HTML first"));
     }
     let parts = parts_of(c, &quote);
     let own = quote.pictures.len();
@@ -241,54 +249,18 @@ fn img_tags(html: &str) -> usize {
 
 /// Pictures opening would drop from the message: left out of the text, and not kept as a file.
 /// A reply never keeps the original's pictures as files. A forward still sends a `cid:` picture
-/// the text cannot take.
+/// the text cannot take. The `cid:` addresses are those the reading pane reads, so text in
+/// another attribute is not taken for a picture's source.
 fn pictures_lost_on_open(html: &str, parts: &[Attachment], taken: &HashSet<usize>, forward: bool, left_out: usize) -> usize {
     if !forward {
         return left_out;
     }
     let index = PartIndex::new(parts);
-    let as_files = img_cids(html).iter().filter(|cid| index.find(&format!("cid:{cid}")).is_some_and(|(i, _)| !taken.contains(&i))).count();
-    left_out.saturating_sub(as_files)
-}
-
-/// Content-IDs of `<img src="cid:…">` tags, one per tag, at most [`MAX_LOOKED`].
-fn img_cids(html: &str) -> Vec<String> {
-    let lower = html.to_ascii_lowercase();
-    let bytes = lower.as_bytes();
-    let mut out = Vec::new();
-    let mut at = 0usize;
-    let mut seen = 0usize;
-    while seen < MAX_LOOKED {
-        seen = seen.saturating_add(1);
-        let Some(rel) = lower.get(at..).and_then(|rest| rest.find("<img")) else { break };
-        let start = at.saturating_add(rel);
-        let after = start.saturating_add(4);
-        if !bytes.get(after).is_some_and(|b| b.is_ascii_whitespace() || matches!(b, b'/' | b'>')) {
-            at = after;
-            continue;
-        }
-        let rest = lower.get(after..).unwrap_or("");
-        let end_rel = rest.find('>').unwrap_or(rest.len());
-        if let Some(cid) = cid_of(rest.get(..end_rel).unwrap_or("")) {
-            out.push(cid);
-        }
-        at = after.saturating_add(end_rel).saturating_add(1);
+    let mut sources = mailcraft_html::cid_sources(html, MAX_CID_TOKENS);
+    let as_files = sources.by_ref().filter(|src| index.find(src).is_some_and(|(i, _)| !taken.contains(&i))).count();
+    // A cut read cannot prove every picture still goes, so opening leaves the original.
+    if sources.cut() {
+        return left_out.max(1);
     }
-    out
-}
-
-/// The Content-ID of an `<img>` tag's attributes, without `cid:`, when `src` is one.
-fn cid_of(tag: &str) -> Option<String> {
-    let at = tag.find("src")?;
-    let mut rest = tag.get(at.saturating_add(3)..)?.trim_start();
-    rest = rest.strip_prefix('=')?.trim_start();
-    let src = if let Some(quoted) = rest.strip_prefix('"') {
-        quoted.split('"').next().unwrap_or("")
-    } else if let Some(quoted) = rest.strip_prefix('\'') {
-        quoted.split('\'').next().unwrap_or("")
-    } else {
-        rest.split(|c: char| c.is_whitespace() || c == '/' || c == '>').next().unwrap_or("")
-    };
-    let cid = src.get(..4).filter(|p| p.eq_ignore_ascii_case("cid:")).and_then(|_| src.get(4..))?;
-    (!cid.is_empty()).then(|| cid.to_string())
+    left_out.saturating_sub(as_files)
 }

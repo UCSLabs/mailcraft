@@ -29752,8 +29752,8 @@ msgstr "sporočilo nima take slike"
 msgid "the message has too many recipients"
 msgstr "sporočilo ima preveč prejemnikov"
 
-#. why a command can't run
-#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
 msgid "the message is plain text; switch it to HTML first"
 msgstr "sporočilo je navadno besedilo; najprej ga preklopite na HTML"
@@ -29765,16 +29765,16 @@ msgid "the message isn't Encrypted"
 msgstr "sporočilo ni šifrirano"
 
 #. what a command says
-#: crates/engine/src/cmd/quote_edit.rs
-#, fuzzy
-msgid "the message was already edited"
-msgstr "sporočilo je bilo že urejeno"
-
-#. what a command says
 #: crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
 msgstr "sporočilo čaka na ponoven prenos s svojega strežnika; priponko lahko odstranite, ko prispe"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "sporočilo je bilo že urejeno"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

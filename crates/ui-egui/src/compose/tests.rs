@@ -1404,6 +1404,54 @@ fn an_agent_forward_keeps_the_original_when_edit_original_is_on() {
     assert!(html.contains("84.00") && html.contains("mailcraft-quote"), "{html}");
 }
 
+/// The owner opening a draft an agent started still leaves the original, so the agent can
+/// replace the body and Send still carries the original.
+#[test]
+fn opening_an_agent_started_draft_does_not_fold_the_original() {
+    let mut a = app();
+    a.execute("file.options", json!({"editOriginal": true})).unwrap();
+    let id = a.session.mailbox.messages.values().find(|m| m.body.html.as_deref().is_some_and(|h| h.contains("84.00"))).map(|m| m.id).unwrap();
+    let mut h = window(a);
+    let agent = |h: &mut Window, command: &str, params: serde_json::Value| {
+        let (req, _rx) = crate::control::ControlRequest::new("engine.execute", json!({"command": command, "params": params}));
+        let ctx = h.ctx.clone();
+        match crate::control::handle(h.state_mut(), &ctx, &req.from_agent(vec![mailcraft_engine::agent::Class::Send])) {
+            crate::control::Outcome::Done(v) => {
+                assert_eq!(v["ok"], json!(true), "{command}: {v}");
+                v["result"].clone()
+            }
+            _ => panic!("{command} did not finish"),
+        }
+    };
+    agent(&mut h, "mail.forward", json!({"id": id}));
+    agent(&mut h, "compose.set", json!({"to": "maya@lumen.example"}));
+    let draft = agent(&mut h, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    // The draft is still open: `mail.editDraft` returns the same compose id.
+    h.state_mut().execute("mail.editDraft", json!({"id": draft})).unwrap();
+    h.run_steps(2);
+    {
+        let c = h.state().session.compose.as_ref().unwrap();
+        assert!(c.quote.is_some(), "opening an agent's draft does not fold the original");
+        assert!(!c.body.plain().contains("84.00"), "{:?}", c.body.plain());
+    }
+    agent(&mut h, "compose.close", json!({}));
+    h.run_steps(1);
+    // Closed and opened again: a new compose id, still an agent's draft.
+    h.state_mut().execute("mail.editDraft", json!({"id": draft})).unwrap();
+    h.run_steps(2);
+    {
+        let c = h.state().session.compose.as_ref().unwrap();
+        assert!(c.quote.is_some(), "reopening an agent's draft does not fold the original");
+        assert!(!c.body.plain().contains("84.00"), "{:?}", c.body.plain());
+    }
+    agent(&mut h, "compose.set", json!({"body": "Please see below."}));
+    h.run_steps(2);
+    assert!(h.state().session.compose.as_ref().unwrap().quote.is_some());
+    let sent = agent(&mut h, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let html = h.state().session.mailbox.message(sent).unwrap().body.html.clone().unwrap_or_default();
+    assert!(html.contains("84.00") && html.contains("mailcraft-quote"), "{html}");
+}
+
 /// With Edit the original on, a forward whose original has a web picture opens with the
 /// original still carried: folding would drop the picture, and Undo would not bring it back.
 #[test]

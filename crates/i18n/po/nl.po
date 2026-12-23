@@ -28961,8 +28961,8 @@ msgstr "het bericht heeft zo’n afbeelding niet"
 msgid "the message has too many recipients"
 msgstr "het bericht heeft te veel geadresseerden"
 
-#. why a command can't run
-#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
 msgid "the message is plain text; switch it to HTML first"
 msgstr "het bericht is platte tekst; zet het eerst om naar HTML"
@@ -28974,16 +28974,16 @@ msgid "the message isn't Encrypted"
 msgstr "het bericht is niet versleuteld"
 
 #. what a command says
-#: crates/engine/src/cmd/quote_edit.rs
-#, fuzzy
-msgid "the message was already edited"
-msgstr "het bericht is al bewerkt"
-
-#. what a command says
 #: crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
 msgstr "het bericht wacht om opnieuw van zijn server te worden gedownload; een bijlage kan worden verwijderd zodra het is binnengekomen"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "het bericht is al bewerkt"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

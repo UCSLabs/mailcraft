@@ -29543,8 +29543,8 @@ msgstr "邮件中没有这张图片"
 msgid "the message has too many recipients"
 msgstr "该邮件的收件人太多"
 
-#. why a command can't run
-#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
 msgid "the message is plain text; switch it to HTML first"
 msgstr "此邮件为纯文本格式；请先切换为 HTML"
@@ -29556,16 +29556,16 @@ msgid "the message isn't Encrypted"
 msgstr "邮件未加密"
 
 #. what a command says
-#: crates/engine/src/cmd/quote_edit.rs
-#, fuzzy
-msgid "the message was already edited"
-msgstr "邮件已被编辑"
-
-#. what a command says
 #: crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
 msgstr "邮件正在等待从其服务器重新下载；下载完成后才能删除附件"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "邮件已被编辑"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

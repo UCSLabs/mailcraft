@@ -2133,6 +2133,12 @@ pub struct MailApp {
     /// Compose ids the owner opened (Reply, Forward, a draft): only those fold the original in
     /// when Edit the original is on. An agent or a script leaves the original as it is.
     pub(crate) quote_owner_opened: std::collections::HashSet<u64>,
+    /// Compose ids an agent or a script started: opening one later still leaves the original,
+    /// so a later `compose.set` of the body cannot wipe it.
+    pub(crate) quote_agent_started: std::collections::HashSet<u64>,
+    /// Draft ids an agent or a script started: closing and opening one later still leaves the
+    /// original, even though the compose id is new.
+    pub(crate) quote_agent_drafts: std::collections::HashSet<Id>,
     /// The message being written whose body takes the keyboard back at its next frame (after a
     /// ribbon button or a dialog changed its text), by its id (#286).
     pub(crate) body_focus_wanted: Option<u64>,
@@ -2676,6 +2682,8 @@ impl MailApp {
             search_box_shown: false,
             quote_auto_edited: Default::default(),
             quote_owner_opened: Default::default(),
+            quote_agent_started: Default::default(),
+            quote_agent_drafts: Default::default(),
             body_focus_wanted: None,
             recipient_focus_wanted: None,
             signature_focus_wanted: false,
@@ -3665,16 +3673,28 @@ impl MailApp {
             self.ui.tab = if composing { "Home".into() } else { "Message".into() };
             self.ui.backstage = false;
         }
+        // Keep the draft ids of messages an agent or a script started, so closing and opening
+        // the draft later still leaves the original (#1584).
+        if r.is_ok() {
+            let drafts: Vec<Id> =
+                self.quote_agent_started.iter().filter_map(|&compose| self.session.composing_by_id(compose).and_then(|c| c.draft)).collect();
+            self.quote_agent_drafts.extend(drafts);
+        }
         // Only a reply or forward the owner opened folds the original in on open (#1584).
+        // One an agent or a script started stays unfolded even if the owner later opens it.
         if r.is_ok()
-            && !self.driven
-            && self.session.agent.is_none()
             && matches!(id, "mail.reply" | "mail.replyAll" | "mail.replyAndDelete" | "mail.forward" | "mail.editDraft")
             && let Ok(answer) = &r
             && let Some(compose) = answer.get("compose").and_then(Value::as_u64)
         {
             self.quote_owner_opened.retain(|&kept| self.session.composing_by_id(kept).is_some());
-            self.quote_owner_opened.insert(compose);
+            self.quote_agent_started.retain(|&kept| self.session.composing_by_id(kept).is_some());
+            let agent_draft = answer.get("draft").and_then(Value::as_u64).is_some_and(|d| self.quote_agent_drafts.contains(&d));
+            if self.driven || self.session.agent.is_some() || agent_draft {
+                self.quote_agent_started.insert(compose);
+            } else if !self.quote_agent_started.contains(&compose) {
+                self.quote_owner_opened.insert(compose);
+            }
         }
         r
     }

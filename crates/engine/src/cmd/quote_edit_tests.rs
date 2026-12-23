@@ -451,6 +451,59 @@ fn opening_leaves_the_original_when_a_web_picture_would_be_lost() {
     assert!(compose(&s).quote.is_some());
 }
 
+/// Text in `alt` that looks like `src=cid:…` is not a picture's source: opening still leaves
+/// the original when the real `src` is a web picture.
+#[test]
+fn opening_does_not_credit_a_cid_written_in_another_attribute() {
+    let mut s = session();
+    let html = "<html><body><p>The chart</p><img alt=\"src=cid:logo@thread.example\" src=\"https://pics.example/chart.png\"></body></html>";
+    let id = thread(&mut s, html, Vec::new());
+    run(&mut s, "mail.forward", json!({"id": id}));
+    let err = s.run("compose.editQuote", &json!({"opening": true}));
+    assert!(err.is_err(), "{err:?}");
+    assert_eq!(err.unwrap_err().to_string(), "a picture of the original would be left out");
+    assert!(compose(&s).quote.as_ref().is_some_and(|q| q.html.contains("https://pics.example/chart.png")));
+}
+
+/// Content-IDs that differ only in letter case are different parts: a picture already in the
+/// body must not credit the other part and hide a web picture that would be lost.
+#[test]
+fn opening_does_not_credit_a_cid_that_differs_only_in_case() {
+    let mut s = session();
+    let other = Attachment {
+        content_id: "Logo@thread.example".into(),
+        inline: true,
+        ..Attachment::new("Logo.png", "image/png", b"\x89PNG\r\n\x1a\n".to_vec())
+    };
+    let html = "<html><body><p>The chart</p><img src=\"cid:Logo@thread.example\"><img src=\"https://pics.example/chart.png\"></body></html>";
+    let id = thread(&mut s, html, vec![other]);
+    run(&mut s, "mail.forward", json!({"id": id}));
+    let err = s.run("compose.editQuote", &json!({"opening": true}));
+    assert!(err.is_err(), "{err:?}");
+    assert_eq!(err.unwrap_err().to_string(), "a picture of the original would be left out");
+    assert!(compose(&s).quote.as_ref().is_some_and(|q| q.html.contains("https://pics.example/chart.png")));
+}
+
+/// Opening a Plain Text forward would put pictures in the body, which Plain Text send leaves out.
+/// A reopened draft is clean, so the format check is what refuses it.
+#[test]
+fn opening_is_refused_on_a_plain_text_forward() {
+    let mut s = session();
+    let id = thread(&mut s, THREAD, Vec::new());
+    run(&mut s, "mail.forward", json!({"id": id}));
+    run(&mut s, "compose.set", json!({"to": "maya@lumen.example"}));
+    run(&mut s, "compose.formatPlain", json!({}));
+    let draft = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    run(&mut s, "compose.close", json!({}));
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    assert_eq!(compose(&s).format, crate::BodyFormat::Plain);
+    assert!(!compose(&s).dirty);
+    let err = s.run("compose.editQuote", &json!({"opening": true}));
+    assert!(err.is_err(), "{err:?}");
+    assert_eq!(err.unwrap_err().to_string(), "the message is plain text; switch it to HTML first");
+    assert!(compose(&s).quote.is_some());
+}
+
 /// File › Options › Mail: edit the original in a reply or forward. Off unless the owner turns it on.
 #[test]
 fn edit_original_option_defaults_off_and_can_be_toggled() {

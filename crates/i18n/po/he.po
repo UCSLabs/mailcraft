@@ -29621,8 +29621,8 @@ msgstr "אין בהודעה תמונה כזו"
 msgid "the message has too many recipients"
 msgstr "להודעה יש יותר מדי נמענים"
 
-#. why a command can't run
-#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
 msgid "the message is plain text; switch it to HTML first"
 msgstr "ההודעה היא טקסט רגיל; יש להעביר אותה תחילה ל־HTML"
@@ -29634,16 +29634,16 @@ msgid "the message isn't Encrypted"
 msgstr "ההודעה אינה מוצפנת"
 
 #. what a command says
-#: crates/engine/src/cmd/quote_edit.rs
-#, fuzzy
-msgid "the message was already edited"
-msgstr "ההודעה כבר נערכה"
-
-#. what a command says
 #: crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
 msgstr "ההודעה ממתינה להורדה מחדש מהשרת שלה; ניתן יהיה להסיר קובץ מצורף לאחר שתגיע"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "ההודעה כבר נערכה"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
