@@ -467,8 +467,9 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         "contactsUpdated": counts["contactsUpdated"],
         "refused": refused,
         "calendarsRefused": calendars_refused,
-        // The calendars came whole: their list taken in and none of them refused (#2416).
-        "calendarsTaken": list_taken && calendars_refused == 0,
+        // The calendars came whole: their list taken in, none of them refused (#2416), and those
+        // picked in the public folders read.
+        "calendarsTaken": list_taken && calendars_refused == 0 && !result.public_unread,
         "errors": said,
         "busyFor": result.busy_for,
         "authRefused": result.auth_refused,

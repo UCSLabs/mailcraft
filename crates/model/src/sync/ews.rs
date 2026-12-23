@@ -264,6 +264,10 @@ pub struct EwsDirectoryResult {
     /// was made is passed over, picked again or not.
     #[serde(skip_serializing_if = "is_zero_number")]
     pub public_selection: u64,
+    /// A calendar picked in the public folders wasn't read, or only in part: the days don't count
+    /// as read, but the list of the account's own calendars is whole or not by its own word.
+    #[serde(skip_serializing_if = "is_false")]
+    pub public_unread: bool,
     /// The calendars and address books found in the public folders, when they were listed; `None`
     /// when they weren't asked for or couldn't be listed.
     #[serde(skip_serializing_if = "Option::is_none")]

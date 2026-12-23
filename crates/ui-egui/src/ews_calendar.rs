@@ -534,6 +534,7 @@ pub(crate) fn read_stretch(result: &EwsDirectoryResult) -> Option<(Id, i64, i64)
         || result.auth_refused
         || !result.untrusted.is_empty()
         || result.busy_for.is_some()
+        || result.public_unread
         || result.calendars.as_ref().is_some_and(|list| !list.complete)
         || result.events.iter().any(|download| !download.complete)
     {

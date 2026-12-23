@@ -329,6 +329,8 @@ fn a_stretch_that_came_in_part_is_not_read() {
     let mut events = whole.clone();
     events.events.iter_mut().for_each(|download| download.complete = false);
     assert_eq!(read_stretch(&events), None);
+    let public = EwsDirectoryResult { public_unread: true, ..whole.clone() };
+    assert_eq!(read_stretch(&public), None, "a public calendar picked and not read");
     let mut list = whole;
     list.calendars.iter_mut().for_each(|calendars| calendars.complete = false);
     assert_eq!(read_stretch(&list), None);

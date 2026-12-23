@@ -234,6 +234,18 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"account": account, "removed": name, "events": events}))
 }
 
+/// Whether an appointment on a mirror of `account` was made here and is on no server: it names no
+/// account, or this one with no name of the server's (it waited to go up, #3184 review), where no
+/// ordinary calendar of the account under the same number could be the one it is in.
+fn made_here(mb: &Mailbox, account: Id) -> impl Fn(&mailcraft_model::Event) -> bool + use<> {
+    let ordinary: std::collections::HashSet<Id> =
+        mb.calendars.iter().filter(|c| c.origin.account == account && c.group != mailcraft_model::PUBLIC_GROUP).map(|c| c.id).collect();
+    move |e| {
+        e.origin.id.is_empty()
+            && (e.origin.account == 0 || (e.origin.account == account && e.origin.series.is_empty() && !ordinary.contains(&e.calendar)))
+    }
+}
+
 /// Take the public folder `id` off `account`'s list and remove what there is of it here: its
 /// calendar and events. How many events, and its name.
 pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, String), CmdError> {
@@ -248,8 +260,8 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
         .map(|c| c.id)
         .collect();
     let closed_rows: std::collections::HashSet<Id> = closed.iter().copied().collect();
-    let local_needs_home =
-        !closed_rows.is_empty() && mb.events.values().any(|e| closed_rows.contains(&e.calendar) && e.origin.account == 0 && e.origin.id.is_empty());
+    let unsent = made_here(mb, account);
+    let local_needs_home = mb.events.values().any(|e| closed_rows.contains(&e.calendar) && unsent(e));
     if local_needs_home && mb.default_calendar().is_none() && mb.calendars.len().saturating_sub(closed.len()) >= super::remote::MAX_CALENDARS {
         return Err(fail(
             "This public folder holds appointments this mailbox made itself, and there is no room for a calendar of the mailbox's own to keep them: remove a calendar first.",
@@ -295,8 +307,8 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
         // back. Where the mailbox has no calendar of its own, one is made here — the refusal
         // before the pick was touched already turned away the case where no room is left for
         // it (#1270 review round 40).)
-        let local_only: Vec<Id> =
-            mb.events.values().filter(|e| mirrors.contains(&e.calendar) && e.origin.account == 0 && e.origin.id.is_empty()).map(|e| e.id).collect();
+        let unsent = made_here(mb, account);
+        let local_only: Vec<Id> = mb.events.values().filter(|e| mirrors.contains(&e.calendar) && unsent(e)).map(|e| e.id).collect();
         let home = match mb.default_calendar() {
             Some(home) => Some(home),
             None if !local_only.is_empty() => {
@@ -310,10 +322,18 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
         let rehomed: Vec<Id> = match home {
             Some(home) => {
                 for id in &local_only {
-                    if let Ok(event) = mb.event_mut(*id) {
+                    // (This computer's from now on: what would have sent it named the calendar
+                    // that closes. So it goes to a calendar no server keeps, and to the default
+                    // one only where there is no room to make one (#3184 review).)
+                    if !super::remote::keep_on_this_computer(mb, *id)
+                        && let Ok(event) = mb.event_mut(*id)
+                    {
                         event.calendar = home;
+                        event.origin = Default::default();
                     }
                 }
+                mb.event_changes
+                    .retain(|change| change.kind != mailcraft_model::remote::EventChangeKind::Create || !local_only.contains(&change.event));
                 local_only
             }
             None => Vec::new(),

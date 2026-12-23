@@ -3649,12 +3649,18 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     let mut waiting_days: HashMap<String, Vec<Timestamp>> = HashMap::new();
     // (An appointment on its way here from another account's calendar leaves the original on
     // that server until the copy is seen: the download of that one leaves it out too.)
-    for change in mailbox.event_changes.iter().filter(|change| change.account != account && !change.replaces.is_empty()) {
+    // (Neither says anything of a public folder's calendar, which has no changes of its own: an
+    // ordinary appointment of the same server name that waits to be deleted leaves the mirror's
+    // copy to its own server (#3184 review).)
+    let of_this_read = |change: &&EventChange| {
+        !public_row || change_calendar(mailbox, change).is_some_and(|c| c.id == calendar && c.group == mailcraft_model::PUBLIC_GROUP)
+    };
+    for change in mailbox.event_changes.iter().filter(|change| !public_row && change.account != account && !change.replaces.is_empty()) {
         if change.base.as_deref().is_some_and(|base| base.origin.account == account) {
             waiting.insert(change.replaces.clone(), EventChangeKind::Delete);
         }
     }
-    for change in mailbox.event_changes.iter().filter(|change| change.account == account) {
+    for change in mailbox.event_changes.iter().filter(|change| change.account == account).filter(of_this_read) {
         // An appointment on its way into another calendar: its original, which the server still
         // has, is as good as deleted here. And a meeting that is being forwarded is as it is on
         // the server: a download goes on telling what it is.

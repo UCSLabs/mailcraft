@@ -313,14 +313,9 @@ fn distinct_labels<S: Borrow<str> + Clone + PartialEq>(found: &mut [PublicFolder
 }
 
 /// The run ended, or gave up on the public folders, with calendars picked there that it may not
-/// have read: the list of calendars may not say it is whole, or the days would count as read for
-/// them too (#3184 review).
+/// have read: the result says so, or the days would count as read for them too (#3184 review).
 pub(crate) fn picks_unread(request: &EwsDirectoryRequest, out: &mut EwsDirectoryResult) {
-    if request.public.iter().any(|p| p.kind == PublicFolderKind::Calendar)
-        && let Some(list) = out.calendars.as_mut()
-    {
-        list.complete = false;
-    }
+    out.public_unread |= request.public.iter().any(|p| p.kind == PublicFolderKind::Calendar);
 }
 
 impl<E: HttpExchange> Run<'_, E> {
@@ -347,7 +342,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
                 picks_unread(request, out);
                 out.errors.push("Couldn't read the calendars in the public folders: the server turned the sign-in down for them".to_owned());
-                Ok(true)
+                Ok(false)
             }
             read => read,
         }
@@ -595,7 +590,8 @@ impl<E: HttpExchange> Run<'_, E> {
 
     /// The public calendars the owner picked, beside the account's own: one whose own list
     /// couldn't be read this time waits for the next run, as there is no list to keep it in.
-    /// Answers whether the picked calendars were left short here.
+    /// Answers whether a pick keeps the list of the account's own calendars from being whole;
+    /// what wasn't read of the picked ones is said in `public_unread`.
     async fn read_public(
         &mut self,
         request: &EwsDirectoryRequest,
@@ -604,8 +600,9 @@ impl<E: HttpExchange> Run<'_, E> {
         // The account's own calendars the capped list left out, by their ids (#1270 review).
         unlisted_own: &[String],
     ) -> Result<bool, Asked> {
-        // (Whether the calendars of the picked folders were left short here (#1365 review).)
-        let mut cal_said = false;
+        // (Whether a pick keeps the list of the account's own calendars from being whole: one it
+        // had no place for, or one whose id stands for an own calendar (#1365 review).)
+        let mut held = false;
         let mut late_cals = 0usize;
         // (Each picked calendar gets a share of the events left, so a full one can't leave the
         // later picks unread for good; what the others leave goes to those cut short.)
@@ -650,7 +647,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         out.errors.push(
                             "Couldn't read a calendar in the public folders: the account already has as many calendars as one run reads".to_owned(),
                         );
-                        cal_said = true;
+                        held = true;
                         continue;
                     }
                     // (A server that hands out one folder id twice - this pick's id standing for
@@ -666,7 +663,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         list.complete = false;
                         out.errors
                             .push("Couldn't read a calendar in the public folders: its id stands for one of the account's own calendars".to_owned());
-                        cal_said = true;
+                        held = true;
                         continue;
                     }
                     list.calendars.push(RemoteCalendar {
@@ -696,9 +693,9 @@ impl<E: HttpExchange> Run<'_, E> {
                         .unwrap_or_default();
                     if events.spent() {
                         // (The run holds as many events as one run may, and the account's own
-                        // calendars came first: this one waits for the next run. The list says it
-                        // isn't whole, and no download takes anything for gone (#1270 review).)
-                        list.complete = false;
+                        // calendars came first: this one waits for the next run. The result says
+                        // so, and no download takes anything for gone (#1270 review).)
+                        out.public_unread = true;
                         late_cals = late_cals.saturating_add(1);
                         continue;
                     }
@@ -725,13 +722,12 @@ impl<E: HttpExchange> Run<'_, E> {
                         }
                         Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                         // (Its events stay as they were: there is no download to say otherwise.
-                        // And the list isn't whole: one of the calendars it describes couldn't be
-                        // read this time (#1365 review).)
+                        // The list of the account's own calendars is none the less whole for it:
+                        // one the server no longer lists goes (#3184 review).)
                         Err(_) => {
-                            list.complete = false;
+                            out.public_unread = true;
                             out.errors
                                 .push("Couldn't read a calendar in the public folders: it may be gone, or not shared with you any more".to_owned());
-                            cal_said = true;
                         }
                     }
                 }
@@ -747,30 +743,24 @@ impl<E: HttpExchange> Run<'_, E> {
         let unread_cals =
             cut_calendars.iter().filter(|c| !out.events.iter().any(|d| d.group == GROUP && d.calendar == c.calendar && d.complete)).count();
         // (A download the reader left incomplete without hitting a limit — an item that came back
-        // under another id, say — is no capacity wait and gets no retry: the list still isn't
+        // under another id, say — is no capacity wait and gets no retry: the calendar still isn't
         // whole, and the owner hears what the reader said rather than a limit that wasn't hit
         // (#1270 review).)
         let stalled_cals =
             out.events.iter().filter(|d| d.group == GROUP && !d.complete && !cut_calendars.iter().any(|c| c.calendar == d.calendar)).count();
-        if let Some(list) = &mut out.calendars
-            && (unread_cals > 0 || stalled_cals > 0)
-        {
-            list.complete = false;
-        }
+        out.public_unread |= unread_cals > 0 || stalled_cals > 0;
         late_cals = late_cals.saturating_add(unread_cals);
         if late_cals > 0 {
             out.errors.push(format!(
                 "Couldn't read {late_cals} calendar(s) in the public folders: the run already holds as many events as one run reads, and these wait for the next"
             ));
-            cal_said = true;
         }
         if stalled_cals > 0 {
             out.errors.push(format!(
                 "Couldn't read {stalled_cals} calendar(s) in the public folders all the way: what stands here may be only part of them, and a later send and receive reads them again"
             ));
-            cal_said = true;
         }
-        Ok(cal_said)
+        Ok(held)
     }
 }
 

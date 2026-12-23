@@ -5134,6 +5134,31 @@ impl Mailbox {
                 })
             });
             let dropped = before - self.event_changes.len();
+            // (An appointment its account's server never named is no copy of anything there: it
+            // was made here and hadn't gone up. The change that would have sent it is dropped
+            // above with the calendar it names, so it is this computer's from now on. It leaves
+            // the number, which another account's calendar may share, and the orphan pass below
+            // gives it a calendar (#3184 review).)
+            let unsent: Vec<Id> = self
+                .events
+                .values()
+                .filter(|e| {
+                    let owner = meant(e.origin.account, at_old_events.contains(&e.id));
+                    e.origin.account != 0
+                        && e.origin.id.is_empty()
+                        && e.origin.series.is_empty()
+                        && removed_accts.get(&e.calendar).is_some_and(|s| s.contains(&owner))
+                        && !survives_for(e.calendar, owner)
+                })
+                .map(|e| e.id)
+                .collect();
+            for id in unsent {
+                if let Some(event) = self.events.get_mut(&id) {
+                    let event = Arc::make_mut(event);
+                    event.origin = Default::default();
+                    event.calendar = 0;
+                }
+            }
             let events: Vec<Id> = self
                 .events
                 .values()

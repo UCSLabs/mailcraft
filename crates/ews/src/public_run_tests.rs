@@ -2514,7 +2514,7 @@ fn an_oversize_copy_does_not_blind_the_read_to_the_answers_behind_it() {
 }
 
 /// A calendar read that came back incomplete without hitting a limit — an item under another id
-/// — is said plainly and leaves the list not whole: the owner hears the selected calendar only
+/// — is said plainly and leaves the calendar unread: the owner hears the selected calendar only
 /// partly came down, rather than nothing at all (#1270 review).
 #[test]
 fn a_public_calendar_that_came_back_incomplete_is_said() {
@@ -2539,16 +2539,15 @@ fn a_public_calendar_that_came_back_incomplete_is_said() {
     let events = result.events.iter().find(|d| d.calendar == "pf-holidays").expect("the calendar was read");
     assert!(!events.complete, "an item under another id leaves the download incomplete");
     assert!(result.errors.iter().any(|e| e.contains("all the way")), "the owner hears it, though no limit was hit: {:?}", result.errors);
-    let list = result.calendars.unwrap();
-    assert!(!list.complete, "a calendar that only partly came down leaves the list not whole");
+    assert!(result.public_unread, "a calendar that only partly came down isn't read");
+    assert!(result.calendars.unwrap().complete, "the account's own list came whole all the same");
 }
 
 /// The account's own list came whole but a picked public calendar refused its read: the list
-/// keeps the pick's descriptor and says it isn't whole — a run must not report the calendar
-/// inventory complete while one of its calendars couldn't be read — and sends no download, so
-/// the cached events stand (#1365 review).
+/// keeps the pick's descriptor and stays whole, the result says a picked calendar is unread, and
+/// no download is sent, so the cached events stand (#1365, #3184 review).
 #[test]
-fn a_public_calendar_whose_read_failed_leaves_the_calendar_list_incomplete() {
+fn a_public_calendar_whose_read_failed_is_said_to_be_unread() {
     struct ViewFails(PublicServer);
     impl HttpExchange for ViewFails {
         async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
@@ -2571,7 +2570,8 @@ fn a_public_calendar_whose_read_failed_leaves_the_calendar_list_incomplete() {
         "the pick keeps its descriptor: {:?}",
         list.calendars
     );
-    assert!(!list.complete, "a picked calendar that couldn't be read leaves the list not whole");
+    assert!(result.public_unread, "a picked calendar couldn't be read, and the result says so");
+    assert!(list.complete, "the account's own list came whole all the same (#3184 review)");
     assert!(!result.events.iter().any(|d| d.calendar == "pf-holidays"), "no download for the failed read: the cached events stand");
 }
 
@@ -3016,9 +3016,10 @@ fn a_public_calendar_under_an_own_calendars_id_is_refused() {
 }
 
 #[test]
-fn a_failed_public_calendar_keeps_the_calendar_inventory_short() {
-    // (The other side of the same line: a calendar the run couldn't read is a short in the
-    // calendar inventory, and the retry must not call the list whole over it (#1365 review).)
+fn a_failed_public_calendar_is_unread_and_holds_no_own_calendar_back() {
+    // (The other side of the same line: a calendar the run couldn't read leaves the days unread,
+    // which the retry of an own calendar doesn't mend (#1365 review); the list of the account's
+    // own calendars is whole or not without it (#3184 review).)
     let server = PublicServer { deny_calendar: true, ..PublicServer::new() };
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
     let mut request = request();
@@ -3026,8 +3027,8 @@ fn a_failed_public_calendar_keeps_the_calendar_inventory_short() {
     let mut run = public_run(&client, &server);
     let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
     let mut events = crate::directory_run::EventsRoom::keeping_back(1);
-    let cal_short = crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
-    assert!(cal_short, "a calendar that couldn't be read keeps the inventory short");
+    let held = crate::standin::block_on(run.public_folders(&request, &mut out, &mut events, &[])).unwrap().ok().unwrap();
+    assert!(!held && out.public_unread, "a calendar that couldn't be read is unread, no more");
     assert!(out.errors.iter().any(|e| e.contains("calendar")), "and is said: {:?}", out.errors);
 }
 
@@ -4098,16 +4099,17 @@ fn a_public_calendar_that_refuses_the_sign_in_is_not_the_accounts_refusal() {
     assert!(result.errors.iter().any(|e| e.contains("turned the sign-in down for them")), "{:?}", result.errors);
     let list = result.calendars.expect("the account's own calendars came");
     assert!(list.calendars.iter().any(|c| c.group != GROUP));
-    assert!(!list.complete, "and the list doesn't say it is whole");
+    assert!(list.complete, "that list is whole: one of them gone from the server goes here too");
+    assert!(result.public_unread, "and the picked ones aren't said to be read");
     assert_eq!(tried.load(std::sync::atomic::Ordering::SeqCst), 1);
     nothing_written(&server.inner);
 }
 
-/// A run stopped while a picked calendar is still to be read, on the way to it included, says its
-/// list isn't whole: the days would else count as read for that calendar too. One stopped in a
+/// A run stopped while a picked calendar is still to be read, on the way to it included, says so:
+/// the days would else count as read for that calendar too. One stopped in a
 /// listing, with nothing picked, has read all the calendars there were to read (#3184 review).
 #[test]
-fn a_run_stopped_before_a_picked_calendar_came_is_not_whole() {
+fn a_run_stopped_before_a_picked_calendar_came_says_it_is_unread() {
     for at in ["<m:FindItem", "0x6698"] {
         let server = Instead {
             inner: PublicServer { routing: true, ..PublicServer::new() },
@@ -4115,24 +4117,25 @@ fn a_run_stopped_before_a_picked_calendar_came_is_not_whole() {
         };
         let (result, _) = holidays_run(&server, |_| {});
         assert!(result.errors.is_empty(), "stopping is no failure: {:?}", result.errors);
-        assert!(!result.calendars.expect("the own calendars came").complete, "{at}");
+        assert!(result.public_unread, "{at}");
+        assert!(result.calendars.expect("the own calendars came").complete, "{at}");
     }
     // Stopped in the account's address books, which are read before the public folders.
     let contacts = |body: &str| body.contains("Id=\"contacts\"").then_some(Err(TransportError::Aborted));
     let server = Instead { inner: PublicServer::new(), instead: contacts };
     let (result, _) = holidays_run(&server, |_| {});
     assert!(!server.inner.asked().iter().any(|body| reads_holidays(body)), "the run never came to it");
-    assert!(!result.calendars.expect("the own calendars came").complete, "stopped in the address books");
+    assert!(result.public_unread && result.calendars.is_some(), "stopped in the address books");
     let server = Instead { inner: PublicServer::new(), instead: contacts };
     let (result, _) = holidays_run(&server, |request| request.public.clear());
-    assert!(result.calendars.expect("the own calendars came").complete, "nothing was picked: the own list is whole");
+    assert!(!result.public_unread && result.calendars.is_some(), "nothing was picked");
     let server =
         Instead { inner: PublicServer::new(), instead: |body: &str| body.contains("publicfoldersroot").then_some(Err(TransportError::Aborted)) };
     let (result, _) = holidays_run(&server, |request| {
         request.public.clear();
         request.browse_public = true;
     });
-    assert!(result.calendars.expect("the own calendars came").complete);
+    assert!(!result.public_unread && result.calendars.expect("the own calendars came").complete);
 }
 
 /// The result says under which selection of public folders it was asked for.

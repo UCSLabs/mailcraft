@@ -309,8 +309,7 @@ pub(crate) async fn sync_directory_after<E: HttpExchange>(
         // (A run stopped part way through the calendars lists only some of them: none is taken
         // for gone — `read_calendars` says so itself. One that stopped after them, in the address
         // books or the public folders' hierarchy, leaves the inventory of calendars as it was
-        // read, CodeRabbit on #1270; not with public calendars picked, which it may not have come
-        // to.)
+        // read, CodeRabbit on #1270. Public calendars picked may not have been come to.)
         crate::public_run::picks_unread(request, &mut out);
         match stop {
             Asked::Stop(why) => stop_line(why, &mut out),
@@ -431,8 +430,8 @@ impl<E: HttpExchange> Run<'_, E> {
         // The public folders' calendars the owner picked, and their listing when asked: the
         // public folders belong to the account's own mailbox, never to one opened by address.
         if mailbox.is_none() {
-            let cal_short = self.public_folders(request, out, &mut events_room, &own_unlisted).await?;
-            only_room &= !cal_short;
+            let held = self.public_folders(request, out, &mut events_room, &own_unlisted).await?;
+            only_room &= !held;
         }
         // (The share of events kept for the public calendars is no longer needed: what they left
         // goes to the own calendars it cut short. A room the public phase filled is no reason to
@@ -2060,7 +2059,15 @@ fn took(
                     // is a kind the merge cannot see: a recurring series is never removed for
                     // standing outside the stretch, so the read says the server no longer has
                     // it as a series and the cached occurrences go with it (#1270 review).)
-                    if event.kind != RemoteEventKind::SeriesMaster && expected.iter().any(|k| k == id) {
+                    // (So does one this very read brought as a series a moment ago, known here
+                    // before or not. Whatever copy the read kept of the id is the older word: it
+                    // goes, and its room comes back (#3184 review).)
+                    let older = out.iter().position(|kept| kept.id == *id).map(|at| out.swap_remove(at));
+                    if let Some(older) = &older {
+                        room.give_back(std::slice::from_ref(older));
+                    }
+                    let was_series = older.is_some_and(|older| older.kind == RemoteEventKind::SeriesMaster);
+                    if event.kind != RemoteEventKind::SeriesMaster && (was_series || expected.iter().any(|k| k == id)) {
                         changed_kind.push(id.clone());
                         // (The same word the caller's `gone` gets from this vector — carried into
                         // the sink that crosses a stop too: a later request can end the read

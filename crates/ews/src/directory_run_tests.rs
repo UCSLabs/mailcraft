@@ -1103,6 +1103,27 @@ fn a_known_series_that_came_back_as_an_out_of_window_single_is_gone() {
     assert_eq!(changed, ["s-1"]);
 }
 
+/// A listing that shifted names an id twice, and between the two reads the series became a single
+/// appointment outside the stretch: the later answer stands, also for a series nobody knew before
+/// this read. The body read first goes and its room comes back (#3184 review).
+#[test]
+fn a_series_read_a_moment_ago_that_came_back_as_an_out_of_window_single_is_gone() {
+    let master = RemoteEvent { id: "s-1".into(), kind: RemoteEventKind::SeriesMaster, ..Default::default() };
+    let single = RemoteEvent { id: "s-1".into(), start: 10, end: 20, kind: RemoteEventKind::Single, ..Default::default() };
+    let other = RemoteEvent { id: "s-2".into(), kind: RemoteEventKind::SeriesMaster, ..Default::default() };
+    // (Room for two: the retired body's place is the last one's.)
+    let mut room = EventsRoom { events: 2, ..EventsRoom::new() };
+    let ids = ["s-1".to_owned(), "s-1".to_owned(), "s-2".to_owned(), "s-3".to_owned()];
+    let last = RemoteEvent { id: "s-3".into(), ..other.clone() };
+    let items = [master, single, other, last].map(|event| directory::Got::Item(Box::new(event))).to_vec();
+    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    assert!(took(&ids, items, &mut out, &mut gone, &mut Vec::new(), &mut Vec::new(), &mut changed, &mut room, &[], &[], &|e| e.kind
+        == RemoteEventKind::SeriesMaster
+        || (e.start < 2_000 && e.end >= 500)));
+    assert_eq!(out.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["s-2", "s-3"]);
+    assert_eq!(changed, ["s-1"], "the days the view names of it are no longer linked to it");
+}
+
 /// A picked public calendar is scanned by id first: the id of a known series stands in that
 /// listing even after the server turned the series into an out-of-window single, and the read
 /// then didn't ask by name. The kind change must still be reported: the merge can't see it, and

@@ -6412,3 +6412,84 @@ fn a_refused_close_leaves_the_run_on_its_way_its_calendar() {
         assert_eq!(said["calendarsTaken"], true, "{ends}: the folder was never closed");
     }
 }
+
+/// A picked public calendar that couldn't be read keeps nothing of the account's own back: one
+/// of its calendars that the server no longer lists goes, while the days don't count as read
+/// (#3184 review).
+#[test]
+fn a_public_calendar_left_unread_does_not_keep_a_deleted_own_calendar() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let origin = Origin { account, id: "own-old".into(), ..Default::default() };
+    s.mailbox.calendars.push(Calendar { id: 801, name: "Old".into(), origin, rights: Rights::Edit, ..Default::default() });
+    let mut run = EwsDirectoryResult { public_unread: true, errors: vec!["not read".into()], ..result(account, None, true) };
+    run.events.clear();
+    let said = crate::cmd::ews_directory::apply_ews_directory(&mut s, &run).unwrap();
+    assert!(!s.mailbox.calendars.iter().any(|c| c.origin.id == "own-old"), "the server doesn't list it any more");
+    assert!(s.mailbox.calendars.iter().any(|c| c.origin.id == "pf-holidays"), "the pick's calendar stays");
+    assert!(s.mailbox.events.values().any(|e| e.title == "Summer break"), "with what was read of it before");
+    assert_eq!(said["calendarsTaken"], false, "and it is asked for again");
+}
+
+/// An own appointment that waits to be deleted says nothing of the public folder's copy of the
+/// same server name: a read of the public calendar brings that copy (#3184 review).
+#[test]
+fn an_own_deletion_on_its_way_does_not_keep_a_public_copy_out() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let origin = Origin { account, id: "own-work".into(), ..Default::default() };
+    s.mailbox.calendars.push(Calendar { id: 801, name: "Work".into(), origin, rights: Rights::Edit, ..Default::default() });
+    let origin = Origin { account, id: "ev-1".into(), ..Default::default() };
+    let own = s.mailbox.add_event(mailcraft_model::Event { calendar: 801, title: "Mine".into(), origin, ..Default::default() }).unwrap();
+    s.run("calendar.delete", &json!({"id": own})).unwrap();
+    let mut run = result(account, None, true);
+    run.calendars.as_mut().unwrap().calendars.push(RemoteCalendar { id: "own-work".into(), name: "Work".into(), ..Default::default() });
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &run).unwrap();
+    let mirror = s.mailbox.calendars.iter().find(|c| c.origin.id == "pf-holidays").unwrap().id;
+    let copies: Vec<_> = s.mailbox.events.values().filter(|e| e.origin.id == "ev-1").map(|e| e.calendar).collect();
+    assert_eq!(copies, [mirror], "the public copy came, the deleted appointment didn't");
+    assert!(s.mailbox.event_changes.iter().any(|c| c.kind == mailcraft_model::remote::EventChangeKind::Delete), "and the deletion still waits");
+}
+
+/// An appointment that waited to go up can sit on a mirror of its account through a damaged
+/// file: the server never had it, so closing the folder keeps it, on this computer (#3184
+/// review).
+#[test]
+fn closing_a_mirror_keeps_an_appointment_that_waited_to_go_up() {
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-cal".into(),
+        name: "Team days".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    s.mailbox.calendars.push(Calendar {
+        id: 46,
+        name: "Team days".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-cal".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mut add = |title: &str, id: &str| {
+        let origin = Origin { account, id: id.into(), ..Default::default() };
+        s.mailbox.add_event(mailcraft_model::Event { calendar: 46, title: title.into(), origin, ..Default::default() }).unwrap()
+    };
+    let (unsent, copy) = (add("Dentist", ""), add("Fair", "pf-ev"));
+    s.mailbox.event_changes.push(EventChange { account, kind: EventChangeKind::Create, event: unsent, token: "t".into(), ..Default::default() });
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-cal"})).unwrap();
+    let kept = s.mailbox.event(unsent).expect("the appointment the server never had stands");
+    assert!(kept.origin.is_local(), "on this computer: {:?}", kept.origin);
+    assert!(s.mailbox.calendar(kept.calendar).is_some_and(|c| c.origin.is_local()), "in a calendar no server keeps");
+    assert!(s.mailbox.event(copy).is_none(), "the folder's own copy goes");
+    assert!(s.mailbox.event_changes.is_empty(), "and nothing waits for a calendar that is gone: {:?}", s.mailbox.event_changes);
+}

@@ -3337,3 +3337,39 @@ fn another_accounts_appointment_leaves_a_mirror_that_stands_alone() {
     assert_ne!(kept.calendar, 46, "and leaves the mirror");
     assert!(mb.calendar(kept.calendar).is_some_and(|c| c.group != PUBLIC_GROUP), "for a calendar no pick closes");
 }
+
+/// An appointment that waited to go up, on a mirror whose pick is gone: the server never had it
+/// and can't bring it back, so it stays, on this computer. The mirror's cached copies go, and
+/// another account's appointment keeps its account (#3184 review).
+#[test]
+fn an_appointment_that_waited_to_go_up_outlives_a_mirror_no_longer_picked() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    for (id, email) in [(7, "ada@example.org"), (8, "ben@example.org")] {
+        mb.accounts.push(Account { id, email: email.into(), kind: AccountKind::Exchange, ..Default::default() });
+    }
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.calendars.push(Calendar { id: 1, name: "Calendar".into(), ..Default::default() });
+    // (Another account's own calendar shares the number, and stays.)
+    let origin = Origin { account: 8, id: "bens-work".into(), ..Default::default() };
+    mb.calendars.push(Calendar { id: 46, name: "Work".into(), origin, ..Default::default() });
+    let mut add = |account: Id, id: &str, title: &str| {
+        let origin = Origin { account, id: id.into(), ..Default::default() };
+        mb.add_event(Event { calendar: 46, title: title.into(), origin, ..Default::default() }).unwrap()
+    };
+    let (unsent, copy, others) = (add(7, "", "Dentist"), add(7, "pf-ev", "Fair"), add(8, "", "Bens"));
+    mb.event_changes.push(EventChange { account: 7, kind: EventChangeKind::Create, event: unsent, token: "t".into(), ..Default::default() });
+    mb.repair();
+    let kept = mb.event(unsent).expect("the appointment the server never had stands");
+    assert!(kept.origin.is_local(), "on this computer: {:?}", kept.origin);
+    assert!(mb.calendar(kept.calendar).is_some_and(|c| c.origin.is_local()), "not in the other account's calendar: {}", kept.calendar);
+    assert!(mb.event(copy).is_none(), "the mirror's copy goes with it");
+    assert!(mb.event_changes.is_empty(), "nothing waits for the calendar that is gone: {:?}", mb.event_changes);
+    assert_eq!(mb.event(others).expect("stands").origin.account, 8, "somebody else's keeps its account");
+}
