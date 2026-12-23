@@ -1060,6 +1060,12 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "קובץ חתימה טקסטואלי מוגבל לעד 10,000 תווים."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A time zone of its own"
+msgstr "אזור זמן משלו"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
@@ -7580,6 +7586,12 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "לעת עתה התשובות האוטומטיות אינן משתנות: {error}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr "לשעות הדואר של חשבון זה ברשימה ובחלונית הקריאה. בלעדיו, הן לפי קובץ › אפשרויות."
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Forget"
@@ -8588,6 +8600,22 @@ msgstr "חשיבות גבוהה בראש הרשימה"
 #, fuzzy
 msgid "Highlight"
 msgstr "הדגשה"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"הדגש\n"
+"לא נקראו"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "הדגש הודעות שלא נקראו"
 
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
@@ -10933,6 +10961,18 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "MailCraft זקוק לדפדפן המערכת כדי לבצע כניסה. אפשר גם להשתמש בסיסמת אפליקציה של Google."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft אינו עוקב עוד אחר פרטי ההתחברות האלה. ייתכן שהם עדיין נמצאים במאגר פרטי ההתחברות של המערכת, ברשומות בשם MailCraft."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft אינו עוקב עוד אחר מפתח זה. ייתכן שהוא עדיין נמצא במאגר פרטי ההתחברות של המערכת, ברשומה בשם MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12914,12 +12954,6 @@ msgstr "עותק זה נבנה ללא רשימת קרדיטים של תורמי�
 msgid "No copies on this computer of mail its server has were found"
 msgstr "לא נמצאו במחשב זה עותקים של דואר שנמצא בשרת"
 
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "אף מאגר פרטי התחברות לא הגיב (במערכת Linux, השירותים GNOME Keyring או KWallet מספקים מאגר כזה)"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -12975,7 +13009,7 @@ msgid "No file manager could be started to show the folder."
 msgstr "לא ניתן לפתוח מנהל קבצים להצגת התיקייה."
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "No folders match"
 msgstr "לא נמצאו תיקיות מתאימות"
@@ -14301,6 +14335,12 @@ msgstr "רק לפי בקשתי"
 #, fuzzy
 msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
 msgstr "רק כאשר MailCraft אינו החלון הפעיל בחזית, ורק עבור תיבות הדואר הנכנס של החשבונות המקומיים."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr "רק אתם יכולים להפסיק לעקוב אחר פרטי ההתחברות, בחלון"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -16244,6 +16284,12 @@ msgstr "הסרת לוח שנה משותף"
 msgid "Remove Shared Mailbox"
 msgstr "הסרת תיבת דואר משותפת"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "הסרת פרטי התחברות"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17527,7 +17573,7 @@ msgid "Search contacts"
 msgstr "חיפוש אנשי קשר"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
 msgstr "חיפוש תיקיות"
@@ -17581,7 +17627,7 @@ msgid "Searching the server…"
 msgstr "חיפוש בשרת…"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 #, fuzzy
 msgid "Searching…"
 msgstr "חיפוש…"
@@ -19501,6 +19547,12 @@ msgid "Some of these invite the people to a new meeting and some tell them of a 
 msgstr "חלק מאלה מזמינים את האנשים לפגישה חדשה וחלק מודיעים להם על שינוי: יש לגזור אותם אחד אחד, כך שכל אחד ייבדק בנפרד. דבר לא שונה."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "ייתכן שחלק מפרטי ההתחברות שנשמרו עדיין נמצאים במאגר פרטי ההתחברות של המערכת. יש לפתוח אותו אם הוא נעול, ואז ללחוץ על הסרת פרטי התחברות תחת קובץ › אפשרויות."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Somebody"
@@ -19721,6 +19773,12 @@ msgstr "יצירת האינדקס נמשכת: החיפוש בהודעות ישנ
 #, fuzzy
 msgid "Stop"
 msgstr "עצירה"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "הפסקת מעקב"
 
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
@@ -22799,6 +22857,12 @@ msgstr "מאגר פרטי ההתחברות של המערכת"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "מאגר פרטי ההתחברות של המערכת לא הגיב (ב-Linux הוא מסופק על ידי GNOME Keyring או KWallet)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "מאגר פרטי ההתחברות של המערכת נעול, או שבקשת הפתיחה שלו נדחתה"
 
@@ -24345,7 +24409,7 @@ msgid "Time scale"
 msgstr "קנה מידה של זמן"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "אזור זמן"
@@ -24687,6 +24751,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "יש להפעיל תצוגה מקדימה של קבצים מצורפים דרך קובץ › אפשרויות."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "יש לכבות תחילה את השמירה"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -24817,6 +24887,12 @@ msgstr "ביטול: {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "פרוש"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "יש לפתוח את המאגר ולנסות שוב, או לאפשר ל-MailCraft להפסיק לעקוב אחר המפתח: ייתכן שהוא עדיין יהיה שם."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25521,6 +25597,12 @@ msgstr "מה שנגזר השתנה מאז; יש לגזור אותו שוב כד�
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "מה שהיה פתוח בעת הסגירה"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "ייתכן שמה שנשמר עדיין נמצא במאגר פרטי ההתחברות של המערכת, ברשומות בשם MailCraft."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -28750,6 +28832,12 @@ msgstr "חלק מנמעני העותק המוסתר כבר קיבלו את הע�
 #, fuzzy
 msgid "someone@example.org or @example.org"
 msgstr "someone@example.org או @example.org"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "ייתכן שמשהו ש-MailCraft שמר שם עדיין נמצא שם: יש לפתוח אותו אם הוא נעול, לחפש רשומות בשם MailCraft ולמחוק אותן"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -32902,14 +32990,6 @@ msgstr[0] "{n} בעיה"
 msgstr[1] "{n} בעיות"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "לא ניתן היה להסיר {n} התחברות שמורה ממאגר פרטי ההתחברות"
-msgstr[1] "לא ניתן היה להסיר {n} התחברויות שמורות ממאגר פרטי ההתחברות"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33454,6 +33534,16 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "אף מאגר פרטי התחברות לא הגיב (במערכת Linux, השירותים GNOME Keyring או KWallet מספקים מאגר כזה)"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "לא ניתן היה להסיר {n} התחברות שמורה ממאגר פרטי ההתחברות"
+#~ msgstr[1] "לא ניתן היה להסיר {n} התחברויות שמורות ממאגר פרטי ההתחברות"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

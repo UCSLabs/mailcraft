@@ -1064,6 +1064,12 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "Textový soubor podpisu může mít nejvýše 10 000 znaků."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A time zone of its own"
+msgstr "Vlastní časové pásmo"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
@@ -7595,6 +7601,12 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "Zatím se vaše automatické odpovědi nemění: {error}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr "Pro časy pošty tohoto účtu v seznamu a v podokně čtení. Bez něj se řídí nastavením v Soubor › Možnosti."
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Forget"
@@ -8607,6 +8619,22 @@ msgstr "Vysoká nahoře"
 #, fuzzy
 msgid "Highlight"
 msgstr "Zvýraznění"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Zvýraznit\n"
+"nepřečtené"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Zvýraznit nepřečtené zprávy"
 
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
@@ -10954,6 +10982,18 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "MailCraft k přihlášení potřebuje systémový prohlížeč. Můžete také použít heslo aplikace Google."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft už tato přihlášení nesleduje. Mohou být stále v úložišti přihlašovacích údajů systému, v položkách s názvem MailCraft."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft už tento klíč nesleduje. Může být stále v úložišti přihlašovacích údajů systému, v položce s názvem MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12938,12 +12978,6 @@ msgstr "Do této kopie nebyly zabudovány údaje o přispěvatelích."
 msgid "No copies on this computer of mail its server has were found"
 msgstr "Nebyly nalezeny žádné kopie pošty v tomto počítači, kterou má i server"
 
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "Žádné úložiště přihlašovacích údajů neodpovědělo (v Linuxu ho poskytuje GNOME Keyring nebo KWallet)"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -12999,7 +13033,7 @@ msgid "No file manager could be started to show the folder."
 msgstr "Nepodařilo se spustit žádného správce souborů, který by složku zobrazil."
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "No folders match"
 msgstr "Žádné složky neodpovídají"
@@ -14326,6 +14360,12 @@ msgstr "Jen když požádám"
 #, fuzzy
 msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
 msgstr "Jen když MailCraft není okno v popředí, a jen pro Doručenou poštu vašich vlastních účtů."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr "Přestat sledovat přihlášení můžete jen vy, v okně"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -16270,6 +16310,12 @@ msgstr "Odebrat sdílený kalendář"
 msgid "Remove Shared Mailbox"
 msgstr "Odebrat sdílenou poštovní schránku"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Odebrat přihlášení"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17555,7 +17601,7 @@ msgid "Search contacts"
 msgstr "Hledat kontakty"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
 msgstr "Hledat složky"
@@ -17609,7 +17655,7 @@ msgid "Searching the server…"
 msgstr "Prohledávám server…"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 #, fuzzy
 msgid "Searching…"
 msgstr "Hledání…"
@@ -19531,6 +19577,12 @@ msgid "Some of these invite the people to a new meeting and some tell them of a 
 msgstr "Některé zvou lidi na novou schůzku a jiné jim oznamují změnu: vyjímejte je po jedné, aby se na každou ptalo zvlášť. Nic se nezměnilo."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "V úložišti přihlašovacích údajů systému mohou být stále některá zapamatovaná přihlášení. Pokud je zamčené, odemkněte ho a poté stiskněte Odebrat přihlášení v části Soubor › Možnosti."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Somebody"
@@ -19751,6 +19803,12 @@ msgstr "Stále indexuji: některá starší pošta se prohledává pomaleji"
 #, fuzzy
 msgid "Stop"
 msgstr "Zastavit"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "Přestat sledovat"
 
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
@@ -22842,6 +22900,12 @@ msgstr "Úložiště přihlašovacích údajů systému"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "Úložiště přihlašovacích údajů systému neodpovědělo (v Linuxu ho poskytuje GNOME Keyring nebo KWallet)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "Úložiště přihlašovacích údajů systému je zamčené, nebo bylo jeho odemčení odmítnuto"
 
@@ -24399,7 +24463,7 @@ msgid "Time scale"
 msgstr "Časové měřítko"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "Časové pásmo"
@@ -24741,6 +24805,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "Náhledy příloh zapněte v Soubor › Možnosti."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "Nejprve vypněte pamatování"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -24871,6 +24941,12 @@ msgstr "Zpět: {what}"
 #, fuzzy
 msgid "Unfolded"
 msgstr "Rozbaleno"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "Odemkněte úložiště a zkuste to znovu, nebo nechte MailCraft přestat klíč sledovat: může tam pak stále být."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25580,6 +25656,12 @@ msgstr "To, co bylo vyjmuto, se mezitím změnilo; vyjměte to znovu, abyste to 
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "Co bylo otevřené při zavření"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "To, co bylo zapamatováno, může být stále v úložišti přihlašovacích údajů systému, v položkách s názvem MailCraft."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -28813,6 +28895,12 @@ msgstr "někteří příjemci skryté kopie už svou kopii této zprávy mají, 
 #, fuzzy
 msgid "someone@example.org or @example.org"
 msgstr "někdo@example.org nebo @example.org"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "něco, co tam MailCraft uložil, tam může stále být: pokud je zamčené, odemkněte ho, vyhledejte položky s názvem MailCraft a odstraňte je"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -33088,15 +33176,6 @@ msgstr[1] "{n} problémy"
 msgstr[2] "{n} problémů"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} zapamatované přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
-msgstr[1] "{n} zapamatovaná přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
-msgstr[2] "{n} zapamatovaných přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -33668,6 +33747,17 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "Žádné úložiště přihlašovacích údajů neodpovědělo (v Linuxu ho poskytuje GNOME Keyring nebo KWallet)"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} zapamatované přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
+#~ msgstr[1] "{n} zapamatovaná přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
+#~ msgstr[2] "{n} zapamatovaných přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

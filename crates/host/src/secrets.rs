@@ -27,6 +27,30 @@ pub trait SecretStore: Send + Sync {
     fn take_trouble(&self) -> Option<StoreTrouble> {
         None
     }
+    /// `remove`, saying also whether anything was there: `Ok(false)` when the store finds nothing,
+    /// which shows it is gone only while the whole store is open ([`Self::state`]).
+    fn remove_found(&self, key: &str) -> Result<bool, SecretError> {
+        let there = self.get(key).is_some();
+        self.remove(key).map(|()| there)
+    }
+    /// What can be seen of the store now: asked without ever prompting the owner. A store that
+    /// can't tell says it is open (and answers a question with its trouble when it isn't).
+    fn state(&self) -> StoreState {
+        StoreState::Open
+    }
+}
+
+/// What can be seen of a credential store ([`SecretStore::state`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoreState {
+    /// All of it: what isn't found isn't there.
+    Open,
+    /// A part of it is locked, and may hold what isn't found.
+    PartlyShut,
+    /// Nothing: it is locked.
+    Shut,
+    /// There is no store, or it doesn't answer.
+    Unreachable,
 }
 
 /// Why a secret could not be kept. The text is ours and never carries the secret, a key or

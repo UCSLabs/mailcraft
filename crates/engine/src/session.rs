@@ -1236,6 +1236,12 @@ pub struct Prefs {
     /// and the next begins is seen at a glance (`view.shadeRows`, #1657).
     #[serde(skip_serializing_if = "is_false")]
     pub shade_rows: bool,
+    /// An unread message wears a bar in the accent down its row's left edge in place of the dot,
+    /// and its subject and time are in the accent's colour too, so that unread mail stands out
+    /// down the list (`view.highlightUnread`, #2817). Off unless the owner turns it on, so the list
+    /// keeps its dot for everybody else.
+    #[serde(skip_serializing_if = "is_false")]
+    pub highlight_unread: bool,
     /// How large the text of the message being read is, in percent (`view.zoom`): read through
     /// [`Prefs::zoom_percent`], which keeps it in range whatever the settings file says.
     pub zoom: u16,
@@ -1317,6 +1323,7 @@ impl Default for Prefs {
             recent_zones: Vec::new(),
             tight_spacing: false,
             shade_rows: false,
+            highlight_unread: false,
             zoom: Prefs::ZOOM_DEFAULT,
             recent_searches: Vec::new(),
             offline: false,
@@ -2325,6 +2332,20 @@ impl Session {
                 (Some(fallback), true) => fallback(ts).clamp(-18 * 60, 18 * 60),
                 _ => zone.offset_at(ts),
             },
+        }
+    }
+
+    /// The offset at `ts`, in minutes east of UTC, that the times of `account`'s mail are shown
+    /// by (#1903): its own time zone's, when the owner gave it one; else the zone the calendar is
+    /// shown in ([`Session::offset_at`]), as for every account before there were zones of their own.
+    pub fn mail_offset_at(&self, account: Id, ts: Timestamp) -> i32 {
+        // (Asked for with every row of a list: most mailboxes have no account with a zone of its own.)
+        if self.mailbox.accounts.iter().all(|a| a.time_zone.is_empty()) {
+            return self.offset_at(ts);
+        }
+        match self.mailbox.account(account).and_then(mailcraft_model::Account::own_zone) {
+            Some(zone) => zone.offset_at(ts),
+            None => self.offset_at(ts),
         }
     }
 
