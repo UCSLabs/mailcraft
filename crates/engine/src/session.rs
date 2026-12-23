@@ -99,11 +99,22 @@ pub enum SortBy {
     Categories,
     Attachments,
     Flag,
+    /// Unread mail against read mail (#2828).
+    Read,
 }
 
 impl SortBy {
-    pub const ALL: [SortBy; 8] =
-        [SortBy::Date, SortBy::From, SortBy::Subject, SortBy::Size, SortBy::Importance, SortBy::Categories, SortBy::Attachments, SortBy::Flag];
+    pub const ALL: [SortBy; 9] = [
+        SortBy::Date,
+        SortBy::From,
+        SortBy::Subject,
+        SortBy::Size,
+        SortBy::Importance,
+        SortBy::Categories,
+        SortBy::Attachments,
+        SortBy::Flag,
+        SortBy::Read,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -115,6 +126,7 @@ impl SortBy {
             SortBy::Categories => "Categories",
             SortBy::Attachments => "Attachments",
             SortBy::Flag => "Flag",
+            SortBy::Read => "Read",
         }
     }
 
@@ -130,11 +142,13 @@ impl SortBy {
             SortBy::Categories => "categories",
             SortBy::Attachments => "attachments",
             SortBy::Flag => "flag",
+            SortBy::Read => "read",
         }
     }
 
     /// Whether a list arranged this way starts at the top of the scale until it is turned over:
-    /// the newest, the largest, the most important. Senders, subjects and categories start at A.
+    /// the newest, the largest, the most important, the unread. Senders, subjects and categories
+    /// start at A.
     pub fn starts_high(self) -> bool {
         !matches!(self, SortBy::From | SortBy::Subject | SortBy::Categories)
     }
@@ -316,6 +330,39 @@ pub fn enum_code<T: Serialize>(v: &T) -> String {
     serde_json::to_value(v).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
 }
 
+/// A further key of the list's arrangement (#2828): what mail the primary key ranks alike is
+/// put in order by it, and what that ranks alike by the next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SortKey {
+    pub by: SortBy,
+    /// As [`ViewState::sort_descending`], for this key.
+    pub descending: bool,
+}
+
+/// Most keys after the first one.
+pub const MAX_THEN_BY: usize = 3;
+
+/// The keys after the first, cleaned: Categories only ever leads (it groups the rows), a key
+/// already used earlier adds nothing, and at most [`MAX_THEN_BY`] stay.
+pub fn clean_then_by(primary: SortBy, keys: impl IntoIterator<Item = SortKey>) -> Vec<SortKey> {
+    let mut out: Vec<SortKey> = Vec::new();
+    for k in keys {
+        if k.by != SortBy::Categories && k.by != primary && out.iter().all(|o| o.by != k.by) && out.len() < MAX_THEN_BY {
+            out.push(k);
+        }
+    }
+    out
+}
+
+/// Keys a later build saved that this one doesn't know are left out, the rest kept; ui.json
+/// from before the keys existed has none.
+fn lenient_then_by<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<SortKey>, D::Error> {
+    let v = Value::deserialize(d)?;
+    let Value::Array(items) = v else { return Ok(Vec::new()) };
+    Ok(items.into_iter().filter_map(|i| serde_json::from_value::<SortKey>(i).ok()).take(8).collect())
+}
+
 /// An arrangement this build doesn't know (one a later build saved in ui.json) reads as By Date,
 /// so the rest of the view is kept.
 fn sort_or_date<'de, D: serde::Deserializer<'de>>(d: D) -> Result<SortBy, D::Error> {
@@ -333,6 +380,11 @@ pub struct ViewState {
     pub sort: SortBy,
     /// Newest (largest, Z) first.
     pub sort_descending: bool,
+    /// The keys after `sort` (#2828), most important first; none is the arrangement by one key.
+    /// Cleaned by [`clean_then_by`] where it is set; the list reads it with `sort`'s own as the
+    /// primary key's.
+    #[serde(deserialize_with = "lenient_then_by")]
+    pub then_by: Vec<SortKey>,
     /// Show messages grouped into conversations.
     pub conversations: bool,
     /// The conversations opened in the list (#503), each by its account and its key
@@ -432,6 +484,7 @@ impl Default for ViewState {
             folder: 0,
             sort: SortBy::Date,
             sort_descending: true,
+            then_by: Vec::new(),
             conversations: false,
             open: Vec::new(),
             filter: Filter::All,
@@ -1304,7 +1357,8 @@ impl Prefs {
     /// The kinds a collapsed group is kept under (#2289): the program's own Pinned group, a date
     /// group, each arrangement whose headings are words, and `any`, a heading kept by a MailCraft
     /// from before kinds, which stands for every group of its name.
-    const GROUP_KINDS: [&'static str; 10] = ["pinned", "date", "from", "subject", "size", "importance", "categories", "attachments", "flag", "any"];
+    const GROUP_KINDS: [&'static str; 11] =
+        ["pinned", "date", "from", "subject", "size", "importance", "categories", "attachments", "flag", "read", "any"];
 
     /// The kind of a heading kept by a MailCraft from before kinds (#2289).
     pub const ANY_KIND: &'static str = "any";
@@ -2011,6 +2065,8 @@ impl Session {
         mailcraft_mime_model::mark_parts(&mut copy.attachments, &drawn);
         let stands = self.view.filter == Filter::All
             && mailcraft_model::search::Query::parse(&self.view.search).is_empty()
+            // Arranged by Attachments, a picture drawn inline can move its row (#2828).
+            && !self.sorts_by(SortBy::Attachments)
             && self.list_cache.as_ref().is_some_and(|c| c.key == self.list_key());
         let counts_before = self.counts_cache.as_ref().map(|(_, counts)| counts.clone());
         let rev_before = self.rev;
@@ -2783,6 +2839,11 @@ impl Session {
         self.list_builds
     }
 
+    /// Whether the list's order reads `by`: it is the first key or one of the further ones.
+    fn sorts_by(&self, by: SortBy) -> bool {
+        self.view.sort == by || self.view.then_by.iter().any(|k| k.by == by)
+    }
+
     /// How many messages were looked at for rules that wait ([`Session::rules_tick`], and each
     /// server answer taken in): those of a chunk of the map of messages changed since the last
     /// look, and no others ([`crate::rules_due`]). For tests and diagnostics.
@@ -2798,7 +2859,8 @@ impl Session {
     /// then stands, with its rows' unread counts put right, rather than being built again
     /// ([`Session::keep_through_read_marks`]), as a click that opens an unread message, a flag,
     /// or a read mark coming down from the server would otherwise cost a frame of the list over
-    /// a large folder. `None` when anything else changed, or nothing did.
+    /// a large folder. `None` when anything else changed, or nothing did, or a read mark or flag
+    /// moves rows of a list arranged by Read or Flag (#2828).
     fn list_stands(&self, before: &Mailbox, changes: &[(Id, Option<Arc<Message>>, Option<Arc<Message>>)]) -> Option<Vec<Id>> {
         const MOST: usize = 1024;
         if self.view.filter != Filter::All || !mailcraft_model::search::Query::parse(&self.view.search).is_empty() {
@@ -2831,10 +2893,17 @@ impl Session {
         let mut read = Vec::new();
         for (id, was, now) in changes {
             let (Some(was), Some(now)) = (was, now) else { return None };
-            if !same(was, now) {
+            // The rows' order reads Read and Flag when the list is arranged by them (#2828).
+            if !same(was, now)
+                || (was.flag != now.flag && self.sorts_by(SortBy::Flag))
+                || (self.sorts_by(SortBy::Attachments) && crate::columns::sorts_with_files(was) != crate::columns::sorts_with_files(now))
+            {
                 return None;
             }
             if was.read != now.read {
+                if self.sorts_by(SortBy::Read) {
+                    return None;
+                }
                 read.push(*id);
             }
         }
@@ -2882,6 +2951,8 @@ impl Session {
         let carried = light
             && self.view.filter == Filter::All
             && mailcraft_model::search::Query::parse(&self.view.search).is_empty()
+            // Arranged by Read, the opened message belongs elsewhere in the rows now (#2828).
+            && !self.sorts_by(SortBy::Read)
             && self.list_cache.as_ref().is_some_and(|c| c.key == self.list_key());
         let Ok(m) = self.mailbox.message_mut(id) else { return };
         m.read = true;
@@ -3863,6 +3934,41 @@ impl Session {
             self.dirty = true;
         }
         marked.len()
+    }
+
+    /// The messages whose text, HTML or a file is surely `gone` from the content folder (#3100,
+    /// `store::check_parts`) are fetched whole again where a server still has them
+    /// ([`crate::cmd::mail::check_again::content_lost`]); the rest stay unavailable. Outside the
+    /// history: nothing the owner did. Returns how many were asked for again.
+    pub fn ask_for_lost_content(&mut self, gone: &[ContentRef]) -> usize {
+        let gone: HashSet<ContentRef> = gone.iter().copied().collect();
+        if gone.is_empty() {
+            return 0;
+        }
+        let names = |r: Option<ContentRef>| r.is_some_and(|r| gone.contains(&r));
+        let lost: Vec<Id> = self
+            .mailbox
+            .messages
+            .iter()
+            .filter(|(_, m)| m.kept.as_deref().is_some_and(|k| names(k.text) || names(k.html)) || m.attachments.iter().any(|a| names(a.kept)))
+            .map(|(id, _)| *id)
+            .collect();
+        let mut asked = 0;
+        for id in lost {
+            let Some(m) = self.mailbox.message(id) else { continue };
+            let kind = self.mailbox.account(m.account).map(|a| a.kind);
+            let mut copy = Message::clone(m);
+            if crate::cmd::mail::check_again::content_lost(kind, &mut copy) {
+                self.put_message(id, copy);
+                asked += 1;
+            }
+        }
+        if asked > 0 {
+            // What it says of the message is saved, and what was worked out from it is due again.
+            self.rev += 1;
+            self.dirty = true;
+        }
+        asked
     }
 
     /// Put `m`, message `id` with more or less of its content in memory, in the place of the
@@ -5249,21 +5355,17 @@ impl Session {
             );
             self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &read_only.to_string())]));
         }
-        // Undone, the step is to be done again from here: what that does is the way back (with
-        // the events it told their servers of again), but for the subscribed calendars' events,
-        // put back as now has them (#1709).
-        let touched = crate::undo::touched(&now, &self.mailbox).without_subscribed(&now);
         // Where each message is, is looked at afresh.
         self.graph_index = Default::default();
         self.ews_run_cut.clear();
         self.ews_run_read.clear();
         self.run_had.clear();
         let mail = u.mail;
-        let cur = Undo {
+        let mut cur = Undo {
             token: u.token,
             label: u.label,
             mailbox: now,
-            touched,
+            touched: Default::default(),
             sel: std::mem::replace(&mut self.sel, u.sel),
             folder: self.view.folder,
             mail,
@@ -5271,21 +5373,6 @@ impl Session {
         self.rev += 1;
         self.restored = self.restored.wrapping_add(1);
         self.dirty = true;
-        if mail {
-            self.view.folder = u.folder;
-            // What it selects again is in the list (#485), in its folder when that isn't the one in
-            // view, and in sight: a step taken back is asked for from outside the list (#929).
-            self.show_selected(true);
-        } else {
-            // A step that changed no mail (a task, an appointment) leaves the message list as it
-            // is, and what is selected in it (#485).
-            self.sel.messages_of(&cur.sel);
-        }
-        // The contact selected again is shown in People's list (#631): a New Contact that moved
-        // the list to this computer, undone, has it back on the account it showed.
-        if let Some(contact) = self.sel.contact {
-            crate::cmd::people::reveal(self, contact);
-        }
         // What the step puts back is by its clock, and the settle moves it to this one (as
         // `normalize` would). The subscribed calendars' events are now's (`subscribed_stay`), by
         // the step's clock only to come through that move, which one at a time that clock can't
@@ -5302,6 +5389,27 @@ impl Session {
                     self.sel.event_day = day(self);
                 }
             }
+        }
+        // Undone, the step is to be done again from here: what that does is the way back (with
+        // the events it told their servers of again), but for the subscribed calendars' events,
+        // put back as now has them (#1709). Told apart once both are by one clock: by two, every
+        // event at a time would count as the step's (#3086).
+        cur.touched = crate::undo::touched(&cur.mailbox, &self.mailbox).without_subscribed(&cur.mailbox);
+        // (Only then the list: a search in it reads texts in from the disk, which isn't the step's.)
+        if mail {
+            self.view.folder = u.folder;
+            // What it selects again is in the list (#485), in its folder when that isn't the one in
+            // view, and in sight: a step taken back is asked for from outside the list (#929).
+            self.show_selected(true);
+        } else {
+            // A step that changed no mail (a task, an appointment) leaves the message list as it
+            // is, and what is selected in it (#485).
+            self.sel.messages_of(&cur.sel);
+        }
+        // The contact selected again is shown in People's list (#631): a New Contact that moved
+        // the list to this computer, undone, has it back on the account it showed.
+        if let Some(contact) = self.sel.contact {
+            crate::cmd::people::reveal(self, contact);
         }
         self.normalize();
         // Undo and Redo put a selection back and open nothing. A message waiting for File ›
@@ -6433,11 +6541,13 @@ pub struct BodyRead {
 
 /// The content files an opening for a window left unlooked for, looked for once it shows
 /// (`store::check_parts`, #519): how many parts are missing (a file named by two parts counts
-/// twice), and which files.
+/// twice), and which files; and which of those are surely gone (the content folder is there and
+/// whole, and the file isn't), for their messages to be fetched again (#3100).
 #[derive(Clone, Debug, Default)]
 pub struct Missing {
     pub count: usize,
     pub refs: Vec<ContentRef>,
+    pub gone: Vec<ContentRef>,
 }
 
 /// Bytes as the text they hold; what isn't UTF-8 is read as well as it can be.

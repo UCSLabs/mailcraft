@@ -46,6 +46,14 @@ pub(crate) fn why_not(mb: &Mailbox, m: &Message) -> Option<&'static str> {
 
 /// Whether a server still has message `m`, of an account of `kind`, whole, to download again.
 fn on_server(kind: Option<AccountKind>, m: &Message) -> bool {
+    // Only a message whose body is here: one that is only its headers and preview is fetched
+    // whole, original and all, when it is opened, and what Check again brings is taken for the
+    // original alone, which would leave the preview as its body.
+    held_whole(kind, m) && !m.unfetched
+}
+
+/// [`on_server`], whether or not it waits to be fetched whole.
+fn held_whole(kind: Option<AccountKind>, m: &Message) -> bool {
     let there = match kind {
         Some(AccountKind::Imap) => m.uid != 0 && m.not_downloaded == 0,
         Some(AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange) => {
@@ -53,10 +61,7 @@ fn on_server(kind: Option<AccountKind>, m: &Message) -> bool {
         }
         _ => false,
     };
-    // Only a message whose body is here: one that is only its headers and preview is fetched
-    // whole, original and all, when it is opened, and what Check again brings is taken for the
-    // original alone, which would leave the preview as its body.
-    there && !m.unfetched && !m.incomplete && m.moving_out.is_none()
+    there && !m.incomplete && m.moving_out.is_none()
 }
 
 /// Mark `m`, of an account of `kind`, to have the bytes it came as downloaded at the next
@@ -89,6 +94,31 @@ pub(crate) fn lost(kind: Option<AccountKind>, m: &mut Message) -> bool {
         return false;
     }
     ask(kind, m);
+    true
+}
+
+/// The text, HTML or a file of `m`, of an account of `kind`, is surely gone from the content
+/// folder (#3100): a message a server still has whole is fetched whole again, files and all, as
+/// one that is only its headers and preview is ([`Message::unfetched`], #143 and #653, an IMAP
+/// message by its UID too): within the account's Mail to keep offline at its next downloads,
+/// older mail once it is opened. (Not as Check again asks for an IMAP message's original,
+/// [`ask`], whose download leaves its files as they are.) It reads as unavailable meanwhile. One
+/// no server has whole (a draft, a part removed here, a local one), or already being asked for
+/// otherwise, stays as it is. One whose original its own server is asked for alone ([`lost`],
+/// Check again) is asked for whole instead, which brings the original too: what is taken for the
+/// original alone would leave its text and files missing. Each is named in the log, by its id
+/// alone. Whether the server was asked.
+pub(crate) fn content_lost(kind: Option<AccountKind>, m: &mut Message) -> bool {
+    let original_alone = m.original_wanted && asked_of_own(kind, m);
+    let asked_otherwise = (m.original_wanted || m.refetch || m.unfetched) && !original_alone;
+    if m.draft || m.parts_removed || asked_otherwise || !held_whole(kind, m) {
+        log::warn!("message {}: its text or a file is missing from the content folder, and no server is asked for it again", m.id);
+        return false;
+    }
+    (m.original_wanted, m.refetch) = (false, false);
+    m.attachments_on_server = m.has_attachments();
+    m.unfetched = true;
+    log::warn!("message {}: its text or a file is missing from the content folder; it is downloaded again from its server", m.id);
     true
 }
 

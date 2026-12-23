@@ -702,6 +702,110 @@ fn a_home_that_was_left_out_makes_the_listing_incomplete() {
     assert!(out.skipped >= 1);
 }
 
+/// A home with one collection in it, as a server lists it that spells its own addresses its own way
+/// (#2956).
+fn spelled_home(own: &str, extra: &str) -> HttpResponse {
+    let entry = |href: &str, kind: &str| {
+        format!(
+            "<d:response><d:href>{href}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/>{kind}</d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+        )
+    };
+    let kind = if own.contains("card") { "<card:addressbook xmlns:card=\"urn:ietf:params:xml:ns:carddav\"/>" } else { "<c:calendar/>" };
+    multistatus(&format!("{}{}{extra}", entry(own, ""), entry(&format!("{own}one/"), kind)))
+}
+
+fn list_of(typed: &str, contacts: bool, answer: impl Fn(&HttpRequest) -> HttpResponse + 'static) -> mailcraft_model::DavListing {
+    let ask = DavAsk { homes: vec![format!("{ORIGIN}{typed}")], contacts, list_homes: true, collections: Vec::new(), ..collection_ask() };
+    let x = Scripted::new(move |request| if kind(request) == "state" { answer(request) } else { multistatus("") });
+    run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default()).listing.unwrap()
+}
+
+#[test]
+fn a_home_the_server_spells_otherwise_is_the_same_home() {
+    for (typed, own) in [
+        ("/owner@example.org/", "/owner%40example.org/"),
+        ("/owner%40example.org/", "/owner@example.org/"),
+        ("/owner@example.org", "/owner%40example.org/"),
+        ("/a+b@example.org/", "/a%2Bb%40example.org/"),
+        ("/owner@example.org/", "/owner@example.org/"),
+        ("/card/owner@example.org/", "/card/owner%40example.org/"),
+    ] {
+        let listing = list_of(typed, typed.contains("card"), move |_| spelled_home(own, ""));
+        let found: Vec<&str> = listing.calendars.iter().map(|c| c.href.as_str()).collect();
+        // (Kept as the server spells it, whichever way the home was typed.)
+        assert_eq!(found, vec![format!("{ORIGIN}{own}one/")], "{typed}");
+        assert!(listing.complete, "{typed}");
+    }
+}
+
+#[test]
+fn a_home_spelled_otherwise_still_lists_only_what_is_in_it() {
+    // Another person's home is another home, however either is spelled.
+    let listing = list_of("/owner@example.org/", false, |_| spelled_home("/other%40example.org/", ""));
+    assert!(listing.calendars.is_empty() && !listing.complete);
+    // A home that is itself a calendar lists itself.
+    let itself = "<d:response><d:href>/owner%40example.org/work/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>";
+    let listing = list_of("/owner@example.org/work/", false, move |_| multistatus(itself));
+    assert_eq!(listing.calendars.first().map(|c| c.href.clone()), Some(format!("{ORIGIN}/owner%40example.org/work/")));
+    assert!(listing.complete);
+    // And what lies beside the home is left out.
+    let beside = "<d:response><d:href>/other%40example.org/two/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><c:calendar/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>";
+    let listing = list_of("/owner@example.org/", false, move |_| spelled_home("/owner%40example.org/", beside));
+    assert_eq!(listing.calendars.len(), 1);
+    assert!(!listing.complete);
+}
+
+/// Addresses in an answer that are relative are so to the address that was asked, also where the
+/// server spells the home otherwise; each is kept in the server's spelling (#2956).
+#[test]
+fn a_relative_address_in_a_home_spelled_otherwise_is_read_from_the_one_asked() {
+    let listed = |home: &str, child: &str| {
+        let entry = |href: &str, kind: &str| {
+            format!(
+                "<d:response><d:href>{href}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/>{kind}</d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+            )
+        };
+        multistatus(&format!("{}{}", entry(home, ""), entry(child, "<c:calendar/>")))
+    };
+    for (typed, child, found) in [
+        ("/owner@example.org", "owner%40example.org/one/", "/owner%40example.org/one/"),
+        ("/owner@example.org/", "one/", "/owner%40example.org/one/"),
+        ("/owner@example.org/", "/owner%40example.org/one/", "/owner%40example.org/one/"),
+        ("/owner@example.org/", "/owner@example.org/one/", "/owner%40example.org/one/"),
+    ] {
+        let listing = list_of(typed, false, move |_| listed("/owner%40example.org/", child));
+        assert_eq!(listing.calendars.iter().map(|c| c.href.clone()).collect::<Vec<_>>(), [format!("{ORIGIN}{found}")], "{typed} {child}");
+        assert!(listing.complete, "{typed} {child}");
+    }
+    // The home has a query, which is no part of the folder.
+    let listing = list_of("/owner@example.org/?view=1", false, move |_| listed("/owner%40example.org/?view=1", "one/"));
+    assert_eq!(listing.calendars.iter().map(|c| c.href.clone()).collect::<Vec<_>>(), [format!("{ORIGIN}/owner%40example.org/one/")]);
+    assert!(listing.complete);
+    // Cut short, the server says under its own spelling: no proof of what is gone.
+    let cut = "<d:response><d:href>/owner%40example.org/</d:href><d:status>HTTP/1.1 507 Insufficient Storage</d:status></d:response>";
+    let listing = list_of("/owner@example.org/", false, move |_| multistatus(cut));
+    assert!(!listing.complete);
+    let listing = list_of("/owner@example.org/", false, move |_| spelled_home("/owner%40example.org/", cut));
+    assert!(!listing.complete);
+}
+
+#[test]
+fn a_collection_whose_members_are_spelled_otherwise_is_no_proof_that_any_is_gone() {
+    let x = Scripted::new(|request| match kind(request) {
+        "members" => multistatus(&format!(
+            "<d:response><d:href>/a%40b/work/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>{}",
+            member("/a%40b/work/x.ics", "\"1\"", None)
+        )),
+        _ => multistatus(""),
+    });
+    let mut ask = collection_ask();
+    ask.collections[0].href = format!("{ORIGIN}/a@b/work/");
+    ask.collections[0].known = vec![DavKnown { href: format!("{ORIGIN}/a@b/work/x.ics"), etag: "\"1\"".into() }];
+    let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+    let work = &out.collections[0];
+    assert!(work.members.is_none() && !work.complete && work.changes.is_empty());
+}
+
 #[test]
 fn an_address_off_the_origin_or_outside_the_collection_is_skipped_and_never_asked_for() {
     let evil = "https://evil.example.net/cal/work/x.ics";
@@ -2077,6 +2181,39 @@ fn a_card_read_back_keeps_a_character_a_fold_splits_whole() {
         assert_eq!(out.written[0].result, result, "{kind:?} {put}");
         let back = out.written[0].card.as_ref().and_then(|c| c.raw.clone()).unwrap_or_else(|| panic!("{kind:?} {put} {out:?}"));
         assert!(back.contains("FN:Caf\u{e9} with Zo\u{eb}") && !back.contains('\u{fffd}'), "{kind:?} {put} {back}");
+    }
+}
+
+/// A byte that is no UTF-8 is three as U+FFFD: a document that grows past the cap by it is one too
+/// large to read, by `GET` and read back alike.
+#[test]
+fn a_document_that_grows_past_the_cap_as_text_is_too_large() {
+    let cap = mailcraft_model::dav_down::MAX_READ;
+    let of = |bytes: usize| [b"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:n\r\nFN:Ng\r\nNOTE:", &vec![0xff; bytes][..], b"\r\nEND:VCARD\r\n"].concat();
+    let around = of(0).len();
+    for (bytes, fits) in [((cap - around) / 3, true), ((cap - around) / 3 + 1, false)] {
+        let doc = of(bytes);
+        assert!(doc.len() < cap);
+        let book = format!("{ORIGIN}/card/ada/people/");
+        let x = Scripted::new(move |request| match kind(request) {
+            "members" => multistatus(&format!("{}{}", base("/card/ada/people/", "200 OK"), member("/card/ada/people/n.vcf", "\"1\"", None))),
+            "get" => HttpResponse::new(200, doc.clone()).with_field("etag", "\"1\""),
+            _ => multistatus(""),
+        });
+        let homes = vec![format!("{ORIGIN}/card/ada/")];
+        let collection = DavAskCollection { href: book.clone(), ..Default::default() };
+        let look = DavWrite { contact: 3, kind: DavWriteKind::Look, href: format!("{book}n.vcf"), collection: book, ..Default::default() };
+        for ask in [
+            DavAsk { homes: homes.clone(), ..ask_contacts(false, vec![collection]) },
+            DavAsk { homes: homes.clone(), writes: vec![look], ..ask_contacts(false, Vec::new()) },
+        ] {
+            let out = run(&ask, &Held::new(Some(PASSWORD)).lookup(), &x, NOW, &Limits::default());
+            let read = out.collections.iter().flat_map(|c| &c.changes).chain(out.written.iter().filter_map(|w| w.card.as_ref()));
+            // (Said without its text, so that it isn't asked for at every run.)
+            let read: Vec<(bool, bool)> = read.map(|c| (c.raw.is_some(), c.gone)).collect();
+            assert_eq!(read, [(fits, false)], "{bytes}");
+            assert_eq!(out.written.iter().map(|w| w.result).next().unwrap_or(DavWriteResult::Looked), DavWriteResult::Looked);
+        }
     }
 }
 

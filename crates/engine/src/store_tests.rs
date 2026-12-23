@@ -2154,6 +2154,9 @@ mod pack_tests;
 #[path = "store_original_tests.rs"]
 mod original;
 
+#[path = "store_lost_content_tests.rs"]
+mod lost_content;
+
 #[path = "store_send_state_tests.rs"]
 mod send_state;
 
