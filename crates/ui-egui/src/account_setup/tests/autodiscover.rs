@@ -314,7 +314,7 @@ fn a_search_again_still_out_is_dropped_when_the_exchange_page_is_left() {
 }
 
 #[test]
-fn imap_after_the_question_takes_the_servers_the_domain_s_own_records_name() {
+fn a_domain_that_names_its_own_imap_servers_is_not_asked_about_exchange() {
     use mailcraft_model::provider::{FoundServer, Via};
     let mut a = app(false);
     checks(&mut a, None);
@@ -331,14 +331,37 @@ fn imap_after_the_question_takes_the_servers_the_domain_s_own_records_name() {
     autodiscovers(&mut a, Some(Ok(vec![HOSTED_AUTODISCOVER])));
     let mut h = open(a, json!({}));
     connect(&mut h, "noor@lumen.example");
-    // Asked first: the Autodiscover host may be an Exchange server's.
-    assert_eq!(page(&h), Some(Page::ExchangeOrImap));
-    click(&mut h, Kind::Other.title());
+    // The domain says itself that its mail is on IMAP: there is nothing to ask the owner.
     assert_eq!(page(&h), Some(Page::Password));
     let w = wizard(&h).unwrap();
     // The records' servers, said to be found, and not the guess.
     assert_eq!((w.found, w.guessed), (Some(Via::Srv), false));
     assert_eq!((w.incoming.host.as_str(), w.outgoing.host.as_str()), ("imap.lumen.example", "smtp.lumen.example"));
+    // The domain's own document for mail programs says it as well as its records do. A database's
+    // word isn't the domain's, and an outgoing server says nothing of where the mail is: asked.
+    for (incoming, via, asked) in [(true, Via::Autoconfig, false), (true, Via::Ispdb, true), (false, Via::Srv, true)] {
+        let mut a = app(false);
+        checks(&mut a, None);
+        let named = Some(FoundServer { server: Server { host: "mail.lumen.example".into(), port: 993, security: Security::Tls }, via });
+        let mut discovered = Discovered { exchangers: vec![HOSTED_MX.into()], ..Default::default() };
+        *(if incoming { &mut discovered.incoming } else { &mut discovered.outgoing }) = named;
+        discoveries(&mut a, Some(Ok(discovered)));
+        autodiscovers(&mut a, Some(Ok(vec![HOSTED_AUTODISCOVER])));
+        let mut h = open(a, json!({}));
+        connect(&mut h, "noor@lumen.example");
+        assert_eq!(page(&h), Some(if asked { Page::ExchangeOrImap } else { Page::Password }), "{via:?}, incoming {incoming}");
+    }
+    // Microsoft's Autodiscover is still Microsoft 365, whatever servers the records name.
+    let mut a = app(false);
+    a.services.microsoft_client_id = APP_ID.into();
+    sign_ins(&mut a, None);
+    let discovered =
+        Discovered { exchangers: vec![HOSTED_MX.into()], incoming: server("imap.lumen.example", 993, Security::Tls), ..Default::default() };
+    discoveries(&mut a, Some(Ok(discovered)));
+    autodiscovers(&mut a, Some(Ok(vec!["autodiscover.outlook.com"])));
+    let mut h = open(a, json!({}));
+    connect(&mut h, "noor@lumen.example");
+    assert_eq!(page(&h), Some(Page::SignIn));
     // Without an Autodiscover host the records' servers are taken as before, with no question.
     let mut a = app(false);
     checks(&mut a, None);

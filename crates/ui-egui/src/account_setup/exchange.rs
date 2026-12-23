@@ -7,6 +7,7 @@
 //! asks the DNS about the domain alone; none of those hosts is asked anything. The owner is then
 //! asked whether it is an Exchange server or IMAP (`Page::ExchangeOrImap`), for some hosters of
 //! IMAP mail publish Autodiscover too; the Exchange page says what was found and still offers IMAP.
+//! A domain that names its IMAP server itself is not asked about: it is IMAP (#3231).
 //!
 //! The owner gives an address and a password, and may open Server settings to type the server's
 //! address and the name to sign in with. **Nothing is sent until Connect.** Then the host
