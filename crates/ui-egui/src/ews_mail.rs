@@ -439,6 +439,12 @@ impl MailApp {
                     }
                     self.archive_run_ended(account, false, true);
                     let then = self.folder_look_ended(account);
+                    // (The refusal goes with the run, and what it settled with it: a reload has no
+                    // other word that the browse isn't to be asked again with that password,
+                    // CodeRabbit on #1270.)
+                    if self.sync_refused {
+                        self.ews_browse_settled = None;
+                    }
                     (self.sync_rx, self.sync_refused, self.sync_password) = (None, false, None);
                     if quiet_look {
                         self.folder_look_quiet_end();
