@@ -2449,6 +2449,11 @@ msgstr "Zoals ontvangers het zien"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask again"
 msgstr "Opnieuw vragen"
@@ -5321,6 +5326,11 @@ msgstr "Standaardaccount"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "Standaardtaal voor spellingcontrole"
@@ -5530,6 +5540,11 @@ msgstr "Als u dit verwijdert, verdwijnt het alleen uit uw agenda. De organisator
 #, fuzzy
 msgid "Department"
 msgstr "Afdeling"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -20930,6 +20945,11 @@ msgstr "De sleutel waarmee het is gemaakt, mag niet ondertekenen."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "De sleutel is van deze computer verwijderd."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

@@ -2524,6 +2524,11 @@ msgstr "Așa cum îl văd destinatarii"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask again"
 msgstr "Întrebați din nou"
@@ -5482,6 +5487,11 @@ msgstr "Cont implicit"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "Limba implicită a verificării ortografice"
@@ -5702,6 +5712,11 @@ msgstr "Ștergerea o scoate doar din calendarul dvs. Organizatorului nu i se spu
 #, fuzzy
 msgid "Department"
 msgstr "Departament"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -21559,6 +21574,11 @@ msgstr "Cheia care a creat-o nu are voie să semneze."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "Cheia a fost eliminată de pe acest computer."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

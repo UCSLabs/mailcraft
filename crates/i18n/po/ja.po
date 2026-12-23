@@ -2514,6 +2514,11 @@ msgstr "受信者から見た表示"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask again"
 msgstr "アクセス許可を求める"
@@ -5471,6 +5476,11 @@ msgstr "既定のアカウント"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "スペル チェックの既定の言語"
@@ -5689,6 +5699,11 @@ msgstr "削除すると、自分の予定表からのみ取り除かれます。
 #, fuzzy
 msgid "Department"
 msgstr "部署"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -21487,6 +21502,11 @@ msgstr "署名した鍵は、署名が許可された鍵ではありません。
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "鍵をこのコンピューターから削除しました。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

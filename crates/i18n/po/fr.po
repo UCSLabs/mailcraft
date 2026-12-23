@@ -2250,6 +2250,11 @@ msgstr "Tel que les destinataires le voient"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 msgid "Ask again"
 msgstr "Redemander"
 
@@ -5111,6 +5116,11 @@ msgstr "Compte par défaut"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "Langue de vérification par défaut"
@@ -5324,6 +5334,11 @@ msgstr "La supprimer la retire uniquement de votre calendrier. L'organisateur n'
 #, fuzzy
 msgid "Department"
 msgstr "Service"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -20917,6 +20932,11 @@ msgstr "La clé qui l'a produite n'est pas autorisée à signer."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "La clé a été retirée de cet ordinateur."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

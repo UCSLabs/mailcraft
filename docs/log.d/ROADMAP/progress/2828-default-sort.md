@@ -1,0 +1,1 @@
+| 2026-12-17 | #2828 part 2: File > Options has a default sort (`file.options {"defaultSort"}`, kept in the settings); a mail folder is arranged by it until a sort is picked in that folder, which it then keeps, also in the next run |

@@ -2519,6 +2519,11 @@ msgstr "כפי שהנמענים רואים אותה"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask again"
 msgstr "בקשה מחדש"
@@ -5477,6 +5482,11 @@ msgstr "חשבון ברירת מחדל"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "שפת איות ברירת מחדל"
@@ -5696,6 +5706,11 @@ msgstr "מחיקתה תסיר אותה מלוח השנה המקומי בלבד. 
 #, fuzzy
 msgid "Department"
 msgstr "מחלקה"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -21525,6 +21540,11 @@ msgstr "המפתח שיצר אותה אינו מפתח שמורשה לחתום."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "המפתח הוסר ממחשב זה."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

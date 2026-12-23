@@ -1174,6 +1174,42 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             info
         });
     });
+    // The sort a folder has when none was picked in it (#2828).
+    row(ui, tl!("Default sort"), |ui| {
+        use mailcraft_engine::SortBy;
+        let current = prefs.default_sort.clone();
+        let shown = current.as_ref().map_or_else(|| tl!("The last one picked").to_string(), |d| d.by.label().to_string());
+        let spec = |by: SortBy, descending: bool| {
+            let then: Vec<_> = current.iter().flat_map(|d| d.then_by.iter()).map(|k| json!({"by": k.by, "descending": k.descending})).collect();
+            json!({"defaultSort": {"by": by, "descending": descending, "then": then}})
+        };
+        let combo = egui::ComboBox::from_id_salt("opt_default_sort").selected_text(shown.clone()).show_ui(ui, |ui| {
+            if ui.selectable_label(current.is_none(), tl!("The last one picked")).clicked() {
+                set(app, json!({"defaultSort": null}));
+            }
+            for by in SortBy::ALL {
+                if ui.selectable_label(current.as_ref().is_some_and(|d| d.by == by), by.label()).clicked() {
+                    // A key chosen starts the way its own list starts (the newest, A, the largest).
+                    set(app, spec(by, by.starts_high()));
+                }
+            }
+        });
+        combo.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Default sort"));
+            info.current_text_value = Some(shown.clone());
+            info
+        });
+        if let Some(d) = &current {
+            let way = |descending: bool| if descending { tl!("Descending") } else { tl!("Ascending") };
+            egui::ComboBox::from_id_salt("opt_default_sort_way").selected_text(way(d.descending)).show_ui(ui, |ui| {
+                for descending in [false, true] {
+                    if ui.selectable_label(d.descending == descending, way(descending)).clicked() {
+                        set(app, spec(d.by, descending));
+                    }
+                }
+            });
+        }
+    });
     // How long it stays in the pane first (#1757): greyed while nothing is marked.
     ui.add_enabled_ui(mark, |ui| {
         let label = tl!("Mark it as read");

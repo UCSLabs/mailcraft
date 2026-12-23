@@ -2512,6 +2512,11 @@ msgstr "正如收件人所见"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Ascending"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask again"
 msgstr "再次询问"
@@ -5468,6 +5473,11 @@ msgstr "默认帐户"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Default sort"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default spelling language"
 msgstr "默认拼写检查语言"
@@ -5687,6 +5697,11 @@ msgstr "删除只会将会议从您的日历中移除，不会告知组织者您
 #, fuzzy
 msgid "Department"
 msgstr "部门"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Descending"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
@@ -21474,6 +21489,11 @@ msgstr "生成该签名的密钥不具备签名权限。"
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "密钥已从此计算机上移除。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The last one picked"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs

@@ -400,6 +400,8 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
         s.view.module = Module::Mail;
         s.view.gmail = gmail;
         s.sel.messages.clear();
+        // A folder has the arrangement picked in it, else the default sort (#2828).
+        s.use_folder_sort();
     }
     // A search belongs to the folder it was typed in.
     s.view.search.clear();
