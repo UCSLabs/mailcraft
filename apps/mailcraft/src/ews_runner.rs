@@ -238,9 +238,20 @@ impl Transport {
 
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let mut state = self.sign_in.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        // (How a request the run can do without signs in, asked before any other, says nothing of
+        // how the account's service does: Autodiscover's address may ask for another way, or for
+        // none. The next request asks the server again, CodeRabbit on #1270.)
+        if state.scheme.is_none() && request.is_optional() {
+            return self.send_signed(&mut SignIn::default(), request);
+        }
+        self.send_signed(&mut state, request)
+    }
+
+    /// A request signed in as `state` says, which learns how from the first one's answer.
+    fn send_signed(&self, state: &mut SignIn, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         match state.scheme {
             Some(Scheme::Basic) => self.alone(request, true).map(Self::response),
-            Some(Scheme::Ntlm) => self.over_ntlm(&mut state, request),
+            Some(Scheme::Ntlm) => self.over_ntlm(state, request),
             None => {
                 // The first request goes with no credential: the server says how to sign in. It goes
                 // with no body (a message being sent is not uploaded to be turned away, and then
@@ -272,7 +283,7 @@ impl Transport {
                         state.scheme = Some(Scheme::Ntlm);
                         state.connection = Some(probe);
                         state.unsigned = true;
-                        self.over_ntlm(&mut state, request)
+                        self.over_ntlm(state, request)
                     }
                     Err(error) => {
                         self.note_unless_optional(

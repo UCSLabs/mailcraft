@@ -682,7 +682,15 @@ fn a_list_that_cant_start_keeps_its_turn_or_says_to_ask_again() {
         }
         a.dialog = Some(crate::dialogs::Dialog::PublicFolders { account, error: String::new() });
         a.public_folders_sync = Some(account);
+        // (A round nobody asked for has it in line already: the press makes that turn the owner's,
+        // which may ask for his password instead of being left out.)
+        if waits {
+            a.session.driver.round.queue.push_back((account, true));
+        }
         crate::dialogs::after_show(&mut a);
+        if waits {
+            assert_eq!(a.session.driver.round.queue, [(account, false)]);
+        }
         let Some(crate::dialogs::Dialog::PublicFolders { error, .. }) = &a.dialog else { panic!("the dialog stays") };
         assert!(!error.is_empty(), "waits {waits}: the dialog says why");
         assert_eq!(error.contains("next Send/Receive"), waits, "waits {waits}: {error}");
