@@ -17609,6 +17609,11 @@ msgid "The download was called off."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+msgid "The download was stopped, and what was waiting for it was called off."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 msgid "The draft isn't open any more"
 msgstr ""

@@ -20174,6 +20174,12 @@ msgid "The download was called off."
 msgstr "Der Download wurde abgebrochen."
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "The download was stopped, and what was waiting for it was called off."
+msgstr "Der Download wurde angehalten, und was darauf gewartet hat, wurde abgebrochen."
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "The draft isn't open any more"

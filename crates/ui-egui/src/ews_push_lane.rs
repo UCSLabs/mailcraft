@@ -96,8 +96,14 @@ impl MailApp {
 
     /// Whether Stop has something to stop: a Send/Receive under way, or a run beside the first,
     /// also one that only goes up and outlives the reads ([`MailApp::syncing`] is for what the round
-    /// waits for, and does not count it).
+    /// waits for, and does not count it), or a message being downloaded because it was opened or for
+    /// a command.
     pub(crate) fn stoppable(&self) -> bool {
+        self.stoppable_run() || self.fetching.for_owner()
+    }
+
+    /// Whether a Send/Receive is under way, or a run beside the first.
+    pub(crate) fn stoppable_run(&self) -> bool {
         self.syncing() || !self.ews_extra.is_empty()
     }
 

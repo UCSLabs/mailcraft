@@ -21280,6 +21280,12 @@ msgid "The download was called off."
 msgstr "Stahování bylo zrušeno."
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "The download was stopped, and what was waiting for it was called off."
+msgstr "Stahování bylo zastaveno a to, co na ně čekalo, bylo zrušeno."
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "The draft isn't open any more"

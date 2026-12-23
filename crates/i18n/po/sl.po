@@ -21322,6 +21322,12 @@ msgid "The download was called off."
 msgstr "Prenos je bil preklican."
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "The download was stopped, and what was waiting for it was called off."
+msgstr "Prenos je bil ustavljen, in kar je čakalo nanj, je bilo preklicano."
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "The draft isn't open any more"

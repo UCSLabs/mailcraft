@@ -21282,6 +21282,12 @@ msgid "The download was called off."
 msgstr "Pobieranie zostało odwołane."
 
 #. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "The download was stopped, and what was waiting for it was called off."
+msgstr "Pobieranie zostało zatrzymane, a to, co na nie czekało, zostało odwołane."
+
+#. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
 msgid "The draft isn't open any more"

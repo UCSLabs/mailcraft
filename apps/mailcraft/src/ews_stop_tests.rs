@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A message being downloaded whole from an Exchange server, called off where it is: by Stop, by
-//! another message opened in its place, by another mailbox opened. The server here sends half of
+//! Work Offline, by another message opened in its place, by another mailbox opened. The server here sends half of
 //! the message and then nothing, for as long as the connection stays open; it is let go of at once,
 //! and the message is one still to be downloaded.
 
@@ -154,4 +154,51 @@ fn another_mailbox_opened_gives_up_the_messages_being_downloaded() {
     until(&mut app, &|_| server.is_waiting());
     app.execute("file.new", json!({})).unwrap();
     until(&mut app, &|_| server.has_let_go());
+}
+
+/// A window on `server` where the message Kickoff was opened and is held half way: Kickoff, Budget.
+fn opened(server: &Holding) -> (MailApp, Id, Id, Id) {
+    let (mut app, account) = server.window();
+    let (kickoff, budget) = (here(&app, account, "Kickoff").unwrap().0, here(&app, account, "Budget").unwrap().0);
+    server.hold("Kickoff");
+    app.session.sel.messages = vec![kickoff];
+    until(&mut app, &|_| server.is_waiting());
+    (app, account, kickoff, budget)
+}
+
+/// Kickoff is still to be downloaded, isn't too large, and comes when it is opened again.
+fn comes_when_opened_again(server: &Holding, app: &mut MailApp, account: Id, kickoff: Id) {
+    assert!(unfetched(app, account, "Kickoff"));
+    assert!(!app.session.too_large_to_download(app.session.mailbox.message(kickoff).unwrap()));
+    server.release();
+    app.session.sel.messages.clear();
+    app.drive_fetch();
+    app.session.sel.messages = vec![kickoff];
+    until(app, &|app| !unfetched(app, account, "Kickoff"));
+}
+
+/// #3003 review: a large message being downloaded because it was opened doesn't hold up the next.
+#[test]
+fn another_message_opened_takes_the_place_of_the_one_being_downloaded() {
+    let server = holding(&["Kickoff", "Budget"]);
+    let (mut app, account, kickoff, budget) = opened(&server);
+    app.session.sel.messages = vec![budget];
+    until(&mut app, &|app| !unfetched(app, account, "Budget"));
+    until(&mut app, &|_| server.has_let_go());
+    comes_when_opened_again(&server, &mut app, account, kickoff);
+}
+
+/// #3003 review: so do Stop and Work Offline end it.
+#[test]
+fn stop_and_work_offline_give_up_the_message_opened() {
+    for (command, params) in [("ui.cancelSync", json!({})), ("sync.offline", json!({"value": true}))] {
+        let server = holding(&["Kickoff", "Budget"]);
+        let (mut app, account, kickoff, _) = opened(&server);
+        app.run(command, params).unwrap();
+        until(&mut app, &|_| server.has_let_go());
+        if command == "sync.offline" {
+            app.run(command, json!({"value": false})).unwrap();
+        }
+        comes_when_opened_again(&server, &mut app, account, kickoff);
+    }
 }
