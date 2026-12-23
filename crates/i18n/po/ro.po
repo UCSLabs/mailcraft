@@ -8600,6 +8600,22 @@ msgstr "Ridicată deasupra"
 msgid "Highlight"
 msgstr "Evidențiere"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Evidențiere\n"
+"necitite"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Evidențiază mesajele necitite"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy

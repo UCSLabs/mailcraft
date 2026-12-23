@@ -8582,6 +8582,22 @@ msgstr "Alta no topo"
 msgid "Highlight"
 msgstr "Realce"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Destacar\n"
+"não lidas"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Destacar mensagens não lidas"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy

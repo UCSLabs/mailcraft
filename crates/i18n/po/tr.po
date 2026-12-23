@@ -8586,6 +8586,22 @@ msgstr "Yüksek olanlar üstte"
 msgid "Highlight"
 msgstr "Vurgu"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Okunmamışları\n"
+"vurgula"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Okunmamış iletileri vurgula"
+
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
 #, fuzzy
