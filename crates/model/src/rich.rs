@@ -1165,7 +1165,7 @@ impl RichText {
                 }
                 if let Some(id) = run.picture {
                     if budget == 0 {
-                        break 'all;
+                        break;
                     }
                     budget -= 1;
                     cur.runs.push(Run::picture(id, style));
@@ -1173,7 +1173,7 @@ impl RichText {
                 }
                 if run.rule {
                     if budget == 0 {
-                        break 'all;
+                        break;
                     }
                     budget -= 1;
                     cur.runs.push(Run::rule());
@@ -1234,6 +1234,11 @@ impl RichText {
         })
     }
 
+    /// Whether it holds a horizontal line.
+    pub fn has_rules(&self) -> bool {
+        self.paragraphs.iter().flat_map(|p| &p.runs).any(|r| r.rule)
+    }
+
     /// Whether anything in it is more than plain text.
     pub fn has_formatting(&self) -> bool {
         self.paragraphs.iter().any(|p| {
@@ -1271,7 +1276,11 @@ impl RichText {
                 ListKind::Bullet => out.push_str("- "),
                 ListKind::Numbered => out.push_str(&format!("{}. ", numbers.get(i).copied().unwrap_or(1))),
             }
-            for run in &p.runs {
+            for (n, run) in p.runs.iter().enumerate() {
+                // (A horizontal line has a line of its own.)
+                if n > 0 && (run.rule || p.runs.get(n - 1).is_some_and(|r| r.rule)) {
+                    out.push('\n');
+                }
                 if let Some(table) = &run.table {
                     out.push_str(&table.plain());
                     continue;

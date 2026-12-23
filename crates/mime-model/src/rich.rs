@@ -859,11 +859,15 @@ struct Reader {
 
 impl Reader {
     fn blocks(&mut self, blocks: &[Block]) {
+        // The list item read last, and which paragraph it is.
+        let mut open: Option<(u32, usize)> = None;
         for b in blocks {
             if self.out.len() >= mailcraft_model::rich::MAX_PARAGRAPHS {
                 self.short = true;
                 return;
             }
+            // Whether the last paragraph is the item this block is in.
+            let here = b.item != 0 && open.is_some_and(|(item, at)| item == b.item && at.saturating_add(1) == self.out.len());
             match &b.kind {
                 BlockKind::Table(table) => {
                     self.gap(b.space);
@@ -878,24 +882,36 @@ impl Reader {
                         }
                     }
                 }
-                // A line inside a list item is that item's: a paragraph of its own would end the list,
-                // and its numbers would start again.
-                BlockKind::Rule if !self.in_cell => match self.out.last_mut().filter(|p| b.in_item && p.list != ListKind::None) {
-                    Some(item) => item.runs.push(Run::rule()),
-                    None => {
+                BlockKind::Rule if !self.in_cell => {
+                    let leads = b.leads.as_ref().filter(|(marker, _)| *marker != Marker::None);
+                    // A line inside a list item is that item's: a paragraph of its own would end the
+                    // list, and its numbers would start again.
+                    // (One after a list inside the item stands at the end of that list.)
+                    let inner = leads.is_none() && open.is_some_and(|(item, _)| b.item != 0 && item > b.item);
+                    if let Some(item) = self.out.last_mut().filter(|p| here || (inner && p.list != ListKind::None)) {
+                        // The blank lines before it: a line of text is ended by a break of its own.
+                        if b.space > 0 {
+                            let ends = usize::from(item.runs.last().is_some_and(|r| !r.rule));
+                            item.runs.push(Run::plain(LINE_BREAK.to_string().repeat(usize::from(b.space).saturating_add(ends))));
+                            self.lines = self.lines.saturating_add(usize::from(b.space));
+                        }
+                        item.runs.push(Run::rule());
+                    } else {
                         self.gap(b.space);
-                        self.out.push(Paragraph::new(vec![Run::rule()], ListKind::None));
+                        let (list, level) = leads.map_or((ListKind::None, 0), |(marker, depth)| list_of(marker, *depth));
+                        if leads.is_some() {
+                            open = Some((b.item, self.out.len()));
+                        }
+                        self.out.push(Paragraph { level: level.min(MAX_LEVEL), ..Paragraph::new(vec![Run::rule()], list) });
                     }
-                },
+                }
                 BlockKind::Rule | BlockKind::Image { .. } => {}
                 kind => {
                     // A nested list keeps its level, as deep as the model goes; an item is left,
                     // and so is everything inside one, whatever it looks like (a further paragraph
                     // is an ordinary paragraph here, and so are a heading and preformatted text).
                     let (list, level) = match kind {
-                        BlockKind::ListItem { marker: Marker::Bullet, depth } => (ListKind::Bullet, *depth),
-                        BlockKind::ListItem { marker: Marker::Number(_) | Marker::Label(_), depth } => (ListKind::Numbered, *depth),
-                        BlockKind::ListItem { .. } => (ListKind::None, 0),
+                        BlockKind::ListItem { marker, depth } => list_of(marker, *depth),
                         // A paragraph moved in from the left keeps its indent (#1658).
                         _ => (ListKind::None, level_of_inset(b.inset[0])),
                     };
@@ -905,8 +921,28 @@ impl Reader {
                         mailcraft_html::Align::Center => Align::Center,
                         mailcraft_html::Align::Right => Align::Right,
                     };
-                    self.gap(b.space);
+                    // The text after a line in an item goes on in it, a blank line before it too.
+                    let goes_on = here && self.out.last().and_then(|p| p.runs.last()).is_some_and(|r| r.rule);
+                    if !goes_on {
+                        self.gap(b.space);
+                    }
+                    // (What splits off it is of its kind, as the lines of any item are.)
+                    let (list, level) = self.out.last().filter(|_| goes_on).map_or((list, level), |item| (item.list, item.level));
+                    let at = self.out.len();
                     self.paragraph(&b.spans, list, level.min(MAX_LEVEL), align);
+                    if goes_on && at < self.out.len() {
+                        let text = self.out.remove(at);
+                        if let Some(item) = at.checked_sub(1).and_then(|i| self.out.get_mut(i)) {
+                            if b.space > 0 {
+                                item.runs.push(Run::plain(LINE_BREAK.to_string().repeat(usize::from(b.space))));
+                                self.lines = self.lines.saturating_add(usize::from(b.space));
+                            }
+                            item.runs.extend(text.runs);
+                        }
+                    }
+                    if list != ListKind::None {
+                        open = Some((b.item, self.out.len().saturating_sub(1)));
+                    }
                 }
             }
         }
@@ -1103,6 +1139,15 @@ fn push_text(cur: &mut Vec<Run>, text: &str, style: &Style) {
         run.text.push_str(text);
     } else {
         cur.push(Run::new(text, style.clone()));
+    }
+}
+
+/// The kind and the level a list item with `marker` has here.
+fn list_of(marker: &Marker, depth: u8) -> (ListKind, u8) {
+    match marker {
+        Marker::Bullet => (ListKind::Bullet, depth),
+        Marker::Number(_) | Marker::Label(_) => (ListKind::Numbered, depth),
+        Marker::None => (ListKind::None, 0),
     }
 }
 

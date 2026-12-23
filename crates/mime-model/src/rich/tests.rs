@@ -841,6 +841,7 @@ fn a_horizontal_line_stays_a_line_and_one_in_a_kept_table_leaves_no_character_be
     assert_eq!(serde_json::from_str::<RichText>(&serde_json::to_string(&t).unwrap()).unwrap(), t);
     // Words beside a line stay beside it, in their order.
     let beside = RichText::from_paragraphs(vec![Paragraph::new(vec![Run::plain("x"), Run::rule(), Run::plain("y")], ListKind::None)]);
+    assert_eq!(beside.to_plain(), "x\n----------\ny");
     assert_eq!(from_html(&to_html(&beside)).to_plain().split_whitespace().collect::<Vec<_>>(), ["x", "----------", "y"]);
     // A kept table's cells hold text alone.
     let table = from_html_for_compose("<table border=1><tr><td>a<hr>b</td><td>c</td></tr></table>");
@@ -857,7 +858,45 @@ fn a_line_in_a_numbered_item_leaves_the_numbers_going() {
         "<ol><li>One</li><li><div style='border-top:1px solid #ccc'>Two</div></li></ol>",
     ] {
         let t = from_html(html);
-        assert!(t.to_plain().contains("2. Two"), "{html}: {:?}", t.to_plain());
+        assert!(t.to_plain().replace("----------\n", "").contains("2. Two"), "{html}: {:?}", t.to_plain());
         assert_eq!(from_html(&to_html(&t)), t, "{html}");
     }
+}
+
+#[test]
+fn a_line_at_the_start_of_an_item_is_that_items() {
+    let items = |html: &str| {
+        let t = from_html(html);
+        assert_eq!(from_html(&to_html(&t)), t, "{html}");
+        t.paragraphs().iter().map(|p| (p.list, p.text().replace('\u{fffc}', "-"))).collect::<Vec<_>>()
+    };
+    let (n, b) = (ListKind::Numbered, ListKind::Bullet);
+    let of = |list: &[(ListKind, &str)]| list.iter().map(|(k, t)| (*k, t.to_string())).collect::<Vec<_>>();
+    assert_eq!(items("<ol><li>One</li><li><hr>Two</li><li>Three</li></ol>"), of(&[(n, "One"), (n, "-Two"), (n, "Three")]));
+    assert_eq!(items("<ol><li><hr><hr>One<hr></li><li>Two</li></ol>"), of(&[(n, "--One-"), (n, "Two")]));
+    assert_eq!(items("<ol><li>One</li><li><div style='border-top:1px solid #ccc'>Two</div></li></ol>"), of(&[(n, "One"), (n, "-Two")]));
+    // An item of a line alone keeps its number.
+    assert_eq!(items("<ol><li>One</li><li><hr></li><li>Three</li></ol>"), of(&[(n, "One"), (n, "-"), (n, "Three")]));
+    assert_eq!(items("<ul><li>One</li><li><hr>Two<ul><li><hr>In</li></ul></li></ul>"), of(&[(b, "One"), (b, "-Two"), (b, "-In")]));
+    // So does a bullet, and the first of a list after another list.
+    assert_eq!(items("<ul><li><hr></li><li><hr></li><li>Two</li></ul>"), of(&[(b, "-"), (b, "-"), (b, "Two")]));
+    assert_eq!(items("<ol><li><hr></li></ol><ol><li>Two</li></ol>"), of(&[(n, "-"), (ListKind::None, ""), (n, "Two")]));
+    // With text on both sides the item stays one, with the blank line it has.
+    assert_eq!(items("<ol><li>Intro<hr>Two<hr>End</li><li>Three</li></ol>"), of(&[(n, "Intro-Two-End"), (n, "Three")]));
+    assert_eq!(items("<ol><li><hr><br>Two</li><li>Three</li></ol>"), of(&[(n, "-\u{2028}Two"), (n, "Three")]));
+    // The blank lines before a line stay too.
+    let blank = to_html(&from_html_with_pictures("<ol><li>One<br><br><hr>Two</li><li><hr><br><hr>x</li></ol>", &mut |_| None));
+    assert!(blank.contains("One<br><br><hr>Two") && blank.contains("<hr><br><hr>x"), "{blank}");
+    assert_eq!(to_html(&from_html_with_pictures(&blank, &mut |_| None)), blank);
+    // An item of several lines, each an item where a break starts one, goes on as a list.
+    let several = items("<ol><li>a<br>b<hr>c<br>d</li><li>e</li></ol>");
+    assert_eq!(several, of(&[(n, "a"), (n, "b-c"), (n, "d"), (n, "e")]));
+    // A line isn't put in the item before its own, and one after an inner list keeps the outer numbers going.
+    assert_eq!(items("<ol><li>One</li><li><div style='background:#ffc'><hr>Two</div></li></ol>")[0], of(&[(n, "One")])[0]);
+    let outer = from_html("<ol><li>One<ul><li>In</li></ul><hr></li><li>Two</li></ol>").to_plain();
+    assert!(outer.contains("2. Two"), "{outer}");
+    // Text of the outer item after an inner list isn't the inner one's.
+    assert_eq!(items("<ul><li>One<ul><li>In</li></ul>Out</li></ul>").len(), 3);
+    // Between two lists it is nobody's.
+    assert_eq!(items("<ol><li>One</li></ol><hr><p>After</p>").iter().filter(|(k, _)| *k == n).count(), 1);
 }

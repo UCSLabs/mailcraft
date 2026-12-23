@@ -1250,3 +1250,12 @@ fn a_manual_line_break_ends_a_plain_typing_step() {
     assert!(body.undo());
     assert_eq!(body.plain(), "abc");
 }
+
+#[test]
+fn text_that_fills_the_document_stays_when_a_line_or_a_picture_after_it_does_not_fit() {
+    for over in [Run::rule(), Run::picture(1, Style::default())] {
+        let full = Paragraph::new(vec![Run::plain("x".repeat(MAX_CHARS)), over], ListKind::Bullet);
+        let t = RichText::from_paragraphs(vec![full]);
+        assert_eq!((t.len(), t.paragraphs().len(), t.paragraphs()[0].runs.len()), (MAX_CHARS, 1, 1));
+    }
+}

@@ -100,3 +100,22 @@ fn an_html_signature_of_a_logo_and_a_line_still_says_what_the_logo_shows() {
     let text = super::signature::html_stand_in("<hr><img src=\"https://lumen.example/logo.png\" alt=\"Lumen logo\">");
     assert!(text.to_plain().contains("Lumen logo"), "{}", text.to_plain());
 }
+
+#[test]
+fn a_draft_turned_to_plain_text_still_has_its_line_when_it_is_opened_again() {
+    let mut s = session();
+    let id = draft(&mut s, "<html><body><div>Above</div><hr><div>Below</div></body></html>");
+    run(&mut s, "mail.editDraft", json!({"id": id}));
+    run(&mut s, "compose.formatPlain", json!({}));
+    let id = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    run(&mut s, "compose.close", json!({}));
+    run(&mut s, "mail.editDraft", json!({"id": id}));
+    assert_eq!(compose(&s).format, crate::BodyFormat::Plain, "in the format the owner chose");
+    run(&mut s, "compose.formatHtml", json!({}));
+    assert!(compose(&s).body.text().has_rules());
+    // What is sent as plain text is plain text alone.
+    run(&mut s, "compose.formatPlain", json!({}));
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let body = &s.mailbox.message(sent).unwrap().body;
+    assert!(body.html.is_none() && body.text.contains("----------"), "{body:?}");
+}
