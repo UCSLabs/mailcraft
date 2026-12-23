@@ -43,9 +43,10 @@ fn drawn(html: &str, id: &str) -> bool {
 /// A `cid:` the pane never reads as an `<img>`: inside content it drops or shows as text, a
 /// doctype or `<?…>` it ends at the first `>`, another tag's attribute value, an element of
 /// another name, or an `src` past the attributes it keeps.
-const NEVER_A_PICTURE: [&str; 22] = [
+const NEVER_A_PICTURE: [&str; 23] = [
     "<script>const s = '<img src=\"cid:logo@a.example\">';</script>",
     "<!-- c --><script>const s = '<img src=\"cid:logo@a.example\">';</script>",
+    "<!-- c --!><script>const s = '<img src=\"cid:logo@a.example\">';</script>",
     "<SCRIPT type=module>let s = '<img src=cid:logo@a.example>'</SCRIPT>",
     "<script>never ended <img src=\"cid:logo@a.example\">",
     "<style>/* <img src=\"cid:logo@a.example\"> */ p { color: red }</style>",
@@ -70,9 +71,10 @@ const NEVER_A_PICTURE: [&str; 22] = [
 
 /// A picture the pane draws, written in ways a reading of its own may miss: right after a comment
 /// of each kind the pane ends, its address broken over lines or padded as the pane reads it.
-const A_PICTURE: [&str; 12] = [
+const A_PICTURE: [&str; 13] = [
     "<img src=\"cid:logo@a.example\">",
     "<!-- a --><img src=\"cid:logo@a.example\">",
+    "<!-- a --!><img src=\"cid:logo@a.example\">",
     "<!----><img src=\"cid:logo@a.example\">",
     "<!--><img src=\"cid:logo@a.example\">",
     "<!---><img src=\"cid:logo@a.example\">",

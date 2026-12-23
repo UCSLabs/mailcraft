@@ -9,6 +9,7 @@
 use std::fmt;
 
 use crate::http::{EndpointError, TransportError};
+use crate::response_codes::published;
 
 /// The most a server may ask the client to wait, in milliseconds (five minutes); more is
 /// taken as this.
@@ -20,7 +21,7 @@ pub const MIN_BACK_OFF_MS: u32 = 1_000;
 pub const DEFAULT_BACK_OFF_MS: u32 = 1_000;
 /// The longest response code kept.
 const MAX_CODE: usize = 64;
-/// What a log line says in place of a code that is none of those named here
+/// What a log line says in place of a code that is none of the service's published list
 /// ([`ResponseCode::logged`]).
 pub(crate) const UNLOGGED_CODE: &str = "a code not named in the log";
 
@@ -129,12 +130,16 @@ impl ResponseCode {
         }
     }
 
-    /// The code as a log line may say it (#2682): its name when it is one named above, else a
-    /// fixed text (`UNLOGGED_CODE`). Any other is whatever letters and digits the server wrote,
-    /// which could be the password it was sent: it goes in the reason the owner reads, never in
-    /// the log. For callers outside the crate too; an [`Error`] has [`Error::logged`].
+    /// The code as a log line may say it (#2682): its name when it is exactly one of the service's
+    /// published list (`response_codes`), as every one named above is,
+    /// else a fixed text (`UNLOGGED_CODE`). A published name is not anything of the owner's, and a
+    /// refusal of a kind not met before then names itself in the log. Anything else is whatever
+    /// letters and digits the server wrote, which could be the password it was sent, even one
+    /// written as a code is: it goes in the reason the owner reads, never in the log. For callers
+    /// outside the crate too; an [`Error`] has [`Error::logged`].
     pub fn logged(&self) -> String {
         match self {
+            Self::Other(code) if published(code) => code.clone(),
             Self::Other(_) => UNLOGGED_CODE.to_owned(),
             named => named.to_string(),
         }
@@ -251,7 +256,7 @@ impl fmt::Display for Error {
 impl Error {
     /// The error as a log line may say it (#2682): the reason the owner reads (its `Display`),
     /// with a server's code written as [`ResponseCode::logged`] writes it, so that a code
-    /// [`ResponseCode`] doesn't name never reaches the log.
+    /// that could be anything (a password) never reaches the log.
     pub fn logged(&self) -> String {
         match self {
             Self::Server(code) => format!("the server answered with {}", code.logged()),

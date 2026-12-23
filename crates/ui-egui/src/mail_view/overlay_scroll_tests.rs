@@ -101,7 +101,8 @@ fn a_list_with_a_floating_bar_still_scrolls() {
     assert!(harness.state().hit.rect("listScroll", 0).is_none());
 }
 
-/// Both actions stay clear of the thumb in overlay mode and keep their old positions in lane mode.
+/// Both actions stay clear of the thumb in overlay mode; in lane mode they keep only the room the
+/// selected row's card needs (#2955).
 #[test]
 fn quick_actions_make_room_only_for_a_floating_scrollbar() {
     for overlay in [false, true] {
@@ -111,7 +112,8 @@ fn quick_actions_make_room_only_for_a_floating_scrollbar() {
         harness.run_steps(2);
         let flag = harness.state().hit.rect("messageFlag", row.id).unwrap();
         let delete = harness.state().hit.rect("messageDelete", row.id).unwrap();
-        let inset = if overlay { crate::widgets::OVERLAY_SCROLL_INSET } else { 0.0 };
+        let card_room = ROW_CARD_INSET + QUICK_CARD_GAP;
+        let inset = if overlay { crate::widgets::OVERLAY_SCROLL_INSET.max(card_room) } else { card_room };
         assert!((flag.max.x - (rect.max.x - inset)).abs() < 0.01);
         assert!(delete.max.x < flag.min.x);
     }

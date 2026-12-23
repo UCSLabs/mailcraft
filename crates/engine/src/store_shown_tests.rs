@@ -77,3 +77,24 @@ fn a_search_that_reads_bodies_finds_what_the_pane_shows_of_one_on_disk() {
     assert!(found(&mut s, "lunch"));
     assert!(!found(&mut s, "wire"));
 }
+
+/// #3086: an undo lists its messages again, and a search there reads texts in from the disk. That
+/// is none of the step's: what a download changes in such a message since stays through the redo.
+#[test]
+fn a_redo_leaves_a_message_alone_whose_text_the_undos_search_read_in() {
+    let tmp = Temp::new("shown-lean-undo");
+    let (mut s, id) = lean_mailbox(&tmp.file());
+    let folder = s.mailbox.inbox().unwrap();
+    let other = s.mailbox.add_message(Message { folder, subject: "Lunch".into(), ..Default::default() }).unwrap();
+    s.run("mail.select", &json!({"ids": [other]})).unwrap();
+    s.run("mail.flag", &json!({"id": other})).unwrap();
+    s.view.search = "lunch".into();
+    assert!(s.mailbox.message(id).unwrap().html_kept());
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(!s.mailbox.message(id).unwrap().html_kept(), "the search read it in");
+    let read = !s.mailbox.message(id).unwrap().read;
+    s.mailbox.message_mut(id).unwrap().read = read;
+    s.run("edit.redo", &json!({})).unwrap();
+    assert_eq!(s.mailbox.message(id).unwrap().read, read);
+    assert!(s.mailbox.message(other).unwrap().flag != Default::default(), "the flag is done again");
+}

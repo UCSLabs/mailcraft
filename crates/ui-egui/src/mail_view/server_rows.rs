@@ -195,7 +195,7 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
     let rule = t.rule;
     p.line_segment([pos2(body.min.x, rect.max.y - 0.5), pos2(rect.max.x, rect.max.y - 0.5)], Stroke::new(1.0, rule));
     if in_columns {
-        super::columns::paint(app, ui, &m, rect, unread, 1, false, true);
+        super::columns::paint(app, ui, &m, rect, unread, 1, false, true, under);
     } else {
         let left = rect.min.x + TEXT_LEFT;
         let (time_end, text_end) = (rect.max.x - TIME_RIGHT, rect.max.x - TEXT_RIGHT);
@@ -223,12 +223,7 @@ fn result_row(app: &mut MailApp, ui: &mut Ui, index: usize, rect: Rect, shade: b
         let who = m.from.display().to_string();
         let who_font = if unread { semibold(SENDER_TEXT) } else { regular(SENDER_TEXT) };
         paint_clipped(p, pos2(left, line1), (text_end.min(x - 4.0) - left).max(0.0), &who, who_font, t.text);
-        let date = crate::dates::list_label(
-            mailcraft_engine::list::when(&m),
-            app.session.now(),
-            app.session.offset_at(m.date),
-            app.session.prefs.twelve_hour,
-        );
+        let date = crate::dates::mail_label(&app.session, m.account, mailcraft_engine::list::when(&m));
         let (font, color) = if unread { (semibold(LIST_TEXT), t.text_ink_on(t.accent_text, under)) } else { (regular(LIST_TEXT), t.text) };
         let date_w = p.text(pos2(time_end, line2), Align2::RIGHT_CENTER, &date, font.clone(), color).width();
         // In a search of every mailbox the folder it is in, under the time (or before it, with no

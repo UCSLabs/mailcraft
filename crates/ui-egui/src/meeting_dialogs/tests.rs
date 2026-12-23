@@ -294,7 +294,7 @@ fn on_a_calendar_server(harness: &mut Harness, event: Id) -> Id {
     let href = "https://dav.example.org/cal/ada/work/";
     let have = mailbox.calendars.iter_mut().find(|c| c.id == calendar).unwrap();
     (have.origin.id, have.rights) = (href.into(), mailcraft_model::Rights::Read);
-    let collection = mailcraft_model::DavCollectionState { href: href.into(), ..Default::default() };
+    let collection = mailcraft_model::DavCollectionState { href: href.into(), read_only: false, ..Default::default() };
     mailbox.account_mut(account).unwrap().dav = Some(mailcraft_model::DavServer { collections: vec![collection], ..Default::default() });
     calendar
 }
@@ -343,6 +343,24 @@ fn a_change_a_calendar_server_cannot_take_is_refused_before_anything_is_asked() 
     let app = harness.state_mut();
     let _ = app.run("ui.openWindow", json!({"event": planning}));
     assert!(app.dialog.take().is_some(), "which of the series");
+}
+
+/// While changes go up to a calendar server (#209 D6), a series of its can be deleted from here: which
+/// is meant, one day or all of it, is asked as for any other, and nothing goes before the answer.
+#[test]
+fn deleting_a_calendar_servers_series_asks_which_while_changes_go_up() {
+    let (mut harness, _) = served(vec![planning()]);
+    let planning = id_of(&harness, "Planning");
+    on_a_calendar_server(&mut harness, planning);
+    let app = harness.state_mut();
+    app.session.switch_dav(Some("1"));
+    let event = app.session.mailbox.event_mut(planning).unwrap();
+    (event.attendees, event.recurrence) = (Vec::new(), Some(mailcraft_model::Recurrence::default()));
+    let day = event.start.date;
+    (app.session.sel.event, app.session.sel.event_day) = (Some(planning), Some(day));
+    let said = app.run("calendar.delete", json!({"id": planning}));
+    assert!(app.dialog.take().is_some(), "{said:?}");
+    assert!(app.session.mailbox.event(planning).is_some() && app.session.mailbox.event_changes.is_empty());
 }
 
 /// A new meeting in a calendar that is only read can still be kept on this computer: that is what is
