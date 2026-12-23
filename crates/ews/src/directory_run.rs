@@ -1422,8 +1422,9 @@ fn refusal(mut outcome: EventOutcome, asked: Asked) -> EventOutcome {
         }
         // (Any other code is named, as the short identifier it is, and the log says the refusal
         // with the kind of change: the next refusal of a new kind names itself, #2682. The log
-        // names the code only when it is one named here (`ResponseCode::logged`). Nothing else
-        // the server wrote is kept, and nothing of the event is logged.)
+        // names the code only when it is one of the service's published list
+        // (`ResponseCode::logged`). Nothing else the server wrote is kept, and nothing of the
+        // event is logged.)
         Asked::Code(code) => {
             log::warn!("ews calendar: the server refused an event change ({:?}) with {}", outcome.op.kind, code.logged());
             outcome.result = EventResult::Refused;
@@ -1574,3 +1575,7 @@ mod contact_notes_tests;
 #[cfg(test)]
 #[path = "directory_changes_tests.rs"]
 mod changes_tests;
+
+#[cfg(test)]
+#[path = "contact_address_tests.rs"]
+mod contact_address_tests;
