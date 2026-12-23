@@ -23,8 +23,11 @@ mod job_sign_in_run_tests;
 #[cfg(test)]
 mod job_sign_in_tests;
 pub mod jobs;
+// (The browser has no mailbox file, and no credential store.)
 #[cfg(test)]
 mod mail_scope_tests;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod mailbox_keys;
 pub mod platform;
 pub mod secrets;
 #[cfg(test)]

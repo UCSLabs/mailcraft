@@ -1,0 +1,1 @@
+| 2026-12-22 | Gaps of the security baseline closed or narrowed: DLLs from System32 alone and Control Flow Guard on Windows, GPG signing ready for a key, pictures over `https`, the settings' names encrypted, passwords overwritten in memory, no paths in errors, the browser build's data removable, and the mailbox encrypted where its owner turns that on |

@@ -1878,6 +1878,10 @@ pub struct Session {
     /// content folder beside the mailbox file, where there is one (the desktop); the browser,
     /// which keeps everything in memory, never asks.
     pub content_source: Option<Arc<dyn crate::io::ContentSource>>,
+    /// Where the host finds the key of an encrypted mailbox `file.open` is pointed at
+    /// (`crate::store::seal`). `None`: such a mailbox opens only if it was unlocked already.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub mailbox_keys: Option<Arc<dyn crate::store::seal::MailboxKeys>>,
     /// The font files that print the scripts the bundled faces lack (Chinese, Arabic…), best
     /// first, read when something is printed ([`crate::print`], #32). `None`: the system's own
     /// ([`crate::system_fonts::fallback_paths`]), wherever the print is made; empty, the bundled
@@ -2232,6 +2236,8 @@ impl Session {
             sealer: None,
             decryptions: Default::default(),
             content_source: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            mailbox_keys: None,
             print_fallbacks: None,
             loads: 0,
             unsearched: 0,

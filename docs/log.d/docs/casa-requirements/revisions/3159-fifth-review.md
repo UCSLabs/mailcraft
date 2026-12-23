@@ -1,0 +1,1 @@
+| 2026-12-23 | patch | CASA-4.1.1, DASA-1.1.1, DASA-1.2.1, DASA-1.2.2 and DASA-1.3.2: evidence after the fifth review; DASA-1.2.1 says when an owner who left the store locked is asked again; no status changed |

@@ -129,7 +129,7 @@ pub enum Dialog {
     /// The password for a Send/Receive. Kept in memory only.
     Password {
         account: Id,
-        password: String,
+        password: mailcraft_model::secret::Secret,
         /// The owner clicked its eye: shown until the next click or the dialog's end (#438).
         shown: bool,
         /// The outgoing (SMTP) server's own password, not the account's (#1089).
@@ -525,7 +525,7 @@ impl Dialog {
             }
             "password" => Dialog::Password {
                 account: id("account")?,
-                password: String::new(),
+                password: Default::default(),
                 shown: false,
                 outgoing: params.get("outgoing").and_then(Value::as_bool).unwrap_or(false),
             },
@@ -641,13 +641,21 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
     let question = |title: &str, text: String, action: &str| Some(Question::new(title, text, action, Value::Null));
     match id {
         // Everything MailCraft keeps on this computer (#177).
-        "ui.removeAllData" if app.services.data_wipe.is_some() && !app.data_removed => Some(crate::data_removal::question()),
+        "ui.removeAllData" if !app.data_removed => app.services.data_wipe.as_ref().map(|host| crate::data_removal::question(host.in_browser())),
         // The mailbox kept in the browser, written over for good: a copy offered first.
         "ui.replaceStoredMailbox" => crate::opening::replace_question(app),
         // In the browser, another mailbox where the one kept there is: a copy offered first.
         "file.new" | "file.open" if crate::opening::replaces_kept(app, id, params) => Some(crate::opening::replace_kept_question(app)),
         // A mailbox from a file: where its accounts connect to.
         "ui.confirmServers" if app.unconfirmed => Some(app.confirm_servers_question()),
+        // Every sign-in of a removed Microsoft account: what else stops.
+        "ui.endMicrosoftSessions" => crate::microsoft_removed::question(app),
+        // Pictures that https didn't bring, by plain http: who can see it.
+        "ui.downloadPicturesUnencrypted" => question(
+            tl!("Download Without Encryption"),
+            tl!("Some of this message's pictures couldn't be downloaded over an encrypted connection. Without one, anyone on the network between you and the sender's server can see which pictures you download, and can change them.").to_string(),
+            tl!("Download without encryption"),
+        ),
         // Pictures in all mail, switched on from the bar above a message or File › Options (#910):
         // what it tells every sender. Turning it off asks nothing.
         "ui.downloadPicturesAutomatically" if !app.ui.download_pictures && params.get("value").and_then(Value::as_bool) != Some(false) => {
@@ -3080,7 +3088,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 ui.label(crate::i18n::fmt(asked, &[("account", &who)]));
                 // (The room round its text that a field has by default.)
                 let room = egui::Margin::from(ui.spacing().button_padding);
-                let resp = crate::secret_field::field(ui, password, shown, watch, room, |edit| edit);
+                let resp = crate::secret_field::field(ui, password.text_mut(), shown, watch, room, |edit| edit);
                 crate::text_menu::hold(&resp);
                 ui.label(
                     egui::RichText::new(tl!("MailCraft keeps it in memory until you close the app. It is never written to disk."))
@@ -3093,8 +3101,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             });
             close |= !open;
             if submit {
-                let params =
-                    if *outgoing { json!({"account": account, "smtpPassword": password}) } else { json!({"account": account, "password": password}) };
+                let params = if *outgoing {
+                    json!({"account": account, "smtpPassword": password.as_str()})
+                } else {
+                    json!({"account": account, "password": password.as_str()})
+                };
                 let r = app.execute("ui.sync", params);
                 // The typed password doesn't linger in the dialog's memory.
                 password.clear();
@@ -3614,6 +3625,17 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     after_show(app);
 }
 
+/// The Public Folders dialog's line for a List whose Send/Receive couldn't start, by whether the ask
+/// `waits` for the next one. As the status bar does, it names a file and not where that is.
+pub(crate) fn list_not_started(why: &str, waits: bool) -> String {
+    let why = crate::file_names::names_only(why);
+    if waits {
+        crate::i18n::fmt(tl!("{why} The list is read at the next Send/Receive."), &[("why", &why)])
+    } else {
+        crate::i18n::fmt(tl!("{why} Press List again to ask for it."), &[("why", &why)])
+    }
+}
+
 /// What a dialog asked for that must wait for the dialog's frame: the Public Folders listing's
 /// Send/Receive (#1263). Started while the dialog is drawn, a password question it opens would be
 /// restored over by the dialog itself; started here, once the dialog is back in place (or gone),
@@ -3633,11 +3655,7 @@ pub(crate) fn after_show(app: &mut MailApp) {
         // status line when the same frame closed it — a List pressed under Work Offline would
         // else leave the owner without a word (#1365 review).)
         if let Some(Dialog::PublicFolders { error, .. }) = &mut app.dialog {
-            *error = if waits {
-                crate::i18n::fmt(tl!("{why} The list is read at the next Send/Receive."), &[("why", &e)])
-            } else {
-                crate::i18n::fmt(tl!("{why} Press List again to ask for it."), &[("why", &e)])
-            };
+            *error = list_not_started(&e, waits);
         } else {
             app.status(e);
         }
