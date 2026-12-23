@@ -30470,6 +30470,13 @@ msgid "{n} MB"
 msgstr "{n} MB"
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+msgid "{n} Outbox message needs attention"
+msgid_plural "{n} Outbox messages need attention"
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "{n} Public key was imported."
 msgid_plural "{n} Public keys were imported."

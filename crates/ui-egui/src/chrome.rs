@@ -461,6 +461,31 @@ pub(crate) fn sync_shown(app: &MailApp) -> SyncShown {
         return SyncShown::Bar { label, fraction };
     }
     let sync = &app.session.sync_status;
+    if !app.syncing() && !waiting_for_owner {
+        let mailbox = &app.session.mailbox;
+        let held = match app.session.fresh_counts() {
+            Some(counts) => mailbox
+                .folders
+                .iter()
+                .filter(|folder| folder.kind == mailcraft_model::FolderKind::Outbox)
+                .flat_map(|folder| counts.ids(folder.id))
+                .filter_map(|&id| mailbox.message(id))
+                .filter(|message| !message.held.is_empty())
+                .count(),
+            None => mailbox
+                .messages
+                .values()
+                .filter(|message| {
+                    !message.held.is_empty()
+                        && mailbox.folder(message.folder).is_some_and(|folder| folder.kind == mailcraft_model::FolderKind::Outbox)
+                })
+                .count(),
+        };
+        if held > 0 {
+            let label = tln!(held, "{n} Outbox message needs attention", "{n} Outbox messages need attention");
+            return SyncShown::Text(label);
+        }
+    }
     if sync.is_empty() { SyncShown::Nothing } else { SyncShown::Text(sync.clone()) }
 }
 
@@ -631,6 +656,11 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                                 app.status(e);
                             }
                         }
+                        // In modules without a message list, refresh the same folder index the
+                        // mail view uses so the status need only inspect the Outbox messages.
+                        if app.session.fresh_counts().is_none() {
+                            app.session.folder_counts();
+                        }
                         let shown_sync = sync_shown(app);
                         if shown_sync != SyncShown::Nothing {
                             // Waiting for the owner in the browser (or for an administrator on
@@ -661,7 +691,7 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                             }
                             // Under the pointer, the run's own words say where it is.
                             let tip = match &shown_sync {
-                                SyncShown::Bar { .. } if !app.session.sync_status.is_empty() => {
+                                SyncShown::Bar { .. } | SyncShown::Text(_) if !app.session.sync_status.is_empty() => {
                                     format!("{}\n{}", app.session.sync_status, tl!("Show Send/Receive Progress"))
                                 }
                                 _ => tl!("Show Send/Receive Progress").to_string(),

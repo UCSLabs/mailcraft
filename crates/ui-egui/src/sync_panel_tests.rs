@@ -761,3 +761,23 @@ fn a_row_says_where_it_is_in_one_line() {
     assert_eq!(full(40, 900, true).as_deref(), Some("Full messages: 40 of 900 · Paused until the next Send/Receive"));
     assert_eq!(full(900, 900, true), None, "all of them are here");
 }
+
+#[test]
+fn the_status_bar_reports_a_held_outbox_message_after_sync() {
+    let (mut app, accounts, _) = app();
+    let account = accounts[0];
+    let outbox = app.session.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    let held =
+        app.session.mailbox.add_message(Message { account, folder: outbox, held: "Delivery was interrupted".into(), ..Default::default() }).unwrap();
+    app.status_msg = None;
+    app.session.folder_counts();
+    app.session.sync_status = "Up to date".into();
+
+    assert!(
+        matches!(crate::chrome::sync_shown(&app), crate::chrome::SyncShown::Text(ref text) if text.contains("needs attention")),
+        "the status bar should report the held message after the transient warning is gone"
+    );
+
+    app.session.mailbox.message_mut(held).unwrap().held.clear();
+    assert_eq!(crate::chrome::sync_shown(&app), crate::chrome::SyncShown::Text("Up to date".into()));
+}
