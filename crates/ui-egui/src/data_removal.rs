@@ -212,7 +212,7 @@ pub(crate) struct Finished {
     /// The imported keys whose entry in the credential store is still there.
     imported_left: Vec<crate::own_keys::ImportedKey>,
     /// The other entries still there.
-    keys_left: Vec<String>,
+    keys_left: crate::Stayed,
     /// What the store said of itself while it was asked, taken on the thread that asked it (the
     /// window leaves the store's say to the thread meanwhile).
     trouble: Option<crate::StoreTrouble>,
@@ -257,17 +257,21 @@ impl<T: Send + 'static> Parked<T> {
     }
 }
 
-/// The sign-ins taken out of the credential store: what is still there, and what the store said
-/// of itself meanwhile.
-fn forget_in_store(
+/// The sign-ins and imported keys taken out of the credential store: what may still be there of
+/// each, and why the store couldn't be used. Its state is asked once for both (one prompt, not
+/// two), and keys that fail leave the sign-ins their turn.
+pub(crate) fn forget_in_store(
     store: Option<&dyn crate::SecretStore>,
-    imported: Vec<crate::own_keys::ImportedKey>,
+    mut imported: Vec<crate::own_keys::ImportedKey>,
     keys: Vec<String>,
-) -> (Vec<crate::own_keys::ImportedKey>, Vec<String>, Option<crate::StoreTrouble>) {
-    let Some(store) = store else { return (Vec::new(), Vec::new(), None) };
-    let imported_left = crate::security::forget_imported_keys(store, imported);
-    let keys_left = crate::delete_and_check(store, keys);
-    (imported_left, keys_left, store.take_trouble())
+) -> (Vec<crate::own_keys::ImportedKey>, crate::Stayed, Option<crate::StoreTrouble>) {
+    let Some(store) = store else { return (Vec::new(), crate::Stayed::default(), None) };
+    let names: Vec<String> = imported.iter().map(|k| k.store_key.clone()).collect();
+    let run = crate::Forgetting::start(store, names.first().or(keys.first()));
+    let (names_left, earlier) = run.forget(names);
+    let (keys_left, trouble) = run.forget(keys);
+    imported.retain(|k| names_left.names.contains(&k.store_key));
+    (imported, keys_left, trouble.or(earlier))
 }
 
 /// What a removal whose thread died says.
@@ -339,9 +343,9 @@ impl MailApp {
         // Only now the sign-ins the system remembers: every entry MailCraft noted putting there,
         // whichever mailbox it was for, and those of the accounts here. What stays is listed.
         // (The private keys imported in File › Options › Security too, #30.)
-        let mut left = crate::security::forget_imported(self);
-        left.extend(self.forget_every_secret());
-        let trouble = self.services.secrets.as_ref().and_then(|store| store.take_trouble());
+        let (imported, keys) = (crate::security::take_imported(self), self.secret_keys_to_forget());
+        let (imported_left, keys_left, trouble) = forget_in_store(self.services.secrets.as_deref(), imported, keys);
+        let left = self.sign_ins_left(imported_left, keys_left);
         Ok(self.report_removal(report, left, trouble, false))
     }
 
@@ -433,12 +437,13 @@ impl MailApp {
     }
 
     /// The files and the entries are gone: what could not be removed, in the report the owner
-    /// reads, and the answer. `left` names the credential-store entries still there.
+    /// reads, and the answer. `left` names the credential-store entries that may still be there.
     fn report_removal(&mut self, mut report: WipeReport, left: Vec<String>, trouble: Option<crate::StoreTrouble>, bring_forward: bool) -> Value {
         // Once more after the files: another MailCraft window may have turned it on meanwhile.
         if let Some(why) = self.forget_sign_in_start() {
             report.failed.push((tl!("The programs started when you sign in").to_string(), Why::Io(why)));
         }
+        let stayed = !left.is_empty();
         for key in left {
             report.failed.push((
                 crate::i18n::fmt(tl!("The system's credential store: {key}"), &[("key", &key)]),
@@ -450,7 +455,15 @@ impl MailApp {
         self.subscribed.forget_addresses();
         self.tokens.clear();
         self.graph_tokens.clear();
-        if let Some(trouble) = trouble {
+        if stayed {
+            report.failed.push((
+                tl!("The system's credential store").to_string(),
+                Why::Io(
+                    tl!("something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them")
+                        .to_string(),
+                ),
+            ));
+        } else if let Some(trouble) = trouble {
             report.failed.push((tl!("The system's credential store").to_string(), Why::Io(crate::store_trouble_notice(trouble))));
         }
         if !report.failed.is_empty() || !report.left.is_empty() {
@@ -491,7 +504,7 @@ impl MailApp {
                 let (imported, keys) = (removal.imported.clone(), removal.keys.clone());
                 if removal.recovering {
                     // (Dead again: what was to go is listed as still there.)
-                    let left = self.sign_ins_left(imported, keys);
+                    let left = self.sign_ins_left(imported, crate::Stayed { names: keys, there: Vec::new() });
                     self.report_removal(died(), left, None, true);
                     return;
                 }
@@ -526,11 +539,10 @@ impl MailApp {
     }
 
     /// Note which entries of the credential store stayed, and name them for the report.
-    fn sign_ins_left(&mut self, imported_left: Vec<crate::own_keys::ImportedKey>, keys_left: Vec<String>) -> Vec<String> {
+    fn sign_ins_left(&mut self, imported_left: Vec<crate::own_keys::ImportedKey>, keys_left: crate::Stayed) -> Vec<String> {
         let mut left: Vec<String> = imported_left.iter().map(|k| k.store_key.clone()).collect();
         self.ui.imported_keys = imported_left;
-        left.extend(keys_left.iter().cloned());
-        self.secrets_forgotten(keys_left);
+        left.extend(self.secrets_forgotten(keys_left));
         left
     }
 

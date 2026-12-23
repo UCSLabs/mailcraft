@@ -1058,6 +1058,12 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "Een tekstbestand voor een handtekening mag maximaal 10.000 tekens bevatten."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A time zone of its own"
+msgstr "Een eigen tijdzone"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
@@ -7331,6 +7337,12 @@ msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "Voorlopig worden uw automatische antwoorden niet gewijzigd: {error}"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr "Voor de tijden van de e-mail van dit account in de lijst en het leesvenster. Zonder eigen tijdzone volgen ze Bestand › Opties."
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Forget"
@@ -10644,6 +10656,18 @@ msgid "MailCraft needs your system browser to sign in. You can also use a Google
 msgstr "MailCraft heeft uw systeembrowser nodig om aan te melden. U kunt ook een app-wachtwoord van Google gebruiken."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft houdt deze aanmeldingen niet meer bij. Ze staan mogelijk nog in de referentieopslag van het systeem, in vermeldingen met de naam MailCraft."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft houdt deze sleutel niet meer bij. Die staat mogelijk nog in de referentieopslag van het systeem, in een vermelding met de naam MailCraft."
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
@@ -12582,12 +12606,6 @@ msgstr "In dit exemplaar zijn geen credits van bijdragers opgenomen."
 msgid "No copies on this computer of mail its server has were found"
 msgstr "Er zijn op deze computer geen kopieën gevonden van e-mail die de server heeft"
 
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "Geen referentieopslag antwoordde (op Linux levert GNOME Keyring of KWallet er een)"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -12642,7 +12660,7 @@ msgid "No file manager could be started to show the folder."
 msgstr "Er kon geen bestandsbeheerder worden gestart om de map te tonen."
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "No folders match"
 msgstr "Geen mappen komen overeen"
@@ -13961,6 +13979,12 @@ msgstr "Alleen wanneer ik erom vraag"
 #, fuzzy
 msgid "Only while MailCraft isn't the window in front, and only for the Inboxes of your own accounts."
 msgstr "Alleen wanneer MailCraft niet het voorste venster is, en alleen voor de Postvakken IN van uw eigen accounts."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr "Alleen u kunt stoppen met het bijhouden van aanmeldingen, in het venster"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -15842,6 +15866,12 @@ msgstr "Gedeelde agenda verwijderen"
 msgid "Remove Shared Mailbox"
 msgstr "Gedeeld postvak verwijderen"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Aanmeldingen verwijderen"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17070,7 +17100,7 @@ msgid "Search contacts"
 msgstr "Contactpersonen zoeken"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
 msgstr "Mappen zoeken"
@@ -17124,7 +17154,7 @@ msgid "Searching the server…"
 msgstr "Bezig met zoeken op de server…"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 #, fuzzy
 msgid "Searching…"
 msgstr "Zoeken…"
@@ -19000,6 +19030,12 @@ msgid "Some of these invite the people to a new meeting and some tell them of a 
 msgstr "Sommige nodigen de mensen uit voor een nieuwe vergadering en andere melden hun een wijziging: knip ze een voor een, zodat over elk apart wordt gevraagd. Er is niets gewijzigd."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "Sommige onthouden aanmeldingen staan mogelijk nog in de referentieopslag van het systeem. Ontgrendel deze als die vergrendeld is en druk dan op Aanmeldingen verwijderen bij Bestand › Opties."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Somebody"
@@ -19228,6 +19264,12 @@ msgstr "Nog bezig met indexeren: een deel van de oudere e-mail wordt trager door
 #, fuzzy
 msgid "Stop"
 msgstr "Stoppen"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "Niet meer bijhouden"
 
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
@@ -22296,6 +22338,12 @@ msgstr "De referentieopslag van het systeem"
 #. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "De referentieopslag van het systeem heeft niet geantwoord (op Linux zorgt GNOME Keyring of KWallet daarvoor)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
 msgstr "De referentieopslag van het systeem is vergrendeld, of het ontgrendelen ervan is geweigerd"
 
@@ -23829,7 +23877,7 @@ msgid "Time scale"
 msgstr "Tijdschaal"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "Tijdzone"
@@ -24163,6 +24211,12 @@ msgid "Turn on attachment previews in File › Options."
 msgstr "Schakel voorbeelden van bijlagen in via Bestand › Opties."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "Zet eerst het onthouden uit"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Turned off by your organisation"
@@ -24307,6 +24361,12 @@ msgstr "{what} ongedaan maken"
 #, fuzzy
 msgid "Unfolded"
 msgstr "Uitgevouwen"
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "Ontgrendel de opslag en probeer het opnieuw, of laat MailCraft de sleutel niet meer bijhouden: die kan er dan nog staan."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25008,6 +25068,12 @@ msgstr "Wat geknipt is, is sindsdien veranderd; knip het opnieuw om het te plakk
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "Wat open was bij het sluiten"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "Wat is onthouden, staat mogelijk nog in de referentieopslag van het systeem, in vermeldingen met de naam MailCraft."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -28211,6 +28277,12 @@ msgstr "sommige Bcc-ontvangers hebben hun kopie van dit bericht al, dus het kan 
 #, fuzzy
 msgid "someone@example.org or @example.org"
 msgstr "naam@example.org of @example.org"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
+msgstr "iets wat MailCraft daar bewaarde, staat er mogelijk nog: ontgrendel de opslag als die vergrendeld is, zoek naar vermeldingen met de naam MailCraft en verwijder ze"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -32345,14 +32417,6 @@ msgstr[0] "{n} probleem"
 msgstr[1] "{n} problemen"
 
 #. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} onthouden aanmelding kon niet uit de referentieopslag worden verwijderd"
-msgstr[1] "{n} onthouden aanmeldingen konden niet uit de referentieopslag worden verwijderd"
-
-#. interface
 #: crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} reminder is due"
@@ -32897,6 +32961,16 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "Geen referentieopslag antwoordde (op Linux levert GNOME Keyring of KWallet er een)"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} onthouden aanmelding kon niet uit de referentieopslag worden verwijderd"
+#~ msgstr[1] "{n} onthouden aanmeldingen konden niet uit de referentieopslag worden verwijderd"
 
 #, fuzzy
 #~ msgid "Preview: calendars are read-only for now."

@@ -473,7 +473,8 @@ fn a_store_that_cannot_be_used_keeps_every_name() {
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert_eq!(a.ui.remembered_keys, names);
     assert_eq!(a.secrets_trouble, Some(crate::StoreTrouble::Locked));
-    assert_eq!(a.status_msg.as_ref().map(|(text, _)| text.clone()), Some(crate::store_trouble_notice(crate::StoreTrouble::Locked)));
+    let said = a.status_msg.as_ref().map(|(text, _)| text.clone()).unwrap_or_default();
+    assert!(said.contains("may still be in the system's credential store"), "{said}");
 }
 
 /// Open MailCraft's data folder (#460): a host that opens nothing and notes which folder it was
