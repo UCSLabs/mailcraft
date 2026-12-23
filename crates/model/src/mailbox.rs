@@ -558,6 +558,9 @@ pub enum AccountKind {
     /// ([`AccountKind::needs_switch`]): switched off, an account of this kind in a mailbox opens
     /// and shows its mail, but is not kept in step.
     Zimbra,
+    /// A standalone CalDAV / CardDAV account with no mail folders or mail server. Its server is
+    /// [`Account::dav`]; its password is never a mail password.
+    Dav,
     /// A kind this version doesn't know: an account that a newer MailCraft added, in a file that
     /// one wrote (or one whose kind can't be read at all). Only what says which account it is
     /// is read of it; the whole of it is kept as the file had it and written back so
@@ -573,6 +576,11 @@ impl AccountKind {
     /// can't use it.
     pub fn has_server(self) -> bool {
         matches!(self, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra)
+    }
+
+    /// Whether the account connects to any remote server (mail or standalone CalDAV/CardDAV).
+    pub fn connects_to_server(self) -> bool {
+        self.has_server() || self == Self::Dav
     }
 
     /// Whether the account keeps its mail in full only within its mail to keep offline (#143),
@@ -611,6 +619,11 @@ impl AccountKind {
     /// paths and UIDs.
     pub fn server_ids(self) -> bool {
         matches!(self, AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra)
+    }
+
+    /// Whether the account is a standalone CalDAV / CardDAV account with no mail server or folders.
+    pub fn is_dav_only(self) -> bool {
+        self == AccountKind::Dav
     }
 }
 
@@ -1663,7 +1676,13 @@ pub struct Mailbox {
     /// until they have.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contact_place: Option<Id>,
+    /// The owner's chosen default contacts folder (0: On this computer); `None` until set.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub default_contact_folder_id: Option<Id>,
     pub calendars: Vec<Calendar>,
+    /// The owner's chosen default calendar; `None` until set.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub default_calendar_id: Option<Id>,
     #[serde(deserialize_with = "crate::load_limit::capped_map")]
     pub events: BTreeMap<Id, Arc<Event>>,
     #[serde(deserialize_with = "crate::load_limit::capped_map")]
@@ -1907,7 +1926,9 @@ impl Default for Mailbox {
             contact_folders: Vec::new(),
             contact_changes: Vec::new(),
             contact_place: None,
+            default_contact_folder_id: None,
             calendars: Vec::new(),
+            default_calendar_id: None,
             events: BTreeMap::new(),
             tasks: BTreeMap::new(),
             notes: BTreeMap::new(),
@@ -2126,17 +2147,20 @@ impl Mailbox {
         if account.name.trim().is_empty() {
             account.name = account.name_by_default();
         }
+        let is_dav_only = account.kind.is_dav_only();
         self.accounts.push(account);
-        for kind in FolderKind::STANDARD {
-            let fid = self.alloc_id();
-            self.folders.push(Folder {
-                id: fid,
-                account: id,
-                name: kind.default_name().into(),
-                kind,
-                favorite: kind == FolderKind::Inbox,
-                ..Default::default()
-            });
+        if !is_dav_only {
+            for kind in FolderKind::STANDARD {
+                let fid = self.alloc_id();
+                self.folders.push(Folder {
+                    id: fid,
+                    account: id,
+                    name: kind.default_name().into(),
+                    kind,
+                    favorite: kind == FolderKind::Inbox,
+                    ..Default::default()
+                });
+            }
         }
         if self.calendars.is_empty() {
             let cid = self.alloc_id();
@@ -2159,21 +2183,27 @@ impl Mailbox {
         self.accounts.iter_mut().find(|a| a.id == id).ok_or(not_found("account", id))
     }
 
-    /// The placeholder of an empty mailbox, when that is what it has: its only account, with no
-    /// address and no mail. A first start makes one; the first account added takes its place, and
-    /// removing the only account leaves a fresh one (#313).
+    /// The placeholder of an empty mailbox, when that is what it has: its only non-DAV account,
+    /// local, with no address and no mail. A first start makes one; the first mail account added
+    /// takes its place, and removing the only mail account leaves a fresh one (#313).
     pub fn placeholder(&self) -> Option<Id> {
-        match self.accounts.as_slice() {
-            [only] if only.email.is_empty() && self.messages.is_empty() => Some(only.id),
+        if !self.messages.is_empty() {
+            return None;
+        }
+        let mut non_dav = self.accounts.iter().filter(|a| a.kind != AccountKind::Dav);
+        match (non_dav.next(), non_dav.next()) {
+            (Some(only), None) if only.kind == AccountKind::Local && only.email.is_empty() => Some(only.id),
             _ => None,
         }
     }
 
     /// The account new mail is written from: the one the owner chose ([`Mailbox::set_default_account`]),
-    /// else the first one. (A file may name a shared mailbox or an online archive there, which
-    /// [`Mailbox::set_default_account`] never does: it is passed over.)
+    /// else the first one. (A file may name a shared mailbox, an online archive, or a standalone
+    /// DAV account there, which [`Mailbox::set_default_account`] never does: it is passed over.)
     pub fn default_account(&self) -> Option<&Account> {
-        self.account(self.default_account_id).filter(|a| !a.is_shared() && !a.is_archive()).or(self.accounts.first())
+        self.account(self.default_account_id)
+            .filter(|a| !a.is_shared() && !a.is_archive() && a.kind != AccountKind::Dav)
+            .or_else(|| self.accounts.iter().find(|a| a.kind != AccountKind::Dav))
     }
 
     /// Why `account` can't be the default account, or `None` when it can: it is one of the
@@ -2265,6 +2295,12 @@ impl Mailbox {
         self.contact_changes.retain(|change| !going.contains(&change.account));
         let folders: HashSet<Id> = self.contact_folders.iter().filter(|f| going.contains(&f.account)).map(|f| f.id).collect();
         self.contact_folders.retain(|f| !going.contains(&f.account));
+        if self.default_contact_folder_id.is_some_and(|id| id != 0 && (folders.contains(&id) || self.contact_folder(id).is_none())) {
+            self.default_contact_folder_id = None;
+        }
+        if self.default_calendar_id.is_some_and(|id| self.calendar(id).is_none_or(|c| going.contains(&c.origin.account))) {
+            self.default_calendar_id = None;
+        }
         for c in self.contacts.values_mut().filter(|c| folders.contains(&c.folder)) {
             let c = Arc::make_mut(c);
             (c.folder, c.origin) = (0, crate::Origin::default());
@@ -2400,6 +2436,16 @@ impl Mailbox {
         out
     }
 
+    /// Mail accounts in order (excludes standalone [`AccountKind::Dav`] accounts and online archives).
+    pub fn mail_accounts_in_order(&self) -> Vec<&Account> {
+        self.accounts_in_order().into_iter().filter(|a| a.kind != AccountKind::Dav).collect()
+    }
+
+    /// Accounts shown in the mail folder pane, in order (excludes standalone [`AccountKind::Dav`] accounts).
+    pub fn mail_pane_order(&self) -> Vec<&Account> {
+        self.pane_order().into_iter().filter(|a| a.kind != AccountKind::Dav).collect()
+    }
+
     /// Put the account `id` in another place of the folder pane (#702): right before the account
     /// `before`, or last without one. The shared mailboxes opened through it go with it, and
     /// neither account may be a shared mailbox. Only [`Mailbox::account_order`] changes: the
@@ -2410,6 +2456,7 @@ impl Mailbox {
                 None => Err(not_found("account", id)),
                 Some(a) if a.is_shared() => Err(invalid("a shared mailbox stays under the account it is opened through: move that account")),
                 Some(a) if a.is_archive() => Err(invalid("an online archive stays under its mailbox: move that account")),
+                Some(a) if a.kind == AccountKind::Dav => Err(invalid("a calendar and contacts account isn't in the folder pane")),
                 Some(_) => Ok(()),
             }
         };
@@ -2420,7 +2467,7 @@ impl Mailbox {
             }
             own(self, before)?;
         }
-        let was: Vec<Id> = self.accounts_in_order().into_iter().filter(|a| !a.is_shared()).map(|a| a.id).collect();
+        let was: Vec<Id> = self.mail_accounts_in_order().into_iter().filter(|a| !a.is_shared()).map(|a| a.id).collect();
         let mut order: Vec<Id> = was.iter().copied().filter(|a| *a != id).collect();
         let at = before.and_then(|b| order.iter().position(|a| *a == b)).unwrap_or(order.len());
         order.insert(at, id);
@@ -2821,8 +2868,11 @@ impl Mailbox {
         if name.contains('/') && !self.names_may_hold_slashes(account) {
             return Err(invalid("a folder name can't contain /"));
         }
-        if self.account(account).is_none() {
+        let Some(acct) = self.account(account) else {
             return Err(not_found("account", account));
+        };
+        if acct.kind == AccountKind::Dav {
+            return Err(invalid("a calendar and contacts account has no mail folders"));
         }
         if let Some(p) = parent {
             let pf = self.folder(p).ok_or(not_found("folder", p))?;
@@ -5109,7 +5159,24 @@ impl Mailbox {
     pub fn default_calendar(&self) -> Option<Id> {
         // (A copy of a calendar on the web, or one that may only be read: never where an event
         // goes unasked.)
+        if let Some(id) = self.default_calendar_id
+            && self.calendars.iter().any(|c| c.id == id && !c.is_subscribed() && c.can_edit())
+        {
+            return Some(id);
+        }
         self.calendars.iter().find(|c| !c.is_subscribed() && c.can_edit()).map(|c| c.id)
+    }
+
+    /// The default contacts folder: `default_contact_folder_id` if it points to 0 (this computer)
+    /// or an existing writable [`ContactFolder`], otherwise `contact_place` if valid/writable.
+    pub fn default_contact_folder(&self) -> Option<Id> {
+        let usable = |id: Id| id == 0 || self.contact_folder(id).is_some_and(|f| f.writable);
+        if let Some(id) = self.default_contact_folder_id
+            && usable(id)
+        {
+            return Some(id);
+        }
+        self.contact_place.filter(|&id| usable(id))
     }
 
     /// [`Self::default_calendar`], and a calendar of the mailbox's own made when there is none.
@@ -6686,6 +6753,7 @@ impl Mailbox {
         }
         // Before an account is given a new id, which could be the one a missing default names.
         self.repair_default_account(&mut fixed);
+        let mut reassigned_accounts: Vec<(Id, Id)> = Vec::new();
         for a in &mut self.accounts {
             a.clamp_opened_calendars();
             a.clamp_sender_addresses();
@@ -6695,6 +6763,9 @@ impl Mailbox {
                 self.next_id = self.next_id.saturating_add(1);
                 // Its list of categories goes with it, unless the old id is another account's.
                 if !seen.contains(&old) {
+                    if old != 0 {
+                        reassigned_accounts.push((old, a.id));
+                    }
                     if let Some(list) = self.account_categories.remove(&old) {
                         self.account_categories.insert(a.id, list);
                     }
@@ -6719,6 +6790,88 @@ impl Mailbox {
                 }
                 seen.insert(a.id);
                 fixed.push("an account id corrected".into());
+            }
+        }
+        for (old, new_id) in reassigned_accounts {
+            if self.default_account_id == old {
+                self.default_account_id = new_id;
+            }
+            for c in &mut self.calendars {
+                if c.origin.account == old {
+                    c.origin.account = new_id;
+                }
+            }
+            for e in self.events.values_mut() {
+                if e.origin.account == old {
+                    Arc::make_mut(e).origin.account = new_id;
+                }
+            }
+            for c in self.contacts.values_mut() {
+                if c.origin.account == old {
+                    Arc::make_mut(c).origin.account = new_id;
+                }
+            }
+            for f in &mut self.contact_folders {
+                if f.account == old {
+                    f.account = new_id;
+                }
+            }
+            for ch in &mut self.contact_changes {
+                if ch.account == old {
+                    ch.account = new_id;
+                }
+                if let Some(base) = ch.base.as_deref_mut()
+                    && base.origin.account == old
+                {
+                    base.origin.account = new_id;
+                }
+                if let Some(unsure) = ch.unsure.as_deref_mut() {
+                    if let Some(sent) = unsure.sent.as_deref_mut()
+                        && sent.origin.account == old
+                    {
+                        sent.origin.account = new_id;
+                    }
+                    if let Some(card) = unsure.card.as_deref_mut()
+                        && card.origin.account == old
+                    {
+                        card.origin.account = new_id;
+                    }
+                }
+            }
+            for ch in &mut self.event_changes {
+                if ch.account == old {
+                    ch.account = new_id;
+                }
+                if let Some(base) = ch.base.as_deref_mut()
+                    && base.origin.account == old
+                {
+                    base.origin.account = new_id;
+                }
+                for ev in &mut ch.tried {
+                    if ev.origin.account == old {
+                        ev.origin.account = new_id;
+                    }
+                }
+            }
+            for ck in &mut self.event_checks {
+                if ck.account == old {
+                    ck.account = new_id;
+                }
+                if let Some(base) = ck.base.as_deref_mut()
+                    && base.origin.account == old
+                {
+                    base.origin.account = new_id;
+                }
+            }
+            for t in self.tasks.values_mut() {
+                if t.origin.account == old {
+                    Arc::make_mut(t).origin.account = new_id;
+                }
+            }
+            for g in &mut self.task_gone {
+                if g.account == old {
+                    g.account = new_id;
+                }
             }
         }
         // A calendar and contacts server a file names is held to the limits and to the addresses a
@@ -6858,9 +7011,10 @@ impl Mailbox {
                 f.kind = FolderKind::Custom;
             }
         }
-        // (An online archive has the folders its server gives, and none of its own, #1818.)
-        let archives: HashSet<Id> = self.accounts.iter().filter(|a| a.is_archive()).map(|a| a.id).collect();
-        for account in accounts.into_iter().filter(|a| !archives.contains(a)) {
+        // (An online archive has the folders its server gives, and none of its own, #1818; a
+        // standalone DAV account has no mail folders.)
+        let no_standard: HashSet<Id> = self.accounts.iter().filter(|a| a.is_archive() || a.kind.is_dav_only()).map(|a| a.id).collect();
+        for account in accounts.into_iter().filter(|a| !no_standard.contains(a)) {
             for kind in FolderKind::STANDARD {
                 if !has.contains(&(account, kind)) {
                     let id = self.alloc_id();
@@ -7028,6 +7182,19 @@ impl Mailbox {
         self.repair_default_account(&mut fixed);
         // (After the ids are put right: a folder it makes takes a new one.)
         fixed.extend(self.repair_contact_folders());
+        if let Some(id) = self.default_calendar_id
+            && !self.calendars.iter().any(|c| c.id == id)
+        {
+            self.default_calendar_id = None;
+            fixed.push("default calendar that is gone cleared".to_string());
+        }
+        if let Some(id) = self.default_contact_folder_id
+            && id != 0
+            && self.contact_folder(id).is_none()
+        {
+            self.default_contact_folder_id = None;
+            fixed.push("default contacts folder that is gone cleared".to_string());
+        }
         fixed
     }
 
@@ -7035,7 +7202,7 @@ impl Mailbox {
     /// would make the next account added the default.
     fn repair_default_account(&mut self, fixed: &mut Vec<String>) {
         let default = self.default_account_id;
-        if default != 0 && !self.accounts.iter().any(|a| a.id == default && !a.is_shared() && !a.is_archive()) {
+        if default != 0 && !self.accounts.iter().any(|a| a.id == default && !a.is_shared() && !a.is_archive() && a.kind != AccountKind::Dav) {
             self.default_account_id = 0;
             fixed.push("the default account named, which isn't one, set back to the first".to_string());
         }

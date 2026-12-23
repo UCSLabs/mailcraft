@@ -159,6 +159,9 @@ pub(super) fn unsent_lines(mailbox: &Mailbox, unsent: &[(Id, ContactChangeKind)]
 pub(super) fn forget_books(s: &mut Session, account: Id, hrefs: &HashSet<&str>) -> bool {
     let stay = books(&s.mailbox, account).into_keys().filter(|href| !hrefs.contains(href)).map(str::to_string).collect();
     let gone = keep_books(&mut s.mailbox, account, stay).0;
+    if s.mailbox.default_contact_folder_id.is_some_and(|id| id != 0 && s.mailbox.contact_folder(id).is_none()) {
+        s.mailbox.default_contact_folder_id = None;
+    }
     s.dav_contacts.listed.remove(&account);
     s.dav_contacts.ask_again(account);
     if let Some(seen) = s.dav_contacts.seen.get_mut(&account) {

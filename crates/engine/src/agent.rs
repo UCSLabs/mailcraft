@@ -592,6 +592,7 @@ const ACCOUNTS: &[&str] = &[
     // Calendar and contacts servers (#209): choosing where an account's calendars and contacts
     // are, and so where its password may be sent, is the owner's. (The question about a host
     // outside the owner's domain and trusting a certificate join them when their commands exist.)
+    "account.davAdd",
     "account.davSet",
     "account.davOff",
     "account.graphSwitch",
@@ -620,6 +621,8 @@ const ACCOUNTS: &[&str] = &[
     "account.deviceLimits",
     "account.trimDevice",
     "calendar.moveToAccount",
+    "calendar.setDefault",
+    "contacts.setDefault",
     "ui.connectMicrosoft",
     "ui.automaticRepliesSignIn",
     "ui.connectFavorites",
@@ -3157,7 +3160,7 @@ pub fn describe(s: &Session, id: &str, params: &Value) -> String {
     what
 }
 
-fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
+pub(crate) fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
     let label = s.registry.get(id).map(|c| c.label).unwrap_or(id);
     let st = |k: &str| p::str(params, k).unwrap_or("");
     match id {
@@ -3861,9 +3864,12 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 .mailbox
                 .accounts
                 .iter()
-                .filter(|a| a.kind.has_server())
+                .filter(|a| a.kind.connects_to_server())
                 .take(10)
-                .map(|a| format!("{} ({})", clip(&a.email, 80), crate::cmd::account::connects_text(a)))
+                .map(|a| {
+                    let who = if a.email.trim().is_empty() { &a.name } else { &a.email };
+                    format!("{} ({})", clip(who, 80), crate::cmd::account::connects_text(a))
+                })
                 .collect();
             format!("confirm the servers of the mailbox opened from a file, so that it connects to {}", to.join("; "))
         }
@@ -4000,9 +4006,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             };
             // An account with no address to show (a local mailbox) is called "Local mailbox", as
             // File › Info and the window's question call it.
-            let a = match clip(&account.email, 80) {
-                email if email.is_empty() => "Local mailbox".to_string(),
-                email => email,
+            let a = if account.kind == mailcraft_model::AccountKind::Dav {
+                match clip(&account.name, 80) {
+                    name if name.is_empty() => "CalDAV / CardDAV".to_string(),
+                    name => name,
+                }
+            } else {
+                match clip(&account.email, 80) {
+                    email if email.is_empty() => "Local mailbox".to_string(),
+                    email => email,
+                }
             };
             if id == "account.edit" {
                 let new = crate::cmd::account::edited(account, params);
@@ -4042,7 +4055,10 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             // mailboxes opened through it go with it. The placeholder of an empty mailbox isn't
             // removed (the command says so), so it isn't said to leave one.
             let only = s.mailbox.placeholder() != Some(account.id)
-                && s.mailbox.accounts.iter().all(|x| x.id == account.id || x.shared_of == Some(account.id));
+                && s.mailbox
+                    .accounts
+                    .iter()
+                    .all(|x| x.id == account.id || x.shared_of == Some(account.id) || x.kind == mailcraft_model::AccountKind::Dav);
             if only { format!("remove the account {a} (the only account: leaves an empty mailbox)") } else { format!("remove the account {a}") }
         }
         // The one question for keeping in step with Outlook (#661), which the older ids put too:

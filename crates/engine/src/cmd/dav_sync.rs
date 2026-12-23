@@ -929,6 +929,9 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
         c.rights = Rights::default();
     }
     s.mailbox.calendars.retain(|c| !followed_set.contains(&c.id) || stays.contains(&c.id));
+    if s.mailbox.default_calendar_id.is_some_and(|id| s.mailbox.calendar(id).is_none()) {
+        s.mailbox.default_calendar_id = None;
+    }
     let books = super::dav_contacts::forget_books(s, account, &hrefs);
     #[cfg(not(target_arch = "wasm32"))]
     if some_stay && let Some(file) = s.path.clone() {

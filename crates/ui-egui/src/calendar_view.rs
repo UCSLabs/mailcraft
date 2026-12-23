@@ -267,9 +267,12 @@ pub(crate) struct Slot {
     fresh: bool,
     /// The frame it was last drawn in.
     frame: u64,
-    /// The calendar whose block it is picked in, which is where what is typed goes; 0 for the
+    /// The calendar whose block it is picked in, which is where it is drawn; 0 for the
     /// one being worked in (no calendar is shown).
     pub(crate) calendar: Id,
+    /// When set, the explicit destination calendar for quick-entry saves (distinct from
+    /// `calendar` when `front_of` differs from `default_event_calendar`).
+    pub(crate) save_calendar: Option<Id>,
 }
 
 impl Slot {
@@ -277,19 +280,29 @@ impl Slot {
     pub(crate) fn timed(day: Date, minute: i64, step: i64) -> Slot {
         let step = step.clamp(1, DAY_MINUTES);
         let (start, end) = slot_at(day, minute, step);
-        Slot { start, end, all_day: false, anchor: start, cursor: start, step, text: None, fresh: false, frame: 0, calendar: 0 }
+        Slot { start, end, all_day: false, anchor: start, cursor: start, step, text: None, fresh: false, frame: 0, calendar: 0, save_calendar: None }
     }
 
     /// The whole of `day`.
     pub(crate) fn day(day: Date) -> Slot {
         let start = DateTime::at_midnight(day);
         let (end, step) = (start.add_days(1), DAY_MINUTES);
-        Slot { start, end, all_day: true, anchor: start, cursor: start, step, text: None, fresh: false, frame: 0, calendar: 0 }
+        Slot { start, end, all_day: true, anchor: start, cursor: start, step, text: None, fresh: false, frame: 0, calendar: 0, save_calendar: None }
     }
 
     /// The same pick in the block of `calendar`.
     pub(crate) fn in_calendar(self, calendar: Id) -> Slot {
         Slot { calendar, ..self }
+    }
+
+    /// Keep `calendar` as the quick-entry save destination.
+    pub(crate) fn saving_to(self, calendar: Id) -> Slot {
+        Slot { save_calendar: Some(calendar), ..self }
+    }
+
+    /// Keep the display calendar and quick-entry save destination of `from`.
+    fn same_target(self, from: &Slot) -> Slot {
+        Slot { calendar: from.calendar, save_calendar: from.save_calendar, ..self }
     }
 
     /// Stretch a pick of rows from where it began to the one at `minute` of its day.
@@ -312,9 +325,9 @@ impl Slot {
     /// the whole of it.
     fn on_day(&self, day: Date, step: i64) -> Slot {
         if self.all_day {
-            return Slot::day(day).in_calendar(self.calendar);
+            return Slot::day(day).same_target(self);
         }
-        let mut slot = Slot::timed(day, i64::from(self.anchor.minutes_of_day()), step).in_calendar(self.calendar);
+        let mut slot = Slot::timed(day, i64::from(self.anchor.minutes_of_day()), step).same_target(self);
         slot.stretch_to(i64::from(self.cursor.minutes_of_day()));
         slot
     }
@@ -366,10 +379,11 @@ impl Slot {
         self.text.is_none() && self.all_day == other.all_day && self.calendar == other.calendar && other.start >= self.start && other.start < self.end
     }
 
-    /// `params` with the calendar of the block the pick is in, when it is in one.
+    /// `params` with the destination calendar for the pick, when it has one.
     fn there(&self, mut params: Value) -> Value {
-        if let (true, Some(fields)) = (self.calendar != 0, params.as_object_mut()) {
-            fields.insert("calendar".into(), json!(self.calendar));
+        let target = self.save_calendar.unwrap_or(self.calendar);
+        if let (true, Some(fields)) = (target != 0, params.as_object_mut()) {
+            fields.insert("calendar".into(), json!(target));
         }
         params
     }
@@ -2031,7 +2045,18 @@ fn calendar_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, row: &CalendarRow, c
             part.context_menu(|ui| calendar_menu(ui, app, row, several));
         }
         let cant = tl!("This calendar can only be read: new items can't go to it");
-        let tip = if row.read_only { cant } else { tl!("New items go to the calendar that is picked here") };
+        let has_other_default = app
+            .session
+            .mailbox
+            .default_calendar_id
+            .is_some_and(|def| def != id && app.session.mailbox.calendar(def).is_some_and(|c| !c.is_subscribed() && c.can_edit()));
+        let tip = if row.read_only {
+            cant
+        } else if has_other_default {
+            tl!("Work in this calendar (new items go to the default calendar set in File › Info)")
+        } else {
+            tl!("New items go to the calendar that is picked here")
+        };
         if named.on_hover_text(tip).clicked() {
             pick(app, id);
         }
@@ -3433,8 +3458,8 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
             let today = app.session.today();
             let day = [today, app.session.view.date].into_iter().find(in_view).unwrap_or(from);
             let slot = if month { Slot::day(day) } else { Slot::timed(day, work_start, scale.slot) };
-            let current = mailcraft_engine::cmd::calendar::current_calendar(&app.session);
-            return place(app, ctx, frame, slot.in_calendar(front_of(app, current)));
+            let current = mailcraft_engine::cmd::calendar::default_event_calendar(&app.session);
+            return place(app, ctx, frame, slot.in_calendar(front_of(app, current)).saving_to(current));
         }
     };
     let day = slot.cursor.date;
@@ -3445,7 +3470,7 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
             Key::ArrowLeft | Key::ArrowRight => day.add_days(dir),
             Key::ArrowUp | Key::ArrowDown if month => day.add_days(7 * dir),
             // Out of the row of whole days, down into the hours.
-            Key::ArrowDown => return place(app, ctx, frame, Slot::timed(day, work_start, scale.slot).in_calendar(slot.calendar)),
+            Key::ArrowDown => return place(app, ctx, frame, Slot::timed(day, work_start, scale.slot).same_target(&slot)),
             // The first and the last day of the week.
             Key::Home | Key::End if month => from.add_days(from.days_until(day).div_euclid(7) * 7 + if back { 0 } else { 6 }),
             Key::PageUp | Key::PageDown if month => return app.run(if back { "view.previous" } else { "view.next" }, json!({})).is_ok(),
@@ -3456,7 +3481,7 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
             slot.stretch_to_day(target);
             slot
         } else {
-            Slot::day(target).in_calendar(slot.calendar)
+            Slot::day(target).same_target(&slot)
         }
     } else {
         let step = scale.slot;
@@ -3465,7 +3490,7 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
         let screen = frame.before.hours.map_or(8, |hours| ((hours.seen.height() / ROW_H).floor() as i64 - 1).clamp(1, 24 * 60));
         let target = match key {
             // Up out of the hours: the row of whole days.
-            Key::ArrowUp if at == 0 && !shift => return place(app, ctx, frame, Slot::day(day).in_calendar(slot.calendar)),
+            Key::ArrowUp if at == 0 && !shift => return place(app, ctx, frame, Slot::day(day).same_target(&slot)),
             Key::ArrowUp => at - step,
             Key::ArrowDown => at + step,
             Key::PageUp => at - screen * step,
@@ -3481,7 +3506,7 @@ fn move_pick(app: &mut MailApp, ctx: &egui::Context, frame: &mut Frame, key: egu
             slot.stretch_to(target);
             slot
         } else {
-            Slot::timed(day, target, step).in_calendar(slot.calendar)
+            Slot::timed(day, target, step).same_target(&slot)
         }
     };
     place(app, ctx, frame, next)
@@ -8829,6 +8854,38 @@ mod tests {
         rig.click(pos2(700.0, 500.0), 1);
         rig.key(egui::Key::Home);
         rig.key(egui::Key::End);
+    }
+
+    #[test]
+    fn quick_entry_displays_in_front_of_but_saves_to_default_event_calendar() {
+        let mut rig = Rig::new(mailcraft_model::Mailbox::with_local_account("ada@example.org", "Ada"));
+        let own = rig.app.session.mailbox.calendars[0].id;
+        let other = rig.app.session.mailbox.alloc_id();
+        rig.app.session.mailbox.calendars.push(mailcraft_model::Calendar { id: other, name: "Other".into(), visible: true, ..Default::default() });
+        // Put both calendars in the same overlaid pane with `other` in front, while `own` is the
+        // explicit default_event_calendar.
+        rig.app.session.mailbox.default_calendar_id = Some(own);
+        rig.app.execute("view.overlay", json!({"calendar": own, "value": true})).unwrap();
+        rig.app.execute("view.overlay", json!({"calendar": other, "value": true})).unwrap();
+        rig.app.execute("view.frontCalendar", json!({"calendar": other})).unwrap();
+        rig.frames(2);
+
+        rig.key(egui::Key::ArrowDown);
+        rig.frames(1);
+        let slot = rig.slot().expect("keyboard pick creates a slot");
+        assert_eq!(slot.calendar, other);
+        assert_eq!(slot.save_calendar, Some(own));
+        assert_eq!(slot.appointment("Quick")["calendar"], json!(own));
+
+        // Moving the keyboard slot without Shift must keep `save_calendar` as `own`.
+        rig.key(egui::Key::ArrowDown);
+        rig.frames(1);
+        rig.key(egui::Key::ArrowRight);
+        rig.frames(1);
+        let moved = rig.slot().expect("slot stays selected after non-Shift move");
+        assert_eq!(moved.calendar, other);
+        assert_eq!(moved.save_calendar, Some(own));
+        assert_eq!(moved.appointment("Quick")["calendar"], json!(own));
     }
 }
 

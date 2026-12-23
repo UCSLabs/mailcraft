@@ -1213,7 +1213,7 @@ msgid "Account Settings"
 msgstr "ანგარიშის პარამეტრები"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Account name"
 msgstr "ანგარიშის სახელი"
@@ -1270,11 +1270,23 @@ msgstr ""
 msgid "Add Account"
 msgstr "ანგარიშის დამატება"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Add CalDAV / CardDAV Account"
+msgstr "CalDAV / CardDAV ანგარიშის დამატება"
+
 #. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Add Calendar"
 msgstr "კალენდრის დამატება"
+
+#. command label
+#: crates/engine/src/cmd/dav_account.rs
+#, fuzzy
+msgid "Add Calendar and Contacts Account"
+msgstr "კალენდრისა და კონტაქტების ანგარიშის დამატება"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -2908,6 +2920,12 @@ msgstr "ავტომატური (OAUTHBEARER, სხვა შემთ�
 msgid "Automatic (the language's)"
 msgstr "ავტომატური (ენის მიხედვით)"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Automatic ({name})"
+msgstr "ავტომატური ({name})"
+
 #. command label, interface
 #: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -3340,8 +3358,14 @@ msgstr "თემის მიხედვით"
 msgid "By mail"
 msgstr "წერილით"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "CalDAV / CardDAV"
+msgstr "CalDAV / CardDAV"
+
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "კალენდარი"
@@ -3413,16 +3437,16 @@ msgid "Calendars"
 msgstr "კალენდრები"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Calendars and Contacts"
-msgstr "კალენდრები და კონტაქტები"
+msgid "Calendars & Contacts (CalDAV / CardDAV)"
+msgstr "კალენდრები და კონტაქტები (CalDAV / CardDAV)"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Calendars and contacts from another server: not set up"
-msgstr "კალენდრები და კონტაქტები სხვა სერვერიდან: არ არის დაყენებული"
+msgid "Calendars and Contacts"
+msgstr "კალენდრები და კონტაქტები"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -3435,12 +3459,6 @@ msgstr "კალენდრები და კონტაქტები: �
 #, fuzzy
 msgid "Calendars and contacts: {server}"
 msgstr "კალენდრები და კონტაქტები: {server}"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Calendars from another server: not set up"
-msgstr "კალენდრები სხვა სერვერიდან: არ არის დაყენებული"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3795,7 +3813,7 @@ msgid "Certificates"
 msgstr "სერტიფიკატები"
 
 #. interface
-#: crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "ჩანაცვლება"
@@ -4624,10 +4642,22 @@ msgid "Connect Calendar and Contacts"
 msgstr "კალენდრისა და კონტაქტების დაკავშირება"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
+msgstr "Nextcloud-ის, ownCloud-ის ან ნებისმიერი CalDAV/CardDAV სერვერის დაკავშირება ელფოსტის ანგარიშის დამატების გარეშე"
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "Connect Outlook's Favorites"
 msgstr "Outlook-ის რჩეულების დაკავშირება"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Connect a Nextcloud or CalDAV/CardDAV server"
+msgstr "Nextcloud ან CalDAV/CardDAV სერვერის დაკავშირება"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4688,7 +4718,7 @@ msgid "Contact Changes to Send"
 msgstr "კონტაქტების გასაგზავნი ცვლილებები"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Contacts"
 msgstr "კონტაქტები"
@@ -5469,11 +5499,35 @@ msgstr "ხელახლა გაშიფვრა"
 msgid "Default"
 msgstr "ნაგულისხმევი"
 
+#. command label
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "Default Calendar"
+msgstr "ნაგულისხმევი კალენდარი"
+
+#. command label
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Default Contacts Folder"
+msgstr "ნაგულისხმევი კონტაქტების საქაღალდე"
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default account"
 msgstr "ნაგულისხმევი ანგარიში"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Default calendar"
+msgstr "ნაგულისხმევი კალენდარი"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Default contacts"
+msgstr "ნაგულისხმევი კონტაქტები"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6714,6 +6768,12 @@ msgstr "ინგლისური (ამერიკის შეერთე
 #, fuzzy
 msgid "Enter Password…"
 msgstr "პაროლის შეყვანა…"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Enter a calendar or contacts server address first."
+msgstr "ჯერ შეიყვანეთ კალენდრის ან კონტაქტების სერვერის მისამართი."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -8022,6 +8082,12 @@ msgstr "შეიყვანეთ ამ ანგარიშის კალ
 #, fuzzy
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "მიეცით მოხსენებას სათაური, ერთ სტრიქონზე და მაქსიმუმ 200 სიმბოლო."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Give the username first."
+msgstr "ჯერ მიუთითეთ მომხმარებლის სახელი."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -14017,7 +14083,7 @@ msgid "On the server: here it can be switched on or off, moved or deleted"
 msgstr "სერვერზე: აქ მისი ჩართვა, გამორთვა, გადატანა ან წაშლაა შესაძლებელი"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "On this computer"
 msgstr "ამ კომპიუტერზე"
@@ -15139,7 +15205,7 @@ msgid "Pending development"
 msgstr "დამუშავების მოლოდინში"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "ადამიანები"
@@ -16296,8 +16362,8 @@ msgstr "თქვენი იმპორტირებული გასა�
 msgid "Remove Your Key"
 msgstr "თქვენი გასაღების წაშლა"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Remove account"
 msgstr "ანგარიშის წაშლა"
@@ -16383,6 +16449,18 @@ msgstr "დაყოვნების მოხსნა"
 #, fuzzy
 msgid "Remove them, or send the message without encryption: anybody on the way can read it."
 msgstr "ამოშალეთ ისინი ან გააგზავნეთ წერილი დაშიფვრის გარეშე: გზაში მისი წაკითხვა ნებისმიერს შეუძლია."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove this CalDAV / CardDAV account and what was read from it"
+msgstr "ამ CalDAV / CardDAV ანგარიშისა და მისგან წაკითხული მონაცემების წაშლა"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
+msgstr "ამ CalDAV / CardDAV ანგარიშისა და მისგან წაკითხული მონაცემების წაშლა. სერვერებზე არსებული კალენდრები და კონტაქტები უცვლელი რჩება."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19780,6 +19858,12 @@ msgid "Stop Using Calendar and Contacts Server"
 msgstr "კალენდრისა და კონტაქტების სერვერის გამოყენების შეწყვეტა"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Stop Using Calendar and Contacts Servers"
+msgstr "კალენდრისა და კონტაქტების სერვერების გამოყენების შეწყვეტა"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop keeping this Public key"
@@ -19808,6 +19892,12 @@ msgstr "ამ გაგზავნა/მიღების შეჩერე
 #, fuzzy
 msgid "Stop trusting this certificate for this account. If the server shows it again and this computer doesn't trust it, you are asked."
 msgstr "ამ ანგარიშისთვის ამ სერტიფიკატის ნდობის შეწყვეტა. თუ სერვერი მას ისევ აჩვენებს და ეს კომპიუტერი არ ენდობა, გკითხავთ."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Stop using"
+msgstr "გამოყენების შეწყვეტა"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -20572,6 +20662,12 @@ msgid "The .pst file has {what} to import; nothing was imported"
 msgstr ".pst ფაილში შემოსატანად არის {what}; არაფერი იმპორტირებულა"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
+msgstr "{account}-ის CalDAV და CardDAV სერვერები და მათგან ამ მოწყობილობაზე შენახული კალენდრები და კონტაქტები წაიშლება. ფოსტის ანგარიში და სერვერები უცვლელი რჩება. ამ მოქმედების გაუქმება შეუძლებელია."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The DNS records of {domain} name {hosts} as its mail server, which isn't in your address's own domain."
@@ -20786,6 +20882,12 @@ msgstr "ბრაუზერს ფაილების მისამარ�
 #, fuzzy
 msgid "The browser opens no files from the system"
 msgstr "ბრაუზერი სისტემიდან ფაილებს არ ხსნის"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "The calendar \"{name}\" can only be read."
+msgstr "კალენდარი „{name}“ მხოლოდ წასაკითხია."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -21190,6 +21292,12 @@ msgstr "კონტაქტები სხვა სერვერზეა:
 #, fuzzy
 msgid "The contacts couldn't be taken in: {error}"
 msgstr "კონტაქტების ჩაწერა ვერ მოხერხდა: {error}"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The contacts folder \"{name}\" can only be read."
+msgstr "კონტაქტების საქაღალდე „{name}“ მხოლოდ წასაკითხია."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -23219,6 +23327,12 @@ msgstr "ეს ანგარიში Microsoft-ით არ შედის"
 #, fuzzy
 msgid "This account has no mail server to send the answer through."
 msgstr "ამ ანგარიშს არ აქვს ფოსტის სერვერი, რომლითაც პასუხი გაიგზავნება."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account has no mail sign-in: these servers need a password of their own."
+msgstr "ამ ანგარიშს ელფოსტის შესვლა არ აქვს: ამ სერვერებს საკუთარი პაროლი სჭირდება."
 
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs crates/ui-egui/src/shared_mailboxes.rs
@@ -25882,6 +25996,12 @@ msgstr "სამუშაო კვირა"
 msgid "Work in Calendar"
 msgstr "მუშაობა კალენდარში"
 
+#. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "Work in this calendar (new items go to the default calendar set in File › Info)"
+msgstr "ამ კალენდარში მუშაობა (ახალი ელემენტები გადადის ფაილი › ინფო-ში მითითებულ ნაგულისხმევ კალენდარში)"
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -26648,6 +26768,36 @@ msgstr "Microsoft-ით შესვლა მხოლოდ Microsoft-ის 
 #, fuzzy
 msgid "a Zimbra account's server, address and user name can't be changed once its mail is here: remove it and add the other one"
 msgstr "Zimbra-ის ანგარიშის სერვერის, მისამართისა და მომხმარებლის სახელის შეცვლა შეუძლებელია, როცა მისი ფოსტა უკვე აქ არის: წაშალეთ ის და დაამატეთ სხვა"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "a calendar and contacts account doesn't send mail"
+msgstr "კალენდრისა და კონტაქტების ანგარიში ფოსტას არ აგზავნის"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "a calendar and contacts account has no mail folders"
+msgstr "კალენდრისა და კონტაქტების ანგარიშს არ აქვს ფოსტის საქაღალდეები"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a calendar and contacts account has no mail rules"
+msgstr "კალენდრისა და კონტაქტების ანგარიშს ფოსტის წესები არ აქვს"
+
+#. what a command says
+#: crates/engine/src/cmd/signature.rs
+#, fuzzy
+msgid "a calendar and contacts account has no mail signatures"
+msgstr "კალენდრისა და კონტაქტების ანგარიშს ფოსტის ხელმოწერები არ აქვს"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "a calendar and contacts account isn't in the folder pane"
+msgstr "კალენდრისა და კონტაქტების ანგარიში არ არის საქაღალდეების პანელში"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -30440,7 +30590,7 @@ msgid "there are no tasks to print"
 msgstr "დასაბეჭდი დავალებები არ არის"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/shared.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/shared.rs
 #, fuzzy
 msgid "there are too many accounts"
 msgstr "ზედმეტად ბევრი ანგარიშია"
@@ -31172,6 +31322,12 @@ msgstr "თქვენი იდენტობის პროვაიდე�
 #, fuzzy
 msgid "your server"
 msgstr "თქვენი სერვერი"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
+msgstr "{account} და მისთვის ამ მოწყობილობაზე შენახული კალენდრები და კონტაქტები წაიშლება. სერვერზე არაფერი იცვლება. ამ მოქმედების გაუქმება შეუძლებელია."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -33516,6 +33672,13 @@ msgid "−Lines"
 msgstr "−სტრ."
 
 #, fuzzy
+#~ msgid "Calendars and contacts from another server: not set up"
+#~ msgstr "კალენდრები და კონტაქტები სხვა სერვერიდან: არ არის დაყენებული"
+
+#, fuzzy
+#~ msgid "Calendars from another server: not set up"
+#~ msgstr "კალენდრები სხვა სერვერიდან: არ არის დაყენებული"
+
 #~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
 #~ msgstr "ავტორიზაციის მონაცემების არცერთმა საცავმა არ უპასუხა (Linux-ზე მას GNOME Keyring ან KWallet უზრუნველყოფს)"
 

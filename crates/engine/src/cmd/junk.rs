@@ -47,6 +47,7 @@ fn which(v: &Value) -> Result<JunkList, CmdError> {
 pub(crate) fn list_account(s: &Session, v: &Value) -> Result<Id, CmdError> {
     if let Some(id) = p::id(v, "account") {
         return match s.mailbox.account(id) {
+            Some(a) if a.kind == mailcraft_model::AccountKind::Dav => Err(bad("a calendar and contacts account has no mail junk list")),
             Some(a) if a.shared_of.is_none() => Ok(id),
             Some(_) => Err(bad("`account` is a shared mailbox: it has the lists of the account it was opened through")),
             None => Err(bad("`account` isn't an account")),

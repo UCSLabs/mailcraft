@@ -419,6 +419,9 @@ fn rule_account(s: &Session, v: &Value) -> Result<Id, CmdError> {
     if a.is_shared() {
         return Err(fail("a rule is for an account's own mail, not a shared mailbox's"));
     }
+    if a.kind == mailcraft_model::AccountKind::Dav {
+        return Err(fail("a calendar and contacts account has no mail rules"));
+    }
     Ok(account)
 }
 

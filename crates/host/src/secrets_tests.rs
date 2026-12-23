@@ -230,3 +230,51 @@ fn a_zimbra_password_is_named_alike_for_every_address_of_its_server() {
     same.zimbra.as_mut().unwrap().url = "https://mail.example.org:8443".into();
     assert_ne!(secret_key("password", &same), secret_key("password", &account));
 }
+
+#[test]
+fn two_standalone_dav_accounts_with_same_origin_user_pin_have_distinct_keys_and_escape_delimiters() {
+    use crate::dav_secret_key;
+
+    let make = |id| Account {
+        id,
+        kind: AccountKind::Dav,
+        email: String::new(),
+        dav: Some(mailcraft_model::DavServer {
+            calendar_homes: vec!["https://dav.example.org/cal/".into()],
+            username: "ada".into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let a1 = make(10);
+    let a2 = make(11);
+    assert_ne!(dav_secret_key(&a1, "https://dav.example.org/"), dav_secret_key(&a2, "https://dav.example.org/"));
+
+    // CL1.3: `%` and `|` in username/pin are escaped so `user="a|pin=b"` cannot collide with `user="a", pin="b"`.
+    let mut injected = dav_account();
+    injected.dav.as_mut().unwrap().username = "a|pin=ab".into();
+    let mut split = dav_account();
+    split.dav.as_mut().unwrap().username = "a".into();
+    split.dav.as_mut().unwrap().trusted = "ab".into();
+    assert_ne!(dav_secret_key(&injected, "https://dav.lumen.example/"), dav_secret_key(&split, "https://dav.lumen.example/"));
+}
+
+#[test]
+fn legacy_dav_secret_key_returns_unescaped_key_only_when_percent_or_pipe_present() {
+    use crate::{dav_secret_key, dav_secret_keys, secrets::legacy_dav_secret_key};
+
+    let mut plain = dav_account();
+    plain.dav.as_mut().unwrap().username = "ada".into();
+    assert_eq!(legacy_dav_secret_key(&plain, "https://dav.lumen.example/"), None);
+    assert_eq!(dav_secret_keys(&plain).len(), plain.dav.as_ref().unwrap().origins().len());
+
+    let mut pct = dav_account();
+    pct.dav.as_mut().unwrap().username = "ada%home".into();
+    let new_key = dav_secret_key(&pct, "https://dav.lumen.example/").unwrap();
+    let old_key = legacy_dav_secret_key(&pct, "https://dav.lumen.example/").unwrap();
+    assert!(new_key.contains("user=ada%25home"));
+    assert!(old_key.contains("user=ada%home"));
+    assert_ne!(new_key, old_key);
+    let keys = dav_secret_keys(&pct);
+    assert!(keys.contains(&new_key) && keys.contains(&old_key));
+}

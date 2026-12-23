@@ -116,24 +116,53 @@ pub const DAV_PASSWORD: &str = "dav-password";
 /// address when none is given) and to the certificate it trusts besides the system's, when it does
 /// (a password remembered for the server the system vouches for is never handed to a connection a
 /// pin lets through). `None` when the account has no DAV settings or `origin` is none.
-pub fn dav_secret_key(a: &mailcraft_model::Account, origin: &str) -> Option<String> {
+fn escape_dav_part(value: &str) -> String {
+    value.replace('%', "%25").replace('|', "%7C")
+}
+
+fn dav_secret_key_with(a: &mailcraft_model::Account, origin: &str, escape: bool) -> Option<String> {
     let dav = a.dav.as_ref()?;
     let origin = mailcraft_model::origin_of(origin)?;
-    let address = a.email.trim().to_ascii_lowercase();
+    let raw_address = a.email.trim().to_ascii_lowercase();
     // (The name keeps its case: a server may take "Ada" and "ada" for two users. The address,
     // which is the name when none is given, is not case-sensitive.)
-    let user = match dav.username.trim() {
-        "" => address.clone(),
-        name => name.to_string(),
+    let raw_user = match dav.username.trim() {
+        "" => raw_address.as_str(),
+        name => name,
     };
-    let pin = dav.trusted.trim().to_ascii_lowercase();
-    Some(format!("{DAV_PASSWORD}:{address}|dav={origin}|user={user}|pin={pin}"))
+    let part = |s: &str| if escape { escape_dav_part(s) } else { s.to_string() };
+    let address = part(&raw_address);
+    let origin = part(&origin);
+    let user = part(raw_user);
+    let pin = part(&dav.trusted.trim().to_ascii_lowercase());
+    if a.kind == mailcraft_model::AccountKind::Dav {
+        Some(format!("{DAV_PASSWORD}:{address}|dav={origin}|user={user}|pin={pin}|id={}", a.id))
+    } else {
+        Some(format!("{DAV_PASSWORD}:{address}|dav={origin}|user={user}|pin={pin}"))
+    }
+}
+
+pub fn dav_secret_key(a: &mailcraft_model::Account, origin: &str) -> Option<String> {
+    dav_secret_key_with(a, origin, true)
+}
+
+/// The pre-escaping DAV secret key for `origin`, when escaping changed at least one part (so
+/// existing credentials stored under an unescaped `%` or `|` can still be read and migrated).
+pub fn legacy_dav_secret_key(a: &mailcraft_model::Account, origin: &str) -> Option<String> {
+    let escaped = dav_secret_key_with(a, origin, true)?;
+    let unescaped = dav_secret_key_with(a, origin, false)?;
+    (unescaped != escaped).then_some(unescaped)
 }
 
 /// Every name the account's DAV passwords may be kept under, one per origin its settings name:
 /// for forgetting, never for reading.
 pub fn dav_secret_keys(a: &mailcraft_model::Account) -> Vec<String> {
-    a.dav.as_ref().into_iter().flat_map(|dav| dav.origins()).filter_map(|origin| dav_secret_key(a, &origin)).collect()
+    a.dav
+        .as_ref()
+        .into_iter()
+        .flat_map(|dav| dav.origins())
+        .flat_map(|origin| dav_secret_key(a, &origin).into_iter().chain(legacy_dav_secret_key(a, &origin)))
+        .collect()
 }
 
 /// What the client secret of an account that signs in with an own identity provider is kept

@@ -343,8 +343,15 @@ fn is_response(mode: ComposeMode) -> bool {
 }
 
 fn new(s: &mut Session, v: &Value) -> CmdResult {
-    let account =
-        p::id(v, "account").filter(|a| s.mailbox.account(*a).is_some()).or_else(|| s.mailbox.folder(s.view.folder).map(|f| f.account)).unwrap_or(0);
+    if let Some(id) = p::id(v, "account")
+        && s.mailbox.account(id).is_some_and(|a| a.kind == AccountKind::Dav)
+    {
+        return Err(fail("a calendar and contacts account doesn't send mail"));
+    }
+    let account = p::id(v, "account")
+        .filter(|a| s.mailbox.account(*a).is_some_and(|acc| acc.kind != AccountKind::Dav))
+        .or_else(|| s.mailbox.folder(s.view.folder).map(|f| f.account))
+        .unwrap_or(0);
     // A link clicked somewhere else says who the message is for and how it starts; what the
     // caller names itself comes first.
     let link = match p::str(v, "mailto") {
@@ -1598,10 +1605,14 @@ fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
 
 fn set(s: &mut Session, v: &Value) -> CmdResult {
     let account = p::id(v, "account");
-    if let Some(a) = account
-        && s.mailbox.account(a).is_none()
-    {
-        return Err(failed!("no account with id {id}", id = a));
+    if let Some(a) = account {
+        match s.mailbox.account(a) {
+            None => return Err(failed!("no account with id {id}", id = a)),
+            Some(acc) if acc.kind == AccountKind::Dav => {
+                return Err(fail("a calendar and contacts account doesn't send mail"));
+            }
+            _ => {}
+        }
     }
     let importance = match p::str(v, "importance") {
         Some(i) => Some(Importance::parse(i).ok_or_else(|| bad("`importance` is low, normal or high"))?),

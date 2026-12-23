@@ -1586,6 +1586,31 @@ fn an_unproven_home_that_refuses_the_password_fails_only_itself_and_is_sent_it_n
     assert_eq!(world.to("web.example.net").iter().filter(|s| s.credential).count(), 1);
 }
 
+#[test]
+fn discovery_for_urls_probes_typed_urls_without_email_and_asks_consent_elsewhere() {
+    let world = World::new(&["https://dav.example.net"]);
+    let outcome = Discovery::for_urls(Secret::basic(USER, PASSWORD).unwrap(), true, false)
+        .typed(Kind::Calendar, "https://dav.example.net/dav/")
+        .unwrap()
+        .run(&world, no_srv, never_asked);
+    let done = found(outcome);
+    assert_eq!(names(done.calendars().unwrap()), ["Work", "Shared"]);
+
+    // Redirecting to another origin still requires consent when no email domain is set.
+    let world = World::new(&["https://other.example.com"])
+        .with(|r| r.url().starts_with("https://dav.example.net/").then(|| Ok(redirect("https://other.example.com/dav/"))));
+    let mut asked = Vec::new();
+    let declined = Discovery::for_urls(Secret::basic(USER, PASSWORD).unwrap(), true, false)
+        .typed(Kind::Calendar, "https://dav.example.net/dav/")
+        .unwrap()
+        .run(&world, no_srv, |c| {
+            asked.push(c.host().to_owned());
+            false
+        });
+    assert_eq!(declined, Outcome::Failed(Failure::Declined));
+    assert_eq!(asked, ["other.example.com"]);
+}
+
 /// A Nextcloud as it answers: its root is no DAV resource (405), `/.well-known/caldav` sends on
 /// to the DAV root, and that asks for a sign-in with a bare Basic 401 (no `DAV` header).
 fn nextcloud_like() -> World {

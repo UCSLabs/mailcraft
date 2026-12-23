@@ -11,7 +11,7 @@ use mailcraft_engine::cmd::contacts_remote::{default_contact_folder, home, not_s
 use mailcraft_engine::cmd::people::contact_accounts;
 use mailcraft_engine::cmd::tasks_remote::{local_task_count, task_accounts};
 use mailcraft_model::contact_sync::{ContactFolder, FolderOwner, MAIN_FOLDER_NAME, local_only};
-use mailcraft_model::{Id, Labeled, LocalTasks, Mailbox};
+use mailcraft_model::{AccountKind, Id, Labeled, LocalTasks, Mailbox};
 
 use crate::queries::{account_kind, bad, task_record};
 use crate::records::{AccountRecord, AlreadyThere, ContactFolderRecord, ContactFolders, LabeledRecord, PersonDetail, TaskDetail, TaskSetup};
@@ -42,12 +42,23 @@ fn folder_kind(owner: &FolderOwner) -> &'static str {
 /// (the account's address, or the shared mailbox's); one a person shared goes by its own name.
 fn folder_name(mailbox: &Mailbox, account: Id, name: &str, owner: &FolderOwner) -> String {
     let whose = match owner {
-        FolderOwner::Own => mailbox.account(account).map(|a| a.email.as_str()).unwrap_or_default(),
-        FolderOwner::Mailbox(address) => address,
-        FolderOwner::Person(_) => "",
+        FolderOwner::Own => mailbox.account(account).map_or(String::new(), |a| {
+            let email = a.email.trim();
+            if !email.is_empty() {
+                email.to_string()
+            } else if !a.name.trim().is_empty() {
+                a.name.trim().to_string()
+            } else if a.kind == AccountKind::Dav {
+                "CalDAV / CardDAV".to_string()
+            } else {
+                String::new()
+            }
+        }),
+        FolderOwner::Mailbox(address) => address.clone(),
+        FolderOwner::Person(_) => String::new(),
     };
     let name = text::clip(name, MAX_NAME);
-    if whose.is_empty() { name } else { format!("{name} ({})", text::clip(whose, MAX_ADDRESS)) }
+    if whose.is_empty() { name } else { format!("{name} ({})", text::clip(&whose, MAX_ADDRESS)) }
 }
 
 fn folder_record(mailbox: &Mailbox, f: &ContactFolder) -> ContactFolderRecord {

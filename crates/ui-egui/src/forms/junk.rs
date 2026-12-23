@@ -64,7 +64,7 @@ impl JunkForm {
     /// The account is `params.account`, else the selected message's, else the first.
     pub fn new(s: &Session, params: &Value) -> JunkForm {
         let page = params.get("list").and_then(Value::as_str).and_then(JunkList::parse).unwrap_or(JunkList::Safe);
-        let own = |id: Id| s.mailbox.account(id).filter(|a| a.shared_of.is_none()).map(|a| a.id);
+        let own = |id: Id| s.mailbox.account(id).filter(|a| a.shared_of.is_none() && a.kind != mailcraft_model::AccountKind::Dav).map(|a| a.id);
         let account = params
             .get("account")
             .and_then(Value::as_u64)
@@ -126,7 +126,7 @@ impl JunkForm {
             .mailbox
             .accounts_in_order()
             .into_iter()
-            .filter(|a| a.shared_of.is_none())
+            .filter(|a| a.shared_of.is_none() && a.kind != mailcraft_model::AccountKind::Dav)
             .map(|a| (a.id, shown(if a.email.is_empty() { &a.name } else { &a.email }, 60)))
             .collect();
         if self.selected.as_ref().is_some_and(|e| !entries.contains(e)) {

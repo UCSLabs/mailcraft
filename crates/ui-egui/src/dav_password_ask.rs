@@ -89,9 +89,20 @@ impl DavPasswordAsk {
     }
 }
 
+pub(crate) fn account_label(a: &mailcraft_model::Account) -> String {
+    let email = a.email.trim();
+    if !email.is_empty() {
+        email.to_string()
+    } else if !a.name.trim().is_empty() {
+        a.name.trim().to_string()
+    } else {
+        tl!("CalDAV / CardDAV").to_string()
+    }
+}
+
 pub fn show(ctx: &egui::Context, d: &mut DavPasswordAsk, app: &mut MailApp, t: &Tokens, enter: bool) -> Outcome {
     let watch = app.secret_watch();
-    let who = app.session.mailbox.account(d.account).map(|a| a.email.trim().to_string()).unwrap_or_default();
+    let who = app.session.mailbox.account(d.account).map(account_label).unwrap_or_default();
     let remember = app.ui.remember_sign_in;
     let (mut ok, mut cancel) = (false, false);
     let open = window(ctx, tl!("Calendar Server Password"), 420.0, |ui| {

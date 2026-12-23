@@ -478,6 +478,7 @@ fn kind_name(kind: AccountKind) -> &'static str {
         AccountKind::Jmap => "a JMAP account",
         AccountKind::Exchange => "an Exchange server account",
         AccountKind::Zimbra => "a Zimbra account",
+        AccountKind::Dav => "a CalDAV / CardDAV account",
         AccountKind::Unknown => "an account of a newer MailCraft",
     }
 }
@@ -491,6 +492,7 @@ fn kind_word(kind: AccountKind) -> &'static str {
         AccountKind::Jmap => "jmap",
         AccountKind::Exchange => "exchange",
         AccountKind::Zimbra => "zimbra",
+        AccountKind::Dav => "dav",
         AccountKind::Unknown => "unknown",
     }
 }

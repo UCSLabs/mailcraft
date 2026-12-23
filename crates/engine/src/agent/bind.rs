@@ -117,6 +117,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "account.remove"
         | "account.forgetEwsCertificate"
         | "account.oauthRestoreDefaults"
+        | "account.davAdd"
         | "account.davSet"
         | "account.davOff"
         | "account.graphSwitch"
@@ -153,7 +154,7 @@ pub fn object(id: &str) -> Option<Object> {
         _ if id.starts_with("signature.") => Signature,
         "compose.send" | "compose.sendLater" | "compose.discard" | "compose.close" | "compose.sign" => Compose,
         "ui.closeWindow" | "ui.eventWindow" | "ui.dialog" | "ui.closeDialog" => Window,
-        "file.new" | "file.open" | "file.save" | "file.saveAs" => Mailbox,
+        "file.new" | "file.open" | "file.save" | "file.saveAs" | "contacts.setDefault" => Mailbox,
         "edit.undo" | "edit.redo" => Undo,
         "file.options"
         | "sync.offline"
@@ -201,6 +202,7 @@ const CALENDARS: &[&str] = &[
     "calendar.addCalendar",
     "calendar.showCalendar",
     "calendar.setCurrent",
+    "calendar.setDefault",
     "calendar.calendars",
     "calendar.showOnly",
     "calendar.color",
@@ -835,6 +837,8 @@ fn dav_identity(keys: &RandomState, s: &Session, id: &str, params: &Value) -> u6
     // question and the yes is a change of what was approved, whatever the request names.
     if let Some(account) = account {
         out.write(account.email.trim().to_ascii_lowercase().as_bytes());
+        out.write_u8(0xff);
+        out.write(account.name.trim().as_bytes());
         out.write_u8(0xff);
     }
     match account.and_then(|a| a.dav.as_ref().map(|dav| (a, dav))) {

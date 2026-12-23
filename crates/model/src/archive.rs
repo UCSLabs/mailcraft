@@ -114,6 +114,9 @@ impl Mailbox {
     /// mail from anywhere else, which no server would put there and which would be lost when the
     /// program closes, as nothing of an archive is kept on this computer.
     pub(crate) fn goes_into_archive(&self, m: &Message, to: Id) -> bool {
+        if self.account(to).is_some_and(|a| a.kind == crate::AccountKind::Dav) {
+            return false;
+        }
         if m.account == to || !self.account(to).is_some_and(Account::is_archive) {
             return true;
         }
@@ -132,6 +135,9 @@ impl Mailbox {
     /// archives go: within one account, or between two that aren't archives. A copy into an
     /// archive from elsewhere, or out of one, no server makes with an id (#1818, #1834 review).
     pub fn copies_into(&self, m: &Message, to: Id) -> bool {
+        if self.account(to).is_some_and(|a| a.kind == crate::AccountKind::Dav) {
+            return false;
+        }
         let archive = |id: Id| self.account(id).is_some_and(Account::is_archive);
         m.account == to || (!archive(to) && !archive(m.account))
     }

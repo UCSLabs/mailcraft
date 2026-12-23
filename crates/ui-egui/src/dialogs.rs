@@ -452,12 +452,16 @@ impl Dialog {
             }
             "davPassword" => Dialog::DavPassword(Box::new(crate::dav_password_ask::DavPasswordAsk::open(app, id("id")?)?)),
             "davSettings" => {
-                // For the account named, else the first that can have them.
-                let account = match id("id") {
-                    Some(id) => id,
-                    None => app.session.mailbox.accounts.iter().find(|a| mailcraft_engine::cmd::dav_account::may_have(a))?.id,
-                };
-                Dialog::DavSettings(Box::new(crate::dav_settings::DavSettings::open(app, account)?))
+                if params.get("standalone").and_then(Value::as_bool) == Some(true) {
+                    Dialog::DavSettings(Box::new(crate::dav_settings::DavSettings::open_standalone(app)?))
+                } else {
+                    // For the account named, else the first that can have them.
+                    let account = match id("id") {
+                        Some(id) => id,
+                        None => app.session.mailbox.accounts.iter().find(|a| mailcraft_engine::cmd::dav_account::may_have(a))?.id,
+                    };
+                    Dialog::DavSettings(Box::new(crate::dav_settings::DavSettings::open(app, account)?))
+                }
             }
             "replyTo" => Dialog::ReplyTo { text: app.session.compose.as_ref()?.reply_to.clone(), error: String::new() },
             "sharedMailbox" => {
@@ -780,7 +784,13 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         "account.remove" => {
             let a = mb.account(params.get("id").and_then(Value::as_u64)?).filter(|a| mb.placeholder() != Some(a.id))?;
             // A local mailbox has no address: it is called as File › Info calls it.
-            let who = if a.email.is_empty() { tl!("Local mailbox").to_string() } else { a.email.clone() };
+            let who = if a.kind == mailcraft_model::AccountKind::Dav {
+                if a.name.trim().is_empty() { tl!("CalDAV / CardDAV").to_string() } else { a.name.trim().to_string() }
+            } else if a.email.trim().is_empty() {
+                tl!("Local mailbox").to_string()
+            } else {
+                a.email.clone()
+            };
             let text = crate::i18n::fmt(
                 tl!("{address} and the mail kept for it on this device will be removed. Mail on the server is not touched."),
                 &[("address", &who)],
@@ -818,7 +828,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
                 format!("{text} {going}")
             };
             // The only account leaves an empty mailbox, as at a first start (#313).
-            let text = if mb.accounts.iter().all(|x| x.id == a.id || x.shared_of == Some(a.id)) {
+            let text = if mb.accounts.iter().all(|x| x.id == a.id || x.shared_of == Some(a.id) || x.kind == mailcraft_model::AccountKind::Dav) {
                 format!("{text} {}", tl!("MailCraft will have no account afterwards: File › Add Account sets one up again."))
             } else {
                 text
@@ -849,6 +859,34 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
                 &[("address", &address)],
             );
             question(tl!("Remove Shared Calendar"), text, tl!("Remove"))
+        }
+        "account.davOff" => {
+            let a =
+                mb.account(params.get("id").and_then(Value::as_u64)?).filter(|a| a.kind == mailcraft_model::AccountKind::Dav || a.dav.is_some())?;
+            let who = if !a.name.trim().is_empty() {
+                a.name.trim().to_string()
+            } else if !a.email.trim().is_empty() {
+                a.email.trim().to_string()
+            } else {
+                tl!("CalDAV / CardDAV").to_string()
+            };
+            if a.kind == mailcraft_model::AccountKind::Dav {
+                let text = crate::i18n::fmt(
+                    tl!(
+                        "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
+                    ),
+                    &[("account", &who)],
+                );
+                question(tl!("Remove Account"), text, tl!("Remove"))
+            } else {
+                let text = crate::i18n::fmt(
+                    tl!(
+                        "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
+                    ),
+                    &[("account", &who)],
+                );
+                question(tl!("Stop Using Calendar and Contacts Servers"), text, tl!("Stop using"))
+            }
         }
         // A shared mailbox is closed here only; what waits to go to it is named first (#70).
         "account.removeSharedMailbox" => {
@@ -1527,7 +1565,10 @@ fn batch_question(app: &MailApp, id: &str, params: &Value, items: &[mailcraft_en
             };
             // (A calendar's name comes from its server, as an address does: shown as one line,
             // without format characters, as every other name of the question is.)
-            let account = mb.account(calendar.origin.account).map(|account| one_line(&account.email, 120)).filter(|email| !email.is_empty());
+            let account = mb
+                .account(calendar.origin.account)
+                .map(|account| one_line(if account.email.trim().is_empty() { &account.name } else { &account.email }, 120))
+                .filter(|label| !label.is_empty());
             let name = one_line(&calendar.name, 80);
             let place = match account {
                 Some(email) => crate::i18n::fmt(tl!("the calendar \"{calendar}\" of {account}"), &[("calendar", &name), ("account", &email)]),
@@ -2150,8 +2191,8 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
 /// Whether the command would change what is in a calendar that can only be read here (a calendar
 /// server's, #209, say): it is refused, whatever the owner would answer. Opening an item changes
 /// nothing, and the answer to an invitation in a message goes by mail.
-fn only_read(app: &MailApp, id: &str, params: &Value) -> bool {
-    use mailcraft_engine::cmd::calendar::{about_one, current_calendar, may_alter, only_read};
+pub(crate) fn only_read(app: &MailApp, id: &str, params: &Value) -> bool {
+    use mailcraft_engine::cmd::calendar::{about_one, default_event_calendar, may_alter, only_read};
     use mailcraft_engine::p;
     if id == "ui.openWindow" || params.get("message").is_some_and(|m| !m.is_null()) {
         return false;
@@ -2171,7 +2212,7 @@ fn only_read(app: &MailApp, id: &str, params: &Value) -> bool {
     let into = match (id, p::id_strict(params, "calendar")) {
         (_, Err(_)) => return false,
         _ if makes && p::bool(params, "send") == Some(false) => None,
-        (_, Ok(None)) if makes => Some(current_calendar(s)),
+        (_, Ok(None)) if makes => Some(default_event_calendar(s)),
         ("calendar.edit", Ok(into)) => into.filter(|_| !events.iter().any(|e| about_one(s, e, params))),
         (_, Ok(into)) => into.filter(|_| makes || id == "calendar.paste"),
     };

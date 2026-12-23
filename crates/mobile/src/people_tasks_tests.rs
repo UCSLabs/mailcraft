@@ -331,3 +331,60 @@ fn the_picker_hears_of_somebody_there_already_and_the_move_goes_ahead_anyway() {
     exec(&core, "people.moveToFolder", json!({"ids": [here], "folder": folder})).unwrap();
     assert_eq!(block_on(core.person(here)).unwrap().folder, folder);
 }
+
+#[test]
+fn contact_folders_uses_dav_account_name_when_email_is_empty() {
+    let core = Core::start(FakePlatform::new(), || {
+        let mut mb = mailcraft_model::Mailbox::with_local_account("a@example.org", "A");
+        let dav_id = mb.add_account(mailcraft_model::Account {
+            kind: mailcraft_model::AccountKind::Dav,
+            name: "Nextcloud Work".into(),
+            dav: Some(mailcraft_model::DavServer { contact_homes: vec!["https://dav.example.org/card/".into()], ..Default::default() }),
+            ..Default::default()
+        });
+        mb.add_contact_folder(mailcraft_model::contact_sync::ContactFolder {
+            id: 0,
+            account: dav_id,
+            remote: "https://dav.example.org/card/team/".into(),
+            name: "Team".into(),
+            owner: mailcraft_model::contact_sync::FolderOwner::Own,
+            writable: true,
+            ..Default::default()
+        })
+        .unwrap();
+        let anon_dav = mb.add_account(mailcraft_model::Account {
+            kind: mailcraft_model::AccountKind::Dav,
+            dav: Some(mailcraft_model::DavServer { contact_homes: vec!["https://dav2.example.org/card/".into()], ..Default::default() }),
+            ..Default::default()
+        });
+        mb.account_mut(anon_dav).unwrap().name.clear();
+        mb.add_contact_folder(mailcraft_model::contact_sync::ContactFolder {
+            id: 0,
+            account: anon_dav,
+            remote: "https://dav2.example.org/card/book/".into(),
+            name: "AnonDav".into(),
+            owner: mailcraft_model::contact_sync::FolderOwner::Own,
+            writable: true,
+            ..Default::default()
+        })
+        .unwrap();
+        let anon_ex = mb.add_account(mailcraft_model::Account { kind: mailcraft_model::AccountKind::Exchange, ..Default::default() });
+        mb.account_mut(anon_ex).unwrap().name.clear();
+        mb.add_contact_folder(mailcraft_model::contact_sync::ContactFolder {
+            id: 0,
+            account: anon_ex,
+            remote: "ex-book".into(),
+            name: "AnonEx".into(),
+            owner: mailcraft_model::contact_sync::FolderOwner::Own,
+            writable: true,
+            ..Default::default()
+        })
+        .unwrap();
+        Session::at(mb, now(), 0)
+    })
+    .unwrap();
+    let offered = block_on(core.contact_folders()).unwrap();
+    assert!(offered.folders.iter().any(|f| f.name == "Team (Nextcloud Work)"), "{:?}", offered.folders);
+    assert!(offered.folders.iter().any(|f| f.name == "AnonDav (CalDAV / CardDAV)"), "{:?}", offered.folders);
+    assert!(offered.folders.iter().any(|f| f.name == "AnonEx"), "{:?}", offered.folders);
+}

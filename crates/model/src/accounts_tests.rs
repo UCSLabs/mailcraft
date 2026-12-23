@@ -856,3 +856,28 @@ fn contacts_kept_as_the_mailboxs_own_bring_their_categories() {
     assert_eq!(mb.contact(contact).unwrap().folder, 0);
     assert!(mb.categories.iter().any(|c| c.name == "Rowing") && !mb.categories.iter().any(|c| c.name == "Unused"));
 }
+
+#[test]
+fn dav_account_row_rules_signatures_settings_and_sync_contacts() {
+    let mut mb = Mailbox::with_local_account("a@example.org", "A");
+    let dav_id = mb.add_account(Account {
+        kind: AccountKind::Dav,
+        name: "DAV".into(),
+        dav: Some(crate::DavServer {
+            collections: vec![crate::DavCollectionState { href: "https://dav.example.org/card/".into(), contacts: true, ..Default::default() }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let row = mb.account_rows().into_iter().find(|r| r.account().id == dav_id).unwrap();
+    assert!(!row.can_have_rules());
+    assert!(!row.can_have_signatures());
+    assert!(!row.can_change_settings());
+    assert!(!row.can_run_rules());
+    // contact_homes is empty -> contacts_in_dav() is false -> can_sync_contacts() must be false.
+    assert!(!row.can_sync_contacts());
+
+    mb.account_mut(dav_id).unwrap().dav.as_mut().unwrap().contact_homes.push("https://dav.example.org/card/".into());
+    let row_with_home = mb.account_rows().into_iter().find(|r| r.account().id == dav_id).unwrap();
+    assert!(row_with_home.can_sync_contacts());
+}

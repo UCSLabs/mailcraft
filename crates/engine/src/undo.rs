@@ -598,6 +598,11 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     dav_stay(&mut out, touched, now);
     events_stay(&mut out, touched, now);
     subscribed_stay(&mut out, now);
+    // `calendar.setDefault` and `contacts.setDefault` are `.pure()`: an unrelated undo keeps the
+    // owner's chosen defaults as they are now, clearing a default only if what it points to is
+    // gone after the restore (0 for contacts is "On this computer", which always exists).
+    out.default_calendar_id = now.default_calendar_id.filter(|&id| out.calendar(id).is_some());
+    out.default_contact_folder_id = now.default_contact_folder_id.filter(|&id| id == 0 || out.contact_folder(id).is_some());
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
     // and redo leave it as it is now, or its mark would be lost and it could be sent twice (#950).
     for m in now.messages.values().filter(|m| m.sending) {

@@ -955,8 +955,13 @@ pub(crate) fn from_params(v: &Value) -> Option<Account> {
     Some(a)
 }
 
+pub(super) const MAX_ACCOUNTS: usize = 50;
+
 /// The account `account.edit` would leave of `old` with these params (`None` when not valid).
 pub(crate) fn edited(old: &Account, v: &Value) -> Option<Account> {
+    if old.kind == AccountKind::Dav {
+        return None;
+    }
     let mut a = old.clone();
     apply_fields(&mut a, v).ok()?;
     check_address(&a, Some(old)).ok()?;
@@ -976,14 +981,20 @@ pub fn servers_text(a: &Account) -> String {
         Some(dav) => {
             let mut parts: Vec<String> = dav.home_origins().into_iter().map(|origin| format!("dav {origin}")).collect();
             if parts.is_empty() {
-                return mail;
+                return if a.kind == AccountKind::Dav { "dav, no server address that can be used".to_string() } else { mail };
             }
             if !dav.trusted.is_empty() {
                 parts.push(format!("trusting the certificate {} for dav", pin_text(&dav.trusted)));
             }
-            format!("{mail}, {}", parts.join(", "))
+            if a.kind == AccountKind::Dav { parts.join(", ") } else { format!("{mail}, {}", parts.join(", ")) }
         }
-        None => mail,
+        None => {
+            if a.kind == AccountKind::Dav && a.may_have_dav() {
+                "dav, no server address that can be used".to_string()
+            } else {
+                mail
+            }
+        }
     }
 }
 
@@ -1092,7 +1103,8 @@ fn add(s: &mut Session, v: &Value) -> CmdResult {
     if s.mailbox.accounts.iter().any(|x| x.email.eq_ignore_ascii_case(&a.email)) {
         return Err(failed!("{address} is already set up", address = a.email));
     }
-    if s.mailbox.accounts.len() >= 50 {
+    let effective = s.mailbox.accounts.len().saturating_sub(usize::from(s.mailbox.placeholder().is_some()));
+    if effective >= MAX_ACCOUNTS {
         return Err(fail("there are too many accounts"));
     }
     // The placeholder account of an empty mailbox makes way for the first real one.
@@ -1123,6 +1135,9 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     // Its settings are written back as its file had them: a change here would be lost.
     if a.kind == AccountKind::Unknown {
         return Err(added_by_newer(&a, "which keeps its settings: change them there"));
+    }
+    if a.kind == AccountKind::Dav {
+        return Err(fail("this is a calendar and contacts account: change it with `account.davSet`"));
     }
     if v.get("goa").is_some_and(|value| !value.is_null()) {
         return Err(fail("link a GNOME account through Import accounts from GNOME"));
@@ -1532,7 +1547,7 @@ pub(crate) fn remove_within(s: &mut Session, id: Id, budget: u64) -> Result<usiz
     // A mailbox always has an account (#313). The placeholder goes in before `mailbox_changed`,
     // whose `normalize` moves the folder on screen to its Inbox and a message being written to
     // it: with no account yet, both would be left pointing at nothing.
-    if s.mailbox.accounts.is_empty() {
+    if s.mailbox.accounts.iter().all(|a| a.kind == AccountKind::Dav) {
         s.mailbox.add_account(Account::default());
     }
     s.let_go(&gone);
@@ -1555,7 +1570,7 @@ fn move_account(s: &mut Session, v: &Value) -> CmdResult {
         Some(_) => Some(p::req_id(v, "before")?),
     };
     let moved = s.mailbox.move_account(id, before)?;
-    let order: Vec<Id> = s.mailbox.pane_order().iter().map(|a| a.id).collect();
+    let order: Vec<Id> = s.mailbox.mail_pane_order().iter().map(|a| a.id).collect();
     Ok(json!({"moved": moved, "order": order}))
 }
 

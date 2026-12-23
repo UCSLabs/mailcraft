@@ -151,8 +151,9 @@ impl<'a> AccountRow<'a> {
         // (Each is worked out only for an account whose check asks, so that the row of any other
         // account doesn't go through every calendar and address book.)
         let has_ticked_calendar = account.is_shared() && mailbox.calendars.iter().any(|c| c.origin.account == account.id && c.visible);
-        let has_address_book =
-            (account.kind == AccountKind::Jmap || account.contacts_in_dav()) && mailbox.contact_folders.iter().any(|f| f.account == account.id);
+        let has_address_book = (account.kind == AccountKind::Jmap || account.contacts_in_dav())
+            && (mailbox.contact_folders.iter().any(|f| f.account == account.id)
+                || (account.contacts_in_dav() && account.dav.as_ref().is_some_and(|d| d.collections.iter().any(|c| c.contacts))));
         let has_jmap_calendar = account.kind == AccountKind::Jmap
             && !account.is_shared()
             && mailbox.calendars.iter().any(|c| c.origin.account == account.id && !crate::remote::at_address(&c.origin.id));
@@ -370,7 +371,7 @@ impl<'a> AccountRow<'a> {
     /// newer MailCraft added. `has_rules` takes an online archive, which `rule_accounts` leaves out
     /// through [`Mailbox::accounts_in_order`] and `first_with_rules` doesn't.
     pub fn can_have_rules(&self) -> bool {
-        !self.account.is_shared() && !self.account.is_archive() && self.account.kind != AccountKind::Unknown
+        !self.account.is_shared() && !self.account.is_archive() && self.account.kind != AccountKind::Unknown && self.account.kind != AccountKind::Dav
     }
 
     /// Whether its signatures can be chosen here: not for an account a newer MailCraft added
@@ -378,7 +379,7 @@ impl<'a> AccountRow<'a> {
     /// To move here (#775): the `kind != AccountKind::Unknown` tests in
     /// `crates/engine/src/cmd/signature.rs` and in `crates/ui-egui/src/signatures.rs` (`defaults`).
     pub fn can_have_signatures(&self) -> bool {
-        self.account.kind != AccountKind::Unknown
+        self.account.kind != AccountKind::Unknown && self.account.kind != AccountKind::Dav
     }
 
     /// Whether its settings can be changed here: not for an online archive, which has none to
@@ -391,7 +392,7 @@ impl<'a> AccountRow<'a> {
     /// and today offers "Don't ask again" for an online archive's conversation, which
     /// `account.edit` then refuses.
     pub fn can_change_settings(&self) -> bool {
-        !self.account.is_archive() && self.account.kind != AccountKind::Unknown
+        !self.account.is_archive() && self.account.kind != AccountKind::Unknown && self.account.kind != AccountKind::Dav
     }
 
     /// Whether a calendar and contacts server (CalDAV, CardDAV) can be set for it
@@ -465,7 +466,7 @@ impl<'a> AccountRow<'a> {
     /// `crates/engine/src/agent.rs` and `cmd/rules.rs` (`run`), and `crates/ui-egui/src/lib.rs`
     /// (Run Rules Now) and `nav.rs` (the folder's menu).
     pub fn can_run_rules(&self) -> bool {
-        !self.account.is_shared()
+        !self.account.is_shared() && self.account.kind != AccountKind::Dav
     }
 
     /// The account whose rules are its rules ([`Mailbox::rules_owner`], #2276): itself, or for an

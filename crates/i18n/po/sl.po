@@ -1219,7 +1219,7 @@ msgid "Account Settings"
 msgstr "Nastavitve računa"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Account name"
 msgstr "Ime računa"
@@ -1276,11 +1276,23 @@ msgstr ""
 msgid "Add Account"
 msgstr "Dodaj račun"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Add CalDAV / CardDAV Account"
+msgstr "Dodaj račun CalDAV / CardDAV"
+
 #. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Add Calendar"
 msgstr "Dodaj koledar"
+
+#. command label
+#: crates/engine/src/cmd/dav_account.rs
+#, fuzzy
+msgid "Add Calendar and Contacts Account"
+msgstr "Dodaj račun za koledar in stike"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -2922,6 +2934,12 @@ msgstr "Samodejno (OAUTHBEARER, sicer XOAUTH2)"
 msgid "Automatic (the language's)"
 msgstr "Samodejno (jezikovno)"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Automatic ({name})"
+msgstr "Samodejno ({name})"
+
 #. command label, interface
 #: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -3354,8 +3372,14 @@ msgstr "Po zadevi"
 msgid "By mail"
 msgstr "Po e-pošti"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "CalDAV / CardDAV"
+msgstr "CalDAV / CardDAV"
+
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "Koledar"
@@ -3427,16 +3451,16 @@ msgid "Calendars"
 msgstr "Koledarji"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Calendars and Contacts"
-msgstr "Koledarji in stiki"
+msgid "Calendars & Contacts (CalDAV / CardDAV)"
+msgstr "Koledarji in stiki (CalDAV / CardDAV)"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Calendars and contacts from another server: not set up"
-msgstr "Koledarji in stiki z drugega strežnika: niso nastavljeni"
+msgid "Calendars and Contacts"
+msgstr "Koledarji in stiki"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -3449,12 +3473,6 @@ msgstr "Koledarji in stiki: ni nastavljeno"
 #, fuzzy
 msgid "Calendars and contacts: {server}"
 msgstr "Koledarji in stiki: {server}"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Calendars from another server: not set up"
-msgstr "Koledarji z drugega strežnika: niso nastavljeni"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3809,7 +3827,7 @@ msgid "Certificates"
 msgstr "Potrdila"
 
 #. interface
-#: crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "Spremeni"
@@ -4639,10 +4657,22 @@ msgid "Connect Calendar and Contacts"
 msgstr "Poveži koledar in stike"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
+msgstr "Poveži Nextcloud, ownCloud ali kateri koli strežnik CalDAV/CardDAV brez dodajanja e-poštnega računa"
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "Connect Outlook's Favorites"
 msgstr "Poveži priljubljene iz Outlooka"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Connect a Nextcloud or CalDAV/CardDAV server"
+msgstr "Poveži strežnik Nextcloud ali CalDAV/CardDAV"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4703,7 +4733,7 @@ msgid "Contact Changes to Send"
 msgstr "Spremembe stikov za pošiljanje"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Contacts"
 msgstr "Stiki"
@@ -5484,11 +5514,35 @@ msgstr "Znova dešifriraj"
 msgid "Default"
 msgstr "Privzeto"
 
+#. command label
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "Default Calendar"
+msgstr "Privzeti koledar"
+
+#. command label
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Default Contacts Folder"
+msgstr "Privzeta mapa stikov"
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default account"
 msgstr "Privzeti račun"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Default calendar"
+msgstr "Privzeti koledar"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Default contacts"
+msgstr "Privzeti stiki"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6737,6 +6791,12 @@ msgstr "angleščina (Združene države, vgrajeno)"
 #, fuzzy
 msgid "Enter Password…"
 msgstr "Vnesite geslo…"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Enter a calendar or contacts server address first."
+msgstr "Najprej vnesite naslov strežnika za koledar ali stike."
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -8061,6 +8121,12 @@ msgstr "Vnesite geslo koledarjev in stikov tega računa. Nič se ne pošlje, dok
 #, fuzzy
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "Poročilu dajte naslov, v eni vrstici in z največ 200 znaki."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Give the username first."
+msgstr "Najprej vnesite uporabniško ime."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -14070,7 +14136,7 @@ msgid "On the server: here it can be switched on or off, moved or deleted"
 msgstr "Na strežniku: tukaj se lahko vklopi ali izklopi, premakne ali izbriše"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "On this computer"
 msgstr "Na tem računalniku"
@@ -15194,7 +15260,7 @@ msgid "Pending development"
 msgstr "V razvoju"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Ljudje"
@@ -16353,8 +16419,8 @@ msgstr "Odstrani svoj uvoženi ključ"
 msgid "Remove Your Key"
 msgstr "Odstrani svoj ključ"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Remove account"
 msgstr "Odstrani račun"
@@ -16440,6 +16506,18 @@ msgstr "Odstrani zakasnitev"
 #, fuzzy
 msgid "Remove them, or send the message without encryption: anybody on the way can read it."
 msgstr "Odstranite jih ali pošljite sporočilo brez šifriranja: kdor koli na poti ga lahko prebere."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove this CalDAV / CardDAV account and what was read from it"
+msgstr "Odstrani ta račun CalDAV / CardDAV in vse, kar je bilo prebrano z njega"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
+msgstr "Odstrani ta račun CalDAV / CardDAV in vse, kar je bilo prebrano z njega. Koledarji in stiki na strežnikih ostanejo nedotaknjeni."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19848,6 +19926,12 @@ msgid "Stop Using Calendar and Contacts Server"
 msgstr "Nehaj uporabljati strežnik koledarjev in stikov"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Stop Using Calendar and Contacts Servers"
+msgstr "Prenehaj uporabljati strežnika za koledar in stike"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop keeping this Public key"
@@ -19876,6 +19960,12 @@ msgstr "Ustavi to Pošlji/prejmi; kar je prispelo, ostane"
 #, fuzzy
 msgid "Stop trusting this certificate for this account. If the server shows it again and this computer doesn't trust it, you are asked."
 msgstr "Ne zaupajte več temu potrdilu za ta račun. Če ga strežnik znova pokaže in mu ta računalnik ne zaupa, boste vprašani."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Stop using"
+msgstr "Prenehaj uporabljati"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -20640,6 +20730,12 @@ msgid "The .pst file has {what} to import; nothing was imported"
 msgstr "Datoteka .pst ima za uvoz {what}; nič ni bilo uvoženo"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
+msgstr "Strežnika CalDAV in CardDAV za račun {account} ter koledarji in stiki, shranjeni iz njiju v tej napravi, bodo odstranjeni. E-poštni račun in strežnika ostanejo nespremenjeni. Tega dejanja ni mogoče razveljaviti."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The DNS records of {domain} name {hosts} as its mail server, which isn't in your address's own domain."
@@ -20854,6 +20950,12 @@ msgstr "Brskalnik ne more brati datotek po poti"
 #, fuzzy
 msgid "The browser opens no files from the system"
 msgstr "Brskalnik ne odpre datotek iz sistema"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "The calendar \"{name}\" can only be read."
+msgstr "Koledar „{name}“ je samo za branje."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -21266,6 +21368,12 @@ msgstr "Stiki so na drugem strežniku: Datoteka › Informacije zahteva njegovo 
 #, fuzzy
 msgid "The contacts couldn't be taken in: {error}"
 msgstr "Stikov ni bilo mogoče naložiti: {error}"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The contacts folder \"{name}\" can only be read."
+msgstr "Mapa stikov „{name}“ je samo za branje."
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -23316,6 +23424,12 @@ msgstr "Ta račun se ne prijavlja z Microsoftom"
 #, fuzzy
 msgid "This account has no mail server to send the answer through."
 msgstr "Ta račun nima poštnega strežnika, prek katerega bi bilo mogoče poslati odgovor."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account has no mail sign-in: these servers need a password of their own."
+msgstr "Ta račun nima e-poštne prijave: ta strežnika potrebujeta lastno geslo."
 
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs crates/ui-egui/src/shared_mailboxes.rs
@@ -26008,6 +26122,12 @@ msgstr "Delovni teden"
 msgid "Work in Calendar"
 msgstr "Delaj v koledarju"
 
+#. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "Work in this calendar (new items go to the default calendar set in File › Info)"
+msgstr "Delaj v tem koledarju (novi elementi gredo v privzeti koledar, nastavljen v Datoteka › Podatki)"
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -26774,6 +26894,36 @@ msgstr "prijava z Microsoftom se uporablja samo z Microsoftovimi poštnimi stre�
 #, fuzzy
 msgid "a Zimbra account's server, address and user name can't be changed once its mail is here: remove it and add the other one"
 msgstr "strežnika, naslova in uporabniškega imena računa Zimbra ni mogoče spremeniti, ko je njegova pošta že tukaj: odstranite ga in dodajte drugega"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "a calendar and contacts account doesn't send mail"
+msgstr "račun za koledar in stike ne pošilja pošte"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "a calendar and contacts account has no mail folders"
+msgstr "račun za koledar in stike nima e-poštnih map"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a calendar and contacts account has no mail rules"
+msgstr "račun za koledar in stike nima poštnih pravil"
+
+#. what a command says
+#: crates/engine/src/cmd/signature.rs
+#, fuzzy
+msgid "a calendar and contacts account has no mail signatures"
+msgstr "račun za koledar in stike nima poštnih podpisov"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "a calendar and contacts account isn't in the folder pane"
+msgstr "račun za koledar in stike ni v podoknu map"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -30573,7 +30723,7 @@ msgid "there are no tasks to print"
 msgstr "ni opravil za tiskanje"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/shared.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/shared.rs
 #, fuzzy
 msgid "there are too many accounts"
 msgstr "računov je preveč"
@@ -31309,6 +31459,12 @@ msgstr "naslovi vašega ponudnika identitete se morajo začeti z https://"
 #, fuzzy
 msgid "your server"
 msgstr "vaš strežnik"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
+msgstr "Račun {account} ter koledarji in stiki, shranjeni zanj v tej napravi, bodo odstranjeni. Na strežniku se nič ne spremeni. Tega dejanja ni mogoče razveljaviti."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -33949,6 +34105,13 @@ msgid "−Lines"
 msgstr "−Vrstice"
 
 #, fuzzy
+#~ msgid "Calendars and contacts from another server: not set up"
+#~ msgstr "Koledarji in stiki z drugega strežnika: niso nastavljeni"
+
+#, fuzzy
+#~ msgid "Calendars from another server: not set up"
+#~ msgstr "Koledarji z drugega strežnika: niso nastavljeni"
+
 #~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
 #~ msgstr "Nobena shramba poverilnic ni odgovorila (v Linuxu jo zagotavlja GNOME Keyring ali KWallet)"
 

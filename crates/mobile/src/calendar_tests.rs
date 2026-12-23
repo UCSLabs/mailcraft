@@ -274,3 +274,17 @@ fn a_day_whose_time_of_a_long_series_is_skipped_has_no_time_not_the_one_before()
     let next = block_on(core.event_on(id, "2026-11-05".into())).unwrap();
     assert_eq!(next.start.as_deref(), Some("2026-11-05T09:00:00"));
 }
+
+#[test]
+fn calendars_current_matches_default_event_calendar() {
+    let core = sample_core();
+    let initial = block_on(core.calendars()).unwrap();
+    let first = initial.calendars.iter().find(|c| c.editable).unwrap().id;
+    let added = exec(&core, "calendar.addCalendar", json!({"name": "Second"})).unwrap();
+    let second = added["id"].as_u64().unwrap();
+
+    exec(&core, "calendar.setCurrent", json!({"id": first})).unwrap();
+    exec(&core, "calendar.setDefault", json!({"calendar": second})).unwrap();
+    let after = block_on(core.calendars()).unwrap();
+    assert_eq!(after.current, second);
+}

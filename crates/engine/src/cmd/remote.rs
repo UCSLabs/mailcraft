@@ -3836,10 +3836,12 @@ pub fn forget(s: &mut Session, account: Id) -> CmdResult {
             (contact.folder, contact.origin) = (0, Origin::default());
         }
     }
-    let folders_before = mailbox.contact_folders.len();
+    let folders_gone: Vec<Id> = mailbox.contact_folders.iter().filter(|folder| folder.account == account).map(|folder| folder.id).collect();
     mailbox.contact_folders.retain(|folder| folder.account != account);
     mailbox.contact_changes.retain(|change| change.account != account);
-    let folders_gone = folders_before != mailbox.contact_folders.len();
+    if mailbox.default_contact_folder_id.is_some_and(|id| id != 0 && folders_gone.contains(&id)) {
+        mailbox.default_contact_folder_id = None;
+    }
     for id in &events {
         let _ = mailbox.remove_event(*id);
     }
@@ -3904,11 +3906,14 @@ pub fn forget(s: &mut Session, account: Id) -> CmdResult {
         }
     }
     mailbox.calendars.retain(|calendar| !followed(calendar));
+    if mailbox.default_calendar_id.is_some_and(|id| gone.contains(&id)) {
+        mailbox.default_calendar_id = None;
+    }
     if !events.is_empty()
         || !made_here.is_empty()
         || !contacts.is_empty()
         || !contacts_made_here.is_empty()
-        || folders_gone
+        || !folders_gone.is_empty()
         || calendars > 0
         || unsent > 0
         || tasks_gone > 0

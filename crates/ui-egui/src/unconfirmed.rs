@@ -180,7 +180,8 @@ pub(crate) fn kept_path(path: &str) -> String {
 
 /// What an account connects to, in a line.
 fn line(a: &Account) -> String {
-    format!("{} ({})", a.email.chars().take(80).collect::<String>(), mailcraft_engine::cmd::account::connects_text(a))
+    let who = if a.email.trim().is_empty() { a.name.trim() } else { a.email.trim() };
+    format!("{} ({})", who.chars().take(80).collect::<String>(), mailcraft_engine::cmd::account::connects_text(a))
 }
 
 impl MailApp {
@@ -191,7 +192,7 @@ impl MailApp {
 
     /// Where each account of the open mailbox connects to, one line per account.
     pub fn account_servers(&self) -> Vec<String> {
-        self.session.mailbox.accounts_in_order().into_iter().filter(|a| a.kind.has_server()).map(line).collect()
+        self.session.mailbox.accounts_in_order().into_iter().filter(|a| a.kind.connects_to_server()).map(line).collect()
     }
 
     /// A mailbox has just taken the place of the one before: it is unconfirmed when it names
@@ -201,7 +202,7 @@ impl MailApp {
     pub(crate) fn judge_mailbox(&mut self) {
         self.unconfirmed = false;
         self.release_services();
-        if !self.session.mailbox.accounts.iter().any(|a| a.kind.has_server()) {
+        if !self.session.mailbox.accounts.iter().any(|a| a.kind.connects_to_server()) {
             return;
         }
         let shared_address = self.has_shared_address();

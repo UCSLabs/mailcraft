@@ -227,6 +227,7 @@ fn account_of(s: &Session, v: &Value) -> Result<Id, CmdError> {
     // (Its settings are written back as its file had them: a choice made here would be lost.)
     match s.mailbox.account(id) {
         Some(a) if a.kind == AccountKind::Unknown => Err(super::account::added_by_newer(a, "which keeps its signatures: choose them there")),
+        Some(a) if a.kind == AccountKind::Dav => Err(fail("a calendar and contacts account has no mail signatures")),
         _ => Ok(id),
     }
 }

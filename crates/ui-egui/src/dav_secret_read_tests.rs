@@ -563,3 +563,30 @@ fn a_contacts_server_that_refuses_its_password_leaves_the_calendars_theirs() {
         }
     }
 }
+
+#[test]
+fn unescaped_dav_secret_key_with_percent_is_read_and_migrated_to_escaped_key() {
+    let store = Arc::new(Store::default());
+    let (mut a, id, _) = app(&store, true);
+    let homes = json!({
+        "id": id,
+        "calendarHomes": [format!("{HOME}/cal/ada/")],
+        "username": "ada%home",
+        "separatePassword": true
+    });
+    a.execute("account.davSet", homes).unwrap();
+    let account = a.session.mailbox.account(id).cloned().unwrap();
+    let new_key = MailApp::dav_secret_key(&account, HOME).unwrap();
+    let old_key = mailcraft_host::secrets::legacy_dav_secret_key(&account, HOME).unwrap();
+    assert_ne!(new_key, old_key);
+    store.set(&old_key, "migrated-secret").unwrap();
+
+    while a.dav_secrets_first() {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+
+    assert_eq!(a.dav_password(id, HOME).as_deref(), Some("migrated-secret"));
+    let held = store.held.lock().unwrap().clone();
+    assert_eq!(held.get(&new_key).map(String::as_str), Some("migrated-secret"));
+    assert!(!held.contains_key(&old_key));
+}

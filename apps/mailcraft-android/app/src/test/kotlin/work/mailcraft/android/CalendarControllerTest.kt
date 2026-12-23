@@ -46,6 +46,7 @@ private class FakeBackend : CalendarBackend {
     val commands = ArrayList<Pair<String, String>>()
     var events: List<CalendarEvent> = emptyList()
     var calendars = listOf(CalendarInfo(1uL, 0uL, "Calendar", 0xFF2E8B57.toInt(), true))
+    var currentCalendar: ULong = 0uL
     var detail: EventDetailModel? = detail()
 
     /** The time the core gives on the day asked for, with the detail; null when there is none. */
@@ -63,7 +64,7 @@ private class FakeBackend : CalendarBackend {
         return held
     }
 
-    override suspend fun calendars() = calendars
+    override suspend fun calendars() = CalendarChoices(calendars, currentCalendar)
 
     override suspend fun detail(id: ULong, day: java.time.LocalDate): OpenedEvent? {
         // Both are what the core held when the read began: one state of the event.
@@ -118,6 +119,29 @@ class CalendarControllerTest {
         broken.refresh()
         assertEquals(Loaded.Failed("The calendar could not be read."), broken.state.value.events)
         assertTrue(c.state.value.events is Loaded.Loading)
+    }
+
+    @Test
+    fun newEventAndWithCalendarChosenPreferCoreCurrentCalendar() {
+        val c = controller()
+        backend.calendars = listOf(
+            CalendarInfo(1uL, 0uL, "Local", 0, true),
+            CalendarInfo(2uL, 5uL, "Work", 0, true),
+        )
+        backend.currentCalendar = 2uL
+        c.refresh()
+        c.newEvent()
+        val editor = c.state.value.page as CalendarPage.Editor
+        assertEquals(2uL, editor.draft.calendar)
+
+        // Also when newEvent() is opened before calendars are loaded, refresh() picks currentCalendar.
+        val c2 = controller()
+        backend.gate = CompletableDeferred()
+        c2.newEvent()
+        c2.refresh()
+        assertEquals(0uL, (c2.state.value.page as CalendarPage.Editor).draft.calendar)
+        backend.gate!!.complete(Unit)
+        assertEquals(2uL, (c2.state.value.page as CalendarPage.Editor).draft.calendar)
     }
 
     @Test

@@ -998,7 +998,7 @@ fn mixes_accounts(s: &mailcraft_engine::Session) -> bool {
         return true;
     }
     s.view.scope == mailcraft_engine::Scope::Everywhere
-        && s.mailbox.accounts.len() > 1
+        && s.mailbox.accounts.iter().filter(|a| a.kind != mailcraft_model::AccountKind::Dav).count() > 1
         && !mailcraft_model::search::Query::parse(&s.view.search).is_empty()
 }
 

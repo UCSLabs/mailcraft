@@ -421,6 +421,40 @@ fn a_token_sign_in_never_goes_to_its_calendar_servers() {
     }
 }
 
+#[test]
+fn standalone_dav_account_has_no_mail_server_and_keeps_its_own_password() {
+    let origin = "https://dav.example.org";
+    let kind = AccountKind::Dav;
+    assert!(!kind.has_server());
+    assert!(!kind.has_offline_window());
+    assert!(!kind.keeps_offline_window());
+    assert!(kind.is_dav_only());
+
+    let serialized = serde_json::to_string(&kind).unwrap();
+    assert_eq!(serialized, "\"dav\"");
+    let deserialized: AccountKind = serde_json::from_str(&serialized).unwrap();
+    assert_eq!(deserialized, AccountKind::Dav);
+
+    let account = Account {
+        id: 7,
+        email: "ada@example.org".into(),
+        kind: AccountKind::Dav,
+        dav: Some(DavServer { separate_password: false, ..server() }),
+        ..Default::default()
+    };
+    assert!(account.may_have_dav());
+    assert!(account.mail_secret_never_to_dav());
+    assert!(account.dav_own_password());
+    assert!(!account.dav_may_use_mail_password(origin));
+
+    let mut mb = crate::Mailbox::default();
+    let id = mb.add_account(account);
+    assert!(mb.folders.iter().all(|f| f.account != id), "DAV-only account gets no mail folders");
+    mb.repair();
+    assert!(mb.folders.iter().all(|f| f.account != id), "repair recreates no mail folders for DAV-only account");
+    assert!(mb.account(id).is_some_and(|a| a.dav.is_some()), "repair keeps DAV server on DAV-only account");
+}
+
 /// Only what was under a home that went goes, and everything under another sign-in.
 #[test]
 fn what_a_change_of_the_settings_leaves() {
@@ -595,4 +629,23 @@ fn a_repair_keeps_the_calendars_of_dropped_settings_as_the_mailboxes_own() {
         let calendar = mailbox.calendars.iter().find(|c| c.name == name).unwrap();
         assert!(calendar.origin.is_local() && calendar.can_edit(), "{name}: {calendar:?}");
     }
+}
+
+#[test]
+fn may_have_contacts_in_dav_covers_imap_and_standalone_dav_accounts() {
+    let imap = Account { id: 1, kind: AccountKind::Imap, dav: Some(server()), ..Default::default() };
+    let dav = Account { id: 2, kind: AccountKind::Dav, dav: Some(server()), ..Default::default() };
+    let exchange = Account { id: 3, kind: AccountKind::Exchange, dav: Some(server()), ..Default::default() };
+    let jmap = Account { id: 4, kind: AccountKind::Jmap, dav: Some(server()), ..Default::default() };
+    let local = Account { id: 5, kind: AccountKind::Local, dav: Some(server()), ..Default::default() };
+    let shared_dav = Account { id: 6, kind: AccountKind::Dav, shared_of: Some(1), dav: Some(server()), ..Default::default() };
+
+    assert!(imap.may_have_contacts_in_dav());
+    assert!(imap.contacts_in_dav());
+    assert!(dav.may_have_contacts_in_dav());
+    assert!(dav.contacts_in_dav());
+    assert!(!exchange.may_have_contacts_in_dav());
+    assert!(!jmap.may_have_contacts_in_dav());
+    assert!(!local.may_have_contacts_in_dav());
+    assert!(!shared_dav.may_have_contacts_in_dav());
 }

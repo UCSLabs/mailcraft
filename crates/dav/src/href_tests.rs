@@ -178,3 +178,15 @@ fn loopback_is_foreign_only_to_a_loopback_origin() {
     assert_eq!(local.foreign("http://127.0.0.1:8/x").as_deref(), Some("http://127.0.0.1:8/x"));
     assert_eq!(local.foreign("http://remote.example.net/x"), None);
 }
+
+#[test]
+fn origin_parse_canonicalizes_ipv6_and_detects_non_canonical_loopback() {
+    let o1 = Origin::parse("https://[2001:0db8::1]:8443/cal/").unwrap();
+    let o2 = Origin::parse("https://[2001:db8::1]:8443/cal/").unwrap();
+    assert_eq!(o1.base(), "https://[2001:db8::1]:8443");
+    assert_eq!(o1, o2);
+
+    let lo = Origin::parse("http://[0:0:0:0:0:0:0:1]:8080/cal/").unwrap();
+    assert_eq!(lo.base(), "http://[::1]:8080");
+    assert!(lo.is_loopback());
+}

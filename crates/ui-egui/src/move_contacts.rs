@@ -34,9 +34,9 @@ pub struct MoveContacts {
 /// account's address, or the shared mailbox's); one a person shared goes by its own name.
 pub fn folder_label(mailbox: &Mailbox, f: &ContactFolder) -> String {
     let whose = match &f.owner {
-        FolderOwner::Own => mailbox.account(f.account).map(|a| a.email.as_str()).unwrap_or_default(),
-        FolderOwner::Mailbox(address) => address,
-        FolderOwner::Person(_) => "",
+        FolderOwner::Own => mailbox.account(f.account).map(|_| crate::widgets::place_name(mailbox, f.account)).unwrap_or_default(),
+        FolderOwner::Mailbox(address) => address.clone(),
+        FolderOwner::Person(_) => String::new(),
     };
     if whose.is_empty() { f.name.clone() } else { format!("{} ({whose})", f.name) }
 }

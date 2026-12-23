@@ -133,9 +133,12 @@ pub(crate) fn servers_in(v: &Value) -> String {
     let accounts: Vec<String> = mailbox
         .accounts
         .iter()
-        .filter(|a| a.kind.has_server())
+        .filter(|a| a.kind.connects_to_server())
         .take(10)
-        .map(|a| format!("{} ({})", a.email.chars().take(80).collect::<String>(), super::account::connects_text(a)))
+        .map(|a| {
+            let who = if a.email.trim().is_empty() { a.name.trim() } else { a.email.trim() };
+            format!("{} ({})", who.chars().take(80).collect::<String>(), super::account::connects_text(a))
+        })
         .collect();
     if accounts.is_empty() { "no account connects to a server".to_string() } else { format!("accounts connect to {}", accounts.join("; ")) }
 }

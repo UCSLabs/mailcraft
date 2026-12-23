@@ -260,6 +260,11 @@ fn cases(id: &str, w: &World, which: &str) -> Vec<(Value, Then)> {
         "calendar.select" => vec![(json!({"id": meeting}), did(move |s, _| s.sel.event == Some(meeting)))],
         "calendar.selectAll" => vec![(json!({}), did(move |s, _| s.sel.events.iter().any(|e| e.id == meeting)))],
         "calendar.setCurrent" => vec![(json!({"id": calendar}), did(move |s, _| s.view.in_calendar == calendar))],
+        "calendar.setDefault" => vec![
+            (json!({"calendar": calendar}), Refused),
+            (json!({"calendar": here}), did(move |s, _| s.mailbox.default_calendar_id == Some(here))),
+            (json!({"calendar": null}), did(|s, _| s.mailbox.default_calendar_id.is_none())),
+        ],
         "calendar.showCalendar" => {
             let hidden = did(move |s, _| s.mailbox.calendar(calendar).is_some_and(|c| !c.visible));
             vec![(json!({"id": calendar, "value": false}), hidden)]

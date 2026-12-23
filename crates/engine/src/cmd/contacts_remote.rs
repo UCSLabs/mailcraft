@@ -63,7 +63,30 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("sync.applyContactChanges", "Apply Sent Contact Changes", "Send / Receive", apply_contact_changes_command)
             .pure()
             .params(r#"{"result": ContactsUploaded} — what a host heard from the server: {"account": number, "email"?: string, "outcomes": [{"op": ContactOp, "result": "done"|"gone"|"refused"|"denied"|"failed", "remote"?: string, "changeKey"?: string, "status"?: number, "error"?: string, "retryAfter"?: seconds}], "tokenRefused"?: bool} — answers {"done", "refused", "failed", "denied", "waiting", "messages": [string]}"#),
+        CommandSpec::new("contacts.setDefault", "Default Contacts Folder", "People", set_default_command)
+            .pure()
+            .params(r#"{"folder": number | null} — chooses the default contacts folder (0 for On this computer)"#),
     ]
+}
+
+fn set_default_command(s: &mut Session, v: &Value) -> CmdResult {
+    let default_id = match v.get("folder") {
+        None | Some(Value::Null) => None,
+        Some(_) => {
+            let id = p::u64(v, "folder").ok_or_else(|| bad("`folder` is a contacts folder's id, or 0 for On this computer"))?;
+            if id != 0 {
+                let f = home(&s.mailbox, id).ok_or_else(|| failed!("no contacts folder with id {id}", id))?;
+                if !f.writable {
+                    return Err(failed!("The contacts folder \"{name}\" can only be read.", name = f.name));
+                }
+            }
+            Some(id)
+        }
+    };
+    s.mailbox.default_contact_folder_id = default_id;
+    s.dirty = true;
+    s.mailbox_changed();
+    Ok(json!({"folder": s.mailbox.default_contact_folder_id}))
 }
 
 /// The contacts folder `folder` when a server keeps it: its account is in the mailbox.
@@ -323,17 +346,13 @@ pub(crate) fn after_undo(mailbox: &mut Mailbox, now: &Mailbox, touched: &crate::
     (no_room, read_only_kept)
 }
 
-/// The folder a new contact goes into when the command doesn't say (C8), without making
-/// anything: the folder the list shows alone, when a contact can go there; else with one account
-/// that keeps contacts, its main folder; with more, the account the list shows (On this computer
-/// when it shows that), else the folder last used, else that of the first account down the
-/// folder pane that has one to write to. `Err(account)` is that account's main folder, not made
-/// yet.
-pub fn default_contact_folder(s: &Session) -> Result<Id, Id> {
+/// The automatic fallback folder a new contact goes into (C8) when no `shown_folder` or
+/// `default_contact_folder_id` applies, without making anything: with one account that keeps
+/// contacts, its main folder; with more, the account the list shows (On this computer when it
+/// shows that), else the folder last used, else that of the first account that has one to write
+/// to. `Err(account)` is that account's main folder, not made yet.
+pub fn automatic_contact_folder(s: &Session) -> Result<Id, Id> {
     let usable = |f: Id| f == 0 || home(&s.mailbox, f).is_some_and(|f| f.writable);
-    if let Some(folder) = super::people::shown_folder(s).filter(|f| usable(*f)) {
-        return Ok(folder);
-    }
     let accounts = super::people::contact_accounts(&s.mailbox);
     // The account's folder to write to, or that it is still to be made; none when all it has may
     // only be read.
@@ -357,6 +376,17 @@ pub fn default_contact_folder(s: &Session) -> Result<Id, Id> {
             None => accounts.iter().find_map(|a| place(*a)).unwrap_or(Ok(0)),
         },
     }
+}
+
+pub fn default_contact_folder(s: &Session) -> Result<Id, Id> {
+    let usable = |f: Id| f == 0 || home(&s.mailbox, f).is_some_and(|f| f.writable);
+    if let Some(folder) = super::people::shown_folder(s).filter(|f| usable(*f)) {
+        return Ok(folder);
+    }
+    if let Some(folder) = s.mailbox.default_contact_folder_id.filter(|f| usable(*f)) {
+        return Ok(folder);
+    }
+    automatic_contact_folder(s)
 }
 
 /// The folder a new contact goes into: `"folder"` says it (0: On this computer; one that may

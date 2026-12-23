@@ -1210,7 +1210,7 @@ msgid "Account Settings"
 msgstr "账户设置"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Account name"
 msgstr "账户名称"
@@ -1267,11 +1267,23 @@ msgstr ""
 msgid "Add Account"
 msgstr "添加账户"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Add CalDAV / CardDAV Account"
+msgstr "添加 CalDAV / CardDAV 账户"
+
 #. command label
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
 msgid "Add Calendar"
 msgstr "添加日历"
+
+#. command label
+#: crates/engine/src/cmd/dav_account.rs
+#, fuzzy
+msgid "Add Calendar and Contacts Account"
+msgstr "添加日历和联系人账户"
 
 #. command label, interface
 #: crates/engine/src/cmd/followup.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reminder_dialog.rs
@@ -2899,6 +2911,12 @@ msgstr "自动（OAUTHBEARER，否则 XOAUTH2）"
 msgid "Automatic (the language's)"
 msgstr "自动（按语言）"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Automatic ({name})"
+msgstr "自动 ({name})"
+
 #. command label, interface
 #: crates/engine/src/cmd/auto_replies.rs crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -3331,8 +3349,14 @@ msgstr "按主题"
 msgid "By mail"
 msgstr "通过邮件"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "CalDAV / CardDAV"
+msgstr "CalDAV / CardDAV"
+
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar/share.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/reading/invitation.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Calendar"
 msgstr "日历"
@@ -3404,16 +3428,16 @@ msgid "Calendars"
 msgstr "日历"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "Calendars and Contacts"
-msgstr "日历和联系人"
+msgid "Calendars & Contacts (CalDAV / CardDAV)"
+msgstr "日历和联系人 (CalDAV / CardDAV)"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Calendars and contacts from another server: not set up"
-msgstr "其他服务器上的日历和联系人：未设置"
+msgid "Calendars and Contacts"
+msgstr "日历和联系人"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -3426,12 +3450,6 @@ msgstr "日历和联系人：未设置"
 #, fuzzy
 msgid "Calendars and contacts: {server}"
 msgstr "日历和联系人：{server}"
-
-#. interface
-#: crates/ui-egui/src/dav_settings.rs
-#, fuzzy
-msgid "Calendars from another server: not set up"
-msgstr "其他服务器上的日历：未设置"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -3786,7 +3804,7 @@ msgid "Certificates"
 msgstr "证书"
 
 #. interface
-#: crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "替换"
@@ -4615,10 +4633,22 @@ msgid "Connect Calendar and Contacts"
 msgstr "连接日历和联系人"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Connect Nextcloud, ownCloud or any CalDAV/CardDAV server without adding an e-mail account"
+msgstr "无需添加电子邮件账户即可连接 Nextcloud、ownCloud 或任何 CalDAV/CardDAV 服务器"
+
+#. interface
 #: crates/ui-egui/src/favorites_sync.rs
 #, fuzzy
 msgid "Connect Outlook's Favorites"
 msgstr "连接 Outlook 的收藏夹"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Connect a Nextcloud or CalDAV/CardDAV server"
+msgstr "连接 Nextcloud 或 CalDAV/CardDAV 服务器"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4679,7 +4709,7 @@ msgid "Contact Changes to Send"
 msgstr "待发送的联系人更改"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Contacts"
 msgstr "联系人"
@@ -5460,11 +5490,35 @@ msgstr "再次解密"
 msgid "Default"
 msgstr "默认"
 
+#. command label
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "Default Calendar"
+msgstr "默认日历"
+
+#. command label
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "Default Contacts Folder"
+msgstr "默认联系人文件夹"
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Default account"
 msgstr "默认帐户"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Default calendar"
+msgstr "默认日历"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Default contacts"
+msgstr "默认联系人"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -6702,6 +6756,12 @@ msgstr "英语（美国，内置）"
 #, fuzzy
 msgid "Enter Password…"
 msgstr "输入密码…"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Enter a calendar or contacts server address first."
+msgstr "请先输入日历或联系人服务器地址。"
 
 #. interface
 #: crates/ui-egui/src/send_later.rs
@@ -8000,6 +8060,12 @@ msgstr "输入此帐户的日历和联系人的密码。在服务器要求之前
 #, fuzzy
 msgid "Give the report a title, on one line and in 200 characters at most."
 msgstr "为报告指定标题，一行，最多 200 个字符。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Give the username first."
+msgstr "请先输入用户名。"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -13986,7 +14052,7 @@ msgid "On the server: here it can be switched on or off, moved or deleted"
 msgstr "保存在服务器上：可在此启用、停用、移动或删除"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "On this computer"
 msgstr "在这台计算机上"
@@ -15107,7 +15173,7 @@ msgid "Pending development"
 msgstr "待开发"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "联系人"
@@ -16261,8 +16327,8 @@ msgstr "移除您导入的密钥"
 msgid "Remove Your Key"
 msgstr "移除您的密钥"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Remove account"
 msgstr "删除账户"
@@ -16348,6 +16414,18 @@ msgstr "移除延迟"
 #, fuzzy
 msgid "Remove them, or send the message without encryption: anybody on the way can read it."
 msgstr "请移除他们，或不加密发送邮件：途中任何人都可以读取。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove this CalDAV / CardDAV account and what was read from it"
+msgstr "移除此 CalDAV / CardDAV 账户及其读取的内容"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Remove this CalDAV / CardDAV account and what was read from it. The calendars and contacts on the servers stay as they are."
+msgstr "移除此 CalDAV / CardDAV 账户及其读取的内容。服务器上的日历和联系人保持不变。"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -19736,6 +19814,12 @@ msgid "Stop Using Calendar and Contacts Server"
 msgstr "停止使用日历和联系人服务器"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Stop Using Calendar and Contacts Servers"
+msgstr "停止使用日历和联系人服务器"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Stop keeping this Public key"
@@ -19764,6 +19848,12 @@ msgstr "停止本次发送/接收；已到达的内容将保留"
 #, fuzzy
 msgid "Stop trusting this certificate for this account. If the server shows it again and this computer doesn't trust it, you are asked."
 msgstr "不再信任此账户的这张证书。如果服务器再次出示该证书，而本机不信任它，系统会询问您。"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Stop using"
+msgstr "停止使用"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -20528,6 +20618,12 @@ msgid "The .pst file has {what} to import; nothing was imported"
 msgstr ".pst 文件包含 {what} 可供导入；没有导入任何内容"
 
 #. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The CalDAV and CardDAV servers for {account} and the calendars and contacts kept from them on this device will be removed. The mail account and the servers stay as they are. This cannot be undone."
+msgstr "将移除 {account} 的 CalDAV 和 CardDAV 服务器以及从此设备上保留的日历和联系人。邮件账户和服务器保持不变。此操作无法撤销。"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The DNS records of {domain} name {hosts} as its mail server, which isn't in your address's own domain."
@@ -20742,6 +20838,12 @@ msgstr "浏览器无法通过路径读取文件"
 #, fuzzy
 msgid "The browser opens no files from the system"
 msgstr "浏览器无法打开系统文件"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "The calendar \"{name}\" can only be read."
+msgstr "日历“{name}”为只读。"
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
@@ -21142,6 +21244,12 @@ msgstr "联系人在另一台服务器上：“文件 › 信息”会要求输�
 #, fuzzy
 msgid "The contacts couldn't be taken in: {error}"
 msgstr "无法接收联系人：{error}"
+
+#. what a command says
+#: crates/engine/src/cmd/contacts_remote.rs
+#, fuzzy
+msgid "The contacts folder \"{name}\" can only be read."
+msgstr "联系人文件夹“{name}”为只读。"
 
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
@@ -23162,6 +23270,12 @@ msgstr "此账户不使用 Microsoft 登录"
 #, fuzzy
 msgid "This account has no mail server to send the answer through."
 msgstr "此账户没有可用于发送回复的邮件服务器。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "This account has no mail sign-in: these servers need a password of their own."
+msgstr "此账户没有邮件登录信息：这些服务器需要各自独立的密码。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/server_sync.rs crates/ui-egui/src/shared_mailboxes.rs
@@ -25810,6 +25924,12 @@ msgstr "工作周"
 msgid "Work in Calendar"
 msgstr "在日历中工作"
 
+#. interface
+#: crates/ui-egui/src/calendar_view.rs
+#, fuzzy
+msgid "Work in this calendar (new items go to the default calendar set in File › Info)"
+msgstr "在此日历中工作（新项目将保存到“文件 › 信息”中设置的默认日历）"
+
 #. name
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -26576,6 +26696,36 @@ msgstr "Microsoft 登录只能用于 Microsoft 自有的邮件服务器：此账
 #, fuzzy
 msgid "a Zimbra account's server, address and user name can't be changed once its mail is here: remove it and add the other one"
 msgstr "Zimbra 账户的服务器、地址和用户名在邮件存储后无法更改：请删除并添加另一个"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "a calendar and contacts account doesn't send mail"
+msgstr "日历和联系人账户不发送邮件"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "a calendar and contacts account has no mail folders"
+msgstr "日历和联系人账户没有邮件文件夹"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a calendar and contacts account has no mail rules"
+msgstr "日历和联系人账户没有邮件规则"
+
+#. what a command says
+#: crates/engine/src/cmd/signature.rs
+#, fuzzy
+msgid "a calendar and contacts account has no mail signatures"
+msgstr "日历和联系人账户没有邮件签名"
+
+#. what a command says
+#: crates/model/src/mailbox.rs
+#, fuzzy
+msgid "a calendar and contacts account isn't in the folder pane"
+msgstr "日历和联系人账户不在文件夹窗格中"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -30364,7 +30514,7 @@ msgid "there are no tasks to print"
 msgstr "没有可打印的任务"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/shared.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/shared.rs
 #, fuzzy
 msgid "there are too many accounts"
 msgstr "账户太多"
@@ -31094,6 +31244,12 @@ msgstr "你的身份提供程序的地址必须以 https:// 开头"
 #, fuzzy
 msgid "your server"
 msgstr "您的服务器"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "{account} and the calendars and contacts kept for it on this device will be removed. Nothing on the server changes. This cannot be undone."
+msgstr "将移除 {account} 及其在此设备上保留的日历和联系人。服务器上的内容不会更改。此操作无法撤销。"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -33290,6 +33446,13 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "Calendars and contacts from another server: not set up"
+#~ msgstr "其他服务器上的日历和联系人：未设置"
+
+#, fuzzy
+#~ msgid "Calendars from another server: not set up"
+#~ msgstr "其他服务器上的日历：未设置"
+
 #~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
 #~ msgstr "没有凭据存储响应（在 Linux 上，GNOME Keyring 或 KWallet 可提供凭据存储）"
 

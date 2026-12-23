@@ -160,6 +160,7 @@ pub(crate) fn account_detail(app: &MailApp, a: &mailcraft_model::Account) -> Str
         AccountKind::Zimbra => zimbra_line(app, a),
         // Kept as its file has it: this version neither sends nor receives with it.
         AccountKind::Unknown => tl!("Added by a newer version of MailCraft: send and receive with it there").to_string(),
+        AccountKind::Dav => dav_line(app, a),
         AccountKind::Imap => {
             let servers = format!(
                 "{} · {}",
@@ -176,6 +177,17 @@ pub(crate) fn account_detail(app: &MailApp, a: &mailcraft_model::Account) -> Str
                 None => servers,
             }
         }
+    }
+}
+
+/// A standalone CalDAV / CardDAV account's line: its server host(s) and sync status.
+pub(crate) fn dav_line(app: &MailApp, a: &mailcraft_model::Account) -> String {
+    let hosts: Vec<String> =
+        a.dav.as_ref().map(|d| d.home_origins().into_iter().map(|o| crate::dav_settings::host_shown(&o)).collect()).unwrap_or_default();
+    let host_part = if hosts.is_empty() { tl!("CalDAV / CardDAV").to_string() } else { hosts.join(", ") };
+    match crate::dav_settings::status(app, a) {
+        Some(st) => format!("{host_part} · {st}"),
+        None => host_part,
     }
 }
 
@@ -241,7 +253,8 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     heading(ui, tl!("Info"), t);
     section(ui, tl!("Accounts"), t);
     // (Each shared mailbox right under the account it is opened through, a little in: #70.)
-    let accounts: Vec<mailcraft_model::Account> = app.session.mailbox.accounts_in_order().into_iter().cloned().collect();
+    let accounts: Vec<mailcraft_model::Account> =
+        app.session.mailbox.accounts_in_order().into_iter().filter(|a| a.kind != AccountKind::Dav).cloned().collect();
     let own_accounts = accounts.iter().filter(|a| !a.is_shared()).count();
     for a in &accounts {
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 58.0), Sense::hover());
@@ -486,6 +499,7 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         let _ = app.run("ui.dialog", json!({"name": "gnomeAccounts"}));
     }
     crate::auto_replies::info_tiles(app, ui, t);
+    dav_section(app, ui, t);
     // The calendar of an account that signs in with Microsoft is kept on its server: the owner
     // can see for himself that what is changed here arrives there.
     let microsoft = |a: &&mailcraft_model::Account| a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft);
@@ -549,6 +563,158 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     }
     // Everything MailCraft keeps here, gone (#177).
     crate::data_removal::section(app, ui, t);
+}
+
+/// Standalone CalDAV / CardDAV accounts, the button to add one, and default calendar / contacts
+/// choices rendered as cards.
+fn dav_section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    let dav_accounts: Vec<mailcraft_model::Account> =
+        app.session.mailbox.accounts_in_order().into_iter().filter(|a| a.kind == AccountKind::Dav).cloned().collect();
+    let calendars = crate::dav_settings::editable_calendars(app);
+    let folders = crate::dav_settings::editable_contact_folders(app);
+    let auto_contact_folder = mailcraft_engine::cmd::contacts_remote::automatic_contact_folder(&app.session);
+    let show_default_cals = calendars.len() >= 2;
+    let show_default_contacts = folders.len() >= 2 || auto_contact_folder.is_err();
+    if !app.session.dav_enabled && dav_accounts.is_empty() && !show_default_cals && !show_default_contacts {
+        return;
+    }
+    section(ui, tl!("Calendars & Contacts (CalDAV / CardDAV)"), t);
+    for a in &dav_accounts {
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 58.0), Sense::hover());
+        ui.painter().rect(r, 6.0, t.panel, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(pos2(crate::rtl::x_at(r, 26.0), r.center().y), vec2(24.0, 24.0)),
+            "calendar",
+            t.icon,
+            t.accent,
+        );
+        let title = if !a.name.trim().is_empty() {
+            a.name.trim().to_string()
+        } else {
+            a.dav
+                .as_ref()
+                .and_then(|d| d.home_origins().into_iter().next())
+                .map(|o| crate::dav_settings::host_shown(&o))
+                .unwrap_or_else(|| tl!("CalDAV / CardDAV").to_string())
+        };
+        let cap = r.width() * CARD_BUTTON_SHARE;
+        let settings_w = card_button_w(ui, tl!("Settings"), cap);
+        let remove_w = card_button_w(ui, tl!("Remove"), cap);
+        let settings_cut = card_button_w(ui, tl!("Settings"), f32::INFINITY) > settings_w;
+        let remove_cut = card_button_w(ui, tl!("Remove"), f32::INFINITY) > remove_w;
+        let tip = |label: &str, cut: bool, tip: &str| if cut { format!("{label}: {tip}") } else { tip.to_owned() };
+        let button_room = if app.session.dav_enabled { settings_w + 8.0 } else { 0.0 } + remove_w + 8.0;
+        let text_w = (r.width() - 70.0 - button_room).max(0.0);
+        crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 58.0, r.min.y + 20.0), text_w, &title, semibold(13.0), t.text);
+        let detail = dav_line(app, a);
+        crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 58.0, r.min.y + 39.0), text_w, &detail, regular(11.5), t.text_dim);
+        let on_card = |ui: &mut Ui, right: f32, w: f32, button: egui::Button<'_>| {
+            let br = Rect::from_min_size(pos2(r.max.x - right, r.center().y - 13.0), vec2(w, 26.0));
+            ui.new_child(egui::UiBuilder::new().max_rect(br)).add_sized(br.size(), button)
+        };
+        let remove_at = remove_w + 12.0;
+        let settings_at = settings_w + 12.0 + remove_w + 8.0;
+        if app.session.dav_enabled
+            && on_card(ui, settings_at, settings_w, egui::Button::new(tl!("Settings")).truncate())
+                .on_hover_text(tip(tl!("Settings"), settings_cut, tl!("Change this account's name, servers and sign-in")))
+                .clicked()
+        {
+            let _ = app.run("ui.dialog", json!({"name": "davSettings", "id": a.id}));
+        }
+        if on_card(ui, remove_at, remove_w, egui::Button::new(tl!("Remove")).truncate())
+            .on_hover_text(tip(tl!("Remove"), remove_cut, tl!("Remove this CalDAV / CardDAV account and what was read from it")))
+            .clicked()
+        {
+            let _ = app.run("account.davOff", json!({"id": a.id}));
+        }
+        crate::dav_password_ask::info_row(app, ui, t, a.id);
+    }
+    if app.session.dav_enabled && tile(ui, "calendar", tl!("Add CalDAV / CardDAV Account"), tl!("Connect a Nextcloud or CalDAV/CardDAV server"), t) {
+        let _ = app.run("ui.dialog", json!({"name": "davSettings", "standalone": true}));
+    }
+    if show_default_cals {
+        let engine_cal = mailcraft_engine::cmd::calendar::automatic_event_calendar(&app.session);
+        let engine_cal_name = calendars
+            .iter()
+            .find(|(id, _)| *id == engine_cal)
+            .map(|(_, n)| n.as_str())
+            .or_else(|| app.session.mailbox.calendar(engine_cal).map(|c| c.name.as_str()))
+            .unwrap_or("");
+        let auto_label = crate::i18n::fmt(tl!("Automatic ({name})"), &[("name", engine_cal_name)]);
+        let explicit_cal = app.session.mailbox.default_calendar_id.filter(|&id| calendars.iter().any(|(cid, _)| *cid == id));
+        let mut items = vec![(None, auto_label)];
+        items.extend(calendars.into_iter().map(|(id, name)| (Some(id), name)));
+        if let Some(chosen) = default_choice_card(ui, t, tl!("Default calendar"), "calendar", &items, explicit_cal) {
+            let _ = app.run("calendar.setDefault", json!({"calendar": chosen}));
+        }
+    }
+    if show_default_contacts {
+        let engine_name = match auto_contact_folder {
+            Ok(id) => folders.iter().find(|(fid, _)| *fid == id).map(|(_, n)| n.clone()).unwrap_or_else(|| tl!("On this computer").to_string()),
+            Err(account_id) => app
+                .session
+                .mailbox
+                .account(account_id)
+                .map(|a| {
+                    if !a.name.trim().is_empty() {
+                        a.name.trim().to_string()
+                    } else if !a.email.trim().is_empty() {
+                        a.email.trim().to_string()
+                    } else {
+                        tl!("Contacts").to_string()
+                    }
+                })
+                .unwrap_or_else(|| tl!("On this computer").to_string()),
+        };
+        let auto_label = crate::i18n::fmt(tl!("Automatic ({name})"), &[("name", &engine_name)]);
+        let explicit_folder = app.session.mailbox.default_contact_folder_id.filter(|&id| folders.iter().any(|(fid, _)| *fid == id));
+        let mut items = vec![(None, auto_label)];
+        items.extend(folders.into_iter().map(|(id, name)| (Some(id), name)));
+        if let Some(chosen) = default_choice_card(ui, t, tl!("Default contacts"), "people", &items, explicit_folder) {
+            let _ = app.run("contacts.setDefault", json!({"folder": chosen}));
+        }
+    }
+}
+
+/// Renders a compact card for the current default target with a `Change` button that opens a
+/// popup menu to pick another; returns `Some(picked)` when an item is clicked in the menu.
+fn default_choice_card(
+    ui: &mut Ui,
+    t: &Tokens,
+    title: &str,
+    icon: &str,
+    items: &[(Option<mailcraft_model::Id>, String)],
+    current: Option<mailcraft_model::Id>,
+) -> Option<Option<mailcraft_model::Id>> {
+    let current_name = items
+        .iter()
+        .find(|(id, _)| *id == current)
+        .map(|(_, name)| name.as_str())
+        .or_else(|| items.first().map(|(_, name)| name.as_str()))
+        .unwrap_or("");
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 54.0), Sense::hover());
+    ui.painter().rect(r, 6.0, t.panel, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(crate::rtl::x_at(r, 26.0), r.center().y), vec2(22.0, 22.0)), icon, t.icon, t.accent);
+    let btn_label = tl!("Change");
+    let btn_w = card_button_w(ui, btn_label, r.width() * CARD_BUTTON_SHARE);
+    let text_w = (r.width() - 70.0 - btn_w - 8.0).max(0.0);
+    crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 58.0, r.min.y + 19.0), text_w, title, semibold(13.0), t.text);
+    crate::theme::paint_clipped(ui.painter(), pos2(r.min.x + 58.0, r.min.y + 37.0), text_w, current_name, regular(11.5), t.text_dim);
+    let br = Rect::from_min_size(pos2(r.max.x - btn_w - 12.0, r.center().y - 13.0), vec2(btn_w, 26.0));
+    let mut picked = None;
+    ui.push_id(title, |ui| {
+        let resp = ui.new_child(egui::UiBuilder::new().max_rect(br)).add_sized(br.size(), egui::Button::new(btn_label).truncate());
+        egui::Popup::menu(&resp).show(|ui| {
+            for (id, name) in items {
+                if ui.selectable_label(current == *id, name).clicked() {
+                    picked = Some(*id);
+                    ui.close();
+                }
+            }
+        });
+    });
+    picked
 }
 
 /// The calendars subscribed to (#209): where each is read from, how it is doing, and what the
@@ -1509,3 +1675,7 @@ fn about(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         let _ = app.run("ui.dialog", json!({"name": "commands"}));
     }
 }
+
+#[cfg(test)]
+#[path = "backstage_tests.rs"]
+mod tests;

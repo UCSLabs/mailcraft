@@ -85,7 +85,14 @@ pub fn find_with(
 ) -> Result<DavFound, DavFindFailure> {
     let user = if ask.username.trim().is_empty() { ask.email.trim() } else { ask.username.trim() };
     let secret = Secret::basic(user, ask.password).map_err(|_| DavFindFailure::BadSettings)?;
-    let mut search = Discovery::new(ask.email.trim(), secret, true, true).map_err(|_| DavFindFailure::BadSettings)?;
+    let mut search = if ask.email.trim().is_empty() {
+        if ask.calendars.trim().is_empty() && ask.contacts.trim().is_empty() {
+            return Err(DavFindFailure::BadSettings);
+        }
+        Discovery::for_urls(secret, !ask.calendars.trim().is_empty(), !ask.contacts.trim().is_empty())
+    } else {
+        Discovery::new(ask.email.trim(), secret, true, true).map_err(|_| DavFindFailure::BadSettings)?
+    };
     if !ask.mail_host.trim().is_empty() {
         search = search.mail_host(ask.mail_host);
     }

@@ -2987,10 +2987,10 @@ impl MailApp {
         self
     }
 
-    /// The address of the account `choice` names, kept beside its id in `ui.json`.
+    /// The address (or stable DAV server key) of the account `choice` names, kept beside its id in `ui.json`.
     fn choice_address(&self, choice: mailcraft_model::AccountChoice) -> String {
         match choice {
-            mailcraft_model::AccountChoice::Account(id) => self.session.mailbox.account(id).map(|a| a.email.trim().to_string()).unwrap_or_default(),
+            mailcraft_model::AccountChoice::Account(id) => self.session.mailbox.account(id).map(account_choice_key).unwrap_or_default(),
             _ => String::new(),
         }
     }
@@ -3697,7 +3697,10 @@ impl MailApp {
         }
         // A calendar and contacts server changed or gone: what was kept for the old one is not
         // given to the new (#209).
-        if let (Ok(_), Some(before)) = (&r, &edited) {
+        if let (Ok(said), Some(before)) = (&r, &edited) {
+            if id == "account.davOff" {
+                crate::dav_settings::say_lost(self, said);
+            }
             self.drop_changed_dav_secrets(before);
         }
         // End a request as soon as its credential identity changes, using the same check as
@@ -5492,7 +5495,8 @@ impl MailApp {
     /// Nobody has set this mailbox up: it holds only the placeholder account and no mail.
     pub fn needs_setup(&self) -> bool {
         let mb = &self.session.mailbox;
-        mb.accounts.iter().all(|a| a.email.trim().is_empty()) && mb.messages.is_empty()
+        mb.accounts.iter().all(|a| a.email.trim().is_empty() && a.kind != mailcraft_model::AccountKind::Dav && a.dav.is_none())
+            && mb.messages.is_empty()
     }
 
     pub(crate) fn server_accounts(&self) -> Vec<Id> {
@@ -7935,14 +7939,50 @@ impl MailApp {
     }
 }
 
+/// A stable identifier for `account` in `ui.json`: its email address when present, or for a
+/// standalone `AccountKind::Dav` account (which has an empty `email`) a `dav:`-prefixed server
+/// identity so preferences survive restarts without matching another mailbox's account.
+fn account_choice_key(account: &mailcraft_model::Account) -> String {
+    use sha2::{Digest as _, Sha256};
+
+    let email = account.email.trim();
+    if !email.is_empty() {
+        return email.to_string();
+    }
+    if account.kind == mailcraft_model::AccountKind::Dav {
+        if let Some(dav) = &account.dav {
+            let mut h = Sha256::new();
+            let feed = |h: &mut Sha256, tag: &[u8], s: &str| {
+                h.update(tag);
+                h.update((s.len() as u64).to_le_bytes());
+                h.update(s.as_bytes());
+            };
+            feed(&mut h, b"id", &dav.identity(&account.email));
+            for home in &dav.calendar_homes {
+                feed(&mut h, b"cal", home.trim());
+            }
+            for home in &dav.contact_homes {
+                feed(&mut h, b"card", home.trim());
+            }
+            let digest = h.finalize();
+            let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+            return format!("dav:{hex}");
+        }
+        return format!("dav:{}", account.id);
+    }
+    String::new()
+}
+
 /// A list's saved choice of account, when `address` says it is the same account in `mailbox`;
 /// else All accounts (a file from before the address was kept says nothing, so All too).
 fn restored_choice(mailbox: &mailcraft_model::Mailbox, choice: mailcraft_model::AccountChoice, address: &str) -> mailcraft_model::AccountChoice {
     let address = address.trim();
+    let same = |a: &mailcraft_model::Account| {
+        let key = account_choice_key(a);
+        !key.is_empty() && if a.email.trim().is_empty() { key == address } else { key.eq_ignore_ascii_case(address) }
+    };
     match choice {
-        mailcraft_model::AccountChoice::Account(id)
-            if address.is_empty() || !mailbox.account(id).is_some_and(|a| a.email.trim().eq_ignore_ascii_case(address)) =>
-        {
+        mailcraft_model::AccountChoice::Account(id) if address.is_empty() || !mailbox.account(id).is_some_and(same) => {
             mailcraft_model::AccountChoice::All
         }
         choice => choice,
