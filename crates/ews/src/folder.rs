@@ -339,6 +339,20 @@ pub struct FoldersPage {
     pub payload_missing: bool,
 }
 
+impl FoldersPage {
+    /// Whether the page, asked for from `offset`, holds back something of the list: a folder that
+    /// couldn't be read, what it holds or how much the view holds not said, or an end before the
+    /// count the server gives. A list with such a page is not the whole list, whatever the other
+    /// pages say.
+    pub(crate) fn holds_back(&self, offset: u32) -> bool {
+        let reached = u32::try_from(self.listed).map_or(u32::MAX, |listed| offset.saturating_add(listed));
+        self.payload_missing
+            || self.total_invalid
+            || self.folders.len() < self.listed
+            || (self.last && self.total.is_some_and(|total| total > reached))
+    }
+}
+
 impl std::fmt::Debug for FoldersPage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FoldersPage").field("folders", &self.folders.len()).field("last", &self.last).finish()
