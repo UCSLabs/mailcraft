@@ -52,6 +52,7 @@ impl<S: Read + Write> Imap<S> {
         self.secrets.add(&response);
         let inline = self.offers("SASL-IR");
         let tag = self.tag();
+        self.verb = Some("AUTHENTICATE");
         let command = if inline { format!("{tag} AUTHENTICATE PLAIN {response}\r\n") } else { format!("{tag} AUTHENTICATE PLAIN\r\n") };
         log::trace!("C: {tag} AUTHENTICATE PLAIN{}", if inline { " ***" } else { "" });
         self.wire.write(command.as_bytes())?;

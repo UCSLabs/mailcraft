@@ -158,6 +158,14 @@ mod native {
         },
         Proto(mailcraft_proto::ProtoError),
         Config(Text),
+        /// The server refused a command of the account check ([`test_account`]): the protocol and
+        /// the command's fixed name, never its arguments, and why, as [`mailcraft_proto::ProtoError::Rejected`]
+        /// holds it.
+        Refused {
+            protocol: &'static str,
+            command: &'static str,
+            reason: Text,
+        },
         /// The owner called the sign-in on the provider's page off ([`oauth::sign_in`](crate::oauth::sign_in)).
         SignInCancelled,
         /// The sign-in on the provider's page wasn't finished in the time it is waited for.
@@ -211,6 +219,9 @@ mod native {
                 }
                 NetError::Proto(e) => e.said(),
                 NetError::Config(why) => why.clone(),
+                NetError::Refused { protocol, command, reason } => {
+                    said!("the server refused the {protocol} command {command}: {reason}", protocol, command, reason = Arg::said(reason.clone()))
+                }
                 NetError::SignInCancelled => Text::verbatim("the sign-in was cancelled"),
                 NetError::SignInTimedOut => Text::verbatim("the sign-in wasn't finished in time"),
                 NetError::ConsentNeeded(text) => Text::verbatim(format!("permission is still to be given: {text}")),
@@ -235,6 +246,7 @@ mod native {
                 NetError::Connect { host, reason } => NetError::Connect { host, reason: blank(reason) },
                 NetError::Tls { host, reason } => NetError::Tls { host, reason: blank(reason) },
                 NetError::Config(text) => NetError::Config(blank(text)),
+                NetError::Refused { protocol, command, reason } => NetError::Refused { protocol, command, reason: blank(reason) },
                 NetError::Proto(e) => NetError::Proto(match e {
                     P::Io(text) => P::Io(blank(text)),
                     P::Protocol(text) => P::Protocol(blank(text)),
@@ -284,7 +296,16 @@ mod native {
         /// Whether the connection the error came from can't be used any more.
         pub(crate) fn is_fatal(&self) -> bool {
             use mailcraft_proto::ProtoError as P;
-            !matches!(self, NetError::Proto(P::Rejected(_) | P::Auth(_)) | NetError::Config(_))
+            !matches!(self, NetError::Proto(P::Rejected(_) | P::Auth(_)) | NetError::Config(_) | NetError::Refused { .. })
+        }
+
+        /// A [`ProtoError::Rejected`](mailcraft_proto::ProtoError::Rejected) that answered
+        /// `command`, as one that names it. Anything else is as it was.
+        fn naming(self, protocol: &'static str, command: Option<&'static str>) -> NetError {
+            match (self, command) {
+                (NetError::Proto(mailcraft_proto::ProtoError::Rejected(reason)), Some(command)) => NetError::Refused { protocol, command, reason },
+                (other, _) => other,
+            }
         }
     }
 
@@ -345,7 +366,9 @@ mod native {
             return Err(NetError::Config(said!("the account has no mail servers to check")));
         }
         if account.incoming.is_some() {
-            let imap = crate::sync::open_imap(account, secret).map_err(|e| e.without(secret))?;
+            let mut refused = None;
+            let imap = crate::sync::open_imap_attempt(account, secret, &crate::transport::Patience::default(), None, None, &mut None, &mut refused)
+                .map_err(|e| e.naming("IMAP", refused).without(secret))?;
             let _ = imap.logout();
         }
         if account.outgoing.is_some() {
@@ -355,9 +378,16 @@ mod native {
                 return Err(NetError::Config(said!("enter a password to sign in")));
             }
             let smtp_secret = outgoing_secret.unwrap_or(secret);
-            let smtp =
-                crate::send::open_smtp_configured(account, smtp_secret, &crate::transport::Patience::default(), None, outgoing_secret.is_some())
-                    .map_err(|e| e.without_all(&[secret, smtp_secret]))?;
+            let mut refused = None;
+            let smtp = crate::send::open_smtp_noting(
+                account,
+                smtp_secret,
+                &crate::transport::Patience::default(),
+                None,
+                outgoing_secret.is_some(),
+                &mut refused,
+            )
+            .map_err(|e| e.naming("SMTP", refused).without_all(&[secret, smtp_secret]))?;
             let _ = smtp.quit();
         }
         Ok(())
@@ -374,6 +404,10 @@ mod dsn_tests;
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]
 mod report_tests;
+
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))]
+mod refused_command_tests;
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod said_tests;

@@ -34,6 +34,10 @@ pub struct Smtp<S> {
     /// The last [`send`](Smtp::send) got as far as writing the message after `DATA`: from then on
     /// the server may have it, whatever comes back (or doesn't).
     handed_over: bool,
+    /// The greeting or sign-in command in progress, and whether the server refused the last line
+    /// sent with a 4xx or 5xx ([`Smtp::refused_command`]).
+    verb: Option<&'static str>,
+    refused: bool,
 }
 
 /// What the server offered in its answer to EHLO.
@@ -94,7 +98,16 @@ impl<S: Read + Write> Smtp<S> {
             sasl_failure: None,
             refusal: None,
             handed_over: false,
+            verb: None,
+            refused: false,
         }
+    }
+
+    /// The name of the greeting or sign-in command (`EHLO`, `HELO`, `AUTH`) the server refused
+    /// last with a 4xx or a 5xx; a fixed name, never what the command carried. Read it right after
+    /// that step: it doesn't cover `STARTTLS`, which takes the session, or sending.
+    pub fn refused_command(&self) -> Option<&'static str> {
+        self.verb.filter(|_| self.refused)
     }
 
     /// What the last [`hello`](Self::hello) learned.
@@ -111,6 +124,7 @@ impl<S: Read + Write> Smtp<S> {
     /// EHLO (falling back to HELO); remembers and returns what the server offers.
     pub fn hello(&mut self, client_name: &str) -> Result<Extensions, ProtoError> {
         self.refusal = None;
+        self.verb = Some("EHLO");
         // A name that could break the command line is not sent.
         let name = if is_word(client_name) { client_name } else { "localhost" };
         let reply = self.command(&format!("EHLO {name}"))?;
@@ -123,6 +137,7 @@ impl<S: Read + Write> Smtp<S> {
             return Err(self.refused(&reply));
         }
         // A server from before 1995 (or one hiding its extensions).
+        self.verb = Some("HELO");
         let reply = self.command(&format!("HELO {name}"))?;
         if reply.code != 250 {
             self.refusal = Some(reply.code);
@@ -152,6 +167,7 @@ impl<S: Read + Write> Smtp<S> {
             return Err(ProtoError::Auth(said!("the user name or password has a character that can't be sent")));
         }
         self.secrets.add(password);
+        self.verb = Some("AUTH");
         if self.ext.auth_plain {
             let payload = STANDARD.encode(format!("\0{user}\0{password}"));
             self.secrets.add(&payload);
@@ -221,6 +237,7 @@ impl<S: Read + Write> Smtp<S> {
         }
         self.secrets.add(token);
         self.secrets.add(payload);
+        self.verb = Some("AUTH");
         let line = format!("AUTH {mechanism} {payload}");
         let reply = if line.len() <= MAX_COMMAND {
             self.secret_command(&line, &format!("AUTH {mechanism} ***"))?
@@ -382,12 +399,15 @@ impl<S: Read + Write> Smtp<S> {
     /// Send `line`; the log gets `shown` instead.
     fn secret_command(&mut self, line: &str, shown: &str) -> Result<Reply, ProtoError> {
         log::trace!("C: {}", for_trace(&self.secrets.hide(shown)));
+        self.refused = false;
         let mut out = Vec::with_capacity(line.len() + 2);
         out.extend_from_slice(line.as_bytes());
         out.extend_from_slice(b"\r\n");
         self.wire.write(&out)?;
         self.wire.flush()?;
-        self.reply()
+        let reply = self.reply()?;
+        self.refused = matches!(reply.class(), 4 | 5);
+        Ok(reply)
     }
 
     fn reply(&mut self) -> Result<Reply, ProtoError> {

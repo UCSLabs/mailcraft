@@ -721,30 +721,34 @@ fn sent_copy_marker(signed: bool) -> Option<String> {
     }))
 }
 
-/// Connect to the account's incoming server, encrypt as it asks, and sign in: with `secret` as
-/// the password, or, for an account that signs in with OAuth, as the access token (XOAUTH2).
+/// [`open_imap_with`], with the usual waits.
+#[cfg(test)]
 pub(crate) fn open_imap<'a>(account: &Account, secret: &str) -> Result<Imap<Stream<'a>>, NetError> {
     open_imap_with(account, secret, &Patience::default(), None)
 }
 
-/// [`open_imap`], waiting as `patience` says, and giving up at once when `cancel` is set while
-/// it is under way.
+/// Connect to the account's incoming server, encrypt as it asks, and sign in: with `secret` as
+/// the password, or, for an account that signs in with OAuth, as the access token (XOAUTH2).
+/// Waits as `patience` says, and gives up at once when `cancel` is set while it is under way.
 pub(crate) fn open_imap_with<'a>(
     account: &Account,
     secret: &str,
     patience: &Patience,
     cancel: Option<&'a AtomicBool>,
 ) -> Result<Imap<Stream<'a>>, NetError> {
-    open_imap_attempt(account, secret, patience, cancel, None, &mut None)
+    open_imap_attempt(account, secret, patience, cancel, None, &mut None, &mut None)
 }
 
-fn open_imap_attempt<'a>(
+/// [`open_imap_with`], noting in `password_refused` a refused password, and in `refused_command` the
+/// last command the server refused, which tells something only beside a `ProtoError::Rejected`.
+pub(crate) fn open_imap_attempt<'a>(
     account: &Account,
     secret: &str,
     patience: &Patience,
     cancel: Option<&'a AtomicBool>,
     expected_plain: Option<bool>,
     password_refused: &mut Option<bool>,
+    refused_command: &mut Option<&'static str>,
 ) -> Result<Imap<Stream<'a>>, NetError> {
     let server = account.incoming.as_ref().ok_or_else(|| NetError::Config(said!("the account has no incoming server")))?;
     token_may_go_to(account, server, "imap.gmail.com")?;
@@ -764,7 +768,9 @@ fn open_imap_attempt<'a>(
     let mut imap = Imap::connect(stream)?;
     if server.security == Security::StartTls {
         // Never carry on in the clear when encryption was asked for.
-        if !imap.capabilities()?.iter().any(|c| c == "STARTTLS") {
+        let offered = imap.capabilities();
+        *refused_command = imap.refused_command();
+        if !offered?.iter().any(|c| c == "STARTTLS") {
             return Err(NetError::Tls { host, reason: said!("the server doesn't offer STARTTLS") });
         }
         // A NO to STARTTLS is the same as no offer: never a refused session to try again (#2426).
@@ -777,6 +783,22 @@ fn open_imap_attempt<'a>(
     if imap.is_authenticated() {
         return Ok(imap);
     }
+    let signed_in = sign_in_imap(&mut imap, account, server, secret, expected_plain, password_refused);
+    *refused_command = imap.refused_command();
+    signed_in?;
+    Ok(imap)
+}
+
+/// Sign `imap` in as `account`, with `secret` as [`open_imap_with`] has it.
+fn sign_in_imap(
+    imap: &mut Imap<Stream<'_>>,
+    account: &Account,
+    server: &Server,
+    secret: &str,
+    expected_plain: Option<bool>,
+    password_refused: &mut Option<bool>,
+) -> Result<(), NetError> {
+    let user = account.login();
     match account.oauth.as_ref() {
         Some(oauth) if oauth.provider == OAuthProvider::Custom => {
             // What the server takes is known once it has said what it can do.
@@ -801,7 +823,7 @@ fn open_imap_attempt<'a>(
             result?;
         }
     }
-    Ok(imap)
+    Ok(())
 }
 
 /// How a token from an own identity provider is given to a server that offers OAUTHBEARER
@@ -833,7 +855,7 @@ fn open_initial_imap<'a>(
     stop_retry: &'a AtomicBool,
 ) -> Result<Imap<Stream<'a>>, NetError> {
     let mut refused = None;
-    match open_imap_attempt(&request.account, request.secret(), &limits.patience, cancel, None, &mut refused) {
+    match open_imap_attempt(&request.account, request.secret(), &limits.patience, cancel, None, &mut refused, &mut None) {
         Err(first_refusal) if refused.is_some() && request.account.oauth.is_none() && limits.password_retry_delay.is_some() => {
             let start = Instant::now();
             let delay = limits.password_retry_delay.unwrap_or_default().min(PASSWORD_RETRY_DELAY);
@@ -847,7 +869,7 @@ fn open_initial_imap<'a>(
                 }
                 std::thread::sleep(remaining.min(Duration::from_millis(50)));
             }
-            let result = open_imap_attempt(&request.account, request.secret(), &limits.patience, Some(stop_retry), refused, &mut None);
+            let result = open_imap_attempt(&request.account, request.secret(), &limits.patience, Some(stop_retry), refused, &mut None, &mut None);
             // Connection and TLS setup use their existing bounded network waits, before
             // a Stream can watch cancellation. A canceled retry is still stopped when
             // setup finishes or fails, rather than surfacing its connection error.

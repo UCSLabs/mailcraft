@@ -25713,6 +25713,11 @@ msgid "the server refused the connection"
 msgstr ""
 
 #. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+msgid "the server refused the {protocol} command {command}: {reason}"
+msgstr ""
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 msgid "the server reported more messages than the mailbox holds"
 msgstr ""

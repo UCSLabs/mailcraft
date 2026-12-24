@@ -143,6 +143,10 @@ pub struct Imap<S> {
     /// Why the last token sign-in was refused, when the server said: a refusal for want of a
     /// scope is said as one.
     sasl_failure: Option<crate::SaslFailure>,
+    /// The name of the command in progress, and whether the server answered it NO or BAD
+    /// ([`Imap::refused_command`]).
+    verb: Option<&'static str>,
+    refused: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -258,6 +262,7 @@ enum Part<'a> {
 
 /// A command being put together (without its tag).
 struct Command<'a> {
+    verb: &'static str,
     parts: Vec<Part<'a>>,
     /// What the log shows in place of the command.
     shown: Option<&'static str>,
@@ -266,8 +271,8 @@ struct Command<'a> {
 }
 
 impl<'a> Command<'a> {
-    fn new(verb: &str) -> Self {
-        Command { parts: vec![Part::Text(verb.as_bytes().to_vec())], shown: None, unsendable: false }
+    fn new(verb: &'static str) -> Self {
+        Command { verb, parts: vec![Part::Text(verb.as_bytes().to_vec())], shown: None, unsendable: false }
     }
 
     fn text(&mut self, bytes: &[u8]) {
@@ -798,7 +803,16 @@ impl<S: Read + Write> Imap<S> {
             idle_tag: None,
             go_ahead: Vec::new(),
             sasl_failure: None,
+            verb: None,
+            refused: false,
         }
+    }
+
+    /// The name of the last command sent, when the server answered it NO or BAD. A fixed name
+    /// (`CAPABILITY`, `LOGIN`), never what the command carried. It covers the commands up to and
+    /// including the sign-in; not every later one (IDLE, a batched STATUS) is named.
+    pub fn refused_command(&self) -> Option<&'static str> {
+        self.verb.filter(|_| self.refused)
     }
 
     /// Whether the session is signed in: after [`login`](Self::login) or
@@ -944,6 +958,7 @@ impl<S: Read + Write> Imap<S> {
         self.sasl_failure = None;
         let inline = self.offers("SASL-IR") && self.offers(&format!("AUTH={mechanism}"));
         let tag = self.tag();
+        self.verb = Some("AUTHENTICATE");
         log::trace!("C: {tag} AUTHENTICATE {mechanism}{}", if inline { " ***" } else { "" });
         let mut out = format!("{tag} AUTHENTICATE {mechanism}");
         if inline {
@@ -1397,7 +1412,7 @@ impl<S: Read + Write> Imap<S> {
         self.transfer("UID COPY", set, raw_name)
     }
 
-    fn transfer(&mut self, verb: &str, set: &str, raw_name: &str) -> Result<Option<Copied>, ProtoError> {
+    fn transfer(&mut self, verb: &'static str, set: &str, raw_name: &str) -> Result<Option<Copied>, ProtoError> {
         let command = Command::new(verb).arg(named(set)?).string(raw_name.as_bytes());
         self.copied.clear();
         let done = self.run(command, &mut ignore);
@@ -1486,6 +1501,8 @@ impl<S: Read + Write> Imap<S> {
     fn tag(&mut self) -> String {
         let tag = format!("A{:04}", self.next_tag);
         self.next_tag = self.next_tag.wrapping_add(1);
+        self.verb = None;
+        self.refused = false;
         tag
     }
 
@@ -1504,6 +1521,7 @@ impl<S: Read + Write> Imap<S> {
             return Err(ProtoError::Protocol(said!("the text has a character that can't be sent")));
         }
         let tag = self.tag();
+        self.verb = Some(command.verb);
         self.text_seen = 0;
         if log::log_enabled!(log::Level::Trace) {
             log::trace!("C: {tag} {}", for_trace(&self.secrets.hide(&command.for_log())));
@@ -1555,6 +1573,7 @@ impl<S: Read + Write> Imap<S> {
                         return Err(ProtoError::Protocol(said!("the server answered a command that wasn't sent")));
                     }
                     self.note_status(&line);
+                    self.refused = line.status != Status::Ok;
                     return Ok(Some(line));
                 }
                 Response::Status { tag: None, line } => {
