@@ -1037,6 +1037,29 @@ mod answered {
         }
     }
 
+    /// #3101: a message one of whose postings can't be added is searched by its text, and the
+    /// index isn't complete until it has gone in.
+    #[test]
+    fn a_message_whose_posting_fails_is_found_by_its_text() {
+        let tmp = Temp::new("posting-search");
+        let path = mailbox(&tmp);
+        let mut s = session(&path);
+        s.wait_for_word_index();
+        assert_eq!(s.word_index(), WordIndex::Complete);
+        let folder = s.mailbox.inbox().unwrap();
+        s.mailbox.add_message(Message { folder, ..message(0, "Harbour", "Kit", "aardvark zebrafish") }).unwrap();
+        s.mailbox_changed();
+
+        // "aardvark" goes in, the next posting fails.
+        s.words().unwrap().lock().as_mut().unwrap().fail_posting_after = Some(1);
+        assert_eq!(found(&mut s, "zebrafish", Scope::Folder), ["Harbour"]);
+        assert_ne!(s.word_index(), WordIndex::Complete);
+
+        s.words().unwrap().lock().as_mut().unwrap().fail_posting_after = None;
+        assert_eq!(found(&mut s, "zebra", Scope::Folder), ["Harbour"]);
+        assert_eq!(s.word_index(), WordIndex::Complete);
+    }
+
     /// Searching with a complete index reads no body into memory, and says nothing was left
     /// unsearched; while it is built, what it hasn't got is searched as before.
     #[test]
@@ -1561,4 +1584,51 @@ fn allocation_failure_during_replace_invalidates_old_slot_and_retries() {
     assert!(index.try_insert(Doc::of(&updated, &updated.body.text), None));
     assert!(index.slot_of(1).is_some());
     assert_eq!(found(&index, "brandnewtoken", words::ALL), [1]);
+}
+
+/// #3101: a posting that can't be added leaves the message out, and uses its slot up, so that
+/// the postings which did go in are no later message's, here or in the file read back.
+#[test]
+fn a_posting_that_fails_leaves_the_message_out_and_its_slot_used() {
+    let temp = Temp::new("posting-fails");
+    let mut index = Index::new(Some(temp.file()));
+    let first = message(1, "Old subject", "Ada", "alpha");
+    assert!(index.try_insert(Doc::of(&first, &first.body.text), None));
+
+    // Its first word in order, "aardvark", goes in; the next one fails.
+    let updated = message(1, "New subject", "Ada", "aardvark");
+    index.fail_posting_after = Some(1);
+    assert!(!index.try_insert(Doc::of(&updated, &updated.body.text), None));
+    index.fail_posting_after = None;
+    assert!(index.slot_of(1).is_none());
+    assert!(!index.current(1, fingerprint(&updated)));
+    assert!(found(&index, "old", words::ALL).is_empty());
+    assert!(found(&index, "aardvark", words::ALL).is_empty());
+
+    let next = message(2, "Lunch", "Bram", "noodles");
+    assert!(index.try_insert(Doc::of(&next, &next.body.text), None));
+    assert!(found(&index, "aardvark", words::ALL).is_empty());
+    assert_eq!(found(&index, "noodles", words::ALL), [2]);
+
+    index.flush();
+    let mut reopened = Index::open(&temp.file()).unwrap();
+    assert_eq!(reopened.slot_of(2), index.slot_of(2));
+    assert!(reopened.slot_of(1).is_none());
+    assert!(found(&reopened, "aardvark", words::ALL).is_empty());
+    assert_eq!(found(&reopened, "noodles", words::ALL), [2]);
+
+    // Tried again, it goes in; the file, written whole and read back, holds both.
+    assert!(reopened.try_insert(Doc::of(&updated, &updated.body.text), None));
+    reopened.compact();
+    let compacted = Index::open(&temp.file()).unwrap();
+    assert_eq!(found(&compacted, "aardvark", words::ALL), [1]);
+    assert_eq!(found(&compacted, "noodles", words::ALL), [2]);
+
+    // So does the index that still holds what went in, packed and compacted.
+    index.pack_postings();
+    assert!(index.try_insert(Doc::of(&updated, &updated.body.text), None));
+    assert_eq!(found(&index, "aardvark", words::ALL), [1]);
+    index.compact();
+    assert_eq!(found(&index, "aardvark", words::ALL), [1]);
+    assert_eq!(found(&index, "noodles", words::ALL), [2]);
 }
