@@ -1,0 +1,1 @@
+- An Exchange server that sends an endless or oversized folder list no longer makes MailCraft hold all of it in memory before refusing it: it stops as soon as there is more than it takes in.

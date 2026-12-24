@@ -165,6 +165,7 @@ impl MailApp {
         rules_remote::mark_sent(&mut self.session, &sent);
         self.rules.sending = sent;
         self.rules.rx = Some((account, now, given, rx));
+        self.note_job_sign_in(crate::jobs::JobKind::Rules, account);
         self.rules.opening = self.session.openings();
         self.session.rules_started(account, now);
         true
@@ -175,7 +176,7 @@ impl MailApp {
     pub fn poll_rules(&mut self) {
         let Some((account, started, given, rx)) = &self.rules.rx else { return };
         let (account, started, given) = (*account, *started, *given);
-        let (result, ended_early) = match rx.try_recv() {
+        let (mut result, ended_early) = match rx.try_recv() {
             Ok(result) => (result, false),
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -197,6 +198,11 @@ impl MailApp {
         if !ended_early {
             let told = result.uploaded.as_ref().map_or(&[][..], |u| u.outcomes.as_slice());
             rules_remote::not_sent(&mut self.session, &sending, told);
+        }
+        // Only for the sign-in the job was started with (GHSA-m8gv-9w82-whgj): else the tokens go
+        // before anything looks at them, so that no renewal is counted that wasn't kept.
+        if !self.job_sign_in_held(crate::jobs::JobKind::Rules, account) {
+            result.tokens = None;
         }
         let mut errors = result.errors;
         if let Some(tokens) = &result.tokens

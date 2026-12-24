@@ -1,0 +1,1 @@
+- A sender can no longer re-wrap someone else's OpenPGP-signed message so that their own words are shown under that person's Verified signature of the whole message: the signature is now checked over exactly the parts the reading pane shows ([GHSA-pmw2-38rr-fqq9](https://github.com/GITHUB_REPOSITORY/security/advisories/GHSA-pmw2-38rr-fqq9)).

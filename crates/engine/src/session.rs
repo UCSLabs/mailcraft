@@ -4213,6 +4213,7 @@ impl Session {
     /// naming it on disk at the next one taken in or brought in, so that a long download holds
     /// about the budget and the batch just taken, not everything it brought.
     pub(crate) fn took_whole(&mut self, ids: &[Id]) {
+        self.forget_signatures(ids);
         #[cfg(not(target_arch = "wasm32"))]
         {
             // One look over the line for its highest id: a message past it (just made, as most of a
@@ -4235,8 +4236,6 @@ impl Session {
                 }
             }
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = ids;
     }
 
     /// Let go of content brought into messages, the longest unused first, until what is kept is

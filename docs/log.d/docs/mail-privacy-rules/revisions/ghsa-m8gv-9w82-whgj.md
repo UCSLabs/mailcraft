@@ -1,0 +1,1 @@
+| 2026-12-19 | patch | GHSA-m8gv-9w82-whgj: a background job still running when the owner changes how an account signs in keeps nothing it renewed for the old sign-in, and Undo or Redo of another client id or directory lets go of the sign-in held for the one it had |
