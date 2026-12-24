@@ -209,7 +209,7 @@ fn a_public_books_contact_alone_settles_no_name() {
     let account = s.mailbox.accounts.iter().find(|a| a.email == ME).unwrap().id;
     s.mailbox.contact_folders.push(ContactFolder { id: 9_000, account, remote: "pf-1".into(), owner: FolderOwner::Public, ..Default::default() });
     for (name, email) in
-        [("Grace Hopper", "grace@outside.example"), ("Maya of the book", "maya@partner.example"), ("Lin of the book", "lin@example.org")]
+        [("Grace Hopper", "grace@outside.example"), ("Maya of the book", "Maya@Partner.example"), ("Lin of the book", "lin@example.org")]
     {
         s.mailbox.add_contact(mailcraft_model::Contact {
             display_name: name.into(),

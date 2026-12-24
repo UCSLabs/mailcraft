@@ -838,6 +838,21 @@ fn a_public_books_contact_alone_settles_no_attendee() {
     assert_eq!((line.as_str(), unresolved), ("zelda; Maya Okafor <maya@lumen.example>", vec!["zelda".to_string()]));
 }
 
+/// Once two people match a name, no more are looked at: a public folder's address book may hold
+/// thousands of one company (CodeRabbit on #3243). One of the owner's own whom books have too is one.
+#[test]
+fn a_name_two_people_have_is_looked_up_no_further() {
+    let who = |name: &str| Address::parse(&format!("{name}@works.example")).unwrap();
+    let looked = std::cell::Cell::new(0);
+    let many = (0..10_000).map(|n| (who(&format!("p{n}")), false)).inspect(|_| looked.set(looked.get() + 1));
+    assert_eq!((the_one(many), looked.get()), (None, 2));
+    assert_eq!(the_one([(who("ada"), true), (who("ada"), false), (who("ADA"), false)].into_iter()), Some(who("ada")));
+    assert_eq!(the_one([(who("ada"), true), (who("bo"), false)].into_iter()), None);
+    assert_eq!(the_one([(who("ada"), true), (who("ada"), true)].into_iter()), None, "two contacts of the owner's own");
+    assert_eq!(the_one([(who("ada"), false), (who("ada"), false)].into_iter()), None);
+    assert_eq!(the_one(std::iter::empty()), None);
+}
+
 #[test]
 fn names_on_the_attendee_lines_are_checked_as_the_composer_checks_them() {
     let s = session();

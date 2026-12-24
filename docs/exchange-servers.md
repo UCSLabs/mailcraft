@@ -30,7 +30,9 @@ account, stays when the book is taken off. An older version of MailCraft that op
 doesn't know the ticks and drops them when it saves: a public calendar goes with the next whole list
 of the account's calendars, and the contacts of a public address book are kept as contacts on this
 computer, the owner's own from then on, which this version then shows beside the book when it is
-ticked again. Requests about the
+ticked again. That version writes down nothing of where they came from, so they count as contacts of
+the owner's in this one too (for pictures, sender warnings and Check Names) until they are deleted.
+Requests about the
 public folder tree carry the
 `X-AnchorMailbox` and `X-PublicFolderMailbox` routing headers, and requests about a ticked folder's
 items those of the mailbox that holds them, when the server says where they are. Autodiscover is

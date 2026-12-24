@@ -1496,24 +1496,30 @@ mod event {
                     return a;
                 }
                 let typed = a.email.clone();
-                let mut hits: Vec<(Address, bool)> = Vec::new();
-                for (k, own) in mailcraft_engine::cmd::contacts_remote::typed(&s.mailbox, &typed) {
-                    // (The same person in the owner's contacts and in a public book is one.)
-                    let Some(address) = k.address().filter(Address::is_valid) else { continue };
-                    if own || !hits.iter().any(|(hit, _)| hit.same_mailbox(&address)) {
-                        hits.push((address, own));
-                    }
-                }
-                match hits.as_slice() {
-                    [(one, true)] => one.clone(),
-                    _ => {
-                        unresolved.push(typed.chars().filter(|c| !c.is_control()).take(80).collect());
-                        a
-                    }
-                }
+                let hits = mailcraft_engine::cmd::contacts_remote::typed(&s.mailbox, &typed);
+                let hits = hits.into_iter().filter_map(|(k, own)| Some((k.address().filter(Address::is_valid)?, own)));
+                the_one(hits).unwrap_or_else(|| {
+                    unresolved.push(typed.chars().filter(|c| !c.is_control()).take(80).collect());
+                    a
+                })
             })
             .collect();
         (format_list(&list), unresolved)
+    }
+
+    /// The one contact of the owner's own that `hits` come down to, each with whether it is the
+    /// owner's own. The same person in the owner's contacts and in a public book is one. Nothing
+    /// is looked at past the second: a book may hold thousands that match.
+    fn the_one(hits: impl Iterator<Item = (Address, bool)>) -> Option<Address> {
+        let mut one: Option<(Address, bool)> = None;
+        for (address, own) in hits {
+            match &one {
+                None => one = Some((address, own)),
+                Some((hit, _)) if !own && hit.same_mailbox(&address) => {}
+                Some(_) => return None,
+            }
+        }
+        one.filter(|(_, own)| *own).map(|(address, _)| address)
     }
 
     /// The people an attendee line names, as it reads while nobody is typing in it: each by

@@ -279,8 +279,9 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   `crates/model/src/sender_warnings.rs`; the known correspondents are gathered in
   `crates/engine/src/sender_warnings.rs`. What they rely on: the server's verdict (a server that
   writes none, or a message from a file, gives no failed check: MailCraft does no DNS, DKIM or SPF
-  of its own); the owner's contacts (without the public folders' address books, `Mailbox::public_books`)
-  and Sent Items (an attacker who was once written to is known
+  of its own); the owner's contacts (without the public folders' address books, `Mailbox::public_books`;
+  an older version that saves the mailbox turns those into contacts of the owner's, with nothing
+  left to tell them by, `docs/exchange-servers.md`) and Sent Items (an attacker who was once written to is known
   for lookalikes; for names only contacts and the owner's own count, since a name the owner wrote
   is not the correspondent's word); a short look-alike table and a short public-suffix list (a
   lookalike they miss is not caught; neither makes a known domain look strange). A public mail

@@ -2060,8 +2060,11 @@ fn check_names(s: &mut Session, v: &Value) -> CmdResult {
                 });
                 let mut hits: Vec<Value> = Vec::new();
                 let mut addresses: Vec<Address> = Vec::new();
+                // (Each address once, in any letter case ([`Address::same_mailbox`]): a book may
+                // hold thousands that match.)
+                let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
                 let mut take = |hit: Value, address: Address| {
-                    if !addresses.iter().any(|y| y.same_mailbox(&address)) {
+                    if seen.insert(address.email.to_ascii_lowercase()) {
                         hits.push(hit);
                         addresses.push(address);
                     }
