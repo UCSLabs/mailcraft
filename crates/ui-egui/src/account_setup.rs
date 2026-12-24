@@ -2546,6 +2546,11 @@ impl AccountSetup {
                 } else {
                     note(ui, tl!("This build can't connect to mail servers. The account can still be added."), t.text_dim);
                 }
+                // An IMAP account with a password has no sign-in to take the owner's name from
+                // (#1628). Below the password: the page opens with the keyboard in the first field.
+                if self.edit.is_none() && self.oauth.is_none() {
+                    field(ui, pass, "name", tl!("Your name"), &mut self.name, tl!("The name people you write to will see"), LINE);
+                }
                 if can_own && !own && app.services.sign_in.is_some() {
                     if !self.own.offered.is_empty() {
                         note(
@@ -3452,6 +3457,8 @@ mod tests {
     /// An account with its own identity provider: the OAuth settings, Discover, the client
     /// secret, and a Microsoft or Google account set up for an own provider.
     mod own_provider;
+    /// "Your name" on the password page of a new account (#1628).
+    mod owners_name_tests;
     /// An outgoing server that needs no sign-in (#836).
     mod relay_without_sign_in;
     /// The password's eye (#438).
