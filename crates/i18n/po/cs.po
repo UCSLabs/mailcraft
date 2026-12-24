@@ -1578,7 +1578,7 @@ msgid "Added to Contacts"
 msgstr "Přidáno do kontaktů"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/assistant.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Address"
 msgstr "Adresa"
@@ -2194,6 +2194,11 @@ msgstr "Mezitím byla otevřena jiná poštovní schránka, takže se nic nezmě
 msgid "Another mailbox was opened: the import stopped."
 msgstr "Byla otevřena jiná poštovní schránka: import se zastavil."
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Another server"
+msgstr ""
+
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar.rs crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -2553,6 +2558,11 @@ msgid "As recipients see it"
 msgstr "Jak to vidí příjemci"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Ask"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask again"
@@ -2631,6 +2641,11 @@ msgid "Ask for permission to send this account's mail through Outlook.com's mail
 msgstr "Požádat o svolení odesílat poštu tohoto účtu přes poštovní server Outlook.com: stránka Microsoftu se otevře v prohlížeči. Bez něj pošta čeká v Poště k odeslání."
 
 #. interface
+#: crates/ui-egui/src/chrome.rs
+msgid "Ask for something in your own words, typed or spoken (Ctrl+J)"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Ask for these messages again at the next Send / Receive. The mail on the server is untouched, and nothing is lost if they fail again."
@@ -2677,6 +2692,11 @@ msgstr "Požádat o oznámení, až zpráva dorazí do schránky příjemce. Ú�
 #, fuzzy
 msgid "Ask to keep tasks, rules and settings in step with Outlook"
 msgstr "Zeptat se, zda udržovat úkoly, pravidla a nastavení v souladu s Outlookem"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Ask, or click the microphone and speak"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -2737,6 +2757,16 @@ msgstr "Před otevřením se zeptá"
 #, fuzzy
 msgid "Asks for mail alone, without the calendar and contacts, which can be connected later"
 msgstr "Žádá jen o poštu, bez kalendáře a kontaktů, které lze připojit později"
+
+#. command label, interface, ribbon
+#: crates/ui-egui/src/assistant.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+msgid "Assistant"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Assistant Settings"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reminder_dialog.rs
@@ -3598,7 +3628,7 @@ msgid "Can't sign"
 msgstr "Nelze podepsat"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/assistant.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "Zrušit"
@@ -4269,6 +4299,11 @@ msgid "Choose default signatures"
 msgstr "Zvolit výchozí podpisy"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Choose from the list"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Choose the kind of account"
@@ -4455,7 +4490,7 @@ msgid "Clock"
 msgstr "Hodiny"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/assistant.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Close"
 msgstr "Zavřít"
@@ -4699,6 +4734,14 @@ msgstr "Připojit k Microsoftu (pošta, kalendář a kontakty)"
 #, fuzzy
 msgid "Connect to show your category colours and working hours"
 msgstr "Připojte se, aby se zobrazily barvy kategorií a pracovní doba"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Connected: {n} model"
+msgid_plural "Connected: {n} models"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
 
 #. what a command says
 #: crates/model/src/sync/progress.rs
@@ -5818,6 +5861,11 @@ msgid "Details of {subject}"
 msgstr "Podrobnosti: {subject}"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Detected"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Diagnostics copied. Nothing was sent."
@@ -5828,6 +5876,11 @@ msgstr "Diagnostika zkopírována. Nic nebylo odesláno."
 #, fuzzy
 msgid "Diagram"
 msgstr "Diagram"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Dictate a command. The recording goes to the provider you chose, and isn't kept."
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/mail.rs
@@ -6076,7 +6129,7 @@ msgid "Don't send automatic replies"
 msgstr "Neodesílat automatické odpovědi"
 
 #. interface
-#: crates/ui-egui/src/account_setup.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/assistant.rs
 #, fuzzy
 msgid "Done"
 msgstr "Hotovo"
@@ -6371,6 +6424,11 @@ msgstr "Stahuji {done} z {all} · {large} velkých zpráv se stáhne při otevř
 #, fuzzy
 msgid "Draft"
 msgstr "Koncept"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Draft a reply to this message"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -8123,6 +8181,11 @@ msgstr "Získat podporu"
 #, fuzzy
 msgid "Get Task"
 msgstr "Získat úkol"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Get a key from the provider"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/opening.rs
@@ -10268,6 +10331,11 @@ msgid "Kept: type a new one to replace it"
 msgstr "Uchováno: zadejte nový, chcete-li ho nahradit"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Key"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "Key made:"
@@ -10290,6 +10358,11 @@ msgstr "Popisek"
 #, fuzzy
 msgid "Language"
 msgstr "Jazyk"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Language you speak"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -10434,6 +10507,11 @@ msgstr "Zpráva ve složce „{name}“, kterou se nepodařilo stáhnout při {t
 #, fuzzy
 msgid "Leaving out {count} messages of \"{name}\" that failed to download in {tries} runs; Retry Skipped Messages tries them again"
 msgstr "{count} zpráv ve složce „{name}“, které se nepodařilo stáhnout při {tries} spuštěních, se vynechává; Zkusit znovu vynechané zprávy je zkusí znovu"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Left empty, the model above listens to the recording itself, if it can."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -10603,6 +10681,11 @@ msgstr "Vypsat úkoly"
 msgid "List {n}"
 msgstr "Seznam {n}"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Listening… Click Done when you have finished."
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
 #, fuzzy
@@ -10664,10 +10747,35 @@ msgid "Lookalike address."
 msgstr "Podobná adresa."
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Looking at the calendar"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Looking at the folders"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Looking at the server's certificate…"
 msgstr "Prohlížím certifikát serveru…"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Looking at the tasks"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Looking for a command"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Looking for a contact"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -12077,6 +12185,16 @@ msgstr "Minimalizovat"
 msgid "Mobile"
 msgstr "Mobil"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Model"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Model for voice"
+msgstr ""
+
 #. ribbon location
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -12769,6 +12887,11 @@ msgstr "Nová kategorie"
 #, fuzzy
 msgid "New Contact"
 msgstr "Nový kontakt"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "New Conversation"
+msgstr ""
 
 #. command label
 #: crates/engine/src/cmd/compose.rs
@@ -14075,6 +14198,11 @@ msgstr "Nic se neprovedlo: to, na co se agent ptal, se po vašem dotazu změnilo
 #, fuzzy
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr "Nic se neudělalo: to, na co jste byli dotázáni, se mezitím změnilo. Zkuste to znovu."
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Nothing was heard. Check the microphone, then try again."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -16014,6 +16142,11 @@ msgstr "Navržený začátek"
 msgid "Proposed time"
 msgstr "Navržený čas"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Provider"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/keys.rs
 #, fuzzy
@@ -16185,6 +16318,11 @@ msgstr ""
 #, fuzzy
 msgid "Reading Pane"
 msgstr "Podokno čtení"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Reading a message"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -16465,6 +16603,11 @@ msgstr "Připomenout mi, pokud nikdo neodpoví"
 #, fuzzy
 msgid "Remind me if nobody replies by:"
 msgstr "Připomenout mi, pokud nikdo neodpoví do:"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Remind me on Friday to call the bank"
+msgstr ""
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt crates/engine/src/cmd/calendar.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
@@ -17410,6 +17553,11 @@ msgid "Run this rule on mail as it arrives"
 msgstr "Spouštět toto pravidlo na poštu, jak přichází"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Running several commands"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "S/MIME certificate"
@@ -17458,7 +17606,7 @@ msgid "Saturday"
 msgstr "sobota"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/assistant.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Save"
 msgstr "Uložit"
@@ -17815,6 +17963,11 @@ msgid "Say what went wrong. Nothing is sent until you press Send report, and the
 msgstr "Popište, co nefungovalo. Nic se neodešle, dokud nestisknete Odeslat hlášení, a pak jen to, co ukazuje toto okno."
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Say what you want done, by voice or in writing."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Say which account to skip"
@@ -17989,6 +18142,11 @@ msgstr "Hledat časová pásma"
 #, fuzzy
 msgid "Searching the address list stopped unexpectedly"
 msgstr "Prohledávání seznamu adres se neočekávaně zastavilo"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Searching the messages"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
@@ -18560,6 +18718,11 @@ msgid "Sending"
 msgstr "Odesílání"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Sending a message"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/ews_folder_look.rs crates/ui-egui/src/ews_mail.rs crates/ui-egui/src/inbox_pass.rs crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Sending and receiving…"
@@ -18621,6 +18784,11 @@ msgid_plural "Sending {n} messages"
 msgstr[0] "Odesílám {n} zprávu"
 msgstr[1] "Odesílám {n} zprávy"
 msgstr[2] "Odesílám {n} zpráv"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Sending, deleting for good and changing settings always wait for your click."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -18795,6 +18963,11 @@ msgstr "Nastavit jako výchozí"
 #, fuzzy
 msgid "Set importance"
 msgstr "Nastavit důležitost"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Set the assistant up first."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -20056,6 +20229,11 @@ msgstr "Místo pro poštu, nejvýše"
 msgid "Spam level (SCL)"
 msgstr "Úroveň spamu (SCL)"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Speak"
+msgstr ""
+
 #. interface, ribbon
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -20207,7 +20385,7 @@ msgid "Still indexing: some older mail is searched more slowly"
 msgstr "Stále indexuji: některá starší pošta se prohledává pomaleji"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/ui-egui/src/senders.rs crates/ui-egui/src/sync_panel.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/ui-egui/src/assistant.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Stop"
 msgstr "Zastavit"
@@ -20295,6 +20473,11 @@ msgstr "Zastaveno ({line})"
 #, fuzzy
 msgid "Stopped before the end. Import the file again to bring the rest."
 msgstr "Zastaveno před koncem. Opětovným importem souboru přinesete zbytek."
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Stopped. What was already done stays done."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/jmap_mail.rs
@@ -20427,6 +20610,11 @@ msgstr "Navrhovat příjemce"
 #, fuzzy
 msgid "Suggestions"
 msgstr "Návrhy"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Summarise my unread mail"
+msgstr ""
 
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
@@ -20763,6 +20951,11 @@ msgstr "Předběžně přijato"
 #, fuzzy
 msgid "Tentatively accepted on {when}"
 msgstr "Předběžně přijato {when}"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Test"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -21227,6 +21420,11 @@ msgid "The address list has more people of that name than it shows: type more of
 msgstr "Seznam adres obsahuje více osob s tímto jménem, než zobrazuje: zadejte více z jména, abyste našli někoho, kdo není uveden."
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "The address of a server with an OpenAI-compatible interface, up to /v1."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The address of the calendar"
@@ -21237,6 +21435,21 @@ msgstr "Adresa kalendáře"
 #, fuzzy
 msgid "The approval didn't go through."
 msgstr "Schválení neprošlo."
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "The assistant is still working on the last request."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "The assistant needs the desktop app."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "The assistant stopped unexpectedly."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -22019,6 +22232,11 @@ msgid "The key is not marked as verified."
 msgstr "Klíč není označen jako ověřený."
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "The key is still being read: try again in a moment."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "The key isn't in the system's credential store. The recovery key you wrote down is the only copy."
@@ -22390,6 +22608,11 @@ msgstr "Zprávy se nepodařilo rozvrhnout pro tisk."
 msgid "The messages of the folder in view, as .mbox"
 msgstr "Zprávy zobrazené složky jako .mbox"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "The microphone can't be used: {why}"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -22611,6 +22834,36 @@ msgstr "Soukromý klíč v tomto souboru není šifrovaný, takže ho MailCraft 
 #, fuzzy
 msgid "The proposed end has to be after the proposed start."
 msgstr "Navržený konec musí být po navrženém začátku."
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "The provider answered with error {n}."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "The provider can't be reached: {why}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "The provider refused the key. Check it in the assistant's settings."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "The provider refused the request: {why}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "The provider's answer couldn't be read. Another model may work better."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "The provider's limit for your plan is reached. Wait a minute, then ask again."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -25004,6 +25257,11 @@ msgid "This task could not be read."
 msgstr "Tento úkol se nepodařilo přečíst."
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "This took too many steps and was ended. Ask for a smaller part of it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "This version of MailCraft can't search an address list"
@@ -25468,6 +25726,11 @@ msgid "Tuesday"
 msgstr "úterý"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Turn On"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Turn on attachment previews in File › Options."
@@ -25478,6 +25741,11 @@ msgstr "Náhledy příloh zapněte v Soubor › Možnosti."
 #, fuzzy
 msgid "Turn remembering off first"
 msgstr "Nejprve vypněte pamatování"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Turn the assistant off and forget the key"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -25574,6 +25842,11 @@ msgstr "Zadejte svou e-mailovou adresu a MailCraft najde zbytek: Microsoft 365, 
 #, fuzzy
 msgid "Typing * or - and a space at the start of a line starts a bulleted list, 1. or 1) a numbered one. Undo puts what you typed back."
 msgstr "Napsáním * nebo - a mezery na začátku řádku začnete seznam s odrážkami, 1. nebo 1) číslovaný seznam. Zpět vrátí, co jste napsali."
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Unchanged"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -26273,6 +26546,11 @@ msgid "What is kept in this browser now, as it is"
 msgstr "To, co je teď uložené v tomto prohlížeči, tak, jak to je"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "What is on my calendar this week?"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "What is on the system's clipboard isn't this appointment"
@@ -26679,6 +26957,11 @@ msgid "Working offline: mail you send waits in the Outbox"
 msgstr "Práce offline: odeslaná pošta čeká ve složce Pošta k odeslání"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Working…"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Workplace"
@@ -26749,6 +27032,11 @@ msgstr "Napište podpis"
 #, fuzzy
 msgid "Writing the mailbox in the clear…"
 msgstr "Zapisuji poštovní schránku nešifrovaně…"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Writing the message"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26929,6 +27217,11 @@ msgstr "Tuto schůzku organizujete vy: není na co odpovídat."
 #, fuzzy
 msgid "You replied to this message."
 msgstr "Na tuto zprávu jste odpověděli."
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "You said"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -27258,6 +27551,16 @@ msgstr "Váš vlastní klíč odeberete jen vy, v okně"
 #, fuzzy
 msgid "Your own name."
 msgstr "Vaše vlastní jméno."
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Your requests and recordings, and the messages, events and contacts the assistant reads for them, are sent to this provider, under its terms. Nothing is sent until you ask for something."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Your requests, and the messages, events and contacts the assistant reads for them, go to the server on this computer and nowhere else."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs

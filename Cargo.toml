@@ -44,6 +44,7 @@ mailcraft-zimbra = { path = "crates/zimbra" }
 mailcraft-net = { path = "crates/net" }
 mailcraft-engine = { path = "crates/engine" }
 mailcraft-mcp = { path = "crates/mcp" }
+mailcraft-assistant = { path = "crates/assistant" }
 mailcraft-control-key = { path = "crates/control-key" }
 mailcraft-host = { path = "crates/host" }
 mailcraft-ui-egui = { path = "crates/ui-egui" }

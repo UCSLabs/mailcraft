@@ -828,6 +828,8 @@ const NEVER: &[&str] = &[
     // The mailbox kept in the browser's storage, replaced or downloaded: only the owner's click.
     "ui.replaceStoredMailbox",
     "ui.downloadStoredMailbox",
+    // The owner's own assistant: an agent doesn't speak to it in the owner's name.
+    "ui.assistant",
     // The redacted log tail, and the clipboard overwritten with it.
     "ui.copyDiagnostics",
     // Only the owner may configure an OAuth registration; an agent has no route to its
