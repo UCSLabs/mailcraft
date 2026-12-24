@@ -94,6 +94,12 @@ msgstr "„{name}“ je del niza. Ali mislite samo ponovitev dne {day} ali celot
 msgid "\"{name}\" isn't a category kept on this computer only"
 msgstr "„{name}“ ni kategorija, ki se hrani samo na tem računalniku"
 
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "\"{name}\" isn't a server's name"
+msgstr "»{name}« ni ime strežnika"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -1225,7 +1231,7 @@ msgstr ""
 "računa"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "Nastavitve računa"
@@ -7263,7 +7269,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Tu je ostalo manj kot dva od teh stikov, zato ni ničesar za združitev."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/trusted_servers.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Datoteka"
@@ -8971,6 +8977,12 @@ msgstr "Če Googlova stran pravi, da nastavitev ni na voljo, je dvostopenjsko pr
 #, fuzzy
 msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
 msgstr "Če to mapo uporablja tudi drug računalnik, naj najprej konča in naj se mapa posodobi. Če ste datoteko vrnili iz varnostne kopije ali niste prepričani, jih dajte na stran: preimenujejo se na svojem mestu in nič se ne izgubi."
+
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "If another server, such as a mail filter, receives your mail before yours does, enter the name its Authentication-Results header starts with. What it says of a sender is then believed when its header is the topmost one, so add only a server that all your mail passes through."
+msgstr "Če vašo pošto pred vašim strežnikom prejme drug strežnik, na primer poštni filter, vnesite ime, s katerim se začne njegova glava Authentication-Results. Kar pove o pošiljatelju, se nato upošteva, kadar je njegova glava čisto na vrhu, zato dodajte samo strežnik, skozi katerega gre vsa vaša pošta."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -15199,6 +15211,12 @@ msgstr "Drugi naslovi tega nabiralnika, s katerih poštni strežnik dovoli poši
 msgid "Other people's calendars can be opened under a Microsoft work or school account"
 msgstr "Koledarje drugih oseb je mogoče odpreti v Microsoftovem službenem ali šolskem računu"
 
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Other servers that receive your mail"
+msgstr "Drugi strežniki, ki prejemajo vašo pošto"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -18786,6 +18804,12 @@ msgid "Server checks"
 msgstr "Preverjanja strežnika"
 
 #. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Server names, separated by commas"
+msgstr "Imena strežnikov, ločena z vejicami"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Server settings"
@@ -18802,6 +18826,12 @@ msgstr "Strežnik: {address}"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "Nastavi naslove pošiljatelja"
+
+#. command label
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "Set Trusted Servers"
+msgstr "Nastavi zaupanja vredne strežnike"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -25077,6 +25107,12 @@ msgstr "Ta različica MailCrafta ne more iskati po seznamu naslovov"
 msgid "This was copied from another mailbox than the one open now"
 msgstr "To je bilo kopirano iz drugega nabiralnika, kot je zdaj odprt"
 
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "This works only if that server also adds a Received header under the same name. Don't enter a name your own mail server uses. Mail already on this computer may stay unconfirmed until it is downloaded again. If new mail stays unconfirmed too, remove the name."
+msgstr "To deluje samo, če ta strežnik doda tudi glavo Received pod istim imenom. Ne vnesite imena, ki ga uporablja vaš lastni poštni strežnik. Pošta, ki je že v tem računalniku, lahko ostane nepotrjena, dokler ni znova prenesena. Če tudi nova pošta ostane nepotrjena, odstranite ime."
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -25480,6 +25516,12 @@ msgstr "Zaupaj temu potrdilu za ta račun"
 #, fuzzy
 msgid "Trust this server's certificate?"
 msgstr "Želite zaupati potrdilu tega strežnika?"
+
+#. command label
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "Trusted Servers"
+msgstr "Zaupanja vredni strežniki"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -27962,6 +28004,12 @@ msgstr "računa ni mogoče postaviti pred samega sebe"
 msgid "an account has {max} sender addresses at most"
 msgstr "račun ima največ {max} naslovov pošiljatelja"
 
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "an account names {max} servers at most"
+msgstr "račun navede največ {max} strežnikov"
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -28994,7 +29042,7 @@ msgid "no account with id {account}"
 msgstr "ni računa z identifikatorjem {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/trusted_servers.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "ni računa z identifikatorjem {id}"
@@ -29364,6 +29412,12 @@ msgstr "ponovno je mogoče poslati samo sporočilo, ki je šlo od vas"
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "tukaj ima spletni arhiv samo račun strežnika Exchange"
+
+#. what a command says
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "only an IMAP account not at Microsoft's names servers"
+msgstr "strežnike lahko navede samo račun IMAP, ki ni pri Microsoftu"
 
 #. what a command says
 #: crates/engine/src/cmd/senders.rs

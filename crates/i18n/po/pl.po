@@ -94,6 +94,12 @@ msgstr "„{name}” należy do serii. Czy chodzi tylko o wystąpienie z dnia {d
 msgid "\"{name}\" isn't a category kept on this computer only"
 msgstr "„{name}” nie jest kategorią przechowywaną tylko na tym komputerze"
 
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "\"{name}\" isn't a server's name"
+msgstr "„{name}” nie jest nazwą serwera"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -1222,7 +1228,7 @@ msgstr ""
 "konta"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "Ustawienia konta"
@@ -7245,7 +7251,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Zostało mniej niż dwa z tych kontaktów, więc nie ma czego scalać."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/trusted_servers.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Plik"
@@ -8949,6 +8955,12 @@ msgstr "Jeśli strona Google informuje, że to ustawienie jest niedostępne, to 
 #, fuzzy
 msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
 msgstr "Jeśli ten folder współdzieli inny komputer, poczekaj najpierw, aż skończy, a folder się zaktualizuje. Jeśli przywrócono plik z kopii zapasowej lub nie masz pewności, odłóż je na bok: zmienią nazwę w tym samym miejscu i nic nie zginie."
+
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "If another server, such as a mail filter, receives your mail before yours does, enter the name its Authentication-Results header starts with. What it says of a sender is then believed when its header is the topmost one, so add only a server that all your mail passes through."
+msgstr "Jeśli inny serwer, na przykład filtr poczty, odbiera Twoją pocztę przed Twoim, wpisz nazwę, od której zaczyna się jego nagłówek Authentication-Results. To, co mówi o nadawcy, będzie wtedy uznawane za prawdę, gdy jego nagłówek jest na samej górze, więc dodaj tylko serwer, przez który przechodzi cała Twoja poczta."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -15171,6 +15183,12 @@ msgstr "Inne adresy tej skrzynki, z których serwer poczty pozwala wysyłać. Li
 msgid "Other people's calendars can be opened under a Microsoft work or school account"
 msgstr "Kalendarze innych osób można otwierać na koncie służbowym lub szkolnym Microsoft"
 
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Other servers that receive your mail"
+msgstr "Inne serwery odbierające Twoją pocztę"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -18751,6 +18769,12 @@ msgid "Server checks"
 msgstr "Kontrole serwera"
 
 #. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Server names, separated by commas"
+msgstr "Nazwy serwerów rozdzielone przecinkami"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Server settings"
@@ -18767,6 +18791,12 @@ msgstr "Serwer: {address}"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "Ustaw adresy nadawcy"
+
+#. command label
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "Set Trusted Servers"
+msgstr "Ustaw zaufane serwery"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -25017,6 +25047,12 @@ msgstr "Ta wersja MailCraft nie może przeszukiwać listy adresów"
 msgid "This was copied from another mailbox than the one open now"
 msgstr "To zostało skopiowane z innej skrzynki pocztowej niż ta, która jest teraz otwarta"
 
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "This works only if that server also adds a Received header under the same name. Don't enter a name your own mail server uses. Mail already on this computer may stay unconfirmed until it is downloaded again. If new mail stays unconfirmed too, remove the name."
+msgstr "Działa to tylko wtedy, gdy ten serwer dodaje też nagłówek Received pod tą samą nazwą. Nie wpisuj nazwy, której używa Twój własny serwer poczty. Poczta znajdująca się już na tym komputerze może pozostać niepotwierdzona, dopóki nie zostanie pobrana ponownie. Jeśli nowa poczta też pozostaje niepotwierdzona, usuń nazwę."
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -25420,6 +25456,12 @@ msgstr "Ufaj temu certyfikatowi dla tego konta"
 #, fuzzy
 msgid "Trust this server's certificate?"
 msgstr "Zaufać certyfikatowi tego serwera?"
+
+#. command label
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "Trusted Servers"
+msgstr "Zaufane serwery"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -27898,6 +27940,12 @@ msgstr "konta nie można umieścić przed nim samym"
 msgid "an account has {max} sender addresses at most"
 msgstr "konto może mieć co najwyżej {max} adresów nadawcy"
 
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "an account names {max} servers at most"
+msgstr "konto może wskazać najwyżej {max} serwerów"
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -28927,7 +28975,7 @@ msgid "no account with id {account}"
 msgstr "brak konta o identyfikatorze {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/trusted_servers.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "brak konta o identyfikatorze {id}"
@@ -29297,6 +29345,12 @@ msgstr "ponownie można wysłać tylko wiadomość wysłaną przez Ciebie"
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "tutaj archiwum online ma tylko konto serwera Exchange"
+
+#. what a command says
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "only an IMAP account not at Microsoft's names servers"
+msgstr "serwery może wskazać tylko konto IMAP, które nie jest w firmie Microsoft"
 
 #. what a command says
 #: crates/engine/src/cmd/senders.rs

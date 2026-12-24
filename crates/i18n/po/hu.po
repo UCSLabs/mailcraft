@@ -97,6 +97,12 @@ msgstr "A {name} egy sorozat, csak a {day}n vagy az egész sorozatban?"
 msgid "\"{name}\" isn't a category kept on this computer only"
 msgstr "A(z) „{name}” nem csak ezen a számítógépen tárolt kategória"
 
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "\"{name}\" isn't a server's name"
+msgstr "A(z) „{name}” nem egy kiszolgáló neve"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -1222,7 +1228,7 @@ msgstr ""
 "beállítások"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "Fiókbeállítások"
@@ -7215,7 +7221,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Ketten még mindig itt vannak, szóval nincs mit összehozni."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/trusted_servers.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Fájl"
@@ -8909,6 +8915,12 @@ msgstr "Ha a Google oldala szerint a beállítás nem érhető el, vagy a kétl�
 #, fuzzy
 msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
 msgstr "Ha egy másik számítógép is használja ezt a mappát, előbb várja meg, hogy végezzen, és a mappa frissüljön. Ha biztonsági mentésből állított vissza egy fájlt, vagy nem biztos a dolgában, tegye félre őket: a helyükön kapnak új nevet, és semmi nem vész el."
+
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "If another server, such as a mail filter, receives your mail before yours does, enter the name its Authentication-Results header starts with. What it says of a sender is then believed when its header is the topmost one, so add only a server that all your mail passes through."
+msgstr "Ha egy másik kiszolgáló, például egy levélszűrő, a sajátja előtt fogadja a leveleit, írja be azt a nevet, amellyel az Authentication-Results fejléce kezdődik. Amit a feladóról állít, azt ezután elfogadjuk, ha az ő fejléce áll legfelül, ezért csak olyan kiszolgálót adjon meg, amelyen minden levele áthalad."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -15121,6 +15133,12 @@ msgstr "A postafiók további címei, amelyekről a levelezőkiszolgáló engedi
 msgid "Other people's calendars can be opened under a Microsoft work or school account"
 msgstr "Más emberek naptárai Microsoft munka vagy iskolai fiók alatt is nyithatók"
 
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Other servers that receive your mail"
+msgstr "A leveleit fogadó egyéb kiszolgálók"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -18687,6 +18705,12 @@ msgid "Server checks"
 msgstr "Szerverellenőrzések"
 
 #. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Server names, separated by commas"
+msgstr "Kiszolgálónevek vesszővel elválasztva"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Server settings"
@@ -18703,6 +18727,12 @@ msgstr "Kiszolgáló: {address}"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "Feladócímek beállítása"
+
+#. command label
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "Set Trusted Servers"
+msgstr "Megbízható kiszolgálók beállítása"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -24926,6 +24956,12 @@ msgstr "A MailCraft ezen verziója nem tud címlistában keresni"
 msgid "This was copied from another mailbox than the one open now"
 msgstr "Ez egy másik postafiókból lett másolva, mint ami most meg van nyitva"
 
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "This works only if that server also adds a Received header under the same name. Don't enter a name your own mail server uses. Mail already on this computer may stay unconfirmed until it is downloaded again. If new mail stays unconfirmed too, remove the name."
+msgstr "Ez csak akkor működik, ha az a kiszolgáló ugyanezen a néven Received fejlécet is hozzáad. Ne adjon meg olyan nevet, amelyet a saját levelezőkiszolgálója használ. A már ezen a számítógépen lévő levelek megerősítetlenek maradhatnak, amíg újra le nem töltődnek. Ha az új levelek is megerősítetlenek maradnak, távolítsa el a nevet."
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -25327,6 +25363,12 @@ msgstr "Tanúsítvány elfogadása ennél a fióknál"
 #, fuzzy
 msgid "Trust this server's certificate?"
 msgstr "Bízz a szerver tanúsítványában?"
+
+#. command label
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "Trusted Servers"
+msgstr "Megbízható kiszolgálók"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -27794,6 +27836,12 @@ msgstr "a fiók nem helyezhető saját maga elé"
 msgid "an account has {max} sender addresses at most"
 msgstr "egy fióknak legfeljebb {max} feladócíme lehet"
 
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "an account names {max} servers at most"
+msgstr "egy fiók legfeljebb {max} kiszolgálót nevezhet meg"
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -28819,7 +28867,7 @@ msgid "no account with id {account}"
 msgstr "nincs ilyen azonosítójú fiók: {account}"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/trusted_servers.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "nincs ilyen azonosítójú fiók: {id}"
@@ -29189,6 +29237,12 @@ msgstr "Csak egy üzenet küldhető újra"
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "itt csak Exchange-kiszolgálófióknak van online archívuma"
+
+#. what a command says
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "only an IMAP account not at Microsoft's names servers"
+msgstr "csak nem a Microsoftnál lévő IMAP-fiók nevezhet meg kiszolgálókat"
 
 #. what a command says
 #: crates/engine/src/cmd/senders.rs

@@ -289,14 +289,16 @@ proptest! {
         let enders = (0..all.len()).filter(|at| ends(&all, *at)).count();
         prop_assert_eq!(enders, (0..working.len()).filter(|at| ends(&working, *at)).count());
         // Of the trace, only the topmost hops stay, down to the first that is no hop to the
-        // mailbox store (a hop at Exchange Online's edge aside), and one that ends a run.
+        // mailbox store (a hop at Exchange Online's edge aside), those above the topmost result
+        // (#2198), and one that ends a run.
+        let result = all.iter().position(|(n, _)| n == "Authentication-Results").unwrap_or(0);
         let hops: Vec<(usize, &String)> = all.iter().enumerate().filter(|(_, (n, _))| n == "Received").map(|(at, (_, v))| (at, v)).collect();
         let down_to = hops.iter().position(|(_, v)| !crate::auth_results::is_delivery_hop(v)).map_or(hops.len(), |at| at + 1);
         let kept: Vec<&String> = working.iter().filter(|(n, _)| n == "Received").map(|(_, v)| v).collect();
         let expected: Vec<&String> = hops
             .iter()
             .enumerate()
-            .filter(|(i, (at, v))| *i < down_to || crate::auth_results::is_exchange_online_edge(v) || ends(&all, *at))
+            .filter(|(i, (at, v))| *i < down_to || crate::auth_results::is_exchange_online_edge(v) || *at < result || ends(&all, *at))
             .map(|(_, (_, v))| *v)
             .collect();
         prop_assert_eq!(kept, expected);

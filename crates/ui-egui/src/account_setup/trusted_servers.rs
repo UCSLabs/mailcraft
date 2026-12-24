@@ -1,0 +1,88 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Account Settings › other servers that receive the mail (#2198): the names of those whose
+//! verdict on a sender is believed, a mail filter's say, typed into one field. Saved by
+//! `account.setTrustedServers`, which checks them.
+
+use egui::{RichText, TextEdit, Ui};
+use mailcraft_model::{Account, Id, MAX_TRUSTED_SERVERS, TrustedServerProblem, clean_trusted_servers};
+use serde_json::{Value, json};
+
+use super::{FIELD_MARGIN, caption, field_id};
+use crate::forms::kit::shown;
+use crate::i18n::fmt;
+use crate::theme::Tokens;
+
+/// Most characters of the field: the longest names, as many as are kept, with what separates them.
+const LIMIT: usize = MAX_TRUSTED_SERVERS * 256;
+
+/// The names as they were, and as the field has them now.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TrustedServers {
+    pub(crate) text: String,
+    was: String,
+}
+
+/// The names in the field, which commas, semicolons or spaces separate.
+fn names(text: &str) -> Vec<String> {
+    text.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).filter(|name| !name.is_empty()).map(str::to_string).collect()
+}
+
+impl TrustedServers {
+    /// For an account that takes them; `None` for any other.
+    pub(crate) fn of(a: &Account) -> Option<TrustedServers> {
+        if !a.takes_trusted_servers() {
+            return None;
+        }
+        let text = a.trusted_servers.join(", ");
+        Some(TrustedServers { was: text.clone(), text })
+    }
+
+    /// `account.setTrustedServers` for account `id`, when the page changed them.
+    pub(crate) fn command(&self, id: Id) -> Option<(&'static str, Value)> {
+        self.changed().then(|| ("account.setTrustedServers", json!({"id": id, "servers": names(&self.text)})))
+    }
+
+    /// Whether the page changed them since they were opened or last saved.
+    pub(crate) fn changed(&self) -> bool {
+        names(&self.text) != names(&self.was)
+    }
+
+    /// Why `account.setTrustedServers` would refuse what the page has, checked before Save
+    /// changes anything else.
+    pub(crate) fn problem(&self) -> Option<String> {
+        if !self.changed() {
+            return None;
+        }
+        match clean_trusted_servers(&names(&self.text)) {
+            Ok(_) => None,
+            Err(TrustedServerProblem::NotAName(name)) => Some(fmt(tl!("\"{name}\" isn't a server's name"), &[("name", &shown(&name, 80))])),
+            Err(TrustedServerProblem::TooMany) => {
+                Some(fmt(tl!("an account names {max} servers at most"), &[("max", &MAX_TRUSTED_SERVERS.to_string())]))
+            }
+        }
+    }
+
+    /// Saved: what the field has is what the account has.
+    pub(crate) fn saved(&mut self) {
+        self.was = self.text.clone();
+    }
+
+    pub(crate) fn show(&mut self, ui: &mut Ui, t: &Tokens) {
+        caption(ui, tl!("Other servers that receive your mail"), t);
+        ui.label(
+            RichText::new(tl!(
+                "If another server, such as a mail filter, receives your mail before yours does, enter the name its Authentication-Results header starts with. What it says of a sender is then believed when its header is the topmost one, so add only a server that all your mail passes through."
+            ))
+            .color(t.text_dim),
+        );
+        ui.label(RichText::new(tl!("This works only if that server also adds a Received header under the same name. Don't enter a name your own mail server uses. Mail already on this computer may stay unconfirmed until it is downloaded again. If new mail stays unconfirmed too, remove the name.")).color(t.text_dim));
+        let field = TextEdit::singleline(&mut self.text)
+            .id(field_id(("account", "trustedServers")))
+            .desired_width(ui.available_width())
+            .margin(FIELD_MARGIN)
+            .char_limit(LIMIT)
+            .hint_text(tl!("Server names, separated by commas"));
+        crate::text_menu::field(ui.add(field));
+    }
+}

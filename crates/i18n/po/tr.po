@@ -97,6 +97,12 @@ msgstr "\"{name}\" bir serinin parçası. Yalnızca {day} tarihindekini mi yoksa
 msgid "\"{name}\" isn't a category kept on this computer only"
 msgstr "\"{name}\" yalnızca bu bilgisayarda tutulan bir kategori değil"
 
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "\"{name}\" isn't a server's name"
+msgstr "\"{name}\" bir sunucu adı değil"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -1221,7 +1227,7 @@ msgstr ""
 "Ayarları"
 
 #. command label, interface, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account Settings"
 msgstr "Hesap Ayarları"
@@ -7231,7 +7237,7 @@ msgid "Fewer than two of these contacts are still here, so there is nothing to m
 msgstr "Bu kişilerden ikiden azı hâlâ burada, dolayısıyla birleştirilecek bir şey yok."
 
 #. command label, interface, name, ribbon location
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/auto_replies.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/device_limits.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/help.rs crates/engine/src/cmd/keys.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/tasks_remote.rs crates/engine/src/cmd/trusted_servers.rs crates/engine/src/cmd/zones.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "File"
 msgstr "Dosya"
@@ -8931,6 +8937,12 @@ msgstr "Google sayfası bu ayarın kullanılamadığını söylüyorsa ya 2 Adı
 #, fuzzy
 msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
 msgstr "Bu klasörü başka bir bilgisayar paylaşıyorsa önce onun işini bitirmesini ve klasörün güncellenmesini bekleyin. Yedekten bir dosya geri koyduysanız ya da emin değilseniz onları kenara ayırın: bulundukları yerde yeniden adlandırılırlar ve hiçbir şey kaybolmaz."
+
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "If another server, such as a mail filter, receives your mail before yours does, enter the name its Authentication-Results header starts with. What it says of a sender is then believed when its header is the topmost one, so add only a server that all your mail passes through."
+msgstr "Postanız sizin sunucunuzdan önce posta filtresi gibi başka bir sunucu tarafından alınıyorsa, o sunucunun Authentication-Results başlığının başındaki adı girin. Gönderen hakkında söylediklerine, başlığı en üstte olduğunda inanılır; bu yüzden yalnızca tüm postanızın geçtiği bir sunucu ekleyin."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -15147,6 +15159,12 @@ msgstr "Posta sunucusunun bu posta kutusundan gönderime izin verdiği diğer ad
 msgid "Other people's calendars can be opened under a Microsoft work or school account"
 msgstr "Diğer kişilerin takvimleri bir Microsoft iş veya okul hesabı altında açılabilir"
 
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Other servers that receive your mail"
+msgstr "Postanızı alan diğer sunucular"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
 #, fuzzy
@@ -18722,6 +18740,12 @@ msgid "Server checks"
 msgstr "Sunucu denetimleri"
 
 #. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "Server names, separated by commas"
+msgstr "Virgülle ayrılmış sunucu adları"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "Server settings"
@@ -18738,6 +18762,12 @@ msgstr "Sunucu: {address}"
 #, fuzzy
 msgid "Set Sender Addresses"
 msgstr "Gönderen Adreslerini Ayarla"
+
+#. command label
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "Set Trusted Servers"
+msgstr "Güvenilen Sunucuları Ayarla"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -24963,6 +24993,12 @@ msgstr "MailCraft'ın bu sürümü bir adres listesinde arama yapamaz"
 msgid "This was copied from another mailbox than the one open now"
 msgstr "Bu öğe şu an açık olandan farklı bir posta kutusundan kopyalandı"
 
+#. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "This works only if that server also adds a Received header under the same name. Don't enter a name your own mail server uses. Mail already on this computer may stay unconfirmed until it is downloaded again. If new mail stays unconfirmed too, remove the name."
+msgstr "Bu yalnızca o sunucu aynı adla bir Received üst bilgisi de eklerse çalışır. Kendi posta sunucunuzun kullandığı bir adı girmeyin. Bu bilgisayarda zaten bulunan postalar, yeniden indirilene kadar doğrulanmamış kalabilir. Yeni postalar da doğrulanmamış kalırsa adı kaldırın."
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -25366,6 +25402,12 @@ msgstr "Bu hesap için bu sertifikaya güven"
 #, fuzzy
 msgid "Trust this server's certificate?"
 msgstr "Bu sunucunun sertifikasına güvenilsin mi?"
+
+#. command label
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "Trusted Servers"
+msgstr "Güvenilen Sunucular"
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -27836,6 +27878,12 @@ msgstr "bir hesap kendi önüne konulamaz"
 msgid "an account has {max} sender addresses at most"
 msgstr "bir hesapta en fazla {max} gönderen adresi bulunabilir"
 
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+#, fuzzy
+msgid "an account names {max} servers at most"
+msgstr "bir hesap en fazla {max} sunucu belirtir"
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -28860,7 +28908,7 @@ msgid "no account with id {account}"
 msgstr "{account} kimlikli hesap yok"
 
 #. what a command says
-#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/zimbra_mail.rs
+#: crates/engine/src/cmd/account.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_settings.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_remote.rs crates/engine/src/cmd/dav_account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/ews_directory.rs crates/engine/src/cmd/ews_mail.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/graph_mail.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/graph_switch.rs crates/engine/src/cmd/imap_fetch.rs crates/engine/src/cmd/jmap_mail.rs crates/engine/src/cmd/offline.rs crates/engine/src/cmd/remote.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/search_server.rs crates/engine/src/cmd/senders.rs crates/engine/src/cmd/shared.rs crates/engine/src/cmd/signature.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/trusted_servers.rs crates/engine/src/cmd/zimbra_mail.rs
 #, fuzzy
 msgid "no account with id {id}"
 msgstr "{id} kimlikli hesap yok"
@@ -29230,6 +29278,12 @@ msgstr "yalnızca sizin gönderdiğiniz bir ileti yeniden gönderilebilir"
 #, fuzzy
 msgid "only an Exchange server account has an online archive here"
 msgstr "burada yalnızca Exchange sunucusu hesabının çevrimiçi arşivi olabilir"
+
+#. what a command says
+#: crates/engine/src/cmd/trusted_servers.rs
+#, fuzzy
+msgid "only an IMAP account not at Microsoft's names servers"
+msgstr "yalnızca Microsoft'ta olmayan bir IMAP hesabı sunucu belirtebilir"
 
 #. what a command says
 #: crates/engine/src/cmd/senders.rs

@@ -201,6 +201,8 @@ fn unmarked(m: mime::Message) -> Message {
         // (Its run read past the lines the server writes among its results: they and the line
         // after them stayed, #2706.)
         results_asides_kept: !results_end_dropped && !results_aside_end_dropped,
+        // (A hop left out may be the named server's.)
+        results_hop_kept: !headers_cut,
         original: original.map(|data| Original { data, kept: None }),
         ..Message::default()
     }

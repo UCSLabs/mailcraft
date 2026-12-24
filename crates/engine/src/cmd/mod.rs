@@ -286,6 +286,9 @@ mod thread_ids;
 pub mod todo;
 #[cfg(test)]
 mod todo_tests;
+pub mod trusted_servers;
+#[cfg(test)]
+mod trusted_servers_tests;
 pub mod unsubscribe;
 #[cfg(test)]
 mod unsubscribe_tests;
@@ -360,6 +363,7 @@ pub fn registry() -> Registry {
     v.extend(signing::specs());
     v.extend(encrypting::specs());
     v.extend(senders::specs());
+    v.extend(trusted_servers::specs());
     v.extend(graph_mail::specs());
     v.extend(imap_fetch::specs());
     v.extend(jmap_mail::specs());

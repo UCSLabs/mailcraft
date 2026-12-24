@@ -452,6 +452,7 @@ fn parse_found(mut w: Walk, top: String, count_only: bool, progress: &Progress) 
             m.hops_kept = false;
             m.results_ends_kept = false;
             m.results_asides_kept = false;
+            m.results_hop_kept = false;
             if !count_only {
                 messages.push(m);
             }

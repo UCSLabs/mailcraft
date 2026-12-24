@@ -471,6 +471,13 @@ pub struct Message {
     /// below it would seem to carry on the run. Set and carried as [`Message::results_ends_kept`].
     #[serde(skip_serializing_if = "is_false")]
     pub results_asides_kept: bool,
+    /// Whether [`Message::headers`] were split by a MailCraft that keeps on the message every hop
+    /// above the topmost `Authentication-Results`, and below it the first by the server that wrote
+    /// it ([`crate::headers::split`], #2198). Only then is a server the owner named placed by
+    /// them: in mail split before, its hop may be in the block, and a sender's further down would
+    /// stand for it. Set and carried as [`Message::hops_kept`].
+    #[serde(skip_serializing_if = "is_false")]
+    pub results_hop_kept: bool,
     /// The message's UID in the server mailbox of the folder it is in (IMAP); 0 for a message
     /// that isn't on the server there (yet).
     #[serde(skip_serializing_if = "is_zero")]

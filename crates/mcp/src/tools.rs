@@ -278,6 +278,8 @@ pub(crate) const NAMING_PARAMS: &[&str] = &[
     "safe",
     "blocked",
     "trusted",
+    // Mail servers the owner names, whose Authentication-Results are believed (#2198).
+    "servers",
     "attendees",
     "optional",
     "people",

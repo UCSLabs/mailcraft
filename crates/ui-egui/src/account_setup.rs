@@ -23,6 +23,7 @@ mod exchange;
 mod help;
 mod oauth_settings;
 mod senders;
+mod trusted_servers;
 
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
@@ -567,6 +568,8 @@ pub struct AccountSetup {
     ask_sync: Option<(bool, bool)>,
     /// For the settings of an IMAP account: the other addresses it sends from (#797).
     senders: Option<senders::Senders>,
+    /// For the settings of an account that takes them: the other servers it trusts (#2198).
+    trusted_servers: Option<trusted_servers::TrustedServers>,
     /// For the settings of an account: its colour as it was and as the swatch has it now (#893).
     color: Option<(Option<Rgb>, Option<Rgb>)>,
     /// For the settings of an account: the time zone of its own its mail's times are shown in, as
@@ -730,6 +733,7 @@ impl AccountSetup {
             ask_conversation: None,
             ask_sync: None,
             senders: None,
+            trusted_servers: None,
             color: None,
             zone: None,
             zone_query: String::new(),
@@ -837,6 +841,7 @@ impl AccountSetup {
             w.desktop_mail_alerts = Some((!a.mute_desktop_mail, !a.mute_desktop_mail));
         }
         w.senders = senders::Senders::of(a);
+        w.trusted_servers = trusted_servers::TrustedServers::of(a);
         if a.is_gmail() {
             let (show, primary) = (!a.hide_gmail_categories, a.alert_primary_only);
             w.gmail = Some(GmailSwitches { show: (show, show), primary_only: (primary, primary) });
@@ -1857,6 +1862,7 @@ impl AccountSetup {
             && self.gmail.is_none_or(|g| !g.changed())
             && self.desktop_mail_alerts.is_none_or(|(was, on)| was == on)
             && !self.senders.as_ref().is_some_and(senders::Senders::changed)
+            && !self.trusted_servers.as_ref().is_some_and(trusted_servers::TrustedServers::changed)
     }
 
     /// Save on Account Settings: run `account.edit` with what changed. `true` when it is done.
@@ -1870,6 +1876,10 @@ impl AccountSetup {
         // `account.edit` would leave the server settings changed with the dialog still open.
         let signatures: Vec<String> = app.session.mailbox.signatures.iter().map(|x| x.name.clone()).collect();
         if let Some(problem) = self.senders.as_ref().and_then(|x| x.problem(self.email.trim(), &signatures)) {
+            self.error = problem;
+            return false;
+        }
+        if let Some(problem) = self.trusted_servers.as_ref().and_then(trusted_servers::TrustedServers::problem) {
             self.error = problem;
             return false;
         }
@@ -1923,6 +1933,15 @@ impl AccountSetup {
                 return false;
             }
             if let Some(x) = self.senders.as_mut() {
+                x.saved();
+            }
+        }
+        if let Some((command, params)) = self.trusted_servers.as_ref().and_then(|x| x.command(id)) {
+            if let Err(e) = app.execute(command, params) {
+                self.error = e;
+                return false;
+            }
+            if let Some(x) = self.trusted_servers.as_mut() {
                 x.saved();
             }
         }
@@ -2860,6 +2879,9 @@ impl AccountSetup {
             if let Some(senders) = self.senders.as_mut() {
                 senders.show(ui, &t, &signatures);
             }
+            if let Some(servers) = self.trusted_servers.as_mut() {
+                servers.show(ui, &t);
+            }
             if let Some((_, color)) = self.color.as_mut() {
                 caption(ui, tl!("Colour"), &t);
                 if let Some(picked) = crate::widgets::color_swatch(ui, 24.0, *color, Some(tl!("No colour"))) {
@@ -3403,6 +3425,8 @@ mod exchange_tests;
 mod pop_tests;
 #[cfg(test)]
 mod senders_tests;
+#[cfg(test)]
+mod trusted_servers_tests;
 
 #[cfg(test)]
 mod tests {

@@ -13,8 +13,9 @@
 //! ([`HeaderBlock::kept`]).
 //!
 //! What is read by name is [`WORKING`] (and MailCraft's own `X-MailCraft-…` notes, the hop at
-//! which Exchange Online took the mail in, and the topmost hops down to the one at which the
-//! receiving server took it in, which a sender check places its verdict by): a name read anywhere
+//! which Exchange Online took the mail in, the topmost hops down to the one at which the
+//! receiving server took it in, which a sender check places its verdict by, the hops above the
+//! topmost result and one below it by the server that wrote it): a name read anywhere
 //! that isn't in it would never be found, which a test holds to.
 
 use std::sync::Arc;
@@ -304,7 +305,7 @@ pub fn split(all: Vec<(String, String)>) -> (Vec<(String, String)>, HeaderBlock)
     // The topmost `Received` hops stay, down to the one at which the receiving server took the
     // mail in (the first that is no hop to the mailbox store): the server's own verdict is read by
     // where it stands among them (`auth_results`). The ones below are anybody's to write.
-    // lean: kept for every account (one or two lines, ~250 B each, per message in memory), though
+    // lean: kept for every account (a few lines, ~250 B each, per message in memory), though
     // only one at a server of its own reads them; keep them only for such an account's mail if a
     // large mailbox's memory (mailbox_bench) says it matters.
     let mut intake = false;
@@ -314,17 +315,38 @@ pub fn split(all: Vec<(String, String)>) -> (Vec<(String, String)>, HeaderBlock)
     // writes among its results ([`RESULTS_ASIDE`]), which the run is read past, and the line after
     // them (#2706).
     let mut after_results = false;
+    // Every hop above the topmost result stays too, and below it the first that may be a hop of
+    // the server that wrote it: a server the owner names is placed by them
+    // (`auth_results::named_run`).
+    let results_at = all.iter().position(|(name, _)| name.eq_ignore_ascii_case("Authentication-Results"));
+    let results_by = results_at.and_then(|at| all.get(at)).and_then(|(_, value)| crate::auth_results::authserv_id(value));
+    let mut own_hop_kept = false;
     for (at, (name, value)) in all.into_iter().enumerate() {
         let one = serde_json::to_vec(&(at, &name, &value)).map_or(usize::MAX, |b| b.len()).saturating_add(1);
         let hop = !intake && name.eq_ignore_ascii_case("Received");
         if hop {
             intake = !crate::auth_results::is_delivery_hop(&value);
         }
+        let mut results_hop = false;
+        if let Some(results_at) = results_at.filter(|_| name.eq_ignore_ascii_case("Received")) {
+            let below = at > results_at
+                && !own_hop_kept
+                && results_by.is_some()
+                && crate::auth_results::received_by(&value).as_deref() == results_by.as_deref();
+            own_hop_kept |= below;
+            results_hop = at < results_at || below;
+        }
         let results = name.eq_ignore_ascii_case("Authentication-Results");
         let follows = std::mem::replace(&mut after_results, false);
         after_results = in_results_run(follows, results, &name);
         let ends_results = follows && !results;
-        if hop || ends_results || is_working(&name, &value) || block.len() >= MAX_BLOCK_LINES || size.saturating_add(one) > MAX_HEADER_BLOCK {
+        if hop
+            || results_hop
+            || ends_results
+            || is_working(&name, &value)
+            || block.len() >= MAX_BLOCK_LINES
+            || size.saturating_add(one) > MAX_HEADER_BLOCK
+        {
             working.push((name, value));
         } else {
             size = size.saturating_add(one);

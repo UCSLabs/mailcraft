@@ -67,6 +67,7 @@ fn expected(m: &Message, opts: &WriteOptions) -> Message {
         hops_kept: true,
         results_ends_kept: true,
         results_asides_kept: true,
+        results_hop_kept: true,
         ..Message::default()
     }
 }
@@ -546,6 +547,7 @@ fn message() -> impl Strategy<Value = Message> {
             hops_kept: false,
             results_ends_kept: false,
             results_asides_kept: false,
+            results_hop_kept: false,
             id: 7,
             account: 3,
             folder: 5,
@@ -1179,5 +1181,5 @@ fn icloud_mail_with_its_own_lines_among_its_results_vouches_as_it_is_read() {
     // Read as Send/Receive reads mail from the server, both marks are set (#2706: the report
     // wondered whether mail kept from a sync ever had them).
     let synced = crate::parse_fetched_unmarked(format!("{head}{spf}X-Mailer-Ref: abc\r\n{tail}").as_bytes());
-    assert!(synced.hops_kept && synced.results_ends_kept && synced.results_asides_kept);
+    assert!(synced.hops_kept && synced.results_ends_kept && synced.results_asides_kept && synced.results_hop_kept);
 }
