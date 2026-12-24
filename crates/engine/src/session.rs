@@ -5742,6 +5742,9 @@ impl Session {
         let ahead = self.as_run_finds();
         let now: &Mailbox = &ahead;
         let (mut back, _) = crate::undo::keep_in_step(step.mailbox.clone(), &step.touched, now, self.interface_language);
+        // (The books are those of now, as the undo has them: with the step's own the cleanup below
+        // would find no book to empty, #3243.)
+        crate::cmd::contacts_remote::after_undo(&mut back, now, &step.touched);
         // (An undone open takes its folder's data with it, as closing does: the preview runs the
         // same cleanup the undo itself will (#1270 review).)
         for account in crate::cmd::public_folders::open_changed(&back, now) {

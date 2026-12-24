@@ -147,12 +147,14 @@ struct Confirmed {
     walked: u32,
     /// Whether every candidate was asked and answered.
     settled: bool,
+    /// Whether the room for contacts left out one it was answered with.
+    full: bool,
 }
 
 impl Confirmed {
     /// A confirmation that settled nothing: no copies, no removals, and the book isn't whole.
     fn unsettled(walked: u32) -> Confirmed {
-        Confirmed { contacts: Vec::new(), gone: Vec::new(), walked, settled: false }
+        Confirmed { contacts: Vec::new(), gone: Vec::new(), walked, settled: false, full: false }
     }
 
     /// Take the confirmation into the book's download: its copies and removals ride in the book
@@ -853,7 +855,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // no longer lists is gone, and the merge may say so; a partial listing says nothing.)
             out.contact_listed = vec![mailcraft_model::sync::JmapContactPlace { owner: FolderOwner::Own, state: String::new(), books: listed_books }];
         }
-        self.confirm_books(request, false, books.len(), pending, room, out).await
+        self.confirm_books(request, false, books.len(), pending, room, out, &mut BTreeSet::new()).await
     }
 
     /// Read one book into `out`: `book` as the mailbox keeps it, and `made`, the contacts this run
@@ -940,6 +942,8 @@ impl<E: HttpExchange> Run<'_, E> {
     /// asks its fair share of what the allowance has left, at least two lookups — a deleted contact
     /// costs two, and a share of one could never move a window on — and what a book leaves unspent
     /// stays for the books after it. A book that holds nothing to confirm has no part in this at all.
+    ///
+    /// `cut` takes in the place of every book the room left a confirmed contact out of.
     pub(crate) async fn confirm_books(
         &mut self,
         request: &mailcraft_model::sync::EwsDirectoryRequest,
@@ -948,6 +952,7 @@ impl<E: HttpExchange> Run<'_, E> {
         mut pending: Vec<(usize, usize, Pending)>,
         room: &mut ContactsRoom,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
+        cut: &mut BTreeSet<usize>,
     ) -> Result<(), Asked> {
         let held = request.contact_held.iter().flatten().filter(|b| b.public == public);
         let first =
@@ -955,7 +960,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // (A book's place in the service order: the listed one `first` books on is served first.)
         pending.sort_by_key(|(_, at, _)| at.saturating_add(count).saturating_sub(first).checked_rem(count).unwrap_or(0));
         let mut waiting = pending.len();
-        for (download_at, _, work) in pending {
+        for (download_at, at, work) in pending {
             let allowance = self.confirm_at_a_time as usize;
             let fair = allowance.div_ceil(waiting.max(1));
             let share = if fair < 2 { allowance.min(2) } else { fair };
@@ -965,6 +970,9 @@ impl<E: HttpExchange> Run<'_, E> {
             self.route = book.filter(|_| public).and_then(|f| self.routes.get(&f.id).cloned());
             let (confirmed, stopped) = self.confirm_part(&work, room, share).await;
             self.route = None;
+            if confirmed.full {
+                cut.insert(at);
+            }
             if let Some(download) = out.contacts.get_mut(download_at) {
                 confirmed.apply_to(download, work.whole);
             }
@@ -1271,7 +1279,7 @@ impl<E: HttpExchange> Run<'_, E> {
             self.read_contacts_whole_reporting(&asked, room, true, false, &mut stop_gone, &mut Vec::new(), &mut stop_contacts, &mut walked).await;
         self.confirm_at_a_time = outer.saturating_sub(own.saturating_sub(self.confirm_at_a_time));
         match answered {
-            Ok((found, found_whole, _capped, _hole, missing)) => {
+            Ok((found, found_whole, full, _hole, missing)) => {
                 // (A candidate whose own answer came back as a body that fits is the server's
                 // word about that candidate alone: it rides in the book even when a later
                 // candidate's refusal, or a candidate the window left unasked, keeps the book
@@ -1280,7 +1288,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // stale for good (#1270 review round 40). Whole means every asked id was
                 // answered: a body or the server's own "not found". Nothing else names an id
                 // gone.)
-                (Confirmed { contacts: found, gone: missing, walked, settled: found_whole && !left_over }, None)
+                (Confirmed { contacts: found, gone: missing, walked, settled: found_whole && !left_over, full }, None)
             }
             Err(Asked::Stop(stop)) => {
                 // (The stop takes nothing of this book with it: every removal word the
@@ -1289,7 +1297,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // request goes out after the stop (#1270 review round 34). What the
                 // confirmation walked rides along too: the next window heads where this one
                 // stopped working (#1270 review round 40).)
-                (Confirmed { contacts: stop_contacts, gone: stop_gone, walked, settled: false }, Some(Asked::Stop(stop)))
+                (Confirmed { contacts: stop_contacts, gone: stop_gone, walked, settled: false, full: false }, Some(Asked::Stop(stop)))
             }
             // (The reader folds every answer it can't use into a hole and a book that isn't whole;
             // an error that still comes out says nothing about the candidates: unsettled.)

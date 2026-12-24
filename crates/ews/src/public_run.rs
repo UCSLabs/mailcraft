@@ -755,7 +755,7 @@ impl<E: HttpExchange> Run<'_, E> {
         books.sort_by_key(|(_, picked)| held(&picked.id));
         let count = books.len();
         let mut pending = Vec::new();
-        let mut cut = 0usize;
+        let mut cut = std::collections::BTreeSet::new();
         for (read, (at, picked)) in books.into_iter().enumerate() {
             let Some(id) = FolderId::new(&picked.id) else { continue };
             let folder = shown_folder(id, picked);
@@ -775,7 +775,9 @@ impl<E: HttpExchange> Run<'_, E> {
             match answer {
                 Ok(rest) => {
                     pending.extend(rest.pending.map(|(download, work)| (download, at, work)));
-                    cut = cut.saturating_add(usize::from(rest.cut));
+                    if rest.cut {
+                        cut.insert(at);
+                    }
                 }
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // (Its contacts stay as they were: there is no download to say otherwise.)
@@ -785,13 +787,17 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
         }
-        if cut > 0 {
+        // (A confirmation can bring a contact there is no room for too, so what was cut is said once
+        // they are through, also when one was stopped, CodeRabbit on #3243.)
+        self.confirm_at_a_time = self.confirm_at_a_time.saturating_add(crate::run::CONFIRM_PUBLIC);
+        let confirmed = self.confirm_books(request, true, count, pending, room, out, &mut cut).await;
+        if !cut.is_empty() {
+            let cut = cut.len();
             out.errors.push(format!(
                 "Couldn't read {cut} address book(s) in the public folders whole: the contacts are more than one run reads, and what is missing may come with the next"
             ));
         }
-        self.confirm_at_a_time = self.confirm_at_a_time.saturating_add(crate::run::CONFIRM_PUBLIC);
-        self.confirm_books(request, true, count, pending, room, out).await
+        confirmed
     }
 }
 

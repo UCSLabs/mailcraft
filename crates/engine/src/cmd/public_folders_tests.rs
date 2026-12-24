@@ -7235,3 +7235,41 @@ fn a_swap_past_a_public_book_keeps_a_contact_made_here() {
     crate::cmd::contacts_remote::after_undo(&mut undone, &now, &Default::default());
     assert_eq!((here(&undone, read), here(&undone, made)), (None, Some((0, 0))));
 }
+
+/// The preview of an undone open says of each contact in the book what the undo then does: the
+/// folder's own goes, one made here, one of another account and one that may be in a book that
+/// stays stand (CodeRabbit on #3243).
+#[test]
+fn the_undo_preview_keeps_the_contacts_an_undone_open_keeps() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    let ben = json!({"email": "ben@example.org", "kind": "exchange", "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}});
+    let ben = s.run("account.add", &ben).unwrap()["id"].as_u64().unwrap();
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let theirs = s.mailbox.contacts.values().find(|c| c.origin.account == account && c.origin.id == "c-1").unwrap().clone();
+    let mut add = |account: Id, id: &str| {
+        let origin = Origin { account, id: id.into(), ..Default::default() };
+        s.mailbox.add_contact(mailcraft_model::Contact { folder: theirs.folder, display_name: "Grace".into(), origin, ..Default::default() })
+    };
+    let contacts = [(theirs.id, true), (add(0, ""), false), (add(account, ""), false), (add(ben, "ben-c"), false), (add(0, "c-9"), true)];
+    for shared in [false, true] {
+        if shared {
+            // (A damaged file can have a book of the other account's under the same number.)
+            let twin = mailcraft_model::contact_sync::ContactFolder { id: theirs.folder, account: ben, name: "Bens".into(), ..Default::default() };
+            s.mailbox.contact_folders.push(twin);
+        }
+        let (_, taken) = s.undo_takes(false);
+        for (contact, goes) in contacts {
+            let goes = goes && !(shared && contact == contacts[4].0);
+            assert_eq!(taken.contains(&format!("contact {contact}")), goes, "the undo, contact {contact}, shared: {shared}");
+            assert_eq!(s.undo_removes(false, contact), goes, "the preview, contact {contact}, shared: {shared}");
+        }
+    }
+    s.run("edit.undo", &json!({})).unwrap();
+    for (contact, goes) in contacts {
+        let goes = goes && contact != contacts[4].0;
+        assert_eq!(s.mailbox.contact(contact).is_none(), goes, "what the undo did, contact {contact}");
+    }
+}

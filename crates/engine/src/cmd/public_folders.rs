@@ -1036,7 +1036,9 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
 
 /// Whether an undo (or redo) back to `then` takes `contact` away with it: its folder is a public
 /// book the mailbox it runs on shows while `then` doesn't — the same removal [`after_open_swap`]
-/// makes when the swap closes the book (#1270 review).
+/// makes when the swap closes the book (#1270 review). [`forget`] keeps one no server named, one of
+/// another account, and one that may be in a book that stays under the same number: none of these
+/// is said to go (CodeRabbit on #3243).
 pub(crate) fn swap_takes_contact(then: &Mailbox, now: &Mailbox, contact: &Id) -> bool {
     let Some(c) = now.contact(*contact) else { return false };
     // (A snapshot that holds the contact kept it somewhere of its own — a close rehomed it
@@ -1045,12 +1047,16 @@ pub(crate) fn swap_takes_contact(then: &Mailbox, now: &Mailbox, contact: &Id) ->
     if then.contact(*contact).is_some() {
         return false;
     }
-    let Some(book) = now.contact_folders.iter().find(|f| f.id == c.folder) else { return false };
-    if book.owner != FolderOwner::Public {
+    if c.folder == 0 || c.origin.id.is_empty() {
         return false;
     }
-    now.account(book.account).is_some_and(|n| n.opened_public.iter().any(|o| o.id == book.remote))
-        && then.account(book.account).is_some_and(|t| !t.opened_public.iter().any(|o| o.id == book.remote))
+    let closes = |book: &mailcraft_model::contact_sync::ContactFolder| {
+        book.owner == FolderOwner::Public
+            && now.account(book.account).is_some_and(|n| n.opened_public.iter().any(|o| o.id == book.remote))
+            && then.account(book.account).is_some_and(|t| !t.opened_public.iter().any(|o| o.id == book.remote))
+    };
+    let mut its = now.contact_folders.iter().filter(|f| f.id == c.folder && (c.origin.account == 0 || c.origin.account == f.account)).peekable();
+    its.peek().is_some() && its.all(closes)
 }
 
 #[cfg(test)]

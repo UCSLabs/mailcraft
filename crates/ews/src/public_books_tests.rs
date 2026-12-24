@@ -179,3 +179,19 @@ fn every_request_about_a_book_goes_to_the_mailbox_that_has_it() {
         assert!(asked.iter().all(|to| to.as_deref() == mailbox), "{name}: {asked:?}");
     }
 }
+
+/// A book whose listed contacts just fill the room is cut too when the confirmation of one the
+/// listing left out brings it back: that is said, once (CodeRabbit on #3243).
+#[test]
+fn a_confirmed_contact_there_is_no_room_for_is_said() {
+    for (room, said) in [(4, 1), (5, 0)] {
+        let server = Books::new(vec![("pf-a", ids("a", 4))], &[], 2);
+        let request =
+            EwsDirectoryRequest { public: vec![book("pf-a")], contact_held: Some(vec![held("pf-a", true, &["a-0", "a-left-out"])]), ..request() };
+        let out = read(&server, &request, &mut ContactsRoom::sized(room, 1 << 20), &[], 4);
+        let a = of(&out, "pf-a");
+        assert_eq!((a.contacts.len(), a.complete), (room, said == 0), "room for {room}");
+        assert!(a.gone.is_empty(), "{:?}", a.gone);
+        assert_eq!(out.errors.iter().filter(|e| e.contains("1 address book(s)")).count(), said, "room for {room}: {:?}", out.errors);
+    }
+}
