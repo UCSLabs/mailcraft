@@ -4391,11 +4391,6 @@ impl Session {
         self.resident_bytes
     }
 
-    /// Bring everything of message `id` into memory ([`Session::load_where`]).
-    pub fn load_message(&mut self, id: Id) -> Result<bool, CmdError> {
-        self.load_where(id, |_| true)
-    }
-
     /// Bring in what showing message `id` needs: its body, the pictures its HTML shows in place
     /// (`cid:`), and any calendar part (an invitation's bar reads it). Other attachments wait
     /// until they are opened or saved. What fails is said once: the message isn't asked for again
@@ -4542,18 +4537,6 @@ impl Session {
             return self.sel.messages.clone();
         }
         let rows = self.rows();
-        self.acting_on_in(&rows)
-    }
-
-    /// [`Session::acting_on`] for a caller that can't fill the list's cache, such as the question
-    /// put to the owner about an agent's Delete or Move: what it would take now.
-    pub fn acting_on_now(&self) -> Vec<Id> {
-        if !self.rows_take_more() {
-            return self.sel.messages.clone();
-        }
-        // (The window's while they stand, with what its search found of bodies on disk; else built
-        // now, a search within its budget.)
-        let rows = self.rows_standing().map_or_else(|| Arc::new(crate::list::rows(self)), |(rows, _)| rows);
         self.acting_on_in(&rows)
     }
 
@@ -4743,7 +4726,8 @@ impl Session {
         self.reading().and_then(|id| self.mailbox.message(id))
     }
 
-    /// [`Session::acting_on`], with the list's `rows`.
+    /// [`Session::acting_on`], with the list's `rows`: also for a caller that can't fill the list's
+    /// cache, such as the question put to the owner about a Delete.
     pub fn acting_on_in(&self, rows: &[Row]) -> Vec<Id> {
         let whole: HashSet<Id> = self.sel.whole.iter().copied().collect();
         let hidden = self.hidden_in(rows);
@@ -5555,20 +5539,11 @@ impl Session {
             .collect()
     }
 
-    /// Whether undoing the last step (or redoing, `redo`) would take a message away: a copy or an
-    /// import undone, a permanent delete redone (#473), as `mail.delete` asks for the ones it
-    /// deletes for good. It runs the merge the undo itself runs, on a copy of the mailbox (O(n)),
-    /// and compares the message ids after: a key difference with the step's mailbox alone is not
-    /// enough, since the merge keeps mail that came down since and can drop one that both have.
-    /// A server account's copy goes to Deleted Items instead, which is not a removal; a copy
-    /// not yet made on the server is dropped, so that asks (fails closed).
-    pub fn undo_takes_mail(&self, redo: bool) -> bool {
-        !self.undo_taken(redo).is_empty()
-    }
-
-    /// The messages that undoing the last step (or redoing, `redo`) would take away, drafts
-    /// among them, as [`Session::undo_takes_mail`] finds them: for the owner's question, which
-    /// names them.
+    /// The messages that undoing the last step (or redoing, `redo`) would take away, drafts among
+    /// them: for the owner's question, which names them. A copy or an import undone, a permanent
+    /// delete redone (#473), as `mail.delete` asks for the ones it deletes for good. A server
+    /// account's copy goes to Deleted Items instead, which is not a removal; a copy not yet made on
+    /// the server is dropped, so that asks (fails closed).
     pub fn undo_taken(&self, redo: bool) -> Vec<Id> {
         self.undo_takes(redo).0
     }
@@ -5577,7 +5552,9 @@ impl Session {
     /// among them, and the contacts, events, tasks, calendars and categories, each of those
     /// named by its kind and id (a category by its name). Read off the mailbox the undo itself
     /// makes, by the merge it runs (on a copy, O(n), once for both), from the mailbox it runs on
-    /// (`Session::as_run_finds`: the zone settled, #1674).
+    /// (`Session::as_run_finds`: the zone settled, #1674). A key difference with the step's mailbox
+    /// alone is not enough, since the merge keeps mail that came down since and can drop one that
+    /// both have.
     pub fn undo_takes(&self, redo: bool) -> (Vec<Id>, Vec<String>) {
         let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return (Vec::new(), Vec::new()) };
         let ahead = self.as_run_finds();
@@ -5606,7 +5583,7 @@ impl Session {
     /// The categories that undoing (`redo`: redoing) would have a job delete on their account's
     /// server (#661), which nothing had to be deleted there before: known there, and off the list
     /// here, kept here alone or written in other letters after it. Worked out as the undo would, on a copy, as for
-    /// [`Session::undo_takes_mail`].
+    /// [`Session::undo_takes`].
     pub fn undo_deletes_categories(&self, redo: bool) -> Vec<String> {
         self.undo_category_deletes(redo).into_iter().map(|(_, name)| name).collect()
     }
@@ -5872,14 +5849,8 @@ impl Session {
         crate::agent::undo_rules_onto_named(self, &step.mailbox)
     }
 
-    /// Whether undoing the last step (or redoing, `redo`) would take away contacts, events, tasks,
-    /// calendars or categories made since: things that go for good (they don't go to Deleted
-    /// Items) and that the mailbox the undo makes lacks.
-    pub fn undo_removes_items(&self, redo: bool) -> bool {
-        !self.undo_removed_items(redo).is_empty()
-    }
-
-    /// The contacts and the like of [`Session::undo_takes`].
+    /// The contacts and the like of [`Session::undo_takes`]: things that go for good (they don't go
+    /// to Deleted Items) and that the mailbox the undo makes lacks.
     pub fn undo_removed_items(&self, redo: bool) -> Vec<String> {
         self.undo_takes(redo).1
     }

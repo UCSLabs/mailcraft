@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! `fetch_imap` against the fake IMAP server (#653): messages fetched whole by mailbox,
+//! `fetch_imap_in` against the fake IMAP server (#653): messages fetched whole by mailbox,
 //! UIDVALIDITY and UID, without a change on the server.
 
 use std::sync::atomic::AtomicBool;
@@ -9,7 +9,7 @@ use mailcraft_i18n::Lang;
 use mailcraft_model::sync::{ImapFetchKey, ImapFetchRequest};
 use mailcraft_model::{Account, AccountKind, Security, Server};
 
-use super::{fetch_imap, fetch_imap_in};
+use super::fetch_imap_in;
 use crate::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
 
 const PASSWORD: &str = "hunter2";
@@ -56,7 +56,7 @@ fn key(remote: &str, uid_validity: u32, uid: u32) -> String {
 }
 
 fn fetch(imap: &FakeImap, ids: Vec<String>) -> mailcraft_model::sync::GraphFetchResult {
-    fetch_imap(&ImapFetchRequest { account: account(imap), ids, background: false }, PASSWORD, &AtomicBool::new(false))
+    fetch_imap_in(&ImapFetchRequest { account: account(imap), ids, background: false }, PASSWORD, &AtomicBool::new(false), Lang::English)
 }
 
 #[test]
@@ -179,11 +179,20 @@ fn a_server_that_is_not_there_is_offline_and_a_wrong_password_is_said_without_it
     let imap = server();
     let mut lost = account(&imap);
     lost.incoming = Some(Server { host: "127.0.0.1".into(), port: 1, security: Security::None });
-    let result = fetch_imap(&ImapFetchRequest { account: lost, ids: vec![key("INBOX", 11, 4)], background: true }, PASSWORD, &AtomicBool::new(false));
+    let result = fetch_imap_in(
+        &ImapFetchRequest { account: lost, ids: vec![key("INBOX", 11, 4)], background: true },
+        PASSWORD,
+        &AtomicBool::new(false),
+        Lang::English,
+    );
     assert!(result.offline && result.fetched.is_empty());
     let wrong = "wrong-secret-77";
-    let result =
-        fetch_imap(&ImapFetchRequest { account: account(&imap), ids: vec![key("INBOX", 11, 4)], background: false }, wrong, &AtomicBool::new(false));
+    let result = fetch_imap_in(
+        &ImapFetchRequest { account: account(&imap), ids: vec![key("INBOX", 11, 4)], background: false },
+        wrong,
+        &AtomicBool::new(false),
+        Lang::English,
+    );
     assert!(!result.offline && result.fetched.is_empty() && !result.errors.is_empty());
     assert!(result.errors.iter().all(|line| !line.contains(wrong)), "{:?}", result.errors);
 }
@@ -193,10 +202,11 @@ fn nothing_asked_for_opens_no_connection_and_cancel_stops_it() {
     let imap = server();
     let result = fetch(&imap, Vec::new());
     assert_eq!(result.fetched.len() + result.errors.len(), 0);
-    let result = fetch_imap(
+    let result = fetch_imap_in(
         &ImapFetchRequest { account: account(&imap), ids: vec![key("INBOX", 11, 4)], background: false },
         PASSWORD,
         &AtomicBool::new(true),
+        Lang::English,
     );
     assert!(result.fetched.is_empty());
     assert_eq!(imap.world().connections, 0);

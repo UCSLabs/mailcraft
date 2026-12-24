@@ -27766,12 +27766,6 @@ msgstr "o conectare cu furnizorul de identitate este utilizată doar cu serverel
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "o conectare cu propriul furnizor de identitate este doar pentru e-mail, nu pentru Microsoft Graph"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "o conectare cu {provider} revine doar printr-un port de loopback"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -34599,6 +34593,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "o conectare cu {provider} revine doar printr-un port de loopback"
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

@@ -844,13 +844,8 @@ pub fn full_counts(mb: &Mailbox, account: Id, now: Timestamp) -> FullCounts {
 }
 
 /// Take in a message fetched whole: its text, attachments and headers from its MIME, with what
-/// the mailbox keeps of it (where it is, its marks, its server state) as it was. Whether there
-/// was such a message.
-pub fn take_fetched(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, id: &str, mime: &[u8]) -> bool {
-    take_fetched_as(mb, index, account, id, mime).is_some()
-}
-
-/// [`take_fetched`], answering which message it was.
+/// the mailbox keeps of it (where it is, its marks, its server state) as it was. Which message it
+/// was, if there was such a message.
 pub fn take_fetched_as(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, id: &str, mime: &[u8]) -> Option<Id> {
     let here = index.find(mb, account, id).or_else(|| moving_out(mb, account, id))?;
     // Only while it is still what it was when it was asked for (AU3-16): headers only, no change
@@ -1094,7 +1089,7 @@ fn waits_to_be_fetched(m: &Message, outboxes: &[Id]) -> bool {
     m.unfetched && !m.server_draft.as_ref().is_some_and(|d| d.pending) && !outboxes.contains(&m.folder)
 }
 
-/// Back to its headers and `preview` (#143): what [`take_fetched`] brought in goes, and the
+/// Back to its headers and `preview` (#143): what [`take_fetched_as`] brought in goes, and the
 /// message is not fetched again, as it was when it came down. Everything else stays as it is
 /// (the bytes a protected message came as, #30, too):
 /// where it is, its marks, the server's state of it, what waits to go up, its headers. It wears
@@ -1118,7 +1113,7 @@ pub fn thin_message(m: &mut Message, preview: String) {
 /// reads them with the character sets of today. Mail fetched before Windows-1250 and the rest
 /// were read was kept with U+FFFD where a character was (the MIME itself isn't kept). Their
 /// headers, preview, attachments and everything done to them here stay as they are until the
-/// new copy comes; [`take_fetched`] then writes the text over. Drafts, a message being moved
+/// new copy comes; [`take_fetched_as`] then writes the text over. Drafts, a message being moved
 /// out of its account, and one the server no longer has are left alone. Only what is in
 /// memory is looked at: the text of older mail kept on disk isn't read for this. How many were
 /// marked; none once the mailbox has been looked through ([`Mailbox::redecoded`]).
@@ -1277,8 +1272,8 @@ mod tests {
         }
         let mime = b"From: Kit <kit@example.org>\r\nTo: avery@mail.example\r\nSubject: The whole of it\r\nMessage-ID: <w1@example.org>\r\nContent-Type: text/plain\r\n\r\nAll of the text.\r\n";
         let mut index = ServerIndex::default();
-        assert!(take_fetched(&mut mb, &mut index, account, "AAkA1", mime));
-        assert!(!take_fetched(&mut mb, &mut index, account, "AAkA9", mime));
+        assert!(take_fetched_as(&mut mb, &mut index, account, "AAkA1", mime).is_some());
+        assert!(take_fetched_as(&mut mb, &mut index, account, "AAkA9", mime).is_none());
         let m = mb.message(id).unwrap();
         assert_eq!((m.subject.as_str(), m.body.text.trim(), m.from.email.as_str()), ("The whole of it", "All of the text.", "kit@example.org"));
         assert!(!m.unfetched && m.read && m.flag == FlagStatus::Flagged && m.folder == folder && m.server.as_ref().unwrap().id == "AAkA1");
@@ -1322,7 +1317,7 @@ mod tests {
 
         // Fetched whole, without files: its own attachments say.
         let mime = b"From: Kit <kit@example.org>\r\nSubject: Quarterly figures\r\nContent-Type: text/plain\r\n\r\nNo files.\r\n";
-        assert!(take_fetched(&mut mb, &mut index, account, "AAkB1", mime));
+        assert!(take_fetched_as(&mut mb, &mut index, account, "AAkB1", mime).is_some());
         let m = mb.message(id).unwrap();
         assert!(!m.unfetched && !m.attachments_on_server && !m.has_attachments() && m.folder == folder);
     }
@@ -1335,7 +1330,7 @@ mod tests {
         let stale = mailcraft_model::ContentRef { sha256: [7; 32], len: 40 };
         mb.message_mut(id).unwrap().kept = Some(Box::new(mailcraft_model::KeptBody { html: Some(stale), ..Default::default() }));
         let mime = b"From: Kit <kit@example.org>\r\nSubject: Plain\r\nContent-Type: text/plain\r\n\r\nOnly text.\r\n";
-        assert!(take_fetched(&mut mb, &mut ServerIndex::default(), account, "AAkA1", mime));
+        assert!(take_fetched_as(&mut mb, &mut ServerIndex::default(), account, "AAkA1", mime).is_some());
         let m = mb.message(id).unwrap();
         assert!(m.kept.is_none() && !m.body_is_kept() && m.body.html.is_none(), "{:?}", m.kept);
     }
@@ -1389,7 +1384,7 @@ Content-Type: text/html; charset=windows-1250\r\nContent-Transfer-Encoding: quot
         assert_eq!(refetch_unreadable(&mut mb), 0);
 
         let mut index = ServerIndex::default();
-        assert!(take_fetched(&mut mb, &mut index, account, "AAkC1", CENTRAL_EUROPEAN));
+        assert!(take_fetched_as(&mut mb, &mut index, account, "AAkC1", CENTRAL_EUROPEAN).is_some());
         let m = mb.message(id).unwrap();
         assert_eq!((m.from.name.as_str(), m.subject.as_str()), ("Tarik Gvožđar", "Introduction – Josh"));
         assert_eq!(m.body.text.trim(), "Hi Avery, we’ve met.");
@@ -1400,7 +1395,7 @@ Content-Type: text/html; charset=windows-1250\r\nContent-Transfer-Encoding: quot
         // Its source is broken (bytes that aren't UTF-8 in a message that says it is): fetched
         // again it is as before, and nothing fetches it once more, after a save and an open too.
         let bad = b"From: Kit <kit@example.org>\r\nSubject: Still \xff\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nBroken \xff text.\r\n";
-        assert!(take_fetched(&mut mb, &mut index, account, "AAkC3", bad));
+        assert!(take_fetched_as(&mut mb, &mut index, account, "AAkC3", bad).is_some());
         assert!(mb.message(html_only).unwrap().body.text.contains('\u{FFFD}'));
         let json = serde_json::to_string(&mb).unwrap();
         assert!(json.contains(r#""redecoded":true"#));

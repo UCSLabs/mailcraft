@@ -266,11 +266,6 @@ impl OfflineWindow {
         let received = if m.received != 0 { m.received } else { m.date };
         received == 0 || received >= since
     }
-
-    /// The earliest received time `account` keeps in full; `None` when it keeps all.
-    pub fn since_of(&self, account: Id) -> Option<Timestamp> {
-        self.since.get(&account).copied()
-    }
 }
 
 impl Mailbox {

@@ -102,7 +102,9 @@ fn a_draft_changed_here_and_sent_elsewhere_keeps_the_sent_copy_as_sent() {
     let copy = only_in(&mb, account, "FS").id;
     let reopened = |mb: &Mailbox| crate::io::read_mailbox(&crate::io::write_mailbox(mb).unwrap()).unwrap();
     assert!(reopened(&mb).message(copy).unwrap().draft, "the unsent server copy lost its draft mark on reopen");
-    assert!(take_fetched(&mut mb, &mut index, account, "AAkD2", b"From: avery@mail.example\r\nSubject: Quarterly figures\r\n\r\nSoon.\r\n"));
+    assert!(
+        take_fetched_as(&mut mb, &mut index, account, "AAkD2", b"From: avery@mail.example\r\nSubject: Quarterly figures\r\n\r\nSoon.\r\n").is_some()
+    );
     let opened = reopened(&mb);
     assert!(opened.message(copy).unwrap().draft, "lost its draft mark on reopen after a fetch");
     assert!(opened.message(copy).unwrap().server_draft.as_ref().is_some_and(|d| d.theirs && d.synced.is_some()));
@@ -219,7 +221,7 @@ fn a_sent_copy_kept_as_a_draft_and_fetched_whole_is_put_right_when_the_mailbox_o
     take_page(&mut mb, &mut index, account, &page("FS", "AAkS1", Some(true)), &mut Down::default());
     let sent = only_in(&mb, account, "FS").id;
     mb.message_mut(sent).unwrap().draft = true;
-    assert!(take_fetched(&mut mb, &mut index, account, "AAkS1", MIME));
+    assert!(take_fetched_as(&mut mb, &mut index, account, "AAkS1", MIME).is_some());
     let m = mb.message(sent).unwrap();
     assert!(m.server_draft.as_ref().is_some_and(|d| d.only_fetched()) && !m.unfetched, "the fetch gave it a server_draft");
     let bytes = crate::io::write_mailbox(&mb).unwrap();
@@ -231,7 +233,7 @@ fn a_sent_copy_kept_as_a_draft_and_fetched_whole_is_put_right_when_the_mailbox_o
     let mut index = ServerIndex::default();
     take_page(&mut mb, &mut index, account, &page("FD", "AAkD1", Some(true)), &mut Down::default());
     let draft = only_in(&mb, account, "FD").id;
-    assert!(take_fetched(&mut mb, &mut index, account, "AAkD1", MIME));
+    assert!(take_fetched_as(&mut mb, &mut index, account, "AAkD1", MIME).is_some());
     let bytes = crate::io::write_mailbox(&mb).unwrap();
     let opened = crate::io::read_mailbox(&bytes).unwrap();
     assert!(opened.message(draft).unwrap().draft);
@@ -534,7 +536,9 @@ fn a_draft_sent_elsewhere_waits_for_its_new_version_without_its_old_size() {
     draft.messages[0].server.size = 5_000;
     take_page(&mut mb, &mut index, account, &draft, &mut Down::default());
     let id = only_in(&mb, account, "FD").id;
-    assert!(take_fetched(&mut mb, &mut index, account, "AAkD1", b"From: avery@mail.example\r\nSubject: Quarterly figures\r\n\r\nDraft.\r\n"));
+    assert!(
+        take_fetched_as(&mut mb, &mut index, account, "AAkD1", b"From: avery@mail.example\r\nSubject: Quarterly figures\r\n\r\nDraft.\r\n").is_some()
+    );
     assert!(!mb.message(id).unwrap().stale);
     let mut sent = page("FS", "AAkD1", Some(false));
     sent.messages[0].server.change_key = String::new();
@@ -554,7 +558,9 @@ fn a_message_that_is_a_draft_again_waits_for_its_new_version_without_its_old_siz
     first.messages[0].server.size = 5_000;
     take_page(&mut mb, &mut index, account, &first, &mut Down::default());
     let id = only_in(&mb, account, "FS").id;
-    assert!(take_fetched(&mut mb, &mut index, account, "AAkD1", b"From: avery@mail.example\r\nSubject: Quarterly figures\r\n\r\nSent.\r\n"));
+    assert!(
+        take_fetched_as(&mut mb, &mut index, account, "AAkD1", b"From: avery@mail.example\r\nSubject: Quarterly figures\r\n\r\nSent.\r\n").is_some()
+    );
     assert!(!mb.message(id).unwrap().draft && !mb.message(id).unwrap().stale);
     let mut gone = MessagePage { folder: "FS".into(), removed: vec!["AAkD1".into()], ..Default::default() };
     gone.link = "next".into();

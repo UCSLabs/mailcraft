@@ -218,19 +218,13 @@ pub(crate) fn sha256(bytes: &[u8]) -> [u8; 32] {
     out
 }
 
-/// The text of a message's body the index reads, what the reading pane shows of it
-/// ([`Message::shown_text`]): `None` when its text or its HTML is kept on disk and must be read
-/// from there first ([`body_text`]).
-pub fn body_in_memory(m: &Message) -> Option<std::borrow::Cow<'_, str>> {
-    (!body_on_disk(m)).then(|| m.shown_text())
-}
-
-/// Whether some of what [`body_in_memory`] reads is kept on disk.
+/// Whether some of what [`body_text`] reads is kept on disk and not in memory.
 pub fn body_on_disk(m: &Message) -> bool {
     text_kept(m) || html_kept(m)
 }
 
-/// [`body_in_memory`], its text and HTML read with `read` from where they are kept when they
+/// The text of a message's body the index reads, what the reading pane shows of it
+/// ([`Message::shown_text`]), its text and HTML read with `read` from where they are kept when they
 /// aren't in memory (a text that can't be read is taken to be empty, and so is the body when its
 /// HTML can't be: never its text part instead, which the pane may not show).
 pub fn body_text(m: &Message, read: &dyn Fn(&mailcraft_model::ContentRef) -> Option<Vec<u8>>) -> String {

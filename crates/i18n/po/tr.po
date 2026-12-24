@@ -27710,12 +27710,6 @@ msgstr "kimlik sağlayıcınızla yapılan bir oturum açma yalnızca bu hesabı
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "kendi kimlik sağlayıcınızla yapılan bir oturum açma yalnızca posta içindir, Microsoft Graph için değil"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "{provider} ile oturum açma yalnızca bir geri döngü (loopback) bağlantı noktası üzerinden geri döner"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -34387,6 +34381,10 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "{provider} ile oturum açma yalnızca bir geri döngü (loopback) bağlantı noktası üzerinden geri döner"
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

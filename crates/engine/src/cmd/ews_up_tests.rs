@@ -513,7 +513,7 @@ fn undo_of_a_copy_the_server_made_goes_to_deleted_items_and_is_no_removal() {
     };
     took(&mut s, account, mailcraft_model::sync::EwsMailResult { messages: vec![done], partial: true, ..piece(account) });
     assert_eq!(check(&s, "edit.undo", &json!({}), &[]), Verdict::Run);
-    assert!(!s.undo_takes_mail(false));
+    assert!(s.undo_taken(false).is_empty());
 }
 
 #[test]

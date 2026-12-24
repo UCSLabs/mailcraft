@@ -3559,15 +3559,9 @@ impl Mailbox {
         self.placed_into(from, to) || (from != to && self.account(to).is_some_and(|a| a.kind == AccountKind::Local))
     }
 
-    /// Whether the original of `id` is on a server it is being moved out of, to go from there
-    /// once `id` is safe where it is now: out of a Microsoft account ([`Message::moving_out`]),
-    /// or out of an IMAP account ([`Pending::Move`] of another account's).
-    pub fn moving_out_of_a_server(&self, id: Id) -> bool {
-        let Some(m) = self.message(id) else { return false };
-        m.moving_out.is_some() || self.waiting_move(id).and_then(|at| self.pending.get(at)).is_some_and(|p| p.account() != m.account)
-    }
-
-    /// Every message [`Mailbox::moving_out_of_a_server`] is true of, found in one pass over the
+    /// Every message whose original is on a server it is being moved out of, to go from there once
+    /// the message is safe where it is now: out of a Microsoft account ([`Message::moving_out`]), or
+    /// out of an IMAP account ([`Pending::Move`] of another account's). Found in one pass over the
     /// waiting moves (a save asks this of each, and thousands may wait).
     pub fn moving_out_of_servers(&self) -> HashSet<Id> {
         let mut first: HashMap<Id, Id> = HashMap::new();

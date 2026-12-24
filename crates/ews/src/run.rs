@@ -649,22 +649,6 @@ pub async fn sync_mail_following<E: HttpExchange>(
     store_run(run, request, emit).await;
 }
 
-/// [`sync_mail`] of the folders of `store` (#1818).
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) async fn sync_store<E: HttpExchange>(
-    store: Store,
-    client: &Client,
-    exchange: &E,
-    request: &EwsMailRequest,
-    cancel: &AtomicBool,
-    wait: &mut dyn FnMut(u32) -> bool,
-    emit: &mut dyn FnMut(EwsMailResult),
-) {
-    let mut run = Run::new(client, exchange, cancel, wait);
-    run.store = store;
-    store_run(run, request, emit).await;
-}
-
 /// The run `run` makes of `request`, to its last piece.
 async fn store_run<E: HttpExchange>(mut run: Run<'_, E>, request: &EwsMailRequest, emit: &mut dyn FnMut(EwsMailResult)) {
     let (client, exchange, cancel, store) = (run.client, run.exchange, run.cancel, run.store);

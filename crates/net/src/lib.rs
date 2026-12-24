@@ -134,7 +134,7 @@ mod native {
         AutodiscoverTargets, DavRecords, DavService, SrvTarget, autodiscover_hosts, autodiscover_hosts_at, autodiscover_targets,
         autodiscover_targets_at, lookup_autodiscover, lookup_autodiscover_at, lookup_dav, lookup_dav_at,
     };
-    pub use crate::imap_fetch::{fetch_imap, fetch_imap_in};
+    pub use crate::imap_fetch::fetch_imap_in;
     pub use crate::pinned::pin_check_under_way;
     pub use crate::send::send;
     pub use crate::sync::{sync, sync_with, sync_with_password_retry, token_may_go_to};

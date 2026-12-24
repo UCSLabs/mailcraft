@@ -221,19 +221,9 @@ impl JobBook {
         self.checked.get(&account).copied()
     }
 
-    /// Forget when every account was last asked for.
-    pub fn forget_all_checked(&mut self) {
-        self.checked.clear();
-    }
-
     /// Forget the failures of `account`: the next look is not made to wait for them.
     pub fn forget_failures(&mut self, account: Id) {
         self.failures.remove(&account);
-    }
-
-    /// Forget every account's failures.
-    pub fn forget_all_failures(&mut self) {
-        self.failures.clear();
     }
 
     /// A job for `account` was started at `now`.

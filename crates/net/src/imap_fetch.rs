@@ -33,13 +33,9 @@ const MOST_BYTES: usize = 64 * 1024 * 1024;
 
 /// Fetch the messages `request` names, whole, signing in with `secret` (the password, or the
 /// access token of an account that signs in with OAuth). Never fails as a whole: what couldn't
-/// be had is said in the answer, and a server that couldn't be reached makes it
-/// [`offline`](GraphFetchResult::offline). Setting `cancel` stops it before the next message.
-pub fn fetch_imap(request: &ImapFetchRequest, secret: &str, cancel: &AtomicBool) -> GraphFetchResult {
-    fetch_imap_in(request, secret, cancel, Lang::English)
-}
-
-/// Fetch whole messages, saying any problems in the interface's language.
+/// be had is said in the answer, in the interface's language `lang`, and a server that couldn't be
+/// reached makes it [`offline`](GraphFetchResult::offline). Setting `cancel` stops it before the
+/// next message.
 pub fn fetch_imap_in(request: &ImapFetchRequest, secret: &str, cancel: &AtomicBool, lang: Lang) -> GraphFetchResult {
     let mut out = GraphFetchResult { account: request.account.id, email: request.account.email.clone(), ..Default::default() };
     fetch_into(request, secret, cancel, lang, &mut out);

@@ -257,17 +257,8 @@ impl Messages {
         })
     }
 
-    pub fn first_key_value(&self) -> Option<(&Id, &Arc<Message>)> {
-        self.chunks.values().next().and_then(|c| c.first_key_value())
-    }
-
     pub fn last_key_value(&self) -> Option<(&Id, &Arc<Message>)> {
         self.chunks.values().next_back().and_then(|c| c.last_key_value())
-    }
-
-    pub fn pop_first(&mut self) -> Option<(Id, Arc<Message>)> {
-        let id = *self.first_key_value()?.0;
-        self.remove(&id).map(|m| (id, m))
     }
 
     /// Put `new` in place of message `id` where this map has `old` itself (the same allocation),
