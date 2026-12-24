@@ -960,10 +960,31 @@ fn an_address_change_names_the_country_by_the_schemas_uri() {
             "{key}: {sent}"
         );
     }
-    // Every URI the change names is one of the schema's five, each once for each of the three keys.
-    let named: Vec<&str> = sent.split(r#" FieldURI=""#).skip(1).filter_map(|rest| rest.split('"').next()).collect();
-    assert_eq!(named.len(), SCHEMA.len() * 3, "{named:?}");
-    for uri in SCHEMA {
-        assert_eq!(named.iter().filter(|named| **named == uri).count(), 3, "{uri}: {named:?}");
+    // Each key names each of the schema's five URIs once, and no other (CodeRabbit on #2735): the
+    // address the contact has is set part by part under Business, and the two keys it leaves unused
+    // are deleted part by part. Counts alone would miss Home naming the street twice and Other not
+    // at all.
+    let mut schema = SCHEMA;
+    schema.sort_unstable();
+    assert_eq!(uris_under(sent, "SetItemField", "Business"), schema, "{sent}");
+    assert!(uris_under(sent, "DeleteItemField", "Business").is_empty(), "{sent}");
+    for key in ["Home", "Other"] {
+        assert_eq!(uris_under(sent, "DeleteItemField", key), schema, "{key}: {sent}");
+        assert!(uris_under(sent, "SetItemField", key).is_empty(), "{key}: {sent}");
     }
+    // Nothing else is named: no other key, and no field of another kind.
+    assert_eq!(sent.matches(r#" FieldURI=""#).count(), SCHEMA.len() * 3, "{sent}");
+}
+
+/// The field URIs `sent` names under the dictionary key `key` in its `op` elements
+/// (`SetItemField` or `DeleteItemField`), sorted, each as often as it is named.
+fn uris_under<'a>(sent: &'a str, op: &str, key: &str) -> Vec<&'a str> {
+    let index = format!(r#" FieldIndex="{key}"/>"#);
+    let mut uris: Vec<&str> = sent
+        .split(&format!(r#"<t:{op}><t:IndexedFieldURI FieldURI=""#))
+        .skip(1)
+        .filter_map(|rest| rest.split_once('"').filter(|(_, after)| after.starts_with(&index)).map(|(uri, _)| uri))
+        .collect();
+    uris.sort_unstable();
+    uris
 }

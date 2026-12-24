@@ -820,12 +820,30 @@ impl Run<'_> {
             return Ok(Listed { found: Vec::new(), whole: false, no_home: true });
         }
         let mut ms = self.multistatus(site, &response, home)?;
+        // (The server may spell the home itself otherwise than it was typed, `%40` for `@`: what is
+        // in it is spelled that way too, #2956. An address relative to the one that was asked comes
+        // out in the typed spelling, and is kept in the server's like the others.)
+        let mut home = home.to_owned();
+        if !has_base(&ms)
+            && let Some(held) = self.sites.get(site)
+            && let Some(own) = ms.entries.iter_mut().find(|e| held.origin.is_same(&home, &e.href))
+        {
+            own.is_base = true;
+            let folder = |url: &str| format!("{}/", url.split('?').next().unwrap_or(url).trim_end_matches('/'));
+            let (typed, spelled) = (folder(&home), folder(&own.href));
+            home = own.href.clone();
+            for e in ms.entries.iter_mut().filter(|e| !e.is_base) {
+                if let Some(rest) = e.href.strip_prefix(&typed) {
+                    e.href = format!("{spelled}{rest}");
+                }
+            }
+        }
         self.skip(ms.skipped);
         let understood = ms.entries.iter().filter(|e| !e.is_base).all(|e| (200..300).contains(&e.status) && e.typed);
         let mut whole = !redirected && understood && has_base(&ms) && ms.skipped == 0 && !ms.capped && !ms.truncated;
         // Only what is inside the home is one of its calendars.
         let before = ms.entries.len();
-        ms.entries.retain(|e| e.is_base || self.inside(site, home, &e.href));
+        ms.entries.retain(|e| e.is_base || self.inside(site, &home, &e.href));
         if ms.entries.len() != before {
             self.skip(before - ms.entries.len());
             whole = false;
@@ -1159,7 +1177,7 @@ impl Run<'_> {
                     Kind::AddressBook => mailcraft_vcard::mended(response.body()),
                     Kind::Calendar => mailcraft_charset::fold::mended(response.body()),
                 };
-                Ok(Got::Doc(etag, String::from_utf8_lossy(&whole).into_owned()))
+                Ok(text_of(&whole).map_or(Got::Never, |raw| Got::Doc(etag, raw)))
             }
             // (Not there, or refused for good: asking again brings the same.)
             Verdict::Gone | Verdict::Forbidden | Verdict::Other(405) => Ok(Got::Never),
@@ -1174,6 +1192,13 @@ impl Run<'_> {
         self.push(out, DavChange { href: href.to_string(), etag: etag.to_string(), raw: Some(raw), gone: false })?;
         if self.raw > self.limits.raw_bytes { Err(Fail::Stop(DavProblem::Limits)) } else { Ok(()) }
     }
+}
+
+/// A document's bytes as text; none when that is past the cap: a byte that isn't UTF-8 takes three
+/// as U+FFFD.
+fn text_of(bytes: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(bytes);
+    (text.len() <= MAX_READ).then(|| text.into_owned())
 }
 
 /// Whether a multistatus describes the address that was asked, with a status that says it is
