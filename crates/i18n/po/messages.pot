@@ -6048,6 +6048,11 @@ msgid "Files from a change of the mailbox's encryption are still beside it: see 
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/attached_files.rs
+msgid "Files in This Message"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 msgid "Files in an Encrypted message can't be opened or saved yet"
 msgstr ""
@@ -12130,7 +12135,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr ""
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 msgid "Open"
 msgstr ""
 
@@ -12242,7 +12247,7 @@ msgid "Open Shared Calendar…"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
 msgid "Open With…"
 msgstr ""
 
@@ -14489,13 +14494,18 @@ msgstr ""
 msgid "Save All Attachments…"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/attached_files.rs
+msgid "Save All Files in This Message…"
+msgstr ""
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/ribbon.rs
 msgid "Save As"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/opened_message.rs crates/ui-egui/src/reading.rs
+#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/opened_message.rs crates/ui-egui/src/reading.rs
 msgid "Save As…"
 msgstr ""
 
@@ -17577,6 +17587,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/approval.rs
 msgid "The approval didn't go through."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/attached_files.rs
+msgid "The attached message has no files"
 msgstr ""
 
 #. interface
@@ -23149,6 +23164,11 @@ msgstr ""
 msgid "at most 200 messages can be forwarded together"
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/attached.rs
+msgid "attachment {index} isn't an attached message"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 msgctxt "between e-mail addresses"
@@ -24034,7 +24054,7 @@ msgid "no message is being written"
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/attached.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
 msgid "no message with id {id}"
 msgstr ""
 
@@ -24833,6 +24853,21 @@ msgid "the app's own code failed"
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/attached.rs crates/engine/src/cmd/save_all.rs
+msgid "the attached message has no file {inner}"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/save_all.rs
+msgid "the attached message has no files to save"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/attached.rs
+msgid "the attached message is larger than {mb} MB"
+msgstr ""
+
+#. what a command says
 #: crates/mobile/src/attachments.rs
 msgid "the attachment could not be read"
 msgstr ""
@@ -25313,7 +25348,7 @@ msgid "the message has no HTML signature"
 msgstr ""
 
 #. what a command says
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attached.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/engine/src/session.rs
 msgid "the message has no attachment {index}"
 msgstr ""
 

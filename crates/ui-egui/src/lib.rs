@@ -66,6 +66,7 @@ mod agent_names_tests;
 mod agent_undo_tests;
 pub mod alerts;
 pub mod approval;
+mod attached_files;
 #[cfg(test)]
 mod attachment_menu_tests;
 mod attachment_open;
@@ -2302,6 +2303,8 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
 
 /// The application.
 pub struct MailApp {
+    /// The files inside the attached message whose chip menu is open (#3026), as last read.
+    attached_files: attached_files::Listing,
     attachment_selection: Option<attachment_preview::Selection>,
     attachment_preview: Option<attachment_preview::Preview>,
     pending_attachment_preview: Option<attachment_preview::Click>,
@@ -2892,6 +2895,7 @@ impl MailApp {
             spelling_rev: 0,
             attachment_selection: None,
             attachment_preview: None,
+            attached_files: None,
             pending_attachment_preview: None,
             read_wait: None,
             services,

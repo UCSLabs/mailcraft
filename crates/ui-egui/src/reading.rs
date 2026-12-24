@@ -1111,4 +1111,9 @@ pub(super) fn attachment_menu(ui: &mut Ui, app: &mut MailApp, id: u64, index: us
     crate::widgets::mi(ui, app, "Save As…", "mail.saveAttachment", json!({"id": id, "index": index}));
     crate::widgets::mi(ui, app, "Save All Attachments…", "mail.saveAllAttachments", json!({"id": id}));
     crate::widgets::mi(ui, app, "Remove Attachment", "mail.removeAttachment", json!({"id": id, "index": index}));
+    // An attached message's own files (#3026), from its own chip.
+    if crate::attached_files::is_attached(app, id, index) {
+        ui.separator();
+        crate::attached_files::menu(ui, app, id, index);
+    }
 }
