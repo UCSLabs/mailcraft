@@ -4815,8 +4815,10 @@ impl Session {
         if self.sel.task.is_some_and(|t| mb.task(t).is_none()) {
             self.sel.task = None;
         }
-        // A flagged message stays selected in the To-Do List while it is flagged (#2369).
-        if self.sel.todo_message.is_some_and(|m| mb.message(m).is_none_or(|m| m.flag == mailcraft_model::FlagStatus::None)) {
+        // A flagged message stays selected in the To-Do List while the list can show it (#2369):
+        // one moved to Deleted Items and back isn't selected again by itself. (Undo brings the
+        // selection back with the message.)
+        if self.sel.todo_message.is_some_and(|m| !crate::cmd::todo::lists_message(self, m)) {
             self.sel.todo_message = None;
         }
         let fallback = mb.default_account().map_or(0, |a| a.id);

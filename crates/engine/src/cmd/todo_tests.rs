@@ -295,6 +295,51 @@ fn a_selected_message_the_list_no_longer_shows_is_not_the_selection() {
 }
 
 #[test]
+fn a_selected_message_that_left_the_list_is_not_selected_again_when_it_is_back() {
+    let mut s = session();
+    let id = flagged(&s)[0];
+    let (account, home) = s.mailbox.message(id).map(|m| (m.account, m.folder)).unwrap();
+    let deleted = s.mailbox.folders.iter().find(|f| f.account == account && f.kind == FolderKind::Deleted).map(|f| f.id).unwrap();
+    run(&mut s, "todo.select", json!({"message": id}));
+    run(&mut s, "mail.move", json!({"ids": [id], "folder": deleted}));
+    assert_eq!(s.sel.todo_message, None);
+    // Undo brings back the message, and the selection there was before the move.
+    assert!(s.undo());
+    assert_eq!(s.mailbox.message(id).unwrap().folder, home);
+    assert_eq!(todo::selected_message(&s), Some(id));
+    // Moved back by hand, it is listed again, but not selected.
+    run(&mut s, "mail.move", json!({"ids": [id], "folder": deleted}));
+    run(&mut s, "mail.move", json!({"ids": [id], "folder": home}));
+    assert!(listed_messages(&s, TaskFilter::All).contains(&id));
+    assert_eq!((s.sel.todo_message, todo::selected_message(&s)), (None, None));
+}
+
+#[test]
+fn a_message_the_filter_leaves_out_is_not_selected() {
+    let mut s = session();
+    let id = flagged(&s)[0];
+    let task = *s.mailbox.tasks.keys().next().unwrap();
+    run(&mut s, "mail.complete", json!({"ids": [id]}));
+    run(&mut s, "tasks.select", json!({"id": task}));
+    for (filter, code) in [
+        (TaskFilter::Active, "active"),
+        (TaskFilter::Today, "today"),
+        (TaskFilter::Overdue, "overdue"),
+        (TaskFilter::Completed, "completed"),
+        (TaskFilter::All, "all"),
+    ] {
+        run(&mut s, "view.taskFilter", json!({"value": code}));
+        run(&mut s, "tasks.select", json!({"id": task}));
+        let listed = listed_messages(&s, filter).contains(&id);
+        assert_eq!(listed, matches!(filter, TaskFilter::Completed | TaskFilter::All), "{code}");
+        assert_eq!(s.run("todo.select", &json!({"message": id})).is_ok(), listed, "{code}");
+        // Refused, it leaves the selection as it was.
+        let expected = if listed { (None, Some(id)) } else { (Some(task), None) };
+        assert_eq!((s.sel.task, s.sel.todo_message), expected, "{code}");
+    }
+}
+
+#[test]
 fn another_account_in_view_lets_go_of_the_selected_message() {
     let mut s = session();
     let id = flagged(&s)[0];
