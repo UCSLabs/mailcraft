@@ -216,14 +216,19 @@ fn a_folder_list_whose_first_page_says_0_is_read_to_its_end() {
 }
 
 /// A folder list read afresh that isn't whole doesn't say that the server lacks what it leaves out: its
-/// class is `Warning`, or its reader passes over something in one of its pages. Nothing here is removed for
-/// not being in it (CodeRabbit on #3241): the folders it left out went, with their mail. The rest is as
-/// after a whole one: its state is kept, so the next run goes on from there, and the list isn't read afresh
-/// for that.
+/// class is `Warning`, or its reader passes over something in one of its pages. Nor does one with more
+/// folders that aren't mail folders than are held to see where they lie. Nothing here is removed for not
+/// being in it (CodeRabbit on #3241): the folders it left out went, with their mail. The rest is as after a
+/// whole one: its state is kept, so the next run goes on from there, and the list isn't read afresh for that.
 #[test]
 fn a_folder_list_read_afresh_that_isnt_whole_removes_nothing() {
+    let calendars = |many| format!("<m:Changes>{}", "<t:Create><t:CalendarFolder/></t:Create>".repeat(many));
+    let most = mailcraft_model::sync::MAX_LISTED_FOLDERS;
     let cases = [
         ("whole", "", "", true),
+        // (The stand-in has a few of its own.)
+        ("nearly as many calendars as are held", "<m:Changes>", &calendars(most - 100), true),
+        ("one more than are held", "<m:Changes>", &calendars(most + 1), false),
         ("a warning", SUCCESS, WARNING, false),
         ("a kind of change it doesn't know", "<m:Changes>", "<m:Changes><t:Restore/>", false),
         ("a change with nothing in it", "<m:Changes>", "<m:Changes><t:Create/>", false),
@@ -252,6 +257,66 @@ fn a_folder_list_read_afresh_that_isnt_whole_removes_nothing() {
                 // The next goes on from there, and a delta removes nothing for not being in it anyway.
                 assert_eq!(read(&state).0, (false, false), "{case}, the next");
             }
+        }
+    }
+}
+
+/// A folder list read afresh says which folders it has only as the place of another, a mail folder or not: the
+/// server has those, so they aren't removed here for not being in it (CodeRabbit on #3241; `ews_mail_tests.rs`
+/// in the engine). Of a folder named again, as moved or deleted while the list was read, the last counts, and
+/// one that the list has as no mail folder isn't left out. An ordinary list has none, and a delta says none.
+#[test]
+fn a_folder_list_read_afresh_says_which_folders_it_names_and_doesnt_have() {
+    use crate::standin::{error_message, response};
+    let is = |kind: &str, id: &str, place: &str| {
+        format!(
+            "<t:Create><t:{kind}><t:FolderId Id=\"{id}\"/><t:ParentFolderId Id=\"{place}\"/><t:DisplayName>Plans</t:DisplayName></t:{kind}></t:Create>"
+        )
+    };
+    let (mail, calendar) = (|id: &str, place: &str| is("Folder", id, place), |id: &str, place: &str| is("CalendarFolder", id, place));
+    let unnamed = mail("A", "P").replace("Plans", "");
+    let lost = response("SyncFolderHierarchy", &error_message("SyncFolderHierarchy", "ErrorInvalidSyncStateData"));
+    // What the first page has more, and the second: that, or another answer.
+    let cases: [(&str, String, String, &[&str]); 11] = [
+        ("an ordinary list", String::new(), String::new(), &[]),
+        ("a mail folder in it", mail("A", "P"), String::new(), &["P"]),
+        ("a mail folder in it that can't be read", unnamed, String::new(), &["P"]),
+        ("a calendar in it", String::new(), calendar("C", "P"), &["P"]),
+        ("some with no id, in two", calendar("", "Q") + &calendar("", "P") + &calendar("", "P"), String::new(), &["P", "Q"]),
+        ("one in the other, both left out but one", mail("A", "P") + &mail("B", "A"), String::new(), &["P"]),
+        ("it comes later", mail("A", "P"), mail("P", "A"), &[]),
+        ("it isn't a mail folder", mail("A", "P") + &calendar("P", "A"), String::new(), &[]),
+        ("the one in it is moved", mail("A", "P"), mail("Q", "A") + &mail("A", "Q"), &[]),
+        (
+            "those in it are deleted",
+            mail("A", "P") + &calendar("C", "P"),
+            ["A", "C"].map(|id| format!("<t:Delete><t:FolderId Id=\"{id}\"/></t:Delete>")).concat(),
+            &[],
+        ),
+        ("the state is lost on the way", mail("A", "P"), lost, &[]),
+    ];
+    for (case, first, second, named_only) in cases {
+        for (server, archive, made) in on_each_server(standin_in) {
+            let list = Flagged::new(&made.0, &["false", "true"]);
+            let page = std::cell::Cell::new(0);
+            let says = |text: &str| match page.replace(page.get() + 1) {
+                0 => text.replacen("<m:Changes>", &format!("<m:Changes>{first}"), 1),
+                1 if second.contains("Envelope") => second.clone(),
+                1 => text.replacen("<m:Changes>", &format!("<m:Changes>{second}"), 1),
+                _ => text.to_owned(),
+            };
+            let server_says = Rewritten(&list, "SyncFolderHierarchy", &says);
+            let read = |hierarchy: &str| {
+                let request = EwsMailRequest { archive, list_folders: true, hierarchy: hierarchy.into(), ..request(Vec::new()) };
+                let result = run_of(&server_says, &request);
+                (result.folders.unwrap(), result.hierarchy)
+            };
+            let (folders, state) = read("");
+            assert!(folders.afresh && !folders.changed.is_empty() && !folders.unreadable_anywhere, "{server}, {case}: {folders:?}");
+            assert_eq!(folders.named_only, named_only, "{server}, {case}");
+            page.set(0);
+            let (folders, _) = read(&state);
+            assert!(!folders.afresh && folders.named_only.is_empty(), "{server}, {case}, the next: {folders:?}");
         }
     }
 }

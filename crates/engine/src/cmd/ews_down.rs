@@ -22,7 +22,7 @@
 //! sync state that goes on from it, so that the mailbox file never holds a page without its state
 //! nor a state past what it has. The folder list is a delta: the folders created or updated, and
 //! those deleted; read afresh it is every folder, and a folder it lacks is gone, as a complete
-//! listing says ([`super::graph_mail::take_listing`]).
+//! listing says ([`super::graph_mail::take_listing`]), but for one that it has another folder in.
 
 use std::collections::{HashMap, HashSet};
 
@@ -262,7 +262,12 @@ pub(crate) fn take_folders(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDelt
     let missing = !deltas.afresh && own.iter().any(|id| !have(id) && !deltas.deleted.contains(id));
     let lost = queued || missing;
     super::graph_mail::drop_own_deletes(mb, account, &own);
-    let mut folders: Vec<GraphFolder> = deltas.changed.clone();
+    // (Where the list names a folder again, as moved or deleted while it was read, the last counts. A delta
+    // that has one both ways may say that it was deleted and then made again: it stays.)
+    let mut named: HashSet<&str> = deltas.deleted.iter().filter(|_| deltas.afresh).map(String::as_str).collect();
+    let mut folders: Vec<GraphFolder> = deltas.changed.iter().rev().filter(|f| named.insert(&f.id)).cloned().collect();
+    folders.reverse();
+    named.extend(deltas.deleted.iter().map(String::as_str));
     // What isn't in the list stays as it is: all of it after a delta, or after a read afresh past
     // a mail folder that couldn't be read nor where it lies, or whose list wasn't whole (#3189);
     // after one past folders that lie in
@@ -271,15 +276,27 @@ pub(crate) fn take_folders(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDelt
     let keep_all = !deltas.afresh || deltas.unreadable_anywhere;
     let places: HashSet<&str> =
         deltas.unreadable_in.iter().map(|p| if mb.folder_by_server(account, p).is_some() { p.as_str() } else { "" }).collect();
-    if keep_all || !places.is_empty() {
-        let named: HashSet<&str> = deltas.changed.iter().map(|f| f.id.as_str()).chain(deltas.deleted.iter().map(String::as_str)).collect();
+    // So does one that the list leaves out but names as the place of another, for the server has it then, and
+    // so do those that it lies in here (#3189).
+    let above: HashMap<&str, &str> =
+        mb.folders.iter().filter(|f| f.account == account).filter_map(|f| f.server.as_ref()).map(|s| (s.id.as_str(), s.parent.as_str())).collect();
+    let mut held: HashSet<&str> = HashSet::new();
+    for mut at in deltas.named_only.iter().map(String::as_str) {
+        while !named.contains(at)
+            && let Some(up) = above.get(at)
+            && held.insert(at)
+        {
+            at = up;
+        }
+    }
+    if keep_all || !places.is_empty() || !held.is_empty() {
         let stubs: Vec<GraphFolder> = mb
             .folders
             .iter()
             .filter(|f| f.account == account)
             .filter_map(|f| f.server.as_ref().map(|server| (f.kind, server)))
             .filter(|(_, server)| !named.contains(server.id.as_str()))
-            .filter(|(_, server)| keep_all || places.contains(server.parent.as_str()))
+            .filter(|(_, server)| keep_all || places.contains(server.parent.as_str()) || held.contains(server.id.as_str()))
             .map(|(kind, server)| GraphFolder {
                 id: server.id.clone(),
                 parent: server.parent.clone(),
@@ -290,8 +307,13 @@ pub(crate) fn take_folders(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDelt
             .collect();
         folders.extend(stubs);
     }
+    // (A folder in one that goes is at the top here; still said to lie in that one, it would go up as moved.)
+    let listed: HashSet<String> = folders.iter().map(|f| f.id.clone()).collect();
     for f in &mut folders {
         f.well_known |= own.contains(&f.id);
+        if !listed.contains(&f.parent) {
+            f.parent.clear();
+        }
     }
     parents_first(&mut folders);
     let listing = FolderListing { folders, complete: true };

@@ -521,7 +521,8 @@ pub struct EwsFolderDeltas {
     pub left_out: Vec<String>,
     /// The state the run began from was lost (the server no longer knew it, or there was none): this
     /// is every folder the server has, and a folder of the account that isn't in `changed` is
-    /// removed when the run ends. Otherwise it is a delta and nothing is removed for not being in it.
+    /// removed when the run ends (but see `named_only`). Otherwise it is a delta and nothing is removed for
+    /// not being in it.
     #[serde(skip_serializing_if = "is_false")]
     pub afresh: bool,
     /// Read afresh past mail folders that couldn't be read (#1108): the server ids of the folders
@@ -534,6 +535,10 @@ pub struct EwsFolderDeltas {
     /// any folder may be missing in it (#3189): a read afresh then removes nothing.
     #[serde(skip_serializing_if = "is_false")]
     pub unreadable_anywhere: bool,
+    /// Read afresh: the server ids of the folders that the list has only as the place of another, a mail
+    /// folder or not (#3189). The server has them then, so those that are here aren't removed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub named_only: Vec<String>,
     /// The ids of the server's own folders (its distinguished ones: the Inbox and the other
     /// special folders, Conversation History, Sync Issues and the like, #779), whether or not the
     /// delta brings them: such a folder is never renamed, moved or deleted
@@ -874,6 +879,7 @@ impl EwsMailResult {
             folders.afresh |= more.afresh;
             folders.unreadable_in.extend(more.unreadable_in);
             folders.unreadable_anywhere |= more.unreadable_anywhere;
+            folders.named_only.extend(more.named_only);
             folders.well_known.extend(more.well_known);
         }
         if !piece.hierarchy.is_empty() {

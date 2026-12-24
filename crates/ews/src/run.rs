@@ -44,7 +44,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use mailcraft_model::FolderKind;
 use mailcraft_model::sync::{
     ArchiveSeen, EwsFetchRequest, EwsFolderDeltas, EwsMailRequest, EwsMailResult, EwsMessagePage, EwsScope, EwsSignature, FolderChange,
-    GraphFetchResult, GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_THREAD_ASKS, ThreadOf,
+    GraphFetchResult, GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_LISTED_FOLDERS, MAX_THREAD_ASKS, ThreadOf,
 };
 
 use crate::client::Client;
@@ -508,13 +508,15 @@ impl<E: HttpExchange> Run<'_, E> {
     /// folder (and the mail kept of it) isn't taken away for not being in it (#1108). One with an
     /// answer that isn't whole ([`Reach::Unread`]) says that any folder may be missing in it: nothing is
     /// taken away for that, and the list goes on from where it ended, as past an unreadable folder whose
-    /// place it doesn't say (#3189).
+    /// place it doesn't say (#3189). And it says which folders it has only as the place of another.
     async fn folders(&mut self, state: &str, specials: &Specials) -> Result<(EwsFolderDeltas, String), Asked> {
         let (mut state, mut deltas, mut tried_afresh) =
             (state.to_owned(), EwsFolderDeltas { afresh: state.is_empty(), ..EwsFolderDeltas::default() }, false);
         let mut skipped = 0usize;
         // (What is in `unreadable_in` already, looked up in one step: a server may name thousands.)
         let mut seen = std::collections::HashSet::new();
+        // Where each folder lies that a read afresh has, a mail folder or not; of one named again, the last.
+        let mut lies_in: HashMap<String, String> = HashMap::new();
         // (The pages of this read: a read afresh after a state the server no longer knows follows
         // as many as any, the answer that refused the state not among them.)
         let mut pages = 0usize;
@@ -524,7 +526,22 @@ impl<E: HttpExchange> Run<'_, E> {
             match self.ask(&op.element(), &|reply| op.answer(reply)).await {
                 Ok(page) => {
                     skipped = skipped.saturating_add(page.skipped);
-                    deltas.unreadable_anywhere |= page.reach == Reach::Unread;
+                    // (Nor is it taken for whole past more folders that aren't mail folders than are held here.)
+                    deltas.unreadable_anywhere |= page.reach == Reach::Unread || skipped > MAX_LISTED_FOLDERS;
+                    if deltas.afresh && !deltas.unreadable_anywhere {
+                        let mail = page.changed.iter().map(|f| (f.id.clone(), f.parent.clone()));
+                        for (id, parent) in page.passed_over.into_iter().chain(mail) {
+                            // (One whose id couldn't be read can't be named again.)
+                            if id.is_empty() {
+                                deltas.named_only.push(parent);
+                            } else {
+                                lies_in.insert(id, parent);
+                            }
+                        }
+                        for id in &page.deleted {
+                            lies_in.remove(id);
+                        }
+                    }
                     for parent in page.unreadable {
                         // (A delta keeps none of it, and once anywhere is said nothing more is needed.)
                         if !deltas.afresh || deltas.unreadable_anywhere {
@@ -559,6 +576,12 @@ impl<E: HttpExchange> Run<'_, E> {
                         if skipped > 0 {
                             log::info!("ews folders: {skipped} folders that are not mail folders or can't be read are left out");
                         }
+                        // The places that the list doesn't have itself, but for the top of the mail (#3189).
+                        let root = specials.root.as_deref().unwrap_or_default();
+                        deltas.named_only.extend(lies_in.values().cloned());
+                        deltas.named_only.retain(|at| !at.is_empty() && at != root && !lies_in.contains_key(at));
+                        deltas.named_only.sort_unstable();
+                        deltas.named_only.dedup();
                         if !deltas.afresh {
                             // (A delta removes nothing for not being in it: where they lie means nothing.)
                             (deltas.unreadable_in, deltas.unreadable_anywhere) = (Vec::new(), false);
@@ -578,6 +601,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(Asked::Code(ResponseCode::InvalidSyncState)) if !tried_afresh => {
                     (state, tried_afresh, skipped, pages) = (String::new(), true, 0, 0);
                     seen.clear();
+                    lies_in.clear();
                     deltas = EwsFolderDeltas { afresh: true, ..EwsFolderDeltas::default() };
                     log::info!("ews folders: the server no longer knows the folder list's state; reading it afresh");
                 }

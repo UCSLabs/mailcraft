@@ -473,6 +473,70 @@ fn a_folder_the_list_doesnt_have_that_the_server_doesnt_place_keeps_the_folder()
     }
 }
 
+/// A list that leaves the folder to delete out may leave out one in it too, and have a folder in that one.
+/// The folder isn't gone then, though the list doesn't name it (CodeRabbit on #3241): its deletion was dropped
+/// as done, without a word. So the server is asked where those lie that the list doesn't have, the top of the
+/// mail always among them. Where it doesn't say, the deletion is refused, as one of them may lie in the folder.
+/// Else a folder that is gone is gone.
+#[test]
+fn a_folder_the_list_leaves_out_isnt_gone_while_one_it_names_may_lie_in_it() {
+    // Makes folders, given the one to delete, the one in it and the one it lies in: those the list leaves out too.
+    type Now = fn(&mut State, [&str; 3]) -> Vec<String>;
+    // What the server says of where they lie, given what it would say and the last of them.
+    type Says = fn(&str, &str) -> String;
+    let none: Now = |_, _| Vec::new();
+    let elsewhere: Now = |s, [.., beside]| hide(s, beside, 1);
+    let as_it_is: Says = |text, _| text.to_owned();
+    let cases: [(&str, bool, Now, Says, ChangeOutcome, usize); 10] = [
+        ("one in it", false, |s, [top, ..]| hide(s, top, 1), as_it_is, unchecked(), 1),
+        ("one in it, two deep", false, |s, [top, ..]| hide(s, top, 2), as_it_is, unchecked(), 2),
+        ("one in the one in it", false, |s, [_, sub, _]| hide(s, sub, 1), as_it_is, unchecked(), 2),
+        ("one that it doesn't place", false, |s, [top, ..]| hide(s, top, 1), |text, last| text.replace(last, "OTHER"), unchecked(), 1),
+        ("gone, and one elsewhere that it doesn't place", true, elsewhere, |text, last| text.replace(last, "OTHER"), unchecked(), 1),
+        ("gone, and no answer", true, none, |_, _| "<oops/>".to_owned(), unchecked(), 1),
+        ("gone, and one elsewhere", true, elsewhere, as_it_is, ChangeOutcome::Gone, 1),
+        ("gone, and one elsewhere, two deep", true, |s, [.., beside]| hide(s, beside, 2), as_it_is, ChangeOutcome::Gone, 2),
+        ("gone", true, none, as_it_is, ChangeOutcome::Gone, 1),
+        // (It is asked for by its name too.)
+        ("gone, and the top isn't found by its id", true, none, |text, _| last_not_found(text), ChangeOutcome::Gone, 1),
+    ];
+    let mut wrong = Vec::new();
+    for (case, gone, now, says, outcome, asked) in cases {
+        for (server, archive, made) in on_each_server(standin_in) {
+            let hidden = {
+                let mut s = made.0.state();
+                let beside = place_of(&s, &made.1);
+                let hidden = now(&mut s, [&made.1, &made.2, &beside]);
+                assert!(!gone || s.delete_folder(&made.1));
+                hidden
+            };
+            let left_out = [&hidden[..], &[made.1.clone(), made.2.clone()]].concat();
+            let list = Rewritten(&made.0, "SyncFolderHierarchy", &|text| without(text, &left_out));
+            let places = |text: &str| says(text, hidden.last().map_or("", String::as_str));
+            let got = deleted_on(&Places(&list, &places), archive, &made);
+            let places = places_asked(&made.0).len();
+            if (&got, places) != (&(outcome.clone(), !gone), asked) {
+                wrong.push(format!("{server}, {case}: {got:?}, asked {places} times"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+    // Nor is it gone when the list has it as one that can't be read, or may, or has one in it that isn't a mail
+    // folder, or one whose place it doesn't say.
+    for (own, place, asked) in [("top", "beside", 0), ("", "beside", 0), ("C", "top", 1), ("C", "", 0)] {
+        for (server, archive, made) in on_each_server(standin_in) {
+            let beside = place_of(&made.0.state(), &made.1);
+            assert!(made.0.state().delete_folder(&made.1));
+            let id = |of: &str| if of == "top" { made.1.clone() } else { of.replace("beside", &beside) };
+            let kind = if own == "C" { "CalendarFolder" } else { "Folder" };
+            let entry = format!("<t:{kind}><t:FolderId Id=\"{}\"/><t:ParentFolderId Id=\"{}\"/></t:{kind}>", id(own), id(place));
+            let more = |text: &str| text.replacen("<m:Changes>", &format!("<m:Changes><t:Create>{entry}</t:Create>"), 1);
+            let got = deleted_on(&Rewritten(&made.0, "SyncFolderHierarchy", &more), archive, &made);
+            assert_eq!((got, places_asked(&made.0).len()), ((unchecked(), false), asked), "{server}, {entry}");
+        }
+    }
+}
+
 /// The list may have a folder in the mailbox's root, which the top of the mail lies in. The root lies in
 /// nothing, and needn't be found: such a folder isn't in the one to delete, which goes, also when that one
 /// lies in a folder that the list doesn't have.

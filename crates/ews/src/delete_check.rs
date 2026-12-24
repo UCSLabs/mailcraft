@@ -12,13 +12,14 @@
 //! and so does a folder under it that isn't a mail folder, or can't be read: the owner isn't shown
 //! it, and it may hold mail, or a mail folder (#3141). One whose place the list doesn't say may be
 //! under it. The folder itself is gone only when the server said that the list ended, and no entry of it
-//! is the folder, may be it, or lies in it as far as the list says.
+//! is the folder or lies in it, or may.
 //!
 //! A server may hide a folder and list those in it. The list then names a parent that it doesn't have, and
 //! the server is asked where that one lies (`GetFolder`, #3189). Under the folder it keeps it, as the owner
 //! isn't shown it; and so does one that the server doesn't place, as it may be there. The price: a server
 //! that hides a folder and won't say where it lies has deletions refused. An ordinary deletion asks nothing
-//! more: the one parent its list doesn't have is the top of the mail, and the folder lies in that.
+//! more: the one parent its list doesn't have is the top of the mail, and the folder lies in that. When the
+//! list doesn't have the folder either, that isn't known, and the top is asked about too: one request.
 //!
 //! `DeleteFolder` takes no condition on what the folder holds: what comes into a folder after it was
 //! read here, and before that request, goes with it. In between, a busy server may ask to be waited
@@ -133,18 +134,20 @@ impl<E: HttpExchange> Run<'_, E> {
         if matches!(reach, Reach::More | Reach::Unread) {
             return Ok(Found::Unknown);
         }
-        if !known.contains(id) {
-            // (Where the server never said that the list ended, the folder may be in what it left out
-            // (#3189); so it is when the list has a folder that lies in it. Nor is a list with no mail
-            // folder at all taken for whole, as a mailbox always has one. An online archive may have none:
-            // there the deletion of a folder already gone is refused too.)
-            let named = under.contains_key(id) || unchecked.contains(id);
-            let gone = reach == Reach::End && !passed_over && !named && !known.is_empty();
-            return Ok(if gone { Found::Gone } else { Found::Unknown });
+        // (Where the server never said that the list ended, the folder may be in what it left out (#3189).
+        // Nor is a list with no mail folder at all taken for whole, as a mailbox always has one. An online
+        // archive may have none: there the deletion of a folder already gone is refused too.)
+        let gone = !known.contains(id);
+        if gone && (reach != Reach::End || passed_over || known.is_empty()) {
+            return Ok(Found::Unknown);
         }
-        // (One whose place couldn't be read may lie in it, whatever the others do.)
+        // (One whose place couldn't be read may lie in the folder, whatever the others do.)
         if unchecked.contains("") || !self.place_unlisted(id, &under, &mut above, &mut unchecked).await? {
             return Ok(Found::Unknown);
+        }
+        if gone {
+            // (Not when a folder lies in it: one of the list, or one that the list names and doesn't have.)
+            return Ok(if under.contains_key(id) || unchecked.contains(id) { Found::Unknown } else { Found::Gone });
         }
         // The folder and those under it.
         let mut unshown = 0u32;
