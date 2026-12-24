@@ -14022,7 +14022,7 @@ msgid "Nothing was done: what the agent asked about changed after you were asked
 msgstr "未执行任何操作：在征求您的确认后，智能体询问的内容发生了变化。"
 
 #. interface
-#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr "未执行任何操作：询问您的内容此后已发生变化。请重试。"
@@ -14735,7 +14735,7 @@ msgid "Open Shared Calendar…"
 msgstr "打开共享日历…"
 
 #. interface
-#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Open With…"
 msgstr "打开方式…"

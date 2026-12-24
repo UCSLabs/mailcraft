@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The files inside an attached message (#3026), from the menu of the attached message's own
-//! chip: Files in This Message, with each file's Open and Save As…, and Save All Files in This
-//! Message…. Each runs the command an agent runs (`mail.openAttachment`, `mail.saveAttachment`
+//! chip: Files in This Message, with each file's Open, Open With… and Save As…, and Save All Files
+//! in This Message…. Each runs the command an agent runs (`mail.openAttachment`, `mail.saveAttachment`
 //! with `inner`; `mail.saveAllAttachments` with `index`), so a program inside is refused and a
 //! macro file asked about as any attachment is.
 //!
@@ -17,12 +17,15 @@ use egui::Ui;
 use mailcraft_engine::CmdError;
 use mailcraft_engine::cmd::mail::attached::{AttachedFile, is_attached_message};
 use mailcraft_model::{ContentRef, Id};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::MailApp;
 
 /// Most characters of a file's name shown in the menu.
 const MAX_SHOWN: usize = 60;
+
+/// The tallest the list of files grows before it scrolls, in points.
+const MENU_HEIGHT: f32 = 320.0;
 
 /// Which bytes an attachment has: those kept outside memory, by their hash, or the buffer that
 /// holds them.
@@ -97,15 +100,22 @@ pub(crate) fn menu(ui: &mut Ui, app: &mut MailApp, id: Id, index: usize) {
     let any = files.as_ref().is_ok_and(|f| !f.is_empty());
     let inner = ui.add_enabled_ui(any, |ui| {
         ui.menu_button(tl!("Files in This Message"), |ui| {
-            for f in files.iter().flatten() {
-                let entry = ui.menu_button(shown(f), |ui| {
-                    let params = json!({"id": id, "index": index, "inner": f.inner});
-                    crate::widgets::mi(ui, app, "Open", "mail.openAttachment", params.clone());
-                    crate::widgets::mi(ui, app, "Save As…", "mail.saveAttachment", params);
-                });
-                // The whole name it is saved under.
-                entry.response.on_hover_text(mailcraft_engine::opening::save_name(&f.name));
-            }
+            // (A menu doesn't scroll by itself: the last of many files would be off the screen.)
+            egui::ScrollArea::vertical().max_height(MENU_HEIGHT).show(ui, |ui| {
+                for f in files.iter().flatten() {
+                    let entry = ui.menu_button(shown(f), |ui| {
+                        let params = json!({"id": id, "index": index, "inner": f.inner});
+                        crate::widgets::mi(ui, app, "Open", "mail.openAttachment", params.clone());
+                        // (Only where the system has a window to pick the program in, #288.)
+                        if app.services.open_file_with.is_some() {
+                            crate::widgets::mi(ui, app, "Open With…", crate::attachment_open::OPEN_WITH, params.clone());
+                        }
+                        crate::widgets::mi(ui, app, "Save As…", "mail.saveAttachment", params);
+                    });
+                    // The whole name it is saved under.
+                    entry.response.on_hover_text(mailcraft_engine::opening::save_name(&f.name));
+                }
+            });
         });
     });
     match &files {

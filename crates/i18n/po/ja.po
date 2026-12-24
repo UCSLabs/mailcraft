@@ -14028,7 +14028,7 @@ msgid "Nothing was done: what the agent asked about changed after you were asked
 msgstr "何も実行されませんでした: エージェントが尋ねた内容が、確認後に変更されました。"
 
 #. interface
-#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr "何も実行されませんでした: 確認を求めた内容がその後に変更されました。もう一度確認してください。"
@@ -14741,7 +14741,7 @@ msgid "Open Shared Calendar…"
 msgstr "共有予定表を開く…"
 
 #. interface
-#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Open With…"
 msgstr "プログラムから開く…"

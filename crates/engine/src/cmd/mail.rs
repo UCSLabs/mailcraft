@@ -92,7 +92,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("mail.openAttachmentWith", "Open Attachment With…", "Attachments › Actions", open_attachment)
             .pure()
             .params(
-                r#"{"index": number, "id"?: number, "confirmed"?: bool} — as `mail.openAttachment`, but the system asks the owner which program to open the file with, in a window of its own; only where the system has one (Windows). Never for an agent; anywhere else answers why it opened nothing"#,
+                r#"{"index": number, "id"?: number, "inner"?: number, "confirmed"?: bool} — as `mail.openAttachment`, but the system asks the owner which program to open the file with, in a window of its own; only where the system has one (Windows). Never for an agent; anywhere else answers why it opened nothing"#,
             )
             .selection(needs_message),
         CommandSpec::new("mail.saveAttachment", "Save Attachment", "Attachments › Actions", save_attachment)

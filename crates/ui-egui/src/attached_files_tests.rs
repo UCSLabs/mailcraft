@@ -227,3 +227,71 @@ fn the_files_inside_are_saved_only_from_the_attached_message_they_were_chosen_fr
         }
     }
 }
+
+/// malard on #3078: Open With… (#288) on a file inside an attached message hands over that file,
+/// never the attached message whole, and only while what the owner said yes to is still there.
+#[test]
+fn open_with_takes_the_file_inside_and_is_held_to_the_same_yes() {
+    for changed in [false, true] {
+        let (mut app, id, opened, _) = asking("plans.html");
+        app.services.open_file_with = app.services.open_file.take();
+        let params = json!({"id": id, "index": 0, "inner": 0});
+        assert_eq!(app.run("mail.openAttachmentWith", params.clone()).unwrap()["pending"], "confirm");
+        let Some(crate::dialogs::Dialog::Confirm { ask, .. }) = app.dialog.take() else { panic!("no question") };
+        if changed {
+            replaced(&mut app, id);
+        }
+        let r = crate::dialogs::go_ahead(&mut app, "mail.openAttachmentWith", crate::dialogs::answered(&params, &ask.with, None)).unwrap();
+        let opened = opened.lock().unwrap();
+        if changed {
+            assert_eq!(r.unwrap_err(), CHANGED);
+            assert!(opened.is_empty());
+        } else {
+            r.unwrap();
+            assert_eq!(opened.len(), 1);
+            assert_eq!(opened[0].0, "plans.html");
+        }
+    }
+    // A program inside is refused, and a number that names no file opens nothing.
+    let (mut app, id, opened, _) = asking("setup.exe");
+    app.services.open_file_with = app.services.open_file.take();
+    for inner in [json!(0), json!(7), json!("0"), json!(null)] {
+        assert!(app.run("mail.openAttachmentWith", json!({"id": id, "index": 0, "inner": inner})).is_err(), "{inner}");
+    }
+    assert!(opened.lock().unwrap().is_empty());
+}
+
+/// A yes is for one file of the attached message: it opens no other of its files.
+#[test]
+fn a_yes_to_one_file_inside_is_not_a_yes_to_another() {
+    let (app, id, _, _) = asking("plans.html");
+    let mut bound = bind(&app, &json!({"id": id, "index": 0, "inner": 0}));
+    bound["inner"] = json!(1);
+    assert_eq!(crate::attachment_open::still_asked(&app, &mut bound).unwrap_err(), CHANGED);
+}
+
+/// The same check for any attachment's Save As (malard on #3078): one that took the place of the
+/// one chosen while the Save dialog was open isn't saved under its name.
+#[test]
+fn an_attachment_is_saved_only_when_it_is_still_the_one_chosen() {
+    for changed in [false, true] {
+        let (mut app, id, _, answer) = asking("plans.txt");
+        let file = |name: &str, text: &str| Attachment::new(name, "text/plain", text.as_bytes().to_vec());
+        app.session.mailbox.message_mut(id).unwrap().attachments = vec![file("a.txt", "a"), file("b.txt", "b")];
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.txt");
+        assert_eq!(app.run("mail.saveAttachment", json!({"id": id, "index": 0})).unwrap()["pending"], "fileDialog");
+        if changed {
+            app.session.mailbox.message_mut(id).unwrap().attachments.remove(0);
+        }
+        answer.lock().unwrap().take().unwrap().send(Some(vec![path.display().to_string()])).unwrap();
+        let r = crate::files::poll(&mut app).unwrap();
+        if changed {
+            assert_eq!(r.unwrap_err(), CHANGED);
+            assert!(!path.exists());
+        } else {
+            r.unwrap();
+            assert_eq!(std::fs::read(&path).unwrap(), b"a");
+        }
+    }
+}

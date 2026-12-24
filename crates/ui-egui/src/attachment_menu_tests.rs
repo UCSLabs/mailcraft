@@ -124,6 +124,55 @@ fn an_attached_messages_menu_opens_a_file_inside_it() {
     assert!(h.query_all_by_label_contains("Files in This Message").next().is_none());
 }
 
+/// malard on #3078: with many files inside, the list scrolls, so that the last one can be reached
+/// and opened, and Open With… (#288) is offered for it where the system has a window for that.
+#[test]
+fn many_files_inside_an_attached_message_scroll() {
+    let (mut h, _) = window();
+    let picked: Opened = Default::default();
+    let sink = picked.clone();
+    h.state_mut().services.open_file_with = Some(Box::new(move |name, bytes| {
+        sink.lock().unwrap().push((name.to_string(), bytes.to_vec()));
+        Ok(())
+    }));
+    let mut eml = String::from(
+        "From: Bo Brandt <bo@example.org>\r\nSubject: The plans\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n",
+    );
+    for n in 0..60 {
+        eml.push_str(&format!("--b\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=\"plan{n:02}.txt\"\r\n\r\n{n}\r\n"));
+    }
+    eml.push_str("--b--\r\n");
+    h.state_mut().session.mailbox.message_mut(A).unwrap().attachments = vec![Attachment::new("The plans.eml", "message/rfc822", eml.into_bytes())];
+    h.run_steps(5);
+    let at = arrow(&h, A, 0).center();
+    click(&mut h, at, PointerButton::Primary, 1);
+    choose_starting(&mut h, "Files in This Message");
+    let rect = |h: &Window, name: &str| h.query_all_by_label_contains(name).next().unwrap_or_else(|| panic!("no {name}")).rect();
+    let screen = h.ctx.content_rect();
+    let first = rect(&h, "plan00.txt");
+    assert!(screen.contains_rect(first), "{first:?}");
+    assert!(!screen.contains_rect(rect(&h, "plan59.txt")), "the last one is reached by scrolling");
+    h.event(egui::Event::PointerMoved(first.center()));
+    for _ in 0..40 {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -200.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: Default::default(),
+            source: egui::MouseWheelSource::Unknown,
+        });
+        h.run_steps(2);
+    }
+    h.run_steps(10);
+    let last = rect(&h, "plan59.txt");
+    assert!(screen.contains_rect(last), "{last:?}");
+    choose_starting(&mut h, "plan59.txt");
+    let at = entry_nodes(&h, "Open With…").map(|n| n.rect().center()).max_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
+    assert!(entry_nodes(&h, "Open With…").count() >= 2, "the file's submenu is open");
+    click(&mut h, at, PointerButton::Primary, 1);
+    assert_eq!(opened(&picked), vec![("plan59.txt".to_string(), b"59".to_vec())]);
+}
+
 #[test]
 fn a_click_on_the_arrow_opens_the_menu_and_a_second_closes_it() {
     let (mut h, _) = window();

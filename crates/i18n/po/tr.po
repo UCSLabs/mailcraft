@@ -14056,7 +14056,7 @@ msgid "Nothing was done: what the agent asked about changed after you were asked
 msgstr "Hiçbir şey yapılmadı: aracının sorduğu öğe size sorulduktan sonra değişti."
 
 #. interface
-#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/dialogs.rs
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Nothing was done: what you were asked about has changed since. Ask again."
 msgstr "Hiçbir şey yapılmadı: sorulan öğeler o zamandan beri değişti. Yeniden deneyin."
@@ -14770,7 +14770,7 @@ msgid "Open Shared Calendar…"
 msgstr "Paylaşılan Takvimi Aç…"
 
 #. interface
-#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Open With…"
 msgstr "Birlikte aç…"
