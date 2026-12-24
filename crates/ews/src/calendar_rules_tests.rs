@@ -916,8 +916,9 @@ fn an_answer_with_two_lists_of_folders_is_no_whole_view() {
 }
 
 /// A page that doesn't say what it holds, or that ends before or past the count it or a page before
-/// it gives, leaves the list of calendars unfinished, wherever it comes, and so does one of Deleted Items:
-/// nothing here goes for not being in such a list (CodeRabbit on #3243).
+/// it gives, or that gives another count or a folder again, leaves the list of calendars
+/// unfinished, wherever it comes, and so does one of Deleted Items: nothing here goes for not being
+/// in such a list (CodeRabbit on #3243).
 #[test]
 fn a_page_that_holds_something_back_leaves_the_calendar_list_unfinished() {
     let page = |last: bool, (lists, count): &(String, &str)| {
@@ -933,6 +934,7 @@ fn a_page_that_holds_something_back_leaves_the_calendar_list_unfinished() {
             r#"<t:Folders><t:CalendarFolder><t:FolderId Id="{id}" ChangeKey="k"/><t:FolderClass>IPF.Appointment</t:FolderClass><t:DisplayName>{id}</t:DisplayName></t:CalendarFolder></t:Folders>"#
         )
     };
+    let pair = |a: &str, b: &str| format!("{}{}", list(a), list(b)).replace("</t:Folders><t:Folders>", "");
     let none = || ("<t:Folders/>".to_owned(), "");
     let one = |id: &str| (list(id), "");
     let two = |id: &str| (format!("{}<t:Folders/>", list(id)), "");
@@ -954,7 +956,9 @@ fn a_page_that_holds_something_back_leaves_the_calendar_list_unfinished() {
         ("an end before the count", none(), one("c-1"), (list("c-2"), more), false),
         ("an end before the count of the page before", none(), (list("c-1"), more), one("c-2"), false),
         ("the count of the page before", none(), (list("c-1"), count), one("c-2"), true),
-        ("a last page that corrects the count", none(), (list("c-1"), more), (list("c-2"), count), true),
+        ("a count that changed, a folder stepped over", none(), (list("c-1"), more), (list("c-2"), count), false),
+        ("a folder listed twice, another stepped over", none(), (list("c-1"), more), (pair("c-1", "c-2"), more), false),
+        ("a last page that counts more than the first", none(), (list("c-1"), count), (list("c-2"), more), false),
         ("an end past the count in Deleted Items", (list("d-1"), r#" TotalItemsInView="0""#), one("c-1"), one("c-2"), false),
         ("an end before the count in Deleted Items", (none().0, few), one("c-1"), one("c-2"), false),
         ("a count that is none", none(), (list("c-1"), not_one), one("c-2"), false),
@@ -966,6 +970,32 @@ fn a_page_that_holds_something_back_leaves_the_calendar_list_unfinished() {
         assert_eq!(folders.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2"], "{case}");
         assert_eq!(complete, whole, "{case}");
     }
+}
+
+/// A server may list folders without end: past as many as a run asks for no more are kept to tell
+/// one listed twice, and the list isn't whole.
+#[test]
+fn a_list_of_more_folders_than_are_told_apart_is_not_whole() {
+    use crate::folder::{FolderId, FolderInfo, FoldersPage, ListedSoFar, MAX_SEEN};
+    let page = |from: usize, many: usize| FoldersPage {
+        folders: (from..from + many)
+            .map(|n| FolderInfo {
+                id: FolderId::new(&format!("f-{n}")).unwrap(),
+                change_key: None,
+                display_name: String::new(),
+                total_count: None,
+                unread_count: None,
+                child_folder_count: None,
+                class: String::new(),
+                rights: mailcraft_model::Rights::Edit,
+            })
+            .collect(),
+        listed: many,
+        ..Default::default()
+    };
+    let mut so_far = ListedSoFar::default();
+    assert!(!page(0, MAX_SEEN).holds_back(0, &mut so_far));
+    assert!(page(MAX_SEEN, 1).holds_back(u32::try_from(MAX_SEEN).unwrap(), &mut so_far));
 }
 
 /// A batch the server's answer to can't be used (too big, too many parts) is read again an item

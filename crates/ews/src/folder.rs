@@ -339,17 +339,41 @@ pub struct FoldersPage {
     pub payload_missing: bool,
 }
 
+/// What the pages of one list of folders said so far, for [`FoldersPage::holds_back`].
+#[derive(Default)]
+pub(crate) struct ListedSoFar {
+    /// The first count a page gave.
+    counted: Option<u32>,
+    /// The folders they brought, at most [`MAX_SEEN`], each by a hash of its id: an id may be long,
+    /// and a server may list what it likes. (Two that share one make a list unfinished, no more.)
+    seen: std::collections::HashSet<u64>,
+}
+
+/// How many folders of one list are told apart: all that a run asks for, 200 pages of 512.
+pub(crate) const MAX_SEEN: usize = 200 * 512;
+
 impl FoldersPage {
     /// Whether the page, asked for from `offset`, holds back something of the list: a folder that
-    /// couldn't be read, what it holds or how much the view holds not said, or an end that isn't
-    /// where the server's count has it: before it, or past it, as a list has it that changed while
-    /// it was read. A list with such a page is not the whole list, whatever the other pages say.
-    /// `counted` is the count the pages before gave, and takes this one's: a last page without one
-    /// is held to theirs.
-    pub(crate) fn holds_back(&self, offset: u32, counted: &mut Option<u32>) -> bool {
-        *counted = self.total.or(*counted);
+    /// couldn't be read, what it holds or how much the view holds not said, an end that isn't
+    /// where the server's count has it, another count than a page before gave, or a folder listed
+    /// before (or more of them than are told apart). The last three are a list that changed while it was read: a folder deleted between
+    /// two pages moves those after it up, and the next page steps over one. A list with such a page
+    /// is not the whole list, whatever the other pages say. `so_far` is what the pages before said,
+    /// and takes in this one.
+    pub(crate) fn holds_back(&self, offset: u32, so_far: &mut ListedSoFar) -> bool {
+        so_far.counted = so_far.counted.or(self.total);
+        let mut changed = self.total.is_some() && self.total != so_far.counted;
+        for folder in &self.folders {
+            use std::hash::BuildHasher as _;
+            let id = so_far.seen.hasher().hash_one(&folder.id);
+            changed |= so_far.seen.len() >= MAX_SEEN || !so_far.seen.insert(id);
+        }
         let reached = u32::try_from(self.listed).map_or(u32::MAX, |listed| offset.saturating_add(listed));
-        self.payload_missing || self.total_invalid || self.folders.len() < self.listed || (self.last && counted.is_some_and(|total| total != reached))
+        self.payload_missing
+            || self.total_invalid
+            || changed
+            || self.folders.len() < self.listed
+            || (self.last && so_far.counted.is_some_and(|total| total != reached))
     }
 }
 
