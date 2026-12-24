@@ -893,6 +893,28 @@ fn a_folder_that_cant_be_read_is_counted() {
     assert_eq!((page.folders.len(), page.listed), (0, 1));
 }
 
+/// An answer with several lists of folders says nothing about the view, whatever its count, as only
+/// the first is read; a single one does, empty or not (CodeRabbit on #3243).
+#[test]
+fn an_answer_with_two_lists_of_folders_is_no_whole_view() {
+    let one = r#"<t:Folders><t:CalendarFolder><t:FolderId Id="f-1" ChangeKey="k"/><t:DisplayName>One</t:DisplayName></t:CalendarFolder></t:Folders>"#;
+    for (lists, count, missing) in [
+        (format!("{one}<t:Folders/>"), "", true),
+        (format!("<t:Folders/>{one}"), r#" TotalItemsInView="0""#, true),
+        (one.to_owned(), "", false),
+        ("<t:Folders/>".to_owned(), "", false),
+        (String::new(), r#" TotalItemsInView="0""#, false),
+        (String::new(), "", true),
+    ] {
+        let message = format!(
+            r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="true"{count}>{lists}</m:RootFolder></m:FindFolderResponseMessage>"#
+        );
+        let reply = crate::reply::Reply::parse(response("FindFolder", &message).as_bytes()).unwrap();
+        let find = crate::folder::FindFolder::new(crate::folder::DistinguishedFolder::MessageRoot, true, 0, 10);
+        assert_eq!(find.answer(&reply).unwrap().payload_missing, missing, "{lists}{count}");
+    }
+}
+
 /// A batch the server's answer to can't be used (too big, too many parts) is read again an item
 /// at a time: only the item that can't be read fails (#962 review).
 #[test]
