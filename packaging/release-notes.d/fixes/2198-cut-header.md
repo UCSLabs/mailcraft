@@ -1,0 +1,1 @@
+- MailCraft is stricter about reading a message's `Authentication-Results` as its own mail server's or a named server's word when it could not keep the message's header whole: the result's place can't be relied on then, so the message is left unconfirmed rather than trusted ([#2198](https://github.com/GITHUB_REPOSITORY/issues/2198)).

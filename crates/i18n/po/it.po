@@ -29219,16 +29219,15 @@ msgid "only an Exchange server account has an online archive here"
 msgstr "qui solo un account server Exchange ha un archivio online"
 
 #. what a command says
-#: crates/engine/src/cmd/trusted_servers.rs
-#, fuzzy
-msgid "only an IMAP account not at Microsoft's names servers"
-msgstr "solo un account IMAP non di Microsoft può indicare server"
-
-#. what a command says
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
 msgid "only an IMAP account sends from other addresses"
 msgstr "solo un account IMAP invia da altri indirizzi"
+
+#. interface, what a command says
+#: crates/engine/src/cmd/trusted_servers.rs crates/ui-egui/src/account_setup/trusted_servers.rs
+msgid "only an IMAP account whose incoming server isn't at Microsoft names servers"
+msgstr ""
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
@@ -34376,6 +34375,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Righe"
+
+#, fuzzy
+#~ msgid "only an IMAP account not at Microsoft's names servers"
+#~ msgstr "solo un account IMAP non di Microsoft può indicare server"
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

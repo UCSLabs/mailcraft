@@ -1865,6 +1865,16 @@ impl AccountSetup {
             && !self.trusted_servers.as_ref().is_some_and(trusted_servers::TrustedServers::changed)
     }
 
+    /// Account `id` with the servers the page has, and the kind `account.edit` gives it for them.
+    fn proposed(&self, app: &MailApp, id: Id) -> Option<Account> {
+        let mut a = app.session.mailbox.account(id)?.clone();
+        (a.incoming, a.outgoing) = (self.incoming.server(), self.outgoing.server());
+        if a.kind == AccountKind::Imap && a.incoming.is_none() && a.outgoing.is_none() {
+            a.kind = AccountKind::Local;
+        }
+        Some(a)
+    }
+
     /// Save on Account Settings: run `account.edit` with what changed. `true` when it is done.
     fn save(&mut self, app: &mut MailApp) -> bool {
         if let Some(problem) = self.settings_problem(false) {
@@ -1880,6 +1890,10 @@ impl AccountSetup {
             return false;
         }
         if let Some(problem) = self.trusted_servers.as_ref().and_then(trusted_servers::TrustedServers::problem) {
+            self.error = problem;
+            return false;
+        }
+        if let Some(problem) = self.trusted_servers.as_ref().zip(self.proposed(app, id)).and_then(|(x, a)| x.unfit(&a)) {
             self.error = problem;
             return false;
         }
@@ -2880,7 +2894,7 @@ impl AccountSetup {
                 senders.show(ui, &t, &signatures);
             }
             if let Some(servers) = self.trusted_servers.as_mut() {
-                servers.show(ui, &t);
+                servers.show(ui, pass);
             }
             if let Some((_, color)) = self.color.as_mut() {
                 caption(ui, tl!("Colour"), &t);

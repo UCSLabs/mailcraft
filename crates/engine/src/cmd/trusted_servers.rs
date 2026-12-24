@@ -67,7 +67,7 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
     let kept = given(v)?;
     // Any may be left with none.
     if !kept.is_empty() && !a.takes_trusted_servers() {
-        return Err(failed!("only an IMAP account not at Microsoft's names servers"));
+        return Err(failed!("only an IMAP account whose incoming server isn't at Microsoft names servers"));
     }
     let account = s.mailbox.account_mut(a.id)?;
     account.trusted_servers = kept;

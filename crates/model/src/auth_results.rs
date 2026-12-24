@@ -467,9 +467,9 @@ fn own_results<'a>(account: Option<&Account>, m: &'a Message, for_failure: bool)
 }
 
 /// The clauses of every `Authentication-Results` header of `m` the server wrote ([`provider_block`]).
-fn own_clauses(account: Option<&Account>, m: &Message) -> Option<Vec<Vec<String>>> {
-    let (block, _) = own_block(account, m, true)?;
-    Some(block.iter().flat_map(|value| clauses(value).0).collect())
+fn own_clauses(account: Option<&Account>, m: &Message) -> Option<(Vec<Vec<String>>, bool)> {
+    let (block, named) = own_block(account, m, true)?;
+    Some((block.iter().flat_map(|value| clauses(value).0).collect(), named))
 }
 
 /// The `Authentication-Results` headers of `m` the account's server wrote, the topmost first:
@@ -880,7 +880,7 @@ impl Failed {
 /// another service first ([`complex_routing`]), for a sender outside the account's own domain
 /// ([`own_organisation`]).
 pub fn failed_check(account: Option<&Account>, m: &Message) -> Option<Failed> {
-    let clauses = own_clauses(account, m)?;
+    let (clauses, named) = own_clauses(account, m)?;
     // Unlike `vouched`, any address is read: a sender whose name is written in other letters
     // (`itd\u{435}sk@lumen.example`) must not slip by for it. Domains compare as letters, with
     // `xn--` labels read back into them, so `header.from` may be written either way.
@@ -888,16 +888,25 @@ pub fn failed_check(account: Option<&Account>, m: &Message) -> Option<Failed> {
     let judged =
         |words: &[String], key: &str| property(words, key).map(|v| sender_warnings::sender_domain(v).or_else(|| sender_warnings::normal_domain(v)));
     let of_sender = |words: &[String]| judged(words, "header.from").is_none_or(|j| j.is_some_and(|j| judged_for(&j, &sender_domain)));
+    // A positive verdict may clear a failure only when the clauses are the account's own placed,
+    // validated block (`named` false: [`provider_block`] or [`exchange_online_results`]). A named
+    // server's failure clauses are an unplaced run ([`named_run`]) that holds whatever a sender
+    // wrote under its id, so on it a forged positive may only add a warning, never take one away:
+    // the two overrides below (Exchange Online's composite `compauth`, and a passing or absent
+    // DMARC standing in for the SPF fallback) are read only when `named` is false.
+    //
     // Exchange Online's composite verdict overrides a DMARC failure it chose to let through, and
     // so does its word that it didn't enforce DMARC because of the route, but not for the owner's
     // own domain: Exchange says that of everything a tenant behind a gateway gets, a spoof of a
     // colleague sent straight to Microsoft 365 past the gateway among it.
     let outside = !own_organisation(account, &sender_domain);
     let routed = |words: &[String]| outside && complex_routing(words);
-    if clauses.iter().any(|words| {
-        result(words).is_some_and(|(method, outcome)| method == "compauth" && (outcome == "pass" || (outcome == "none" && routed(words))))
-            && of_sender(words)
-    }) {
+    if !named
+        && clauses.iter().any(|words| {
+            result(words).is_some_and(|(method, outcome)| method == "compauth" && (outcome == "pass" || (outcome == "none" && routed(words))))
+                && of_sender(words)
+        })
+    {
         return None;
     }
     let mut dmarc_said = false;
@@ -911,7 +920,10 @@ pub fn failed_check(account: Option<&Account>, m: &Message) -> Option<Failed> {
             return Some(if policy_none(words) { Failed::DmarcPolicyNone } else { Failed::Dmarc });
         }
     }
-    if dmarc_said {
+    // A placed DMARC pass (or a DMARC verdict that wasn't a failure) means a failing SPF needn't be
+    // warned of; on an unplaced named run it must not, or a sender's forged `dmarc=pass` below the
+    // filter's genuine `spf=fail` would clear the warning.
+    if dmarc_said && !named {
         return None;
     }
     let spf_fails = clauses.iter().any(|words| {

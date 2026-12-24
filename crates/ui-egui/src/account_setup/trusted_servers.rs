@@ -9,9 +9,8 @@ use mailcraft_model::{Account, Id, MAX_TRUSTED_SERVERS, TrustedServerProblem, cl
 use serde_json::{Value, json};
 
 use super::{FIELD_MARGIN, caption, field_id};
-use crate::forms::kit::shown;
+use crate::forms::kit::{Pass, shown};
 use crate::i18n::fmt;
-use crate::theme::Tokens;
 
 /// Most characters of the field: the longest names, as many as are kept, with what separates them.
 const LIMIT: usize = MAX_TRUSTED_SERVERS * 256;
@@ -40,7 +39,20 @@ impl TrustedServers {
 
     /// `account.setTrustedServers` for account `id`, when the page changed them.
     pub(crate) fn command(&self, id: Id) -> Option<(&'static str, Value)> {
-        self.changed().then(|| ("account.setTrustedServers", json!({"id": id, "servers": names(&self.text)})))
+        self.changed().then(|| ("account.setTrustedServers", json!({"id": id, "servers": self.cleaned()})))
+    }
+
+    /// The names as they are kept; as typed while they can't be.
+    fn cleaned(&self) -> Vec<String> {
+        let typed = names(&self.text);
+        clean_trusted_servers(&typed).unwrap_or(typed)
+    }
+
+    /// Why `account.setTrustedServers` would refuse the page's names for `proposed`, the account
+    /// as Save is about to leave it.
+    pub(crate) fn unfit(&self, proposed: &Account) -> Option<String> {
+        (self.changed() && !self.cleaned().is_empty() && !proposed.takes_trusted_servers())
+            .then(|| tl!("only an IMAP account whose incoming server isn't at Microsoft names servers").to_string())
     }
 
     /// Whether the page changed them since they were opened or last saved.
@@ -68,7 +80,8 @@ impl TrustedServers {
         self.was = self.text.clone();
     }
 
-    pub(crate) fn show(&mut self, ui: &mut Ui, t: &Tokens) {
+    pub(crate) fn show(&mut self, ui: &mut Ui, pass: &mut Pass) {
+        let t = &pass.t;
         caption(ui, tl!("Other servers that receive your mail"), t);
         ui.label(
             RichText::new(tl!(
@@ -83,6 +96,6 @@ impl TrustedServers {
             .margin(FIELD_MARGIN)
             .char_limit(LIMIT)
             .hint_text(tl!("Server names, separated by commas"));
-        crate::text_menu::field(ui.add(field));
+        pass.field(&crate::text_menu::field(ui.add(field)));
     }
 }

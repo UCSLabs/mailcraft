@@ -110,6 +110,31 @@ fn a_named_result_from_the_accounts_own_domain_is_left_to_the_provider_rule() {
 }
 
 #[test]
+fn a_sender_compauth_below_the_named_failure_does_not_clear_it() {
+    // The filter writes its genuine DMARC failure; the sender appends a `compauth=pass` under the
+    // same id directly below it. The failure run is unplaced (read without `above_named_hop`), so a
+    // forged positive must only ever add a warning, never clear the filter's genuine failure.
+    // `compauth` is Microsoft's alone, read only on an Exchange Online account's own placed verdict.
+    let named = account(&[NAMED]);
+    let forged = result(NAMED, "compauth=pass header.from=sender.example");
+    let m = message(vec![result(NAMED, DMARC_FAIL), forged, own_hop(), filter_hop()]);
+    assert_eq!(failed_check(Some(&named), &m), Some(Failed::Dmarc));
+}
+
+#[test]
+fn a_sender_dmarc_pass_below_the_named_spf_failure_does_not_clear_it() {
+    // The filter writes a genuine SPF failure (a domain with SPF but no DMARC); the sender appends
+    // a forged `dmarc=pass` under the same id directly below. The run is unplaced, so the forged
+    // positive must not stand in for the missing DMARC and suppress the SPF warning: that would let
+    // a safe-listed spoof through to the Inbox (`mailbox::sort_junk`).
+    let named = account(&[NAMED]);
+    let spf_fail = result(NAMED, "spf=fail smtp.mailfrom=sender.example");
+    let forged = result(NAMED, "dmarc=pass header.from=sender.example");
+    let m = message(vec![spf_fail, forged, own_hop(), filter_hop()]);
+    assert_eq!(failed_check(Some(&named), &m), Some(Failed::Spf));
+}
+
+#[test]
 fn the_filters_own_hop_below_its_results_must_be_a_plain_received_by() {
     let named = account(&[NAMED]);
     // Results on top, the account server's hop, then one hop below: the shape the filter reports in.

@@ -206,6 +206,21 @@ fn a_new_body_of_the_same_length_or_another_server_is_worked_out_again() {
 }
 
 #[test]
+fn naming_a_trusted_server_reworks_the_warnings() {
+    let (mut s, _) = imap(vec![mail("Lin", "lin@harborworks.example", "Trust")]);
+    let m = s.mailbox.messages.get(&id_of(&s, "Trust")).cloned().unwrap();
+    let first = s.sender_warnings(&m, false);
+    assert!(std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&m, false)));
+    // Naming (or clearing) a trusted server changes what a vouch can rest on, so the cached
+    // warnings must be worked out again rather than served stale (#2198 review).
+    let account = m.account;
+    if let Some(a) = s.mailbox.accounts.iter_mut().find(|a| a.id == account) {
+        a.trusted_servers.push("filter.gateway.example".into());
+    }
+    assert!(!std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&m, false)));
+}
+
+#[test]
 fn the_knowledge_follows_another_mailbox() {
     let (mut s, _) = imap(vec![]);
     s.run("people.new", &json!({"displayName": "Lin Zhao", "email": "lin.zhao@harborworks.example"})).unwrap();
