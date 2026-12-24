@@ -127,7 +127,7 @@ pub struct ServerSearchAnswer {
 pub(crate) enum Work {
     Messages(GraphFetchRequest),
     /// The same of an IMAP account, by UID.
-    Imap(ImapFetchRequest),
+    Imap(Box<ImapFetchRequest>),
     Search(GraphSearchRequest),
 }
 
@@ -138,7 +138,7 @@ impl Work {
         let most = if message.is_some() { 1 } else { BACKGROUND_BATCH };
         if session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Imap) {
             let request = imap_fetch::imap_fetch_request(session, account, message, most)?;
-            return Ok((!request.ids.is_empty()).then_some(Work::Imap(ImapFetchRequest { most_bytes, most_total, ..request })));
+            return Ok((!request.ids.is_empty()).then_some(Work::Imap(Box::new(ImapFetchRequest { most_bytes, most_total, ..request }))));
         }
         let request = graph_mail::graph_fetch_request(session, account, message, most)?;
         Ok((!request.ids.is_empty()).then_some(Work::Messages(GraphFetchRequest { most_bytes, most_total, ..request })))

@@ -4521,8 +4521,10 @@ impl Mailbox {
         let mut unsure = false;
         // New mail its server listed before it is fetched: what couldn't be told waits for it
         // to be here whole (#566). An IMAP preview is older than the offline window (#653):
-        // file what can be told now and report a move it can't make.
-        let waits = ruling == Ruling::Arriving && listed && !self.account(account).is_some_and(|a| a.kind == AccountKind::Imap);
+        // file what can be told now and report a move it can't make. (But on a device with limits
+        // all new IMAP mail comes as its start, and is fetched whole afterwards, #2804.)
+        let only_a_preview = self.device_limits.is_none() && self.account(account).is_some_and(|a| a.kind == AccountKind::Imap);
+        let waits = ruling == Ruling::Arriving && listed && !only_a_preview;
         let mut waiting = Vec::new();
         for mut rule in order {
             let Some(m) = self.message(id) else { break };
