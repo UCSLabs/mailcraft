@@ -123,6 +123,13 @@ fn plain(code: &ResponseCode) -> String {
         "ErrorInvalidRecipients" | "ErrorMessageDispositionRequired" | "ErrorRecipientNotFound" => {
             "a recipient's address isn't one the server accepts".to_owned()
         }
+        "ErrorExceededConnectionCount"
+        | "ErrorExceededMessageLimit"
+        | "ErrorExceededMessageLimitShowTierUpgrade"
+        | "ErrorSubmissionQuotaExceeded" => "the server takes no more messages from this account for now".to_owned(),
+        "ErrorExceededMaxRecipientLimit" | "ErrorExceededMaxRecipientLimitBlock" | "ErrorExceededMaxRecipientLimitShowTierUpgrade" => {
+            "it is for more recipients than the server takes".to_owned()
+        }
         _ => {
             log::warn!("ews sending: the server turned a send away with {}", code.logged());
             Error::Server(code.clone()).to_string()
@@ -941,7 +948,7 @@ impl<E: HttpExchange> Run<'_, E> {
 
 /// The codes that say a send was turned away before anything was done with it. Any other (an
 /// internal error, a timeout, a code not known here) may follow the server having sent it.
-const NOT_SENT: [&str; 10] = [
+const NOT_SENT: [&str; 17] = [
     "ErrorSendAsDenied",
     "ErrorAccessDenied",
     "ErrorQuotaExceeded",
@@ -952,6 +959,14 @@ const NOT_SENT: [&str; 10] = [
     "ErrorItemNotFound",
     "ErrorSchemaValidation",
     "ErrorInvalidRequest",
+    // Over a limit of how many at once, how many messages or how many recipients.
+    "ErrorExceededConnectionCount",
+    "ErrorExceededMessageLimit",
+    "ErrorExceededMessageLimitShowTierUpgrade",
+    "ErrorSubmissionQuotaExceeded",
+    "ErrorExceededMaxRecipientLimit",
+    "ErrorExceededMaxRecipientLimitBlock",
+    "ErrorExceededMaxRecipientLimitShowTierUpgrade",
 ];
 
 fn plain_or_lost(error: &Asked) -> SendOutcome {

@@ -519,6 +519,8 @@ pub(crate) struct SmtpWorld {
     pub(crate) hang_up_after_data: bool,
     /// Hang up on MAIL FROM, before any of the message is asked for.
     pub(crate) hang_up_on_mail: bool,
+    /// What to answer MAIL FROM before hanging up on the rest ("421 4.7.0 too many messages").
+    pub(crate) turn_down_on_mail: String,
     pub(crate) delivered: Vec<Delivery>,
     /// Every line received (not the messages).
     pub(crate) log: Vec<String>,
@@ -1471,6 +1473,10 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             }
         } else if upper.starts_with("MAIL FROM:") {
             if world.hang_up_on_mail {
+                return;
+            }
+            if !world.turn_down_on_mail.is_empty() {
+                let _ = reader.get_mut().write_all(format!("{}\r\n", world.turn_down_on_mail).as_bytes());
                 return;
             }
             if ((world.auth && !world.auth_optional) || !world.token.is_empty()) && !signed_in {

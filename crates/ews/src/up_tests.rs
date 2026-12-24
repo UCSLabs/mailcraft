@@ -1017,6 +1017,54 @@ fn a_bare_503_to_a_send_is_lost_and_only_a_soap_busy_is_waited_out() {
     assert_eq!(standin.state().outgoing.len(), 1);
 }
 
+/// Turns the first `times` requests that send or make something away with `answer`, before the
+/// stand-in hears of them; the rest go through.
+struct TurningAway<'a> {
+    inner: &'a StandIn,
+    times: Cell<u32>,
+    answer: HttpResponse,
+}
+
+impl HttpExchange for TurningAway<'_> {
+    fn exchange(&self, request: &HttpRequest) -> impl Future<Output = Result<HttpResponse, TransportError>> {
+        let hit = !request.is_repeatable() && self.times.get() > 0;
+        if hit {
+            self.times.set(self.times.get() - 1);
+        }
+        std::future::ready(if hit { Ok(self.answer.clone()) } else { block_on(self.inner.exchange(request)).unwrap() })
+    }
+}
+
+#[test]
+fn a_send_turned_away_for_too_many_requests_never_may_have_been_sent() {
+    let send = || SendUp { message: 3, draft: None, mime: Some(message("zoe@example.org", "")), discard: String::new(), ..Default::default() };
+    // A 429, with nothing in it: waited out as the server asks, and the message goes once.
+    let busy = HttpResponse::new(429, Vec::new()).with_field("Retry-After", "7");
+    let standin = StandIn::new();
+    let turning = TurningAway { inner: &standin, times: Cell::new(1), answer: busy.clone() };
+    let (pieces, waits) = run_with(&turning, &EwsMailRequest { sends: vec![send()], ..base() });
+    assert_eq!(waits, [7_000]);
+    assert_eq!(pieces.iter().flat_map(|p| &p.sent).map(|d| d.outcome.clone()).collect::<Vec<_>>(), [SendOutcome::Sent]);
+    assert_eq!(standin.state().outgoing.len(), 1);
+    // For as long as the run waits: the message is not told of as held, and goes with the next.
+    let turning = TurningAway { inner: &standin, times: Cell::new(u32::MAX), answer: busy };
+    let (pieces, _) = run_with(&turning, &EwsMailRequest { sends: vec![send()], ..base() });
+    assert!(
+        pieces.iter().flat_map(|p| &p.sent).all(|d| d.outcome == SendOutcome::Waits),
+        "{:?}",
+        pieces.iter().flat_map(|p| &p.sent).collect::<Vec<_>>()
+    );
+    assert_eq!(standin.state().outgoing.len(), 1);
+    // The codes of the service's own limits: it wasn't sent, and why is said.
+    for code in ["ErrorExceededConnectionCount", "ErrorExceededMessageLimit", "ErrorSubmissionQuotaExceeded", "ErrorExceededMaxRecipientLimit"] {
+        let standin = StandIn::new();
+        let refusing = Refusing { inner: &standin, operation: "CreateItem", code };
+        let (pieces, _) = run_with(&refusing, &EwsMailRequest { sends: vec![send()], ..base() });
+        let held: Vec<_> = pieces.iter().flat_map(|p| &p.sent).collect();
+        assert!(matches!(&held[0].outcome, SendOutcome::Held { lost: false, why } if !why.is_empty()), "{code}: {:?}", held[0].outcome);
+    }
+}
+
 #[test]
 fn a_line_break_or_nul_in_a_subject_name_category_or_folder_name_never_reaches_the_xml() {
     use crate::changes::{CreateFolder, ItemUpdate, RenameFolder, UpdateItem};

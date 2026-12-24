@@ -25,7 +25,7 @@ use mailcraft_proto::ProtoError;
 
 use super::super::Graph;
 use crate::NetError;
-use crate::send::{deliver_all, open_smtp_configured, refused_for_good};
+use crate::send::{deliver_all, may_have_gone, open_smtp_configured, refused_for_good};
 use crate::transport::Patience;
 
 /// Microsoft's SMTP server for personal accounts (Outlook.com, Hotmail, Live), and its port for
@@ -201,7 +201,7 @@ fn outcome_of(smtp: &mailcraft_proto::smtp::Smtp<crate::transport::Stream<'_>>, 
         _ if refused_for_good(smtp, account, e) => SendOutcome::Held { lost: false, why: e.said().to_string() },
         // Handed over and no answer that refused it (cut off, or an answer that makes no sense):
         // whether it went is not known (AU3-26). Never sent again by itself.
-        _ if smtp.may_have_gone() => SendOutcome::Held { lost: true, why: String::new() },
+        _ if may_have_gone(smtp, e) => SendOutcome::Held { lost: true, why: String::new() },
         // Nothing of it reached the server (cut off before DATA), "later" (4xx), or a sign-in
         // wanted in the middle of a session: tried again next run.
         _ => SendOutcome::Waits,
