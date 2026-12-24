@@ -470,6 +470,41 @@ fn a_nameless_contact_of_a_dropped_picked_book_is_rehomed_not_removed() {
     assert_eq!(kept.folder, 0, "kept on this computer, not deleted with the mirror");
 }
 
+/// A contact in a public book that names an account by the very number the repair only now gives the
+/// book's account was another's: it is kept on this computer, where closing the book can't take it.
+/// The book's own contacts stay in it, and one in a book of the account's own is left as it was
+/// (CodeRabbit on #3243).
+#[test]
+fn a_contact_that_names_an_accounts_new_number_by_chance_leaves_its_public_book() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let damaged = |stranger: Id, owner: FolderOwner| {
+        let mut mb = Mailbox::default();
+        let mut account = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+        account.opened_public.push(PublicFolder { id: "book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+        mb.accounts.push(account);
+        mb.contact_folders.push(ContactFolder { id: 50, account: OUT_OF_RANGE, remote: "book".into(), owner, ..Default::default() });
+        let named =
+            |account: Id, id: &str| Contact { folder: 50, origin: Origin { account, id: id.into(), ..Default::default() }, ..Default::default() };
+        let (own, strangers) = (mb.add_contact(named(OUT_OF_RANGE, "c-own")), mb.add_contact(named(stranger, "c-other")));
+        mb.repair();
+        let number = mb.accounts.first().expect("the account stands").id;
+        (mb, number, own, strangers)
+    };
+    // (The number the repair gives out doesn't depend on whom the contact names.)
+    let (_, number, ..) = damaged(7_000, FolderOwner::Public);
+    for (owner, there) in [(FolderOwner::Public, (0, 0)), (FolderOwner::Own, (50, number))] {
+        let (mut mb, now, own, strangers) = damaged(number, owner.clone());
+        assert_eq!(now, number, "the contact names the number the account got");
+        for load in ["repaired", "loaded again"] {
+            let at = |id: Id| mb.contact(id).map(|c| (c.folder, c.origin.account));
+            assert_eq!(at(own), Some((50, number)), "the book's own contact, {load}: {owner:?}");
+            assert_eq!(at(strangers), Some(there), "the other one, {load}: {owner:?}");
+            mb.repair();
+        }
+    }
+}
+
 /// A calendar the file saved as a mirror of a still-shown public folder is read from the load:
 /// a file that saved no rights must not let it edit until a download says otherwise. A calendar
 /// of another account kind that only shares the group name keeps its saved rights (#1270

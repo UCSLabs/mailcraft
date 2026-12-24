@@ -5519,7 +5519,15 @@ impl Mailbox {
                 }
             }
         }
-        let lost: Vec<Id> = self.contacts.values().filter(|c| c.folder != 0 && !folders.contains(&c.folder)).map(|c| c.id).collect();
+        // (A contact of a public book that names the account by the number the renumbering has only
+        // now given it was some other account's: left there, it would be taken for the mirror's own
+        // at the next load, and go with the book. It is kept on this computer, as one whose folder
+        // is gone (CodeRabbit on #3243).)
+        let mirrors = || self.contact_folders.iter().filter(|f| f.owner == crate::contact_sync::FolderOwner::Public);
+        let public: HashSet<(Id, Id)> = if kept_apart_contacts.is_empty() { HashSet::new() } else { mirrors().map(|f| (f.id, f.account)).collect() };
+        let astray = |c: &Contact| kept_apart_contacts.contains(&c.id) && public.contains(&(c.folder, c.origin.account));
+        let gone = |c: &Contact| c.folder != 0 && !folders.contains(&c.folder);
+        let lost: Vec<Id> = self.contacts.values().filter(|c| gone(c) || astray(c)).map(|c| c.id).collect();
         let homeless: Vec<(Id, Id)> = self
             .contacts
             .values()
@@ -5543,7 +5551,7 @@ impl Mailbox {
             fixed.push(format!("{moved} contact(s) put in their account's contacts folder"));
         }
         if !lost.is_empty() {
-            fixed.push(format!("{} contact(s) of a contacts folder that is gone kept on this computer", lost.len()));
+            fixed.push(format!("{} contact(s) of a contacts folder that is gone, or not theirs, kept on this computer", lost.len()));
         }
         // On this computer: no account's server keeps it, whatever the file said.
         let mut freed = 0usize;

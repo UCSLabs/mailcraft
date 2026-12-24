@@ -24,7 +24,11 @@ own id before it goes from here. The public address books have places of their o
 account's 250 contacts folders, and room of their own beside the account's contacts in what one
 Send/Receive holds: books too big for it are read in part, which is said, and nothing is taken for
 gone because it wasn't read. A contact made here that lies in a public book, or one of another
-account, stays when the book is taken off. Requests about the public folder tree carry the
+account, stays when the book is taken off. An older version of MailCraft that opens such a mailbox
+doesn't know the ticks and drops them when it saves: a public calendar goes with the next whole list
+of the account's calendars, and the contacts of a public address book are kept as contacts on this
+computer, which this version then shows beside the book when it is ticked again. Requests about the
+public folder tree carry the
 `X-AnchorMailbox` and `X-PublicFolderMailbox` routing headers, and requests about a ticked folder's
 items those of the mailbox that holds them, when the server says where they are. Autodiscover is
 asked at the host of the account's Exchange Web Services address and nowhere else: `GetUserSettings`

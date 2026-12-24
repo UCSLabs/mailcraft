@@ -1487,12 +1487,14 @@ impl<E: HttpExchange> Run<'_, E> {
                 // moved - either way the listing says nothing of what the book holds. Held to
                 // the count the pages reported, not the last page's own words: a terminal page
                 // that says no total must not erase the one an earlier page gave (#1270 review,
-                // round 28).)
+                // round 28). The count is of every item, distribution lists too (CodeRabbit on
+                // #3243).)
+                let named = ids.len().max(raw_named.len());
                 capped |= page.total_invalid
                     || totals_clash
                     || reported.is_some_and(|total| {
                         total > offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX))
-                            || total < u32::try_from(ids.len()).unwrap_or(u32::MAX)
+                            || total < u32::try_from(named).unwrap_or(u32::MAX)
                     });
                 listed = page.last && !capped;
                 break;
@@ -2428,6 +2430,9 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut out = Vec::new();
         let mut gone = Vec::new();
         let mut whole = true;
+        // (None of a batch's failed rows was answered when asked for by itself: this read asks for
+        // no more so.)
+        let mut refused_alone = false;
         let mut batches = ids.chunks(directory::GET_BATCH);
         for batch in batches.by_ref().take(MAX_GET_BATCHES) {
             if room.spent() {
@@ -2497,7 +2502,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     let mut later: Vec<(String, directory::Got)> = Vec::new();
                     let mut settled: HashSet<usize> = HashSet::new();
                     let (mut asked_one, mut any) = (false, false);
-                    if get.ids().len() > 1 {
+                    if get.ids().len() > 1 && !refused_alone {
                         let mut failed: Vec<(usize, &String)> = get
                             .ids()
                             .iter()
@@ -2572,9 +2577,9 @@ impl<E: HttpExchange> Run<'_, E> {
                                 Err(_) => {}
                             }
                         }
-                        if asked_one && !any {
-                            self.one_at_a_time = 0;
-                        }
+                        // (This calendar asks no more so in this read. What the run may ask
+                        // stands for the calendars after it, CodeRabbit on #3243.)
+                        refused_alone |= asked_one && !any;
                     }
                     let rows = get.ids().iter().cloned().zip(items).enumerate().filter(|(at, _)| !settled.contains(at));
                     let batch: (Vec<String>, Vec<directory::Got>) = rows.map(|(_, row)| row).unzip();

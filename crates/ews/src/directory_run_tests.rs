@@ -1722,6 +1722,35 @@ fn a_relisted_distribution_list_away_from_the_seam_cuts_the_own_listing() {
     assert!(!listed, "a distribution list back away from the step back says the listing moved");
 }
 
+/// The count a listing reports is of every item in it, distribution lists too: one that counts fewer
+/// than its page names contradicts itself, and nothing may be missed on its word (CodeRabbit on
+/// #3243).
+#[test]
+fn a_listing_that_counts_fewer_items_than_it_names_is_not_whole() {
+    let rows =
+        r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k"/></t:Contact><t:DistributionList><t:ItemId Id="g-1" ChangeKey="k"/></t:DistributionList>"#;
+    let folder = crate::folder::FolderInfo {
+        id: crate::folder::FolderId::new("people-1").unwrap(),
+        change_key: None,
+        display_name: "Contacts".into(),
+        total_count: None,
+        unread_count: None,
+        child_folder_count: None,
+        class: "IPF.Contact".into(),
+        rights: mailcraft_model::Rights::Edit,
+    };
+    let client = calendar_client();
+    for (total, whole) in [(1, false), (2, true), (3, false)] {
+        let message = format!(
+            r#"<m:FindItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder TotalItemsInView="{total}" IncludesLastItemInRange="true"><t:Items>{rows}</t:Items></m:RootFolder></m:FindItemResponseMessage>"#
+        );
+        let server = super::rules_tests::Script::new(&[crate::standin::response("FindItem", &message)]);
+        let mut run = directory_run(&client, &server);
+        let Some(Ok((ids, listed, _pages))) = crate::standin::block_on(run.list_book_paged(&folder, None)) else { panic!("the book wasn't listed") };
+        assert_eq!((ids.len(), listed), (1, whole), "a count of {total}");
+    }
+}
+
 /// The raw rows of a listing live under a byte budget: a book of page on page of 1,024-byte
 /// distribution-list ids could else make one walk hold a hundred megabytes of ids it keeps
 /// nothing of. Past the budget the walk stops retaining rows - and says the listing isn't
@@ -4295,4 +4324,53 @@ fn a_kind_flip_the_batch_answered_is_carried_over_a_stop_in_the_same_batch() {
     assert!(matches!(stop, Some(Err(Asked::Stop(Stop::Auth)))), "the by-name ask meets 401");
     assert!(changed.is_empty(), "the stop returns before `took` ever sees the batch");
     assert_eq!(said_gone, BTreeSet::from(["s-mix".to_owned()]), "the kind flip the batch answered rides the stop: {said_gone:?}");
+}
+
+/// Answers each item asked for by its id: `ok-…` is there, `gone-…` isn't any more, and anything else
+/// is refused. Keeps how many items each request asked for.
+struct ById(Mutex<Vec<usize>>);
+
+impl crate::http::HttpExchange for ById {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        let ids: Vec<&str> = body.split("<t:ItemId Id=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
+        self.0.lock().unwrap().push(ids.len());
+        let rows: String = ids
+            .iter()
+            .map(|id| match id.split('-').next() {
+                Some("ok") => format!(
+                    r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Start>2026-11-02T10:00:00Z</t:Start><t:End>2026-11-02T11:00:00Z</t:End></t:CalendarItem></m:Items></m:GetItemResponseMessage>"#
+                ),
+                Some("gone") => crate::standin::error_message("GetItem", "ErrorItemNotFound"),
+                _ => crate::standin::error_message("GetItem", "ErrorMailboxStoreUnavailable"),
+            })
+            .collect();
+        Ok(crate::http::HttpResponse::new(200, crate::standin::response("GetItem", &rows).into_bytes()))
+    }
+}
+
+/// An item refused in one calendar, also when asked for by itself, doesn't keep the removals of the
+/// next calendar from being confirmed; within one read no more is asked so once a batch's failed
+/// rows were all refused (CodeRabbit on #3243).
+#[test]
+fn an_item_refused_in_one_calendar_leaves_the_next_its_confirmations() {
+    let client = calendar_client();
+    let server = ById(Mutex::default());
+    let mut run = directory_run(&client, &server);
+    let mut read = |ids: &[String]| {
+        let (mut changed, mut answered, mut said_gone) = (Vec::new(), BTreeSet::new(), BTreeSet::new());
+        let mut room = EventsRoom::new();
+        let expected = ids.iter().cloned().collect();
+        let read = run.read_whole(ids, &mut room, ids, &expected, &mut changed, &|_| true, &mut answered, &mut said_gone);
+        let Some(Ok((events, whole, gone))) = crate::standin::block_on(read) else { panic!("the read didn't answer") };
+        (events.len(), whole, gone)
+    };
+    assert_eq!(read(&["ok-1".to_owned(), "refused-1".to_owned()]), (1, false, Vec::new()));
+    let removed = ["gone-1".to_owned(), "gone-2".to_owned()];
+    assert_eq!(read(&removed), (0, true, removed.to_vec()), "both are confirmed one by one");
+    // (More than one batch, the first with one refused, the second with a removal to confirm.)
+    let mut many: Vec<String> = (0..directory::GET_BATCH - 1).map(|n| format!("ok-{n}")).collect();
+    many.extend(["refused-1", "gone-1", "gone-2"].map(str::to_owned));
+    assert_eq!(read(&many), (directory::GET_BATCH - 1, false, Vec::new()));
+    assert_eq!(*server.0.lock().unwrap(), [2, 1, 2, 1, 1, directory::GET_BATCH, 1, 2], "how many items each request asked for");
 }
