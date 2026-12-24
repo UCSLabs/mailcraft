@@ -174,6 +174,9 @@ issue the maintainers read. Don't press it to try the window out: build with
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-22 | minor | A change goes through the security baseline gate (CASA and DASA), and its report goes in the pull request |
+| 2026-12-19 | minor | Every change meets CASA, checked by whoever raises the pull request before review, which says which controls it touches; no change may erode the floor |
+| 2026-12-15 | minor | Security changes meet CASA at least: checked against `docs/casa-requirements.md`, their rows updated |
 | 2026-12-08 | patch | macOS runs in the merge queue alone, on the whole suite; pull requests and the push to `main` run Linux and Windows |
 | 2026-12-01 | minor | Commits and pull requests carry no AI co-author trailer and are never authored as an AI; AI help is credited with the line "Human-reviewed, AI-assisted, nobody's mailbox harmed." |
 | 2026-11-23 | patch | `cargo xtask ci` runs `text-part`: a message's text part read as it is only where `xtask/text-part-readers.txt` says why |

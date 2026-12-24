@@ -58,6 +58,9 @@ IMAP and SMTP servers, a Graph stand-in and a JMAP stand-in, not yet against oth
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-22 | minor | `.mailcraft` can be encrypted on the desktop, off by default |
+| 2026-12-17 | minor | `.mailcraft` keeps the rows of All Accounts put among the Favorites as `allAccountsFavorites` (#2904) |
+| 2026-12-12 | patch | #2790: text encodings: a UTF-8 character that a line fold cut in two is read whole in contact and calendar files |
 | 2026-12-12 | patch | #209: calendars on a CalDAV server are read in the desktop app, as a read-only preview; CardDAV and MAPI still no |
 | 2026-12-12 | patch | #209: an IMAP account's contacts on a CardDAV server are read too, in the same preview |
 | 2026-12-07 | minor | #2424: `.mailcraft` in format 5 (a message's Encrypt, Sign and kept-here state); format 4 still read and written anew with the old file kept, which goes back by being renamed to the mailbox file's own name |

@@ -212,12 +212,13 @@ impl Menu {
 pub(crate) fn usable(app: &MailApp, ctx: &egui::Context, item: &Item) -> bool {
     match (&item.command, item.menu) {
         (Some((command, params)), _) => {
-            let explicit_attachment =
-                matches!(*command, "mail.openAttachment" | "mail.removeAttachment" | "mail.saveAttachment" | "mail.saveAllAttachments")
-                    && params
-                        .get("id")
-                        .and_then(Value::as_u64)
-                        .is_some_and(|id| crate::attachment_preview::target(app, app.hit.window(), id).is_some());
+            let explicit_attachment = matches!(
+                *command,
+                "mail.openAttachment" | "mail.openAttachmentWith" | "mail.removeAttachment" | "mail.saveAttachment" | "mail.saveAllAttachments"
+            ) && params
+                .get("id")
+                .and_then(Value::as_u64)
+                .is_some_and(|id| crate::attachment_preview::target(app, app.hit.window(), id).is_some());
             explicit_attachment || crate::text_menu::compose_clipboard_enabled(app, ctx, command).unwrap_or_else(|| app.enabled(command))
         }
         (None, Some(menu)) => menu_usable(app, menu),

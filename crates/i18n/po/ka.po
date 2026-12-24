@@ -14687,7 +14687,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "ამ ანგარიშის ხელმოწერის წესს ფანჯარაში მხოლოდ თქვენ ირჩევთ"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "გახსნა"
@@ -14713,6 +14713,12 @@ msgstr "გახსნა და ექსპორტი"
 #, fuzzy
 msgid "Open Attachment"
 msgstr "დანართის გახსნა"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Open Attachment With…"
+msgstr "დანართის გახსნა პროგრამით…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14780,6 +14786,12 @@ msgstr "საფოსტო ყუთის ფაილის გახსნ
 msgid "Open Microsoft's page"
 msgstr "Microsoft-ის გვერდის გახსნა"
 
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Open Picture"
+msgstr "სურათის გახსნა"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -14809,6 +14821,12 @@ msgstr "გაზიარებული კალენდრის გახ�
 #, fuzzy
 msgid "Open Shared Calendar…"
 msgstr "გაზიარებული კალენდრის გახსნა…"
+
+#. interface
+#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open With…"
+msgstr "გახსნა პროგრამით…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -16199,7 +16217,7 @@ msgstr ""
 "პანელი"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reading Pane"
 msgstr "კითხვის პანელი"
@@ -24901,6 +24919,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "ეს სურათი ვერ ჩამოიტვირთა: {why}."
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "ეს სურათი დაშიფრულ შეტყობინებაშია. მის გასახსნელად MailCraft მის გაშიფრულ ასლს ტოვებს ამ კომპიუტერზე, გახსნილი ფაილების საქაღალდეში, სანამ მის წაშლას შეძლებს, ჩვეულებრივ MailCraft-ის დახურვისას. მაინც გაიხსნას?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -25001,6 +25025,12 @@ msgstr "ამ სინქრონიზაციას დაახლოე�
 #, fuzzy
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
 msgstr "ამ სისტემაში MailCraft-მა არ იცის ადგილი პირადი გასაღების მქონე S/MIME სერტიფიკატებისთვის."
+
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This system has no window to pick the program a file opens with."
+msgstr "ამ სისტემას არ აქვს ფანჯარა, რომ აირჩიოთ პროგრამა, რომლითაც ფაილი გაიხსნება."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt
