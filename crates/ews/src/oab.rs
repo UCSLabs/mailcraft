@@ -29,7 +29,7 @@ use mailcraft_oab::{Limits, Record, tag};
 
 use crate::autodiscover::{ANSWER_SCHEMA, REQUEST_SCHEMA, RESPONSE_SCHEMA};
 use crate::error::{Error, MAX_BACK_OFF_MS};
-use crate::http::{HttpExchange, HttpRequest, HttpResponse, Method, RESPONSE_LIMIT, Secret};
+use crate::http::{HttpExchange, HttpRequest, HttpResponse, Method, RESPONSE_LIMIT, Secret, check_endpoint};
 use crate::xml;
 
 /// The largest Autodiscover answer read.
@@ -99,7 +99,8 @@ pub fn oab_url_here(body: &[u8], ews_url: &str) -> Result<Option<String>, Error>
     }))
 }
 
-/// Every `OABUrl` of an Autodiscover answer that is a whole, plain address, ending in `/`.
+/// Every `OABUrl` of an Autodiscover answer that is a whole, plain address a request can go to,
+/// ending in `/`.
 fn oab_urls(body: &[u8]) -> Result<Vec<String>, Error> {
     let root = xml::parse(body).map_err(|_| Error::Malformed)?;
     if root.name != "Autodiscover" || *root.namespace != *ANSWER_SCHEMA {
@@ -109,8 +110,7 @@ fn oab_urls(body: &[u8]) -> Result<Vec<String>, Error> {
     Ok(account
         .all("Protocol")
         .map(|protocol| protocol.text_of("OABUrl"))
-        .filter(|url| !url.is_empty() && url.len() <= 2048 && !url.contains(['?', '#', '\\']) && !url.chars().any(char::is_whitespace))
-        .filter(|url| origin(url).is_some())
+        .filter(|url| !url.contains(['?', '#']) && check_endpoint(url).is_ok())
         .map(|url| if url.ends_with('/') { url.to_owned() } else { format!("{url}/") })
         .collect())
 }
@@ -287,6 +287,9 @@ pub enum OabError {
     Ews(Error),
     /// The server publishes no address book for this mailbox (or not on its own host).
     NotPublished,
+    /// The server took the sign-in and won't show the address book with it: that says nothing of
+    /// the password, which the account's mail signs in with too.
+    Refused,
     /// The file is larger than [`MAX_FILE`].
     TooLarge,
     /// The file can't be read.
@@ -307,6 +310,15 @@ impl From<Error> for OabError {
 fn file_failure(error: Error) -> OabError {
     match error {
         Error::TooLarge => OabError::TooLarge,
+        other => after_sign_in(other),
+    }
+}
+
+/// What stopped a request made after Autodiscover took the sign-in: a 401 then is about the
+/// address book ([`OabError::Refused`]), not the password.
+fn after_sign_in(error: Error) -> OabError {
+    match error {
+        Error::Unauthorized => OabError::Refused,
         other => OabError::Ews(other),
     }
 }
@@ -333,11 +345,11 @@ pub async fn fetch<E: HttpExchange>(
     go_on()?;
     let manifest = exchange.exchange(&get(&format!("{url}oab.xml"), authorization, MAX_MANIFEST)?).await.map_err(Error::from)?;
     // Nobody said it is here: a server that has none at that path, or won't show it, publishes
-    // none. (The sign-in was taken a request ago, so a 401 here isn't about the password.)
-    if by_path && matches!(manifest.status(), 400..=499) && manifest.status() != 429 {
+    // none. (One that timed out, or asks to be asked later, has said nothing of it.)
+    if by_path && matches!(manifest.status(), 400..=499) && !matches!(manifest.status(), 408 | 425 | 429) {
         return Err(OabError::NotPublished);
     }
-    let full = full_file(judged(&manifest, MAX_MANIFEST)?)?.ok_or(OabError::NotPublished)?;
+    let full = full_file(judged(&manifest, MAX_MANIFEST).map_err(after_sign_in)?)?.ok_or(OabError::NotPublished)?;
     if held == Some(full.sequence) {
         return Ok(None);
     }
