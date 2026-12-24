@@ -867,60 +867,114 @@ fn an_answer_with_two_lists_of_folders_is_no_whole_view() {
     }
 }
 
-/// A page that doesn't say what it holds, or that ends before or past the count it or a page before
-/// it gives, or that gives another count or a folder again, leaves the list of calendars
-/// unfinished, wherever it comes, and so does one of Deleted Items: nothing here goes for not being
-/// in such a list (CodeRabbit on #3243).
-#[test]
-fn a_page_that_holds_something_back_leaves_the_calendar_list_unfinished() {
-    let page = |last: bool, (lists, count): &(String, &str)| {
-        response(
-            "FindFolder",
-            &format!(
-                r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="{last}"{count}>{lists}</m:RootFolder></m:FindFolderResponseMessage>"#
-            ),
-        )
-    };
-    let list = |id: &str| {
+/// A page of folders as a server answers with it: `lists` in it, `count` its `TotalItemsInView`.
+fn folders_page(last: bool, lists: &str, count: &str) -> String {
+    let count = if count.is_empty() { String::new() } else { format!(r#" TotalItemsInView="{count}""#) };
+    response(
+        "FindFolder",
+        &format!(
+            r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="{last}"{count}>{lists}</m:RootFolder></m:FindFolderResponseMessage>"#
+        ),
+    )
+}
+
+/// The calendars with these ids, a space between them, as a page lists them.
+fn calendars(ids: &str) -> String {
+    let each = |id: &str| {
         format!(
-            r#"<t:Folders><t:CalendarFolder><t:FolderId Id="{id}" ChangeKey="k"/><t:FolderClass>IPF.Appointment</t:FolderClass><t:DisplayName>{id}</t:DisplayName></t:CalendarFolder></t:Folders>"#
+            r#"<t:CalendarFolder><t:FolderId Id="{id}" ChangeKey="k"/><t:FolderClass>IPF.Appointment</t:FolderClass><t:DisplayName>{id}</t:DisplayName></t:CalendarFolder>"#
         )
     };
-    let pair = |a: &str, b: &str| format!("{}{}", list(a), list(b)).replace("</t:Folders><t:Folders>", "");
-    let none = || ("<t:Folders/>".to_owned(), "");
-    let one = |id: &str| (list(id), "");
-    let two = |id: &str| (format!("{}<t:Folders/>", list(id)), "");
-    let (count, few, more, not_one) =
-        (r#" TotalItemsInView="2""#, r#" TotalItemsInView="1""#, r#" TotalItemsInView="3""#, r#" TotalItemsInView="two""#);
-    let no_default = response(
+    format!("<t:Folders>{}</t:Folders>", ids.split_whitespace().map(each).collect::<String>())
+}
+
+/// The calendars a run lists where the server gives `pages` (those of Deleted Items first), whether
+/// that is all of them, and where each page was asked for from.
+fn listed_from(pages: Vec<String>) -> (String, bool, Vec<String>) {
+    let mut answers = vec![response(
         "GetFolder",
         r#"<m:GetFolderResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorFolderNotFound</m:ResponseCode><m:Folders/></m:GetFolderResponseMessage>"#,
-    );
+    )];
+    answers.extend(pages);
+    let server = Script::new(&answers);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let read = run.folders_of(crate::folder::DistinguishedFolder::Calendar, crate::directory::CALENDAR_CLASS, None);
+    let Some(Ok((_, folders, complete))) = crate::standin::block_on(read) else { panic!("not read") };
+    let offsets = server.asked().iter().filter_map(|sent| Some(sent.split_once(" Offset=\"")?.1.split_once('"')?.0.to_owned())).collect();
+    (folders.iter().map(|f| f.id.as_str()).collect::<Vec<_>>().join(" "), complete, offsets)
+}
+
+/// A page that doesn't say what it holds, or that ends before or past the count it or a page before
+/// it gives, leaves the list of calendars unfinished, wherever it comes, and so does one of Deleted
+/// Items: nothing here goes for not being in such a list (CodeRabbit on #3243).
+#[test]
+fn a_page_that_holds_something_back_leaves_the_calendar_list_unfinished() {
+    let (none, first, second) = ("<t:Folders/>", calendars("c-1 c-2"), calendars("c-2 c-3"));
+    let twice = |lists: &str| format!("{lists}{none}");
     for (case, deleted, first, second, whole) in [
-        ("clean", none(), one("c-1"), one("c-2"), true),
-        ("clean, with counts", (none().0, r#" TotalItemsInView="0""#), (list("c-1"), count), (list("c-2"), count), true),
-        ("a count smaller than what came", none(), one("c-1"), (list("c-2"), few), false),
-        ("two lists on the first page", none(), two("c-1"), one("c-2"), false),
-        ("two lists on the last page", none(), one("c-1"), two("c-2"), false),
-        ("two lists in Deleted Items", ("<t:Folders/><t:Folders/>".to_owned(), ""), one("c-1"), one("c-2"), false),
-        ("nothing said in Deleted Items", (String::new(), ""), one("c-1"), one("c-2"), false),
-        ("an end before the count", none(), one("c-1"), (list("c-2"), more), false),
-        ("an end before the count of the page before", none(), (list("c-1"), more), one("c-2"), false),
-        ("the count of the page before", none(), (list("c-1"), count), one("c-2"), true),
-        ("a count that changed, a folder stepped over", none(), (list("c-1"), more), (list("c-2"), count), false),
-        ("a folder listed twice, another stepped over", none(), (list("c-1"), more), (pair("c-1", "c-2"), more), false),
-        ("a last page that counts more than the first", none(), (list("c-1"), count), (list("c-2"), more), false),
-        ("an end past the count in Deleted Items", (list("d-1"), r#" TotalItemsInView="0""#), one("c-1"), one("c-2"), false),
-        ("an end before the count in Deleted Items", (none().0, few), one("c-1"), one("c-2"), false),
-        ("a count that is none", none(), (list("c-1"), not_one), one("c-2"), false),
+        ("clean", (none, ""), (&first, ""), (&second, ""), true),
+        ("clean, with counts", (none, "0"), (&first, "3"), (&second, "3"), true),
+        ("the count of the page before", (none, ""), (&first, "3"), (&second, ""), true),
+        ("two lists on the first page", (none, ""), (&twice(&first), ""), (&second, ""), false),
+        ("two lists on the last page", (none, ""), (&first, ""), (&twice(&second), ""), false),
+        ("two lists in Deleted Items", (twice(none).as_str(), ""), (&first, ""), (&second, ""), false),
+        ("nothing said in Deleted Items", ("", ""), (&first, ""), (&second, ""), false),
+        ("an end before the count", (none, ""), (&first, ""), (&second, "4"), false),
+        ("an end past the count", (none, ""), (&first, ""), (&second, "2"), false),
+        ("an end before the count of the page before", (none, ""), (&first, "4"), (&second, ""), false),
+        ("an end before the count in Deleted Items", (none, "1"), (&first, ""), (&second, ""), false),
+        ("an end past the count in Deleted Items", (calendars("d-1").as_str(), "0"), (&first, ""), (&second, ""), false),
+        ("a count that is none", (none, ""), (&first, "two"), (&second, ""), false),
+        ("a last page that counts more than the first", (none, ""), (&first, "3"), (&second, "4"), false),
     ] {
-        let server = Script::new(&[no_default.clone(), page(true, &deleted), page(false, &first), page(true, &second)]);
-        let mut run = test_run(&client, &server);
-        let read = run.folders_of(crate::folder::DistinguishedFolder::Calendar, crate::directory::CALENDAR_CLASS, None);
-        let Some(Ok((_, folders, complete))) = crate::standin::block_on(read) else { panic!("not read: {case}") };
-        assert_eq!(folders.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2"], "{case}");
-        assert_eq!(complete, whole, "{case}");
+        let pages = vec![folders_page(true, deleted.0, deleted.1), folders_page(false, first.0, first.1), folders_page(true, second.0, second.1)];
+        assert_eq!(listed_from(pages), ("c-1 c-2 c-3".to_owned(), whole, vec!["0".to_owned(), "0".to_owned(), "1".to_owned()]), "{case}");
+    }
+}
+
+/// A list that changed between two pages may have stepped over a calendar that is still there, so it
+/// isn't the whole list: each page is asked for from the folder the one before ended with, and must
+/// begin with it (CodeRabbit on #3184).
+#[test]
+fn a_calendar_list_that_moved_between_two_pages_is_not_whole() {
+    for (case, first, count, second, count_after, listed, whole) in [
+        ("nothing moved", "c-1 c-2", "4", "c-2 c-3 c-4", "4", "c-1 c-2 c-3 c-4", true),
+        ("the last page has only the folder before", "c-1 c-2", "2", "c-2", "2", "c-1 c-2", true),
+        ("one gone further up, one made further down", "c-1 c-2", "4", "c-3 c-4 c-5", "4", "c-1 c-2 c-3 c-4 c-5", false),
+        ("the same without counts", "c-1 c-2", "", "c-3 c-4 c-5", "", "c-1 c-2 c-3 c-4 c-5", false),
+        ("one gone further up", "c-1 c-2", "4", "c-3 c-4", "3", "c-1 c-2 c-3 c-4", false),
+        ("the folder before gone, nothing after it", "c-1 c-2", "2", "", "1", "c-1 c-2", false),
+        ("one listed again", "c-1 c-2", "4", "c-2 c-1 c-3", "4", "c-1 c-2 c-3", false),
+        ("a page of one, nothing to hold the next to", "c-1", "3", "c-2 c-3", "3", "c-1 c-2 c-3", false),
+    ] {
+        let two = [folders_page(false, &calendars(first), count), folders_page(true, &calendars(second), count_after)];
+        let (ids, complete, _) = listed_from([folders_page(true, "<t:Folders/>", "0")].into_iter().chain(two.clone()).collect());
+        assert_eq!((ids.as_str(), complete), (listed, whole), "{case}");
+        // And so in Deleted Items, beside a list that is whole.
+        // (Where the first page alone says that it isn't whole, the second isn't asked for.)
+        let asked = if first.contains(' ') { 2 } else { 1 };
+        let pages = two.into_iter().take(asked).chain([folders_page(true, &calendars("k-1"), "1")]).collect();
+        let (ids, complete, _) = listed_from(pages);
+        assert_eq!((ids.as_str(), complete), ("k-1", whole), "{case}, in Deleted Items");
+    }
+}
+
+/// The folder a page begins with again takes no second place: as many calendars as are kept are the
+/// whole list on two pages as well, and so are as many in Deleted Items; one more is not.
+#[test]
+fn the_folder_two_pages_share_counts_once() {
+    let ids = |letter: &str, from: usize, to: usize| calendars(&(from..to).map(|n| format!("{letter}-{n}")).collect::<Vec<_>>().join(" "));
+    let most = super::MAX_FOLDERS_LISTED;
+    for (many, whole) in [(most, true), (most + 1, false)] {
+        let two = |letter: &str| {
+            let count = many.to_string();
+            [folders_page(false, &ids(letter, 0, most), &count), folders_page(true, &ids(letter, most - 1, many), &count)]
+        };
+        let (listed, complete, _) = listed_from([folders_page(true, "<t:Folders/>", "0")].into_iter().chain(two("c")).collect());
+        assert_eq!((listed.split(' ').count(), complete), (most, whole), "{many}");
+        let (listed, complete, _) = listed_from(two("d").into_iter().chain([folders_page(true, &calendars("k-1"), "1")]).collect());
+        assert_eq!((listed.as_str(), complete), ("k-1", whole), "{many} in Deleted Items");
     }
 }
 
@@ -929,8 +983,8 @@ fn a_page_that_holds_something_back_leaves_the_calendar_list_unfinished() {
 #[test]
 fn a_list_of_more_folders_than_are_told_apart_is_not_whole() {
     use crate::folder::{FolderId, FolderInfo, FoldersPage, ListedSoFar, MAX_SEEN};
-    let page = |from: usize, many: usize| FoldersPage {
-        folders: (from..from + many)
+    let page = |from: usize, to: usize| FoldersPage {
+        folders: (from..to)
             .map(|n| FolderInfo {
                 id: FolderId::new(&format!("f-{n}")).unwrap(),
                 change_key: None,
@@ -942,12 +996,13 @@ fn a_list_of_more_folders_than_are_told_apart_is_not_whole() {
                 rights: mailcraft_model::Rights::Edit,
             })
             .collect(),
-        listed: many,
+        listed: to - from,
         ..Default::default()
     };
     let mut so_far = ListedSoFar::default();
-    assert!(!page(0, MAX_SEEN).holds_back(0, &mut so_far));
-    assert!(page(MAX_SEEN, 1).holds_back(u32::try_from(MAX_SEEN).unwrap(), &mut so_far));
+    assert!(!page(0, MAX_SEEN).holds_back(&mut so_far));
+    // (The next begins with the last of these.)
+    assert!(page(MAX_SEEN - 1, MAX_SEEN + 1).holds_back(&mut so_far));
 }
 
 /// A batch the server's answer to can't be used (too big, too many parts) is read again an item
