@@ -314,6 +314,7 @@ mod read_delay;
 mod read_delay_pane_tests;
 pub mod reading;
 mod recent_attachments;
+mod refused_sign_in;
 mod reminder_dialog;
 mod reminders;
 mod report_problem;
@@ -2609,7 +2610,9 @@ pub struct MailApp {
     /// a run (#802).
     sync_password: Option<mailcraft_model::secret::Secret>,
     /// What the Exchange server run in flight signed in with, until it ends: what a refusal is of.
-    ews_run_password: Option<ews_mail::RunSignIn>,
+    ews_run_password: Option<refused_sign_in::RunSignIn>,
+    /// The refused sign-ins the system's store is asked to forget ([`refused_sign_in`]).
+    refused_sign_ins: Vec<refused_sign_in::Forgetting>,
     /// The outgoing server's own password that run went with, kept like [`Self::sync_password`],
     /// with the credential key it was for (#1089): its verdict is for that sign-in only.
     sync_outgoing_password: Option<(String, mailcraft_model::secret::Secret)>,
@@ -3008,6 +3011,7 @@ impl MailApp {
             ews_run_stopped: false,
             sync_password: None,
             ews_run_password: None,
+            refused_sign_ins: Vec::new(),
             sync_outgoing_password: None,
             sync_outbox_left: false,
             jmap_refused: Default::default(),
@@ -5773,7 +5777,7 @@ impl MailApp {
             // The automatic replies' jobs and what waits to go up are the old mailbox's too.
             self.auto_replies_forget_if_replaced();
             self.passwords.clear();
-            self.ews_run_password = None;
+            self.drop_ews_run_sign_in();
             self.outgoing_passwords.clear();
             self.dav_passwords.clear();
             self.sync_password = None;

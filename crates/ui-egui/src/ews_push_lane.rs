@@ -29,7 +29,8 @@ use mailcraft_model::sync::{EwsMailRequest, EwsMailResult, SyncPhase};
 use mailcraft_model::{AccountKind, Id};
 use serde_json::json;
 
-use crate::ews_mail::{EwsJob, RunSignIn};
+use crate::ews_mail::EwsJob;
+use crate::refused_sign_in::RunSignIn;
 use crate::{MailApp, MailRun, now_ms};
 
 /// How often the accounts are looked at for something to take up beside a busy run (milliseconds).
@@ -155,8 +156,12 @@ impl MailApp {
 
     /// Call off every run beside the first (Stop, a mailbox that takes the place of the open one).
     pub(crate) fn call_off_ews_extras(&mut self) {
-        for run in self.ews_extra.drain(..) {
+        for run in std::mem::take(&mut self.ews_extra) {
             run.cancel();
+            // (A refusal it was met with by then counts, as the first run's does.)
+            if let Some(used) = run.used.filter(|_| run.refused) {
+                self.forget_refused_sign_in(used);
+            }
         }
     }
 
@@ -455,9 +460,13 @@ impl MailApp {
             mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
         }
         // (As for the first run: a password the server turned down isn't used again.)
-        if self.ews_extra[at].refused && self.ews_extra[at].opening == self.session.openings() {
+        if self.ews_extra[at].refused {
             let used = self.ews_extra[at].used.take();
-            self.ews_run_refused(account, used.as_ref());
+            if self.ews_extra[at].opening == self.session.openings() {
+                self.ews_run_refused(account, used);
+            } else if let Some(used) = used {
+                self.forget_refused_sign_in(used);
+            }
         }
         if !push_only {
             self.logged_problems.end_run(account, "mail");
@@ -575,7 +584,7 @@ impl MailApp {
         }
         if refused {
             let used = self.ews_extra[at].used.take();
-            self.ews_run_refused(account, used.as_ref());
+            self.ews_run_refused(account, used);
         } else if untrusted {
             // The certificate question comes first (File › Info): no round by itself tries again.
             self.jmap_refused.insert(account);

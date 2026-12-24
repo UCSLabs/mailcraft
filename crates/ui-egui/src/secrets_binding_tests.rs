@@ -443,8 +443,9 @@ fn the_secret_cache_and_the_old_names_are_used_only_where_they_are_listed() {
         // account is removed, `revoke_own_sign_in`.)
         ("lib.rs", "secret_cache.get(", 5),
         // Whether the system still remembers the password an Exchange server run was refused with,
-        // before it is forgotten (`ews_run_refused`, #1270): one look, compared and never sent.
-        ("ews_mail.rs", "secret_cache.get(", 1),
+        // before it is forgotten, and what a server accepted while the store forgot that one, to
+        // write it there again (`refused_sign_in`, #1270): two looks, neither for a sign-in.
+        ("refused_sign_in.rs", "secret_cache.get(", 2),
         // (Whether the read brought the refresh token, the password, and an own identity
         // provider's client secret, by the account's own names, `store_may_know`.)
         ("secret_read.rs", "secret_cache.contains_key(", 3),
