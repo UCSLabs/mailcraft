@@ -47,6 +47,21 @@ fn a_certificate_nobody_may_trust_is_told_in_words_and_never_offered() {
     }
 }
 
+/// A sign-in that couldn't be had is no refused password in any piece, nor in the directory a piece
+/// carries: the window forgets the password at the first refusal it hears (CodeRabbit on #1270).
+#[test]
+fn a_sign_in_that_could_not_be_had_is_no_refused_password_in_any_piece() {
+    let problem = AuthProblem::NothingSupported;
+    for partial in [true, false] {
+        let directory = EwsDirectoryResult { auth_refused: true, ..Default::default() };
+        let piece = EwsMailResult { partial, auth_refused: true, directory: Some(Box::new(directory)), ..Default::default() };
+        assert_eq!(settled(piece.clone(), None, None), piece, "a refused password stays one");
+        let told = settled(piece, None, Some(problem));
+        assert!(!told.auth_refused && !told.directory.unwrap().auth_refused, "partial: {partial}");
+        assert_eq!(told.errors, if partial { vec![] } else { vec![problem.words().to_owned()] }, "the words come once, at the end");
+    }
+}
+
 #[test]
 fn a_run_without_a_certificate_problem_is_left_as_it_was_and_a_piece_under_way_is_never_touched() {
     let piece = EwsMailResult { whole: true, partial: false, ..Default::default() };
