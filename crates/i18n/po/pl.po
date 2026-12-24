@@ -1323,8 +1323,9 @@ msgstr "Dodaj nadawcę do kontaktów"
 
 #. command label
 #: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "Add Sender's Address to Contact"
-msgstr ""
+msgstr "Dodaj adres nadawcy do kontaktu"
 
 #. command label, interface
 #: crates/engine/src/cmd/shared.rs crates/ui-egui/src/dialogs.rs
@@ -1572,8 +1573,9 @@ msgstr "Dodaj do kalendarza"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "Add {address} to {name}'s contact, so that mail from it isn't warned of. Only if you know the address is theirs."
-msgstr ""
+msgstr "Dodaje {address} do kontaktu {name}, aby poczta z tego adresu nie wywoływała ostrzeżenia. Tylko jeśli wiesz, że adres należy do tej osoby."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -9846,8 +9848,9 @@ msgstr "Została wysłana ze starszym szyfrowaniem, które nie potrafi stwierdzi
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "It's them"
-msgstr ""
+msgstr "To ta osoba"
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -14668,8 +14671,9 @@ msgstr "Tylko Ty wybierasz, jak to konto podpisuje, w oknie"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Only you say whose an address is, yourself, in the window"
-msgstr ""
+msgstr "Tylko Ty osobiście wskazujesz w oknie, czyj jest adres"
 
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
@@ -29350,8 +29354,9 @@ msgstr "dostępne są tylko nagłówki wiadomości „{subject}”, więc nie mo
 
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "only the owner says that an address is someone's, in the window"
-msgstr ""
+msgstr "tylko właściciel wskazuje w oknie, że adres należy do danej osoby"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
@@ -29735,8 +29740,9 @@ msgstr "to konto nie jest archiwum online"
 
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "that contact doesn't go by the sender's name"
-msgstr ""
+msgstr "ten kontakt nie nosi nazwiska nadawcy"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -30640,8 +30646,9 @@ msgstr "wiadomość nie jest zaszyfrowana"
 
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "the message isn't in your mailbox: move it to a folder first"
-msgstr ""
+msgstr "wiadomości nie ma w Twojej skrzynce pocztowej: najpierw przenieś ją do folderu"
 
 #. what a command says
 #: crates/engine/src/cmd/mail.rs
@@ -30849,8 +30856,9 @@ msgstr "adres nadawcy jest dłuższy, niż może wyszukiwać reguła ({n} znakó
 
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "the sender's name is nobody's in your contacts"
-msgstr ""
+msgstr "nikt w Twoich kontaktach nie nosi nazwiska nadawcy"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -31796,8 +31804,9 @@ msgstr "ta wiadomość nie została pobrana: otwórz ją, gdy będziesz online, 
 
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "this message isn't warned of only for carrying the name of someone you know on another address"
-msgstr ""
+msgstr "ostrzeżenie przy tej wiadomości nie wynika tylko z tego, że nosi ona nazwisko znanej Ci osoby z innym adresem"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs
@@ -31873,8 +31882,9 @@ msgstr "tokenu"
 
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "too many addresses are kept for your contacts on this computer"
-msgstr ""
+msgstr "na tym komputerze przechowywanych jest zbyt wiele adresów Twoich kontaktów"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs

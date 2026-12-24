@@ -1323,8 +1323,9 @@ msgstr "Feladó hozzáadása a névjegyekhez"
 
 #. command label
 #: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "Add Sender's Address to Contact"
-msgstr ""
+msgstr "A feladó címének hozzáadása a névjegyhez"
 
 #. command label, interface
 #: crates/engine/src/cmd/shared.rs crates/ui-egui/src/dialogs.rs
@@ -1572,8 +1573,9 @@ msgstr "Hozzáadás a naptárhoz"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "Add {address} to {name}'s contact, so that mail from it isn't warned of. Only if you know the address is theirs."
-msgstr ""
+msgstr "{address} hozzáadása {name} névjegyéhez, hogy az innen érkező levelekre ne jelenjen meg figyelmeztetés. Csak akkor, ha tudja, hogy a cím valóban az övé."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -9805,8 +9807,9 @@ msgstr "Régebbi titkosítással küldték, amely nem tudja megállapítani, hog
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "It's them"
-msgstr ""
+msgstr "Valóban ő az"
 
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
@@ -14618,8 +14621,9 @@ msgstr "Hogy ez a fiók hogyan írjon alá, csak Ön döntheti el, az ablakban"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Only you say whose an address is, yourself, in the window"
-msgstr ""
+msgstr "Csak Ön mondhatja meg, saját kezűleg, az ablakban, hogy kié egy cím"
 
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
@@ -29242,8 +29246,9 @@ msgstr "„{subject}” esetében csak a fejlécek vannak meg, ezért nem menthe
 
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "only the owner says that an address is someone's, in the window"
-msgstr ""
+msgstr "csak a tulajdonos mondhatja meg az ablakban, hogy egy cím valakié"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
@@ -29627,8 +29632,9 @@ msgstr "ez a fiók nem online archívum"
 
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "that contact doesn't go by the sender's name"
-msgstr ""
+msgstr "ez a névjegy nem a feladó nevét viseli"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -30532,8 +30538,9 @@ msgstr "a levél nincs titkosítva"
 
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "the message isn't in your mailbox: move it to a folder first"
-msgstr ""
+msgstr "az üzenet nincs a postaládájában: előbb helyezze át egy mappába"
 
 #. what a command says
 #: crates/engine/src/cmd/mail.rs
@@ -30741,8 +30748,9 @@ msgstr "a feladó címe hosszabb annál, amit egy szabály keres ({n} karakter)"
 
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "the sender's name is nobody's in your contacts"
-msgstr ""
+msgstr "a feladó nevét senki sem viseli a névjegyei között"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -31688,8 +31696,9 @@ msgstr "Ez az üzenet nincs letöltve: nyissa meg, ha már online van, majd kül
 
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "this message isn't warned of only for carrying the name of someone you know on another address"
-msgstr ""
+msgstr "erre az üzenetre nem csupán azért van figyelmeztetés, mert egy ismerőse nevét viseli más címmel"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs
@@ -31763,8 +31772,9 @@ msgstr "token"
 
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "too many addresses are kept for your contacts on this computer"
-msgstr ""
+msgstr "túl sok címet tárol ez a számítógép a névjegyeihez"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
