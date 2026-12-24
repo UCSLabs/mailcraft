@@ -1257,3 +1257,38 @@ fn a_line_among_the_results_does_not_let_a_sender_complete_the_run() {
     assert!(vouched(Some(&icloud_account()), &split_icloud(bare, true)));
     assert!(vouched(Some(&icloud_account()), &split_icloud(with_aside, true)));
 }
+
+/// #3252: Mail.de writes two headers under one id, both above the hop at which it took the mail
+/// in: the signatures alone in the topmost, the DMARC verdict in the one below it.
+#[test]
+fn a_verdict_in_the_servers_second_header_above_its_intake_vouches() {
+    let mail_de = Account {
+        kind: AccountKind::Imap,
+        email: "me@mail.de".into(),
+        incoming: Some(Server { host: "imap.mail.de".into(), port: 993, security: Security::Tls }),
+        ..Account::default()
+    };
+    let signatures = "mxpostfix03.mail.de; dkim=pass (1024-bit key; unprotected) header.d=shop.example header.i=@shop.example header.a=rsa-sha256; dkim-atps=neutral";
+    let verdict = "mxpostfix03.mail.de; dkim=pass header.d=shop.example; spf=pass (mxpostfix03.mail.de: domain of b@bounces.shop.example designates 192.0.2.6 as permitted sender) smtp.mailfrom=b@bounces.shop.example; dmarc=pass (policy=quarantine) header.from=shop.example";
+    let intake = "from out.shop.example (unknown [192.0.2.6]) by mxpostfix03.mail.de (Postfix) with ESMTP id X for <me@mail.de>; Thu, 01 Jan 2026 12:00:00 +0100 (CET)";
+    let r = "Authentication-Results";
+    let mail = |headers: Vec<(String, String)>| message("news@shop.example", headers);
+    let vouches = |headers: Vec<(String, String)>| vouched(Some(&mail_de), &mail(headers));
+    assert!(vouches(vec![h(r, verdict), h("Received", intake)]), "the verdict's header alone");
+    let two = mail(vec![h(r, signatures), h(r, verdict), h("Received", intake)]);
+    assert!(vouched(Some(&mail_de), &two), "with the signatures' above it");
+    let said = summary(Some(&mail_de), &two).unwrap();
+    assert_eq!((said.spf.as_deref(), said.dkim.as_deref(), said.dmarc.as_deref()), (Some("pass"), Some("pass"), Some("pass")));
+    // A sender can write the same words, but only below the hop, or under another server's id.
+    let unsigned = "mxpostfix03.mail.de; dkim=none; dkim-atps=neutral";
+    assert!(!vouches(vec![h(r, unsigned), h("Received", intake), h(r, verdict)]), "below the hop it came with the message");
+    assert!(!vouches(vec![h(r, unsigned), h("Received", intake), h(r, verdict), h("Received", intake)]), "nor above a hop of the sender's own");
+    let elsewhere = verdict.replacen("mxpostfix03.mail.de", "mx.elsewhere.example", 1);
+    assert!(!vouches(vec![h(r, unsigned), h(r, &elsewhere), h("Received", intake)]), "another id");
+    // A failure in the second header keeps the first's signature from counting, and is told.
+    let failed = "mxpostfix03.mail.de; spf=pass smtp.mailfrom=b@evil.example; dmarc=fail (policy=quarantine) header.from=shop.example";
+    let spoof = mail(vec![h(r, unsigned), h(r, failed), h("Received", intake)]);
+    assert!(!vouched(Some(&mail_de), &spoof));
+    assert_eq!(failed_check(Some(&mail_de), &spoof), Some(Failed::Dmarc));
+    assert!(!vouches(vec![h(r, verdict), h(r, failed), h("Received", intake)]), "two that don't agree");
+}

@@ -238,6 +238,25 @@ fn above_intake(m: &Message) -> bool {
     false
 }
 
+/// The `Authentication-Results` headers of `m` under the authserv-id of `top`, its topmost, that
+/// lie above the hop at which the server took the mail in ([`above_intake`]), the topmost first.
+/// A server may run its checks one after the other, each writing a header of its own under the
+/// one id: Mail.de writes the signatures in one and the DMARC verdict in the one below it
+/// (#3252). Nothing a sender wrote lies above that hop. Where the hop isn't known, `top` alone.
+fn above_intake_with_id_of<'a>(m: &'a Message, top: &'a str) -> Vec<&'a str> {
+    let id = authserv_id(top);
+    if id.is_none() || !above_intake(m) {
+        return vec![top];
+    }
+    m.headers
+        .iter()
+        .take(MAX_HEADERS_READ)
+        .take_while(|(name, value)| !name.eq_ignore_ascii_case("Received") || is_delivery_hop(value))
+        .filter(|(name, value)| name.eq_ignore_ascii_case(RESULTS) && authserv_id(value) == id)
+        .map(|(_, value)| value.as_str())
+        .collect()
+}
+
 /// Whether a `Received` value is a hop to the mailbox store inside the receiving system, in the
 /// one plain shape a store writes it: `from <host> [([<address>])] [(using …)] by <host> with
 /// LMTP…` (RFC 2033; LMTPA, LMTPS, LMTPSA: RFC 3848), its only `by` and its only `with` outside
@@ -450,7 +469,9 @@ fn own_clauses(account: Option<&Account>, m: &Message) -> Option<Vec<Vec<String>
 /// A provider may write one header per check instead of one for all: iCloud writes `bimi`,
 /// `arc`, `dmarc`, `dkim-verifier` and `spf` each under an id of its own, so the verdict that
 /// matters (its `dmarc`) is never in the topmost one, and only the block says what one header
-/// says elsewhere. The server's headers stand together, but for the lines it writes among them
+/// says elsewhere. A server known by its own domain alone is read by where its headers stand:
+/// every one under the topmost's id above the hop at which it took the mail in
+/// ([`above_intake_with_id_of`], #3252). The provider's headers stand together, but for the lines it writes among them
 /// ([`crate::headers::RESULTS_ASIDE`]: iCloud's `X-DMARC-Policy` after its `dmarc`, its
 /// `Received-SPF` before its `spf`, #2706), which the block is read past until its last check, in
 /// mail split so that the line after them stays on the message ([`Message::results_asides_kept`]).
@@ -472,7 +493,8 @@ fn own_block<'a>(account: Option<&Account>, m: &'a Message, for_failure: bool) -
     let top = results.first().copied()?;
     let ids = account.and_then(incoming_host).map(|host| provider::authserv_ids(&host)).unwrap_or_default();
     if ids.is_empty() {
-        return Some(vec![top]);
+        let exchange = account.is_some_and(on_exchange_online);
+        return Some(if exchange { vec![top] } else { above_intake_with_id_of(m, top) });
     }
     // (Mail split by a version that may have put the line ending the server's run in the block:
     // the run can't be told from one a sender carried on, #2393.)
@@ -583,6 +605,10 @@ pub fn vouched(account: Option<&Account>, m: &Message) -> bool {
     }
     let Some(block) = own_block(account, m, false) else { return false };
     let Some(top) = block.first().copied() else { return false };
+    // (Two of the server's headers that don't agree: the failure counts.)
+    if block.len() > 1 && failed_check(account, m).is_some() {
+        return false;
+    }
     let Some(sender_domain) = sender(&m.from.email).and_then(|address| domain(&address)) else { return false };
     // A header below with an id of the provider's may be forged, but it can only take the
     // signature away — so a DMARC verdict of the server's own id is looked for below the block
@@ -614,11 +640,13 @@ pub fn vouched(account: Option<&Account>, m: &Message) -> bool {
 
 /// The `Authentication-Results` headers the server of `account` gave its verdicts in: its topmost
 /// own one ([`own_results`]), or, at a provider that writes one header per check (iCloud), its
-/// whole block ([`own_block`], #2706). Elsewhere a header below the topmost is not read, as before.
+/// whole block ([`own_block`], #2706), or, at a server known by its own domain, all it wrote above
+/// its intake (#3252). Elsewhere a header below the topmost is not read.
 fn verdict_headers<'a>(account: Option<&Account>, m: &'a Message) -> Option<Vec<&'a str>> {
     let block = own_block(account, m, false)?;
-    let several = account.and_then(incoming_host).is_some_and(|host| provider::authserv_ids(&host).len() > 1);
-    if several { Some(block) } else { block.first().map(|top| vec![*top]) }
+    // (A provider of one id writes one header.)
+    let one = account.and_then(incoming_host).is_some_and(|host| provider::authserv_ids(&host).len() == 1);
+    if !one { Some(block) } else { block.first().map(|top| vec![*top]) }
 }
 
 /// The DKIM signatures the account's own server says passed: each `dkim=pass` clause of the
@@ -669,8 +697,7 @@ fn result_word(word: &str) -> Option<String> {
 
 /// What the server of `account` says of `m`'s SPF, DKIM and DMARC checks: read from the
 /// `Authentication-Results` it wrote ([`verdict_headers`]: the topmost, and only when it is the
-/// server's, with the rest of the block of a provider that writes one header per check, as iCloud
-/// does, #2706), never from a lower one, which the sender could have written. `None` when there
+/// server's, with the rest of the server's own block, [`own_block`]), never from a lower one, which the sender could have written. `None` when there
 /// is no such header or it says nothing of the three: nothing is guessed.
 pub fn summary(account: Option<&Account>, m: &Message) -> Option<Summary> {
     // iCloud gives each verdict in a header of its own (#2706).
