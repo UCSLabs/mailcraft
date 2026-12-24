@@ -14444,8 +14444,8 @@ msgstr "プロバイダーから提供された場合のみ"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."
-msgstr "独自ドメインのアドレスは、2 つのアドレスが同じ Microsoft メールボックスのエイリアスである場合のみ残してください。"
+msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
+msgstr "入力したアドレスは、2 つのアドレスが同じ Microsoft メールボックスのエイリアスである場合のみ残してください。"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs

@@ -14493,8 +14493,8 @@ msgstr "Jen pokud vám ho zprostředkovatel poskytl"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."
-msgstr "Adresu s vlastní doménou ponechte, jen pokud jsou obě adresy aliasy téže poštovní schránky Microsoft."
+msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
+msgstr "Adresu, kterou jste zadali, ponechte, jen pokud jsou obě adresy aliasy téže poštovní schránky Microsoft."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs

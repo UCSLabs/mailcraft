@@ -14454,8 +14454,8 @@ msgstr "Solo si su proveedor le dio uno"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."
-msgstr "Conserve la dirección de su dominio personalizado solo si ambas direcciones son alias del mismo buzón de Microsoft."
+msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
+msgstr "Conserve la dirección que escribió solo si ambas direcciones son alias del mismo buzón de Microsoft."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs

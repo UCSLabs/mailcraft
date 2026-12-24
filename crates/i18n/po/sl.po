@@ -14522,8 +14522,8 @@ msgstr "Samo če vam jo je ponudnik dal"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."
-msgstr "Naslov z lastno domeno obdržite samo, če sta oba naslova vzdevka istega Microsoftovega nabiralnika."
+msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
+msgstr "Vneseni naslov obdržite samo, če sta oba naslova vzdevka istega Microsoftovega nabiralnika."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs

@@ -14469,8 +14469,8 @@ msgstr "მხოლოდ თუ პროვაიდერმა მოგც
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."
-msgstr "საკუთარი დომენის მისამართი შეინარჩუნეთ მხოლოდ მაშინ, თუ ორივე მისამართი ერთი და იმავე Microsoft-ის საფოსტო ყუთის ფსევდონიმია."
+msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
+msgstr "შეყვანილი მისამართი შეინარჩუნეთ მხოლოდ მაშინ, თუ ორივე მისამართი ერთი და იმავე Microsoft-ის საფოსტო ყუთის ფსევდონიმია."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs

@@ -14438,8 +14438,8 @@ msgstr "仅当提供程序提供了密码时"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."
-msgstr "只有当两个地址都是同一个 Microsoft 邮箱的别名时，才应保留自定义域名地址。"
+msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
+msgstr "只有当两个地址都是同一个 Microsoft 邮箱的别名时，才应保留您输入的地址。"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs

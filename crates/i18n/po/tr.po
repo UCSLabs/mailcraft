@@ -14472,8 +14472,8 @@ msgstr "Yalnızca sağlayıcınız bir tane verdiyse"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."
-msgstr "Özel alan adlı adresinizi yalnızca her iki adres de aynı Microsoft posta kutusunun diğer adlarıysa saklayın."
+msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
+msgstr "Yazdığınız adresi yalnızca her iki adres de aynı Microsoft posta kutusunun diğer adlarıysa saklayın."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs

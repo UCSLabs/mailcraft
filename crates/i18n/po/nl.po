@@ -14065,8 +14065,8 @@ msgstr "Alleen als uw provider er een heeft gegeven"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."
-msgstr "Behoud uw adres met eigen domein alleen als beide adressen aliassen van dezelfde Microsoft-postbus zijn."
+msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
+msgstr "Behoud het adres dat u hebt getypt alleen als beide adressen aliassen van dezelfde Microsoft-postbus zijn."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
