@@ -1397,5 +1397,19 @@ fn a_content_folder_is_gone_only_when_nothing_is_left_in_its_place() {
         let sub = file_of(&r).0;
         fs::rename(&sub, &away).unwrap();
         assert!(gone(), "sealed: {sealed}, its own folder");
+        // Not while the encryption is half changed, while a folder moved aside may hold it, or while
+        // the mailbox file can't be read.
+        let marker = beside(&path, convert::CONVERTING);
+        fs::write(&marker, b"half way").unwrap();
+        assert!(!gone(), "sealed: {sealed}, its own folder, half way");
+        fs::remove_file(&marker).unwrap();
+        let aside = beside(&path, &format!("{}.aside-1", if sealed { seal::FOLDER } else { PLAIN }));
+        fs::create_dir(&aside).unwrap();
+        assert!(!gone(), "sealed: {sealed}, its own folder, one moved aside");
+        fs::remove_dir(&aside).unwrap();
+        fs::rename(&path, &file).unwrap();
+        assert!(!gone(), "sealed: {sealed}, its own folder, the mailbox file is away");
+        fs::rename(&file, &path).unwrap();
+        assert!(gone(), "sealed: {sealed}, its own folder again");
     }
 }

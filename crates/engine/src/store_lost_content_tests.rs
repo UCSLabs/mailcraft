@@ -358,3 +358,42 @@ fn content_that_came_again_is_written_beside_the_mailbox() {
         }
     }
 }
+
+/// A part whose file is there at its length but damaged, of a message downloaded again for another
+/// part that is gone: what came takes its place, whether the damage was found at opening or only
+/// when the part was read.
+#[test]
+fn a_damaged_file_gives_way_to_what_came_again() {
+    for read_later in [false, true] {
+        let mut mb = on_server(24, AccountKind::Exchange);
+        let (_, id) = text_and_file(&mb);
+        mb.message_mut(id).unwrap().body.text = long_text(77_001);
+        let m = mb.message(id).unwrap().clone();
+        let tmp = Temp::new("lost-damaged-too");
+        let path = tmp.file();
+        save(&path, &mb).unwrap();
+        clear_cache();
+        // The text's file damaged, the attachment's gone.
+        let damaged = blob_file(&path, m.body.text.as_bytes());
+        let mut bytes = fs::read(&damaged).unwrap();
+        bytes[0] ^= 1;
+        fs::write(&damaged, &bytes).unwrap();
+        fs::remove_file(blob_file(&path, &m.attachments[0].data)).unwrap();
+        let launch = if read_later { Launch { checks_later: true, rows: Some(0) } } else { Launch::default() };
+        let mut s = Session::new(opened_as(&path, launch).mailbox);
+        s.path = Some(path.clone());
+        if read_later {
+            let missing = check_parts(&path);
+            s.mark_unavailable(&missing.refs);
+            s.ask_for_lost_content(&missing.gone);
+            assert!(s.load_for_display(id).is_err());
+        }
+        assert!(asked(&s.mailbox, id), "read later: {read_later}");
+        *s.mailbox.message_mut(id).unwrap() = m.clone();
+        save(&path, &s.mailbox).unwrap();
+        assert!(fs::read(&damaged).unwrap() == m.body.text.as_bytes(), "read later: {read_later}");
+        clear_cache();
+        let opened = opened_as(&path, Launch::default());
+        assert_eq!((opened.unavailable, opened.again), (0, 0), "read later: {read_later}");
+    }
+}

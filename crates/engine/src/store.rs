@@ -1224,10 +1224,11 @@ impl Pins {
 }
 
 impl State {
-    /// Whether content held in memory is to be written: the file doesn't name it, or names it and
-    /// it was found missing.
-    fn to_write(&self, r: &Ref) -> bool {
-        !self.live.contains_key(&r.hash) || self.lost.contains(&r.hash)
+    /// Whether content held in memory is to be written under `dir`: the file doesn't name it, or
+    /// names it and it was found missing. Once anything was, the rest is looked for too: what is
+    /// gone was found by one part of a message, and the others went with it.
+    fn to_write(&self, r: &Ref, dir: &Path, folders: &Folders) -> bool {
+        !self.live.contains_key(&r.hash) || self.lost.contains(&r.hash) || (!self.lost.is_empty() && !present(dir, r, folders))
     }
 }
 
@@ -1588,10 +1589,18 @@ fn named_path(dir: &Path, name: &Digest) -> Option<(PathBuf, PathBuf)> {
 /// whether it had to be written. A file of the right length that is already there is this
 /// content (nothing else is ever written under its name): only its time is renewed.
 fn put(dir: &Path, r: &Ref, bytes: &[u8]) -> std::io::Result<bool> {
+    put_over(dir, r, bytes, false)
+}
+
+/// [`put`]; `doubted`: the file was found missing or damaged before, so one that is there is this
+/// content only when it reads as it, and is written over otherwise.
+fn put_over(dir: &Path, r: &Ref, bytes: &[u8], doubted: bool) -> std::io::Result<bool> {
     let vault = seal::of_dir(dir)?;
     let (sub, file) = blob_path(dir, &r.hash).ok_or_else(|| std::io::Error::other("no name"))?;
     let stored = stored_len(vault.as_deref(), r.len);
-    let there = |file: &Path| fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file() && m.len() == stored);
+    let there = |file: &Path| {
+        fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_file() && m.len() == stored) && (!doubted || get_loose(dir, r).is_some())
+    };
     if there(&file) {
         let renewed = fs::OpenOptions::new().write(true).open(&file).and_then(|f| f.set_modified(SystemTime::now()));
         if renewed.is_ok() {
@@ -2923,15 +2932,17 @@ fn absent_in(dir: &Path, r: &Ref, folders: &Folders) -> bool {
 /// in a content folder that is whole ([`Folders::whole`]: made anew since), the folder of two
 /// digits. A drive that isn't plugged in, or a share out of reach, that holds the mailbox takes the
 /// mailbox file along; one that holds the content folder alone leaves the link or the empty folder
-/// it is reached through. Not one moved aside or half way to its other form
-/// ([`convert::moved_aside`]), nor one a cloud drive has put away.
+/// it is reached through. Neither while a folder of the mailbox's is moved aside
+/// ([`convert::moved_aside`]) or half way to its other form, nor when a cloud drive has put it away.
 fn folder_gone(file: &Path, r: &Ref) -> bool {
     let none = |p: &Path| fs::symlink_metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) && !evicted(p);
     let dir = blob_dir(file);
-    if !none(&dir) {
-        return blob_path(&dir, &r.hash).is_some_and(|(sub, _)| none(&sub) && Folders::new().whole(&dir, &sub));
-    }
-    [PLAIN, seal::FOLDER].iter().all(|end| none(&beside(file, end)))
+    let taken = if none(&dir) {
+        [PLAIN, seal::FOLDER].iter().all(|end| none(&beside(file, end)))
+    } else {
+        blob_path(&dir, &r.hash).is_some_and(|(sub, _)| none(&sub) && Folders::new().whole(&dir, &sub))
+    };
+    taken
         && !convert::unfinished(file)
         && convert::moved_aside(file, &[PLAIN, seal::FOLDER]).is_empty()
         // (Last: a drive that went while this looked took the file too.)
@@ -3046,6 +3057,7 @@ pub fn content_later(path: &Path) -> (crate::session::Missing, Vec<crate::sessio
     let damaged: Vec<ContentRef> = failed.into_iter().filter(|r| !gone.contains(r)).collect();
     if !damaged.is_empty() {
         log::warn!("{}: {} bodies are damaged in the content folder", path.display(), damaged.len());
+        lock(&shared(path).lost).extend(damaged.iter().map(|r| Digest(r.sha256)));
     }
     missing.count = missing.count.saturating_add(damaged.len());
     missing.refs.extend(damaged);
@@ -3427,10 +3439,11 @@ pub fn fetch(path: &Path, r: &ContentRef) -> Result<Arc<Vec<u8>>, String> {
     if let Some(bytes) = lock(cache()).get(&dir, &r) {
         return Ok(bytes);
     }
-    let bytes = get(&dir, &r, &Folders::new())
-        .or_else(|| get_moved(path, &dir, &r))
-        .map(Arc::new)
-        .ok_or_else(|| format!("the file that keeps it is missing from {} or damaged", dir.display()))?;
+    let bytes = get(&dir, &r, &Folders::new()).or_else(|| get_moved(path, &dir, &r)).map(Arc::new).ok_or_else(|| {
+        // (Written over should a message have it once more.)
+        lock(&shared(path).lost).insert(r.hash);
+        format!("the file that keeps it is missing from {} or damaged", dir.display())
+    })?;
     lock(cache()).put(&dir, r, bytes.clone());
     Ok(bytes)
 }
@@ -4131,7 +4144,7 @@ fn delta<'m>(st: &mut State, path: &Path, mailbox: &'m Mailbox, d: &Disk, pack: 
         // (Before the record is compared: a message whose lost content came again may read just as
         // the file has it.)
         for (r, bytes) in p.parts.content(m) {
-            if st.to_write(&r) {
+            if st.to_write(&r, &dir, &folders) {
                 wanted.entry(r).or_insert(bytes);
             }
         }
@@ -4250,7 +4263,8 @@ fn apply_changes<T>(entries: &mut BTreeMap<Id, Entry<T>>, live: &mut u64, change
 }
 
 /// Write the content files `wanted` that aren't there yet into the folder beside `path`.
-fn write_content(path: &Path, wanted: &HashMap<Ref, &[u8]>, saved: &mut Saved, progress: &Progress) -> Result<(), String> {
+/// One of `lost` is written over a file that isn't it ([`put_over`]).
+fn write_content(path: &Path, wanted: &HashMap<Ref, &[u8]>, lost: &HashSet<Digest>, saved: &mut Saved, progress: &Progress) -> Result<(), String> {
     if wanted.is_empty() {
         return Ok(());
     }
@@ -4265,7 +4279,7 @@ fn write_content(path: &Path, wanted: &HashMap<Ref, &[u8]>, saved: &mut Saved, p
         return Err(format!("{}: {e}", dir.display()));
     }
     let done = fan_out(wanted.len(), |i| {
-        let done = wanted.get(i).map(|(r, bytes)| put(&dir, r, bytes));
+        let done = wanted.get(i).map(|(r, bytes)| put_over(&dir, r, bytes, lost.contains(&r.hash)));
         progress.step();
         done
     });
@@ -4431,7 +4445,7 @@ fn write_index_once(st: &mut State, path: &Path, mailbox: &Mailbox, held: &[Ref]
     // The content first: a mailbox file never names what isn't on disk yet. (The header blocks
     // went into their pack as the records were worked out, and are flushed here.)
     let mut saved = Saved::default();
-    if let Err(e) = write_content(path, &delta.wanted, &mut saved, progress) {
+    if let Err(e) = write_content(path, &delta.wanted, &st.lost, &mut saved, progress) {
         st.disk = Some(d);
         return Err(e);
     }
@@ -4656,7 +4670,7 @@ fn compact_with(
         progress.step();
         let p = prepare(*id, m, &mut st.hashes, Some(&mut *pack))?;
         for (r, bytes) in p.parts.content(m) {
-            if st.to_write(&r) {
+            if st.to_write(&r, &dir, &folders) {
                 wanted.entry(r).or_insert(bytes);
             }
         }
@@ -4679,7 +4693,7 @@ fn compact_with(
     }
     // The content first: the file isn't the mailbox until it is renamed over.
     let mut saved = Saved::default();
-    write_content(path, &wanted, &mut saved, progress)?;
+    write_content(path, &wanted, &st.lost, &mut saved, progress)?;
     drop(wanted);
     // A fresh pack also holds the blocks messages still in memory keep there (an Undo step), so
     // that going back to one finds its lines.

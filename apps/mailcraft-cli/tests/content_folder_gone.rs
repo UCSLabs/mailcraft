@@ -54,9 +54,10 @@ impl Drop for Temp {
 fn mail(n: u32) -> Vec<u8> {
     let text = format!("Line of message {n}, for the content folder.\r\n").repeat(60);
     let data = format!("File of message {n}.\r\n").repeat(100);
+    let long = format!("Header-of-message-{n} ").repeat(80);
     format!(
         "From: Zoe Park <zoe@example.org>\r\nTo: Ada <{ME}>\r\nSubject: Note {n}\r\nMessage-ID: <note-{n}@example.org>\r\n\
-         Date: Thu, 15 Oct 2026 09:3{n}:00 +0200\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n\
+         Date: Thu, 15 Oct 2026 09:3{n}:00 +0200\r\nX-Long: {long}\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n\
          --b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{text}\r\n--b\r\nContent-Type: application/octet-stream\r\n\
          Content-Disposition: attachment; filename=\"note-{n}.bin\"\r\n\r\n{data}\r\n--b--\r\n"
     )
@@ -190,6 +191,7 @@ impl Rig {
         let m = self.s.loaded_message(id).unwrap();
         assert!(m.body.text.contains(&format!("Line of message {n},")), "{}", m.body.text);
         assert!(m.attachments[0].data.starts_with(format!("File of message {n}.").as_bytes()));
+        assert!(format!("{:?}", m.all_headers()).contains(&format!("Header-of-message-{n}")), "its header lines");
     }
 }
 
@@ -231,6 +233,23 @@ fn a_message_opened_after_the_folder_went_is_downloaded_again_and_it_alone() {
         assert_eq!(r.fetch(Some(two)), 1);
         r.assert_whole(2);
         assert_eq!(r.s.mailbox.messages.values().filter(|m| m.account == r.account).count(), COUNT as usize, "no copy");
+    }
+}
+
+/// The folder went while the window was open: the file still counts all it held as there. The whole
+/// of what comes is written, what was in memory and what wasn't looked for too.
+#[test]
+fn a_message_whose_folder_went_while_it_was_open_is_whole_after_a_restart() {
+    for mut r in both("while-open") {
+        std::fs::remove_dir_all(r.folder()).unwrap();
+        store::clear_cache();
+        let id = r.note(1).id;
+        assert_eq!(r.show(1), Some(id));
+        assert_eq!(r.fetch(Some(id)), 1);
+        store::save(&r.tmp.file(), &r.s.mailbox).unwrap();
+        r.open();
+        r.assert_whole(1);
+        assert_eq!((r.show(1), r.waiting()), (None, 0), "nothing of it is asked for again");
     }
 }
 
