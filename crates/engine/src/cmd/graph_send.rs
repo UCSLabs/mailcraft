@@ -624,10 +624,10 @@ pub fn hold_lost(mb: &mut Mailbox, account: Id, ids: &[Id], server: &str, lang: 
     changed
 }
 
-/// Hold each of `refused`, a message of `account`'s Outbox its outgoing server refused for good
-/// and why (#2347): as one a Microsoft account's server refused is, it stays in the Outbox and
-/// isn't sent again until the owner says so (Send Again), so that the refusal is said once. The
-/// run told the owner already. Whether anything changed.
+/// Hold each of `refused`, a message of `account`'s Outbox its outgoing server refused for good,
+/// or one that can't go as it is (#1686), and why (#2347): as one a Microsoft account's server
+/// refused is, it stays in the Outbox and isn't sent again until the owner says so (Send Again),
+/// so that the refusal is said once. The run told the owner already. Whether anything changed.
 pub fn hold_refused(mb: &mut Mailbox, account: Id, refused: &[(Id, String)]) -> bool {
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
     let mut changed = false;
