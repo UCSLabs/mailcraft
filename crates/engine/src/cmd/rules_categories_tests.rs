@@ -65,8 +65,11 @@ fn a_run_that_only_lists_the_name_is_a_step_too() {
     let mut s = sample("Rule Made");
     run(&mut s, "rules.run", json!({}));
     s.mailbox.categories.retain(|c| c.name != "Rule Made");
+    let carried = |s: &Session| -> Vec<_> { s.mailbox.messages.values().map(|m| (m.id, m.categories.clone())).collect() };
+    let before = carried(&s);
     assert_eq!(run(&mut s, "rules.run", json!({}))["matched"], 0);
     assert_eq!(color(&mut s, "Rule Made"), Some(GREY_CATEGORY.hex()));
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(color(&mut s, "Rule Made"), None);
+    assert_eq!(carried(&s), before, "the second run is what was undone, not the first");
 }

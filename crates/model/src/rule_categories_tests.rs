@@ -166,32 +166,76 @@ fn mail_taken_into_another_account_has_its_category_listed_there() {
 
 /// A copy into another account that waits for the message to be here whole (#566), made after an
 /// earlier rule categorized it: the name is on that account's list, also when the owner renamed
-/// the category while the copy waited.
+/// the category, or switched off or deleted that rule, while the copy waited.
 #[test]
 fn a_copy_that_waited_has_an_earlier_rules_category_listed_there() {
-    for rename in [false, true] {
-        let mut mb = Mailbox::with_local_account("", "");
-        let a = mb.accounts[0].id;
-        let own = mb.add_account(Account { email: "b@example.org".into(), kind: AccountKind::Microsoft, ..Default::default() });
-        mb.categories.clear();
-        mb.account_categories.insert(own, Vec::new());
+    for meanwhile in ["nothing", "renamed", "other letters", "switched off", "deleted"] {
+        let (mut mb, a, own) = mailbox();
         let into = mb.add_folder(own, None, "Kept").unwrap();
-        rule(&mut mb, a, vec![categorize("Project")]);
+        let first = rule(&mut mb, a, vec![categorize("Project")]);
         rule(&mut mb, a, vec![Action::CopyTo(into)]);
-        let m = weekly(&mut mb, a, &[]);
+        let m = weekly(&mut mb, a, &["The sender's"]);
         mb.message_mut(m).unwrap().unfetched = true;
         mb.apply_rules(m, &clock());
         assert_eq!((mb.messages_in(into).count(), mb.categories_of(own).len()), (0, 0), "the copy waits");
-        let name = if rename { "Office" } else { "Project" };
-        if rename {
-            mb.rename_category(a, "Project", "Office").unwrap();
+        let mut name = "Project";
+        match meanwhile {
+            "renamed" => name = "Office",
+            "other letters" => name = "PROJECT",
+            "switched off" => mb.rules.iter_mut().find(|r| r.id == first).unwrap().enabled = false,
+            "deleted" => mb.rules.retain(|r| r.id != first),
+            _ => {}
+        }
+        if name != "Project" {
+            mb.rename_category(a, "Project", name).unwrap();
         }
         let mut mb: Mailbox = serde_json::from_str(&serde_json::to_string(&mb).unwrap()).unwrap();
         mb.message_mut(m).unwrap().unfetched = false;
         mb.run_waiting_rules(m, &clock());
-        assert_eq!(mb.messages_in(into).next().unwrap().categories, [name]);
-        assert_eq!(mb.categories_of(own), [tagged(name, GREY_CATEGORY)]);
-        assert_eq!(mb.categories, [tagged(name, GREY_CATEGORY)]);
+        assert_eq!(mb.messages_in(into).next().unwrap().categories, ["The sender's", name], "{meanwhile}");
+        assert_eq!(mb.categories_of(own), [tagged(name, GREY_CATEGORY)], "{meanwhile}");
+        assert_eq!(mb.categories, [tagged(name, GREY_CATEGORY)], "{meanwhile}");
+    }
+}
+
+/// Many rules that give the same few names are as many as the names, however often they are given.
+#[test]
+fn names_given_over_and_over_leave_room_for_a_later_one() {
+    let (mut mb, a, own) = mailbox();
+    let into = mb.add_folder(own, None, "Kept").unwrap();
+    for _ in 0..MAX_RULES - 2 {
+        rule(&mut mb, a, vec![categorize("A"), categorize("b"), categorize("B")]);
+    }
+    rule(&mut mb, a, vec![categorize("Project")]);
+    rule(&mut mb, a, vec![Action::CopyTo(into)]);
+    let m = weekly(&mut mb, a, &[]);
+    mb.message_mut(m).unwrap().unfetched = true;
+    mb.apply_rules(m, &clock());
+    assert_eq!(mb.message(m).unwrap().rules_waiting.as_ref().unwrap().categorized, ["A", "b", "Project"]);
+    mb.message_mut(m).unwrap().unfetched = false;
+    mb.run_waiting_rules(m, &clock());
+    assert_eq!(mb.categories_of(own).iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["A", "b", "Project"]);
+}
+
+/// Only what the rules that acted gave it is listed there: not a name the mail came with, though
+/// a rule that didn't take it, or is off here while its server still has it on, gives it too.
+#[test]
+fn a_name_no_rule_gave_isnt_listed_where_the_mail_goes() {
+    for now in [false, true] {
+        let (mut mb, here, own) = mailbox();
+        let into = mb.add_folder(own, None, "Kept").unwrap();
+        rule(&mut mb, here, vec![categorize("Elsewhere")]);
+        mb.rules[0].conditions = vec![Condition::SubjectContains(vec!["Monthly".into()])];
+        rule(&mut mb, here, vec![categorize("Off here")]);
+        mb.rules[1].enabled = false;
+        if now {
+            mb.rules[1].server = Some(ServerRule { id: "r1".into(), synced_enabled: true, ..Default::default() });
+        }
+        rule(&mut mb, here, vec![Action::MoveTo(into)]);
+        let m = weekly(&mut mb, here, &["Elsewhere", "Off here"]);
+        mb.run_rules(m, now, &clock());
+        assert_eq!(mb.messages_in(into).count(), 1);
+        assert!(mb.categories_of(own).is_empty() && mb.categories.is_empty());
     }
 }
 

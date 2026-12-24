@@ -4,7 +4,7 @@
 //! and how far each IMAP folder has been read, stay as they are.
 
 use mailcraft_model::sync::{FolderDelta, SyncResult};
-use mailcraft_model::{Address, FolderKind, Id, Message};
+use mailcraft_model::{Address, FolderKind, GREY_CATEGORY, Id, Message, Rgb};
 use serde_json::json;
 
 use crate::Session;
@@ -60,6 +60,31 @@ fn undo_keeps_a_category_a_rule_listed_for_mail_that_came_in_after_it() {
     s.run("edit.redo", &json!({})).unwrap();
     assert!(on(&s, "By hand") && on(&s, "Rule Made"));
     assert_eq!(s.mailbox.categories.iter().filter(|c| c.name == "Rule Made").count(), 1);
+}
+
+/// The step put on the list the very name that a rule then gives mail that arrives: undone, the
+/// name stays for that mail, in grey as the rule would have listed it. Mail that comes with the
+/// name from its sender, which no rule gives, doesn't keep it there.
+#[test]
+fn undo_keeps_a_category_it_listed_that_a_rule_gave_later_mail() {
+    for by_a_rule in [true, false] {
+        let (mut s, a, inbox, _) = imap();
+        if by_a_rule {
+            let conditions = json!([{"type": "subjectContains", "value": "Weekly"}]);
+            let actions = json!([{"type": "categorize", "value": "Project"}]);
+            s.run("rules.add", &json!({"name": "T", "account": a, "conditions": conditions, "actions": actions})).unwrap();
+        }
+        s.run("category.set", &json!({"name": "Project", "color": "#2E8B57"})).unwrap();
+        let categories = if by_a_rule { vec![] } else { vec!["Project".to_string()] };
+        arrives(&mut s, a, Some(inbox), 6, vec![Message { categories, ..received(6, "Weekly") }]);
+        assert!(s.mailbox.message(with_subject(&s, "Weekly").unwrap()).unwrap().has_category("Project"));
+        let color = |s: &Session| s.mailbox.category("Project").map(|c| c.color);
+
+        s.run("edit.undo", &json!({})).unwrap();
+        assert_eq!(color(&s), by_a_rule.then_some(GREY_CATEGORY));
+        s.run("edit.redo", &json!({})).unwrap();
+        assert_eq!(color(&s), Rgb::parse("#2E8B57"));
+    }
 }
 
 #[test]

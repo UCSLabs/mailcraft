@@ -1071,7 +1071,8 @@ fn by_events<T: Clone>(then: Vec<T>, now: &[T], event: impl Fn(&T) -> Id, mine: 
 
 /// A category that came onto the list the accounts share since the change, given by a rule to mail
 /// that arrived meanwhile, stays on it (#2171): only what the change itself did to the list goes
-/// back.
+/// back. A name the change put there that a rule gave such mail too stays, in grey, as that rule
+/// would have listed it.
 fn shared_categories_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
     if out.categories == now.categories {
         return;
@@ -1079,10 +1080,39 @@ fn shared_categories_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
     let mut have: HashSet<String> = out.categories.iter().map(|c| category_key(&c.name)).collect();
     for c in &now.categories {
         let key = category_key(&c.name);
-        if out.categories.len() < mailcraft_model::MAX_CATEGORIES && !touched.shared_categories.contains(&key) && have.insert(key) {
-            out.categories.push(c.clone());
+        if out.categories.len() >= mailcraft_model::MAX_CATEGORIES || have.contains(&key) {
+            continue;
         }
+        let color = if !touched.shared_categories.contains(&key) {
+            c.color
+        } else if given_by_a_rule_since(out, touched, now, &c.name) {
+            mailcraft_model::GREY_CATEGORY
+        } else {
+            continue;
+        };
+        have.insert(key);
+        out.categories.push(mailcraft_model::Category { name: c.name.clone(), color });
     }
+}
+
+/// Whether a rule here gave the category `name` to mail that uses the shared list since the
+/// change: mail the change didn't touch, which hadn't the category before it (in `out`), and which
+/// a rule that gives it is for.
+fn given_by_a_rule_since(out: &Mailbox, touched: &Touched, now: &Mailbox, name: &str) -> bool {
+    let gives = |action: &mailcraft_model::Action| matches!(action, mailcraft_model::Action::Categorize(n) if same_category(n, name));
+    let accounts: BTreeSet<Id> = now
+        .accounts
+        .iter()
+        .map(|a| a.id)
+        .filter(|a| now.category_list_owner(*a).is_none() && now.rules.iter().any(|r| r.is_for(*a) && r.actions.iter().any(gives)))
+        .collect();
+    !accounts.is_empty()
+        && now.messages.values().any(|m| {
+            accounts.contains(&m.account)
+                && !touched.changed_messages.contains(&m.id)
+                && m.has_category(name)
+                && !out.message(m.id).is_some_and(|was| was.has_category(name))
+        })
 }
 
 /// Each account's list of categories in `out` with what reads have done to it since kept, and

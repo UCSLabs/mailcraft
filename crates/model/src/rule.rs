@@ -826,6 +826,11 @@ pub struct RulesWaiting {
     /// moves it into another account (#566).
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub marked: Option<Marks>,
+    /// The categories it carries that the rules which acted as it arrived named, each once: a rule
+    /// that waits and takes it into another account has them on that account's list (#2171),
+    /// whatever became of those rules since. A rename meanwhile renames them.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub categorized: Vec<String>,
     /// Whether that folder lay in Deleted Items then (a rule's Delete put it there). One that lies
     /// there only since (deleted meanwhile with its folder, which keeps the folder's id) is let
     /// alone.
@@ -996,12 +1001,6 @@ impl Rule {
         }
         let then = then.join(", ");
         if except.is_empty() { format!("When {when}: {then}") } else { format!("When {when}, except if {except}: {then}") }
-    }
-
-    /// Whether it runs here: when it is switched on, or, on new mail, when its server last had it
-    /// on.
-    pub fn runs(&self) -> bool {
-        self.enabled || self.server.as_ref().is_some_and(|s| s.synced_enabled)
     }
 
     /// Whether it names the category `name`, as a rule matches a category
