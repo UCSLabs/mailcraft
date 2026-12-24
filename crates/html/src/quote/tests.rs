@@ -346,3 +346,92 @@ fn a_signature_with_no_picture_from_a_file_names_none() {
         assert_eq!(signature_file_picture(html), None, "{html}");
     }
 }
+
+/// `html` as the owner's signature goes out.
+fn signed(html: &str) -> String {
+    signature_html(html, None)
+}
+
+/// #1652: what a signature's style sheet says of its elements goes out on them, so that it keeps
+/// its look and can't give one to the rest of the message.
+#[test]
+fn a_signature_keeps_the_look_its_style_sheet_gives_it() {
+    let html = "<style>.card { color:#1f4e79; font-weight:bold }</style>\n<div class=\"card\">Northwind Studio</div>\n<div>Priya Raman</div>";
+    let out = signed(html);
+    assert_eq!(out.trim(), "<div style=\"color:#1f4e79;font-weight:bold\" class=\"card\">Northwind Studio</div>\n<div>Priya Raman</div>");
+    assert_eq!(signed(&out), out, "cleaned again, it stays as it is");
+    // Mail being quoted carries nothing of its sheets, as before.
+    assert!(!quotable(html).contains("color"));
+}
+
+/// The order of the cascade: specificity, the element's own `style`, then `!important`.
+#[test]
+fn a_signatures_own_styles_and_important_rules_keep_their_order() {
+    let html = "<style>td.a{color:red;padding:4px} td{color:green;width:50px!important} #x{margin:0}</style>\
+                <table><tr><td id=\"x\" class=\"a\" style=\"color:blue;width:10px\">Priya</td><td>Raman</td></tr></table>";
+    let out = signed(html);
+    assert!(out.contains("<td style=\"color:red;padding:4px;margin:0;color:blue;width:10px;width:50px\""), "{out}");
+    assert!(out.contains("<td style=\"color:green;width:50px\">Raman"), "{out}");
+}
+
+/// Declarations MailCraft itself has no use for are the recipient's to show; those that load or
+/// run something, and Word's notes to itself, go nowhere.
+#[test]
+fn a_signatures_sheet_is_carried_beyond_what_is_drawn_here_and_never_loads_anything() {
+    let html = "<style><!--\r\n@page WordSection1 {size:612.0pt 792.0pt;}\r\n@font-face {font-family:Calibri; src:url(https://t.example/f.woff)}\r\n\
+                P.MsoNormal {mso-style-parent:\"\"; margin:0cm;\r\n letter-spacing:.5pt; font-family:\"Calibri\",sans-serif}\r\n\
+                .MsoNormal {background:#eef url(https://t.example/p.png) no-repeat; list-style:url(https://t.example/l.png); --brand:red;\
+                behavior:url(x.htc); cursor:u\\72l(https://t.example/c)}\r\n--></style>\
+                <p class=MsoNormal>Priya Raman</p>";
+    let out = signed(html);
+    for kept in ["margin:0cm", "letter-spacing:.5pt", "font-family:&quot;Calibri&quot;,sans-serif", "#eef"] {
+        assert!(out.contains(kept), "{kept} missing from {out}");
+    }
+    for gone in ["t.example", "url", "mso-style", "--brand", "behavior", "@", "cursor"] {
+        assert!(!out.contains(gone), "{gone} in {out}");
+    }
+}
+
+/// Two declarations that are safe apart don't load anything together.
+#[test]
+fn a_signatures_declarations_make_nothing_risky_together() {
+    let out = signed(
+        "<style>p{color:ur/*;font-size:*/l(https://t.example/x)}</style><p style=\"letter-spacing:ur/*;font-size:*/l(https://t.example/y)\">Priya</p>",
+    );
+    assert!(!out.contains("t.example"), "{out}");
+}
+
+/// What a sheet hides is not sent, and what it says for another window than the one the signature
+/// was written in is left out.
+#[test]
+fn a_signature_is_read_in_a_wide_light_window() {
+    let html = "<style>.no{display:none} p{color:navy} @media (max-width:400px){p{color:red}} @media (prefers-color-scheme:dark){p{color:white}} \
+                @media print{p{color:black}} a:hover{color:lime} a:link{color:teal}</style>\
+                <p>Priya</p><p class=\"no\">Hidden</p><a href=\"https://lumen.example\">Lumen</a>";
+    let out = signed(html);
+    assert_eq!(out, "<p style=\"color:navy\">Priya</p><a style=\"color:teal\" href=\"https://lumen.example\">Lumen</a>");
+}
+
+/// The `<body>` is not carried; what its text took over from it is.
+#[test]
+fn a_signatures_body_leaves_its_text_look() {
+    let html = "<html><head><style>BODY{font-family:Georgia;margin:40px;width:800px} p{margin:0}</style></head>\
+                <body style=\"color:#333;padding:9px\"><p>Priya</p></body></html>";
+    assert_eq!(signed(html), "<div style=\"font-family:Georgia;color:#333\"><p style=\"margin:0\">Priya</p></div>");
+    assert_eq!(signed("<body style=\"margin:0\"><p>Priya</p></body>"), "<p>Priya</p>");
+    assert_eq!(quotable(html), "<p>Priya</p>");
+}
+
+/// A sheet can't make a signature grow without end: past the cap, elements keep their own `style`.
+#[test]
+fn a_signatures_styles_are_bounded() {
+    let html = format!("<style>b{{font-family:\"{}\"}}</style>{}", "x".repeat(1_000), "<b style=\"color:red\">a</b>".repeat(2_000));
+    let out = signed(&html);
+    assert!(out.len() < MAX_SIGNATURE_STYLES + html.len(), "{}", out.len());
+    assert_eq!(
+        out.matches("<b style=\"color:red\">a</b>").count()
+            + out.matches("xxx;color:red\">a</b>").count()
+            + out.matches("x&quot;;color:red\">a</b>").count(),
+        2_000
+    );
+}

@@ -362,3 +362,13 @@ fn html_that_shows_nothing_is_not_sent_as_written_and_the_text_goes_instead() {
     assert!(signature.html().is_none(), "no blank HTML for recipients who read HTML");
     assert_eq!(signature.plain().trim(), "Ada Lovelace");
 }
+
+/// #1652: the look the server's signature has from a style sheet is kept, on the elements it is of.
+#[test]
+fn the_servers_signature_keeps_the_look_of_its_style_sheet() {
+    let (mut s, account) = session();
+    let html = "<html><head><style>.name{color:#1f4e79;letter-spacing:1px}</style></head><body><div class=\"name\">Ada Lovelace</div></body></html>";
+    apply_ews_mail(&mut s, result(account, Some(EwsSignature { html: html.into(), ..server_signature() }))).unwrap();
+    let kept = s.mailbox.signature(NAME).and_then(|x| x.html()).unwrap();
+    assert_eq!(kept, "<div style=\"color:#1f4e79;letter-spacing:1px\" class=\"name\">Ada Lovelace</div>");
+}

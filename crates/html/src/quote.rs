@@ -196,6 +196,30 @@ const ATTRIBUTES: [&str; 34] = [
 /// something; a style holding one of these is left out whole.
 const RISKY_STYLE: [&str; 9] = ["url(", "image(", "image-set(", "expression(", "@import", "behavior", "-moz-binding", "javascript:", "vbscript:"];
 
+/// Most bytes of `style` attributes that a signature's sheet gives it; the elements after keep their
+/// own. (A draft is read back whole only up to [`MAX_INPUT`](crate::MAX_INPUT).)
+const MAX_SIGNATURE_STYLES: usize = crate::MAX_INPUT / 4;
+
+/// What is carried of the look of a signature's `<body>` ([`Quoter::open_body`]): what the text in
+/// it takes over, and the background its colour is read on; never its margins or its size.
+const BODY_LOOK: [&str; 15] = [
+    "background",
+    "background-color",
+    "color",
+    "direction",
+    "font",
+    "font-family",
+    "font-size",
+    "font-style",
+    "font-variant",
+    "font-weight",
+    "letter-spacing",
+    "line-height",
+    "text-align",
+    "text-transform",
+    "word-spacing",
+];
+
 /// `html` reduced to what may go out under a reply or forward: the inside of its `<body>` (all of
 /// it when it has none), written anew with the elements and attributes that give it its look.
 ///
@@ -263,6 +287,13 @@ pub fn quotable_with_pictures(html: &str, written: &mut WrittenPicture<'_>, envs
 
 /// Clean the owner's signature with the same bounds as quoted mail, keeping picture
 /// descriptions for its plain-text stand-in. Only pictures the reader draws are carried.
+///
+/// The look its style sheet gives it (#1652) goes on the elements themselves, as `style`
+/// attributes in the order of the cascade: a `<style>` in the middle of a message would style the
+/// rest of it and the original quoted below, and many mail programs leave one out. So what only a
+/// sheet can say is not carried: the looks for another width or for dark windows (`@media`), for a
+/// link under the pointer, `::before`. What a `<body>` says of the text in it goes on a `<div>` in
+/// its place.
 /// Supplying `written` carries embedded pictures as parts; `None` cleans existing CID HTML.
 pub fn signature_html(html: &str, written: Option<&mut WrittenPicture<'_>>) -> String {
     quote(html, written, &[Env::default()], None, None, true).html
@@ -312,10 +343,11 @@ fn quote(
     let last = seen.shown.len().checked_sub(1);
     let mut after = seen.after.iter().peekable();
     let mut drawn = seen.drawn.iter().peekable();
-    let mut q = Quoter { written, draft_link, signature, draft_style_left: crate::MAX_INPUT, ..Quoter::default() };
+    let mut q =
+        Quoter { written, draft_link, signature, style_left: if signature { MAX_SIGNATURE_STYLES } else { crate::MAX_INPUT }, ..Quoter::default() };
     // The message's style sheets are read to see what the sender hid with them; they are not
-    // carried.
-    let mut sheet = Sheet::read_in(html, env);
+    // carried (what one says of the owner's signature is, on its elements: `Quoter::style`).
+    let mut sheet = if signature { Sheet::read_whole_in(html, env) } else { Sheet::read_in(html, env) };
     let mut opened = 0usize;
     let mut before = None;
     let mut tokens = Tokenizer::new(html);
@@ -361,8 +393,8 @@ struct Quoter<'a, 'w> {
     signature: bool,
     /// The first picture left out because it is a file on this computer.
     file_picture: Option<String>,
-    /// Limit the copied styles that one sheet can add to a draft prefix.
-    draft_style_left: usize,
+    /// Limit the copied styles that one sheet can add to a draft prefix or a signature.
+    style_left: usize,
     /// Where the pictures written into the message go, when they are carried.
     written: Option<&'a mut WrittenPicture<'w>>,
     /// The `<img>` being written was drawn by the reading pane, with the picture written into the
@@ -399,9 +431,12 @@ impl Quoter<'_, '_> {
                     written,
                     draft_link: self.draft_link,
                     signature: self.signature,
-                    draft_style_left: self.draft_style_left,
+                    style_left: self.style_left,
                     ..Quoter::default()
                 };
+                if self.signature {
+                    self.open_body(tag);
+                }
             }
             return;
         }
@@ -502,7 +537,7 @@ impl Quoter<'_, '_> {
         }
         self.out.push('<');
         self.out.push_str(kept);
-        let style = self.draft_style(tag);
+        let style = self.style(tag);
         if let Some(style) = &style {
             self.out.push_str(" style=\"");
             self.out.push_str(style);
@@ -541,18 +576,42 @@ impl Quoter<'_, '_> {
         }
     }
 
-    /// The draft editor sees the prefix without its sheet. Carry safe declarations at their
-    /// original priority so the visible text keeps the look it had in the whole document.
-    fn draft_style(&mut self, tag: &Tag<'_>) -> Option<String> {
-        self.draft_link?;
+    /// The `<div>` that says of a signature's text what its `<body>` did, when it said anything:
+    /// only what the text in it takes over, and the background it was to be read on.
+    fn open_body(&mut self, body: &Tag<'_>) {
+        let own = body.attr("style");
+        let cascade = body.sheet.as_ref().map_or_else(|| own.clone().unwrap_or_default(), |applied| applied.cascade(own.as_deref()));
+        if let Some(style) = self.look(&cascade, |property| BODY_LOOK.iter().any(|kept| property.eq_ignore_ascii_case(kept))) {
+            self.out.push_str("<div style=\"");
+            self.out.push_str(&style);
+            self.out.push_str("\">");
+            self.open.push("div");
+        }
+    }
+
+    /// What an element's sheet and its own `style` say of it, for one that goes where its sheet
+    /// doesn't: into the draft editor, so that the visible text keeps the look it had in the whole
+    /// document, or out with the owner's signature. `None` leaves its own `style` as it is.
+    fn style(&mut self, tag: &Tag<'_>) -> Option<String> {
+        if self.draft_link.is_none() && !self.signature {
+            return None;
+        }
         let applied = tag.sheet.as_ref()?;
-        let cascade = applied.cascade(tag.attr("style").as_deref());
-        let mut declarations: Vec<_> = crate::style::declarations(&cascade).collect();
+        self.look(&applied.cascade(tag.attr("style").as_deref()), |_| true)
+    }
+
+    /// The safe declarations of `cascade` that are `wanted`, at their original priority, as the
+    /// value of a `style` attribute.
+    fn look(&mut self, cascade: &str, wanted: fn(&str) -> bool) -> Option<String> {
+        let mut declarations: Vec<_> = crate::style::declarations(cascade).filter(|(property, _)| wanted(property)).collect();
         let mut kept = Vec::new();
         let mut left = crate::style::MAX_STYLE;
         // With too many declarations, keep the end of the cascade as the sheet reader does.
         while let Some((property, value)) = declarations.pop() {
-            if risky_style(property) || risky_style(value) {
+            // (A picture behind it is not carried; the colour beside it is.)
+            let plain = property.eq_ignore_ascii_case("background").then(|| crate::bg::without_urls(value));
+            let value = plain.as_deref().unwrap_or(value).trim();
+            if value.is_empty() || risky_style(property) || risky_style(value) {
                 continue;
             }
             let len = property.len() + value.len() + 2;
@@ -563,11 +622,16 @@ impl Quoter<'_, '_> {
             kept.push(format!("{property}:{value}"));
         }
         kept.reverse();
-        let style = escape(&kept.join(";"));
-        if style.is_empty() || style.len() > self.draft_style_left {
+        let style = kept.join(";");
+        // (Nor may two of them make together what neither is.)
+        if risky_style(&style) {
             return None;
         }
-        self.draft_style_left -= style.len();
+        let style = escape(&style);
+        if style.is_empty() || style.len() > self.style_left {
+            return None;
+        }
+        self.style_left -= style.len();
         Some(style)
     }
 

@@ -1172,3 +1172,47 @@ fn a_signature_saved_with_a_picture_from_a_file_still_goes_out() {
     let sent = s.mailbox.message(id).unwrap().body.html.clone().unwrap();
     assert!(sent.contains("<b>Avery Quinn</b>") && !sent.contains("logo.png"), "{sent}");
 }
+
+/// #1652's own example: the look a signature's style sheet gives it is in the draft, in the draft
+/// opened and saved again, and in the message sent, under a reply too, where it styles nothing of
+/// the original quoted below.
+#[test]
+fn an_html_signature_keeps_the_look_of_its_style_sheet_in_drafts_and_sent_mail() {
+    let signature = "<style>\r\n.card { color:#1f4e79; font-weight:bold; letter-spacing:1px }\r\nP { color:gray }\r\n</style>\
+                     <div class=\"card\">Northwind Studio</div><p>Priya Raman</p>";
+    let card = "<div style=\"color:#1f4e79;font-weight:bold;letter-spacing:1px\" class=\"card\">Northwind Studio</div><p style=\"color:gray\">Priya Raman</p>";
+    for reply in [false, true] {
+        let mut s = session();
+        run(&mut s, "signature.html", json!({"name": "Standard", "html": signature}));
+        run(&mut s, "signature.defaults", json!({"new": "Standard", "reply": "Standard"}));
+        if reply {
+            let original = s
+                .mailbox
+                .messages
+                .values()
+                .find(|m| m.body.html.is_none() && !m.draft && !m.from.email.is_empty() && !m.body.text.is_empty())
+                .map(|m| m.id)
+                .unwrap();
+            s.mailbox.message_mut(original).unwrap().body.html = Some("<p class=\"card\">The original</p>".into());
+            run(&mut s, "mail.reply", json!({"id": original}));
+        } else {
+            run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "body": "Hello"}));
+        }
+        run(&mut s, "compose.formatHtml", json!({}));
+        run(&mut s, "compose.saveDraft", json!({}));
+        let draft = s.compose.as_ref().unwrap().draft.unwrap();
+        for _ in 0..2 {
+            let html = s.mailbox.message(draft).unwrap().body.html.clone().unwrap();
+            assert!(html.contains(card) && !html.contains("<style"), "{html}");
+            assert_eq!(html.contains("<p class=\"card\">The original</p>"), reply, "{html}");
+            run(&mut s, "compose.close", json!({}));
+            run(&mut s, "mail.editDraft", json!({"id": draft}));
+            assert!(s.compose.as_ref().unwrap().signature_html().is_some_and(|html| html.contains(card)), "it is a signature still");
+            run(&mut s, "compose.saveDraft", json!({}));
+        }
+        let id = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+        let sent = s.mailbox.message(id).unwrap().body.html.clone().unwrap();
+        assert!(sent.contains(card) && !sent.contains("<style"), "{sent}");
+        assert_eq!(sent.contains("<p class=\"card\">The original</p>"), reply, "{sent}");
+    }
+}
