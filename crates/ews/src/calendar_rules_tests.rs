@@ -1000,9 +1000,9 @@ fn a_calendar_list_that_moved_between_two_pages_is_not_whole() {
         let (ids, complete, _) = listed_from([folders_page(true, "<t:Folders/>", "0")].into_iter().chain(two.clone()).collect());
         assert_eq!((ids.as_str(), complete), (listed, whole), "{case}");
         // And so in Deleted Items, beside a list that is whole.
-        // (Where the first page alone says that it isn't whole, the second isn't asked for.)
-        let asked = if first.contains(' ') { 2 } else { 1 };
-        let pages = two.into_iter().take(asked).chain([folders_page(true, &calendars("k-1"), "1")]).collect();
+        // (Every page of it is read, whole or not: what any of them has isn't listed.)
+        let all = calendars(&format!("k-1 {listed}"));
+        let pages = two.into_iter().chain([folders_page(true, &all, "")]).collect();
         let (ids, complete, _) = listed_from(pages);
         assert_eq!((ids.as_str(), complete), ("k-1", whole), "{case}, in Deleted Items");
     }

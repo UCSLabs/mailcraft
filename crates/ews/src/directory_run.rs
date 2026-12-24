@@ -680,6 +680,7 @@ impl<E: HttpExchange> Run<'_, E> {
     /// The folders of `class` anywhere in Deleted Items, and whether that is all of them.
     async fn deleted_of(&mut self, class: &str, mailbox: Option<&str>) -> Result<(HashSet<FolderId>, bool), Asked> {
         let mut deleted = HashSet::new();
+        let mut whole = true;
         let mut so_far = crate::folder::ListedSoFar::default();
         for _ in 0..MAX_PAGES {
             let mut find = FindFolder::new(DistinguishedFolder::DeletedItems, true, so_far.offset, 512);
@@ -694,19 +695,17 @@ impl<E: HttpExchange> Run<'_, E> {
                     return Ok((deleted, false));
                 }
             };
-            // (One listed that couldn't be read may be one of them.)
-            let whole = !page.holds_back(&mut so_far);
+            // (One listed that couldn't be read may be one of them. The pages after are read all the
+            // same: a calendar deleted is one the list of calendars must not show again.)
+            whole &= !page.holds_back(&mut so_far);
             for folder in page.folders.into_iter().filter(|folder| folder.class.eq_ignore_ascii_case(class)) {
                 if deleted.len() >= MAX_FOLDERS_LISTED && !deleted.contains(&folder.id) {
                     return Ok((deleted, false));
                 }
                 deleted.insert(folder.id);
             }
-            if !whole {
-                return Ok((deleted, false));
-            }
             if page.last || page.listed == 0 {
-                return Ok((deleted, page.last));
+                return Ok((deleted, whole && page.last));
             }
         }
         Ok((deleted, false))
