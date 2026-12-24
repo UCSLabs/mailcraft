@@ -8007,6 +8007,9 @@ impl MailApp {
         if let Err(why) = self.keep_signature()
             && self.hold_signature(true)
         {
+            // A close that waited for a save would come by itself, and be taken for the next one.
+            self.closing_after_save = None;
+            self.quit_requested = false;
             let text = crate::i18n::fmt(tl!("The signature couldn't be saved: {why}. Close again to leave it unsaved."), &[("why", &why)]);
             signatures::refuse(self, text);
             return false;
