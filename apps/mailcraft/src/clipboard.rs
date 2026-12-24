@@ -295,17 +295,35 @@ fn html_of(html: &str) -> Option<String> {
         return None;
     }
     // Windows' own reader (`clipboard-win`) already hands over the fragment alone: a spreadsheet's
-    // rows with no table around them, which would paste as loose lines of text.
+    // rows with no table around them, which would paste as loose lines of text. (One cell is meant
+    // to: `loose_rows`.)
     // (Unless that alone would make it more than the engine takes: then as it came.)
     const AROUND: usize = "<table></table>".len();
     let wrap = loose_rows(&html) && html.len().saturating_add(AROUND) <= MAX_HTML;
     Some(if wrap { format!("<table>{html}</table>") } else { html.into_owned() })
 }
 
-/// Rows or cells of a table, first thing (a table inside a cell is still a cell's).
+/// Rows or cells of a table, first thing (a table inside a cell is still a cell's). One cell alone
+/// is not: it goes on as it came, and the engine makes text in the line of it (#3249).
 fn loose_rows(html: &str) -> bool {
     let name = tag_name(html.trim_start());
-    ["tr", "td", "th", "col", "colgroup", "tbody", "thead", "tfoot"].iter().any(|tag| name.eq_ignore_ascii_case(tag))
+    ["tr", "td", "th", "col", "colgroup", "tbody", "thead", "tfoot"].iter().any(|tag| name.eq_ignore_ascii_case(tag)) && !one_cell(html)
+}
+
+/// Whether the rows `html` hold one cell and no more, not counting those of a table inside it.
+fn one_cell(html: &str) -> bool {
+    let mut rest = html;
+    let (mut cells, mut inside) = (0usize, 0usize);
+    while let Some(tag) = next_tag(&mut rest) {
+        match tag_name(tag).to_ascii_lowercase().as_str() {
+            "table" => inside = inside.saturating_add(1),
+            "/table" => inside = inside.saturating_sub(1),
+            "td" | "th" if inside == 0 && cells == 1 => return false,
+            "td" | "th" if inside == 0 => cells = 1,
+            _ => {}
+        }
+    }
+    cells == 1
 }
 
 /// The whole name of the tag `tag` starts with (`/table` for an end tag): `tr-x` is not `tr`.
@@ -333,7 +351,8 @@ fn after_raw_text<'a>(name: &str, rest: &'a str) -> Option<&'a str> {
 /// header (`Version:0.9 StartHTML:… <html>… <!--StartFragment-->…<!--EndFragment-->…`): then
 /// what was copied is the fragment between the markers, else everything from the first tag.
 /// A spreadsheet (Excel) puts the markers inside its `<table>`, around the rows alone: then the
-/// rows go back into that table's own start (its tag and columns), with none of its other rows.
+/// rows go back into that table's own start (its tag and columns), with none of its other rows,
+/// unless they are one cell alone.
 fn fragment(html: &str) -> std::borrow::Cow<'_, str> {
     if !html.starts_with("Version:") {
         return html.into();
