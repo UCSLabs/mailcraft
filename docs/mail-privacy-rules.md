@@ -26,7 +26,15 @@ The detailed rules behind `AGENTS.md` › Mail is private and mail is hostile. R
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-23 | patch | What an interrupted change of encryption left goes only on the owner's say-so; `ui.encryptionLeftovers` is refused |
+| 2026-12-22 | minor | An encrypted mailbox leaves nothing in the clear beside it, and its key is the owner's alone |
+| 2026-12-22 | minor | B11: a picture's `http` address is asked for over `https` first, and over `http` only on the owner's yes; ending every Microsoft session |
+| 2026-12-22 | patch | Ending every Microsoft session takes an administrator's approval, which the approval link now asks for |
+| 2026-12-19 | patch | GHSA-pcvw-p8q8-7gc3: a Microsoft account is named in the credential store by its address alone only while it signs in with Microsoft; one a file gives an own provider's sign-in is bound to that provider's settings and never finds the owner's Microsoft sign-in, and only an IMAP account gives a refresh token back to an own provider; removing an account with an own provider, or one in a mailbox that isn't the owner's, leaves an entry under the old name for its address |
+| 2026-12-19 | patch | GHSA-m8gv-9w82-whgj: a background job still running when the owner changes how an account signs in keeps nothing it renewed for the old sign-in, and Undo or Redo of another client id or directory lets go of the sign-in held for the one it had |
+| 2026-12-19 | minor | #1313: only an alias is the owner's own; a send-as address is only offered in From |
 | 2026-12-13 | minor | #1524: a message's pictures go through its account's server when that stores messages encrypted and offers to fetch them; they are downloaded directly only when its session says it doesn't |
+| 2026-12-12 | minor | #209 D9: contacts' changes go up to a contacts server behind `MAILCRAFT_DAV=1`: to the origins a read may go to, into the server's own card, never over a version that wasn't seen |
 | 2026-12-12 | minor | #209: reading calendars from a calendar server is on in the desktop app, as a preview (`MAILCRAFT_DAV=0` turns it off); nothing is asked of a server before the owner sets one up; sending changes has a switch of its own, off; an invitation is answered by mail, and a calendar's address there goes to no other server |
 | 2026-12-12 | patch | #209: contacts on a contacts server are read too, by the same rules |
 | 2026-12-12 | minor | #2689: a 401 of iCloud's own DAV hosts that asks with `X-MobileMe-AuthToken` and no Basic is answered with the password, over `https` on port 443 only, in Find and in the DAV job; a bare 401 of its numbered hosts (`p07-caldav.icloud.com`) counts as its named ones' does, and so does that of an iCloud host the owner agreed to |
