@@ -501,6 +501,27 @@ fn a_series_moved_past_midnight_here_skips_the_same_days_there() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A daily series moved within its day here, which is another day by its own clock: the day
+/// deleted here stays deleted. So it is with one that names every weekday.
+#[test]
+fn a_daily_series_moved_within_its_day_here_skips_the_same_day() {
+    let within = ["2026-11-02T02:00", "2026-11-02T17:00"];
+    let beyond = ["2026-11-02T02:00", "2026-11-02T17:00", "2026-11-03T02:00", "2026-11-03T17:00", "2026-11-02T17:00"];
+    for (rule, starts) in [("RRULE:FREQ=DAILY", &beyond[..]), ("RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA,SU", &within[..])] {
+        let (mut s, _, series, dir) = kept("daily-elsewhere", &weekly().replace(RULE, rule));
+        s.clock.offset = None;
+        s.clock.zone = Some(mailcraft_time::Zone::named("Europe/Berlin").unwrap());
+        s.settle_zone();
+        s.clock.zone = Some(mailcraft_time::Zone::named("Asia/Tokyo").unwrap());
+        assert!(s.settle_zone());
+        for start in starts {
+            s.run("calendar.move", &json!({"id": series, "start": start})).unwrap();
+            assert_eq!(s.mailbox.event(series).unwrap().exceptions, [day("2026-11-09")], "{rule} {start}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
 /// A server's series may start on a day its rule doesn't name: it can still change its time.
 #[test]
 fn a_series_that_starts_off_its_days_there_may_change_its_time() {
@@ -535,6 +556,50 @@ fn a_series_of_rare_days_moved_skips_the_same_occurrence() {
     s.run("calendar.delete", &json!({"id": e, "occurrence": "2026-05-29"})).unwrap();
     s.run("calendar.move", &json!({"id": e, "start": "2025-10-31T09:00"})).unwrap();
     assert_eq!(s.mailbox.event(e).unwrap().exceptions, [day("2026-10-30")]);
+}
+
+/// A series moved onto days it falls on already (by whole weeks, a daily one by any days) starts
+/// sooner or later: the days deleted from it stay deleted, and no other goes.
+#[test]
+fn a_series_moved_onto_its_own_days_skips_the_same_days() {
+    for (freq, start, to, skipped, wanted) in [
+        ("weekly", "2026-01-05", "2026-02-02", ["2026-01-12", "2026-03-02"], ["2026-01-12", "2026-03-02"]),
+        ("weekly", "2026-02-02", "2026-01-05", ["2026-02-02", "2026-03-02"], ["2026-02-02", "2026-03-02"]),
+        ("weekly", "2026-01-05", "2026-02-03", ["2026-01-12", "2026-03-02"], ["2026-02-10", "2026-03-31"]),
+        ("daily", "2026-01-05", "2026-01-07", ["2026-01-06", "2026-01-20"], ["2026-01-06", "2026-01-20"]),
+        ("daily", "2026-01-05", "2026-01-03", ["2026-01-06", "2026-01-20"], ["2026-01-06", "2026-01-20"]),
+        // The last day of February is one of a series on the 31st, which goes on by the 28th.
+        ("monthly", "2026-01-31", "2026-02-28", ["2026-01-31", "2026-03-31"], ["2026-01-31", "2026-03-28"]),
+    ] {
+        for cmd in ["calendar.move", "calendar.edit"] {
+            let (mut s, _) = session();
+            let own = s.mailbox.calendars.iter().find(|c| c.origin.account == 0).unwrap().id;
+            let v = json!({"title": "Runde", "calendar": own, "start": format!("{start}T09:00"), "recurrence": {"freq": freq}});
+            let e = s.run("calendar.new", &v).unwrap()["id"].as_u64().unwrap();
+            for day in skipped {
+                s.run("calendar.delete", &json!({"id": e, "occurrence": day})).unwrap();
+            }
+            s.run(cmd, &json!({"id": e, "start": format!("{to}T10:00")})).unwrap();
+            assert_eq!(s.mailbox.event(e).unwrap().exceptions, wanted.map(day), "{cmd} {freq} {start} to {to}");
+            if skipped == wanted {
+                s.run(cmd, &json!({"id": e, "start": format!("{start}T09:00")})).unwrap();
+                assert_eq!(s.mailbox.event(e).unwrap().exceptions, wanted.map(day), "{cmd} {freq} {to} back to {start}");
+            }
+        }
+    }
+}
+
+/// A start the rule doesn't give, between two days of the series: it goes on on the same days.
+#[test]
+fn a_series_by_weekday_of_the_month_that_starts_later_skips_the_same_day() {
+    let (mut s, _) = session();
+    let own = s.mailbox.calendars.iter().find(|c| c.origin.account == 0).unwrap().id;
+    let rule = json!({"freq": "monthly", "byDay": ["tue"], "nth": 2});
+    let v = json!({"title": "Runde", "calendar": own, "start": "2026-01-13T09:00", "recurrence": rule});
+    let e = s.run("calendar.new", &v).unwrap()["id"].as_u64().unwrap();
+    s.run("calendar.delete", &json!({"id": e, "occurrence": "2026-02-10"})).unwrap();
+    s.run("calendar.move", &json!({"id": e, "start": "2026-01-20T09:00"})).unwrap();
+    assert_eq!(s.mailbox.event(e).unwrap().exceptions, [day("2026-02-10")]);
 }
 
 /// A series the server has on a day it doesn't repeat on keeps that day, or goes to one it does.

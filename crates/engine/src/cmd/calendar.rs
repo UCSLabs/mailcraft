@@ -199,9 +199,9 @@ pub(super) fn start_there(e: &Event, here: mailcraft_model::zoned::OffsetAt) -> 
 }
 
 /// The series `before` was moved as `e`: the days it skips go along, so that the same occurrences
-/// are skipped, and so does the day it ends on unless it was given (`ends`). A series that names
-/// other weekdays than its start's stays on those. (Not for Microsoft's servers, which do that
-/// themselves.)
+/// are skipped (one that falls on the same days as before keeps the days it skips), and so does the
+/// day it ends on unless it was given (`ends`). A series that names other weekdays than its start's
+/// stays on those. (Not for Microsoft's servers, which do that themselves.)
 fn days_follow(s: &Session, before: &Event, e: &mut Event, ends: bool) {
     let (Some(old), Some(new)) = (&before.recurrence, &e.recurrence) else { return };
     if kept_by(s, before).is_some() && !remote::dav_addable(&s.mailbox, before.calendar) {
@@ -218,11 +218,33 @@ fn days_follow(s: &Session, before: &Event, e: &mut Event, ends: bool) {
         let (off_was, off_is) = (from.days_until(before.start.date), to.days_until(e.start.date));
         let last = last.add_days(-off_was);
         let was: Vec<Date> = if goes { old.days(from).take_while(|day| *day <= last).collect() } else { Vec::new() };
-        let is: Vec<Date> = new.days(to).take(was.len()).collect();
-        let apart = if goes { shown } else { shown.saturating_sub(by) };
+        // Moved by whole weeks, say, it falls on the days it fell on: it only starts so many
+        // occurrences later (`fewer`) or sooner (`more`), and the days skipped stay the days they are.
+        let nth =
+            |rule: &Recurrence, start: Date, day: Date| rule.days(start).take_while(|d| *d <= day).enumerate().last().filter(|(_, d)| *d == day);
+        let onto_itself = || {
+            let first_was = old.days(from).next()?.add_days(off_was);
+            let first_is = new.days(to).next()?.add_days(off_is);
+            if first_is >= first_was {
+                nth(old, from, first_is.add_days(-off_was)).map(|(n, _)| (n, 0))
+            } else {
+                nth(new, to, first_was.add_days(-off_is)).map(|(n, _)| (0, n))
+            }
+        };
+        let same_days = if goes { onto_itself() } else { None };
+        let (fewer, more) = same_days.unwrap_or_default();
+        let is: Vec<Date> = new.days(to).take(was.len().saturating_add(more)).collect();
+        // (One that names its weekdays stays on them, and so do the days it skips; another time on
+        // the same day there can be another day here.)
+        let apart = if goes || by == 0 { shown } else { 0 };
         let follows = |day: &Date| {
-            let same = was.binary_search(&day.add_days(-off_was)).ok().and_then(|n| is.get(n));
-            same.map_or_else(|| day.add_days(apart), |day| day.add_days(off_is))
+            let n = was.binary_search(&day.add_days(-off_was)).ok();
+            match n.and_then(|n| is.get(n.checked_sub(fewer)?.saturating_add(more))) {
+                Some(same) => same.add_days(off_is),
+                // (One before the start, the old or the new, stays for when it starts sooner again.)
+                None if same_days.is_some() => *day,
+                None => day.add_days(apart),
+            }
         };
         let moved = before.exceptions.iter().map(follows).collect();
         e.exceptions = moved;
