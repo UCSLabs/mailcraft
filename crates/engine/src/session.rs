@@ -20,6 +20,8 @@ use crate::{CmdError, Registry};
 
 /// Undo steps kept.
 const MAX_HISTORY: usize = 100;
+/// The most parts of one message looked for in the content folder when it is opened (#3255).
+const MOST_LOOKED_FOR: usize = 64;
 
 /// Most messages [`Session::keep_for_now`] holds on a device beyond its limits for a session.
 pub const MOST_KEPT_FOR_NOW: usize = 5_000;
@@ -4053,6 +4055,38 @@ impl Session {
             self.dirty = true;
         }
         asked
+    }
+
+    /// Message `id`, which the owner opened, is fetched whole again when its text, HTML or a file is
+    /// gone from the content folder, or went with the folder (#3255,
+    /// [`crate::io::ContentSource::gone_with_folder`]), and a server still has it
+    /// ([`crate::cmd::mail::check_again::content_lost`]). That one alone: a folder that is not there
+    /// asks for nothing until a message is opened. Whether it was asked for.
+    pub(crate) fn ask_for_opened(&mut self, id: Id) -> bool {
+        let Some(m) = self.mailbox.message(id).filter(|m| !m.unfetched && !m.draft) else { return false };
+        let kind = self.mailbox.account(m.account).map(|a| a.kind);
+        if kind == Some(mailcraft_model::AccountKind::Local) {
+            return false;
+        }
+        let kept = m.kept.as_deref();
+        let noted = kept.is_some_and(|k| k.failed);
+        let text = kept.and_then(|k| k.text).filter(|_| noted || m.body.text.is_empty());
+        let html = kept.and_then(|k| k.html).filter(|_| m.body.html.is_none());
+        let files = m.attachments.iter().filter(|a| !a.is_loaded()).filter_map(|a| a.kept);
+        let Ok((path, source)) = self.content_origin() else { return false };
+        // (So many are looked for: a message with more is asked for by one of these.)
+        if !text.into_iter().chain(html).chain(files).take(MOST_LOOKED_FOR).any(|r| source.gone_with_folder(path, &r)) {
+            return false;
+        }
+        let mut copy = Message::clone(m);
+        if !crate::cmd::mail::check_again::content_lost(kind, &mut copy) {
+            return false;
+        }
+        self.put_message(id, copy);
+        // What it says of the message is saved, and what was worked out from it is due again.
+        self.rev += 1;
+        self.dirty = true;
+        true
     }
 
     /// Put `m`, message `id` with more or less of its content in memory, in the place of the

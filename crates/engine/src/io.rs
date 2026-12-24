@@ -303,6 +303,13 @@ pub trait ContentSource: Send + Sync {
     fn gone(&self, _mailbox: &std::path::Path, _r: &ContentRef) -> bool {
         false
     }
+
+    /// [`ContentSource::gone`], or gone with the whole folder it was kept in, taken from beside
+    /// the mailbox file that is there itself (#3255). Weaker evidence, for a message the owner has
+    /// opened alone, never for all that names the folder.
+    fn gone_with_folder(&self, mailbox: &std::path::Path, r: &ContentRef) -> bool {
+        self.gone(mailbox, r)
+    }
 }
 
 pub use mailcraft_model::ContentRef;

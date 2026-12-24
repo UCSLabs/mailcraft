@@ -1355,3 +1355,47 @@ fn a_file_kept_aside_after_a_torn_save_does_not_stop_sweeps() {
     assert!(sweep(&path, Duration::ZERO).unwrap().removed > 0);
     assert!(!stray.exists() && kept.exists());
 }
+
+/// When a content folder counts as gone with all it held (#3255), plain and encrypted: with nothing
+/// in its place beside a mailbox file that reads, and no other way.
+#[test]
+fn a_content_folder_is_gone_only_when_nothing_is_left_in_its_place() {
+    use crate::io::ContentSource as _;
+    for sealed in [false, true] {
+        let tmp = Temp::new("folder-gone");
+        let path = tmp.file();
+        let mb = secret_mailbox(8);
+        save(&path, &mb).unwrap();
+        if sealed {
+            Sealed::new().encrypt(&path);
+        }
+        let dir = blob_dir(&path);
+        let file_of = |r: &ContentRef| blob_path(&dir, &Digest(r.sha256)).unwrap();
+        let r = mb.messages.values().flat_map(|m| content_names(m.id, m)).find(|r| file_of(r).1.exists()).unwrap();
+        let gone = || Content.gone_with_folder(&path, &r);
+        assert!(!gone(), "sealed: {sealed}, there");
+        let away = tmp.0.join("away");
+        fs::rename(&dir, &away).unwrap();
+        assert!(gone(), "sealed: {sealed}, taken away");
+        assert!(!Content.gone(&path, &r), "sealed: {sealed}, not by the look over the whole mailbox");
+        // An empty folder where a drive is reached through; one of the other form; one moved aside.
+        let other = beside(&path, if sealed { PLAIN } else { seal::FOLDER });
+        for left in [&dir, &other] {
+            fs::create_dir(left).unwrap();
+            assert!(!gone(), "sealed: {sealed}, {} is left", left.display());
+            fs::remove_dir(left).unwrap();
+        }
+        assert!(gone(), "sealed: {sealed}");
+        // The mailbox file is out of reach too.
+        let file = tmp.0.join("file-away");
+        fs::rename(&path, &file).unwrap();
+        assert!(!gone(), "sealed: {sealed}, the mailbox file is away");
+        fs::rename(&file, &path).unwrap();
+        fs::rename(&away, &dir).unwrap();
+        assert!(!gone(), "sealed: {sealed}, back");
+        // Its folder of two digits alone, in a content folder that reads otherwise.
+        let sub = file_of(&r).0;
+        fs::rename(&sub, &away).unwrap();
+        assert!(gone(), "sealed: {sealed}, its own folder");
+    }
+}

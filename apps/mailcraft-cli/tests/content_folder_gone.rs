@@ -1,0 +1,312 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! A mailbox whose content folder was taken away while its file is there (#3255), from end to end
+//! against the servers in the process: a message is downloaded again when it is opened, and it
+//! alone; what the owner did to it stays; one its server doesn't have any more stays as it is; and
+//! a folder that is there but can't be read, or a mailbox out of reach, asks for nothing.
+#![cfg(not(target_arch = "wasm32"))]
+#![allow(dead_code)]
+
+#[path = "../../../crates/net/src/fake.rs"]
+mod fake;
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+
+use fake::{Fake, FakeImap, FakeMailbox, FakeMessage, ImapWorld};
+use mailcraft_engine::cmd::account::{apply_sync, sync_request};
+use mailcraft_engine::cmd::imap_fetch::{apply_imap_fetch, imap_fetch_request};
+use mailcraft_engine::cmd::jmap_mail::{apply_jmap_fetch, apply_jmap_mail, jmap_fetch_request, jmap_mail_request};
+use mailcraft_engine::io::OpenProgress;
+use mailcraft_engine::{Session, store};
+use mailcraft_jmap::standin::{SESSION, StandIn, TOKEN};
+use mailcraft_jmap::{Connection, Credentials, block_on, fetch, sync_mail};
+use mailcraft_model::{FlagStatus, Id, Mailbox, Message};
+use serde_json::json;
+
+const ME: &str = "ada@example.org";
+const PASSWORD: &str = "hunter2";
+const COUNT: u32 = 6;
+
+/// A folder of the test's own, removed with it.
+struct Temp(PathBuf);
+
+impl Temp {
+    fn new(name: &str) -> Temp {
+        let dir = std::env::temp_dir().join(format!("mailcraft-folder-gone-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Temp(dir)
+    }
+
+    fn file(&self) -> PathBuf {
+        self.0.join("mailbox.mailcraft")
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The `n`th message: a text too long for the mailbox file, and a file with it.
+fn mail(n: u32) -> Vec<u8> {
+    let text = format!("Line of message {n}, for the content folder.\r\n").repeat(60);
+    let data = format!("File of message {n}.\r\n").repeat(100);
+    format!(
+        "From: Zoe Park <zoe@example.org>\r\nTo: Ada <{ME}>\r\nSubject: Note {n}\r\nMessage-ID: <note-{n}@example.org>\r\n\
+         Date: Thu, 15 Oct 2026 09:3{n}:00 +0200\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n\
+         --b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{text}\r\n--b\r\nContent-Type: application/octet-stream\r\n\
+         Content-Disposition: attachment; filename=\"note-{n}.bin\"\r\n\r\n{data}\r\n--b--\r\n"
+    )
+    .into_bytes()
+}
+
+enum Server {
+    Imap(FakeImap),
+    Jmap(StandIn),
+}
+
+/// An account whose mail is here whole, saved in a file with its content folder beside it.
+struct Rig {
+    server: Server,
+    s: Session,
+    account: Id,
+    tmp: Temp,
+}
+
+impl Rig {
+    fn imap(name: &str) -> Rig {
+        let messages = (1..=COUNT)
+            .map(|n| FakeMessage {
+                uid: n,
+                flags: String::new(),
+                internal_date: format!("1{n}-Oct-2026 09:52:37 +0000"),
+                body: mail(n),
+                claimed_size: None,
+            })
+            .collect();
+        let inbox = FakeMailbox { raw: "INBOX".into(), flags: "\\HasNoChildren".into(), uid_validity: 11, messages, refuse_open: false, next_uid: 0 };
+        let imap = Fake::imap(ImapWorld { user: ME.into(), password: PASSWORD.into(), mailboxes: vec![inbox], ..Default::default() });
+        let mut s = Session::at(Mailbox::with_local_account("", ""), 1_792_600_000, 0);
+        let servers = json!({"email": ME, "incoming": {"host": "127.0.0.1", "port": imap.port, "security": "none"}});
+        let account = s.run("account.add", &servers).unwrap()["id"].as_u64().unwrap();
+        let mut request = sync_request(&s, account).unwrap();
+        request.password = PASSWORD.into();
+        let result = mailcraft_net::sync(&request);
+        assert_eq!(result.errors, Vec::<String>::new());
+        apply_sync(&mut s, result).unwrap();
+        Rig { server: Server::Imap(imap), s, account, tmp: Temp::new(name) }.saved()
+    }
+
+    fn jmap(name: &str) -> Rig {
+        let server = StandIn::new();
+        server.with(|d| {
+            let inbox = d.mailbox("Inbox", None, Some("inbox"));
+            for n in 1..=COUNT {
+                d.deliver(&inbox, &mail(n), &[], &format!("2026-10-15T09:3{n}:00Z"));
+            }
+        });
+        let mut s = Session::at(Mailbox::with_local_account("", ""), 1_792_600_000, 0);
+        let added = s.run("account.add", &json!({"email": ME, "kind": "jmap", "jmap": {"session": SESSION, "bearer": true}})).unwrap();
+        let account = added["id"].as_u64().unwrap();
+        let request = jmap_mail_request(&s, account, false).unwrap();
+        let mut pieces = Vec::new();
+        block_on(sync_mail(&connect(&server), &request, &AtomicBool::new(false), &mut |piece| pieces.push(piece)));
+        for piece in pieces {
+            apply_jmap_mail(&mut s, piece).unwrap();
+        }
+        let mut rig = Rig { server: Server::Jmap(server), s, account, tmp: Temp::new(name) };
+        rig.fetch(None);
+        rig.saved()
+    }
+
+    /// Everything here whole, a mark or two made, saved, and opened anew.
+    fn saved(mut self) -> Rig {
+        assert_eq!(self.s.mailbox.messages.values().filter(|m| m.account == self.account).count(), COUNT as usize);
+        assert!(self.s.mailbox.messages.values().all(|m| !m.unfetched));
+        let id = self.note(1).id;
+        let m = self.s.mailbox.message_mut(id).unwrap();
+        (m.read, m.flag, m.categories) = (true, FlagStatus::Flagged, vec!["Blue category".into()]);
+        store::save(&self.tmp.file(), &self.s.mailbox).unwrap();
+        self.open();
+        self
+    }
+
+    /// The mailbox opened as the window opens it, what it looks for afterwards looked for.
+    fn open(&mut self) {
+        let path = self.tmp.file();
+        store::clear_cache();
+        let opened = store::open_for_window(&path, &OpenProgress::default()).unwrap();
+        self.s = Session::at(opened.mailbox, 1_792_600_000, 0);
+        self.s.path = Some(path.clone());
+        let (missing, bodies) = store::content_later(&path);
+        self.s.take_bodies(bodies);
+        self.s.mark_unavailable(&missing.refs);
+        self.s.ask_for_lost_content(&missing.gone);
+    }
+
+    fn note(&self, n: u32) -> &Message {
+        self.s.mailbox.messages.values().find(|m| m.subject == format!("Note {n}")).unwrap()
+    }
+
+    fn folder(&self) -> PathBuf {
+        store::blob_dir(&self.tmp.file())
+    }
+
+    /// Fetch message `id` (or what the background would) from the server, and take it in.
+    fn fetch(&mut self, id: Option<Id>) -> u64 {
+        let said = match &self.server {
+            Server::Imap(_) => {
+                let request = imap_fetch_request(&self.s, self.account, id, 10).unwrap();
+                let result = mailcraft_net::fetch_imap(&request, PASSWORD, &AtomicBool::new(false));
+                apply_imap_fetch(&mut self.s, result).unwrap()
+            }
+            Server::Jmap(server) => {
+                let request = jmap_fetch_request(&self.s, self.account, id, 10).unwrap();
+                let result = block_on(fetch::fetch_messages(&connect(server), &request, &AtomicBool::new(false)));
+                apply_jmap_fetch(&mut self.s, result).unwrap()
+            }
+        };
+        said["fetched"].as_u64().unwrap_or(0)
+    }
+
+    /// Open note `n` in the window: the message it has the host fetch, if any.
+    fn show(&mut self, n: u32) -> Option<Id> {
+        let (id, folder) = (self.note(n).id, self.note(n).folder);
+        self.s.view.folder = folder;
+        self.s.sel.messages = vec![id];
+        let _ = self.s.load_for_display(id);
+        self.s.fetch_shown(false).map(|(_, id)| id)
+    }
+
+    fn waiting(&self) -> usize {
+        self.s.mailbox.messages.values().filter(|m| m.unfetched || m.refetch).count()
+    }
+
+    fn assert_whole(&mut self, n: u32) {
+        let id = self.note(n).id;
+        let m = self.s.loaded_message(id).unwrap();
+        assert!(m.body.text.contains(&format!("Line of message {n},")), "{}", m.body.text);
+        assert!(m.attachments[0].data.starts_with(format!("File of message {n}.").as_bytes()));
+    }
+}
+
+fn connect(server: &StandIn) -> Connection<StandIn> {
+    block_on(Connection::connect(server.clone(), SESSION, Credentials::bearer(TOKEN).unwrap())).unwrap()
+}
+
+fn both(name: &str) -> [Rig; 2] {
+    [Rig::imap(&format!("{name}-imap")), Rig::jmap(&format!("{name}-jmap"))]
+}
+
+fn moved(from: &Path, to: &Path) {
+    std::fs::rename(from, to).unwrap();
+    store::clear_cache();
+}
+
+#[test]
+fn a_message_opened_after_the_folder_went_is_downloaded_again_and_it_alone() {
+    for mut r in both("opened") {
+        std::fs::remove_dir_all(r.folder()).unwrap();
+        r.open();
+        assert_eq!(r.waiting(), 0, "the opening asks for nothing");
+        assert_eq!(r.fetch(None), 0, "nor does the background");
+        let id = r.note(1).id;
+        assert_eq!(r.show(1), Some(id));
+        assert_eq!(r.waiting(), 1, "the one opened, no other");
+        assert_eq!(r.s.fetch_shown(false), None, "asked once while it stays open");
+        assert_eq!(r.fetch(Some(id)), 1);
+        r.assert_whole(1);
+        let m = r.note(1);
+        assert!(m.read && m.flag == FlagStatus::Flagged && m.categories == ["Blue category"] && !m.unfetched);
+        // Saved, the folder is there again: the next one opened comes too, though its own folder
+        // of two digits isn't, and the first is whole.
+        store::save(&r.tmp.file(), &r.s.mailbox).unwrap();
+        r.open();
+        r.assert_whole(1);
+        let two = r.note(2).id;
+        assert_eq!(r.show(2), Some(two));
+        assert_eq!(r.fetch(Some(two)), 1);
+        r.assert_whole(2);
+        assert_eq!(r.s.mailbox.messages.values().filter(|m| m.account == r.account).count(), COUNT as usize, "no copy");
+    }
+}
+
+#[test]
+fn a_folder_out_of_reach_asks_for_nothing_and_what_comes_back_is_whole() {
+    for mut r in both("away") {
+        let (dir, aside) = (r.folder(), r.tmp.0.join("elsewhere"));
+        // An empty folder where a drive would be: it isn't plugged in.
+        moved(&dir, &aside);
+        std::fs::create_dir(&dir).unwrap();
+        r.open();
+        assert_eq!((r.show(1), r.waiting()), (None, 0));
+        std::fs::remove_dir(&dir).unwrap();
+        moved(&aside, &dir);
+        r.open();
+        r.assert_whole(1);
+        // The whole drive went while the window was open, the mailbox file with it.
+        let file = r.tmp.file();
+        moved(&dir, &aside);
+        std::fs::rename(&file, r.tmp.0.join("file-elsewhere")).unwrap();
+        assert_eq!((r.show(2), r.waiting()), (None, 0));
+    }
+}
+
+#[test]
+fn what_is_only_here_is_left_as_it_is() {
+    for mut r in both("kept") {
+        let (one, two) = (r.note(1).id, r.note(2).id);
+        r.s.mailbox.message_mut(one).unwrap().parts_removed = true;
+        r.s.mailbox.message_mut(two).unwrap().draft = true;
+        store::save(&r.tmp.file(), &r.s.mailbox).unwrap();
+        std::fs::remove_dir_all(r.folder()).unwrap();
+        r.open();
+        assert_eq!((r.show(1), r.show(2), r.waiting()), (None, None, 0));
+        assert!(r.note(1).kept.is_some() && r.note(2).kept.is_some(), "named still");
+    }
+}
+
+#[test]
+fn a_message_its_server_has_no_more_stays_and_is_asked_for_only_when_opened() {
+    for mut r in both("not-there") {
+        let id = r.note(1).id;
+        std::fs::remove_dir_all(r.folder()).unwrap();
+        r.open();
+        match &r.server {
+            Server::Imap(imap) => imap.world().mailboxes[0].messages.clear(),
+            Server::Jmap(server) => {
+                let there = r.note(1).server.as_ref().unwrap().id.clone();
+                server.with(|d| {
+                    d.remove(&there);
+                });
+            }
+        }
+        assert_eq!(r.show(1), Some(id));
+        assert_eq!(r.fetch(Some(id)), 0);
+        let m = r.note(1);
+        assert!(m.kept.as_deref().is_some_and(|k| k.text.is_some()), "named still");
+        assert!(m.read && m.flag == FlagStatus::Flagged && m.attachments.len() == 1);
+        assert_eq!(r.s.fetch_shown(false), None, "not again while it stays open");
+    }
+}
+
+/// Its UIDVALIDITY changed: the UID may be another message's now, so nothing is taken for it.
+#[test]
+fn an_imap_folder_numbered_anew_gives_no_other_message_in_its_place() {
+    let mut r = Rig::imap("numbered-anew");
+    let id = r.note(1).id;
+    std::fs::remove_dir_all(r.folder()).unwrap();
+    r.open();
+    if let Server::Imap(imap) = &r.server {
+        let mut world = imap.world();
+        world.mailboxes[0].uid_validity = 12;
+        world.mailboxes[0].messages[0].body = mail(5);
+    }
+    assert_eq!(r.show(1), Some(id));
+    assert_eq!(r.fetch(Some(id)), 0);
+    assert_eq!(r.note(1).id, id);
+    assert!(r.note(1).kept.as_deref().is_some_and(|k| k.text.is_some()));
+}

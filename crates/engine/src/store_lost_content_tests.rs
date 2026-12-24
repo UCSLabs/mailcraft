@@ -316,3 +316,45 @@ fn a_file_is_not_removed_while_its_message_waits_to_be_downloaded_again() {
         assert!(s.mailbox.message(file).unwrap().parts_removed, "{kind:?}");
     }
 }
+
+/// What a server sent again is the content the mailbox file names already: it is written all the
+/// same, whether or not the file was saved while it was away, or the next opening finds it gone again.
+#[test]
+fn content_that_came_again_is_written_beside_the_mailbox() {
+    for later in [false, true] {
+        for saved_meanwhile in [false, true] {
+            let why = format!("looked for later: {later}, saved meanwhile: {saved_meanwhile}");
+            let mb = on_server(24, AccountKind::Exchange);
+            let (text, file) = text_and_file(&mb);
+            let tmp = Temp::new("lost-written");
+            let path = tmp.file();
+            save(&path, &mb).unwrap();
+            clear_cache();
+            lose(&path, &mb, text, file);
+            let launch = if later { Launch { checks_later: true, rows: Some(1) } } else { Launch::default() };
+            let mut s = Session::new(opened_as(&path, launch).mailbox);
+            s.path = Some(path.clone());
+            let missing = check_parts(&path);
+            s.mark_unavailable(&missing.refs);
+            s.ask_for_lost_content(&missing.gone);
+            assert!(asked(&s.mailbox, text) && asked(&s.mailbox, file), "{why}");
+            if saved_meanwhile {
+                save(&path, &s.mailbox).unwrap();
+            }
+            // As they were before, in every way.
+            for id in [text, file] {
+                *s.mailbox.message_mut(id).unwrap() = mb.message(id).unwrap().clone();
+            }
+            save(&path, &s.mailbox).unwrap();
+            clear_cache();
+            let mut opened = opened_as(&path, Launch::default());
+            assert_eq!((opened.unavailable, opened.again), (0, 0), "{why}");
+            load(&path, &mut opened);
+            for id in [text, file] {
+                let (is, was) = (opened.mailbox.message(id).unwrap(), mb.message(id).unwrap());
+                assert_eq!((&is.body, is.attachments.len()), (&was.body, was.attachments.len()), "{why}");
+                assert!(is.attachments.iter().zip(&was.attachments).all(|(a, b)| a.data == b.data), "{why}");
+            }
+        }
+    }
+}
