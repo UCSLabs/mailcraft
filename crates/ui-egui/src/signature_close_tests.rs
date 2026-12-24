@@ -155,3 +155,35 @@ fn the_same_changes_made_again_are_held_again() {
         w.run_steps(2);
     }
 }
+
+/// Text that is too long to save is held again when more is typed after the page came back.
+#[test]
+fn more_text_in_a_signature_too_long_to_save_is_held_again() {
+    let mut w = changed_signature();
+    let leave = |w: &mut Window| {
+        w.state_mut().execute("ui.backstage", json!({"value": false})).unwrap();
+        w.run_steps(3);
+        on_the_page(w)
+    };
+    w.state_mut().execute("compose.type", json!({"text": "a".repeat(mailcraft_model::signature::MAX_TEXT)})).unwrap();
+    assert!(leave(&mut w), "it can't be saved");
+    w.state_mut().execute("compose.type", json!({"text": " more"})).unwrap();
+    assert!(leave(&mut w), "there is more to lose now");
+    assert!(w.state().session.signature_edit.as_ref().unwrap().body.text().text().contains(" more"));
+    assert!(!leave(&mut w));
+}
+
+/// So are details given since, which the HTML and the text don't show.
+#[test]
+fn details_given_since_are_held_too() {
+    let mut w = changed_signature();
+    // Made from details and then written by hand: details given now lay nothing out anew.
+    w.state_mut().execute("signature.details", json!({"details": {"name": "Avery Quinn"}})).unwrap();
+    w.state_mut().execute("signature.html", json!({"html": "<p>Dr Avery</p><img src=\"logo.png\">"})).unwrap();
+    assert!(!w.state_mut().close_requested());
+    w.state_mut().execute("signature.details", json!({"details": {"name": "Avery Quinn", "title": "Editor"}})).unwrap();
+    let edit = w.state().session.signature_edit.as_ref().unwrap();
+    assert!(edit.signature.html().is_some_and(|h| h.contains("logo.png")), "the owner's HTML stays");
+    assert!(!w.state_mut().close_requested(), "there is more to lose now");
+    assert!(w.state_mut().close_requested());
+}

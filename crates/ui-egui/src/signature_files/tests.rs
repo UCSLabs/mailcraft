@@ -843,12 +843,19 @@ fn the_page_says_that_a_signature_files_picture_is_left_out() {
     let path = write(&dir, "signature.html", b"<p>Avery Quinn</p><img src=\"logo.png\">");
     configure(w.state_mut(), account, &path, true);
     w.run_steps(4);
-    assert!(w.query_by_label_contains("\"logo.png\" is a file on this computer").is_some());
+    let warned = |w: &crate::people_view::testing::Window| w.query_by_label_contains("\"logo.png\" is a file on this computer").is_some();
+    assert!(warned(&w));
     assert!(compose_text(w.state_mut(), account).contains("Avery Quinn"));
     w.state_mut().execute("compose.close", json!({"discard": true})).unwrap();
 
+    // The message took the page away: back on it, it says so still.
+    w.state_mut().execute("ui.backstage", json!({"value":true,"page":"signatures"})).unwrap();
+    w.state_mut().signature_file_preview = None;
+    w.run_steps(4);
+    assert!(warned(&w));
     std::fs::write(&path, "<p>Avery Quinn</p><img src=\"https://lumen.example/logo.png\">").unwrap();
     w.state_mut().signature_file_preview = None;
     w.run_steps(4);
-    assert!(w.query_by_label_contains("is a file on this computer").is_none());
+    assert!(!warned(&w));
+    assert!(w.get_all_by_label("Avery Quinn").any(|n| n.rect().is_positive()), "the preview is on the page");
 }

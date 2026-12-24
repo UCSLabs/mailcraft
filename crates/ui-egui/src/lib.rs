@@ -7469,11 +7469,8 @@ impl MailApp {
     /// when that was done already for what it is now, so the owner has been told what closing the
     /// window (`closing`), or leaving the page, does to it.
     fn hold_signature(&mut self, closing: bool) -> bool {
-        let now = self.session.signature_edit.as_ref().map(|e| SignatureHeld {
-            closing,
-            name: e.signature.name.clone(),
-            html: e.signature.html().map(str::to_string),
-        });
+        let now =
+            self.session.signature_edit.as_ref().map(|e| SignatureHeld { closing, signature: e.signature.clone(), text: e.body.text().clone() });
         if now.is_none() || self.signature_held == now {
             return false;
         }
@@ -8270,12 +8267,12 @@ const MAX_REFUSED_SHOWN: usize = 32;
 const MAX_REFUSED_COUNTED: usize = 4096;
 
 /// What the owner was told would let go of the changes in the open signature: closing the window or
-/// leaving its page, and the signature as it was then ([`MailApp::signature_held`]).
+/// leaving its page, and all that Save would have kept of it then ([`MailApp::signature_held`]).
 #[derive(PartialEq, Eq)]
 pub(crate) struct SignatureHeld {
     closing: bool,
-    name: String,
-    html: Option<String>,
+    signature: mailcraft_model::signature::Signature,
+    text: mailcraft_model::rich::RichText,
 }
 
 /// What the window has said of documents that were refused (#2816) for the mailbox now open.
