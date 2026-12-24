@@ -3656,3 +3656,6 @@ fn checking_an_account_uses_the_outgoing_servers_own_password() {
 
 #[path = "special_folders_tests.rs"]
 mod special_folders;
+
+#[path = "big_move_tests.rs"]
+mod big_move;

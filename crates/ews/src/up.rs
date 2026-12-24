@@ -56,6 +56,12 @@ const LACKS_PROPERTY: [&str; 3] = ["ErrorInvalidPropertyRequest", "ErrorInvalidP
 /// Most moves asked in one request.
 const MOVE_BATCH: usize = 25;
 
+/// The changes made to messages are handed over once there are this many, not only when all that
+/// goes up has: a message that was moved has a new id, which only the server's answer says, and
+/// one whose new id isn't heard of is taken for gone and downloaded again (the program closed in
+/// the middle of a big move, say).
+const HANDED_OVER: usize = 250;
+
 /// The moves at the head of `changes` that can go up in one request: into one folder that is
 /// known to the server already, each a different message. (A copy, a move into a folder made in
 /// this run, and anything else is asked by itself, so the order of the changes holds.)
@@ -131,7 +137,8 @@ fn plain(code: &ResponseCode) -> String {
 }
 
 impl<E: HttpExchange> Run<'_, E> {
-    /// Everything of `request` that goes up, emitted as one piece (before it is read from).
+    /// Everything of `request` that goes up, emitted as one piece (before it is read from), or as
+    /// more where many messages are changed ([`HANDED_OVER`]).
     pub(crate) async fn push(&mut self, request: &EwsMailRequest, emit: &mut dyn FnMut(EwsMailResult)) -> Result<(), Asked> {
         if request.changes.is_empty()
             && request.messages.is_empty()
@@ -142,7 +149,7 @@ impl<E: HttpExchange> Run<'_, E> {
             return Ok(());
         }
         let mut piece = EwsMailResult { partial: true, ..base(request) };
-        let outcome = self.push_into(request, &mut piece).await;
+        let outcome = self.push_into(request, &mut piece, emit).await;
         log::info!(
             "ews up: {} folder changes, {} message changes, {} drafts, {} messages sent of those asked",
             piece.changes.len(),
@@ -154,7 +161,7 @@ impl<E: HttpExchange> Run<'_, E> {
         outcome
     }
 
-    async fn push_into(&mut self, request: &EwsMailRequest, piece: &mut EwsMailResult) -> Result<(), Asked> {
+    async fn push_into(&mut self, request: &EwsMailRequest, piece: &mut EwsMailResult, emit: &mut dyn FnMut(EwsMailResult)) -> Result<(), Asked> {
         // The folders made in this run, by the id they have here.
         let mut made: HashMap<Id, String> = HashMap::new();
         for change in request.changes.iter().take(MAX_FOLDER_CHANGES) {
@@ -189,6 +196,10 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         let mut rest: &[&MessageChange] = &changes;
         while let Some((change, after)) = rest.split_first() {
+            if piece.messages.len() >= HANDED_OVER {
+                log::info!("ews up: {} message changes so far", piece.messages.len());
+                emit(std::mem::replace(piece, EwsMailResult { partial: true, ..base(request) }));
+            }
             // Moves that go to one folder (what Delete does, into Deleted Items) go up together.
             // So do deletes, one request for each run of them.
             let together = plain_moves(rest);

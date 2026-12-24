@@ -193,6 +193,31 @@ fn moves_into_one_folder_go_up_in_one_request_and_each_is_answered() {
     assert_eq!(state.items.iter().filter(|item| item.folder == archive).count(), 2);
 }
 
+/// A big move is told of while it goes on: a program closed in the middle of it knows the new ids
+/// of what was moved so far, and a run called off stops with nothing moved that it hasn't told.
+#[test]
+fn a_big_move_is_told_of_as_it_goes() {
+    let standin = StandIn::new();
+    let ids: Vec<String> = (0..600).map(|n| mail(&standin, &format!("Mail {n}"))).collect();
+    let archive = standin.state().add_folder("Archive");
+    let changes: Vec<MessageChange> =
+        ids.iter().zip(1..).map(|(id, message)| MessageChange::Move { message, id: id.clone(), to: archive.clone(), to_folder: None }).collect();
+    let request = EwsMailRequest { messages: changes, push_only: true, ..base() };
+    let cancel = AtomicBool::new(false);
+    let mut told = Vec::new();
+    block_on(sync_mail(&client(), &standin, &request, &cancel, &mut |_| true, &mut |piece: EwsMailResult| {
+        told.extend(piece.messages.into_iter().map(|done| match done.outcome {
+            MessageOutcome::Done { id, .. } => id,
+            other => panic!("{other:?}"),
+        }));
+        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+    }))
+    .unwrap();
+    let moved: Vec<String> = standin.state().items.iter().filter(|i| i.folder == archive).map(|i| i.id.clone()).collect();
+    assert!((250..600).contains(&told.len()), "{} told of", told.len());
+    assert_eq!(told.iter().collect::<std::collections::BTreeSet<_>>(), moved.iter().collect());
+}
+
 #[test]
 fn moves_into_different_folders_are_asked_one_by_one() {
     let standin = StandIn::new();

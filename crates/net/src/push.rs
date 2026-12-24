@@ -111,14 +111,12 @@ pub(crate) fn push<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, mailboxes
             break;
         }
         let here: Vec<&RemoteOp> = ops.iter().copied().filter(|op| op.mailbox() == remote).collect();
-        let alive = push.mailbox(imap, remote, &here, &mut run.out);
+        let alive = push.mailbox(run, imap, remote, &here);
         if !alive {
             // Said before the run ends, as it would be at the end of the push.
             push.tell_given(&mut run.out);
         }
-        if run.out.has_news() || !run.out.errors.is_empty() {
-            run.hand_over_in(imap, SyncStep::new(SyncStage::Updating, &label(remote), 0, 0));
-        }
+        hand_over(run, imap, remote);
         if !alive {
             return None;
         }
@@ -422,6 +420,13 @@ fn marked(marker: &str) -> bool {
     !marker.is_empty() && marker.len() <= MAX_MARKER && marker.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
+/// Hand over what was done to mailbox `remote` since the last piece, when there is something.
+fn hand_over(run: &mut Run<'_>, imap: &Imap<Stream<'_>>, remote: &str) {
+    if run.out.has_news() || !run.out.errors.is_empty() {
+        run.hand_over_in(imap, SyncStep::new(SyncStage::Updating, &label(remote), 0, 0));
+    }
+}
+
 fn has(flags: &[String], flag: &str) -> bool {
     flags.iter().any(|f| f.eq_ignore_ascii_case(flag))
 }
@@ -429,8 +434,9 @@ fn has(flags: &[String], flag: &str) -> bool {
 impl<'a> Push<'a> {
     /// Make the changes `ops` ask for in the mailbox known here as `remote`. Returns whether the
     /// connection is still good for the next mailbox.
-    fn mailbox(&mut self, imap: &mut Imap<Stream<'_>>, remote: &str, ops: &[&RemoteOp], result: &mut SyncResult) -> bool {
+    fn mailbox(&mut self, run: &mut Run<'_>, imap: &mut Imap<Stream<'_>>, remote: &str, ops: &[&RemoteOp]) -> bool {
         let name = shown(remote);
+        let result = &mut run.out;
         let Some(mailbox) = self.mailboxes.iter().find(|m| kinds::selectable(m) && kinds::remote_name(m) == remote) else {
             // Not in the server's list. It may be gone for good, or the list may be short this
             // once; taking it for gone would call its changes done that were never made. They
@@ -453,7 +459,7 @@ impl<'a> Push<'a> {
             // tells, and what was to be pushed is dropped where the request came from.
             return true;
         }
-        match self.changes(imap, remote, &name, selected.exists, ops, result) {
+        match self.changes(run, imap, remote, &name, selected.exists, ops) {
             Ok(()) => true,
             Err(alive) => alive,
         }
@@ -463,13 +469,14 @@ impl<'a> Push<'a> {
     /// whether the connection is still good.
     fn changes(
         &mut self,
+        run: &mut Run<'_>,
         imap: &mut Imap<Stream<'_>>,
         remote: &str,
         name: &str,
         exists: u32,
         ops: &[&RemoteOp],
-        result: &mut SyncResult,
     ) -> Result<(), bool> {
+        let result = &mut run.out;
         self.flags(imap, remote, name, ops, result)?;
         let leaving: Vec<u32> = ops
             .iter()
@@ -492,8 +499,8 @@ impl<'a> Push<'a> {
                 Err(e) => return Err(stop(result, said!("Couldn't read \"{name}\"", name), &e.into())),
             }
         }
-        self.moves(imap, remote, name, ops, &present, result)?;
-        self.deletes(imap, remote, name, ops, &present, result)
+        self.moves(run, imap, remote, name, ops, &present)?;
+        self.deletes(imap, remote, name, ops, &present, &mut run.out)
     }
 
     /// One UID STORE per flag and direction, for all the messages that need it.
@@ -532,16 +539,21 @@ impl<'a> Push<'a> {
         outcome
     }
 
-    /// Move the messages that are still there, one command per destination.
+    /// Move the messages that are still there, one command per destination, or more where they are
+    /// many. What each command moved is handed over before the next one: only the server's answer
+    /// says where a message is now, and one whose new place isn't heard of is downloaded again
+    /// (tens of thousands of them, when the program closed in the middle of a big move). A run
+    /// that was called off stops between two of them, the originals of the last one gone.
     fn moves(
         &mut self,
+        run: &mut Run<'_>,
         imap: &mut Imap<Stream<'_>>,
         remote: &str,
         name: &str,
         ops: &[&RemoteOp],
         present: &HashSet<u32>,
-        result: &mut SyncResult,
     ) -> Result<(), bool> {
+        let mut result = &mut run.out;
         // Gmail's All Mail keeps a message moved out of it by design; marking it deleted
         // there would take it from the account, not just from the source label.
         let source_all = self.mailboxes.iter().find(|m| kinds::selectable(m) && kinds::remote_name(m) == remote).is_some_and(|m| m.has_flag("\\All"));
@@ -578,6 +590,13 @@ impl<'a> Push<'a> {
             }
             let uids: Vec<u32> = by_uid.keys().copied().collect();
             for (set, uids) in uid_sets(&uids) {
+                if !result.moved.is_empty() {
+                    hand_over(run, imap, remote);
+                    if run.cancelled() {
+                        return Err(true);
+                    }
+                    result = &mut run.out;
+                }
                 let went = if self.can_move { imap.uid_move(&set, &destination.raw) } else { imap.uid_copy(&set, &destination.raw) };
                 let copied = match went {
                     Ok(copied) => copied.unwrap_or_default(),
