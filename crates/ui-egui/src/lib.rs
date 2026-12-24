@@ -2769,9 +2769,9 @@ pub struct MailApp {
     /// open, and the next close request goes through without waiting again, until a save works.
     close_anyway: bool,
     /// The signature open in File › Signatures that couldn't be kept when the window was closed
-    /// (#1746) or its page left (#1652), by name and HTML: the page stayed, or came back, saying
-    /// why, and the next close or leaving lets its changes go, unless there are more by then.
-    pub(crate) signature_held: Option<(String, Option<String>)>,
+    /// (#1746) or its page left (#1652): the page stayed, or came back, saying why, and the same
+    /// again lets its changes go, unless there are more by then.
+    pub(crate) signature_held: Option<SignatureHeld>,
     /// File › New or File › Open, asked for while the saver had the open mailbox to write: it
     /// runs once the saver is done with the file ([`MailApp::through_saver`]).
     pub(crate) after_save: Option<(String, Value)>,
@@ -3775,6 +3775,8 @@ impl MailApp {
             || self.session.signature_edit.as_ref().map(|e| &e.signature.name) != signature.as_ref()
         {
             self.signature_focus_wanted = false;
+            // What was said of its changes was said of those alone, too.
+            self.signature_held = None;
         }
         if matches!(id, "file.open" | "file.new") {
             let copied = self.swap_copied.take();
@@ -7452,7 +7454,7 @@ impl MailApp {
         self.signature_note = None;
         self.signature_focus_wanted = false;
         if let Err(why) = self.keep_signature() {
-            if self.hold_signature() {
+            if self.hold_signature(false) {
                 self.signatures_shown = true;
                 let text = i18n::fmt(tl!("The signature couldn't be saved: {why}. Leave this page again to discard its changes."), &[("why", &why)]);
                 signatures::refuse(self, text);
@@ -7464,9 +7466,14 @@ impl MailApp {
     }
 
     /// Bring File › Signatures back with the signature that couldn't be kept still open: `false`
-    /// when that was done already for what it is now, so the owner has been told.
-    fn hold_signature(&mut self) -> bool {
-        let now = self.session.signature_edit.as_ref().map(|e| (e.signature.name.clone(), e.signature.html().map(str::to_string)));
+    /// when that was done already for what it is now, so the owner has been told what closing the
+    /// window (`closing`), or leaving the page, does to it.
+    fn hold_signature(&mut self, closing: bool) -> bool {
+        let now = self.session.signature_edit.as_ref().map(|e| SignatureHeld {
+            closing,
+            name: e.signature.name.clone(),
+            html: e.signature.html().map(str::to_string),
+        });
         if now.is_none() || self.signature_held == now {
             return false;
         }
@@ -8001,7 +8008,7 @@ impl MailApp {
         // The signature open in File › Signatures is kept, as leaving the page keeps it (#1746).
         // One that can't be is shown, saying why, and the next close leaves it as it is.
         if let Err(why) = self.keep_signature()
-            && self.hold_signature()
+            && self.hold_signature(true)
         {
             let text = crate::i18n::fmt(tl!("The signature couldn't be saved: {why}. Close again to leave it unsaved."), &[("why", &why)]);
             signatures::refuse(self, text);
@@ -8261,6 +8268,15 @@ const MAX_REFUSED_SHOWN: usize = 32;
 
 /// The most folders past those it tells apart, so that one refused again is not counted twice.
 const MAX_REFUSED_COUNTED: usize = 4096;
+
+/// What the owner was told would let go of the changes in the open signature: closing the window or
+/// leaving its page, and the signature as it was then ([`MailApp::signature_held`]).
+#[derive(PartialEq, Eq)]
+pub(crate) struct SignatureHeld {
+    closing: bool,
+    name: String,
+    html: Option<String>,
+}
 
 /// What the window has said of documents that were refused (#2816) for the mailbox now open.
 #[derive(Default)]
