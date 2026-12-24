@@ -95,7 +95,7 @@ pub(crate) fn ask(t: &dyn Transport, call: &Call, stop: &AtomicBool) -> Result<V
             if stop.load(Ordering::Relaxed) {
                 return Err(Failure::Stopped);
             }
-            std::thread::sleep(Duration::from_millis(100));
+            t.pause(Duration::from_millis(100));
         }
     }
 }

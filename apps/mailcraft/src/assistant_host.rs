@@ -41,6 +41,9 @@ pub fn host(ctx: &egui::Context) -> Host {
 struct Net;
 
 impl Transport for Net {
+    fn pause(&self, time: Duration) {
+        std::thread::sleep(time);
+    }
     fn send(&self, call: &Call) -> Result<Answer, String> {
         // (Overwritten once it is sent, as the key itself.)
         let bearer = Secret::new(format!("Bearer {}", call.key.as_str()));

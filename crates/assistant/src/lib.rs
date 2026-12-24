@@ -62,6 +62,8 @@ pub struct Answer {
 /// The host's way to the provider. It blocks; an error is why no answer came (never the key).
 pub trait Transport {
     fn send(&self, call: &Call) -> Result<Answer, String>;
+    /// Wait this long before asking a busy provider again. (The host's: a page can't sleep.)
+    fn pause(&self, time: std::time::Duration);
 }
 
 /// Why a request came to nothing. The window says each in the owner's language.

@@ -24,6 +24,7 @@ impl Played {
 }
 
 impl Transport for Played {
+    fn pause(&self, _: std::time::Duration) {}
     fn send(&self, call: &Call) -> Result<Answer, String> {
         self.sent.borrow_mut().push(serde_json::from_slice(&call.body).unwrap_or(Value::Null));
         if self.answers.borrow().is_empty() { Err("no more".into()) } else { Ok(self.answers.borrow_mut().remove(0)) }
