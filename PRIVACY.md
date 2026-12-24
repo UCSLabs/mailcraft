@@ -331,9 +331,13 @@ not in a release yet are marked "when the app is released".
   ISP database), never the rest of your address. You see the servers, and can change them, before
   the password goes anywhere. The password goes only to those two servers, your incoming and your
   outgoing one, over an encrypted connection to a server whose certificate your phone trusts; if
-  either refuses it, nothing is kept. After that Send/Receive signs in with it. A password a server
-  no longer takes is deleted from the phone, and the app asks you for it again. Removing the
-  account deletes it too.
+  either refuses it, or you cancel before both have taken it, it is sent no further and nothing is
+  kept. After that Send/Receive signs in with it. A password a server says is wrong is deleted from the phone, and
+  the app asks you for it again. When a server turns the sign-in away for another reason, or gives
+  none (it is busy, say), the password is kept, the app says what the server answered, and it waits
+  longer each time before it tries again by itself. Removing the account deletes the password too.
+  If you use a password manager on your phone, Android may offer to fill the password in from it or
+  to save it there; that is between you and the password manager.
 - **Secrets.** A sign-in token, or the password of a mail account, is sealed with a key held in the Android Keystore (on iPhone,
   when that app is released, the Keychain), which the system keeps outside the app's own files, and the
   sealed file sits in the app's own folder that is left out of backups. Nothing secret goes into
@@ -361,8 +365,8 @@ not in a release yet are marked "when the app is released".
   (WorkManager) when there is a network, and iPhone, when that app is released, whenever the
   system grants one (BGAppRefreshTask); the app also checks when you open it and when you pull the list down. A check
   sends what waits in the Outbox and asks your own provider for the headers of each
-  account's Inbox (of an account over IMAP, for the headers and the start of the text of new mail
-  in its folders) and, for a Microsoft account, for its calendar: the days around today, and about
+  account's Inbox (of an account over IMAP, for the headers and the first 16 KB of each new
+  message in its folders, drafts included, which is the whole of a short one) and, for a Microsoft account, for its calendar: the days around today, and about
   every quarter of an hour
   a month back and a year ahead with your contacts, your categories and your working hours, all
   read with the sign-in the account already has, and any change you made to the calendar on the
@@ -379,7 +383,7 @@ not in a release yet are marked "when the app is released".
 - **Opening a message, its attachments and a search.** A message whose body isn't on the phone
   yet is fetched whole from your own provider when you open it, on any connection,
   attachments and all, and so is one whose attachment you open; the bodies the phone fetches by
-  itself, between checks, are those of recent mail up to the size you chose (1 MB unless you
+  itself, between checks, are those of recent mail, and of drafts, up to the size you chose (1 MB unless you
   change it), only on a connection that is not metered (when the phone can't tell, it counts as metered) and not while Data Saver is on. Search on
   the server, only when you ask for it, sends your provider the words of your search, and the
   headers of what it finds are kept on the phone until the app is next started. Nothing of this
