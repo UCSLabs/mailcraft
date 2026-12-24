@@ -181,18 +181,30 @@ impl<'a> PartIndex<'a> {
 /// Asked every frame of the message shown: worked out once for a body and remembered
 /// (`remembered_ids`).
 pub fn shown_ids(html: &str) -> ShownIds {
+    shown_ids_within(html, &mut ShownBudget::of(u64::MAX)).unwrap_or_default()
+}
+
+/// [`shown_ids`], when they are remembered, or there are none, or working them out fits in
+/// `budget` (which it then spends, as [`Message::shown_within`] does); `None`: not worked out. For
+/// those who ask of many bodies at once (a search) and must stop in time.
+pub fn shown_ids_within(html: &str, budget: &mut ShownBudget<'_>) -> Option<ShownIds> {
     let sources = mailcraft_html::cid_sources(html, MAX_TOKENS);
     // (No `<img>`: told without a look at the rest.)
     if sources.is_done() {
-        return ShownIds::default();
+        return Some(ShownIds::default());
     }
     let key = remembered::key("", html, std::iter::empty());
     if let Some(ids) = remembered_ids::get(&key) {
-        return ids;
+        return Some(ids);
     }
-    let ids = ids_of(html, sources);
+    let read = html.len().min(mailcraft_html::MAX_INPUT_WITH_PICTURES) as u64;
+    if read > budget.work || (budget.out_of_time)() {
+        return None;
+    }
+    let (ids, looks) = ids_of(html, sources);
+    budget.work = budget.work.saturating_sub(read.saturating_mul(looks.max(1) as u64));
     remembered_ids::put(key, ids.clone());
-    ids
+    Some(ids)
 }
 
 /// The content ids the `<img>` elements of `html` ask for, whether or not a look of it has a place
@@ -220,13 +232,14 @@ fn asked(mut sources: mailcraft_html::CidSources<'_>) -> (HashSet<String>, HashS
     (asked, ids, cut)
 }
 
-/// [`shown_ids`], worked out: `sources` are the addresses `html` asks for.
-fn ids_of(html: &str, sources: mailcraft_html::CidSources<'_>) -> ShownIds {
+/// [`shown_ids`], worked out: `sources` are the addresses `html` asks for. With how many looks it
+/// was laid out in.
+fn ids_of(html: &str, sources: mailcraft_html::CidSources<'_>) -> (ShownIds, usize) {
     let (asked, ids, cut) = asked(sources);
-    let (found, every) = mailcraft_html::cids_shown(html, &asked);
+    let (found, every, looks) = mailcraft_html::cids_shown(html, &asked);
     let shown: HashSet<String> = found.iter().filter_map(|src| names(src)).flatten().collect();
     let unsettled = if every { HashSet::new() } else { ids.difference(&shown).cloned().collect() };
-    ShownIds { shown: Arc::new(shown), unsettled: Arc::new(unsettled), cut }
+    (ShownIds { shown: Arc::new(shown), unsettled: Arc::new(unsettled), cut }, looks)
 }
 
 /// The id a picture's address `src` names, as written and with `%xx` decoded, in lower case.
@@ -273,7 +286,8 @@ pub fn part<'a>(m: &'a Message, src: &str) -> Option<&'a Attachment> {
     part_for(&m.attachments, src).map(|(_, a)| a)
 }
 
-/// How much work reading what bodies show may take ([`Message::shown_within`]): a body's HTML is
+/// How much work reading what bodies show may take ([`Message::shown_within`],
+/// [`shown_ids_within`]): a body's HTML is
 /// read only while `work` holds its bytes and time is left; each reading spends its bytes times
 /// the looks it was read in (`mailcraft_html::shown_counted`), which only reading it tells, so the
 /// last body read may take the work (and the time) past what was given, by its other looks.

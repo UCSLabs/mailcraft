@@ -7,7 +7,7 @@
 use proptest::prelude::*;
 
 use crate::search::Query;
-use crate::shown::{MAX_SHOWN_IDS, remembered, remembered_ids, shown_ids};
+use crate::shown::{MAX_SHOWN_IDS, ShownBudget, remembered, remembered_ids, shown_ids};
 use crate::{Attachment, Body, Condition, Message};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
@@ -188,4 +188,26 @@ proptest! {
         );
         prop_assert_eq!(listed(&html), !drawn(&html), "{}", html);
     }
+}
+
+/// A search for attachments works out what a body shows in place only within its budget, and says
+/// when it couldn't; what is remembered, or needs no HTML read, costs nothing.
+#[test]
+fn a_search_for_attachments_stops_at_its_budget() {
+    let q = Query::parse("has:attachment");
+    let within = |m: &Message, budget: &mut ShownBudget<'_>| q.matches_within(m, |_| 0, |_| None, || q.read_within(m, budget));
+    let m = message(&format!("<!-- a body of its own: the budget --><p hidden>{IMG}</p>"));
+    let html = m.body.html.as_deref().unwrap().len() as u64;
+    assert_eq!(within(&m, &mut ShownBudget::none()), None);
+    assert_eq!(within(&m, &mut ShownBudget::of(html - 1)), None);
+    assert_eq!(within(&m, &mut ShownBudget { work: u64::MAX, out_of_time: &|| true }), None);
+    // Another term settles it without.
+    assert_eq!(Query::parse("has:attachment is:flagged").matches_within(&m, |_| 0, |_| None, Default::default), Some(false));
+    let mut budget = ShownBudget::of(html);
+    assert_eq!((within(&m, &mut budget), budget.work), (Some(true), 0));
+    assert_eq!(within(&m, &mut ShownBudget::none()), Some(true));
+    // A file no HTML can show in place.
+    let mut m = message(&format!("<!-- another of its own: the budget --><p hidden>{IMG}</p>"));
+    m.attachments.push(Attachment::new("report.pdf", "application/pdf", vec![1]));
+    assert_eq!(within(&m, &mut ShownBudget::none()), Some(true));
 }

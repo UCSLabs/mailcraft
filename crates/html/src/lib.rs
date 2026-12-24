@@ -657,23 +657,28 @@ pub fn cid_sources(html: &str, most_tokens: usize) -> CidSources<'_> {
 /// style, or past what the pane lays out ([`MAX_BLOCKS`], a table's caps). And whether every look
 /// was asked: when the message has more than are told apart ([`MAX_MEDIA_ENVS`]), or a long one
 /// has more than are laid out (`MAX_LAID_OUT` bytes in all), another may still draw the others.
+/// Last, how many looks it was laid out in: what it cost, for a caller with a budget.
 ///
 /// The message is laid out once for each look its `@media` gives it ([`media_envs`]), the wide
 /// light one first, until each address has its place: once, for most mail.
-pub fn cids_shown(html: &str, asked: &HashSet<String>) -> (HashSet<String>, bool) {
-    let mut shown = HashSet::new();
+pub fn cids_shown(html: &str, asked: &HashSet<String>) -> (HashSet<String>, bool, usize) {
+    if asked.is_empty() {
+        return (HashSet::new(), true, 0);
+    }
+    let (mut shown, mut looks) = (HashSet::new(), 0usize);
     let mut place = |env: &Env| {
+        looks = looks.saturating_add(1);
         shown.extend(blocks::cid_pictures(html, env).into_iter().filter(|src| asked.contains(src)));
         shown.len() >= asked.len()
     };
-    if asked.is_empty() || place(&Env::default()) {
-        return (shown, true);
+    if place(&Env::default()) {
+        return (shown, true, looks);
     }
     let (envs, every) = media::envs(&media_lists(html));
     let most = MAX_LAID_OUT / html.len().clamp(1, MAX_INPUT);
     // (The first is the wide light one.)
     let all = envs.iter().take(most).skip(1).any(&mut place);
-    (shown, all || (every && envs.len() <= most))
+    (shown, all || (every && envs.len() <= most), looks)
 }
 
 /// Most bytes of HTML [`cids_shown`] lays out in all: two looks of the longest message, every one

@@ -32,6 +32,7 @@ use std::ops::{Bound, Range, RangeBounds};
 
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday, Zone};
 
+use crate::shown::ShownBudget;
 use crate::words::{self, ATTACHMENT, BODY, CC, FROM, SUBJECT, TO};
 use crate::{Address, Category, FlagStatus, Importance, Message, Rgb, contains_ci};
 
@@ -41,6 +42,15 @@ pub use advanced::{Advanced, Field, Reading};
 /// Longest query read and most terms kept (the rest is ignored).
 const MAX_QUERY: usize = 2_000;
 const MAX_TERMS: usize = 64;
+
+/// What a search read of a message's body ([`Query::read_within`]); `None`: not read, or not asked for.
+#[derive(Clone, Debug, Default)]
+pub struct Read<'m> {
+    /// Whether the message has attachments, when its HTML had to be read to tell.
+    pub files: Option<bool>,
+    /// The text the reading pane shows of it.
+    pub text: Option<std::borrow::Cow<'m, str>>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Kind {
@@ -1049,31 +1059,39 @@ impl Query {
     /// [`Query::matches_in`], with what `known` says of a term (whether `m` has what term `i` asks
     /// for, before its `-`; a word index's answer) in place of looking at `m`; `None`: look.
     pub fn matches_with(&self, m: &Message, offset: impl Fn(Timestamp) -> i32, known: impl Fn(usize) -> Option<bool>) -> bool {
-        self.matches_within(m, offset, known, || Some(m.shown_text())).unwrap_or(false)
+        self.matches_within(m, offset, known, || self.read_within(m, &mut ShownBudget::of(u64::MAX))).unwrap_or(false)
     }
 
-    /// [`Query::matches_with`], the text the reading pane shows of `m` given by `body` (asked for
-    /// only when the rest of `m` doesn't settle it); `None` from `body`: not read (it costs more
-    /// than a search may spend, `Message::shown_within`). `None`: whether `m` matches turns on
-    /// the words of its body, which weren't read.
+    /// What this search needs of `m`'s body, worked out within `budget`: whether it has attachments,
+    /// when it asks for them (`Message::has_attachments_within`), and the text the reading pane
+    /// shows of it, when it has words to look for there (`Message::shown_within`).
+    pub fn read_within<'m>(&self, m: &'m Message, budget: &mut ShownBudget<'_>) -> Read<'m> {
+        let files = self.terms.iter().any(|t| t.kind == Kind::HasAttachment);
+        let words = self.terms.iter().any(|t| matches!(&t.kind, Kind::Words { fields, .. } if fields & BODY != 0));
+        let files = if files { m.has_attachments_within(budget) } else { None };
+        Read { files, text: if words { m.shown_within(budget).map(|shown| shown.text) } else { None } }
+    }
+
+    /// [`Query::matches_with`], what the body of `m` says given by `body` (asked for only when the
+    /// rest of `m` doesn't settle it); what [`Read`] is without wasn't read (it costs more than a
+    /// search may spend, [`Query::read_within`]). `None`: whether `m` matches turns on that.
     pub fn matches_within<'m>(
         &self,
         m: &'m Message,
         offset: impl Fn(Timestamp) -> i32,
         known: impl Fn(usize) -> Option<bool>,
-        body: impl FnOnce() -> Option<std::borrow::Cow<'m, str>>,
+        body: impl FnOnce() -> Read<'m>,
     ) -> Option<bool> {
-        let first = self.decide(m, &offset, &known, None);
+        let first = self.decide(m, &offset, &known, &Read::default());
         if first.is_some() {
             return first;
         }
-        let text = body()?;
-        self.decide(m, &offset, &known, Some(&text))
+        self.decide(m, &offset, &known, &body())
     }
 
-    /// Whether `m` matches every term, its body's shown text being `body` (`None`: not read; a
-    /// term that turns on it is not known, and neither is the answer, unless another term fails).
-    fn decide(&self, m: &Message, offset: &impl Fn(Timestamp) -> i32, known: &impl Fn(usize) -> Option<bool>, body: Option<&str>) -> Option<bool> {
+    /// Whether `m` matches every term, `read` being what was read of its body (a term that turns on
+    /// what wasn't is not known, and neither is the answer, unless another term fails).
+    fn decide(&self, m: &Message, offset: &impl Fn(Timestamp) -> i32, known: &impl Fn(usize) -> Option<bool>, read: &Read<'_>) -> Option<bool> {
         let local = |at: Timestamp| DateTime::from_timestamp(at, offset(at)).date;
         let day = || local(m.date);
         // When it came in; a message that doesn't say is taken to have come in when it was sent.
@@ -1090,8 +1108,11 @@ impl Query {
                     Kind::Words { fields, words, .. } => {
                         // Every other part first: the body's text is read only when they don't have it.
                         let elsewhere = words::texts(m, "", |field, text| field & fields != 0 && words::starts_in(text, words));
-                        if elsewhere || fields & BODY == 0 { Some(elsewhere) } else { body.map(|body| words::starts_in(body, words)) }
+                        if elsewhere || fields & BODY == 0 { Some(elsewhere) } else { read.text.as_deref().map(|text| words::starts_in(text, words)) }
                     }
+                    // (Neither with files nor without, when its server can't say, #1520.)
+                    Kind::HasAttachment if m.parts_sealed => return Some(false),
+                    Kind::HasAttachment => read.files.or_else(|| m.has_attachments_within(&mut ShownBudget::none())),
                     other => Some(match other {
                         Kind::Address { fields, address, .. } => {
                             let is = |a: &crate::Address| address_key(&a.email) == *address;
@@ -1105,9 +1126,6 @@ impl Query {
                             let x = x.trim_matches(|c: char| c == '"' || c.is_whitespace());
                             !x.is_empty() && m.gmail_labels.iter().any(|l| contains_ci(crate::gmail::label_name(l), x))
                         }
-                        // (Neither with files nor without, when its server can't say, #1520.)
-                        Kind::HasAttachment if m.parts_sealed => return Some(false),
-                        Kind::HasAttachment => m.has_attachments(),
                         Kind::Unread => !m.read,
                         Kind::Read => m.read,
                         Kind::Flagged => m.flag == FlagStatus::Flagged,
@@ -1116,7 +1134,7 @@ impl Query {
                         Kind::After(d) => day() > *d,
                         Kind::On(d) => day() == *d,
                         Kind::Received(first, last) => (*first, *last).contains(&received()),
-                        Kind::Words { .. } | Kind::Dated(_) | Kind::Never => false,
+                        Kind::Words { .. } | Kind::HasAttachment | Kind::Dated(_) | Kind::Never => false,
                     }),
                 },
             };

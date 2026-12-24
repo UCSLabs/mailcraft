@@ -10,7 +10,7 @@ use super::{MAX_BLOCKS, MAX_INPUT, MAX_MEDIA_ENVS, cid_sources, cids_shown};
 /// The addresses of `html` some look has a place for, sorted, and whether every look was asked.
 fn shown(html: &str) -> (Vec<String>, bool) {
     let asked: HashSet<String> = cid_sources(html, usize::MAX).collect();
-    let (shown, every) = cids_shown(html, &asked);
+    let (shown, every, _) = cids_shown(html, &asked);
     assert!(shown.is_subset(&asked));
     let mut shown: Vec<String> = shown.into_iter().collect();
     shown.sort();

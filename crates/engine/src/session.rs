@@ -3338,7 +3338,7 @@ impl Session {
                         }
                         None
                     },
-                    || m.shown_within(budget).map(|shown| shown.text),
+                    || query.read_within(m, budget),
                 );
                 // Said to be there before it was looked at: the whole query is looked at on
                 // the text as it is (a phrase that is there may make a `-` term fail).
@@ -3356,7 +3356,7 @@ impl Session {
                 None
             } else {
                 match self.loaded_message_where(id, |_| false) {
-                    Ok(m) => query.matches_within(&m, |at| self.offset_at(at), |_| None, || m.shown_within(budget).map(|shown| shown.text)),
+                    Ok(m) => query.matches_within(&m, |at| self.offset_at(at), |_| None, || query.read_within(&m, budget)),
                     Err(_) => Some(false),
                 }
             };
@@ -4258,9 +4258,10 @@ impl Session {
                 // Within what is left of its budget: one it can't say of is left to the list,
                 // which counts it as not searched.
                 let mut budget = mailcraft_model::shown::ShownBudget::of(self.search_work_left);
-                let hit = lean.as_ref().and(self.search_pass.as_ref()).and_then(|(q, _)| {
-                    q.matches_within(m, |at| self.offset_at(at), |_| None, || m.shown_within(&mut budget).map(|shown| shown.text))
-                });
+                let hit = lean
+                    .as_ref()
+                    .and(self.search_pass.as_ref())
+                    .and_then(|(q, _)| q.matches_within(m, |at| self.offset_at(at), |_| None, || q.read_within(m, &mut budget)));
                 self.search_work_left = budget.work;
                 if let (Some(hit), Some((_, hits))) = (hit, &mut self.search_pass) {
                     hits.insert(id, hit);

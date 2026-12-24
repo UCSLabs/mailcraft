@@ -921,11 +921,25 @@ impl Message {
     /// `false` too for one whose server can't say ([`Message::parts_sealed`]): it shows no paperclip, but a
     /// rule or a search must not take that for "has none".
     pub fn has_attachments(&self) -> bool {
+        self.has_attachments_within(&mut crate::shown::ShownBudget::of(u64::MAX)).unwrap_or(false)
+    }
+
+    /// [`Message::has_attachments`], when telling needs no HTML read, or what its HTML shows in
+    /// place is remembered or fits in `budget` ([`crate::shown::shown_ids_within`]); `None`: not
+    /// told. For a search, which asks it of many messages and must stop in time.
+    pub fn has_attachments_within(&self, budget: &mut crate::shown::ShownBudget<'_>) -> Option<bool> {
         // (A part no HTML can show in place answers without the HTML being read.)
-        !self.parts_sealed
-            && ((self.unfetched && self.attachments_on_server)
-                || self.attachments.iter().any(|a| !crate::shown::may_be_shown(a))
-                || self.listed_attachments().next().is_some())
+        if self.parts_sealed {
+            return Some(false);
+        }
+        if (self.unfetched && self.attachments_on_server) || self.attachments.iter().any(|a| !crate::shown::may_be_shown(a)) {
+            return Some(true);
+        }
+        if self.attachments.is_empty() || self.html_not_here() {
+            return Some(false);
+        }
+        let ids = crate::shown::shown_ids_within(self.body.html.as_deref().unwrap_or(""), budget)?;
+        Some(self.attachments.iter().any(|a| !crate::shown::shown_in_place(&ids, a)))
     }
 
     /// The attachments the attachment list shows, with their index: everything except pictures
@@ -941,7 +955,7 @@ impl Message {
     /// `Content-ID` is taken to be one it shows, until the HTML is read and says; a file that is
     /// no picture is listed all the same.
     pub fn listed_attachments(&self) -> impl Iterator<Item = (usize, &Attachment)> {
-        let html_kept = self.body.html.is_none() && self.kept.as_ref().is_some_and(|k| k.html.is_some() && !k.failed);
+        let html_kept = self.html_not_here();
         // Read only when some part may be one it shows.
         let may_show = self.attachments.iter().any(crate::shown::may_be_shown);
         let ids = if may_show && !html_kept { crate::shown::shown_ids(self.body.html.as_deref().unwrap_or("")) } else { Default::default() };
@@ -949,6 +963,12 @@ impl Message {
             .iter()
             .enumerate()
             .filter(move |(_, a)| !(crate::shown::may_be_shown(a) && (html_kept || crate::shown::shown_in_place(&ids, a))))
+    }
+
+    /// Whether its HTML is kept outside memory and may still be brought in: what it shows in place
+    /// is not told yet ([`Message::listed_attachments`]).
+    fn html_not_here(&self) -> bool {
+        self.body.html.is_none() && self.kept.as_ref().is_some_and(|k| k.html.is_some() && !k.failed)
     }
 
     /// The subject without `Re:` / `Fw:` prefixes: what a conversation is about.
