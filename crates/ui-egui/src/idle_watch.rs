@@ -243,9 +243,10 @@ impl MailApp {
         let a = self.session.mailbox.account(account)?;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         if a.kind == AccountKind::Exchange {
-            // The server, the user name, the certificate trusted and the password in memory.
+            // The server, the user name, the certificate trusted, whether older encryption may be
+            // used (a watch keeps its answer for life) and the password in memory.
             let server = a.ews.as_ref()?;
-            (&server.url, &server.username, &server.trusted).hash(&mut hasher);
+            (&server.url, &server.username, &server.trusted, server.older_encryption).hash(&mut hasher);
             self.ews_secret(account).filter(|p| !p.is_empty())?.hash(&mut hasher);
             return Some(hasher.finish());
         }
@@ -273,7 +274,7 @@ impl MailApp {
         let secret = self.jmap_secret(account)?;
         let request =
             JmapMailRequest { account, email: a.email.clone(), session: server.session.clone(), bearer: server.bearer, ..Default::default() };
-        Some(JmapJob { request, secret, cancel: Arc::new(AtomicBool::new(false)) })
+        Some(JmapJob { request, secret: secret.into(), cancel: Arc::new(AtomicBool::new(false)) })
     }
 
     /// What the watch of `account` signs in with: the password the owner entered, or a token
@@ -282,7 +283,7 @@ impl MailApp {
         let a = self.session.mailbox.account(account)?;
         let mut request = SyncRequest { account: a.clone(), ..Default::default() };
         if a.kind == AccountKind::Exchange {
-            request.password = self.ews_secret(account).filter(|p| !p.is_empty())?;
+            request.password = self.ews_secret(account).filter(|p| !p.is_empty())?.into();
             return Some(request);
         }
         if a.oauth.is_some() {

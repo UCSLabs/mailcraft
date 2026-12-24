@@ -569,6 +569,11 @@ pub struct AccountSetup {
     senders: Option<senders::Senders>,
     /// For the settings of an account: its colour as it was and as the swatch has it now (#893).
     color: Option<(Option<Rgb>, Option<Rgb>)>,
+    /// For the settings of an account: the time zone of its own its mail's times are shown in, as
+    /// it was and as the dialog has it now (#1903); empty for none, the one in File › Options.
+    zone: Option<(String, String)>,
+    /// What is typed into the list of time zones.
+    zone_query: String,
     /// Default signatures selected in this dialog, applied only on Save.
     signature_changes: [Option<String>; 2],
     /// For the settings of a Gmail account: whether Gmail's categories are shown under its Inbox,
@@ -596,8 +601,8 @@ pub struct AccountSetup {
     exchange: exchange::Exchange,
     /// The settings are of an Exchange server account: where it connects is shown, not changed.
     ews: Option<mailcraft_model::EwsServer>,
-    /// For the settings of an Exchange server account: the owner's yes to older encryption, as it
-    /// was and as the box has it now (#1881).
+    /// For the settings of an Exchange server account that uses older encryption, or whose server
+    /// is known to need it: the owner's yes, as it was and as it is to be saved (#1881).
     older_encryption: Option<(bool, bool)>,
 }
 
@@ -729,6 +734,8 @@ impl AccountSetup {
             ask_sync: None,
             senders: None,
             color: None,
+            zone: None,
+            zone_query: String::new(),
             signature_changes: Default::default(),
             gmail: None,
             graph: false,
@@ -757,8 +764,8 @@ impl AccountSetup {
             Some(id) if p.get("page").and_then(Value::as_str) == Some("certificate") => AccountSetup::review_certificate(app, id),
             Some(id) => app.session.mailbox.account(id).filter(|a| !a.email.is_empty()).map(|a| {
                 let mut w = AccountSetup::edit(a);
-                // The choice of older encryption is offered once the account's server is known to
-                // need it, as well as when the account uses it already (#1881).
+                // Older encryption is offered once the account's server is known to need it, as well
+                // as shown when the account uses it: nobody is invited to weaken what isn't weak (#1881).
                 if app.ews_older_offered.contains(&a.id) && a.ews.is_some() {
                     w.older_encryption.get_or_insert((false, false));
                 }
@@ -847,11 +854,10 @@ impl AccountSetup {
         w.newer = a.kind == AccountKind::Unknown;
         if !w.newer {
             w.color = Some((a.color, a.color));
+            w.zone = Some((a.time_zone.clone(), a.time_zone.clone()));
         }
         if a.kind == AccountKind::Exchange {
             w.ews = Some(a.ews.clone().unwrap_or_default());
-            // (Offered where the account uses it; one whose server is known to need it is offered
-            // it too, `AccountSetup::open`. Nobody is invited to weaken what isn't weak, #1881.)
             w.older_encryption = a.ews.as_ref().filter(|server| server.older_encryption).map(|_| (true, true));
         }
         w
@@ -1854,6 +1860,7 @@ impl AccountSetup {
             && self.outgoing_password.0.is_empty()
             && self.signature_changes.iter().all(Option::is_none)
             && self.color.is_none_or(|(was, color)| was == color)
+            && self.zone.as_ref().is_none_or(|(was, zone)| was == zone)
             && self.ask_conversation.is_none_or(|(was, ask)| was == ask)
             && self.ask_sync.is_none_or(|(was, ask)| was == ask)
             && self.keep_offline.is_none_or(|(was, keep)| was == keep)
@@ -1944,6 +1951,14 @@ impl AccountSetup {
                 return false;
             }
             self.color = Some((color, color));
+        }
+        if let Some((_, zone)) = self.zone.clone().filter(|(was, zone)| was != zone) {
+            let named = if zone.is_empty() { Value::Null } else { json!(zone) };
+            if let Err(e) = app.execute("account.edit", json!({"id": id, "timeZone": named})) {
+                self.error = e;
+                return false;
+            }
+            self.zone = Some((zone.clone(), zone));
         }
         if let Some(gmail) = self.gmail.filter(|g| g.changed()) {
             let params = json!({"id": id, "showGmailCategories": gmail.show.1, "alertPrimaryOnly": gmail.primary_only.1});
@@ -2703,7 +2718,7 @@ impl AccountSetup {
             return self.newer_page(ui, pass);
         }
         if let Some(owner) = self.shared.clone() {
-            return self.shared_page(ui, pass, &owner);
+            return self.shared_page(app, ui, pass, &owner);
         }
         let t = pass.t;
         let exchange = self.ews.is_some();
@@ -2871,6 +2886,7 @@ impl AccountSetup {
                 }
                 note(ui, tl!("Shown beside the account's name, and on its mail where mail of several accounts is listed together."), t.text_dim);
             }
+            self.zone_row(ui, &app.session, &t);
             // Which certificate or OpenPGP key its mail is Digitally signed with (#30).
             if let Some(key) = &signing {
                 caption(ui, tl!("Digital Signatures"), &t);
@@ -2919,10 +2935,28 @@ impl AccountSetup {
         }
     }
 
+    /// The time zone the times of the account's mail are shown in (#1903): ticked, the one picked
+    /// here; unticked, the one in File › Options, this computer's unless another is chosen there.
+    fn zone_row(&mut self, ui: &mut Ui, session: &mailcraft_engine::Session, t: &Tokens) {
+        let (Some((_, zone)), query) = (self.zone.as_mut(), &mut self.zone_query) else { return };
+        caption(ui, tl!("Time zone"), t);
+        let mut own = !zone.is_empty();
+        if ui.checkbox(&mut own, tl!("A time zone of its own")).changed() {
+            // (Ticked, it starts from the zone its mail is shown in now.)
+            *zone = if own { Some(session.zone().id()).filter(|id| !id.is_empty()).unwrap_or_else(|| "UTC".into()) } else { String::new() };
+        }
+        if let Some(current) = mailcraft_time::Zone::named(zone)
+            && let Some(picked) = crate::zones::picker(ui, egui::Id::unique("account_zone"), session, current, query, 250.0)
+        {
+            *zone = picked.id();
+        }
+        note(ui, tl!("For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."), t.text_dim);
+    }
+
     /// The settings of a shared mailbox (#1385): what the folder pane calls it and its colour,
     /// kept on this computer. Its sign-in, servers and mail to keep offline are the account's it
     /// is opened through (`owner`).
-    fn shared_page(&mut self, ui: &mut Ui, pass: &mut Pass, owner: &str) -> Option<Action> {
+    fn shared_page(&mut self, app: &MailApp, ui: &mut Ui, pass: &mut Pass, owner: &str) -> Option<Action> {
         let t = pass.t;
         page(ui, &t, |ui| {
             heading(ui, &shown(self.email.trim(), 120), &t);
@@ -2946,6 +2980,7 @@ impl AccountSetup {
                 }
                 note(ui, tl!("Shown beside the account's name, and on its mail where mail of several accounts is listed together."), t.text_dim);
             }
+            self.zone_row(ui, &app.session, &t);
         });
         problem(ui, &self.error);
         let (mut save, mut cancel) = (false, false);
@@ -3554,7 +3589,7 @@ mod tests {
         let log = asked.clone();
         let running: Log<mpsc::Sender<SyncResult>> = Default::default();
         app.services.sync = Some(Box::new(move |req: SyncRequest| {
-            log.lock().unwrap().push((req.account.clone(), req.access_token.clone(), req.password.clone()));
+            log.lock().unwrap().push((req.account.clone(), req.access_token.to_string(), req.password.to_string()));
             let (tx, rx) = mpsc::channel();
             running.lock().unwrap().push(tx);
             rx

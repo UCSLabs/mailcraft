@@ -163,6 +163,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.keepPictures"
         | "ui.senderImages"
         | "ui.desktopAlerts"
+        | "ui.privateTitles"
         | "ui.closeToTray"
         | "ui.dockBadge"
         | "ui.repliesInWindow"
@@ -805,6 +806,7 @@ fn routing(out: &mut Digest, account: &mailcraft_model::Account) -> Option<()> {
         written(out, &server.url)?;
         written(out, &server.username)?;
         written(out, &server.trusted)?;
+        written(out, &server.older_encryption)?;
     }
     if let Some(dav) = &account.dav {
         // Where a calendar and contacts server takes the change, and the sign-in that carries it.

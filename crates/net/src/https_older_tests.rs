@@ -33,6 +33,25 @@ fn noting(config: Arc<ServerConfig>, seen: &Arc<Mutex<Vec<(bool, bool)>>>) -> Ar
     Arc::new(config)
 }
 
+/// `server` has refused the usual way, as one that offers only older encryption does: the account
+/// that agreed goes to the system's TLS at once. (These servers speak both.)
+fn refusing(server: &Server) {
+    let port = server.url().split(':').nth(2).and_then(|rest| rest.split('/').next()).and_then(|port| port.parse().ok()).unwrap();
+    for ip in [std::net::IpAddr::from([127, 0, 0, 1]), std::net::Ipv6Addr::LOCALHOST.into()] {
+        crate::transport::refused_the_usual_way((ip, port).into());
+    }
+}
+
+/// A yes isn't for good: while the server isn't known to refuse it, the usual way is tried first.
+#[test]
+fn an_account_that_agreed_gets_the_usual_way_back_when_its_server_offers_it() {
+    let (config, der) = self_signed(&["localhost"], year() - 1, year() + 1);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let server = Server::start(noting(config, &seen));
+    assert_eq!(get_as(&server.url(), &cert::fingerprint(&der), OlderEncryption::Agreed).unwrap().status, 200);
+    assert_eq!(*seen.lock().unwrap(), [(false, true)]);
+}
+
 fn get_as(url: &str, trusted: &str, older_encryption: OlderEncryption) -> Result<Response, NetError> {
     let fields = [("Authorization", "Basic c2VjcmV0OnNlY3JldA=="), ("Accept", "text/xml")];
     send(&Request { method: "POST", url, fields: &fields, body: b"<a/>", max_response: 4096, trusted, older_encryption })
@@ -43,6 +62,7 @@ fn the_owner_s_yes_goes_with_that_account_s_requests_alone() {
     let (config, der) = self_signed(&["localhost"], year() - 1, year() + 1);
     let seen = Arc::new(Mutex::new(Vec::new()));
     let server = Server::start(noting(config, &seen));
+    refusing(&server);
     let trusted = cert::fingerprint(&der);
     let last = || seen.lock().unwrap().last().map(|(cbc, _)| *cbc);
     // One account agreed, another (the same server) did not, and a third isn't asked at all: each
@@ -86,6 +106,7 @@ fn over_the_system_s_tls_a_certificate_gets_the_same_check_and_the_same_question
     // Not trusted, and not chosen: refused with what setup shows the owner, and nothing sent.
     let (config, der) = self_signed(&["localhost"], year() - 1, year() + 1);
     let server = Server::start(config);
+    refusing(&server);
     let CertificateProblem::NotTrusted(info) = problem(agreed(&server.url(), "")) else { panic!("not offered for trust") };
     assert_eq!(info.fingerprint, cert::fingerprint(&der));
     assert_eq!(server.asked(), 0);
@@ -95,6 +116,7 @@ fn over_the_system_s_tls_a_certificate_gets_the_same_check_and_the_same_question
     // Another than the chosen one asks again, before anything is sent.
     let (other, _) = self_signed(&["localhost"], year() - 1, year() + 1);
     let elsewhere = Server::start(other);
+    refusing(&elsewhere);
     assert!(matches!(problem(agreed(&elsewhere.url(), &cert::fingerprint(&der))), CertificateProblem::Changed(_)));
     assert_eq!(elsewhere.asked(), 0);
     // Out of date or for another name: never accepted, its fingerprint or not.
@@ -102,6 +124,7 @@ fn over_the_system_s_tls_a_certificate_gets_the_same_check_and_the_same_question
     let (wrong, wrong_der) = self_signed(&["mail.example.org"], year() - 1, year() + 1);
     for (config, der, fault) in [(expired, expired_der, CertificateFault::Expired), (wrong, wrong_der, CertificateFault::WrongName)] {
         let server = Server::start(config);
+        refusing(&server);
         let found = problem(agreed(&server.url(), &cert::fingerprint(&der)));
         assert!(matches!(&found, CertificateProblem::Unacceptable(have, _) if *have == fault), "{fault:?}: {found:?}");
         assert_eq!(server.asked(), 0);
@@ -109,5 +132,50 @@ fn over_the_system_s_tls_a_certificate_gets_the_same_check_and_the_same_question
     // And one the system trusts needs nothing more.
     let authority = Authority::new("MailCraft Test Authority");
     let trusted = Server::start(authority.server(&["localhost"]));
+    refusing(&trusted);
     trusting(vec![authority.root()], || assert_eq!(agreed(&trusted.url(), "").unwrap().status, 200));
+}
+
+/// The second condition of #2990 on the wire: with one Exchange account agreed to, every other way
+/// to the very same server goes through rustls, without a CBC suite. Which kinds of connection take
+/// which way: `older_kinds_tests`.
+#[test]
+fn no_other_way_to_the_same_server_uses_what_one_account_agreed_to() {
+    use crate::transport::{self, Patience, Service};
+    use mailcraft_model::{Security, Server as MailServer};
+    let authority = Authority::new("MailCraft Test Authority");
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let server = Server::start(noting(authority.server(&["localhost"]), &seen));
+    refusing(&server);
+    let port: u16 = server.url().split(':').nth(2).and_then(|rest| rest.split('/').next()).and_then(|port| port.parse().ok()).unwrap();
+    let last = || seen.lock().unwrap().last().map(|(cbc, _)| *cbc);
+    trusting(vec![authority.root()], || {
+        let agreed = || {
+            assert_eq!(get_as(&server.url(), "", OlderEncryption::Agreed).unwrap().status, 200);
+            assert_eq!(last(), Some(true), "the account that agreed");
+        };
+        // Another Exchange account on the same host; JMAP, CalDAV and CardDAV.
+        for older in [OlderEncryption::Ask, OlderEncryption::Never] {
+            agreed();
+            assert_eq!(get_as(&server.url(), "", older).unwrap().status, 200);
+            assert_eq!(last(), Some(false), "{older:?}");
+        }
+        // IMAP, SMTP, and what goes to the web: encrypted from the start, and after STARTTLS.
+        let at = |security| MailServer { host: "localhost".into(), port, security };
+        for service in [Service::Imap, Service::Smtp, Service::Http] {
+            agreed();
+            drop(transport::open(&at(Security::Tls), service, &Patience::default()).unwrap());
+            assert_eq!(last(), Some(false), "{service:?}");
+            agreed();
+            let (plain, host) = transport::open(&at(Security::None), service, &Patience::default()).unwrap();
+            drop(transport::upgrade(plain, &host).unwrap());
+            assert_eq!(last(), Some(false), "{service:?} after STARTTLS");
+        }
+        // Microsoft 365, Gmail, sign-ins and updates: a web request with nobody's settings.
+        agreed();
+        let url = Url::parse(&server.url()).unwrap();
+        let ask = HttpRequest { method: "GET", headers: &[], body: None, patience: PATIENCE, max_body: 4096 };
+        assert_eq!(http::request(&url, &ask).unwrap().status, 200);
+        assert_eq!(last(), Some(false), "a web request");
+    });
 }

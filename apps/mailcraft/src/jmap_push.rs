@@ -43,7 +43,7 @@ pub(crate) fn start(job: JmapJob, wake: &egui::Context) -> IdleWatch {
     let wake = wake.clone();
     let spawned = std::thread::Builder::new().name("jmap push".into()).spawn(move || {
         let JmapJob { request, secret, cancel } = job;
-        listen_with(&request, secret, &cancel, Timing::default(), &mut |note| {
+        listen_with(&request, secret.to_string(), &cancel, Timing::default(), &mut |note| {
             match note {
                 // What matters is that there is news, not how often it was said.
                 IdleNote::Arrived => {
@@ -108,7 +108,6 @@ impl Desktop {
                 max_response: 0,
                 // No certificate the owner trusts beyond the system's: a JMAP account has none.
                 trusted: "",
-                // A JMAP server is reached with MailCraft's own encryption alone.
                 older_encryption: mailcraft_net::https::OlderEncryption::Never,
             },
             Duration::from_secs(u64::from(within)),

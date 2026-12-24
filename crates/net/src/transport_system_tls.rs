@@ -8,9 +8,9 @@
 //! time it would have had.
 
 use std::io::{ErrorKind, Read, Write};
-use std::net::TcpStream;
-use std::sync::Arc;
+use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mailcraft_i18n::{Text, said};
@@ -19,7 +19,7 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use schannel::schannel_cred::{Direction, Protocol, SchannelCred};
 use schannel::tls_stream::{Builder, CertValidationResult, HandshakeError, TlsStream};
 
-use super::{Io, Stream, handshake_problem};
+use super::{Io, Stream, handshake_problem, older_but_aes, spoken_by_rustls, suite_chosen};
 use crate::NetError;
 
 /// Most certificates of a chain handed to the check: a server's chain is a few.
@@ -34,9 +34,23 @@ pub(super) struct Within {
     deadline: Option<Instant>,
     /// The longest one read or write waits.
     io: Duration,
+    /// How many more reads of the socket the system's TLS may make before it is told the socket
+    /// gave up (`None`: as many as it likes). Schannel reads the socket again and again until a
+    /// record is whole; a watched read lets it have one, so that the one who watches is asked
+    /// between each (what came of a record stays with Schannel for the next).
+    pub(super) reads_left: Option<u32>,
+    /// Where the first bytes the server sends are kept, for a look at the suite it chooses.
+    answer: Option<Arc<Mutex<Vec<u8>>>>,
 }
 
+/// The most of a server's first bytes that is kept: its ServerHello up to the suite is less.
+const MAX_ANSWER: usize = 128;
+
 impl Within {
+    pub(super) fn new(tcp: TcpStream, deadline: Option<Instant>, io: Duration) -> Within {
+        Within { tcp, deadline, io, reads_left: None, answer: None }
+    }
+
     fn wait(&self) -> std::io::Result<()> {
         let Some(deadline) = self.deadline else { return Ok(()) };
         let left = deadline.saturating_duration_since(Instant::now());
@@ -50,8 +64,20 @@ impl Within {
 
 impl Read for Within {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if let Some(left) = self.reads_left.as_mut() {
+            if *left == 0 {
+                return Err(ErrorKind::TimedOut.into());
+            }
+            *left -= 1;
+        }
         self.wait()?;
-        self.tcp.read(buf)
+        let read = self.tcp.read(buf)?;
+        if let Some(answer) = &self.answer {
+            let mut kept = answer.lock().unwrap_or_else(|e| e.into_inner());
+            let room = MAX_ANSWER.saturating_sub(kept.len());
+            kept.extend(buf.iter().take(read.min(room)));
+        }
+        Ok(read)
     }
 }
 
@@ -77,8 +103,19 @@ pub(super) fn secure<'a>(
 ) -> Result<Stream<'a>, NetError> {
     let failed = |reason: Text| NetError::Tls { host: host.to_string(), reason };
     let name = ServerName::try_from(host.to_string()).map_err(|_| failed(said!("its name isn't one a certificate can be checked against")))?;
-    let mut stream = handshake(tcp, host, deadline, io, move |shown| checked(verifier.as_ref(), &name, &shown))?;
+    let answer = Arc::new(Mutex::new(Vec::new()));
+    let mut within = Within::new(tcp, Some(deadline), io);
+    within.answer = Some(answer.clone());
+    let mut stream = handshake(within, host, move |shown| checked(verifier.as_ref(), &name, &shown))?;
+    // Only AES, whatever the system is set to allow; nothing has been sent over it yet.
+    if !suite_chosen(&answer.lock().unwrap_or_else(|e| e.into_inner())).is_some_and(older_but_aes) {
+        return Err(failed(handshake_problem(&std::io::Error::new(
+            ErrorKind::InvalidData,
+            rustls::Error::AlertReceived(rustls::AlertDescription::InsufficientSecurity),
+        ))));
+    }
     let within = stream.get_mut();
+    within.answer = None;
     within.deadline = None;
     let wait = Some(io.max(Duration::from_millis(1)));
     within
@@ -89,41 +126,51 @@ pub(super) fn secure<'a>(
     Ok(Stream::over(Io::System(Box::new(stream))))
 }
 
-/// Whether the system's TLS gets as far as the certificate with the server `tcp` is connected to,
-/// by `deadline`: the suites agreed on, which is all that is asked. A new connection, stopped at
-/// the certificate whatever it is and dropped; nothing of the owner's goes over it.
-pub(super) fn speaks(tcp: &TcpStream, host: &str, deadline: Instant, io: Duration) -> bool {
-    let Ok(address) = tcp.peer_addr() else { return false };
+/// A new connection to the server at `address`, by `deadline`, set up as the first one was.
+pub(super) fn reconnect(address: &SocketAddr, deadline: Instant) -> Option<TcpStream> {
     let left = deadline.saturating_duration_since(Instant::now());
     if left.is_zero() {
-        return false;
+        return None;
     }
-    let Ok(probe) = TcpStream::connect_timeout(&address, left) else { return false };
+    let tcp = TcpStream::connect_timeout(address, left).ok()?;
+    let _ = tcp.set_nodelay(true);
+    Some(tcp)
+}
+
+/// Whether the server at `address`, which refused rustls twice, offers the system's TLS only older
+/// encryption: it gets as far as the certificate, and the suite it chose, of all the system's, is
+/// one rustls leaves out (and AES still). A new connection, by `deadline`, stopped at the certificate whatever it
+/// is and dropped; nothing of the owner's goes over it.
+pub(super) fn offers_only_older(address: &SocketAddr, host: &str, deadline: Instant, io: Duration) -> bool {
+    let Some(probe) = reconnect(address, deadline) else { return false };
     let reached = Arc::new(AtomicBool::new(false));
     let seen = reached.clone();
-    let _ = handshake(probe, host, deadline, io, move |_| {
+    let answer = Arc::new(Mutex::new(Vec::new()));
+    let mut within = Within::new(probe, Some(deadline), io);
+    within.answer = Some(answer.clone());
+    let _ = handshake(within, host, move |_| {
         seen.store(true, Ordering::Relaxed);
         Err(std::io::Error::other("only a look"))
     });
-    reached.load(Ordering::Relaxed)
+    let answer = answer.lock().unwrap_or_else(|e| e.into_inner());
+    reached.load(Ordering::Relaxed) && suite_chosen(&answer).is_some_and(|suite| older_but_aes(suite) && !spoken_by_rustls(suite))
 }
 
 /// The handshake itself, the certificate decided by `check` (Schannel's own verdict is not used).
 fn handshake(
-    tcp: TcpStream,
+    within: Within,
     host: &str,
-    deadline: Instant,
-    io: Duration,
     check: impl Fn(CertValidationResult) -> std::io::Result<()> + Send + Sync + 'static,
 ) -> Result<TlsStream<Within>, NetError> {
     let failed = |reason: Text| NetError::Tls { host: host.to_string(), reason };
     // TLS 1.2 only, whatever the system would allow: never below the floor every connection keeps
-    // (and TLS 1.3 has no CBC suites to come here for). Which of TLS 1.2's suites is the system's choice.
+    // (and TLS 1.3 has no CBC suites to come here for). Which of TLS 1.2's suites is
+    // the system's and the server's choice, held to AES by the callers.
     let cred =
         SchannelCred::builder().enabled_protocols(&[Protocol::Tls12]).acquire(Direction::Outbound).map_err(|e| failed(handshake_problem(&e)))?;
     let mut builder = Builder::new();
     builder.domain(host).verify_callback(check);
-    match builder.connect(cred, Within { tcp, deadline: Some(deadline), io }) {
+    match builder.connect(cred, within) {
         Ok(stream) => Ok(stream),
         Err(HandshakeError::Failure(e)) => Err(failed(handshake_problem(&e))),
         Err(HandshakeError::Interrupted(_)) => Err(failed(said!("the server took too long"))),

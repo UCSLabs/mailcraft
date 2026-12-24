@@ -144,15 +144,16 @@ check.
 
 ## A host that offers only older encryption
 
-Some older Exchange servers offer only TLS cipher suites in CBC mode without forward secrecy,
-which MailCraft's own TLS (rustls) leaves out (#1881). On Windows the system's TLS still speaks
-them. When the search's handshake with a host fails for that reason alone, the search stops at
-that host and asks the owner, as it does before the sign-in goes to a host (`Step::NeedsYes`,
-`ConsentReason::OlderEncryption`):
+Some older Exchange servers offer only TLS cipher suites in CBC mode without forward secrecy, which
+MailCraft's own TLS (rustls) leaves out (#1881). On Windows the system's TLS still speaks them. When
+a host refuses the usual way twice, and then chooses for the system's TLS one of those suites, the
+search stops at that host and asks the owner, as it does before the sign-in goes to a host
+(`Step::NeedsYes`, `ConsentReason::OlderEncryption`):
 
 1. Nothing has been sent to the host: the handshake failed before the request.
-2. A yes makes the same request again, through the system's TLS, held to TLS 1.2, with the
-   certificate checked as on any other connection. Only requests to that host carry the yes
+2. A yes makes the same request again: the usual way first, and only where that is refused again
+   through the system's TLS, held to TLS 1.2 with AES, with the certificate checked as on any other
+   connection. Only requests to that host carry the yes
    (`HttpRequest::older_encryption`). It is no yes to the sign-in: a host that may not have the
    sign-in without a question is still asked about on its own.
 3. The yes is the mailbox's, not the host's, so the owner is asked once. The test of the account

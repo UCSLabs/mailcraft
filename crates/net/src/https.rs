@@ -340,8 +340,7 @@ pub fn listen(request: &Request<'_>, within: Duration, stop: &dyn Fn() -> bool) 
         return Err(http::listen::stopped());
     }
     let mut stream = if url.secure {
-        // A stream is listened to with MailCraft's own TLS alone: older encryption is never used here.
-        let (tls, verifier) = settings(&url, pin, OlderEncryption::Never)?;
+        let (tls, verifier) = settings(&url, pin, request.older_encryption)?;
         match http::connect_with(&url, within, Some(tls)) {
             Ok(stream) => stream,
             Err(error @ NetError::Tls { .. }) => {
@@ -427,3 +426,7 @@ pub fn certificate_problem(error: &NetError) -> Option<&CertificateProblem> {
 #[cfg(test)]
 #[path = "https_tests.rs"]
 mod https_tests;
+
+#[cfg(test)]
+#[path = "older_kinds_tests.rs"]
+mod older_kinds_tests;

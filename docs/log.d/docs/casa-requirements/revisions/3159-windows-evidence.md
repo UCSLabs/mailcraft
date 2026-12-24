@@ -1,0 +1,1 @@
+| 2026-12-23 | patch | V15: a contributor's runs of v0.18.0 on Windows with two accounts, with a mailbox and the program's named objects, in CASA-3.1.2, DASA-1.7.1, DASA-1.7.2, DASA-1.9.1 and DASA-2.3.1, with what each still waits for; no status changed |

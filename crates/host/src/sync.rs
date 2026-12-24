@@ -407,7 +407,7 @@ impl SendReceive {
         if let Some(kept) = self.tokens.get_mut(&account)
             && kept.refresh == renewed.from
         {
-            kept.refresh.clone_from(&renewed.token);
+            kept.refresh = renewed.token.as_str().into();
         }
     }
 
@@ -507,7 +507,7 @@ impl SendReceive {
         }
         let a = session.mailbox.account(account).filter(|a| a.kind == AccountKind::Microsoft && !a.is_shared())?;
         if let Some(kept) = self.tokens.get(&account).filter(|t| t.fresh(ctx.now_s) && self.mail_covered.contains(&account)) {
-            return Some(crate::fetch::Access::Held(kept.access.clone()));
+            return Some(crate::fetch::Access::Held(kept.access.to_string()));
         }
         let oauth = a.oauth.clone()?;
         let refresh = self.refresh_for(session, ctx, account)?;

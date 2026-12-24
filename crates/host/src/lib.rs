@@ -23,8 +23,11 @@ mod job_sign_in_run_tests;
 #[cfg(test)]
 mod job_sign_in_tests;
 pub mod jobs;
+// (The browser has no mailbox file, and no credential store.)
 #[cfg(test)]
 mod mail_scope_tests;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod mailbox_keys;
 pub mod platform;
 pub mod secrets;
 #[cfg(test)]
@@ -47,5 +50,6 @@ mod tasks_tests;
 pub use init::{Host, InitError, init, memory_budget};
 pub use platform::{NetworkState, Notification, NotificationKind, Platform, PlatformError, Redirect, Stream};
 pub use secrets::{
-    DAV_PASSWORD, SecretError, SecretStore, StoreTrouble, dav_secret_key, dav_secret_keys, legacy_secret_key, microsoft_secret_key, secret_key,
+    DAV_PASSWORD, SecretError, SecretStore, StoreState, StoreTrouble, dav_secret_key, dav_secret_keys, legacy_secret_key, microsoft_secret_key,
+    secret_key,
 };

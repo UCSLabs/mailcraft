@@ -241,13 +241,18 @@ impl<'a> Stream<'a> {
                     Err(e) => return Err(e),
                 }
             },
-            // The system's TLS reads a record whole; looked at before each read, as a plain socket is.
+            // Windows' own TLS reads the socket itself, as many times as a record takes: it is let
+            // have one read at a time (each giving up at the socket's timeout), so that `go_on` is
+            // asked between them; what came of a record stays with it for the next.
             #[cfg(windows)]
             Io::System(tls) => loop {
                 if !go_on() {
                     return Err(ErrorKind::TimedOut.into());
                 }
-                match tls.read(buf) {
+                tls.get_mut().reads_left = Some(1);
+                let read = tls.read(buf);
+                tls.get_mut().reads_left = None;
+                match read {
                     Err(e) if waited(&e) => {}
                     other => return other,
                 }
@@ -492,26 +497,120 @@ fn tls_config() -> Result<Arc<ClientConfig>, String> {
 /// Shake hands over `tcp`, within `handshake`, and check the server's certificate against `host`.
 /// With settings of the caller's (`tls`), their check of the certificate, and the owner's answer
 /// about older encryption for this connection alone.
-fn secure<'a>(mut tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration) -> Result<Stream<'a>, NetError> {
+fn secure<'a>(tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Duration) -> Result<Stream<'a>, NetError> {
     let failed = |reason: Text| NetError::Tls { host: host.to_string(), reason };
     // Shake hands now, so that a bad certificate is reported as one, and within a time limit: no
     // wait in it is longer than what is left of that, whichever TLS speaks. Afterwards the
     // connection waits as it did before (never for ever, whatever it was handed over with).
     let io = tcp.read_timeout().ok().flatten().unwrap_or(IO_TIMEOUT).min(IO_TIMEOUT);
     let deadline = Instant::now() + handshake;
-    // An account whose owner agreed to its server's older encryption goes to the system's TLS.
+    // An account whose owner agreed to its server's older encryption goes to the system's TLS, but
+    // not for good: a server that has learnt better since gets the usual way back (#2934 review).
     #[cfg(windows)]
     if let Some(agreed) = tls.as_ref().filter(|own| own.older == OlderEncryption::Agreed) {
-        return system_tls::secure(tcp, host, agreed.verifier.clone(), deadline, io);
+        let address = tcp.peer_addr().ok();
+        let Some(address) = address.filter(|address| REFUSED.usual_way_due(address, Instant::now())) else {
+            return system_tls::secure(tcp, host, agreed.verifier.clone(), deadline, io);
+        };
+        return match shake(tcp, host, agreed.config.clone(), deadline, io) {
+            Ok(stream) => Ok(stream),
+            Err(Stopped::Handshake(e)) if older_encryption_failure(&e) => {
+                REFUSED.note(address, Instant::now());
+                let again = system_tls::reconnect(&address, deadline).ok_or_else(|| failed(handshake_problem(&e)))?;
+                system_tls::secure(again, host, agreed.verifier.clone(), deadline, io)
+            }
+            Err(Stopped::Handshake(e)) => Err(failed(handshake_problem(&e))),
+            Err(Stopped::Failed(e)) => Err(e),
+        };
     }
     // (Asked only where the owner could be: anything else stays a TLS error, and is not tried again.)
     #[cfg(windows)]
-    let may_ask = tls.as_ref().is_some_and(|own| own.older == OlderEncryption::Ask);
+    let could_ask = tls.as_ref().filter(|own| own.older == OlderEncryption::Ask).and(tcp.peer_addr().ok());
     let config = match tls {
         Some(own) => own.config,
         // (The system's own words, as it said them.)
         None => tls_config().map_err(|e| failed(e.into()))?,
     };
+    let stopped = match shake(tcp, host, config.clone(), deadline, io) {
+        Ok(stream) => return Ok(stream),
+        Err(Stopped::Failed(e)) => return Err(e),
+        Err(Stopped::Handshake(e)) => e,
+    };
+    // It may be a server that offers only older encryption, which the system's TLS can still speak:
+    // not used until the owner agrees (`NetError::OlderEncryption`), nor asked about for one closed
+    // connection (#2934 review). The usual way is tried once more, on a connection of its own; only
+    // a server that refuses that too, and then answers the system's TLS with a suite rustls leaves
+    // out, offers nothing newer. All of it within what is left of the handshake's time.
+    #[cfg(windows)]
+    if let Some(address) = could_ask.filter(|_| older_encryption_failure(&stopped))
+        && let Some(again) = system_tls::reconnect(&address, deadline)
+    {
+        match shake(again, host, config, deadline, io) {
+            Ok(stream) => return Ok(stream),
+            Err(Stopped::Handshake(e)) if older_encryption_failure(&e) => {
+                if system_tls::offers_only_older(&address, host, deadline, io) {
+                    return Err(NetError::OlderEncryption { host: host.to_string() });
+                }
+            }
+            Err(Stopped::Handshake(e)) => return Err(failed(handshake_problem(&e))),
+            Err(Stopped::Failed(e)) => return Err(e),
+        }
+    }
+    Err(failed(handshake_problem(&stopped)))
+}
+
+/// The servers that refused the usual way for an account that may use older encryption, and when:
+/// such an account tries the usual way first, and again once [`USUAL_WAY_AGAIN`] has passed. Only
+/// addresses, in memory; nothing here lets a connection use older encryption.
+#[cfg(any(windows, test))]
+struct Refused(std::sync::Mutex<Vec<(std::net::SocketAddr, Instant)>>);
+
+#[cfg(windows)]
+static REFUSED: Refused = Refused(std::sync::Mutex::new(Vec::new()));
+
+/// How long a server that refused the usual way isn't asked for it again.
+#[cfg(any(windows, test))]
+const USUAL_WAY_AGAIN: Duration = Duration::from_secs(60 * 60);
+
+/// Most servers remembered; the oldest goes first (and is only tried once more).
+#[cfg(any(windows, test))]
+const MAX_REFUSED: usize = 64;
+
+#[cfg(any(windows, test))]
+impl Refused {
+    fn usual_way_due(&self, address: &std::net::SocketAddr, now: Instant) -> bool {
+        let kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        !kept.iter().any(|(refused, at)| refused == address && now.saturating_duration_since(*at) < USUAL_WAY_AGAIN)
+    }
+
+    fn note(&self, address: std::net::SocketAddr, now: Instant) {
+        let mut kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        kept.retain(|(refused, _)| *refused != address);
+        if kept.len() >= MAX_REFUSED {
+            kept.remove(0);
+        }
+        kept.push((address, now));
+    }
+}
+
+/// For a test that wants the older way at once: the server at `address` has just refused the usual one.
+#[cfg(all(windows, test))]
+pub(crate) fn refused_the_usual_way(address: std::net::SocketAddr) {
+    REFUSED.note(address, Instant::now());
+}
+
+/// Why [`shake`] has no connection.
+enum Stopped {
+    /// The handshake itself failed.
+    Handshake(std::io::Error),
+    /// Anything else, as it is said.
+    Failed(NetError),
+}
+
+/// One rustls handshake over `tcp` with `config`, by `deadline`, no read or write waiting longer
+/// than `io`.
+fn shake<'a>(mut tcp: TcpStream, host: &str, config: Arc<ClientConfig>, deadline: Instant, io: Duration) -> Result<Stream<'a>, Stopped> {
+    let failed = |reason: Text| Stopped::Failed(NetError::Tls { host: host.to_string(), reason });
     let name = ServerName::try_from(host.to_string()).map_err(|_| failed(said!("its name isn't one a certificate can be checked against")))?;
     let mut connection = ClientConnection::new(config, name).map_err(|e| failed(e.to_string().into()))?;
     let waits = |tcp: &TcpStream, wait: Duration| {
@@ -528,20 +627,49 @@ fn secure<'a>(mut tcp: TcpStream, host: &str, tls: Option<Tls>, handshake: Durat
         match handshake_step(&mut connection, &mut tcp) {
             // A signal came in between: once more, with the time that is left.
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
-            step => step.map_err(|e| {
-                // A server that offers only older encryption, which the system's TLS can still speak:
-                // not used until the owner agrees (`NetError::OlderEncryption`). The look gets only
-                // what is left of the handshake's time.
-                #[cfg(windows)]
-                if may_ask && older_encryption_failure(&e) && system_tls::speaks(&tcp, host, deadline, io) {
-                    return NetError::OlderEncryption { host: host.to_string() };
-                }
-                failed(handshake_problem(&e))
-            })?,
+            step => step.map_err(Stopped::Handshake)?,
         }
     }
     waits(&tcp, io)?;
     Ok(Stream::over(Io::Tls(Box::new(StreamOwned::new(connection, tcp)))))
+}
+
+/// The cipher suite a server chose, from the first bytes it sent in a TLS 1.2 handshake: a
+/// handshake record (type 22) that begins with its ServerHello (type 2). `None` for anything else,
+/// an alert or a record cut short among them.
+#[cfg(any(windows, test))]
+fn suite_chosen(answer: &[u8]) -> Option<u16> {
+    // The record's type, version and length; the message's type, its length, the version and 32
+    // random octets; then the session id behind its own length, and the suite.
+    if answer.first() != Some(&22) || answer.get(5) != Some(&2) {
+        return None;
+    }
+    let session = usize::from(*answer.get(5 + 4 + 2 + 32)?);
+    let at = (5 + 4 + 2 + 32 + 1usize).checked_add(session)?;
+    Some(u16::from_be_bytes([*answer.get(at)?, *answer.get(at.checked_add(1)?)?]))
+}
+
+/// Whether rustls speaks the suite numbered `suite` in TLS 1.2: a server that chose it from all
+/// that the system offered is no server that offers only older encryption.
+#[cfg(any(windows, test))]
+fn spoken_by_rustls(suite: u16) -> bool {
+    rustls::crypto::ring::ALL_CIPHER_SUITES.iter().any(|known| u16::from(known.suite()) == suite)
+}
+
+/// Whether `suite`, numbered as TLS 1.2 does, encrypts with AES (CBC or GCM): the only ones an
+/// owner's yes is for (#2934 review). The rest that a system may still be set to, 3DES and RC4
+/// among them, is refused whatever the system allows.
+#[cfg(any(windows, test))]
+fn older_but_aes(suite: u16) -> bool {
+    matches!(
+        suite,
+        // RSA, DHE_RSA and ECDHE (ECDSA, RSA) with AES-CBC and SHA-1;
+        0x002f | 0x0035 | 0x0033 | 0x0039 | 0xc009 | 0xc00a | 0xc013 | 0xc014
+        // the same with SHA-256 or SHA-384;
+        | 0x003c | 0x003d | 0x0067 | 0x006b | 0xc023 | 0xc024 | 0xc027 | 0xc028
+        // and AES-GCM.
+        | 0x009c..=0x009f | 0xc02b | 0xc02c | 0xc02f | 0xc030
+    )
 }
 
 /// One write or one read of a handshake, so that the time left is looked at before each: a

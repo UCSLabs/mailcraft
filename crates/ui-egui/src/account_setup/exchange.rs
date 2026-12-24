@@ -342,14 +342,14 @@ impl AccountSetup {
     }
 
     /// Give the host a job and wait for it on the checking page.
-    fn exchange_run(&mut self, app: &mut MailApp, url: String, trusted: String, certificate_only: bool, cloud_archive: bool) {
+    fn exchange_run(&mut self, app: &mut MailApp, url: String, trusted: String, certificate_only: bool, cloud_archive: bool) -> bool {
         if app.offline() {
             self.error = crate::send_receive::said();
-            return;
+            return false;
         }
         let Some(start) = &app.services.ews_setup else {
             self.error = tl!("This build can't connect to mail servers. Use the desktop app to add an Exchange server account.").to_string();
-            return;
+            return false;
         };
         let (tx, answers) = channel();
         self.exchange.cancel.store(true, Ordering::Relaxed);
@@ -357,7 +357,7 @@ impl AccountSetup {
         let job = EwsSetupJob {
             email: self.email.trim().to_string(),
             username: self.username.trim().to_string(),
-            password: if certificate_only { String::new() } else { self.password.0.clone() },
+            password: if certificate_only { String::new().into() } else { self.password.0.clone().into() },
             url,
             trusted,
             older_encryption: self.exchange.older,
@@ -373,6 +373,7 @@ impl AccountSetup {
         self.exchange.events = Some(start(job));
         self.exchange.answers = Some(tx);
         self.go(Page::ExchangeChecking);
+        true
     }
 
     /// File › Info asks again about a certificate of this account's server that changed: look at
@@ -497,10 +498,16 @@ impl AccountSetup {
     fn exchange_trust(&mut self, app: &mut MailApp) -> bool {
         // "Permit the use of older encryption for this account": the test is made again, with the owner's yes.
         // (What the search found of the online archive holds for the test made again, #1818.)
-        if let Some(asked) = self.exchange.older_ask.take_if(|_| self.exchange.ticked) {
-            self.exchange.older = true;
+        // (The question stays until the test has started: one refused, Work Offline say, can be
+        // answered again.)
+        if let Some(asked) = self.exchange.older_ask.clone().filter(|_| self.exchange.ticked) {
+            let before = std::mem::replace(&mut self.exchange.older, true);
             let trusted = self.exchange.trusted.clone();
-            self.exchange_run(app, asked.url, trusted, false, asked.cloud_archive);
+            if self.exchange_run(app, asked.url, trusted, false, asked.cloud_archive) {
+                self.exchange.older_ask = None;
+            } else {
+                self.exchange.older = before;
+            }
             return false;
         }
         let Some(certificate) = self.exchange.certificate.clone().filter(|_| self.exchange.ticked) else { return false };
@@ -960,7 +967,7 @@ impl AccountSetup {
                 ui,
                 &fmt(
                     tl!(
-                        "The server at {host} uses an older kind of encryption, weaker than the one MailCraft uses by default. MailCraft only uses it if you agree."
+                        "The server at {host} seems to offer only an older kind of encryption, weaker than the one MailCraft uses by default. MailCraft only uses it if you agree."
                     ),
                     &[("host", host)],
                 ),
@@ -1029,12 +1036,32 @@ impl AccountSetup {
             ui.label(RichText::new(shown(server.username.trim(), 120)).color(t.text));
         }
         note(ui, tl!("To use another server or user name, remove the account and add it again."), t.text_dim);
-        if let Some((_, on)) = self.older_encryption.as_mut() {
-            ui.add_space(4.0);
-            ui.checkbox(on, tl!("Permit the use of older encryption for this account")).on_hover_text(tl!(
-                "Only for a server that offers nothing newer. Your sign-in and mail are still encrypted, and the server's certificate is still checked."
-            ));
-            older_details(ui, &mut self.exchange.more, t);
+        // The owner's yes to older encryption, seen here and taken back; and given, once a
+        // Send/Receive has found that the server offers nothing newer (#1881).
+        let Some((was, on)) = self.older_encryption.as_mut() else { return };
+        caption(ui, tl!("Encryption"), t);
+        let (now, act) = if *on {
+            (
+                tl!("This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."),
+                tl!("Stop using older encryption"),
+            )
+        } else {
+            (
+                tl!("This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."),
+                tl!("Allow older encryption"),
+            )
+        };
+        note(ui, now, if *on { t.orange } else { t.text });
+        if button(ui, act, false, true).clicked() {
+            *on = !*on;
+        }
+        note(
+            ui,
+            tl!("Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."),
+            t.text_dim,
+        );
+        if was != on {
+            note(ui, tl!("Changes when you choose Save."), t.text_dim);
         }
     }
 }

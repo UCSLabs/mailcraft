@@ -92,6 +92,10 @@ pub struct RichBody {
     /// How many times a new undo step was stored. A step put back by redo is not one of these.
     #[serde(skip)]
     undo_pushes: u64,
+    /// The table cell the last undo step changed (place, row, cell), and the pushes it left:
+    /// more typing in that cell joins the step while nothing else was done.
+    #[serde(skip)]
+    cell_step: Option<((usize, usize, usize), u64)>,
     /// The look Format Painter copied, to be put on the next selection.
     #[serde(skip)]
     painter: Option<Style>,
@@ -560,6 +564,38 @@ impl RichBody {
         Ok(())
     }
 
+    /// Make the text of one cell of the table at `at` be `text`, and select the table. With
+    /// `more`, part of the step the last change of that cell made, when nothing was done since.
+    pub fn set_table_cell(&mut self, at: usize, row: usize, cell: usize, text: &str, more: bool) -> Result<(), ModelError> {
+        let key = (at, row, cell);
+        let join = more && self.redo.is_empty() && self.cell_step == Some((key, self.undo_pushes));
+        let pushes = self.undo_pushes;
+        self.edit(join, |t, s| {
+            t.set_table_cell(at, row, cell, text)?;
+            *s = Selection { anchor: at, head: at.saturating_add(1) };
+            Ok(())
+        })?;
+        (self.typing, self.pending) = (None, None);
+        // Only a step this cell's change made is this cell's: an edit that changed nothing leaves
+        // the step before it (a paste, say) to itself.
+        if self.undo_pushes != pushes {
+            self.cell_step = Some((key, self.undo_pushes));
+        }
+        Ok(())
+    }
+
+    /// Put an empty row after the last one of the table at `at` (`column`: an empty column after
+    /// its last one), as one undo step, and select the table.
+    pub fn grow_table(&mut self, at: usize, column: bool) -> Result<(), ModelError> {
+        self.edit(false, |t, s| {
+            if column { t.add_table_column(at) } else { t.add_table_row(at) }?;
+            *s = Selection { anchor: at, head: at.saturating_add(1) };
+            Ok(())
+        })?;
+        (self.typing, self.pending) = (None, None);
+        Ok(())
+    }
+
     /// Replace the expected text at an exact position, as one undo step. The text
     /// keeps the formatting of its unchanged edges, and the caret goes just after it.
     pub fn replace_exact(&mut self, place: Place, expected: &str, with: &str) -> Result<(), ModelError> {
@@ -782,6 +818,8 @@ impl RichBody {
         let mark = step.mark.map(swap);
         self.pending = None;
         self.typing = None;
+        // (A cell's next change after an undo or a redo is a step of its own.)
+        self.cell_step = None;
         Step { text: std::mem::replace(&mut self.text, step.text), selection: std::mem::replace(&mut self.selection, step.selection), mark }
     }
 }

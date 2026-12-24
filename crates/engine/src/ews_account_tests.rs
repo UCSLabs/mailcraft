@@ -354,3 +354,28 @@ fn a_yes_to_older_encryption_does_not_follow_the_account_to_another_server() {
     assert!(said(s.run("account.edit", &json!({"id": id, "ews": {"url": "ftp://x.example.org"}}))).contains("url"));
     assert!(older(&s, id), "a refused edit changes nothing");
 }
+
+/// #2934 review: whoever switches older encryption on, the owner is told: an agent's question names
+/// it, on its own and when it is taken back, and `account.list` says it.
+#[test]
+fn older_encryption_is_named_in_the_question_and_in_the_list() {
+    let mut s = Session::new(Mailbox::default());
+    let named = "allowing older, weaker encryption";
+    let new = |older: bool| json!({"email": "ada@example.org", "kind": "exchange", "ews": {"url": URL, "olderEncryption": older}});
+    assert!(crate::agent::describe(&s, "account.add", &new(true)).contains(named));
+    assert!(!crate::agent::describe(&s, "account.add", &new(false)).contains(named));
+    let id = s.run("account.add", &new(false)).unwrap()["id"].as_u64().unwrap();
+    let edit = |older: bool| json!({"id": id, "ews": {"olderEncryption": older}});
+    let asked = crate::agent::describe(&s, "account.edit", &edit(true));
+    assert!(asked.contains("its servers change from") && asked.ends_with("(TLS 1.2 with CBC suites)"), "{asked}");
+    let listed = |s: &mut Session| {
+        let list = s.run("account.list", &json!({})).unwrap();
+        let accounts = list.as_array().or_else(|| list["accounts"].as_array()).unwrap();
+        accounts.iter().find(|a| a["id"].as_u64() == Some(id)).unwrap()["ews"]["olderEncryption"].clone()
+    };
+    assert_eq!(listed(&mut s), json!(false));
+    s.run("account.edit", &edit(true)).unwrap();
+    assert_eq!(listed(&mut s), json!(true));
+    let back = crate::agent::describe(&s, "account.edit", &edit(false));
+    assert!(back.contains(&format!("{named} (TLS 1.2 with CBC suites) to ")), "{back}");
+}

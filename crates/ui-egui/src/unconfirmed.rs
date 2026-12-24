@@ -82,7 +82,9 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
             .map(|e| {
                 let pin = f(&e.trusted).to_ascii_lowercase();
                 let pin = if pin.is_empty() { String::new() } else { format!("\u{1}pin={pin}") };
-                format!("\u{1}{}\u{1}{}{pin}", f(&e.url), f(&e.username))
+                // (And that it may use older encryption, #1881: a file confirmed without it asks again.)
+                let older = if e.older_encryption { "\u{1}older" } else { "" };
+                format!("\u{1}{}\u{1}{}{pin}{older}", f(&e.url), f(&e.username))
             })
             .unwrap_or_default()
     };
@@ -299,7 +301,7 @@ impl MailApp {
 
     /// Whether the open mailbox is the owner's own (held back only because two accounts have one
     /// address), not one opened from a file.
-    fn opened_own_mailbox(&self) -> bool {
+    pub(crate) fn opened_own_mailbox(&self) -> bool {
         // (The one the window started with, or the file that is.)
         self.session.openings() == 0
             || self.session.path.as_ref().is_some_and(|path| self.own_mailbox.as_deref() == Some(kept_path(&path.to_string_lossy()).as_str()))

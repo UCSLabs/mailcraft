@@ -28,7 +28,7 @@ pub struct EwsSetupJob {
     /// The name to sign in with; empty means the address.
     pub username: String,
     /// The password. Empty for a job that only looks at the server's certificate.
-    pub password: String,
+    pub password: mailcraft_model::secret::Secret,
     /// The server's Exchange Web Services address when the owner typed it (no search is made);
     /// empty to search for it.
     pub url: String,
@@ -276,13 +276,23 @@ pub(crate) fn info_rows(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::
             ui.label(egui::RichText::new(text).monospace().size(11.0).color(t.text_dim));
         });
     }
-    // The server offers only older encryption, which this account doesn't use: the choice is in
-    // its settings, offered now that it is known to be needed (#1881).
-    if app.ews_older_offered.contains(&a.id) && !server.older_encryption {
+    // Older encryption: that the account uses it, or that its server needs it and the owner hasn't
+    // agreed; both lead to the account's settings (#1881).
+    let older = if server.older_encryption {
+        Some((
+            tl!("This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."),
+            t.text_dim,
+        ))
+    } else if app.ews_older_offered.contains(&a.id) {
+        Some((tl!("The server offers only older encryption, which this account doesn't use."), t.orange))
+    } else {
+        None
+    };
+    if let Some((text, color)) = older {
         ui.horizontal(|ui| {
             ui.add_space(36.0);
-            ui.label(egui::RichText::new(tl!("The server uses an older kind of encryption.")).font(regular(11.5)).color(t.orange));
-            let tip = tl!("Open this account's settings, where you can permit the use of older encryption for it.");
+            ui.label(egui::RichText::new(text).font(regular(11.5)).color(color));
+            let tip = tl!("Open this account's settings, where older encryption is allowed or stopped for it alone.");
             if ui.link(tl!("Account Settings…")).on_hover_text(tip).clicked() {
                 let _ = app.run("ui.dialog", json!({"name": "account", "id": a.id}));
             }

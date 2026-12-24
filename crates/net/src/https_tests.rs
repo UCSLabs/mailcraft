@@ -412,6 +412,10 @@ fn a_comma_inside_a_coded_url_does_not_split_a_dav_class() {
     assert_eq!(response.dav, ["1", "<http://example.org/a,b>", "addressbook"]);
 }
 
+#[cfg(windows)]
+#[path = "https_older_tests.rs"]
+mod older_tests;
+
 /// A TLS server on this machine that answers the first request with the head of an event stream and
 /// then sends one TLS record of `size` octets a byte every `pace`: its port.
 fn dribbling(config: Arc<ServerConfig>, size: usize, pace: Duration) -> u16 {
@@ -503,7 +507,3 @@ fn a_tls_stream_in_fragments_comes_whole() {
     }
     assert_eq!(all, vec![b':'; 300]);
 }
-
-#[cfg(windows)]
-#[path = "https_older_tests.rs"]
-mod older_tests;
