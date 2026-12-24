@@ -390,3 +390,35 @@ fn a_forged_verdict_takes_no_link_warning_away() {
     assert!(kinds(&mut s, "Invoice").contains(&"linkMismatch".to_string()));
     assert!(kinds(&mut s, "Paid").contains(&"linkMismatch".to_string()));
 }
+
+/// A contact of a public folder's address book, where others may add whom they like, makes nobody
+/// known: not its address, nor its name on another. In a book of the account's own it does (malard
+/// on #3243).
+#[test]
+fn a_public_books_contact_makes_nobody_known() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let (mut s, account) = imap(vec![mail("Lin", "lin@harborwork.example", "Lookalike"), mail("Maya Okafor", "maya@stranger.example", "Name")]);
+    s.run("people.new", &json!({"displayName": "Lin Zhao", "email": "lin.zhao@harborworks.example"})).unwrap();
+    let book = 9_000;
+    s.mailbox.contact_folders.push(ContactFolder { id: book, account, remote: "pf-1".into(), owner: FolderOwner::Public, ..Default::default() });
+    for (id, name, email) in [("c-1", "Lin", "lin@harborwork.example"), ("c-2", "Maya Okafor", "maya@lumen-works.example")] {
+        s.mailbox.add_contact(mailcraft_model::Contact {
+            display_name: name.into(),
+            emails: vec![mailcraft_model::Labeled::new("work", email)],
+            folder: book,
+            origin: mailcraft_model::Origin { account, id: id.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    s.mailbox_changed();
+    assert_eq!(kinds(&mut s, "Lookalike"), ["lookalikeSender", "external"]);
+    assert_eq!(kinds(&mut s, "Name"), ["external"]);
+    assert!(!s.knows("lin@harborwork.example") && s.knows("lin.zhao@harborworks.example"));
+
+    // (The very same contacts, whose book turns out to be the account's own.)
+    s.mailbox.contact_folders.iter_mut().find(|f| f.id == book).unwrap().owner = FolderOwner::Own;
+    s.mailbox_changed();
+    assert!(s.knows("lin@harborwork.example"));
+    assert_eq!(kinds(&mut s, "Lookalike"), ["external"]);
+    assert!(kinds(&mut s, "Name").len() > 1, "a known name on a stranger's address");
+}

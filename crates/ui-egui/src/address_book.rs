@@ -748,9 +748,11 @@ fn new_email(app: &mut MailApp, person: &DirectoryPerson) {
     let _ = app.run("mail.new", json!({"to": person.address().full(), "account": account}));
 }
 
-/// The contact that already has `person`'s address, if any: Add to Contacts makes no second one.
+/// The owner's contact that already has `person`'s address, if any: Add to Contacts makes no second
+/// one. (One in a public folder's address book isn't theirs.)
 fn known_contact(app: &MailApp, person: &DirectoryPerson) -> Option<Id> {
-    (!person.email.trim().is_empty()).then(|| app.session.mailbox.contact_by_email(&person.email).map(|c| c.id)).flatten()
+    let theirs = || mailcraft_engine::cmd::contacts_remote::own_by_email(&app.session.mailbox, &person.email).map(|c| c.id);
+    (!person.email.trim().is_empty()).then(theirs).flatten()
 }
 
 /// The contact `id` shown among the contacts, leaving the address list.

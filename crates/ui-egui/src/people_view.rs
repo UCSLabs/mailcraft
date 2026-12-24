@@ -762,13 +762,21 @@ fn card(app: &mut MailApp, ui: &mut Ui, total: usize) {
                     .wrap(),
                 );
             }
-            if let Some(note) = agent_note(&c) {
+            if let Some(note) = public_note(app, &c).or_else(|| agent_note(&c)) {
                 ui.add_space(8.0);
                 ui.add(egui::Label::new(RichText::new(note).font(regular(12.0)).color(t.text_dim)).wrap());
             }
             card_recent(app, ui, &c);
         });
     });
+}
+
+/// What the card says of a contact in a public folder's address book (#1263): others write there, so
+/// its addresses don't count as the owner's own either.
+fn public_note(app: &MailApp, c: &Contact) -> Option<String> {
+    app.session.mailbox.public_books().contains(&(c.folder, c.origin.account)).then(|| {
+        tl!("This contact is in a public address book, not among your own contacts. Its addresses don't bring pictures in mail from your contacts.").to_string()
+    })
 }
 
 /// What the card says of a contact an agent made, or gave an address, which the owner hasn't

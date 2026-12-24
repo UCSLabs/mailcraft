@@ -7418,3 +7418,35 @@ fn a_mirrors_copy_answers_for_no_deletion_under_a_number_shared_with_another_acc
         assert_eq!(!s.mailbox.event_changes.is_empty(), stays, "{ordinary} calendar under the number");
     }
 }
+
+/// Add to Contacts makes the owner a contact of their own of a sender who is in a public address
+/// book, whose entry can't be edited; from then on theirs is the one shown (malard on #3243).
+#[test]
+fn a_sender_in_a_public_book_can_be_added_to_the_owners_contacts() {
+    let (mut s, account) = session();
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    apply_browse(&mut s, result(account, Some(listing()), false));
+    s.run("publicFolders.open", &json!({"account": account, "id": "pf-phones"})).unwrap();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &result(account, None, true)).unwrap();
+    let public = s.mailbox.contacts.values().find(|c| c.origin.id == "c-1").unwrap().id;
+    s.mailbox.contact_mut(public).unwrap().emails = vec![mailcraft_model::Labeled::new("work", "desk@example.org")];
+    let folder = s.mailbox.folders.iter().find(|f| f.account == account).unwrap().id;
+    let from = mailcraft_model::Address::new("Front Desk", "Desk@example.org");
+    let message = s.mailbox.add_message(mailcraft_model::Message { folder, from, ..Default::default() }).unwrap();
+
+    let made = s.run("people.fromMessage", &json!({"id": message})).unwrap();
+    assert_eq!(made["existing"], false);
+    let own = made["id"].as_u64().unwrap();
+    assert_ne!(own, public);
+    let contact = s.mailbox.contact(own).unwrap();
+    assert!(!crate::cmd::contacts_remote::read_only(&s.mailbox, contact) && contact.last == "Desk");
+    assert!(s.mailbox.contact(public).is_some(), "the book keeps its entry");
+    assert_eq!(s.run("people.fromMessage", &json!({"id": message})).unwrap(), json!({"id": own, "existing": true}));
+
+    // One in a book of the account's own is theirs, also where it can only be read.
+    s.mailbox.remove_contact(own).unwrap();
+    let read_only = s.mailbox.contact(public).unwrap().folder;
+    s.mailbox.contact_folders.iter_mut().find(|f| f.id == read_only).unwrap().owner = FolderOwner::Own;
+    assert!(crate::cmd::contacts_remote::read_only(&s.mailbox, s.mailbox.contact(public).unwrap()));
+    assert_eq!(s.run("people.fromMessage", &json!({"id": message})).unwrap(), json!({"id": public, "existing": true}));
+}

@@ -5523,8 +5523,7 @@ impl Mailbox {
         // now given it was some other account's: left there, it would be taken for the mirror's own
         // at the next load, and go with the book. It is kept on this computer, as one whose folder
         // is gone (CodeRabbit on #3243).)
-        let mirrors = || self.contact_folders.iter().filter(|f| f.owner == crate::contact_sync::FolderOwner::Public);
-        let public: HashSet<(Id, Id)> = if kept_apart_contacts.is_empty() { HashSet::new() } else { mirrors().map(|f| (f.id, f.account)).collect() };
+        let public = if kept_apart_contacts.is_empty() { HashSet::new() } else { self.public_books() };
         let astray = |c: &Contact| kept_apart_contacts.contains(&c.id) && public.contains(&(c.folder, c.origin.account));
         let gone = |c: &Contact| c.folder != 0 && !folders.contains(&c.folder);
         let lost: Vec<Id> = self.contacts.values().filter(|c| gone(c) || astray(c)).map(|c| c.id).collect();
@@ -5642,6 +5641,13 @@ impl Mailbox {
     /// The contact with this address, if any.
     pub fn contact_by_email(&self, email: &str) -> Option<&Contact> {
         self.contacts.values().map(Arc::as_ref).find(|c| c.has_email(email))
+    }
+
+    /// The public folders' address books shown here (#1263), each by its number and its account. A
+    /// contact in one, by [`Contact::folder`] and its origin's account, is the organisation's: it
+    /// says nothing of whom the owner knows, as whoever may write to the folder may add one.
+    pub fn public_books(&self) -> HashSet<(Id, Id)> {
+        self.contact_folders.iter().filter(|f| f.owner == crate::contact_sync::FolderOwner::Public).map(|f| (f.id, f.account)).collect()
     }
 
     pub fn calendar(&self, id: Id) -> Option<&Calendar> {

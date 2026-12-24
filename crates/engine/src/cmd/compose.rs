@@ -83,7 +83,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("compose.checkNames", "Check Names", "Message › Names", check_names)
             .pure()
             .key("Mod+K")
-            .params(r#"{"found"?: {name: [{"name": string, "email": string, "kind"?: "mailbox"|"list"|"contact"|"group"|"publicFolder"|"other", "company"?, "department"?, "title"?}]} (the people an Exchange server account's address list has for each name, looked up by the window), "more"?: [name] (names the address list has more people for than `found` lists: never put in by themselves, always a choice), "pick"?: {name: {"name": string, "email": string}} (the one chosen for a name of `choices`)} — replaces each name typed on the recipient lines with the one person it stands for, among the contacts and the people `found` gives for it; a name left is kept as it was typed. Answers `unresolved` (the names with nobody or several), `choices` (for a name with several: who they are, for the owner to choose one, given back as `pick`), `picked` (the names of `pick` that were still on the lines and were put in) and `directory` (the message's account has an address list to look names up in)"#)
+            .params(r#"{"found"?: {name: [{"name": string, "email": string, "kind"?: "mailbox"|"list"|"contact"|"group"|"publicFolder"|"other", "company"?, "department"?, "title"?}]} (the people an Exchange server account's address list has for each name, looked up by the window), "more"?: [name] (names the address list has more people for than `found` lists: never put in by themselves, always a choice), "pick"?: {name: {"name": string, "email": string}} (the one chosen for a name of `choices`)} — replaces each name typed on the recipient lines with the one person it stands for, among the contacts and the people `found` gives for it; a name left is kept as it was typed. Answers `unresolved` (the names with nobody or several), `choices` (for a name with several, or with one that only a public folder's address book has: who they are, each with `from` (`contacts`, `directory`, or `publicFolder` for a contact others may have written), for the owner to choose one, given back as `pick`), `picked` (the names of `pick` that were still on the lines and were put in) and `directory` (the message's account has an address list to look names up in)"#)
             .when_writing(needs_compose),
         CommandSpec::new("compose.suggest", "Suggest Recipients", "Message › Names", suggest_command)
             .pure()
@@ -2020,8 +2020,9 @@ fn signature_as_text(s: &mut Session, v: &Value) -> CmdResult {
 /// for the name (#1262; a host looked them up, `ews_resolve_request`). A name with nobody is
 /// answered in `unresolved`; one with several people is answered there too, and in `choices` with
 /// who they are, for the owner to choose one (given back as `pick`); so is a name `more` says the
-/// address list has more people for, even with one found. A name left is written back as it was
-/// typed, so that the next Check Names reads it as one name again (`"Smith, John"`).
+/// address list has more people for, even with one found, and one that only a public folder's
+/// address book has, where others may add whom they like (#1263). A name left is written back as it
+/// was typed, so that the next Check Names reads it as one name again (`"Smith, John"`).
 /// `directory` says whether the message's account has an address list to ask.
 fn check_names(s: &mut Session, v: &Value) -> CmdResult {
     let c = s.compose.clone().ok_or_else(|| fail("no message is being written"))?;
@@ -2044,22 +2045,35 @@ fn check_names(s: &mut Session, v: &Value) -> CmdResult {
                     put_in.push(given.clone());
                     return address.full();
                 }
+                // (The owner's own contacts first, then the address list, and the public folders'
+                // address books last, as others write those: somebody more than one of them has goes
+                // by the name of the first.)
+                let named = super::contacts_remote::typed(&s.mailbox, &typed);
+                let of = |own: bool, from: &'static str| {
+                    named.iter().filter(move |(_, is)| *is == own).filter_map(move |(k, _)| {
+                        k.address().map(|address| (choice(&address, from, &k.company, &k.department, &k.title, None), address))
+                    })
+                };
+                let listed = found.iter().filter(|(text, _)| *text == key).flat_map(|(_, people)| people).map(|person| {
+                    let address = person.address();
+                    (choice(&address, "directory", &person.company, &person.department, &person.title, Some(person.kind)), address)
+                });
                 let mut hits: Vec<Value> = Vec::new();
                 let mut addresses: Vec<Address> = Vec::new();
-                for k in s.mailbox.contacts.values().filter(|k| k.matches(&typed)) {
-                    if let Some(address) = k.address().filter(|x| !addresses.iter().any(|y| y.same_mailbox(x))) {
-                        hits.push(choice(&address, "contacts", &k.company, &k.department, &k.title, None));
-                        addresses.push(address);
-                    }
-                }
-                for person in found.iter().filter(|(text, _)| *text == key).flat_map(|(_, people)| people) {
-                    let address = person.address();
+                let mut take = |hit: Value, address: Address| {
                     if !addresses.iter().any(|y| y.same_mailbox(&address)) {
-                        hits.push(choice(&address, "directory", &person.company, &person.department, &person.title, Some(person.kind)));
+                        hits.push(hit);
                         addresses.push(address);
                     }
+                };
+                let mut said = false;
+                for (hit, address) in of(true, "contacts").chain(listed) {
+                    said = true;
+                    take(hit, address);
                 }
-                let incomplete = more.contains(&key);
+                of(false, "publicFolder").for_each(|(hit, address)| take(hit, address));
+                // (Nobody but a public book says who it is: that is the owner's to say.)
+                let incomplete = more.contains(&key) || !said;
                 match addresses.as_slice() {
                     [one] if !incomplete => one.full(),
                     _ => {

@@ -1943,6 +1943,30 @@ fn a_contact_an_agent_adds_does_not_bring_pictures() {
     assert_eq!(shown(&harness, by_agent), (1, 0, 0));
 }
 
+/// A contact in a public folder's address book, where others may add whom they like, brings no
+/// pictures; one of the account's own books does, and so does one made here that lies under the
+/// public book's number (malard on #3243).
+#[test]
+fn a_public_books_contact_does_not_bring_pictures() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let (mut app, _) = app_with(vec![]);
+    let account = app.session.mailbox.accounts[0].id;
+    for (id, owner) in [(9_000, FolderOwner::Public), (9_001, FolderOwner::Own)] {
+        app.session.mailbox.contact_folders.push(ContactFolder { id, account, remote: format!("f-{id}"), owner, ..Default::default() });
+    }
+    for (folder, origin, email) in [(9_000, account, "ada@kite.example"), (9_001, account, "bob@kite.example"), (9_000, 0, "kim@kite.example")] {
+        app.session.mailbox.add_contact(mailcraft_model::Contact {
+            emails: vec![mailcraft_model::Labeled::new("work", email)],
+            folder,
+            origin: mailcraft_model::Origin { account: origin, ..Default::default() },
+            ..Default::default()
+        });
+    }
+    let brings = |email: &str| super::remote::from_contact(&app, email);
+    assert!(!brings("ada@kite.example"));
+    assert!(brings("bob@kite.example") && brings("kim@kite.example"));
+}
+
 /// The frame's lookup of the contacts is asked while its cache is borrowed: an answer, no panic
 /// (#891).
 #[test]

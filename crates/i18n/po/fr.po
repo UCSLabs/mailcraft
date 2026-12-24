@@ -15514,6 +15514,11 @@ msgid "Public Keys"
 msgstr "Clés publiques"
 
 #. interface
+#: crates/ui-egui/src/check_names.rs
+msgid "Public address book"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "Public folder"
@@ -21927,6 +21932,11 @@ msgid "The online archive needs a connection to the server"
 msgstr "L'archive en ligne a besoin d'une connexion au serveur"
 
 #. interface
+#: crates/ui-egui/src/check_names.rs
+msgid "The only match found for \"{name}\" is in a public address book. Is this who you mean?"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "The organisation's address book is empty"
@@ -23673,6 +23683,11 @@ msgstr "L'heure de cet ordinateur"
 #, fuzzy
 msgid "This computer's, wherever it goes"
 msgstr "Celui de cet ordinateur, où qu'il se trouve"
+
+#. interface
+#: crates/ui-egui/src/people_view.rs
+msgid "This contact is in a public address book, not among your own contacts. Its addresses don't bring pictures in mail from your contacts."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

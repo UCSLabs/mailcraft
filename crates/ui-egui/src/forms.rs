@@ -1483,7 +1483,9 @@ mod event {
 
     /// An attendee line with the names on it that stand for exactly one contact replaced by
     /// that contact (as the composer's Check Names does it), and what on it is neither an
-    /// address nor anybody's name. An address is left as it was typed.
+    /// address nor anybody's name. An address is left as it was typed. One that only a public
+    /// folder's address book has is left too: others may add whom they like there (#1263), so it is
+    /// put in only when it is picked among the suggestions.
     pub fn check_names(s: &Session, line: &str) -> (String, Vec<String>) {
         let mut unresolved = Vec::new();
         let list: Vec<Address> = Address::parse_list(line)
@@ -1494,9 +1496,16 @@ mod event {
                     return a;
                 }
                 let typed = a.email.clone();
-                let mut hits = s.mailbox.contacts.values().filter(|k| k.matches(&typed)).filter_map(|k| k.address()).filter(Address::is_valid);
-                match (hits.next(), hits.next()) {
-                    (Some(one), None) => one,
+                let mut hits: Vec<(Address, bool)> = Vec::new();
+                for (k, own) in mailcraft_engine::cmd::contacts_remote::typed(&s.mailbox, &typed) {
+                    // (The same person in the owner's contacts and in a public book is one.)
+                    let Some(address) = k.address().filter(Address::is_valid) else { continue };
+                    if own || !hits.iter().any(|(hit, _)| hit.same_mailbox(&address)) {
+                        hits.push((address, own));
+                    }
+                }
+                match hits.as_slice() {
+                    [(one, true)] => one.clone(),
                     _ => {
                         unresolved.push(typed.chars().filter(|c| !c.is_control()).take(80).collect());
                         a

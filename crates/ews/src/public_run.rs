@@ -804,7 +804,7 @@ impl<E: HttpExchange> Run<'_, E> {
         if !cut.is_empty() {
             let cut = cut.len();
             out.errors.push(format!(
-                "Couldn't read {cut} address book(s) in the public folders whole: the contacts are more than one run reads, and what is missing may come with the next"
+                "Couldn't read {cut} address book(s) in the public folders whole: the contacts are more than one run reads, so some of them may be missing here"
             ));
         }
         confirmed

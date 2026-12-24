@@ -77,6 +77,23 @@ pub fn read_only(mailbox: &Mailbox, c: &Contact) -> bool {
     home(mailbox, c.folder).is_some_and(|f| !f.writable)
 }
 
+/// The contact with this address, if any, that isn't in a public folder's address book (#1263): one
+/// there doesn't stand in the way of one of the owner's own.
+pub fn own_by_email<'a>(mailbox: &'a Mailbox, email: &str) -> Option<&'a Contact> {
+    let public = mailbox.public_books();
+    mailbox.contacts.values().map(AsRef::as_ref).find(|c| c.has_email(email) && !public.contains(&(c.folder, c.origin.account)))
+}
+
+/// The contacts a typed name stands for, each with whether it is the owner's own: those of the
+/// public folders' address books come last, as others may add whom they like there (#1263).
+pub fn typed<'a>(mailbox: &'a Mailbox, name: &str) -> Vec<(&'a Contact, bool)> {
+    let public = mailbox.public_books();
+    let own = |c: &Contact| !public.contains(&(c.folder, c.origin.account));
+    let mut hits: Vec<(&Contact, bool)> = mailbox.contacts.values().filter(|c| c.matches(name)).map(|c| (c.as_ref(), own(c))).collect();
+    hits.sort_by_key(|(_, own)| !own);
+    hits
+}
+
 /// Refuse to change or delete a contact of a folder the account may only read.
 pub(crate) fn changeable(mailbox: &Mailbox, c: &Contact) -> Result<(), CmdError> {
     match home(mailbox, c.folder) {

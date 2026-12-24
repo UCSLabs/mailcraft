@@ -422,6 +422,22 @@ fn the_lines_under_the_name_are_cleaned_too() {
     assert_eq!(role_line(&c), "Buyer · Harbor Books");
 }
 
+/// The card of a contact in a public folder's address book says why it brings no pictures, whoever
+/// made it; one of the owner's own under another account's number says nothing (malard on #3243).
+#[test]
+fn the_card_says_when_a_contact_is_in_a_public_book() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let mut w = testing::window("view.people");
+    let mailbox = &mut w.state_mut().session.mailbox;
+    mailbox.contact_folders.push(ContactFolder { id: 9_000, account: 77, owner: FolderOwner::Public, ..Default::default() });
+    let mut c = contact("Front", "Desk");
+    (c.folder, c.origin.account) = (9_000, 77);
+    let note = public_note(w.state(), &c).unwrap();
+    assert!(note.contains("public address book"), "{note}");
+    c.origin.account = 0;
+    assert_eq!(public_note(w.state(), &c), None);
+}
+
 /// The card says why a contact an agent made or gave an address doesn't bring pictures, and says
 /// nothing of the owner's own (#891).
 #[test]

@@ -350,9 +350,12 @@ pub fn from_contact(app: &MailApp, address: &str) -> bool {
     kept.as_ref().is_some_and(|(_, all)| all.contains(&address))
 }
 
-/// The addresses of the contacts the owner has made or confirmed ([`from_contact`]).
+/// The addresses of the contacts the owner has made or confirmed ([`from_contact`]): not those of
+/// the public folders' address books, where others may add whom they like.
 fn contact_addresses(app: &MailApp) -> std::collections::HashSet<String> {
-    app.session.mailbox.contacts.values().filter(|c| !c.by_agent).flat_map(|c| c.emails.iter().filter_map(|e| sender(&e.value))).collect()
+    let public = app.session.mailbox.public_books();
+    let theirs = |c: &&std::sync::Arc<mailcraft_model::Contact>| !c.by_agent && !public.contains(&(c.folder, c.origin.account));
+    app.session.mailbox.contacts.values().filter(theirs).flat_map(|c| c.emails.iter().filter_map(|e| sender(&e.value))).collect()
 }
 
 /// Whether the switch for the contacts' mail is on and `m`'s sender is a contact, before the

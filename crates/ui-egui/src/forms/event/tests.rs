@@ -812,6 +812,32 @@ fn a_pattern_on_another_day_starts_the_series_on_the_first_such_day() {
     }
 }
 
+/// A name that only a contact of a public folder's address book has stays as typed on an attendee
+/// line, as in the composer; the same person in the owner's contacts is one, under their name there
+/// (#3243).
+#[test]
+fn a_public_books_contact_alone_settles_no_attendee() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let mut s = session();
+    s.mailbox.contact_folders.push(ContactFolder { id: 9_000, account: 77, owner: FolderOwner::Public, ..Default::default() });
+    for (name, email) in [("Zelda Outside", "zelda@outside.example"), ("Maya of the book", "maya@lumen.example")] {
+        s.mailbox.add_contact(mailcraft_model::Contact {
+            display_name: name.into(),
+            emails: vec![mailcraft_model::Labeled::new("work", email)],
+            folder: 9_000,
+            origin: mailcraft_model::Origin { account: 77, id: email.into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    // (The owner's Maya made after the book's.)
+    let maya = s.mailbox.contacts.values().find(|c| c.name() == "Maya Okafor").unwrap().as_ref().clone();
+    s.mailbox.remove_contact(maya.id).unwrap();
+    let again = s.mailbox.add_contact(mailcraft_model::Contact { id: 0, ..maya });
+    assert_eq!(s.mailbox.contacts.keys().next_back(), Some(&again));
+    let (line, unresolved) = check_names(&s, "zelda; maya");
+    assert_eq!((line.as_str(), unresolved), ("zelda; Maya Okafor <maya@lumen.example>", vec!["zelda".to_string()]));
+}
+
 #[test]
 fn names_on_the_attendee_lines_are_checked_as_the_composer_checks_them() {
     let s = session();

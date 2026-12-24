@@ -826,6 +826,27 @@ fn the_card_says_who_is_in_the_contacts_and_opens_them() {
     assert_eq!(h.state().session.sel.contact, id);
 }
 
+/// Somebody who is only in a public folder's address book isn't in the owner's contacts: the card
+/// offers Add to Contacts (malard on #3243).
+#[test]
+fn a_person_in_a_public_book_alone_is_not_in_the_owners_contacts() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let (mut app, account, _) = window_with(false, Some(organisation()));
+    let ada = person("Ada Lovelace", "ada.lovelace@example.org");
+    let contact = |folder: Id, account: Id| mailcraft_model::Contact {
+        emails: vec![mailcraft_model::Labeled::new("work", "ada.lovelace@example.org")],
+        folder,
+        origin: mailcraft_model::Origin { account, id: "c-1".into(), ..Default::default() },
+        ..Default::default()
+    };
+    let mailbox = &mut app.session.mailbox;
+    mailbox.contact_folders.push(ContactFolder { id: 9_000, account, remote: "pf-1".into(), owner: FolderOwner::Public, ..Default::default() });
+    let public = mailbox.add_contact(contact(9_000, account));
+    assert_eq!(known_contact(&app, &ada), None);
+    let own = app.session.mailbox.add_contact(contact(0, 0));
+    assert!(own != public && known_contact(&app, &ada) == Some(own));
+}
+
 /// A person's certificates from the address book are on the card, and Add to Contacts puts on the
 /// contact's card those a card takes: a certificate for mail, not an authority's (#1393).
 #[test]
