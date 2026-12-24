@@ -4373,6 +4373,7 @@ fn the_selection_commands_take_anything_and_never_panic() {
 mod bg_pictures;
 mod by_server;
 mod copy_html;
+mod found_links;
 mod inline_blocks;
 mod invitation;
 mod picture_lines;

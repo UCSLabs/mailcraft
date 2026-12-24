@@ -300,8 +300,15 @@ pub(crate) struct Pictures<'a> {
 }
 
 /// Records for `blocks`, at most [`MAX_NODES`] of them in all.
+#[cfg(test)]
 pub(crate) fn views(blocks: &[Block], pictures: &Pictures<'_>) -> Vec<BlockView> {
-    let mut budget = Budget { nodes: MAX_NODES, data: 0 };
+    views_with_room(blocks, pictures, 0)
+}
+
+/// Records for `blocks`, at most [`MAX_NODES`] of them in all and `added` besides: the spans that
+/// cutting links out of the text made ([`mailcraft_html::link_addresses`], which bounds them).
+pub(crate) fn views_with_room(blocks: &[Block], pictures: &Pictures<'_>, added: usize) -> Vec<BlockView> {
+    let mut budget = Budget { nodes: MAX_NODES.saturating_add(added), data: 0 };
     blocks_of(blocks, pictures, &mut budget, 0)
 }
 

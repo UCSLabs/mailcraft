@@ -10,7 +10,8 @@
 //! [`text_preview`] give the first words of a message on one line, for a message list.
 //! [`quotable`] writes a message's HTML out again for the original under a reply or forward: its
 //! look, without anything that runs, embeds or tracks; [`quotable_with_pictures`] with the
-//! pictures written into it, each to go as a part of its own.
+//! pictures written into it, each to go as a part of its own. [`link_addresses`] makes links of the
+//! web and e-mail addresses written as ordinary text, for a message that is being read.
 //!
 //! There is no CSS engine here. A short whitelist of presentational facts is read from inline
 //! `style` attributes and old-style attributes (`style.rs`): text and background colour, bold,
@@ -33,6 +34,7 @@ pub mod corpus;
 mod data;
 mod entities;
 pub mod fonts;
+mod found;
 mod grid;
 mod look;
 mod media;
@@ -52,6 +54,7 @@ pub use bidi::{MAX_LTR_RUNS, has_right_to_left, ltr_runs};
 pub use blocks::{MAX_HIDDEN_TEXT, Read, parse, parse_in, parse_text, parse_text_own, parse_text_with_tables};
 pub use data::{MAX_DATA_PICTURE_BYTES, MAX_DATA_PICTURES, MAX_DATA_PICTURES_BYTES, Picture, looks_like_svg};
 pub use entities::{escape, unescape};
+pub use found::{MAX_FOUND_LINKS, link_addresses};
 pub use grid::{Grid, Place, grid};
 pub use media::{Env, MAX_ENVS as MAX_MEDIA_ENVS, envs as media_envs, verdicts as media_verdicts};
 
@@ -271,6 +274,10 @@ pub struct Span {
     /// browser; `underline` is a line the message asks for whether or not it is a link.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub bare: bool,
+    /// The link is MailCraft's own, made of an address that stands in the message as ordinary text
+    /// ([`link_addresses`]): it leads where its text says, and the sender made no link there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub found: bool,
     /// The text colour the message asks for. A UI checks it against the background it really
     /// paints on before using it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -796,6 +803,8 @@ mod data_svg_tests;
 mod data_tests;
 #[cfg(test)]
 mod float_tests;
+#[cfg(test)]
+mod found_tests;
 #[cfg(test)]
 mod grid_tests;
 #[cfg(test)]
