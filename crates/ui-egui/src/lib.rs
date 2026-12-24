@@ -66,6 +66,7 @@ mod agent_names_tests;
 mod agent_undo_tests;
 pub mod alerts;
 pub mod approval;
+mod attached_files;
 #[cfg(test)]
 mod attachment_menu_tests;
 mod attachment_open;
@@ -203,6 +204,8 @@ mod foreign_sign_in_tests;
 pub mod mailbox_encryption;
 pub mod signature_files;
 
+#[cfg(test)]
+mod attached_window_tests;
 #[cfg(test)]
 mod compose_signing_tests;
 #[cfg(test)]
@@ -2122,6 +2125,24 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"window"?: number (default: the message-file window in front), "path"?: string} — writes the file of a window that shows a message file to `path`; without one, answers {"name", "bytes", "data" (base64)}. Never for an agent"#,
     ),
     (
+        "ui.openWindowAttachment",
+        "Open",
+        "Window",
+        r#"{"window"?: number (default: the message-file window in front), "index": number, "confirmed"?: true} — opens attachment `index` of the message of a window that shows a message file (an attached message opened, or an .eml the system opened) as an attachment of the mailbox is opened: a program is refused, a kind that asks first needs `confirmed`, and an attached message opens in a window of its own. Answers {"name", "opened"} or {"window", "opened"}. Never for an agent"#,
+    ),
+    (
+        "ui.saveWindowAttachment",
+        "Save As",
+        "Window",
+        r#"{"window"?: number (default: the message-file window in front), "index": number, "path"?: string} — writes attachment `index` of the message of a window that shows a message file to `path`; without one, answers {"name" (made safe; an attached message's ends in .eml), "bytes", "data" (base64)}. Never for an agent"#,
+    ),
+    (
+        "ui.saveAllWindowAttachments",
+        "Save All Attachments",
+        "Window",
+        r#"{"window"?: number (default: the message-file window in front), "path"?: string (a folder)} — saves the files of the message of a window that shows a message file into `path`, under their safe names, numbered where two are the same and never over a file there; without one, answers {"saved", "files": [{"index", "name", "data"}]}. Never for an agent"#,
+    ),
+    (
         "ui.eventWindow",
         "Appointment Window",
         "Window",
@@ -2302,6 +2323,10 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
 
 /// The application.
 pub struct MailApp {
+    /// The files inside the attached message whose chip menu is open (#3026), as last read.
+    attached_files: attached_files::Listing,
+    /// What attached messages named `message.eml` are shown as (#3112), read once for their bytes.
+    attached_names: attached_files::Names,
     attachment_selection: Option<attachment_preview::Selection>,
     attachment_preview: Option<attachment_preview::Preview>,
     pending_attachment_preview: Option<attachment_preview::Click>,
@@ -2892,6 +2917,8 @@ impl MailApp {
             spelling_rev: 0,
             attachment_selection: None,
             attachment_preview: None,
+            attached_files: None,
+            attached_names: Default::default(),
             pending_attachment_preview: None,
             read_wait: None,
             services,

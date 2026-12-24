@@ -947,9 +947,18 @@ pub(crate) fn attachments(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Pl
     }
     // Which of them are shown as pictures, when the owner has them so (#834).
     let sizes = attachment_pictures::looks(app, ui.ctx(), m, place, &files);
+    // A message file shown in a window of its own (#515) is not in the mailbox: its files are
+    // opened and saved from what that window holds (#3112). (A window shows a message with no
+    // number only when it shows a file; the window's commands check that again when they run.)
+    let held = match place {
+        Place::Window(w) if m.id == 0 => Some(w),
+        _ => None,
+    };
     ui.add_space(2.0);
     // The files an opened message had beside its encrypted part come first: they were not encrypted.
     let clear = if app.session.is_decrypted_view(m) { app.session.decrypted_outside(m.id).files } else { 0 };
+    // Two attached messages that read alike are numbered, as they are saved (#3112).
+    let names = crate::attached_files::message_names(app, m, &files);
     // A message can bring more files than the header has room for: past a share of the pane they
     // scroll in a part of their own, so that the last of them can be reached and the body keeps
     // the rest of the pane (#2386). A few files take only the room they need, as before.
@@ -962,8 +971,8 @@ pub(crate) fn attachments(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Pl
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 for ((index, a), look) in files.iter().zip(&sizes) {
                     match look {
-                        Some(size) => attachment_pictures::tile(app, ui, m, *index, a, *size, t),
-                        None => chip(app, ui, m, *index, a, t, *index < clear),
+                        Some(size) => attachment_pictures::tile(app, ui, m, held, *index, a, *size, t),
+                        None => chip(app, ui, m, held, *index, a, t, *index < clear, names.get(index).map(String::as_str)),
                     }
                 }
             });
@@ -979,18 +988,41 @@ fn attachments_room(pane: f32) -> f32 {
 }
 
 /// An attachment as a chip: its icon, its name and its size, marked when it came beside the
-/// encrypted part of an opened Encrypted message (`clear`: it was not encrypted).
-fn chip(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a: &mailcraft_model::Attachment, t: &Tokens, clear: bool) {
+/// encrypted part of an opened Encrypted message (`clear`: it was not encrypted). `held` is the
+/// window that holds `m` when it is a message file shown there (#3112). `numbered` is the name an
+/// attached message is shown by among others that read alike ([`crate::attached_files::message_names`]).
+#[allow(clippy::too_many_arguments)]
+fn chip(
+    app: &mut MailApp,
+    ui: &mut Ui,
+    m: &Message,
+    held: Option<u64>,
+    index: usize,
+    a: &mailcraft_model::Attachment,
+    t: &Tokens,
+    clear: bool,
+    numbered: Option<&str>,
+) {
     // The name it is opened and saved under, not the one the sender wrote: a right-to-left
-    // override can make `fdp.exe` read as `exe.pdf`.
-    let shown = mailcraft_engine::opening::file_name(&a.name);
+    // override can make `fdp.exe` read as `exe.pdf`. An attached message goes by its subject, with
+    // a letter for its icon, as Outlook shows one (#3112), and by the name it is saved under: it
+    // is never handed to another program.
+    let message = mailcraft_engine::cmd::mail::attached::is_attached_message(a);
+    let shown = match numbered {
+        Some(name) if message => name.to_string(),
+        _ => {
+            let named = crate::attached_files::shown_name(app, m.id, index, a);
+            if message { mailcraft_engine::cmd::mail::attached::message_save_name(&named) } else { mailcraft_engine::opening::file_name(&named) }
+        }
+    };
     // A number or a Latin word in an Arabic or Hebrew name keeps its order (#2909); what is read
     // out and opened is the name as it is.
     let (drawn, _) = ui.ctx().fonts_mut(|f| crate::upright::text(f, &shown, regular(12.0)));
     let name_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(drawn.clone(), regular(12.0), t.text).size().x).min(220.0);
     let size = vec2(name_w + 44.0 + crate::ribbon::DROP_W, 38.0);
-    file_item(app, ui, m, index, &shown, size, t, |painter, main| {
-        icons::paint(painter, Rect::from_center_size(pos2(main.min.x + 17.0, main.center().y), vec2(20.0, 20.0)), "attach", t.icon, t.accent);
+    file_item(app, ui, m, held, index, &shown, size, t, |painter, main| {
+        let icon = if message { "mail" } else { "attach" };
+        icons::paint(painter, Rect::from_center_size(pos2(main.min.x + 17.0, main.center().y), vec2(20.0, 20.0)), icon, t.icon, t.accent);
         paint_clipped(painter, pos2(main.min.x + 34.0, main.min.y + 13.0), name_w + 4.0, &drawn, regular(12.0), t.text);
         painter.text(
             pos2(main.min.x + 34.0, main.min.y + 27.0),
@@ -1008,12 +1040,14 @@ fn chip(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a: &mailcraft
 
 /// One attachment of `size` points, as a chip or as a picture (#834): `paint` draws what it shows
 /// in its main part, and at its right end a `▾` opens the menu a right-click opens (#785).
-/// `shown` is the name it is opened and saved under.
+/// `shown` is the name it is opened and saved under; `held`, the window that holds `m` when it is
+/// a message file that window shows (#3112).
 #[allow(clippy::too_many_arguments)]
 fn file_item(
     app: &mut MailApp,
     ui: &mut Ui,
     m: &Message,
+    held: Option<u64>,
     index: usize,
     shown: &str,
     size: egui::Vec2,
@@ -1025,9 +1059,12 @@ fn file_item(
     let main_rect = Rect::from_min_max(r.min, pos2(drop_rect.min.x, r.max.y));
     // (Files of an opened Encrypted message are in memory only: nothing opens or saves them yet.)
     let opened = app.session.is_decrypted_view(m);
+    let held = held.filter(|_| !opened);
     let filed = m.id != 0 && !opened;
+    // Its files work where the message is filed, and in the window that holds a message file.
+    let live = filed || held.is_some();
     let resp = ui.interact(main_rect, ui.make_persistent_id(("attachment", m.id, index)), Sense::click());
-    let drop_sense = if filed { Sense::click() } else { Sense::hover() };
+    let drop_sense = if live { Sense::click() } else { Sense::hover() };
     let drop = ui.interact(drop_rect, ui.make_persistent_id(("attachmentMenu", m.id, index)), drop_sense);
     app.hit.add("attachment", attachment_key(m.id, index), main_rect);
     app.hit.add("attachmentMenu", attachment_key(m.id, index), drop_rect);
@@ -1039,12 +1076,12 @@ fn file_item(
     if !selected && resp.hovered() {
         ui.painter().rect_filled(main_rect.shrink(1.0), left, t.hover);
     }
-    if filed && (drop.hovered() || drop.is_pointer_button_down_on()) {
+    if live && (drop.hovered() || drop.is_pointer_button_down_on()) {
         ui.painter().rect_filled(drop_rect.shrink(1.0), right, if drop.is_pointer_button_down_on() { t.pressed } else { t.hover });
     }
     let divider = ui.painter().round_to_pixel_center(drop_rect.min.x);
     ui.painter().line_segment([pos2(divider, r.min.y + 7.0), pos2(divider, r.max.y - 7.0)], Stroke::new(1.0, t.border));
-    crate::ribbon::drop_mark(ui, drop_rect.center(), if filed { t.icon } else { t.text_disabled });
+    crate::ribbon::drop_mark(ui, drop_rect.center(), if live { t.icon } else { t.text_disabled });
     // One the keyboard comes to is brought into sight: past the first few the list scrolls (#2386).
     for part in [&resp, &drop] {
         if part.gained_focus() {
@@ -1060,9 +1097,10 @@ fn file_item(
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, shown));
     paint(&ui.painter().with_clip_rect(main_rect.intersect(ui.clip_rect())), main_rect);
     // Double-click opens it, as in Outlook; its menu opens or saves it.
-    // (A message that is not in the mailbox has no number to name it by: attachments are
-    // opened and saved once it is filed, and its `▾` is greyed and opens nothing.)
-    if !filed {
+    // (An opened Encrypted message's files are in memory only, and nothing opens or saves them
+    // yet: its `▾` is greyed and opens nothing. A message file's are opened and saved from the
+    // window that holds it, #3112.)
+    if !live {
         let why = if opened {
             tl!("Files in an Encrypted message can't be opened or saved yet")
         } else {
@@ -1072,20 +1110,50 @@ fn file_item(
         drop.on_hover_text(why);
         return;
     }
-    let hint = tl!("Click to select {name}; double-click to open it");
-    let resp = resp.on_hover_text(crate::i18n::fmt(hint, &[("name", shown)]));
-    if resp.double_clicked() {
-        crate::attachment_preview::cancel_click(app);
-        let _ = app.run("mail.openAttachment", json!({"id": m.id, "index": index}));
-    } else if resp.clicked() {
-        crate::attachment_preview::queue_click(app, ui.ctx(), m.id, index);
+    if let Some(window) = held {
+        // No preview pane for a message file's files: a click selects nothing.
+        let resp = resp.on_hover_text(crate::i18n::fmt(tl!("Double-click to open {name}"), &[("name", shown)]));
+        if resp.double_clicked() {
+            app.windows.asked.push(("ui.openWindowAttachment", json!({"window": window, "index": index})));
+        }
+        resp.context_menu(|ui| held_menu(ui, app, window, index));
+    } else {
+        let hint = tl!("Click to select {name}; double-click to open it");
+        let resp = resp.on_hover_text(crate::i18n::fmt(hint, &[("name", shown)]));
+        if resp.double_clicked() {
+            crate::attachment_preview::cancel_click(app);
+            let _ = app.run("mail.openAttachment", json!({"id": m.id, "index": index}));
+        } else if resp.clicked() {
+            crate::attachment_preview::queue_click(app, ui.ctx(), m.id, index);
+        }
+        resp.context_menu(|ui| attachment_menu(ui, app, m.id, index));
     }
-    resp.context_menu(|ui| attachment_menu(ui, app, m.id, index));
     // The `▾`: a click, or Enter or Space while it has the keyboard, opens the same menu.
     let label = crate::i18n::fmt(tl!("Attachment options for {name}"), &[("name", shown)]);
     drop.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let drop = drop.on_hover_text(tl!("Attachment options"));
-    egui::Popup::menu(&drop).show(|ui| attachment_menu(ui, app, m.id, index));
+    egui::Popup::menu(&drop).show(|ui| match held {
+        Some(window) => held_menu(ui, app, window, index),
+        None => attachment_menu(ui, app, m.id, index),
+    });
+}
+
+/// The menu of a file of a message file shown in window `window` (#3112), from a right-click on
+/// its chip and from its `▾`: opened or saved from what the window holds. An attached message
+/// among them opens in a window of its own, where its files have this menu in turn.
+/// (Run once the window is laid out: while it is, it is out of the list its commands look in.)
+fn held_menu(ui: &mut Ui, app: &mut MailApp, window: u64, index: usize) {
+    let entries: [(&str, &'static str, serde_json::Value); 3] = [
+        (tl_later!("Open"), "ui.openWindowAttachment", json!({"window": window, "index": index})),
+        (tl_later!("Save As…"), "ui.saveWindowAttachment", json!({"window": window, "index": index})),
+        (tl_later!("Save All Attachments…"), "ui.saveAllWindowAttachments", json!({"window": window})),
+    ];
+    for (label, command, params) in entries {
+        if ui.add(egui::Button::new(tl!(label)).min_size(vec2(190.0, 0.0))).clicked() {
+            app.windows.asked.push((command, params));
+            ui.close();
+        }
+    }
 }
 
 /// The key of attachment `index` of message `id` in the hit map (`attachment` for the chip,
@@ -1111,4 +1179,9 @@ pub(super) fn attachment_menu(ui: &mut Ui, app: &mut MailApp, id: u64, index: us
     crate::widgets::mi(ui, app, "Save As…", "mail.saveAttachment", json!({"id": id, "index": index}));
     crate::widgets::mi(ui, app, "Save All Attachments…", "mail.saveAllAttachments", json!({"id": id}));
     crate::widgets::mi(ui, app, "Remove Attachment", "mail.removeAttachment", json!({"id": id, "index": index}));
+    // An attached message's own files (#3026), from its own chip.
+    if crate::attached_files::is_attached(app, id, index) {
+        ui.separator();
+        crate::attached_files::menu(ui, app, id, index);
+    }
 }

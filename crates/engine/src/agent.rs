@@ -794,9 +794,13 @@ const NEVER: &[&str] = &[
     "ui.open",
     "ui.import",
     "ui.attach",
-    // A message file the owner opened, kept or written out: the owner's own doing (#515).
+    // A message file the owner opened, kept or written out: the owner's own doing (#515), and its
+    // files opened or saved (#3112).
     "ui.moveWindowMessage",
     "ui.saveWindowMessage",
+    "ui.openWindowAttachment",
+    "ui.saveWindowAttachment",
+    "ui.saveAllWindowAttachments",
     // Anything an agent chooses onto the owner's clipboard.
     "ui.copyLinkAddress",
     "ui.copySelection",

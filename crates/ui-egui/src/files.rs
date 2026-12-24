@@ -109,11 +109,20 @@ fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
         "mail.saveAttachment" => {
             let index = params.get("index").and_then(Value::as_u64)? as usize;
             let id = params.get("id").and_then(Value::as_u64).or(s.reading())?;
-            // Only the file's own name, cleaned: a message can name its attachment anything.
-            mailcraft_engine::opening::save_name(&s.mailbox.message(id)?.attachments.get(index)?.name)
+            // Only the file's own name, cleaned: a message can name its attachment anything. A
+            // file inside an attached message (#3026) is saved under its own.
+            match mailcraft_engine::cmd::mail::attached::inner_param(params).ok()? {
+                Some(inner) => mailcraft_engine::opening::save_name(&s.attached_file(id, index, inner).ok()?.0),
+                None => s.attachment_save_name(id, index, s.mailbox.message(id)?.attachments.get(index)?),
+            }
         }
         // A picture of the message, or the bytes the window holds of one (its name only from its bytes).
         "mail.savePicture" => mailcraft_engine::cmd::mail::save_picture::suggested_name(s, params)?,
+        // A file of a message-file window's message (#3112).
+        "ui.saveWindowAttachment" => {
+            let (_, message, index) = crate::windows::file_attachment(app, params).ok()?;
+            crate::windows::held_save_name(&message, index)?
+        }
         _ => return None,
     })
 }
@@ -150,13 +159,28 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
     // Save All Attachments: into a folder the owner picks (the browser downloads each file).
     // (Of the message named, which a window of its own names whatever is selected; one with no
     // files to save says so without a folder being asked for.)
-    let has_files = || {
+    let has_files = |app: &mut MailApp| {
         let named = params.get("id").and_then(Value::as_u64).or(app.session.reading());
-        named.and_then(|m| app.session.mailbox.message(m)).is_some_and(|m| m.listed_attachments().next().is_some())
+        match params.get("index").and_then(Value::as_u64).and_then(|i| usize::try_from(i).ok()) {
+            // The files of the message attached there (#3026), as its chip's menu listed them.
+            Some(index) => named.is_some_and(|m| crate::attached_files::listing(app, m, index).is_ok_and(|files| !files.is_empty())),
+            None => named.and_then(|m| app.session.mailbox.message(m)).is_some_and(|m| m.listed_attachments().next().is_some()),
+        }
     };
-    if id == "mail.saveAllAttachments" && params.get("path").is_none() && has_files() {
+    if id == "mail.saveAllAttachments" && params.get("path").is_none() && has_files(app) {
         if app.services.download.is_some() {
-            return Some(download_all(app, params.clone()));
+            return Some(download_all(app, id, params.clone()));
+        }
+        app.services.file_dialog.as_ref()?;
+        // The files of an attached message: those of the one chosen, whatever happens to the
+        // message while the folder is asked for (#3026).
+        let params = crate::attachment_open::bind(app, params);
+        return Some(ask(app, FileDialogRequest::Folder, AfterPick::Export { command: id.to_string(), params }));
+    }
+    // The files of a message-file window's message (#3112): into a folder, as Save All's.
+    if id == "ui.saveAllWindowAttachments" && params.get("path").is_none() {
+        if app.services.download.is_some() {
+            return Some(download_all(app, id, params.clone()));
         }
         app.services.file_dialog.as_ref()?;
         return Some(ask(app, FileDialogRequest::Folder, AfterPick::Export { command: id.to_string(), params: params.clone() }));
@@ -170,7 +194,10 @@ pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<R
     }
     // No way to ask: let the command answer with its bytes (scripts, tests).
     app.services.file_dialog.as_ref()?;
-    Some(ask(app, FileDialogRequest::Save { name }, AfterPick::Export { command: id.to_string(), params: params.clone() }))
+    // An attachment, or a file inside an attached message: the one chosen, whatever happens to the
+    // message while where to save it is asked (#3026).
+    let params = if id == "mail.saveAttachment" { crate::attachment_open::bind(app, params) } else { params.clone() };
+    Some(ask(app, FileDialogRequest::Save { name }, AfterPick::Export { command: id.to_string(), params }))
 }
 
 /// Run an export without a path and hand its bytes to the browser.
@@ -185,8 +212,8 @@ fn download(app: &mut MailApp, id: &str, params: Value) -> Result<Value, String>
 }
 
 /// Save All Attachments in the browser: each file handed over as a download of its own.
-fn download_all(app: &mut MailApp, params: Value) -> Result<Value, String> {
-    let r = app.execute("mail.saveAllAttachments", params)?;
+fn download_all(app: &mut MailApp, command: &str, params: Value) -> Result<Value, String> {
+    let r = app.execute(command, params)?;
     let Some(save) = &app.services.download else { return Ok(r) };
     let mut n = 0usize;
     for f in r.get("files").and_then(Value::as_array).into_iter().flatten() {
@@ -291,6 +318,10 @@ pub(crate) fn poll(app: &mut MailApp) -> Option<Result<Value, String>> {
         AfterPick::Export { command, mut params } => {
             if let Some(o) = params.as_object_mut() {
                 o.insert("path".into(), json!(path));
+            }
+            if let Err(why) = crate::attachment_open::still_asked(app, &mut params) {
+                app.status(why.clone());
+                return Some(Err(why));
             }
             let r = app.execute(&command, params);
             // (Report a Problem says itself where its file went and what to do with it.)
@@ -693,7 +724,7 @@ pub(crate) fn from_system(app: &mut MailApp, what: &str) {
             // Read in a window of its own and filed nowhere (#515): the owner keeps it with Move
             // to Folder or Save As, and closing the window leaves nothing in the mailbox.
             app.ui.backstage = false;
-            let opened = crate::opened_message::read(&path).and_then(|o| app.windows.add_file(o.message, o.bytes));
+            let opened = crate::opened_message::read(&path).and_then(|o| app.windows.add_file(o.message, o.bytes, 0));
             if let Err(e) = opened {
                 app.status(e);
             }

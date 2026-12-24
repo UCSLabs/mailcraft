@@ -6094,7 +6094,7 @@ msgid "Double-click to download {name}"
 msgstr "{name}: ორჯერ დაწკაპეთ ჩამოსატვირთად"
 
 #. interface
-#: crates/ui-egui/src/compose.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Double-click to open {name}"
 msgstr "{name}: ორჯერ დაწკაპეთ გასახსნელად"
@@ -7280,6 +7280,12 @@ msgstr "საფოსტო ყუთის გვერდით ჯერ �
 #, fuzzy
 msgid "Files from a change of the mailbox's encryption are still beside it: see File › Info."
 msgstr "საფოსტო ყუთის გვერდით ჯერ კიდევ არის მისი დაშიფვრის ცვლილების ფაილები: იხილეთ ფაილი › ინფორმაცია."
+
+#. interface
+#: crates/ui-egui/src/attached_files.rs
+#, fuzzy
+msgid "Files in This Message"
+msgstr "ამ წერილის ფაილები"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -14624,8 +14630,8 @@ msgstr "შესვლების თვალყურის დევნე�
 msgid "Only you choose how this account signs, in the window"
 msgstr "ამ ანგარიშის ხელმოწერის წესს ფანჯარაში მხოლოდ თქვენ ირჩევთ"
 
-#. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#. android, command label, interface, ribbon
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "გახსნა"
@@ -14761,7 +14767,7 @@ msgid "Open Shared Calendar…"
 msgstr "გაზიარებული კალენდრის გახსნა…"
 
 #. interface
-#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Open With…"
 msgstr "გახსნა პროგრამით…"
@@ -17474,7 +17480,7 @@ msgstr ""
 "შენახვა"
 
 #. command label
-#: crates/engine/src/cmd/mail.rs
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Save All Attachments"
 msgstr "ყველა დანართის შენახვა"
@@ -17485,14 +17491,20 @@ msgstr "ყველა დანართის შენახვა"
 msgid "Save All Attachments…"
 msgstr "ყველა დანართის შენახვა…"
 
-#. ribbon, ribbon location
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/ribbon.rs
+#. interface
+#: crates/ui-egui/src/attached_files.rs
+#, fuzzy
+msgid "Save All Files in This Message…"
+msgstr "ამ წერილის ყველა ფაილის შენახვა…"
+
+#. command label, ribbon, ribbon location
+#: crates/engine/src/cmd/file.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Save As"
 msgstr "შენახვა როგორც"
 
 #. interface
-#: crates/ui-egui/src/opened_message.rs crates/ui-egui/src/reading.rs
+#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/opened_message.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Save As…"
 msgstr "შენახვა როგორც…"
@@ -21208,6 +21220,12 @@ msgid "The approval didn't go through."
 msgstr "დამტკიცება ვერ შესრულდა."
 
 #. interface
+#: crates/ui-egui/src/attached_files.rs
+#, fuzzy
+msgid "The attached message has no files"
+msgstr "მიმაგრებულ წერილს ფაილები არ აქვს"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "The attachment preview could not be opened."
@@ -22258,7 +22276,7 @@ msgid "The message for your administrator could not be made."
 msgstr "შეტყობინება ადმინისტრატორისთვის ვერ შეიქმნა."
 
 #. interface
-#: crates/ui-egui/src/attachment_open.rs
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "The message has no such attachment"
 msgstr "წერილს ასეთი დანართი არ აქვს"
@@ -22316,6 +22334,12 @@ msgstr "წერილი უკვე გადატანილია ან
 #, fuzzy
 msgid "The message wasn't filed"
 msgstr "წერილი საქაღალდეში არ გადავიდა"
+
+#. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "The message windows open hold too much already: close one first"
+msgstr "გახსნილ წერილის ფანჯრებს უკვე ზედმეტად ბევრი უჭირავთ: ჯერ ერთი დახურეთ"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -23975,6 +23999,12 @@ msgstr "ამ შეხვედრის დოკუმენტი კალ
 #, fuzzy
 msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
 msgstr "ამ შეხვედრის დოკუმენტი კალენდრის სერვერზე მეტს შეიცავს, ვიდრე MailCraft აჩვენებს (სხვა დღეებს, ადამიანებს ან ერთზე მეტ შეხვედრას), ამიტომ აქედან ვერც შეიცვლება და ვერც წაიშლება: გააკეთეთ ეს სერვერზე."
+
+#. interface
+#: crates/ui-egui/src/windows.rs
+#, fuzzy
+msgid "This attached message is inside too many others to open here: save it, then open the file"
+msgstr "ეს მიმაგრებული წერილი ზედმეტად ბევრი სხვა წერილის შიგნითაა, რომ აქ გაიხსნას: შეინახეთ და შემდეგ გახსენით ფაილი"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -27908,6 +27938,12 @@ msgstr "მოვიდა {date}"
 msgid "at most 200 messages can be forwarded together"
 msgstr "ერთად მაქსიმუმ 200 წერილის გადაგზავნაა შესაძლებელი"
 
+#. what a command says
+#: crates/engine/src/cmd/attached.rs
+#, fuzzy
+msgid "attachment {index} isn't an attached message"
+msgstr "დანართი {index} მიმაგრებული წერილი არ არის"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -28129,6 +28165,12 @@ msgstr "ყველა დომენიდან @{domain}"
 #, fuzzy
 msgid "expected and replacement must be on one line"
 msgstr "მოსალოდნელი და ჩამნაცვლებელი ტექსტი ერთ სტრიქონზე უნდა იყოს"
+
+#. what a command says
+#: crates/engine/src/cmd/attached.rs
+#, fuzzy
+msgid "file {inner} of the attached message isn't a message"
+msgstr "მიმაგრებული წერილის ფაილი {inner} წერილი არ არის"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -28967,7 +29009,7 @@ msgid "no message is being written"
 msgstr "არცერთი წერილი არ იწერება"
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/attached.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "no message with id {id}"
 msgstr "წერილი id-ით {id} არ არსებობს"
@@ -29923,6 +29965,24 @@ msgid "the app's own code failed"
 msgstr "აპლიკაციის საკუთარ კოდში შეცდომა მოხდა"
 
 #. what a command says
+#: crates/engine/src/cmd/attached.rs crates/engine/src/cmd/save_all.rs
+#, fuzzy
+msgid "the attached message has no file {inner}"
+msgstr "მიმაგრებულ წერილს ფაილი {inner} არ აქვს"
+
+#. what a command says
+#: crates/engine/src/cmd/save_all.rs
+#, fuzzy
+msgid "the attached message has no files to save"
+msgstr "მიმაგრებულ წერილს შესანახი ფაილები არ აქვს"
+
+#. what a command says
+#: crates/engine/src/cmd/attached.rs
+#, fuzzy
+msgid "the attached message is larger than {mb} MB"
+msgstr "მიმაგრებული წერილი {mb} მბ-ზე დიდია"
+
+#. what a command says
 #: crates/mobile/src/attachments.rs
 #, fuzzy
 msgid "the attachment could not be read"
@@ -30499,7 +30559,7 @@ msgid "the message has no HTML signature"
 msgstr "წერილს HTML ხელმოწერა არ აქვს"
 
 #. what a command says
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attached.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "the message has no attachment {index}"
 msgstr "წერილს დანართი {index} არ აქვს"

@@ -666,10 +666,18 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         // (Several messages' question asks the engine what goes: `MailApp::run` asks it.)
         // An Office file with macros, or a web page, from a message (#126).
         // The yes is bound to the file asked about: one removed before it meanwhile opens nothing.
-        "mail.openAttachment" | "mail.openAttachmentWith" => crate::attachment_open::question(app, params),
+        "mail.openAttachment" | "mail.openAttachmentWith" => crate::attachment_open::question(app, id, params),
         crate::attachment_open::OPEN_DRAFT => crate::attachment_open::draft_question(app, params),
         // A picture of an Encrypted message: opening it leaves a decrypted copy on disk (#288).
         crate::attachment_open::OPEN_PICTURE => crate::attachment_open::picture_question(app, params),
+        // A file of a message-file window's message (#3112): asked about as the mailbox's are. An
+        // attached message opens in MailCraft's own window and asks nothing.
+        "ui.openWindowAttachment" => {
+            let (_, message, index) = crate::windows::file_attachment(app, params).ok()?;
+            let a = message.attachments.get(index).filter(|a| !mailcraft_engine::cmd::mail::attached::is_attached_message(a))?;
+            let (title, text, action) = crate::attachment_open::warning(&a.name)?;
+            question(&title, text, &action)
+        }
         "mail.delete" | "mail.deletePermanently" => {
             // What the selection stands for: a conversation's row, every message of it the list
             // shows (#503); a collapsed group's row, nothing (#929). As the command takes it.

@@ -281,9 +281,44 @@ fn an_attached_message_is_not_opened() {
     assert_eq!(m.subject, "Fwd");
     assert_eq!(m.body.text, "See below.");
     assert_eq!(m.attachments.len(), 1);
-    assert_eq!((m.attachments[0].name.as_str(), m.attachments[0].mime.as_str()), ("message.eml", "message/rfc822"));
+    // Named by its subject, as it has no name of its own (#3112).
+    assert_eq!((m.attachments[0].name.as_str(), m.attachments[0].mime.as_str()), ("Inner.eml", "message/rfc822"));
     assert!(m.attachments[0].data.starts_with(b"Subject: Inner\r\n"));
     assert_eq!(parse(&m.attachments[0].data).body.text, "Inner text");
+}
+
+/// A message forwarded as an attachment, its part carrying `extra` header lines and holding a
+/// message whose header is `inner`.
+fn forwarded(extra: &[&str], inner: &[&str]) -> Message {
+    let mut lines =
+        vec!["Subject: Fwd", "Content-Type: multipart/mixed; boundary=fw", "", "--fw", "", "See below.", "--fw", "Content-Type: message/rfc822"];
+    lines.extend_from_slice(extra);
+    lines.push("");
+    lines.extend_from_slice(inner);
+    lines.extend_from_slice(&["", "Inner text", "--fw--"]);
+    parse(&eml(&lines))
+}
+
+/// #3112: an attached message with no name of its own is named by its subject, decoded, as
+/// Outlook shows one; with none, `message.eml` as before; one with a name keeps it.
+#[test]
+fn an_attached_message_is_named_by_its_subject() {
+    let named = |extra: &[&str], inner: &[&str]| forwarded(extra, inner).attachments.first().map(|a| a.name.clone()).unwrap_or_default();
+    assert_eq!(named(&[], &["Subject: Site visit, 3 March"]), "Site visit, 3 March.eml");
+    // #2167's shape: an encoded Cyrillic subject from Exchange.
+    assert_eq!(named(&[], &["Subject: =?koi8-r?B?79TexdQgLSDw0s/Fy9Q=?="]), "Отчет - Проект.eml");
+    assert_eq!(named(&[], &["From: bo@example.org"]), "message.eml");
+    assert_eq!(named(&[], &["Subject:   "]), "message.eml");
+    assert_eq!(named(&["Content-Disposition: attachment; filename=\"plans.eml\""], &["Subject: Plans"]), "plans.eml");
+    // Its own text only: tabs and line breaks folded, nothing that can't be shown.
+    assert_eq!(named(&[], &["Subject: a\tb", " c"]), "a b c.eml");
+    assert_eq!(named(&[], &["Subject: =?utf-8?Q?bell=07and=0D=0Abreak?="]), "bell and break.eml");
+    // At most 80 characters of it, cut between characters.
+    let long = "é".repeat(200);
+    let subject = format!("Subject: {long}");
+    let name = named(&[], &[subject.as_str()]);
+    assert_eq!(name.chars().count(), 84, "{name}");
+    assert!(name.ends_with("é.eml"));
 }
 
 #[test]
