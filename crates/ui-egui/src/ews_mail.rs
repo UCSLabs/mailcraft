@@ -42,6 +42,7 @@ use mailcraft_model::secret::Secret;
 use mailcraft_model::sync::{EwsFetchRequest, EwsMailRequest, EwsMailResult, EwsScope, SyncPhase};
 use serde_json::{Value, json};
 
+use crate::refused_sign_in::RunSignIn;
 use crate::{MailApp, MailRun, dialogs};
 
 /// What the host is asked to run ([`crate::Services::ews`]).
@@ -113,14 +114,6 @@ impl EwsFrame {
     pub(crate) fn took(&mut self) {
         self.taken = true;
     }
-}
-
-/// What a run signed in with: the password, and the name it is kept under, which tells the server
-/// and the user name it is for. A refusal is of this alone.
-#[derive(Clone, PartialEq, Eq)]
-pub(crate) struct RunSignIn {
-    key: String,
-    password: Secret,
 }
 
 impl MailApp {
@@ -269,22 +262,24 @@ impl MailApp {
 
     /// The server turned the password of `account` down: the next Send/Receive asks for it again,
     /// and no round by itself (nor a read of the calendar, [`crate::ews_calendar`]) goes back until
-    /// then. What the system remembered is no good either.
+    /// then. What the system remembers is no good either, when it is that one.
     pub(crate) fn ews_password_refused(&mut self, account: Id) {
+        let refused = self.ews_secret(account).and_then(|now| self.ews_run_sign_in(account, &now));
+        self.ews_sign_in_refused(account, refused);
+    }
+
+    /// [`Self::ews_password_refused`], where the server turned `refused` down.
+    pub(crate) fn ews_sign_in_refused(&mut self, account: Id, refused: Option<RunSignIn>) {
         let account = self.ews_credential_account(account);
         self.passwords.remove(&account);
         self.jmap_refused.insert(account);
         self.ews_refused.insert(account);
+        // (What was read of the store isn't gone on with, whatever it is: the owner is asked.)
         if let Some(key) = self.session.mailbox.account(account).map(|a| Self::secret_key("password", a)) {
-            self.forget_remembered_password(&key);
+            self.secret_cache.remove(&key);
         }
-    }
-
-    /// Have the system forget the password it remembers under `key`.
-    fn forget_remembered_password(&mut self, key: &str) {
-        if let Some(store) = &self.services.secrets {
-            store.delete(key);
-            self.secret_cache.remove(key);
+        if let Some(refused) = refused {
+            self.forget_refused_sign_in(refused);
         }
     }
 
@@ -295,32 +290,6 @@ impl MailApp {
         if self.ews_secret(account).as_deref() == Some(used) {
             self.ews_password_refused(account);
         }
-    }
-
-    /// What a run of `account` signs in with: `password`, for the sign-in the settings name now.
-    pub(crate) fn ews_run_sign_in(&self, account: Id, password: &str) -> Option<RunSignIn> {
-        let holder = self.session.mailbox.account(self.ews_credential_account(account))?;
-        Some(RunSignIn { key: Self::secret_key("password", holder), password: Secret::new(password) })
-    }
-
-    /// The same as [`Self::ews_password_refused`] for a run of `account`, which went with `used`;
-    /// whether the account's password was forgotten.
-    pub(crate) fn ews_run_refused(&mut self, account: Id, used: Option<&RunSignIn>) -> bool {
-        // (The owner gave another password meanwhile, or another server or user name for it: that
-        // sign-in hasn't been tried. Only what the system remembers of the refused one goes, or
-        // the next start would go with it, CodeRabbit on #1270.)
-        let another = |used: &RunSignIn| match self.ews_secret(account) {
-            Some(now) => self.ews_run_sign_in(account, &now).as_ref() != Some(used),
-            None => self.ews_run_sign_in(account, "").is_none_or(|now| now.key != used.key),
-        };
-        if let Some(used) = used.filter(|used| another(used)) {
-            if self.secret_cache.get(&used.key) == Some(&used.password) {
-                self.forget_remembered_password(&used.key);
-            }
-            return false;
-        }
-        self.ews_password_refused(account);
-        true
     }
 
     /// A Send/Receive of the Exchange server account `account`; `p` may carry the password the owner
@@ -488,13 +457,14 @@ impl MailApp {
                     // (And the password is forgotten as at a run's end, or the next round would
                     // sign in with it again, CodeRabbit on #3184; not where another mailbox was
                     // opened since, whose account of that number is another one.)
-                    let used = self.ews_run_password.take();
                     if self.sync_refused {
                         self.ews_browse_settled = None;
                         if opening == self.session.openings() {
-                            self.ews_run_refused(account, used.as_ref());
+                            let used = self.ews_run_password.take();
+                            self.ews_run_refused(account, used);
                         }
                     }
+                    self.drop_ews_run_sign_in();
                     (self.sync_rx, self.sync_refused, self.sync_password) = (None, false, None);
                     if quiet_look {
                         self.folder_look_quiet_end();
@@ -531,8 +501,8 @@ impl MailApp {
                     // (As it was asked for: an owner's run asks for the password again, and goes
                     // on as the owner's.)
                     let quiet = self.sync_run.as_ref().is_none_or(|(_, _, _, quiet)| *quiet);
+                    self.drop_ews_run_sign_in();
                     (self.sync_rx, self.sync_run, self.sync_refused, self.sync_password) = (None, None, false, None);
-                    self.ews_run_password = None;
                     // (Another mailbox: nothing of the folder look is about it any more.)
                     let _ = self.folder_look_ended(account);
                     self.session.sync_status.clear();
@@ -676,7 +646,7 @@ impl MailApp {
             if refused {
                 // (Where the owner has given another since, the next run goes with that, and nothing
                 // is asked.)
-                if self.ews_run_refused(account, used.as_ref()) {
+                if self.ews_run_refused(account, used) {
                     // A run the owner asked for asks for the password again at once, rather than only
                     // say it was turned down (#971); a question already open (Add Account's last page,
                     // say) is left as it is, and the password is asked for once it is closed. A round
