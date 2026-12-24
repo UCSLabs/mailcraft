@@ -192,11 +192,10 @@ impl Session {
         if graph_send::hold_unanswered(&mut self.mailbox, account, self.interface_language, &mut said) {
             log::warn!("send/receive: {} message(s) handed to the server by an earlier run got no answer; held", said.len());
             self.mailbox_changed();
-            return said.into_iter().next();
         }
         // (One newly held because it is kept Encrypted, or can't be read here, says so too,
-        // CodeRabbit on #1116.)
-        kept.map(str::to_string)
+        // CodeRabbit on #1116; also when a mark was taken off that says nothing, #3277.)
+        said.into_iter().next().or_else(|| kept.map(str::to_string))
     }
 
     /// Whether the Outbox of the shared mailbox `account` waits for the owner's permission to send

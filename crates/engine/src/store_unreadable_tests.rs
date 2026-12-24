@@ -181,6 +181,39 @@ fn a_draft_that_cannot_be_read_whole_goes_over_nothing_on_its_server() {
     assert!(went.is_empty(), "went up all the same: {went:#?}");
 }
 
+/// Drafts that can't be read, as many as go up at once, don't keep the next one from its turn.
+#[test]
+fn a_draft_that_cannot_be_read_takes_no_other_drafts_place() {
+    let draft = |m: &mut Message| {
+        m.draft = true;
+        m.server_draft = Some(ServerDraft { pending: true, marker: "marker".into(), ..Default::default() });
+    };
+    for kind in [AccountKind::Microsoft, AccountKind::Exchange] {
+        for noticed in [true, false] {
+            let tmp = Temp::new("unreadable-draft-place");
+            let (mut s, a, id) = with_gone(&tmp, kind, FolderKind::Drafts, &[bytes_of(Gone::Text)], noticed, draft);
+            let mut next = Message { subject: "Next".into(), account: a, folder: s.mailbox.message(id).unwrap().folder, ..Default::default() };
+            draft(&mut next);
+            let next = s.mailbox.add_message(next).unwrap();
+            assert!(next > id);
+            let (ups, waiting) = crate::cmd::graph_drafts::draft_changes(&s, a, 1);
+            assert_eq!((ups.iter().map(|up| up.message).collect::<Vec<_>>(), waiting), (vec![next], 2), "{kind:?}, noticed: {noticed}");
+        }
+    }
+}
+
+/// A mark left on a message that isn't in the Outbox any more is taken off in the same run, and
+/// says nothing: what was held is still told.
+#[test]
+fn a_stray_mark_does_not_keep_the_owner_from_being_told() {
+    let tmp = Temp::new("unreadable-stray");
+    let (mut s, a, _) = with_gone(&tmp, AccountKind::Microsoft, FolderKind::Outbox, &[bytes_of(Gone::Text)], true, |_| ());
+    let folder = s.mailbox.folder_of_kind(a, FolderKind::Sent).unwrap();
+    let stray = s.mailbox.add_message(Message { account: a, folder, sending: true, ..Default::default() }).unwrap();
+    assert_eq!(s.send_hold_unanswered(a).as_deref(), Some(UNREADABLE_HELD));
+    assert!(!s.mailbox.message(stray).unwrap().sending);
+}
+
 #[test]
 fn a_message_that_cannot_be_read_whole_is_not_opened_to_be_written_again() {
     let mut opened = Vec::new();
