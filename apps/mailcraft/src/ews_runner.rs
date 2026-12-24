@@ -541,9 +541,16 @@ impl HttpExchange for Transport {
 /// the fingerprint of one the owner may be asked about, else the words that it can't be trusted. The
 /// line the run wrote for the secure connection that failed is replaced, not added to.
 pub(crate) fn settled(mut piece: EwsMailResult, problem: Option<&CertificateProblem>, auth: Option<AuthProblem>) -> EwsMailResult {
-    // A sign-in that could not be had is told in words, and is no password to ask for again.
-    if let Some(auth) = auth.filter(|_| !piece.partial) {
+    // A sign-in that could not be had is told in words, and is no password to ask for again. (Every
+    // piece says so, also of the directory in it: the window goes by the first refusal it hears.
+    // The words come with the last, CodeRabbit on #1270.)
+    if auth.is_some() {
         piece.auth_refused = false;
+        if let Some(directory) = piece.directory.as_deref_mut() {
+            directory.auth_refused = false;
+        }
+    }
+    if let Some(auth) = auth.filter(|_| !piece.partial) {
         piece.whole = false;
         if !piece.errors.iter().any(|line| line == auth.words()) {
             piece.errors.insert(0, auth.words().to_owned());

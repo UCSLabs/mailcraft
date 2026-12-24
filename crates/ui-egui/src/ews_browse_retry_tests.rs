@@ -628,6 +628,51 @@ fn a_reload_after_a_refusal_doesnt_ask_the_browse_again() {
     }
 }
 
+/// The owner gives another password while a run whose old one was turned down is still under way:
+/// at the run's end, or when it is cut short, only the old one would be forgotten, and the new one
+/// stays for the next run, with nothing asked (CodeRabbit on #1270).
+#[test]
+fn a_password_given_during_a_refused_run_is_kept() {
+    for (beside, cut_short) in [(false, false), (true, false), (false, true), (true, true)] {
+        for replaced in [true, false] {
+            let (mut a, account) = app_with_asked_browse(4);
+            a.passwords.insert(account, "old".into());
+            let used = Some(mailcraft_model::secret::Secret::new("old"));
+            let (tx, rx) = std::sync::mpsc::channel();
+            if beside {
+                let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
+                run.used = used;
+                a.ews_extra.push(run);
+            } else {
+                a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+                a.sync_run = Some((account, None, false, false));
+                a.ews_run_password = used;
+            }
+            let mut piece = last_piece(&a, account, true);
+            piece.partial = true;
+            tx.send(piece).unwrap();
+            let poll = |a: &mut MailApp| {
+                let mut frame = crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600));
+                if beside { a.poll_ews_extras(&mut frame) } else { a.poll_ews(&mut frame) }
+            };
+            poll(&mut a);
+            if replaced {
+                a.passwords.insert(account, "new".into());
+            }
+            if !cut_short {
+                tx.send(last_piece(&a, account, true)).unwrap();
+            }
+            drop(tx);
+            poll(&mut a);
+            assert!(a.sync_rx.is_none() && a.ews_extra.is_empty(), "the run is over");
+            let case = format!("beside {beside}, cut short {cut_short}, replaced {replaced}");
+            assert_eq!(a.passwords.get(&account).map(|p| p.to_string()), replaced.then(|| "new".to_owned()), "{case}");
+            assert_eq!(a.ews_refused.contains(&account), !replaced, "{case}");
+            assert_eq!(a.dialog.is_some(), !replaced && !beside && !cut_short, "{case}");
+        }
+    }
+}
+
 /// The same for a run still carrying its browse when a piece says the server turned the sign-in
 /// down: a reload drops it with the browse failed, as its end would have settled it, instead of
 /// putting the account back in line to sign in again with the refused password (CodeRabbit on

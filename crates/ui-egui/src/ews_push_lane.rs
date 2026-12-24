@@ -25,6 +25,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mailcraft_engine::cmd::ews_mail::apply_ews_mail;
 use mailcraft_engine::sync_driver::Waiting;
+use mailcraft_model::secret::Secret;
 use mailcraft_model::sync::{EwsMailRequest, EwsMailResult, SyncPhase};
 use mailcraft_model::{AccountKind, Id};
 use serde_json::json;
@@ -73,6 +74,8 @@ pub(crate) struct ExtraRun {
     pub(crate) stopped: bool,
     /// The password it went with, worth remembering once the server takes it (as the first run's is).
     sent: Option<String>,
+    /// The same, for as long as the run lasts: the one a refusal is of.
+    pub(crate) used: Option<Secret>,
     /// A piece said the server turned the password down, or a certificate asks the owner.
     pub(crate) refused: bool,
     untrusted: bool,
@@ -95,6 +98,7 @@ impl ExtraRun {
             called_off: false,
             stopped: false,
             sent: None,
+            used: None,
             refused: false,
             untrusted: false,
         }
@@ -293,6 +297,7 @@ impl MailApp {
     pub(crate) fn hand_extra(&mut self, account: Id, request: EwsMailRequest, secret: String, push_only: bool, quiet: bool, baseline: usize) -> bool {
         let cancel = Arc::new(AtomicBool::new(false));
         let sent = Some(secret.clone());
+        let used = Some(Secret::new(secret.as_str()));
         // Whether this request carries the listing of the public folders the owner asked for.
         let browse = request.directory.as_ref().filter(|directory| directory.browse_public).map(|directory| directory.browse_token);
         let job = EwsJob { request, secret: secret.into(), cancel: cancel.clone(), on_screen: self.ews_on_screen.clone() };
@@ -317,6 +322,7 @@ impl MailApp {
             called_off: false,
             stopped: false,
             sent,
+            used,
             refused: false,
             untrusted: false,
         });
@@ -451,7 +457,8 @@ impl MailApp {
         }
         // (As for the first run: a password the server turned down isn't used again.)
         if self.ews_extra[at].refused && self.ews_extra[at].opening == self.session.openings() {
-            self.ews_password_refused(account);
+            let used = self.ews_extra[at].used.take();
+            self.ews_run_refused(account, used.as_ref());
         }
         if !push_only {
             self.logged_problems.end_run(account, "mail");
@@ -568,7 +575,8 @@ impl MailApp {
             self.session.driver.round.queue.push_front((account, quiet));
         }
         if refused {
-            self.ews_password_refused(account);
+            let used = self.ews_extra[at].used.take();
+            self.ews_run_refused(account, used.as_ref());
         } else if untrusted {
             // The certificate question comes first (File › Info): no round by itself tries again.
             self.jmap_refused.insert(account);
