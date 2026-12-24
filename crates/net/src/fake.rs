@@ -42,6 +42,23 @@ pub(crate) fn refusing_port() -> (u16, (TcpStream, TcpStream)) {
     (near.local_addr().unwrap().port(), (near, far))
 }
 
+/// Two sockets that listen on one port of this machine, at 127.0.0.1 and at ::1, for a server that
+/// is asked for as `localhost`: on Windows that name is ::1 first, and a port nobody listens on
+/// there takes two seconds to say so, at every connection. (Where there is no IPv6, 127.0.0.1 alone.)
+pub(crate) fn listen_as_localhost() -> (u16, Vec<TcpListener>) {
+    for _ in 0..50 {
+        let four = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = four.local_addr().unwrap().port();
+        match TcpListener::bind(("::1", port)) {
+            Ok(six) => return (port, vec![four, six]),
+            // Somebody else's port at the other address: another one.
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {}
+            Err(_) => return (port, vec![four]),
+        }
+    }
+    panic!("no port is free at both addresses");
+}
+
 /// A fake web server (a token endpoint, a name server that answers over HTTP): each request is
 /// answered with bytes of the test's choosing, and kept for the test to look at.
 pub(crate) struct FakeHttp {
