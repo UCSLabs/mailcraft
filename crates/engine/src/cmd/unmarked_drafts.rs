@@ -31,7 +31,7 @@ pub(super) fn is_draft(mb: &Mailbox, m: &Message) -> bool {
 /// whose other lines are kept out of memory counts as having come: they aren't read for this.
 fn came_by_mail(m: &Message) -> bool {
     let hop = |name: &str| name.eq_ignore_ascii_case("Received");
-    m.has_header("Received") || (!m.hops_kept && (m.header_block.kept.is_some() || m.header_block.lines().iter().any(|line| hop(&line.name))))
+    m.keeps_a_hop() || (!m.hops_kept && (m.header_block.kept.is_some() || m.header_block.lines().iter().any(|line| hop(&line.name))))
 }
 
 /// At the end of a run: the messages in the Drafts of `account` that are here already and were
