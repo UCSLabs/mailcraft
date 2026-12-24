@@ -90,7 +90,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .when_writing(needs_compose),
         CommandSpec::new("compose.suggest", "Suggest Recipients", "Message › Names", suggest_command)
             .pure()
-            .params(r#"{"query": string, "limit"?: 1-20} — answers who the start of a name or address could be, those written to most lately first (each message in Sent Items and the Outbox counts 1, halved for every 90 days since it; an incoming From is not a send), then favourites and other contacts before anyone only seen in mail. The owner's own addresses are included. An address a delivery report says doesn't exist (status 5.1.1 or 5.1.10, for a message the owner sent there) is left out until mail comes from it, or it is written to without such a report. Junk E-mail and Drafts are left out, and a date after now counts as now. It goes by the mail and the contacts alone: an organisation's address list the window holds, which the window's own suggestions go by as well, is neither read nor told here. Answers `suggestions`: [{"name", "email", "contact" (from the contacts), "external" (outside the owner's organisation, as the External tag of a message has it; false for everybody when the owner has none)}]"#),
+            .params(r#"{"query": string, "limit"?: 1-20} — answers who the start of a name or address could be, those written to most lately first (each message in Sent Items and the Outbox counts 1, halved for every 90 days since it; an incoming From is not a send), then favourites and other contacts before anyone only seen in mail. The owner's own addresses are included. An address a delivery report says doesn't exist (status 5.1.1 or 5.1.10, for a message the owner sent there) is left out until, after the report, mail comes from it or it is written to without another. Junk E-mail and Drafts are left out, and a date after now counts as now. It goes by the mail and the contacts alone: an organisation's address list the window holds, which the window's own suggestions go by as well, is neither read nor told here. Answers `suggestions`: [{"name", "email", "contact" (from the contacts), "external" (outside the owner's organisation, as the External tag of a message has it; false for everybody when the owner has none)}]"#),
         CommandSpec::new("compose.replyTo", "Direct Replies To", "Options › More Options", reply_to)
             .pure()
             .params(r#"{"value": string} — the addresses replies to the message being written go to (its `Reply-To` line), separated by `;` or `,`, at most 20; "" sends replies to the sender again. Each must be an e-mail address"#)
@@ -432,9 +432,11 @@ fn header_names(s: &Session) -> [&'static str; 5] {
     [lang.t("From:"), lang.t("Sent:"), lang.t("To:"), lang.t("Cc:"), lang.t("Subject:")]
 }
 
-/// When the original was sent, as its header line says it.
-fn sent_on(s: &Session, m: &Message) -> String {
-    let at = s.local(m.date);
+/// When the original was sent, as its header line says it: by the clock the mail of `shown_by`,
+/// the account the original is in, is shown by (#1903), so a reply to a Halifax account's mail says
+/// the time the list shows; an online archive's own, though its owner's account sends the reply.
+fn sent_on(s: &Session, m: &Message, shown_by: Id) -> String {
+    let at = mailcraft_time::DateTime::from_timestamp(m.date, s.mail_offset_at(shown_by, m.date));
     s.date_time_said(at)
 }
 
@@ -465,11 +467,11 @@ fn reply_from(s: &Session, m: &Message) -> String {
 }
 
 /// The original message under a reply or forward, as plain text.
-fn quoted(s: &Session, m: &Message) -> String {
+fn quoted(s: &Session, m: &Message, shown_by: Id) -> String {
     let [from, sent, to, cc, subject] = header_names(s);
     let mut out = format!("\n\n{}\n", s.interface_language.t(ORIGINAL));
     out.push_str(&format!("{from} {}\n", m.from.full()));
-    out.push_str(&format!("{sent} {}\n", sent_on(s, m)));
+    out.push_str(&format!("{sent} {}\n", sent_on(s, m, shown_by)));
     if !m.to.is_empty() {
         out.push_str(&format!("{to} {}\n", quoted_list(&m.to)));
     }
@@ -545,13 +547,13 @@ fn remove_forward_headers(s: &mut Session, _: &Value) -> CmdResult {
 /// (`mailcraft_html::quotable`): it goes to other people, whose programs might run what ours never
 /// would. With it, the pictures written into the original (`data:`) that it shows, each to go
 /// as a part of its own ([`Written`]).
-fn quoted_html(s: &Session, m: &Message, html: &str, envs: &[mailcraft_html::Env]) -> (String, Vec<Attachment>) {
+fn quoted_html(s: &Session, m: &Message, shown_by: Id, html: &str, envs: &[mailcraft_html::Env]) -> (String, Vec<Attachment>) {
     let e = mailcraft_html::escape;
     let [from, sent, to, cc, subject] = header_names(s).map(e);
     let mut out = String::from(QUOTE_MARK);
     out.push_str(QUOTE_HEADER);
     out.push_str(&format!("<b>{from}</b> {}<br>", e(&m.from.full())));
-    out.push_str(&format!("<b>{sent}</b> {}<br>", e(&sent_on(s, m))));
+    out.push_str(&format!("<b>{sent}</b> {}<br>", e(&sent_on(s, m, shown_by))));
     if !m.to.is_empty() {
         out.push_str(&format!("<b>{to}</b> {}<br>", e(&quoted_list(&m.to))));
     }
@@ -818,7 +820,9 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     if m.unfetched && s.mailbox.account(m.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Imap) {
         return Err(fail("this message isn't downloaded yet: open it once you're online, then reply to it or forward it"));
     }
-    // (Answered from the account that sends: the copy here is this command's own.)
+    // (Answered from the account that sends: the copy here is this command's own. Its quoted
+    // date is still by the clock of the account it is in, an online archive's too.)
+    let shown_by = m.account;
     m.account = composing_account(s, m.account);
     // From the address the original was sent to (#797), or the one the owner sent it from.
     let sent_as = own_sent_copy_from(s, &m);
@@ -860,7 +864,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     let mut attachments = Vec::new();
     let quote = match shown {
         Some(html) if quoting => {
-            let (html, written) = quoted_html(s, &m, html, &envs);
+            let (html, written) = quoted_html(s, &m, shown_by, html, &envs);
             let text = quote_text(s.interface_language.t(ORIGINAL), &html);
             // A forward keeps ordinary files separate from the pictures belonging to the
             // quoted original, so the attachment strip does not list the pictures again.
@@ -872,11 +876,17 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
                 shown_pictures(&m, &html)
             };
             pictures.extend(written);
-            Some(Quote { text, html, pictures, forward: mode == ComposeMode::Forward })
+            Some(Quote {
+                text,
+                html,
+                pictures,
+                forward: mode == ComposeMode::Forward,
+                encrypted: s.mailbox.message(m.id).is_some_and(|o| s.stored_encrypted(o)),
+            })
         }
         _ => None,
     };
-    let body = if quoting && quote.is_none() { quoted(s, &m) } else { String::new() };
+    let body = if quoting && quote.is_none() { quoted(s, &m, shown_by) } else { String::new() };
     let sig = chosen_signature(s, m.account, &from, None, true);
     // A line to write on, a blank one, then the signature above the original.
     let body = if sig.is_some() { format!("\n{}", body.strip_prefix('\n').unwrap_or(&body)) } else { body };
@@ -1429,6 +1439,16 @@ fn restored_signature<'h>(m: &Message, html: &'h str, quote_at: Option<usize>) -
     Some((before, InsertedSignature { text, html: Some(cleaned), parts, ..Default::default() }, after))
 }
 
+/// Whether the original quoted in `m`, a draft opened again or a sent message to send again, was
+/// an Encrypted message (`Quote::encrypted`): `m` itself is, or the original it says it answers
+/// is, as far as that original is still here and the same message. One whose original isn't
+/// known (it doesn't say, or that is gone) counts as one, so its pictures are asked about before
+/// they are opened (#288).
+fn quoted_encrypted(s: &Session, m: &Message) -> bool {
+    let original = m.answers.as_ref().and_then(|a| s.mailbox.message(a.message).filter(|o| a.message_id.is_empty() || o.message_id == a.message_id));
+    s.stored_encrypted(m) || original.is_none_or(|o| s.stored_encrypted(o))
+}
+
 /// The message being written made again from `m` (a draft opened, a sent message to send again):
 /// its recipients, subject, text, files and the original quoted under it as they were.
 fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
@@ -1480,7 +1500,13 @@ fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
                 Some(own),
                 // (A draft of a forward says so, `answers_of`; one that says nothing, its original
                 // gone before it was saved, is taken for one: its pictures go rather than are lost.)
-                Some(Quote { text, html: quoted, pictures, forward: m.answers.as_ref().is_none_or(|a| a.forward) }),
+                Some(Quote {
+                    text,
+                    html: quoted,
+                    pictures,
+                    forward: m.answers.as_ref().is_none_or(|a| a.forward),
+                    encrypted: quoted_encrypted(s, m),
+                }),
             )
         }
         None => (m.body.html.clone(), None),
@@ -3363,13 +3389,18 @@ fn with_lower(email: &str, mut f: impl FnMut(&str)) {
     f(&owned);
 }
 
+/// How long counts that hold mail dated ahead of the clock stand, in seconds: an hour. Such mail
+/// counts as sent now, so what it weighs beside older mail changes with the clock.
+const RECOUNT_AHEAD: u64 = 3600;
+
 /// How long it takes a send to count for half as much, in seconds: 90 days.
 const HALF_LIFE: u64 = 90 * 24 * 3600;
 
 /// What a message sent at `date` counts for in who is suggested first, seen from `at`: 1 (as
 /// 2^96) for one sent then or dated later, half that for one 90 days older, a quarter at 180. Only
 /// how two sums compare matters, and that is the same from whatever moment they are seen, so sums
-/// made once stand for as long as the mailbox does. Whole numbers, so that the same sends come to
+/// made once stand for as long as the mailbox does (with mail dated later among them,
+/// [`RECOUNT_AHEAD`]). Whole numbers, so that the same sends come to
 /// the same sum in any order, and room for 2^32 of them; one of more than some 23 years counts for
 /// nothing, and then the latest send decides.
 fn send_weight(at: i64, date: i64) -> u128 {
@@ -3388,6 +3419,9 @@ pub(crate) struct SendCounts {
     by_address: HashMap<String, (u128, i64)>,
     /// When they were counted: the moment the sends are seen from.
     at: i64,
+    /// A message sent, or a delivery report left out for it, is dated ahead of `at`: they are
+    /// counted again after [`RECOUNT_AHEAD`].
+    ahead: bool,
     /// The addresses a delivery report says don't exist, by lower-cased address
     /// ([`super::undeliverable`]).
     unknown: HashSet<String>,
@@ -3462,6 +3496,11 @@ fn tally(rows: &mut HashMap<String, Tally>, full: &mut bool, a: &Address, date: 
 }
 
 impl SendCounts {
+    /// Whether they still say what a count made at `now` would.
+    fn stand(&self, now: i64) -> bool {
+        !self.ahead || now.abs_diff(self.at) < RECOUNT_AHEAD
+    }
+
     /// How many addresses are counted.
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
@@ -3495,6 +3534,7 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
     if let Some(guard) = &kept
         && let Some((at, counts)) = guard.as_ref()
         && *at == key
+        && counts.stand(s.now())
     {
         return counts.clone();
     }
@@ -3519,6 +3559,7 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
         for a in m.to.iter().chain(&m.cc).chain(&m.bcc) {
             tally(&mut tallies, &mut counts.seen_full, a, m.date);
         }
+        counts.ahead |= m.date > at;
         let weight = send_weight(at, m.date);
         for_each_sent_address(m, |lower| {
             if let Some(row) = counts.by_address.get_mut(lower) {
@@ -3533,6 +3574,7 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
         let name = row.names.into_iter().max_by_key(|n| (n.1, n.2)).map(|n| n.0).unwrap_or_default();
         counts.seen.insert(key, Seen { email: row.email, name, last: row.last });
     }
+    counts.ahead |= reports.ahead;
     counts.unknown = reports.unknown(s, junk, outgoing);
     let counts = Arc::new(counts);
     if let Some(guard) = kept.as_mut() {

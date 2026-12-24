@@ -297,8 +297,26 @@ pub(crate) fn plan_follow_ups(due: &[crate::reminders::MailRow], on: bool) -> Ve
         .collect()
 }
 
+/// `planned` with nothing in it of the message or the appointment: that there is one, and no more
+/// ([`crate::UiState::private_titles`]). What a click opens is the same.
+pub fn without_names(planned: Planned) -> Planned {
+    let (title, body) = match planned.kind {
+        AlertKind::Mail => (tl!("New mail"), tln!(1u64, "{n} new message", "{n} new messages")),
+        AlertKind::Reminder => (tl!("Reminders"), tln!(1u64, "{n} reminder is due", "{n} reminders are due")),
+    };
+    // (One that counts several says nothing else as it is.)
+    let counts = match planned.opens {
+        Opens::Message { .. } => false,
+        Opens::Folder { .. } => true,
+        Opens::Reminders => planned.title == title,
+    };
+    if counts { planned } else { Planned { title: title.to_string(), body, ..planned } }
+}
+
 /// Show what was planned, through the host when there is one; what was shown is remembered.
 fn show(app: &mut MailApp, planned: Vec<Planned>) {
+    let private = app.ui.private_titles;
+    let planned: Vec<Planned> = planned.into_iter().map(|p| if private { without_names(p) } else { p }).collect();
     let Some(host) = &app.services.alert else { return };
     for p in planned {
         app.alerts.next_key = app.alerts.next_key.wrapping_add(1);
@@ -571,6 +589,16 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::To
     let mut reminders = app.ui.alert_reminders;
     if ui.checkbox(&mut reminders, tl!("Show a desktop alert for reminders")).changed() {
         let _ = app.run("ui.desktopAlerts", json!({"reminders": reminders}));
+    }
+    let mut private = app.ui.private_titles;
+    if ui
+        .checkbox(&mut private, tl!("Hide names and subjects in desktop alerts and window titles"))
+        .on_hover_text(tl!(
+            "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
+        ))
+        .changed()
+    {
+        let _ = app.run("ui.privateTitles", json!({"value": private}));
     }
     if let Some(host) = app.services.alert.as_ref() {
         host.refresh();

@@ -5,13 +5,18 @@
 //! A delivery report (RFC 3464) comes as mail with a `message/delivery-status` part. One that says
 //! a recipient failed for good as unknown (status 5.1.1, or 5.1.10, Exchange's for the same) takes
 //! that address off the suggestions, until mail from it arrives after the report, or it is written
-//! to without such a report.
+//! to after the report without another. (A message sent before the report came is no sign that the
+//! address works: its own may still be on the way.)
 //!
 //! **A report can be forged** (RFC 3464 section 4.1). One counts only when it answers a message
 //! that is in Sent Items and was addressed to the recipient it names; one in Junk E-mail never
 //! does. So only somebody who has seen a message the owner sent can say so of the people on it,
 //! and all it does is leave them off a list: they can still be typed, and mail from them, or to
 //! them, puts them back.
+//!
+//! Two limits, for so small an effect: what is in Sent Items is taken as sent by the owner, a file
+//! they imported there too; and mail that puts an address back is taken by its From line, which can
+//! be made up, as that only restores what would be suggested had there been no report.
 //!
 //! **Nothing is read from disk or kept for it:** the report's `In-Reply-To` is on the message,
 //! and its status part is taken only when it is small enough to be in the mailbox file
@@ -23,7 +28,7 @@ use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::{FolderKind, Id, Message, is_valid_email};
 
-use super::compose::{MAX_SUGGEST_TRACKED, for_each_sent_address};
+use super::compose::for_each_sent_address;
 use crate::Session;
 
 /// The largest status part read: what stays in the mailbox file (`store::INLINE_MAX`), some five
@@ -34,41 +39,52 @@ pub(crate) const MAX_STATUS_PART: usize = 1024;
 /// that isn't believed, as no mail could be later still.
 const MAX_AHEAD: i64 = 24 * 3600;
 
-/// The reports of a mailbox: by the address reported as unknown (in lower case), when the latest
-/// report about each message came, by the message's `Message-ID`.
+/// The delivery reports of a mailbox: when each came and its status part, by the `Message-ID` of
+/// the message it answers.
 #[derive(Default)]
 pub(crate) struct Reports<'a> {
-    by_address: HashMap<String, HashMap<&'a str, i64>>,
-    kept: usize,
+    about: HashMap<&'a str, Vec<(i64, &'a [u8])>>,
+    /// A report was left out for being dated too far ahead of the clock.
+    pub(crate) ahead: bool,
 }
 
 impl<'a> Reports<'a> {
-    /// Takes in `m`, mail that arrived, when it is a report. At most [`MAX_SUGGEST_TRACKED`]
-    /// recipients in all; past that no more are taken in, and those are suggested as before.
+    /// Takes in `m`, mail that arrived, when it is a report. Its status part is not read yet: only
+    /// one that answers a message the owner sent is.
     pub(crate) fn note(&mut self, m: &'a Message, now: i64) {
         let Some(part) = m.attachments.iter().find(|a| a.mime.eq_ignore_ascii_case("message/delivery-status")) else { return };
         let at = crate::list::when(m);
         let about = if m.in_reply_to.is_empty() { m.references.last().map_or("", String::as_str) } else { m.in_reply_to.as_str() };
-        if about.is_empty() || part.size() > MAX_STATUS_PART || at > now.saturating_add(MAX_AHEAD) {
+        if about.is_empty() || part.size() > MAX_STATUS_PART {
             return;
         }
-        for address in unknown_recipients(&part.data) {
-            if self.kept >= MAX_SUGGEST_TRACKED {
-                return;
-            }
-            self.kept = self.kept.saturating_add(1);
-            let latest = self.by_address.entry(address).or_default().entry(about).or_insert(at);
-            *latest = (*latest).max(at);
+        if at > now.saturating_add(MAX_AHEAD) {
+            self.ahead = true;
+            return;
         }
+        self.about.entry(about).or_default().push((at, part.data.as_slice()));
     }
 
-    /// The addresses to leave out, in lower case. One pass over the messages, and none when no
-    /// report came.
-    pub(crate) fn unknown(&self, s: &Session, junk: &HashSet<Id>, outgoing: &HashSet<Id>) -> HashSet<String> {
-        if self.by_address.is_empty() {
+    /// The addresses to leave out, in lower case. One pass over the messages when a report came,
+    /// and another when one answers a message in Sent Items; each report is read once at most.
+    pub(crate) fn unknown(mut self, s: &Session, junk: &HashSet<Id>, outgoing: &HashSet<Id>) -> HashSet<String> {
+        if self.about.is_empty() {
             return HashSet::new();
         }
         let sent: HashSet<Id> = s.mailbox.folders.iter().filter(|f| f.kind == FolderKind::Sent).map(|f| f.id).collect();
+        // By the address reported as unknown, when the latest report about each message sent came.
+        let mut by_address: HashMap<String, HashMap<&str, i64>> = HashMap::new();
+        for m in s.mailbox.messages.values().filter(|m| !m.draft && sent.contains(&m.folder)) {
+            let Some((about, reports)) = self.about.remove_entry(m.message_id.as_str()) else { continue };
+            for (at, part) in reports {
+                for address in unknown_recipients(part) {
+                    raise(by_address.entry(address).or_default(), about, at);
+                }
+            }
+        }
+        if by_address.is_empty() {
+            return HashSet::new();
+        }
         // By address: the latest report that counts, and the latest sign that it works after all.
         let mut reported: HashMap<&str, i64> = HashMap::new();
         let mut works: HashMap<&str, i64> = HashMap::new();
@@ -78,7 +94,7 @@ impl<'a> Reports<'a> {
             }
             if sent.contains(&m.folder) {
                 for_each_sent_address(m, |lower| {
-                    let Some((address, about)) = self.by_address.get_key_value(lower) else { return };
+                    let Some((address, about)) = by_address.get_key_value(lower) else { return };
                     // The message that failed is no sign that the address works, whatever the
                     // clocks of the two computers say.
                     match about.get(m.message_id.as_str()) {
@@ -87,7 +103,7 @@ impl<'a> Reports<'a> {
                     }
                 });
             } else if !outgoing.contains(&m.folder)
-                && let Some((address, _)) = self.by_address.get_key_value(&m.from.email.trim().to_lowercase())
+                && let Some((address, _)) = by_address.get_key_value(&m.from.email.trim().to_lowercase())
             {
                 raise(&mut works, address, crate::list::when(m));
             }

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::{bad, deliver, done, fail, mac_or, message_json, needs_message, select_after_removal, targets, targets_whole};
 use crate::list::{Row, listed, position, position_of};
-use crate::{CmdResult, CommandSpec, Session, p};
+use crate::{AfterRemoval, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -89,6 +89,12 @@ pub fn specs() -> Vec<CommandSpec> {
                 r#"{"index": number, "id"?: number, "confirmed"?: bool} — opens the file with the computer's own program for it, in the MailCraft window only (never for an agent). Programs, scripts, shortcuts, installers and disk images are refused: save them instead. Office files with macros, web pages, Markdown, and keys, certificates and signatures are asked about first: the window asks, and any other caller passes `"confirmed": true` once the owner said yes. Anywhere else answers why it opened nothing"#,
             )
             .selection(needs_message),
+        CommandSpec::new("mail.openAttachmentWith", "Open Attachment With…", "Attachments › Actions", open_attachment)
+            .pure()
+            .params(
+                r#"{"index": number, "id"?: number, "confirmed"?: bool} — as `mail.openAttachment`, but the system asks the owner which program to open the file with, in a window of its own; only where the system has one (Windows). Never for an agent; anywhere else answers why it opened nothing"#,
+            )
+            .selection(needs_message),
         CommandSpec::new("mail.saveAttachment", "Save Attachment", "Attachments › Actions", save_attachment)
             .pure()
             .params(r#"{"index": number, "id"?: number, "path"?: string} — without a path, answers the bytes as base64 `data`"#)
@@ -121,7 +127,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"id"?: number} — a Digitally signed or Encrypted message read before the bytes it came as were kept (#30) has them downloaded again from its server at its account's next Send/Receive; nothing else of it changes. Refused for any other message, one that has them, and one no server has"#)
             .selection(check_again::needs_checkable),
         CommandSpec::new("mail.removeAttachment", "Remove Attachment", "Attachments › Actions", remove_attachment)
-            .params(r#"{"index": number, "id"?: number} — of a Digitally signed or Encrypted message, the bytes it came as go too (#30)"#)
+            .params(r#"{"index": number, "id"?: number} — of a Digitally signed or Encrypted message, the bytes it came as go too (#30). Refused while the message waits to be downloaded again from its server whole (#3100), which would bring the file back"#)
             .selection(needs_message),
     ]
 }
@@ -175,6 +181,8 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
     let open = p::bool(v, "open") == Some(true);
     // (Asked first: a request that is refused leaves the list as it was, its conversation not opened.)
     let target = select_target(s, v)?;
+    // A click leaves no heading, on the row the keyboard came to as on any other (`afterRemoval`).
+    s.sel.heading = None;
     // A message of another folder that belongs to a conversation of the list in view (picked from
     // the reading pane's list of its messages): the conversation opens, as when the owner opens
     // it, to list that message under its row, and the list stays in the folder it is in; it
@@ -544,7 +552,9 @@ fn step(s: &mut Session, by: i64, v: &Value) -> CmdResult {
         None if by >= 0 => 0,
         None => end,
     };
-    land(s, &rows, i, extend(v))
+    let out = land(s, &rows, i, extend(v))?;
+    s.went(if by < 0 { AfterRemoval::Above } else { AfterRemoval::Below });
+    Ok(out)
 }
 
 fn next(s: &mut Session, v: &Value) -> CmdResult {
@@ -557,13 +567,17 @@ fn previous(s: &mut Session, v: &Value) -> CmdResult {
 
 fn first(s: &mut Session, v: &Value) -> CmdResult {
     let rows = s.rows();
-    land(s, &rows, 0, extend(v))
+    let out = land(s, &rows, 0, extend(v))?;
+    s.went(AfterRemoval::Above);
+    Ok(out)
 }
 
 fn last(s: &mut Session, v: &Value) -> CmdResult {
     let rows = s.rows();
     let Some(end) = rows.len().checked_sub(1) else { return done() };
-    land(s, &rows, end, extend(v))
+    let out = land(s, &rows, end, extend(v))?;
+    s.went(AfterRemoval::Below);
+    Ok(out)
 }
 
 /// A page: the rows the caller says fit, clamped to 1 to 10,000.
@@ -1229,6 +1243,14 @@ fn open_attachment(s: &mut Session, v: &Value) -> CmdResult {
 
 fn remove_attachment(s: &mut Session, v: &Value) -> CmdResult {
     let (id, index) = attachment_target(s, v)?;
+    // One waiting to be downloaded whole from its server (its content gone from the content
+    // folder, #3100, or text read wrongly, #185) would have the file brought back by that
+    // download, and the bytes it came as with it: refused until it has come. (One whose original
+    // alone is asked for keeps its files, [`check_again::ask`], unless its server has had another
+    // version of it since, [`Message::stale`]: what comes is then taken whole, `take_mime`.)
+    if s.mailbox.message(id).is_some_and(|m| m.unfetched && (!m.original_wanted || m.stale)) {
+        return Err(fail("the message waits to be downloaded again from its server; an attachment can be removed once it has come"));
+    }
     let m = s.mailbox.message_mut(id)?;
     let removed = m.attachments.remove(index);
     // The bytes it came as hold the file still: they go with it (#30), so that a copy of the
@@ -1236,8 +1258,8 @@ fn remove_attachment(s: &mut Session, v: &Value) -> CmdResult {
     (m.original, m.parts_removed) = (None, true);
     // The server isn't told: what it says of whether the message has attachments no longer
     // holds, and what its parts say now stands for it until the server's copy is fetched again
-    // (#575). One waiting to be fetched again has its parts here: they say, not the hint kept
-    // for it. A draft goes by its own files anyway.
+    // (#575). One waiting for the bytes it came as alone has its parts here: they say, not the
+    // hint kept for it. A draft goes by its own files anyway.
     if !m.draft {
         m.attachments_on_server = false;
         // What is left is judged as it reads whole: a calendar file by its bytes (meeting mail or
