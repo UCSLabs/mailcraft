@@ -212,7 +212,7 @@ fn days_follow(s: &Session, before: &Event, e: &mut Event, ends: bool) {
     let (from, to) = (start_there(before, &here), start_there(e, &here));
     let (shown, by) = (before.start.date.days_until(e.start.date), from.days_until(to));
     let alike = (old.freq, old.interval.max(1)) == (new.freq, new.interval.max(1));
-    let goes = alike && old.goes_by(from) && new.goes_by(to);
+    let goes = alike && old.on_every_weekday() == new.on_every_weekday() && old.goes_by(from) && new.goes_by(to);
     let until = old.until_moved(from, new, to).filter(|_| alike && ends && by != 0);
     if let Some(last) = before.exceptions.iter().max().filter(|_| shown != 0 || by != 0) {
         // The same occurrence by its number: a month can lack the day.
@@ -223,7 +223,7 @@ fn days_follow(s: &Session, before: &Event, e: &mut Event, ends: bool) {
         // occurrences later (`fewer`) or sooner (`more`), and the days skipped stay the days they are.
         let nth =
             |rule: &Recurrence, start: Date, day: Date| rule.days(start).take_while(|d| *d <= day).enumerate().last().filter(|(_, d)| *d == day);
-        let onto_itself = || {
+        let onto_itself = |off_was: i64, off_is: i64| {
             let first_was = old.days(from).next()?.add_days(off_was);
             let first_is = new.days(to).next()?.add_days(off_is);
             if first_is >= first_was {
@@ -232,8 +232,10 @@ fn days_follow(s: &Session, before: &Event, e: &mut Event, ends: bool) {
                 nth(new, to, first_was.add_days(-off_is)).map(|(n, _)| (0, n))
             }
         };
-        let same_days = if goes { onto_itself() } else { None };
-        let (fewer, more) = same_days.unwrap_or_default();
+        // (By the days here, or else by the series' own clock, which can be other days here now.)
+        let by_its_clock = || Some((onto_itself(0, 0)?, off_is - off_was));
+        let same_days = if goes { onto_itself(off_was, off_is).map(|n| (n, 0)).or_else(by_its_clock) } else { None };
+        let ((fewer, more), kept) = same_days.unwrap_or_default();
         let is: Vec<Date> = new.days(to).take(was.len().saturating_add(more)).collect();
         // One that names its weekdays stays on them by its own clock, and so do the days it skips;
         // at another time on the same day here, they stay the days they are if it shows them all
@@ -248,7 +250,7 @@ fn days_follow(s: &Session, before: &Event, e: &mut Event, ends: bool) {
             match n.and_then(|n| is.get(n.checked_sub(fewer)?.saturating_add(more))) {
                 Some(same) => same.add_days(off_is),
                 // (One before the start, the old or the new, stays for when it starts sooner again.)
-                None if same_days.is_some() => *day,
+                None if same_days.is_some() => day.add_days(kept),
                 None => day.add_days(apart),
             }
         };

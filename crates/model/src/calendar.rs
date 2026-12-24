@@ -543,8 +543,17 @@ impl Recurrence {
     /// Whether the series goes by its start's own day: it names no weekday, or only the one it
     /// starts on (`start`), or is on every day.
     pub fn goes_by(&self, start: Date) -> bool {
-        let daily = matches!(self.freq, Freq::Daily | Freq::Weekly) && self.step() == 1 && self.distinct_days() == 7;
-        self.by_day.is_empty() || self.by_day == [start.weekday()] || daily
+        self.by_day.is_empty() || self.by_day == [start.weekday()] || self.on_every_weekday()
+    }
+
+    /// Whether the series is on whatever weekday comes: a daily one that names none, or one that
+    /// names all seven.
+    pub fn on_every_weekday(&self) -> bool {
+        match self.freq {
+            Freq::Daily if self.by_day.is_empty() => true,
+            Freq::Daily | Freq::Weekly => self.step() == 1 && self.distinct_days() == 7,
+            Freq::Monthly | Freq::Yearly => false,
+        }
     }
 
     /// The day a series ends on once it starts on `to` by the rule `now` instead of on `from` by

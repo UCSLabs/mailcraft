@@ -521,6 +521,39 @@ fn a_daily_series_moved_within_its_day_here_skips_the_same_day() {
     }
 }
 
+/// From every day to Mondays only, or back, with another start: the day deleted stays deleted.
+#[test]
+fn a_series_put_on_other_weekdays_with_its_start_skips_the_same_day() {
+    let every = json!(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
+    for (freq, was, is) in [("weekly", every.clone(), json!(["mon"])), ("weekly", json!(["mon"]), every), ("daily", json!([]), json!(["mon"]))] {
+        let (mut s, _) = session();
+        let own = s.mailbox.calendars.iter().find(|c| c.origin.account == 0).unwrap().id;
+        let v = json!({"title": "Runde", "calendar": own, "start": "2026-01-05T09:00", "recurrence": {"freq": freq, "byDay": was}});
+        let e = s.run("calendar.new", &v).unwrap()["id"].as_u64().unwrap();
+        s.run("calendar.delete", &json!({"id": e, "occurrence": "2026-01-19"})).unwrap();
+        s.run("calendar.edit", &json!({"id": e, "start": "2026-01-12T09:00", "recurrence": {"freq": freq, "byDay": is}})).unwrap();
+        assert_eq!(s.mailbox.event(e).unwrap().exceptions, [day("2026-01-19")], "{freq} {was} to {is}");
+    }
+}
+
+/// Weeks later and at a time that is another day here, but the same weekday by its own clock:
+/// the Monday skipped in Berlin stays skipped, and so when it is moved back.
+#[test]
+fn a_series_moved_by_weeks_past_midnight_here_skips_the_same_day_there() {
+    for rule in ["RRULE:FREQ=WEEKLY", "RRULE:FREQ=WEEKLY;BYDAY=MO", "RRULE:FREQ=WEEKLY;BYDAY=MO,WE"] {
+        let (mut s, _, series, dir) = kept("weeks-elsewhere", &weekly().replace(RULE, rule));
+        s.clock.offset = None;
+        s.clock.zone = Some(mailcraft_time::Zone::named("Asia/Tokyo").unwrap());
+        assert!(s.settle_zone());
+        s.run("calendar.delete", &json!({"id": series, "occurrence": "2026-11-30"})).unwrap();
+        for (start, skipped) in [("2026-11-17T02:00", ["2026-11-10", "2026-12-01"]), ("2026-11-02T17:00", ["2026-11-09", "2026-11-30"])] {
+            s.run("calendar.move", &json!({"id": series, "start": start})).unwrap();
+            assert_eq!(s.mailbox.event(series).unwrap().exceptions, skipped.map(day), "{rule} {start}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
 /// Named weekdays are those by the series' own clock: Berlin's Monday afternoon is Tuesday in
 /// Tokyo, and the occurrence skipped stays skipped, whichever day here it is on.
 #[test]
