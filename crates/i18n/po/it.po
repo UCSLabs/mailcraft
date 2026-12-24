@@ -2160,6 +2160,12 @@ msgstr[1] "E ancora {n} collegamenti simili."
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
+msgid "Android closed MailCraft while Google's page was open, so that sign-in could not be finished. Nothing was added."
+msgstr "Android ha chiuso MailCraft mentre la pagina di Google era aperta, quindi l'accesso non ha potuto essere completato. Non è stato aggiunto nulla."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
 msgid "Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."
 msgstr "Android ha chiuso MailCraft mentre la pagina di Microsoft era aperta, quindi l'accesso non ha potuto essere completato. Non è stato aggiunto nulla."
 
@@ -4260,6 +4266,12 @@ msgstr "Scegli firme predefinite"
 #, fuzzy
 msgid "Choose the kind of account"
 msgstr "Scegliere il tipo di account"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Choose this address on Google's page. Your mail on this phone stays."
+msgstr "Scegli questo indirizzo sulla pagina di Google. La tua posta su questo telefono rimane."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -7435,6 +7447,12 @@ msgstr "Completare prima l'accesso (il browser è in attesa)"
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
+msgid "Finish signing in on Google's page in your browser. MailCraft is waiting."
+msgstr "Completa l'accesso sulla pagina di Google nel browser. MailCraft è in attesa."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
 msgid "Finish signing in on Microsoft's page in your browser. MailCraft is waiting."
 msgstr "Completa l'accesso sulla pagina di Microsoft nel browser. MailCraft è in attesa."
 
@@ -8190,6 +8208,12 @@ msgstr "Categorie Gmail"
 msgid "Gmail and Google Workspace"
 msgstr "Gmail e Google Workspace"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Gmail and Google Workspace. You sign in on Google's own page in your browser, so MailCraft never sees your password."
+msgstr "Gmail e Google Workspace. Accedi sulla pagina di Google nel browser, così MailCraft non vede mai la tua password."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -8338,8 +8362,8 @@ msgstr "Il ritorno a MailCraft {version} non è avvenuto: è ancora installata q
 msgid "Gold"
 msgstr "Oro"
 
-#. name
-#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
+#. android, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Google"
 msgstr "Google"
@@ -8365,6 +8389,12 @@ msgstr "ID dell’applicazione desktop Google"
 #, fuzzy
 msgid "Google OAuth access tokens may only be sent to Google's Gmail IMAP and SMTP servers"
 msgstr "I token di accesso OAuth di Google possono essere inviati solo ai server IMAP e SMTP di Gmail"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Google account"
+msgstr "Account Google"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8400,6 +8430,12 @@ msgstr "Google non è tornato a MailCraft. Se hai visto «Errore 403» o «Acces
 #, fuzzy
 msgid "Google didn't accept the password. An account with 2-Step Verification needs an app password: make one on Google's App passwords page, then paste it here in place of your usual password."
 msgstr "Google non ha accettato la password. Un account con la verifica in due passaggi richiede una password per le app: crearne una nella pagina Password per le app di Google, quindi incollarla qui al posto della password abituale."
+
+#. android, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "Google didn't give MailCraft access to your mail. Sign in again and leave Gmail ticked on Google's page."
+msgstr "Google non ha dato a MailCraft l'accesso alla tua posta. Accedi di nuovo e lascia Gmail selezionato sulla pagina di Google."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8445,6 +8481,12 @@ msgstr "L’accesso con Google è stato rifiutato"
 #, fuzzy
 msgid "Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."
 msgstr "I calendari e i contatti di Google non si possono leggere in questo modo. Digita gli indirizzi di un altro server su cui ne hai."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
+msgid "Google's page came back without signing you in. You can try again."
+msgstr "La pagina di Google è tornata senza averti fatto accedere. Puoi riprovare."
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -9838,6 +9880,12 @@ msgstr "La sua posta è sincronizzata tramite Microsoft Graph, senza server di p
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
 #, fuzzy
+msgid "Its mail on this phone and its sign-in are removed, and MailCraft's access is ended at Google: MailCraft on your other devices has to sign in to this account again. Nothing is deleted from Google's servers."
+msgstr "La sua posta su questo telefono e il suo accesso vengono rimossi, e l'accesso di MailCraft viene revocato presso Google: sugli altri tuoi dispositivi MailCraft dovrà accedere di nuovo a questo account. Non viene eliminato nulla dai server di Google."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
+#, fuzzy
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from Microsoft's servers, and you can add the account again later."
 msgstr "La sua posta su questo telefono e il suo accesso vengono rimossi. Non viene eliminato nulla dai server di Microsoft e puoi aggiungere di nuovo l'account più tardi."
 
@@ -10974,6 +11022,12 @@ msgstr "MailCraft include il software elencato di seguito. Le librerie Rust del 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
+msgid "MailCraft couldn't open a browser for Google's page. Install or enable a browser, then try again."
+msgstr "MailCraft non è riuscito ad aprire un browser per la pagina di Google. Installa o abilita un browser, poi riprova."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
 msgid "MailCraft couldn't open a browser for Microsoft's page."
 msgstr "MailCraft non è riuscito ad aprire un browser per la pagina di Microsoft."
 
@@ -11753,8 +11807,8 @@ msgstr "Messaggi su sfondo chiaro"
 msgid "Messages to download per folder"
 msgstr "Messaggi da scaricare per cartella"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. android, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs
 #, fuzzy
 msgid "Microsoft"
 msgstr "Microsoft"
@@ -13825,6 +13879,12 @@ msgstr "Non verificato"
 msgid "Notes"
 msgstr "Note"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
+msgid "Nothing came back from Google's sign-in page. It may have been closed, or left open too long. You can try again."
+msgstr "Dalla pagina di accesso di Google non è tornato nulla. Potrebbe essere stata chiusa o lasciata aperta troppo a lungo. Puoi riprovare."
+
 #. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
@@ -14126,7 +14186,7 @@ msgid "OAuth settings"
 msgstr "Impostazioni OAuth"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "OK"
@@ -14389,12 +14449,6 @@ msgstr "Archivio online – {address}"
 msgid "Online meeting"
 msgstr "Riunione online"
 
-#. what a command says
-#: crates/mobile/src/sync_api.rs
-#, fuzzy
-msgid "Only a Microsoft account signs in on the phone for now."
-msgstr "Per ora sul telefono accede solo un account Microsoft."
-
 #. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
@@ -14564,6 +14618,12 @@ msgstr "Solo questa volta, e avvisa le persone"
 #, fuzzy
 msgid "Only to mention you if we make the report public on GitHub."
 msgstr "Solo per citarti se rendiamo pubblica la segnalazione su GitHub."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Only used to fill in Google's page for you."
+msgstr "Usato solo per compilare per te la pagina di Google."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -19498,8 +19558,8 @@ msgstr "Accedere al proprio account"
 msgid "Sign in to {owner} first (Send/Receive), then add the shared mailbox."
 msgstr "Accedere prima a {owner} (Invia/Ricevi), poi aggiungere la cassetta postale condivisa."
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 msgid "Sign in with Google"
 msgstr "Accedi con Google"
 
@@ -21061,8 +21121,8 @@ msgstr "È necessario accedere di nuovo con l'account."
 msgid "The account is gone"
 msgstr "L'account non c'è più"
 
-#. interface
-#: crates/ui-egui/src/google_revoke.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/google_revoke.rs
 #, fuzzy
 msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
 msgstr "L'account è stato rimosso, ma non è stato possibile revocarne l'accesso presso Google. Nel tuo account Google, rimuovi MailCraft in Connessioni di terze parti."
@@ -23790,6 +23850,12 @@ msgstr "Questo account non usa l'accesso con Google."
 #, fuzzy
 msgid "This account doesn't send mail from MailCraft, so it can't unsubscribe by mail."
 msgstr "Questo account non invia posta da MailCraft, quindi non può disiscriversi per posta."
+
+#. what a command says
+#: crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "This account doesn't sign in on a provider's page."
+msgstr "Questo account non accede sulla pagina di un provider."
 
 #. interface
 #: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
@@ -34322,6 +34388,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Righe"
+
+#, fuzzy
+#~ msgid "Only a Microsoft account signs in on the phone for now."
+#~ msgstr "Per ora sul telefono accede solo un account Microsoft."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

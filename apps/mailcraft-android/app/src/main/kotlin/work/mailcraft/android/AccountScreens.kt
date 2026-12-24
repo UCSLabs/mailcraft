@@ -52,9 +52,9 @@ private val Gap = 12.dp
 private val Spinner = 28.dp
 private val ChipGap = 8.dp
 
-/** Add Account: Microsoft first. Its three faces are the form, the wait, and what to do when an administrator has to approve. */
+/** Add Account: Microsoft first, Google beside it in a build that can. Its three faces are the form, the wait, and what to do when an administrator has to approve. */
 @Composable
-internal fun AddAccountScreen(texts: Texts, state: AddAccountState, actions: AccountActions, onBack: () -> Unit) {
+internal fun AddAccountScreen(texts: Texts, state: AddAccountState, actions: AccountActions, googleOffered: Boolean = false, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -70,8 +70,11 @@ internal fun AddAccountScreen(texts: Texts, state: AddAccountState, actions: Acc
             verticalArrangement = Arrangement.spacedBy(Gap),
         ) {
             when (state) {
-                is AddAccountState.Form -> AddAccountForm(texts, state, actions)
-                is AddAccountState.Waiting -> SignInWaiting(texts, actions.onCancelSignIn)
+                is AddAccountState.Form -> {
+                    if (googleOffered && state.again == null) ProviderChoice(texts, state.provider, actions.onProvider)
+                    if (state.provider == SignInProvider.Google) GoogleForm(texts, state, actions) else AddAccountForm(texts, state, actions)
+                }
+                is AddAccountState.Waiting -> SignInWaiting(texts, state.provider, actions.onCancelSignIn)
                 is AddAccountState.Approval -> ApprovalHelp(texts, state, actions)
                 is AddAccountState.Done -> Unit
             }
@@ -101,6 +104,43 @@ private fun AddAccountForm(texts: Texts, state: AddAccountState.Form, actions: A
     Button(onClick = actions.onSignIn, modifier = Modifier.fillMaxWidth()) {
         Text(texts.t("Sign in with Microsoft"))
     }
+}
+
+/** Whose account it is. Words only: no provider's mark is shown. */
+@Composable
+private fun ProviderChoice(texts: Texts, chosen: SignInProvider, onChoose: (SignInProvider) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(ChipGap)) {
+        FilterChip(selected = chosen == SignInProvider.Microsoft, onClick = { onChoose(SignInProvider.Microsoft) }, label = { Text(texts.t("Microsoft")) })
+        FilterChip(selected = chosen == SignInProvider.Google, onClick = { onChoose(SignInProvider.Google) }, label = { Text(texts.t("Google")) })
+    }
+}
+
+/** A Google account: a new one, or one the owner has that signs in again as itself. */
+@Composable
+private fun GoogleForm(texts: Texts, state: AddAccountState.Form, actions: AccountActions) {
+    Text(texts.t("Google account"), style = MaterialTheme.typography.titleMedium)
+    Text(
+        texts.t("Gmail and Google Workspace. You sign in on Google's own page in your browser, so MailCraft never sees your password."),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (state.again != null) {
+        Text(state.again.email, style = MaterialTheme.typography.bodyLarge)
+        Text(texts.t("Choose this address on Google's page. Your mail on this phone stays."), style = MaterialTheme.typography.bodyMedium)
+    } else {
+        OutlinedTextField(
+            value = state.email,
+            onValueChange = actions.onEmail,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(texts.t("Email address (optional)")) },
+            supportingText = { Text(texts.t("Only used to fill in Google's page for you.")) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+        )
+        KeepOnPhone(texts, state.keep, actions)
+    }
+    state.notice?.let { NoticeCard(it.text(texts, SignInProvider.Google)) }
+    Button(onClick = actions.onSignIn, modifier = Modifier.fillMaxWidth()) { Text(texts.t("Sign in with Google")) }
 }
 
 /** What the phone keeps of the new account's mail: the defaults chosen, so the owner can just go on. */
@@ -139,10 +179,15 @@ internal fun NoticeCard(text: String) {
 }
 
 @Composable
-private fun SignInWaiting(texts: Texts, onCancel: () -> Unit) {
+private fun SignInWaiting(texts: Texts, provider: SignInProvider, onCancel: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
         CircularProgressIndicator(modifier = Modifier.size(Spinner))
-        Text(texts.t("Finish signing in on Microsoft's page in your browser. MailCraft is waiting."), modifier = Modifier.weight(1f))
+        val waiting = if (provider == SignInProvider.Google) {
+            texts.t("Finish signing in on Google's page in your browser. MailCraft is waiting.")
+        } else {
+            texts.t("Finish signing in on Microsoft's page in your browser. MailCraft is waiting.")
+        }
+        Text(waiting, modifier = Modifier.weight(1f))
     }
     OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(texts.t("Cancel")) }
 }
@@ -211,11 +256,17 @@ internal fun AccountsPage(texts: Texts, accounts: List<AccountItem>, ui: Account
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            PermissionKind.entries.forEach { kind ->
-                PermissionRow(texts, account, kind, ui.statuses[StatusKey(account.id, kind)] ?: PermissionStatus.Checking, actions) {
-                    // Add Account opens with the address as its hint.
-                    actions.onSignInAgain(account)
-                    onAdd()
+            // Add Account opens with the address as its hint.
+            val again = {
+                actions.onSignInAgain(account)
+                onAdd()
+            }
+            if (account.provider == SignInProvider.Google) {
+                val over = ui.statuses[StatusKey(account.id, PermissionKind.Tasks)] == PermissionStatus.SignInNeeded
+                if (over) TextButton(onClick = again) { Text(texts.t("Sign in again")) }
+            } else {
+                PermissionKind.entries.forEach { kind ->
+                    PermissionRow(texts, account, kind, ui.statuses[StatusKey(account.id, kind)] ?: PermissionStatus.Checking, actions, again)
                 }
             }
             TextButton(onClick = { actions.onRemoveAsk(account) }) { Text(texts.t("Remove account")) }
@@ -256,7 +307,7 @@ internal fun WithAppNotices(
     onRestart: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val notices = ui.savingOff || ui.saveFailed || ui.interrupted != null
+    val notices = ui.savingOff || ui.saveFailed || ui.interrupted != null || ui.googleAccessRemains
     Column(modifier = Modifier.fillMaxSize()) {
         if (notices) {
             Column(modifier = Modifier.statusBarsPadding().padding(horizontal = Gutter, vertical = Gap)) {
@@ -267,8 +318,18 @@ internal fun WithAppNotices(
                     NoticeCard(texts.t("MailCraft couldn't save your latest changes yet. It will try again; if the app closes first they may be lost."))
                     TextButton(onClick = actions.onRetrySave) { Text(texts.t("Retry")) }
                 }
+                if (ui.googleAccessRemains) {
+                    NoticeCard(texts.t("The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."))
+                    TextButton(onClick = actions.onDismissGoogleAccess) { Text(texts.t("OK")) }
+                }
                 if (ui.interrupted != null) {
-                    NoticeCard(texts.t("Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."))
+                    NoticeCard(
+                        if (ui.interruptedOn == SignInProvider.Google) {
+                            texts.t("Android closed MailCraft while Google's page was open, so that sign-in could not be finished. Nothing was added.")
+                        } else {
+                            texts.t("Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added.")
+                        },
+                    )
                     Row {
                         TextButton(onClick = { actions.onRestartInterrupted(); onRestart() }) { Text(texts.t("Sign in again")) }
                         TextButton(onClick = actions.onDismissInterrupted) { Text(texts.t("Not now")) }

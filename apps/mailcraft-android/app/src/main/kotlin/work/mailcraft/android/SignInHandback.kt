@@ -11,6 +11,9 @@ internal object Redirect {
     /** The reverse-domain scheme registered with the provider; the Rust side holds the same words. */
     const val SCHEME = "work.mailcraft.android"
 
+    /** What follows `SCHEME:` in the address registered with Google: a path, with one slash. */
+    const val PATH = "/oauth2redirect"
+
     /**
      * What follows `SCHEME://` in the registered address: a host and no path (the Rust side's
      * default host). Microsoft Entra only accepts the `//` form, and matches it to the letter.
@@ -21,19 +24,23 @@ internal object Redirect {
     const val MAX_ADDRESS = 8 * 1024
 
     /**
-     * [address] when it is the registered one (scheme and host to the letter, within the cap), else
+     * [address] when it is a registered one (Microsoft's or Google's, to the letter, within the cap), else
      * null. This only keeps strangers' intents out of the queue; the Rust side checks the state, the
      * fields and the rest, strictly, and every address is hostile until it has.
      */
     fun accepted(address: String?): String? {
         if (address == null || address.length > MAX_ADDRESS) return null
+        val google = "$SCHEME:$PATH"
+        if (address.startsWith(google)) return address.takeIf { ends(it.getOrNull(google.length)) }
         val head = "$SCHEME://$HOST"
         if (!address.startsWith(head)) return null
         // Entra sends a registration with no path back with one `/` after the host.
         val at = if (address.getOrNull(head.length) == '/') head.length + 1 else head.length
-        val next = address.getOrNull(at)
-        return if (next == null || next == '?' || next == '#') address else null
+        return if (ends(address.getOrNull(at))) address else null
     }
+
+    /** Whether the registered address ends before [next]. */
+    private fun ends(next: Char?): Boolean = next == null || next == '?' || next == '#'
 }
 
 /**

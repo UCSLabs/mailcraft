@@ -39,6 +39,21 @@ private class FakeApi : AccountsApi {
         return queued ?: signedIn
     }
 
+    override var googleOffered = false
+    val googles = mutableListOf<String>()
+    val agains = mutableListOf<ULong>()
+
+    override suspend fun signInGoogle(email: String, keep: KeepChoice): SignInResult {
+        googles.add(email)
+        gate?.await()
+        return signedIn
+    }
+
+    override suspend fun signInAgain(account: AccountItem): SignInResult {
+        agains.add(account.id)
+        return signedIn
+    }
+
     override suspend fun grant(account: ULong, permission: PermissionKind): GrantResult {
         grants.add(account to permission)
         gate?.await()
@@ -83,7 +98,77 @@ private class Rig(val api: FakeApi = FakeApi()) {
     val actions = controller.actions()
 }
 
+private val gina = AccountItem(9u, "Gina", "gina@example.org", emptyList(), provider = SignInProvider.Google)
+
 class AccountsTest {
+    @Test
+    fun googleIsOfferedOnlyByABuildThatHasItAndItsPageIsTheOneOpened() {
+        assertFalse(Rig().ui.googleOffered)
+        val api = FakeApi().apply {
+            googleOffered = true
+            gate = CompletableDeferred()
+        }
+        val rig = Rig(api)
+        assertTrue(rig.ui.googleOffered)
+        rig.actions.onEmail("gina@example.org")
+        rig.actions.onProvider(SignInProvider.Google)
+        assertEquals("the address typed stays", AddAccountState.Form("gina@example.org", provider = SignInProvider.Google), rig.ui.add)
+        rig.actions.onSignIn()
+        assertEquals(AddAccountState.Waiting("gina@example.org", provider = SignInProvider.Google), rig.ui.add)
+        api.signedIn = SignInResult.MailNotAllowed
+        api.gate?.complete(Unit)
+        // A no leaves the owner on Google's form, with what to do about it.
+        assertEquals(AddAccountState.Form("gina@example.org", Notice.MailNotAllowed, provider = SignInProvider.Google), rig.ui.add)
+        assertEquals(listOf("gina@example.org") to emptyList<String>(), api.googles to api.signIns)
+    }
+
+    @Test
+    fun aGoogleAccountSignsInAgainAsItselfAndNotAsANewOne() {
+        val api = FakeApi().apply { signedIn = SignInResult.Failed("somebody else's") }
+        val rig = Rig(api).apply { accounts = listOf(ada, gina) }
+        rig.actions.onSignInAgain(gina)
+        // Nothing on the form changes whose sign-in it is.
+        rig.actions.onProvider(SignInProvider.Microsoft)
+        rig.actions.onSignIn()
+        assertEquals(listOf(9uL), api.agains)
+        assertTrue(api.googles.isEmpty() && api.signIns.isEmpty())
+        val form = rig.ui.add as AddAccountState.Form
+        assertEquals(gina to SignInProvider.Google, form.again to form.provider)
+        api.signedIn = SignInResult.SignedIn(9u, gina.email, gina.name)
+        rig.actions.onSignIn()
+        assertEquals(AddAccountState.Done(9u), rig.ui.add)
+    }
+
+    @Test
+    fun aGoogleSignInLostToTheSystemStartsAgainOnGooglesPage() {
+        val rig = Rig()
+        rig.controller.signInInterrupted(SignInProvider.Google.record("gina@example.org"))
+        assertEquals("gina@example.org" to SignInProvider.Google, rig.ui.interrupted to rig.ui.interruptedOn)
+        rig.actions.onRestartInterrupted()
+        assertEquals(AddAccountState.Form("gina@example.org", provider = SignInProvider.Google), rig.ui.add)
+        // One that was signing in again does so as itself.
+        rig.accounts = listOf(gina)
+        rig.actions.onLeaveAdd()
+        rig.controller.signInInterrupted(SignInProvider.Google.record("gina@example.org"))
+        rig.actions.onRestartInterrupted()
+        assertEquals(gina, (rig.ui.add as AddAccountState.Form).again)
+    }
+
+    @Test
+    fun aGoogleAccountIsAskedAboutNoMicrosoftPermissionAndItsNoticesNameGoogle() {
+        val rig = Rig().apply { accounts = listOf(gina) }
+        rig.actions.onShown(listOf(gina))
+        assertTrue(rig.ui.statuses.isEmpty())
+        listOf(Notice.Declined, Notice.TimedOut, Notice.NoBrowser, Notice.MailNotAllowed).forEach {
+            val text = it.text(EnglishTexts, SignInProvider.Google)
+            assertTrue(text, "Google" in text && "Microsoft" !in text)
+        }
+        rig.controller.googleAccessRemains()
+        assertTrue(rig.ui.googleAccessRemains)
+        rig.actions.onDismissGoogleAccess()
+        assertFalse(rig.ui.googleAccessRemains)
+    }
+
     @Test
     fun aSignInThatBringsAnAccountClosesTheScreenAndTellsTheAppTheAccountsChanged() {
         val rig = Rig()

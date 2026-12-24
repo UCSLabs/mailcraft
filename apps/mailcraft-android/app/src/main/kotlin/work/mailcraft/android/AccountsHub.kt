@@ -272,6 +272,7 @@ internal class AccountsHub(
                 controller.setSaveFailed(false)
                 controller.setSavingOff(true)
             }
+            is Event.GoogleAccessRemains -> controller.googleAccessRemains()
             else -> Unit
         }
     }

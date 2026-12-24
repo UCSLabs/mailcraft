@@ -2164,6 +2164,12 @@ msgstr[1] "És még {n} hasonló hivatkozás."
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
+msgid "Android closed MailCraft while Google's page was open, so that sign-in could not be finished. Nothing was added."
+msgstr "Az Android bezárta a MailCraftot, miközben a Google oldala nyitva volt, ezért a bejelentkezés nem fejeződhetett be. Semmi nem lett hozzáadva."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
 msgid "Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."
 msgstr "Az Android bezárta a MailCraftot, miközben a Microsoft oldala nyitva volt, ezért a bejelentkezés nem fejeződhetett be. Semmi nem lett hozzáadva."
 
@@ -4265,6 +4271,12 @@ msgstr "Az alapértelmezett aláírások kiválasztása"
 #, fuzzy
 msgid "Choose the kind of account"
 msgstr "Válassza ki a fiók típusát"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Choose this address on Google's page. Your mail on this phone stays."
+msgstr "Válassza ezt a címet a Google oldalán. A levelei megmaradnak ezen a telefonon."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -7431,6 +7443,12 @@ msgstr "Befejezni a bejelentkezést (a böngészője várakozik)"
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
+msgid "Finish signing in on Google's page in your browser. MailCraft is waiting."
+msgstr "Fejezze be a bejelentkezést a Google oldalán a böngészőben. A MailCraft várakozik."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
 msgid "Finish signing in on Microsoft's page in your browser. MailCraft is waiting."
 msgstr "Fejezze be a bejelentkezést a Microsoft oldalán a böngészőben. A MailCraft várakozik."
 
@@ -8182,6 +8200,12 @@ msgstr "Gmail-kategóriák"
 msgid "Gmail and Google Workspace"
 msgstr "Gmail és Google Munkaterület"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Gmail and Google Workspace. You sign in on Google's own page in your browser, so MailCraft never sees your password."
+msgstr "Gmail és Google Workspace. A böngészőben a Google saját oldalán jelentkezik be, így a MailCraft soha nem látja a jelszavát."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -8330,8 +8354,8 @@ msgstr "Visszamenni MailCraft {version}-ba nem történt meg: ez a verzió még 
 msgid "Gold"
 msgstr "Arany"
 
-#. name
-#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
+#. android, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Google"
 msgstr "Google"
@@ -8359,6 +8383,12 @@ msgstr "Google Desktop alkalmazásazonosító"
 #, fuzzy
 msgid "Google OAuth access tokens may only be sent to Google's Gmail IMAP and SMTP servers"
 msgstr "A Google OAuth hozzáférési tokens csak a Google Gmail IMAP és SMTP szervereire küldhető"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Google account"
+msgstr "Google-fiók"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8395,6 +8425,12 @@ msgstr "A Google nem irányította vissza a MailCraft alkalmazásba. Ha 403-as h
 #, fuzzy
 msgid "Google didn't accept the password. An account with 2-Step Verification needs an app password: make one on Google's App passwords page, then paste it here in place of your usual password."
 msgstr "A Google nem fogadta el a jelszót. A 2-Step Verification fióknak szüksége van egy app jelszavara: készíts egyet a Google App jelszavai oldalán, majd illessze be ide a szokásos jelszó helyett."
+
+#. android, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "Google didn't give MailCraft access to your mail. Sign in again and leave Gmail ticked on Google's page."
+msgstr "A Google nem adott hozzáférést a MailCraftnak a leveleihez. Jelentkezzen be újra, és hagyja bejelölve a Gmailt a Google oldalán."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8443,6 +8479,12 @@ msgstr "A Google-bejelentkezést elutasították"
 #, fuzzy
 msgid "Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."
 msgstr "A Google naptárai és névjegyei így nem olvashatók. Írja be egy másik kiszolgáló címeit, amelyen ilyenek vannak."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
+msgid "Google's page came back without signing you in. You can try again."
+msgstr "A Google oldala bejelentkeztetés nélkül tért vissza. Megpróbálhatja újra."
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -9838,6 +9880,12 @@ msgstr "A levelei lépésben haladnak a Microsoft Graph-on, a levelező szervere
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
 #, fuzzy
+msgid "Its mail on this phone and its sign-in are removed, and MailCraft's access is ended at Google: MailCraft on your other devices has to sign in to this account again. Nothing is deleted from Google's servers."
+msgstr "A fiók levelei ezen a telefonon és a bejelentkezése eltávolításra kerülnek, és a MailCraft hozzáférése megszűnik a Google-nál: a többi eszközén a MailCraftban újra be kell jelentkezni ebbe a fiókba. A Google szervereiről semmi sem törlődik."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
+#, fuzzy
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from Microsoft's servers, and you can add the account again later."
 msgstr "A fiók levelei ezen a telefonon és a bejelentkezése eltávolításra kerülnek. A Microsoft szervereiről semmi sem törlődik, a fiókot később újra hozzáadhatja."
 
@@ -10974,6 +11022,12 @@ msgstr "A MailCraft az alábbi szoftvereket tartalmazza. A mag Rust-könyvtárai
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
+msgid "MailCraft couldn't open a browser for Google's page. Install or enable a browser, then try again."
+msgstr "A MailCraft nem tudott böngészőt megnyitni a Google oldalához. Telepítsen vagy engedélyezzen egy böngészőt, majd próbálja újra."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
 msgid "MailCraft couldn't open a browser for Microsoft's page."
 msgstr "A MailCraft nem tudott böngészőt megnyitni a Microsoft oldalához."
 
@@ -11753,8 +11807,8 @@ msgstr "Üzenetek a fény háttérben"
 msgid "Messages to download per folder"
 msgstr "Letöltendő üzenetek száma mappánként"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. android, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs
 #, fuzzy
 msgid "Microsoft"
 msgstr "Microsoft"
@@ -13825,6 +13879,12 @@ msgstr "Nem ellenőrzött"
 msgid "Notes"
 msgstr "Megjegyzések"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
+msgid "Nothing came back from Google's sign-in page. It may have been closed, or left open too long. You can try again."
+msgstr "A Google bejelentkezési oldaláról nem érkezett semmi. Lehet, hogy bezárták, vagy túl sokáig maradt nyitva. Megpróbálhatja újra."
+
 #. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
@@ -14126,7 +14186,7 @@ msgid "OAuth settings"
 msgstr "OAuth-beállítások"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "OK"
@@ -14389,12 +14449,6 @@ msgstr "Online archívum – {address}"
 msgid "Online meeting"
 msgstr "Online értekezlet"
 
-#. what a command says
-#: crates/mobile/src/sync_api.rs
-#, fuzzy
-msgid "Only a Microsoft account signs in on the phone for now."
-msgstr "Csak egy Microsoft-fiókot hívunk."
-
 #. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
@@ -14564,6 +14618,12 @@ msgstr "Csak most, és az érintettek értesítése"
 #, fuzzy
 msgid "Only to mention you if we make the report public on GitHub."
 msgstr "Csak hogy megemlítsem, ha nyilvánosságra hozzuk a jelentést GitHubról."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Only used to fill in Google's page for you."
+msgstr "Csak a Google oldalának az Ön helyetti kitöltésére szolgál."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -19506,8 +19566,8 @@ msgstr "Bejelentkezés a fiókba"
 msgid "Sign in to {owner} first (Send/Receive), then add the shared mailbox."
 msgstr "Előbb jelentkezzen be ebbe a fiókba a Küldés/fogadás paranccsal: {owner}. Ezután adja hozzá a megosztott postafiókot."
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Sign in with Google"
 msgstr "Jelentkezz be a Google-lal"
@@ -21072,8 +21132,8 @@ msgstr "A fiókba újra be kell jelentkezni."
 msgid "The account is gone"
 msgstr "A fiók már nincs meg"
 
-#. interface
-#: crates/ui-egui/src/google_revoke.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/google_revoke.rs
 #, fuzzy
 msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
 msgstr "A fiók eltávolítva, de a bejelentkezését nem sikerült visszavonni a Google-nél. A Google-fiókjában távolítsa el a MailCraftot a Harmadik felek kapcsolatai alatt."
@@ -23805,6 +23865,12 @@ msgstr "Ez a fiók nem használja a Google-bejelentkezést."
 #, fuzzy
 msgid "This account doesn't send mail from MailCraft, so it can't unsubscribe by mail."
 msgstr "Ez a fiók nem küld levelet a MailCraftból, ezért nem tud levélben leiratkozni."
+
+#. what a command says
+#: crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "This account doesn't sign in on a provider's page."
+msgstr "Ez a fiók nem egy szolgáltató oldalán jelentkezik be."
 
 #. interface
 #: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
@@ -34347,6 +34413,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Only a Microsoft account signs in on the phone for now."
+#~ msgstr "Csak egy Microsoft-fiókot hívunk."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

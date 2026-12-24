@@ -8,7 +8,7 @@ use crate::signin::{Endpoints, NetError, google_oauth, renew_with};
 
 /// A closed port: a request that is sent at all fails as unreachable, not as a missing registration.
 fn nowhere() -> Endpoints {
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_or(1, |a| a.port());
     let at = format!("http://127.0.0.1:{port}/");
     Endpoints { authorize: at.clone(), token: at, scope: "https://mail.google.com/ openid email".into(), ..Default::default() }
 }

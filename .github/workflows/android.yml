@@ -89,6 +89,8 @@ jobs:
         env:
           VERSION: ${{ steps.v.outputs.version }}
           CODE: ${{ steps.v.outputs.code }}
+          # An identifier, not a secret (docs/releasing.md); empty: the app doesn't offer Google.
+          MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID: ${{ vars.MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID }}
         run: |
           set -uo pipefail
           # -Pmailcraft.release=true: the screenshot-test plugin (Paparazzi) is neither resolved

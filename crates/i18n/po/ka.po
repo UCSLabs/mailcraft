@@ -2163,6 +2163,12 @@ msgstr[1] "და კიდევ {n} მსგავსი ბმული."
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
+msgid "Android closed MailCraft while Google's page was open, so that sign-in could not be finished. Nothing was added."
+msgstr "Android-მა MailCraft დახურა, სანამ Google-ის გვერდი ღია იყო, ამიტომ შესვლა ვერ დასრულდა. არაფერი დამატებულა."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
 msgid "Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."
 msgstr "Android-მა MailCraft დახურა, სანამ Microsoft-ის გვერდი ღია იყო, ამიტომ შესვლა ვერ დასრულდა. არაფერი დამატებულა."
 
@@ -4268,6 +4274,12 @@ msgstr "ნაგულისხმევი ხელმოწერები�
 #, fuzzy
 msgid "Choose the kind of account"
 msgstr "აირჩიეთ ანგარიშის სახეობა"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Choose this address on Google's page. Your mail on this phone stays."
+msgstr "აირჩიეთ ეს მისამართი Google-ის გვერდზე. თქვენი ფოსტა ამ ტელეფონზე დარჩება."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -7444,6 +7456,12 @@ msgstr "ჯერ დაასრულეთ შესვლა (ბრაუ�
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
+msgid "Finish signing in on Google's page in your browser. MailCraft is waiting."
+msgstr "დაასრულეთ შესვლა Google-ის გვერდზე ბრაუზერში. MailCraft გელოდებათ."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
 msgid "Finish signing in on Microsoft's page in your browser. MailCraft is waiting."
 msgstr "დაასრულეთ შესვლა Microsoft-ის გვერდზე ბრაუზერში. MailCraft გელოდებათ."
 
@@ -8201,6 +8219,12 @@ msgstr "Gmail-ის კატეგორიები"
 msgid "Gmail and Google Workspace"
 msgstr "Gmail და Google Workspace"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Gmail and Google Workspace. You sign in on Google's own page in your browser, so MailCraft never sees your password."
+msgstr "Gmail და Google Workspace. ბრაუზერში შედიხართ Google-ის საკუთარ გვერდზე, ამიტომ MailCraft თქვენს პაროლს ვერასოდეს ხედავს."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -8349,8 +8373,8 @@ msgstr "MailCraft {version} ვერსიაზე დაბრუნება
 msgid "Gold"
 msgstr "ოქროსფერი"
 
-#. name
-#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
+#. android, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Google"
 msgstr "Google"
@@ -8378,6 +8402,12 @@ msgstr "Google-ის სამაგიდო აპლიკაციის ID
 #, fuzzy
 msgid "Google OAuth access tokens may only be sent to Google's Gmail IMAP and SMTP servers"
 msgstr "Google OAuth-ის წვდომის ტოკენების გაგზავნა შეიძლება მხოლოდ Google-ის Gmail IMAP და SMTP სერვერებზე"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Google account"
+msgstr "Google-ის ანგარიში"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8414,6 +8444,12 @@ msgstr "Google MailCraft-ში არ დაბრუნდა. თუ იხ�
 #, fuzzy
 msgid "Google didn't accept the password. An account with 2-Step Verification needs an app password: make one on Google's App passwords page, then paste it here in place of your usual password."
 msgstr "Google-მა პაროლი არ მიიღო. ორსაფეხურიანი დადასტურების მქონე ანგარიშს აპლიკაციის პაროლი სჭირდება: შექმენით ის Google-ის App passwords გვერდზე და ჩვეული პაროლის ნაცვლად აქ ჩასვით."
+
+#. android, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "Google didn't give MailCraft access to your mail. Sign in again and leave Gmail ticked on Google's page."
+msgstr "Google-მა MailCraft-ს თქვენს ფოსტაზე წვდომა არ მისცა. შედით ხელახლა და Google-ის გვერდზე Gmail მონიშნული დატოვეთ."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8462,6 +8498,12 @@ msgstr "Google-ით შესვლაზე უარი ითქვა"
 #, fuzzy
 msgid "Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."
 msgstr "Google-ის კალენდრებისა და კონტაქტების ამ გზით წაკითხვა შეუძლებელია. აკრიფეთ სხვა სერვერის მისამართები, სადაც ისინი გაქვთ."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
+msgid "Google's page came back without signing you in. You can try again."
+msgstr "Google-ის გვერდი ისე დაბრუნდა, რომ შესვლა არ მომხდარა. შეგიძლიათ კიდევ სცადოთ."
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -9857,6 +9899,12 @@ msgstr "მისი ფოსტა სინქრონიზდება Mic
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
 #, fuzzy
+msgid "Its mail on this phone and its sign-in are removed, and MailCraft's access is ended at Google: MailCraft on your other devices has to sign in to this account again. Nothing is deleted from Google's servers."
+msgstr "ამ ტელეფონზე მისი ფოსტა და შესვლა წაიშლება, ხოლო MailCraft-ის წვდომა Google-ში შეწყდება: თქვენს სხვა მოწყობილობებზე MailCraft-ში ამ ანგარიშში ხელახლა შესვლა იქნება საჭირო. Google-ის სერვერებიდან არაფერი წაიშლება."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
+#, fuzzy
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from Microsoft's servers, and you can add the account again later."
 msgstr "ამ ტელეფონზე მისი ფოსტა და შესვლა წაიშლება. Microsoft-ის სერვერებიდან არაფერი წაიშლება და ანგარიშის ხელახლა დამატება მოგვიანებით შეგიძლიათ."
 
@@ -10993,6 +11041,12 @@ msgstr "MailCraft შეიცავს ქვემოთ ჩამოთვლ
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
+msgid "MailCraft couldn't open a browser for Google's page. Install or enable a browser, then try again."
+msgstr "MailCraft-მა Google-ის გვერდისთვის ბრაუზერი ვერ გახსნა. დააინსტალირეთ ან ჩართეთ ბრაუზერი და კიდევ სცადეთ."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
 msgid "MailCraft couldn't open a browser for Microsoft's page."
 msgstr "MailCraft-მა Microsoft-ის გვერდისთვის ბრაუზერი ვერ გახსნა."
 
@@ -11772,8 +11826,8 @@ msgstr "წერილები ღია ფონზე"
 msgid "Messages to download per folder"
 msgstr "ჩამოსატვირთი წერილები თითო საქაღალდეზე"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. android, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs
 #, fuzzy
 msgid "Microsoft"
 msgstr "Microsoft"
@@ -13848,6 +13902,12 @@ msgstr "არ არის დადასტურებული"
 msgid "Notes"
 msgstr "შენიშვნები"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
+msgid "Nothing came back from Google's sign-in page. It may have been closed, or left open too long. You can try again."
+msgstr "Google-ის შესვლის გვერდიდან არაფერი დაბრუნდა. შესაძლოა, ის დაიხურა ან ზედმეტად დიდხანს დარჩა ღია. შეგიძლიათ კიდევ სცადოთ."
+
 #. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
@@ -14149,7 +14209,7 @@ msgid "OAuth settings"
 msgstr "OAuth-ის პარამეტრები"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "OK"
@@ -14412,12 +14472,6 @@ msgstr "ონლაინ არქივი – {address}"
 msgid "Online meeting"
 msgstr "ონლაინ შეხვედრა"
 
-#. what a command says
-#: crates/mobile/src/sync_api.rs
-#, fuzzy
-msgid "Only a Microsoft account signs in on the phone for now."
-msgstr "ტელეფონზე ჯერჯერობით მხოლოდ Microsoft-ის ანგარიშით შესვლაა შესაძლებელი."
-
 #. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
@@ -14587,6 +14641,12 @@ msgstr "მხოლოდ ამ დღეს, მონაწილეებ�
 #, fuzzy
 msgid "Only to mention you if we make the report public on GitHub."
 msgstr "მხოლოდ თქვენს მოსახსენიებლად, თუ მოხსენებას GitHub-ზე საჯაროს გავხდით."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Only used to fill in Google's page for you."
+msgstr "გამოიყენება მხოლოდ Google-ის გვერდის თქვენ მაგივრად შესავსებად."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -19539,8 +19599,8 @@ msgstr "შედით თქვენს ანგარიშში"
 msgid "Sign in to {owner} first (Send/Receive), then add the shared mailbox."
 msgstr "ჯერ შედით ანგარიშში {owner} (გაგზავნა/მიღება), შემდეგ დაამატეთ საერთო საფოსტო ყუთი."
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Sign in with Google"
 msgstr "შესვლა Google-ით"
@@ -21105,8 +21165,8 @@ msgstr "ანგარიშში ხელახლა უნდა შეხ
 msgid "The account is gone"
 msgstr "ანგარიში აღარ არსებობს"
 
-#. interface
-#: crates/ui-egui/src/google_revoke.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/google_revoke.rs
 #, fuzzy
 msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
 msgstr "ანგარიში წაიშალა, მაგრამ მისი შესვლა Google-ში ვერ გაუქმდა. თქვენს Google ანგარიშში წაშალეთ MailCraft განყოფილებაში „მესამე მხარის კავშირები“."
@@ -23837,6 +23897,12 @@ msgstr "ეს ანგარიში Google-ით შესვლას ა�
 #, fuzzy
 msgid "This account doesn't send mail from MailCraft, so it can't unsubscribe by mail."
 msgstr "ეს ანგარიში MailCraft-იდან ფოსტას არ აგზავნის, ამიტომ ფოსტით გამოწერას ვერ გააუქმებს."
+
+#. what a command says
+#: crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "This account doesn't sign in on a provider's page."
+msgstr "ეს ანგარიში პროვაიდერის გვერდზე არ შედის."
 
 #. interface
 #: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
@@ -34387,6 +34453,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Only a Microsoft account signs in on the phone for now."
+#~ msgstr "ტელეფონზე ჯერჯერობით მხოლოდ Microsoft-ის ანგარიშით შესვლაა შესაძლებელი."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

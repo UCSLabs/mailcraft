@@ -194,6 +194,10 @@ whose only secret is the Play key, and nothing else built may run there. Release
 `MAILCRAFT_GOOGLE_CLIENT_SECRET`) is read by the build jobs, which name no environment, so it is
 a secret of the repository, not of the `release` environment.
 
+The Android app has a Google client of its own, of type Android, which has no secret: its id is
+the repository **variable** `MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID`, read by the Android build job.
+Without it the app is built without Google sign-in.
+
 Signing secrets (`APPLE_*`, `WINDOWS_CERTIFICATE*` and `AZURE_*`) are secrets of the `release`
 environment, not of the repository. Windows signing with Azure Artifact Signing has no client
 secret: the job signs in with GitHub's OIDC token (`azure/login`), which the app registration's

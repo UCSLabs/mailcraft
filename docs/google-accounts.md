@@ -309,6 +309,20 @@ The implementation uses authorization code with PKCE, state validation and an ep
 loopback callback at `http://127.0.0.1:<port>`. It is not a Web application client, a service
 account, or Workspace domain-wide delegation. No fixed public callback server is required.
 
+### The Android app's client
+
+The Android app signs in on Google's page in a browser tab and comes back through its own address,
+`work.mailcraft.android:/oauth2redirect`, with PKCE and a state. It needs an OAuth client of type
+**Android** in the same project: package name `work.mailcraft.android`, the SHA-1 of the certificate
+the app is signed with, and, under **Advanced settings**, **Custom URI scheme** switched on, which
+Google leaves off and [advises against][android-scheme] for the risk of another app imitating this one. Such a client
+has no secret. Its id goes into the build as `MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID`; a build without
+one doesn't offer Google, and the desktop's client is never used on a phone. The app asks for mail
+only (`https://mail.google.com/ openid email`).
+
+Removing the account from the phone revokes its sign-in, as on the desktop. Google then ends every
+sign-in the owner gave this project, so MailCraft on their other devices asks them to sign in again.
+
 ### Which value goes where
 
 | Value | Purpose and destination |
@@ -405,6 +419,7 @@ approval. See [release readiness](releasing.md#google-desktop-oauth-release-read
 | 2026-11-03 | major | Desktop Google sign-in, app-password alternative, explicit conversion, registration overrides, restrictions and verified acceptance scope (#232) |
 
 [desktop]: https://developers.google.com/identity/protocols/oauth2/native-app
+[android-scheme]: https://support.google.com/googleapi/answer/6158849
 [clients]: https://support.google.com/cloud/answer/15549257
 [audience]: https://support.google.com/cloud/answer/15549945
 [expiry]: https://developers.google.com/identity/protocols/oauth2#expiration

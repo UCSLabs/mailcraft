@@ -27,7 +27,11 @@ class SignInHandbackTest {
         assertNull(Redirect.accepted(""))
         assertNull(Redirect.accepted("work.mailcraft.android://oauth2redirectx?code=c"))
         assertNull(Redirect.accepted("work.mailcraft.android://other?code=c"))
-        assertNull(Redirect.accepted("work.mailcraft.android:/oauth2redirect?code=c"))
+        // Google's form has one slash.
+        val google = "work.mailcraft.android:/oauth2redirect"
+        listOf(google, "$google?code=c&state=s", "$google#").forEach { assertEquals(it, Redirect.accepted(it)) }
+        listOf("$google/", "$google/?code=c", "${google}x?code=c", "work.mailcraft.android:oauth2redirect?code=c", "work.mailcraft.android:///oauth2redirect?code=c")
+            .forEach { assertNull(it, Redirect.accepted(it)) }
         assertNull(Redirect.accepted("work.mailcraft.android://oauth2redirect/x?code=c"))
         assertNull(Redirect.accepted("work.mailcraft.android://oauth2redirect//?code=c"))
         assertEquals(

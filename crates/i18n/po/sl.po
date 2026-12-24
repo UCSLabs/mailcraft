@@ -2175,6 +2175,12 @@ msgstr[3] "In še {n} podobnih povezav."
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
+msgid "Android closed MailCraft while Google's page was open, so that sign-in could not be finished. Nothing was added."
+msgstr "Android je zaprl MailCraft, ko je bila Googleova stran odprta, zato vpisa ni bilo mogoče dokončati. Nič ni bilo dodano."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
 msgid "Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."
 msgstr "Android je zaprl MailCraft, ko je bila Microsoftova stran odprta, zato vpisa ni bilo mogoče dokončati. Nič ni bilo dodano."
 
@@ -4283,6 +4289,12 @@ msgstr "Izberi privzete podpise"
 #, fuzzy
 msgid "Choose the kind of account"
 msgstr "Izberi vrsto računa"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Choose this address on Google's page. Your mail on this phone stays."
+msgstr "Na Googlovi strani izberite ta naslov. Vaša pošta v tem telefonu ostane."
 
 #. interface
 #: crates/ui-egui/src/report_problem.rs
@@ -7479,6 +7491,12 @@ msgstr "Najprej dokončajte prijavo (vaš brskalnik čaka)"
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 #, fuzzy
+msgid "Finish signing in on Google's page in your browser. MailCraft is waiting."
+msgstr "Dokončajte prijavo na Googleovi strani v brskalniku. MailCraft čaka."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
 msgid "Finish signing in on Microsoft's page in your browser. MailCraft is waiting."
 msgstr "Dokončajte prijavo na Microsoftovi strani v brskalniku. MailCraft čaka."
 
@@ -8240,6 +8258,12 @@ msgstr "Kategorije Gmail"
 msgid "Gmail and Google Workspace"
 msgstr "Gmail in Google Workspace"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Gmail and Google Workspace. You sign in on Google's own page in your browser, so MailCraft never sees your password."
+msgstr "Gmail in Google Workspace. Prijavite se na Googlovi strani v brskalniku, zato MailCraft vašega gesla nikoli ne vidi."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -8392,8 +8416,8 @@ msgstr "Vrnitev na MailCraft {version} se ni zgodila: tukaj je še vedno ta razl
 msgid "Gold"
 msgstr "Zlata"
 
-#. name
-#: crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
+#. android, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Google"
 msgstr "Google"
@@ -8421,6 +8445,12 @@ msgstr "ID aplikacije Google Desktop"
 #, fuzzy
 msgid "Google OAuth access tokens may only be sent to Google's Gmail IMAP and SMTP servers"
 msgstr "Žetone dostopa Google OAuth je dovoljeno poslati samo na Googlove strežnike IMAP in SMTP za Gmail"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Google account"
+msgstr "Googleov račun"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8457,6 +8487,12 @@ msgstr "Google se ni vrnil v MailCraft. Če ste videli napako 403 ali blokiran d
 #, fuzzy
 msgid "Google didn't accept the password. An account with 2-Step Verification needs an app password: make one on Google's App passwords page, then paste it here in place of your usual password."
 msgstr "Google ni sprejel gesla. Račun s preverjanjem v dveh korakih potrebuje geslo aplikacije: ustvarite ga na Googlovi strani z gesli aplikacij, nato ga prilepite sem namesto običajnega gesla."
+
+#. android, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "Google didn't give MailCraft access to your mail. Sign in again and leave Gmail ticked on Google's page."
+msgstr "Google MailCraftu ni dal dostopa do vaše pošte. Prijavite se znova in na Googlovi strani pustite Gmail označen."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -8505,6 +8541,12 @@ msgstr "Prijava z Googlom je bila zavrnjena"
 #, fuzzy
 msgid "Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."
 msgstr "Koledarjev in stikov Google na ta način ni mogoče brati. Vnesite naslove drugega strežnika, na katerem jih imate."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
+msgid "Google's page came back without signing you in. You can try again."
+msgstr "Googleova stran se je vrnila, ne da bi vas prijavila. Lahko poskusite znova."
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -9902,6 +9944,12 @@ msgstr "Njegova pošta se sinhronizira prek Microsoft Graph, brez poštnih stre�
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
 #, fuzzy
+msgid "Its mail on this phone and its sign-in are removed, and MailCraft's access is ended at Google: MailCraft on your other devices has to sign in to this account again. Nothing is deleted from Google's servers."
+msgstr "Njegova pošta na tem telefonu in njegova prijava se odstranita, dostop MailCrafta pri Googlu pa se konča: MailCraft se bo moral v drugih vaših napravah znova prijaviti v ta račun. Z Googlovih strežnikov se ne izbriše nič."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
+#, fuzzy
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from Microsoft's servers, and you can add the account again later."
 msgstr "Njegova pošta na tem telefonu in njegova prijava se odstranita. Z Microsoftovih strežnikov se ne izbriše nič, račun pa lahko pozneje znova dodate."
 
@@ -11040,6 +11088,12 @@ msgstr "MailCraft vsebuje spodnjo programsko opremo. Knjižnice Rust njegovega j
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
+msgid "MailCraft couldn't open a browser for Google's page. Install or enable a browser, then try again."
+msgstr "MailCraft ni mogel odpreti brskalnika za Googleovo stran. Namestite ali omogočite brskalnik in poskusite znova."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
 msgid "MailCraft couldn't open a browser for Microsoft's page."
 msgstr "MailCraft ni mogel odpreti brskalnika za Microsoftovo stran."
 
@@ -11823,8 +11877,8 @@ msgstr "Sporočila na svetlem ozadju"
 msgid "Messages to download per folder"
 msgstr "Sporočila za prenos na mapo"
 
-#. name
-#: crates/model/src/mailbox.rs
+#. android, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs
 #, fuzzy
 msgid "Microsoft"
 msgstr "Microsoft"
@@ -13901,6 +13955,12 @@ msgstr "Ni preverjeno"
 msgid "Notes"
 msgstr "Opombe"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
+msgid "Nothing came back from Google's sign-in page. It may have been closed, or left open too long. You can try again."
+msgstr "S Googleove strani za prijavo se ni nič vrnilo. Morda je bila zaprta ali predolgo odprta. Lahko poskusite znova."
+
 #. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
@@ -14202,7 +14262,7 @@ msgid "OAuth settings"
 msgstr "Nastavitve OAuth"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_password_ask.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/digital_signatures.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/microsoft_removed.rs crates/ui-egui/src/move_items.rs crates/ui-egui/src/reminder_dialog.rs crates/ui-egui/src/send_later.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/settings_notice.rs crates/ui-egui/src/software.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "OK"
 msgstr "V redu"
@@ -14465,12 +14525,6 @@ msgstr "Spletni arhiv – {address}"
 msgid "Online meeting"
 msgstr "Spletno srečanje"
 
-#. what a command says
-#: crates/mobile/src/sync_api.rs
-#, fuzzy
-msgid "Only a Microsoft account signs in on the phone for now."
-msgstr "Na telefonu se za zdaj prijavi samo Microsoftov račun."
-
 #. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
@@ -14642,6 +14696,12 @@ msgstr "Samo tokrat in obvesti osebe"
 #, fuzzy
 msgid "Only to mention you if we make the report public on GitHub."
 msgstr "Samo zato, da vas omenimo, če poročilo objavimo na GitHubu."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Only used to fill in Google's page for you."
+msgstr "Uporablja se samo za izpolnitev Googleove strani namesto vas."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -19607,8 +19667,8 @@ msgstr "Prijavi se v račun"
 msgid "Sign in to {owner} first (Send/Receive), then add the shared mailbox."
 msgstr "Najprej se prijavite v {owner} (Pošlji/prejmi), nato dodajte skupni poštni predal."
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Sign in with Google"
 msgstr "Prijavi se z Googlom"
@@ -21173,8 +21233,8 @@ msgstr "V račun se je treba znova prijaviti."
 msgid "The account is gone"
 msgstr "Računa ni več"
 
-#. interface
-#: crates/ui-egui/src/google_revoke.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/google_revoke.rs
 #, fuzzy
 msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
 msgstr "Račun je odstranjen, vendar prijave ni bilo mogoče preklicati pri Googlu. V svojem računu Google odstranite MailCraft v razdelku Povezave tretjih oseb."
@@ -23934,6 +23994,12 @@ msgstr "Ta račun ne uporablja prijave z Google."
 #, fuzzy
 msgid "This account doesn't send mail from MailCraft, so it can't unsubscribe by mail."
 msgstr "Ta račun ne pošilja pošte iz MailCraft, zato se z njim ni mogoče odjaviti po pošti."
+
+#. what a command says
+#: crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "This account doesn't sign in on a provider's page."
+msgstr "Ta račun se ne prijavlja na strani ponudnika."
 
 #. interface
 #: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
@@ -34826,6 +34892,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Only a Microsoft account signs in on the phone for now."
+#~ msgstr "Na telefonu se za zdaj prijavi samo Microsoftov račun."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

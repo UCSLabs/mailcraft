@@ -37,6 +37,30 @@ class AccountScreenshotTest {
     private val asking = QuestionState.Asking(PermissionAsk(1u, PermissionKind.Tasks))
 
     @Test
+    fun googleFormLight100() = shoot("add_google_light_100", false, 1f) { AccountShots.GoogleForm() }
+
+    @Test
+    fun googleFormDark200() = shoot("add_google_dark_200", true, 2f, tall = true) { AccountShots.GoogleForm(Notice.MailNotAllowed) }
+
+    @Test
+    fun googleFormDark100() = shoot("add_google_dark_100", true, 1f) { AccountShots.GoogleForm() }
+
+    @Test
+    fun googleAgainLight100() = shoot("google_sign_in_again_light_100", false, 1f) { AccountShots.GoogleForm(Notice.Declined, again = true) }
+
+    @Test
+    fun googleRemoveLight100() = shoot("remove_google_light_100", false, 1f) { AccountShots.GoogleRemove() }
+
+    @Test
+    fun googleRemoveDark200() = shoot("remove_google_dark_200", true, 2f, tall = true) { AccountShots.GoogleRemove() }
+
+    @Test
+    fun googleAccountsLight100() = shoot("settings_google_light_100", false, 1f) { AccountShots.GoogleAccounts() }
+
+    @Test
+    fun googleAccountsDark100() = shoot("settings_google_dark_100", true, 1f) { AccountShots.GoogleAccounts() }
+
+    @Test
     fun addLight100() = shoot("add_account_light_100", false, 1f) { AccountShots.AddForm() }
 
     @Test

@@ -1,0 +1,1 @@
+| 2026-12-24 | Android: Sign in with Google for Gmail and Google Workspace mail, on Google's page in a browser tab, with a client of the phone's own that has no secret (`MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID`; a build without one doesn't offer it) |

@@ -13,6 +13,26 @@ import uniffi.mailcraft_mobile.PermissionOutcome
 import uniffi.mailcraft_mobile.PermissionState
 import uniffi.mailcraft_mobile.SignInOutcome
 
+/** Whose page an account signs in on. */
+internal enum class SignInProvider {
+    Microsoft,
+    Google,
+    ;
+
+    /** What the record of a sign-in under way says ([PendingSignIn]): whose page it is on, and the address. */
+    fun record(email: String): String = if (this == Google) GOOGLE_RECORD + email else email
+
+    companion object {
+        private const val GOOGLE_RECORD = "google:"
+
+        fun of(code: String): SignInProvider = if (code == "google") Google else Microsoft
+
+        /** Whose sign-in a [record] is of, and its address. */
+        fun ofRecord(record: String): Pair<SignInProvider, String> =
+            if (record.startsWith(GOOGLE_RECORD)) Google to record.removePrefix(GOOGLE_RECORD) else Microsoft to record
+    }
+}
+
 /** A permission that is asked for by itself, after the owner has been asked, never with a sign-in. */
 internal enum class PermissionKind {
     Tasks,
@@ -130,6 +150,9 @@ internal sealed interface SignInResult {
 
     data object NoBrowser : SignInResult
 
+    /** Google signed the owner in without the access to mail. */
+    data object MailNotAllowed : SignInResult
+
     class Failed(val reason: String) : SignInResult
 }
 
@@ -159,6 +182,15 @@ internal interface AccountsApi {
     /** Signs in to add an account; [keep] is what the phone keeps of a new account's mail. */
     suspend fun signIn(email: String, keep: KeepChoice): SignInResult
 
+    /** Whether this build can sign in with Google. */
+    val googleOffered: Boolean get() = false
+
+    /** [signIn] on Google's page. */
+    suspend fun signInGoogle(email: String, keep: KeepChoice): SignInResult = SignInResult.Failed("")
+
+    /** Signs [account] in again on Google's page: its own address, and no other, is taken. */
+    suspend fun signInAgain(account: AccountItem): SignInResult = SignInResult.Failed("")
+
     suspend fun grant(account: ULong, permission: PermissionKind): GrantResult
 
     suspend fun status(account: ULong, permission: PermissionKind): PermissionStatus
@@ -174,12 +206,37 @@ internal interface AccountsApi {
 
 /** [AccountsApi] over the Rust core. What it hands the screens carries no token: the core keeps those. */
 internal class CoreAccounts(private val core: Core, private val handback: SignInHandback) : AccountsApi {
-    override suspend fun signIn(email: String, keep: KeepChoice): SignInResult {
+    override val googleOffered: Boolean get() = core.googleSignInOffered()
+
+    override suspend fun signIn(email: String, keep: KeepChoice): SignInResult =
+        onPage(email) { core.signInMicrosoft(email, keep.toCore()) }
+
+    override suspend fun signInGoogle(email: String, keep: KeepChoice): SignInResult =
+        onPage(SignInProvider.Google.record(email)) { core.signInGoogle(email, keep.toCore()) }
+
+    override suspend fun signInAgain(account: AccountItem): SignInResult {
+        val ticket = handback.begin(SignInProvider.Google.record(account.email)) ?: return SignInResult.Failed("")
+        return try {
+            core.signIn(account.id)
+            SignInResult.SignedIn(account.id, account.email, account.name)
+        } catch (_: CoreException.Cancelled) {
+            SignInResult.Cancelled
+        } catch (e: CoreException.Failed) {
+            SignInResult.Failed(e.reason)
+        } catch (_: CoreException) {
+            SignInResult.Failed("")
+        } finally {
+            handback.end(ticket)
+        }
+    }
+
+    /** Runs [signIn] with its [record] kept meanwhile. */
+    private suspend fun onPage(record: String, signIn: suspend () -> SignInOutcome): SignInResult {
         // (If the system closes the app while the page is open, the next start knows this was under way.)
         // One at a time: a second is refused here and leaves the first's hand-back as it is.
-        val ticket = handback.begin(email) ?: return SignInResult.Failed("")
+        val ticket = handback.begin(record) ?: return SignInResult.Failed("")
         return try {
-            when (val outcome = core.signInMicrosoft(email, keep.toCore())) {
+            when (val outcome = signIn()) {
                 is SignInOutcome.SignedIn -> SignInResult.SignedIn(outcome.account, outcome.email, outcome.name)
                 is SignInOutcome.NeedsApproval -> SignInResult.NeedsApproval
                 is SignInOutcome.Declined -> SignInResult.Declined
@@ -187,6 +244,7 @@ internal class CoreAccounts(private val core: Core, private val handback: SignIn
                 is SignInOutcome.Cancelled -> SignInResult.Cancelled
                 is SignInOutcome.OrganisationBlocks -> SignInResult.OrganisationBlocks
                 is SignInOutcome.NoBrowser -> SignInResult.NoBrowser
+                is SignInOutcome.MailNotAllowed -> SignInResult.MailNotAllowed
                 is SignInOutcome.Failed -> SignInResult.Failed(outcome.reason)
             }
         } catch (_: CoreException) {
@@ -259,10 +317,24 @@ internal sealed interface Notice {
 
     data object NoBrowser : Notice
 
+    data object MailNotAllowed : Notice
+
     class Failed(val reason: String) : Notice
 
-    /** The notice in plain words; what a person can do next is in it. */
-    fun text(texts: Texts): String = when (this) {
+    /** The notice in plain words, for a sign-in on [provider]'s page; what a person can do next is in it. */
+    fun text(texts: Texts, provider: SignInProvider = SignInProvider.Microsoft): String =
+        if (provider == SignInProvider.Google) onGoogle(texts) ?: text(texts) else text(texts)
+
+    /** What is said differently of Google's page. */
+    private fun onGoogle(texts: Texts): String? = when (this) {
+        Declined -> texts.t("Google's page came back without signing you in. You can try again.")
+        TimedOut -> texts.t("Nothing came back from Google's sign-in page. It may have been closed, or left open too long. You can try again.")
+        NoBrowser -> texts.t("MailCraft couldn't open a browser for Google's page. Install or enable a browser, then try again.")
+        else -> null
+    }
+
+    private fun text(texts: Texts): String = when (this) {
+        MailNotAllowed -> texts.t("Google didn't give MailCraft access to your mail. Sign in again and leave Gmail ticked on Google's page.")
         Declined -> texts.t("Microsoft's page came back without signing you in. You can try again.")
         TimedOut -> texts.t("Nothing came back from Microsoft's sign-in page. It may have been closed, or left open too long. You can try again.")
         Cancelled -> texts.t("The sign-in was cancelled.")
@@ -275,10 +347,22 @@ internal sealed interface Notice {
 /** What the Add Account screen is showing. */
 internal sealed interface AddAccountState {
     /** The form: the address typed (it is only a hint for Microsoft's page), and why the last try ended. */
-    data class Form(val email: String = "", val notice: Notice? = null, val keep: KeepChoice = KeepChoice()) : AddAccountState
+    data class Form(
+        val email: String = "",
+        val notice: Notice? = null,
+        val keep: KeepChoice = KeepChoice(),
+        val provider: SignInProvider = SignInProvider.Microsoft,
+        /** The account that signs in again, for one that takes its own address only (Google's). */
+        val again: AccountItem? = null,
+    ) : AddAccountState
 
     /** Microsoft's page is open in the browser and the app waits for it. */
-    data class Waiting(val email: String, val keep: KeepChoice = KeepChoice()) : AddAccountState
+    data class Waiting(
+        val email: String,
+        val keep: KeepChoice = KeepChoice(),
+        val provider: SignInProvider = SignInProvider.Microsoft,
+        val again: AccountItem? = null,
+    ) : AddAccountState
 
     /** An administrator has to approve MailCraft first: what to do next. */
     data class Approval(val email: String, val link: String?, val copied: Boolean = false, val keep: KeepChoice = KeepChoice()) : AddAccountState
@@ -288,16 +372,27 @@ internal sealed interface AddAccountState {
 }
 
 /** The screen after a sign-in ended with [result]; [link] is the page for an administrator. */
-internal fun afterSignIn(email: String, result: SignInResult, link: String?, keep: KeepChoice = KeepChoice()): AddAccountState = when (result) {
-    is SignInResult.SignedIn -> AddAccountState.Done(result.account)
-    SignInResult.NeedsApproval -> AddAccountState.Approval(email, link, keep = keep)
-    SignInResult.Declined -> AddAccountState.Form(email, Notice.Declined, keep)
-    SignInResult.TimedOut -> AddAccountState.Form(email, Notice.TimedOut, keep)
-    SignInResult.Cancelled -> AddAccountState.Form(email, Notice.Cancelled, keep)
-    SignInResult.OrganisationBlocks -> AddAccountState.Form(email, Notice.OrganisationBlocks, keep)
-    SignInResult.NoBrowser -> AddAccountState.Form(email, Notice.NoBrowser, keep)
-    is SignInResult.Failed -> AddAccountState.Form(email, Notice.Failed(result.reason), keep)
+internal fun afterSignIn(email: String, result: SignInResult, link: String?, keep: KeepChoice = KeepChoice()): AddAccountState =
+    afterSignIn(AddAccountState.Waiting(email, keep), result, link)
+
+/** The screen after the sign-in [waiting] was for ended with [result]. */
+internal fun afterSignIn(waiting: AddAccountState.Waiting, result: SignInResult, link: String?): AddAccountState {
+    val notice = when (result) {
+        is SignInResult.SignedIn -> return AddAccountState.Done(result.account)
+        SignInResult.NeedsApproval -> return AddAccountState.Approval(waiting.email, link, keep = waiting.keep)
+        SignInResult.Declined -> Notice.Declined
+        SignInResult.TimedOut -> Notice.TimedOut
+        SignInResult.Cancelled -> Notice.Cancelled
+        SignInResult.OrganisationBlocks -> Notice.OrganisationBlocks
+        SignInResult.NoBrowser -> Notice.NoBrowser
+        SignInResult.MailNotAllowed -> Notice.MailNotAllowed
+        is SignInResult.Failed -> Notice.Failed(result.reason)
+    }
+    return waiting.form(notice)
 }
+
+/** The form this wait came from, saying [notice]. */
+internal fun AddAccountState.Waiting.form(notice: Notice): AddAccountState.Form = AddAccountState.Form(email, notice, keep, provider, again)
 
 /** What the owner is told when asking for a permission ended with [result]; null for a yes or a call off. */
 internal fun grantNotice(texts: Texts, result: GrantResult): String? = when (result) {
@@ -364,12 +459,20 @@ internal data class AccountsUi(
     val saveFailed: Boolean = false,
     /** A sign-in was lost to the system closing the app: the address it was for ("" if unknown). */
     val interrupted: String? = null,
+    /** Whose page that sign-in was on. */
+    val interruptedOn: SignInProvider = SignInProvider.Microsoft,
+    /** This build can sign in with Google. */
+    val googleOffered: Boolean = false,
+    /** A Google account was removed and Google didn't confirm that its sign-in is over. */
+    val googleAccessRemains: Boolean = false,
 )
 
 /** What the account screens ask of the app: one entry for each thing the owner can do there. */
 @Suppress("LongParameterList")
 internal class AccountActions(
     val onEmail: (String) -> Unit = {},
+    /** Whose account Add Account is for. */
+    val onProvider: (SignInProvider) -> Unit = {},
     /** How far back, and how much space, the phone keeps of the new account's mail. */
     val onKeepSpan: (KeepSpan) -> Unit = {},
     val onStorage: (Long) -> Unit = {},
@@ -392,6 +495,7 @@ internal class AccountActions(
     /** The interrupted sign-in is tried again: Add Account opens with its address. */
     val onRestartInterrupted: () -> Unit = {},
     val onDismissInterrupted: () -> Unit = {},
+    val onDismissGoogleAccess: () -> Unit = {},
     /** Tries the failed save of the mailbox again now. */
     val onRetrySave: () -> Unit = {},
 )

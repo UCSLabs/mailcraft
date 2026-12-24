@@ -25,6 +25,8 @@ internal data class AccountItem(
     val email: String,
     val folders: List<FolderItem>,
     val color: UInt? = null,
+    /** Whose page the account signs in on. */
+    val provider: SignInProvider = SignInProvider.Microsoft,
 )
 
 /** The accounts of the mailbox, and the folder the Mail tab opens on. */
@@ -87,7 +89,7 @@ internal suspend fun loadOutline(
                 FolderItem(it.id, it.parent, it.name, it.kind, it.unread)
             }
             val name = account.displayName.ifBlank { account.name }.ifBlank { account.email }
-            AccountItem(account.id, name, account.email, folderTree(own), color = account.color)
+            AccountItem(account.id, name, account.email, folderTree(own), color = account.color, provider = SignInProvider.of(account.provider))
         }
         val inbox = accounts.firstNotNullOfOrNull { account -> account.folders.firstOrNull { it.kind == "inbox" } }
         MailboxOutline(accounts, inbox?.id)

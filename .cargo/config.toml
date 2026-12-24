@@ -14,6 +14,10 @@ MAILCRAFT_MS_CLIENT_ID = "6e83816e-f26c-455a-9253-494b784e61fa"
 # Google's desktop client "secret" is not confidential, but never place user tokens here.
 MAILCRAFT_GOOGLE_CLIENT_ID = ""
 MAILCRAFT_GOOGLE_CLIENT_SECRET = ""
+# The id of the project's Google client of type Android, for the phone app alone: an identifier, it
+# has no secret. A build without one doesn't offer Google; the desktop's client is never used there.
+# Release builds get it from the repository variable of the same name (android.yml).
+MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID = ""
 
 # Issue #956: where Help › Report a Problem › Send report sends a report the owner wrote, on their
 # click alone: the project's report relay, which files it in a private repository for the

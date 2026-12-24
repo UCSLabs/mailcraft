@@ -18,6 +18,9 @@ pub struct AccountRecord {
     /// The account stripe and drawer dot, as on desktop. None means no colour.
     #[uniffi(default = None)]
     pub color: Option<u32>,
+    /// Whose page the account signs in on: `microsoft`, `google` or `custom`; empty for one with a password.
+    #[uniffi(default = "")]
+    pub provider: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
