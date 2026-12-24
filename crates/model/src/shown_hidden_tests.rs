@@ -6,7 +6,7 @@
 
 use proptest::prelude::*;
 
-use crate::search::Query;
+use crate::search::{Query, Read};
 use crate::shown::{MAX_SHOWN_IDS, ShownBudget, remembered, remembered_ids, shown_ids};
 use crate::{Attachment, Body, Condition, Message};
 
@@ -126,7 +126,7 @@ fn past_the_most_looks_a_rule_waits_only_for_what_it_turns_on() {
         mb.rules.push(crate::Rule { id: 1, enabled: true, conditions: vec![condition], ..Default::default() });
         let rules_waiting = Some(Box::new(crate::RulesWaiting { deferred: true, ..Default::default() }));
         let m = Message { rules_waiting, attachments: vec![kept(ID), kept("other@a.example")], ..message(&html) };
-        let parts = mb.rule_parts_shown(&m);
+        let parts = mb.rule_parts_shown(&m, &mut ShownBudget::of(u64::MAX));
         [parts.wants(&m.attachments[0]), parts.wants(&m.attachments[1])]
     };
     assert_eq!(wants(Condition::HasAttachment), [false, false]);
@@ -195,14 +195,14 @@ proptest! {
 #[test]
 fn a_search_for_attachments_stops_at_its_budget() {
     let q = Query::parse("has:attachment");
-    let within = |m: &Message, budget: &mut ShownBudget<'_>| q.matches_within(m, |_| 0, |_| None, || q.read_within(m, budget));
+    let within = |m: &Message, budget: &mut ShownBudget<'_>| q.matches_within(m, |_| 0, |_| None, |need| Read::within(m, need, budget));
     let m = message(&format!("<!-- a body of its own: the budget --><p hidden>{IMG}</p>"));
     let html = m.body.html.as_deref().unwrap().len() as u64;
     assert_eq!(within(&m, &mut ShownBudget::none()), None);
     assert_eq!(within(&m, &mut ShownBudget::of(html - 1)), None);
     assert_eq!(within(&m, &mut ShownBudget { work: u64::MAX, out_of_time: &|| true }), None);
     // Another term settles it without.
-    assert_eq!(Query::parse("has:attachment is:flagged").matches_within(&m, |_| 0, |_| None, Default::default), Some(false));
+    assert_eq!(Query::parse("has:attachment is:flagged").matches_within(&m, |_| 0, |_| None, |_| Read::default()), Some(false));
     let mut budget = ShownBudget::of(html);
     assert_eq!((within(&m, &mut budget), budget.work), (Some(true), 0));
     assert_eq!(within(&m, &mut ShownBudget::none()), Some(true));
@@ -210,4 +210,21 @@ fn a_search_for_attachments_stops_at_its_budget() {
     let mut m = message(&format!("<!-- another of its own: the budget --><p hidden>{IMG}</p>"));
     m.attachments.push(Attachment::new("report.pdf", "application/pdf", vec![1]));
     assert_eq!(within(&m, &mut ShownBudget::none()), Some(true));
+}
+
+/// The words a search looks for in a body are read only when the rest of the message hasn't got
+/// them: a message whose subject has them costs its attachments alone.
+#[test]
+fn a_search_for_attachments_reads_the_text_only_for_words_not_found() {
+    let q = Query::parse("has:attachment invoice");
+    let within = |m: &Message, budget: &mut ShownBudget<'_>| q.matches_within(m, |_| 0, |_| None, |need| Read::within(m, need, budget));
+    let mut m = message(&format!("<!-- a third of its own: the budget --><p>Your invoice</p><p hidden>{IMG}</p>"));
+    let html = m.body.html.as_deref().unwrap().len() as u64;
+    m.subject = "Invoice 7".into();
+    let mut budget = ShownBudget::of(html);
+    assert_eq!((within(&m, &mut budget), budget.work), (Some(true), 0));
+    // In the body alone, they take its text too.
+    m.subject = "Statement 7".into();
+    assert_eq!(within(&m, &mut ShownBudget::none()), None);
+    assert_eq!(within(&m, &mut ShownBudget::of(u64::MAX)), Some(true));
 }

@@ -122,13 +122,15 @@ pub struct Matching<'a> {
     /// The zone whose clock the days of [`Condition::ReceivedBetween`] are by.
     pub zone: Zone,
     /// What the reading pane shows of the body, worked out once for every rule that reads it
-    /// ([`Mailbox::rules_text`](crate::Mailbox::rules_text)); `None`: worked out when read.
+    /// ([`Mailbox::rules_read`](crate::Mailbox::rules_read)); `None`: worked out when read.
     pub shown: Option<&'a str>,
+    /// Whether the message has attachments, worked out so too; `None`: when read.
+    pub files: Option<bool>,
 }
 
 impl Default for Matching<'_> {
     fn default() -> Self {
-        Matching { addresses_only: false, me: "", zone: Zone::fixed(0).unwrap_or_else(Zone::system), shown: None }
+        Matching { addresses_only: false, me: "", zone: Zone::fixed(0).unwrap_or_else(Zone::system), shown: None, files: None }
     }
 }
 
@@ -330,7 +332,7 @@ impl Condition {
             Condition::ToContains(w) => any(w, &|t| to.iter().chain(cc).any(|a| person(a, t))),
             Condition::SubjectContains(w) => any(w, &|t| contains_ci(subject, t)),
             Condition::BodyContains(w) => any_in(w, &[&own_text(m, how), hidden_text]),
-            Condition::HasAttachment => m.has_attachments(),
+            Condition::HasAttachment => how.files.unwrap_or_else(|| m.has_attachments()),
             Condition::Importance(i) => m.importance == *i,
             Condition::From(people) => people.iter().any(|p| is(from, p)),
             Condition::SentTo(people) => people.iter().any(|p| to.iter().chain(cc).any(|a| is(a, p))),
@@ -437,6 +439,12 @@ impl Condition {
     /// costs as much as the sender makes it.
     pub fn reads_text(&self) -> bool {
         matches!(self, Condition::BodyContains(_) | Condition::SubjectOrBodyContains(_))
+    }
+
+    /// Whether it reads which files the message lists ([`Message::has_attachments`]), which may
+    /// take laying out its HTML.
+    pub fn reads_files(&self) -> bool {
+        matches!(self, Condition::HasAttachment)
     }
 
     /// Whether it reads the address of the account whose mail it is ([`Matching::me`]).

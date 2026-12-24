@@ -517,8 +517,8 @@ pub(crate) fn listing(
                         m,
                         offset,
                         |_| None,
-                        || {
-                            if m.body.html.is_none() && !m.body_is_kept() { query.read_within(m, &mut ShownBudget::none()) } else { Read::default() }
+                        |need| {
+                            if m.body.html.is_none() && !m.body_is_kept() { Read::within(m, need, &mut ShownBudget::none()) } else { Read::default() }
                         },
                     ),
                 }
@@ -534,7 +534,7 @@ pub(crate) fn listing(
     for i in costly {
         let Some((m, hit)) = judged.get_mut(i) else { continue };
         let m: &Message = m;
-        *hit = query.matches_within(m, offset, |_| None, || if m.body_is_kept() { Read::default() } else { query.read_within(m, budget) });
+        *hit = query.matches_within(m, offset, |_| None, |need| if m.body_is_kept() { Read::default() } else { Read::within(m, need, budget) });
     }
     let mut unsearched = 0usize;
     let mut shown: Vec<&Message> = judged
