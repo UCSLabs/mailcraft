@@ -382,7 +382,7 @@ fn save_as(s: &mut Session, v: &Value) -> CmdResult {
     #[cfg(not(target_arch = "wasm32"))]
     let r = {
         refuse_while_importing(s)?;
-        let bytes = crate::store::save_single_with(std::path::Path::new(&path), &s.mailbox, |id| s.loaded_message(id).map_err(|e| e.to_string()))
+        let bytes = crate::store::save_single_with(std::path::Path::new(&path), &s.mailbox, |id| s.loaded_for_copy(id).map_err(|e| e.to_string()))
             .map_err(fail)?;
         json!({"path": path, "bytes": bytes})
     };
@@ -573,12 +573,20 @@ fn export_folder(s: &mut Session, v: &Value) -> CmdResult {
     let folder = s.mailbox.folder(id).ok_or_else(|| failed!("no folder with id {id}", id))?;
     // Each message whole: what the mailbox keeps outside memory goes into the file.
     let mut whole: Vec<std::sync::Arc<mailcraft_model::Message>> = Vec::new();
+    let mut unread = 0usize;
     for m in s.mailbox.messages_in(id) {
-        whole.push(s.loaded_to_write(m.id)?);
+        match s.loaded_to_write(m.id) {
+            Ok(m) => whole.push(m),
+            // (Its text or a file can't be read here: it isn't in full on this computer either.)
+            Err(e) => {
+                log::warn!("export: message {} can't be read whole: {e}", m.id);
+                unread = unread.saturating_add(1);
+            }
+        }
     }
     // A preview is not the message (#653): a folder kept as a backup and then deleted on its
     // server would leave stubs. Nothing is written, and the owner is told how many are missing.
-    let stubs = whole.iter().filter(|m| m.only_a_part_here()).count();
+    let stubs = whole.iter().filter(|m| m.only_a_part_here()).count().saturating_add(unread);
     if stubs > 0 {
         return Err(failed!(
             "Can't export “{folder}” whole. Messages not in full on this computer: {n}. Open those messages once you're online (or keep all mail offline in the account's settings), then export again. A message too large to download can't be exported.",

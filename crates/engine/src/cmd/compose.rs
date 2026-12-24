@@ -1155,13 +1155,12 @@ fn numbered(name: String, taken: &[Attachment]) -> String {
 /// Message `id` whole as an `.eml` attachment, as Forward as Attachment and Attach Item attach
 /// it, read in first: refused when its text can't be read here or was never downloaded.
 fn eml_attachment(s: &Session, id: Id) -> Result<Attachment, CmdError> {
-    let m = s.loaded_message(id)?;
-    if m.kept.as_deref().is_some_and(|k| k.failed) {
-        return Err(failed!(
-            "the text of “{subject}” can't be read on this computer, so it can't be forwarded as an attachment",
-            subject = subject_of(&m)
-        ));
-    }
+    let m = s.loaded_message(id).map_err(|e| match s.mailbox.message(id).filter(|m| m.kept.as_deref().is_some_and(|k| k.failed)) {
+        Some(m) => {
+            failed!("the text of “{subject}” can't be read on this computer, so it can't be forwarded as an attachment", subject = subject_of(m))
+        }
+        None => e,
+    })?;
     if not_downloaded(&m) {
         return Err(too_large_to_download(&m));
     }

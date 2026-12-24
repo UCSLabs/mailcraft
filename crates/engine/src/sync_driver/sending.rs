@@ -183,7 +183,7 @@ impl Session {
         // (What it holds, and a message it records as to be Encrypted, are changes to the mailbox
         // like any other: autosave keeps them, #2222.)
         let was = std::mem::take(&mut self.dirty);
-        let kept = graph_send::hold_kept_encrypted(self, account);
+        let kept = graph_send::hold_what_cannot_go(self, account);
         if self.dirty {
             self.mailbox_changed();
         }
@@ -194,8 +194,9 @@ impl Session {
             self.mailbox_changed();
             return said.into_iter().next();
         }
-        // (One newly held because it is kept Encrypted says so too, CodeRabbit on #1116.)
-        kept.then(|| graph_send::KEPT_ENCRYPTED_HELD.to_string())
+        // (One newly held because it is kept Encrypted, or can't be read here, says so too,
+        // CodeRabbit on #1116.)
+        kept.map(str::to_string)
     }
 
     /// Whether the Outbox of the shared mailbox `account` waits for the owner's permission to send

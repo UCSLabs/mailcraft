@@ -30535,7 +30535,7 @@ msgid "the mailbox wasn't opened"
 msgstr "poštovní schránka nebyla otevřena"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "the message as it was kept can't be read just now, so it stays held"
 msgstr "zprávu tak, jak byla uložena, teď nelze přečíst, proto zůstává pozdržena"

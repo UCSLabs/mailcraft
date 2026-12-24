@@ -29033,7 +29033,7 @@ msgid "the mailbox wasn't opened"
 msgstr "das Postfach wurde nicht geöffnet"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "the message as it was kept can't be read just now, so it stays held"
 msgstr "die Nachricht kann so, wie sie aufbewahrt wurde, gerade nicht gelesen werden und bleibt daher zurückgehalten"

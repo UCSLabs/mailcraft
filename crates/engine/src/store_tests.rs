@@ -2160,6 +2160,9 @@ mod original;
 #[path = "store_lost_content_tests.rs"]
 mod lost_content;
 
+#[path = "store_unreadable_tests.rs"]
+mod unreadable;
+
 #[path = "store_send_state_tests.rs"]
 mod send_state;
 

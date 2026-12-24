@@ -3668,9 +3668,88 @@ impl Session {
     /// [`Session::loaded_message_where`] with every attachment, and the bytes a Digitally signed
     /// or Encrypted message came as (#30), which is what writing it whole writes. An original
     /// that can't be read is no reason to keep the message from going anywhere: the copy is
-    /// without it then (built from the parts, as before it was kept), with a line in the log.
+    /// without it then (built from the parts, as before it was kept), with a line in the log;
+    /// unless its parts are only a note, the message being in those bytes alone (one kept
+    /// Encrypted, or sent so).
+    ///
+    /// A text that couldn't be read before ([`mailcraft_model::KeptBody::failed`]) is read again, and
+    /// is an error when it still can't be: what the message says in its place is never the
+    /// message, so it is never sent, put on a server, exported or written over.
     pub fn loaded_message(&self, id: Id) -> Result<Arc<Message>, CmdError> {
-        let m = self.with_header_block(self.loaded_message_where(id, |_| true)?);
+        let m = self.mailbox.messages.get(&id).ok_or_else(|| failed!("no message with id {id}", id))?;
+        let m = if m.kept.as_deref().is_some_and(|k| k.failed) {
+            let mut again = self.text_read_again(m)?;
+            loaded_into(&mut again, |part| self.content(id, part), &|_| true)?;
+            Arc::new(again)
+        } else {
+            self.loaded_message_where(id, |_| true)?
+        };
+        self.with_original(id, m, true)
+    }
+
+    /// [`Session::loaded_message`] for a copy of the whole mailbox (File › Save As, an export of
+    /// it): a text that can't be read says so in its place there too, so that one lost for good
+    /// never keeps the rest from being copied. The mailbox itself is as it was.
+    pub(crate) fn loaded_for_copy(&self, id: Id) -> Result<Arc<Message>, CmdError> {
+        self.loaded_message(id).or_else(|_| self.with_original(id, self.loaded_message_where(id, |_| true)?, false))
+    }
+
+    /// [`Session::loaded_message`] for a message about to be sent or to go up as a draft: also an
+    /// error when the bytes it is kept as (#30) can't be read, which may be all there is of it.
+    pub(crate) fn loaded_to_send(&self, id: Id) -> Result<Arc<Message>, CmdError> {
+        let whole = self.loaded_message(id)?;
+        if whole.original.is_none() && self.mailbox.message(id).is_some_and(|m| m.original.is_some()) {
+            return Err(CmdError::Failed("the message as it was kept can't be read just now, so it stays held".into()));
+        }
+        Ok(whole)
+    }
+
+    /// Message `m`, whose text or HTML couldn't be read before, with them read now from where they
+    /// are still named; an error when they still can't be.
+    fn text_read_again(&self, m: &Message) -> Result<Message, CmdError> {
+        let mut copy = Message::clone(m);
+        let Some(kept) = copy.kept.take() else { return Ok(copy) };
+        let noted = copy.body.text == crate::store_placeholder();
+        // (Where what is missing was isn't known.)
+        if kept.text.is_none() && (noted || kept.html.is_none()) {
+            return Err(CmdError::Failed(crate::store_placeholder().into()));
+        }
+        if let Some(r) = kept.text {
+            copy.body.text = text_of(&self.fetch(&r)?);
+        }
+        if let Some(r) = kept.html.filter(|_| copy.body.html.is_none()) {
+            copy.body.html = Some(text_of(&self.fetch(&r)?));
+        }
+        // (What the sender hid is no hidden text when it can't be read, as in [`loaded_into`].)
+        if let Some(bytes) = kept.hidden.filter(|_| copy.hidden_text.is_empty()).and_then(|r| self.fetch(&r).ok()) {
+            copy.hidden_text = text_of(&bytes);
+        }
+        Ok(copy)
+    }
+
+    /// The text of message `id`, which couldn't be read before, can be again
+    /// ([`Session::loaded_message`]): it is on disk and named, to be brought in when it is wanted, as
+    /// one never asked for, instead of saying that it is unavailable until the mailbox is opened anew.
+    pub(crate) fn text_is_back(&mut self, id: Id) {
+        let Some(m) = self.mailbox.messages.get(&id).filter(|m| m.kept.as_deref().is_some_and(|k| k.failed)) else { return };
+        let mut copy = Message::clone(m);
+        if let Some(kept) = copy.kept.as_deref_mut() {
+            kept.failed = false;
+            if kept.text.is_some() && copy.body.text == crate::store_placeholder() {
+                copy.body.text = String::new();
+            }
+            kept.text_hash = mailcraft_model::text_hash(&copy.body.text);
+        }
+        self.put_message(id, copy);
+        self.display_failed.remove(&id);
+        self.loads += 1;
+    }
+
+    /// `m`, message `id` with its parts in memory, with its header block and the bytes it came as
+    /// (#30) too. Without those when they can't be read; an error instead, when `strict`, for one
+    /// whose parts are only a note.
+    fn with_original(&self, id: Id, m: Arc<Message>, strict: bool) -> Result<Arc<Message>, CmdError> {
+        let m = self.with_header_block(m);
         if m.original.as_ref().is_none_or(|o| o.is_loaded()) {
             return Ok(m);
         }
@@ -3682,6 +3761,11 @@ impl Session {
                 }
             }
             Err(e) => {
+                // (Kept Encrypted, or sent so: `encrypt` stays on the copy in Sent Items.)
+                if strict && (m.sealed_draft || m.encrypt == Some(true)) {
+                    self.want_original(id);
+                    return Err(e);
+                }
                 log::warn!("message {id}: the bytes it came as couldn't be read ({e}); it is written from its parts and asked for again");
                 copy.original = None;
                 self.want_original(id);
@@ -4439,8 +4523,9 @@ impl Session {
     pub fn loaded_mailbox(&self) -> Result<Mailbox, CmdError> {
         let mut mailbox = self.mailbox.clone();
         for (id, m) in &self.mailbox.messages {
-            if !m.is_loaded() || !m.header_block.is_loaded() {
-                mailbox.messages.insert(*id, self.loaded_message(*id)?);
+            let failed = m.kept.as_deref().is_some_and(|k| k.failed);
+            if failed || !m.is_loaded() || !m.header_block.is_loaded() {
+                mailbox.messages.insert(*id, self.loaded_for_copy(*id)?);
             }
         }
         Ok(mailbox)
@@ -4453,10 +4538,11 @@ impl Session {
         outbox
             .into_iter()
             .filter_map(|m| {
-                if m.is_loaded() && m.header_block.is_loaded() {
+                // (A text that couldn't be read says so in its place: in memory, but not the text.)
+                if m.is_loaded() && m.header_block.is_loaded() && !m.kept.as_deref().is_some_and(|k| k.failed) {
                     return Some(m);
                 }
-                match self.loaded_message(m.id) {
+                match self.loaded_to_send(m.id) {
                     // (With the Outbox message's own slot for what it goes as, so that the Encrypted
                     // message the host makes of this copy reaches it, and Sent Items keeps that,
                     // never the clear text: CodeRabbit on #1116.)
