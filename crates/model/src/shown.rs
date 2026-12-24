@@ -25,7 +25,7 @@ use crate::{Attachment, Message};
 
 /// Largest picture part the reading pane looks at, in bytes; Save Picture As saves up to the same.
 pub const MAX_PICTURE_BYTES: usize = 24 * 1024 * 1024;
-/// Most pictures' addresses kept from one body.
+/// Most content ids kept from one body.
 pub const MAX_SHOWN_IDS: usize = 4_096;
 /// Most tokens (start tags, end tags and runs of text) read of one body.
 pub(crate) const MAX_TOKENS: usize = 500_000;
@@ -36,29 +36,37 @@ const MAX_ID_BYTES: usize = 998;
 /// reading pane reads its address (without `cid:` and any angle brackets) and with `%xx` decoded,
 /// in lower case; and whether a cap was met, so that it may ask for others too.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ShownIds(Arc<HashSet<String>>, bool);
+pub struct ShownIds {
+    /// Those some look of the message has a place for.
+    shown: Arc<HashSet<String>>,
+    /// The others, when not every look was read: one that wasn't may have a place for them.
+    unsettled: Arc<HashSet<String>>,
+    /// A cap cut the reading of the addresses short.
+    cut: bool,
+}
 
 impl ShownIds {
     /// Whether `content_id` is one of them, without regard to letter case (as [`part_for`] finds
     /// the part a `cid:` address names).
     pub fn shows(&self, content_id: &str) -> bool {
-        !content_id.is_empty() && self.0.contains(&content_id.to_ascii_lowercase())
+        !content_id.is_empty() && self.shown.contains(&content_id.to_ascii_lowercase())
     }
 
-    /// Whether the pane may draw the part `content_id` names: it is one of them, or they aren't
-    /// all of them ([`ShownIds::is_whole`]). For what is brought in for the pane to draw.
+    /// Whether the pane may draw the part `content_id` names: it is one of them, or an `<img>`
+    /// asks for it that only a look not read may have a place for. For what is brought in for the
+    /// pane to draw; never a part no `<img>` asks for.
     pub fn may_show(&self, content_id: &str) -> bool {
-        self.shows(content_id) || (!content_id.is_empty() && !self.is_whole())
+        self.shows(content_id) || (!self.unsettled.is_empty() && self.unsettled.contains(&content_id.to_ascii_lowercase()))
     }
 
     /// Whether these are all of them: no cap cut the reading short.
     pub fn is_whole(&self) -> bool {
-        !self.1
+        !self.cut
     }
 
     /// Whether any `<img>` asks for a part by `cid:`.
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.shown.is_empty()
     }
 }
 
@@ -167,8 +175,8 @@ impl<'a> PartIndex<'a> {
 /// draw, in any look; a picture of two pixels or less is a spacer, no file to list: both count. A
 /// picture every look leaves out (in a `<template>`, hidden by the `hidden` attribute or a style,
 /// past the most blocks the pane lays out) doesn't, so that its file is listed (#2806). With more
-/// looks than are read, a picture none of those read has a place for doesn't count, and the ids
-/// are not whole.
+/// looks than are read, a picture none of those read has a place for doesn't count, but the pane
+/// may still draw it ([`ShownIds::may_show`]).
 ///
 /// Asked every frame of the message shown: worked out once for a body and remembered
 /// (`remembered_ids`).
@@ -189,27 +197,27 @@ pub fn shown_ids(html: &str) -> ShownIds {
 
 /// [`shown_ids`], worked out: `sources` are the addresses `html` asks for.
 fn ids_of(html: &str, mut sources: mailcraft_html::CidSources<'_>) -> ShownIds {
-    let mut asked = HashSet::new();
-    let mut capped = false;
+    // The addresses as written, for the layout to find; and the ids they name, which are capped:
+    // however many ways one id is written, it is one.
+    let (mut asked, mut ids) = (HashSet::new(), HashSet::new());
     for src in sources.by_ref() {
-        if asked.len() >= MAX_SHOWN_IDS && !asked.contains(&src) {
-            capped = true;
+        if ids.len() >= MAX_SHOWN_IDS {
             break;
         }
-        if content_id(src.as_bytes()).is_some() {
-            asked.insert(src);
-        }
+        let Some(names) = names(&src) else { continue };
+        ids.extend(names);
+        asked.insert(src);
     }
-    let (shown, every) = mailcraft_html::cids_shown(html, &asked);
-    let mut out = HashSet::new();
-    for id in shown.iter().filter_map(|src| content_id(src.as_bytes())) {
-        let decoded = percent_decode(&id);
-        if decoded != id {
-            out.insert(decoded.to_ascii_lowercase());
-        }
-        out.insert(id.to_ascii_lowercase());
-    }
-    ShownIds(Arc::new(out), capped || sources.cut() || !every)
+    let (found, every) = mailcraft_html::cids_shown(html, &asked);
+    let shown: HashSet<String> = found.iter().filter_map(|src| names(src)).flatten().collect();
+    let unsettled = if every { HashSet::new() } else { ids.difference(&shown).cloned().collect() };
+    ShownIds { shown: Arc::new(shown), unsettled: Arc::new(unsettled), cut: sources.cut() || ids.len() >= MAX_SHOWN_IDS }
+}
+
+/// The id a picture's address `src` names, as written and with `%xx` decoded, in lower case.
+fn names(src: &str) -> Option<[String; 2]> {
+    let id = content_id(src.as_bytes())?;
+    Some([percent_decode(&id).to_ascii_lowercase(), id.to_ascii_lowercase()])
 }
 
 /// The content id a `src` value names, when it is a `cid:` address.
@@ -618,7 +626,7 @@ pub(crate) mod remembered_ids {
     }
 
     fn cost(ids: &ShownIds) -> usize {
-        ids.0.iter().fold(ENTRY, |n, id| n.saturating_add(id.len()).saturating_add(ID))
+        ids.shown.iter().chain(ids.unsettled.iter()).fold(ENTRY, |n, id| n.saturating_add(id.len()).saturating_add(ID))
     }
 
     fn cache() -> &'static Mutex<Cache> {

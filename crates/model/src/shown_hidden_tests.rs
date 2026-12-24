@@ -7,7 +7,7 @@
 use proptest::prelude::*;
 
 use crate::search::Query;
-use crate::shown::{remembered, remembered_ids, shown_ids};
+use crate::shown::{MAX_SHOWN_IDS, remembered, remembered_ids, shown_ids};
 use crate::{Attachment, Body, Condition, Message};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
@@ -88,9 +88,49 @@ fn past_the_most_looks_a_hidden_picture_is_listed_and_may_still_be_drawn() {
     let html = format!("<style>.h {{ display: none }} {rules}</style><p class=h>{IMG}</p>");
     assert!(listed(&html));
     let ids = shown_ids(&html);
-    assert!(!ids.is_whole() && ids.may_show(ID) && !ids.may_show(""));
-    let whole = shown_ids(&format!("<p hidden>{IMG}</p>"));
-    assert!(whole.is_whole() && !whole.may_show(ID));
+    assert!(ids.is_whole() && ids.may_show(ID) && ids.may_show("LOGO@a.example"));
+    // Never a part no `<img>` asks for.
+    assert!(!ids.may_show("other@a.example") && !ids.may_show(""));
+    // Every look read: none draws it.
+    assert!(!shown_ids(&format!("<p hidden>{IMG}</p>")).may_show(ID));
+}
+
+/// However many ways one id is written, it is one of the ids kept: the picture named after them is
+/// still shown in place.
+#[test]
+fn an_id_written_in_many_ways_is_one() {
+    let written = |i: usize| -> String {
+        let id = "abcdefghijklm".char_indices().map(|(at, c)| if i >> at & 1 == 1 { c.to_ascii_uppercase() } else { c });
+        id.collect()
+    };
+    let many: String = (0..MAX_SHOWN_IDS * 2).map(|i| format!("<img src=\"cid:{}\">", written(i))).collect();
+    let html = format!("<div hidden>{many}</div>{IMG}");
+    assert!(!listed(&html) && shown_ids(&html).is_whole());
+}
+
+/// Parts kept outside memory, one that `<img>`s hidden in the looks read ask for and one none asks
+/// for: with more looks than are read, a rule about attachments, which both answer by being
+/// listed, waits for neither's bytes; one about words waits for the first alone.
+#[test]
+fn past_the_most_looks_a_rule_waits_only_for_what_it_turns_on() {
+    let kept = |id: &str| Attachment {
+        content_id: id.into(),
+        inline: true,
+        kept: Some(crate::ContentRef { sha256: [0; 32], len: 9 }),
+        ..Attachment::new("a.png", "image/png", Vec::new())
+    };
+    let rules: String = (0..40).map(|i| format!("@media (max-width: {}px) {{ .x{i} {{ color: red }} }}", 300 + i * 10)).collect();
+    let html = format!("<style>.h {{ display: none }} {rules}</style><p>Hello</p><p class=h>{IMG}</p>");
+    let wants = |condition: Condition| {
+        let mut mb = crate::Mailbox::with_local_account("Ada Lovelace", "ada@example.org");
+        mb.rules.push(crate::Rule { id: 1, enabled: true, conditions: vec![condition], ..Default::default() });
+        let rules_waiting = Some(Box::new(crate::RulesWaiting { deferred: true, ..Default::default() }));
+        let m = Message { rules_waiting, attachments: vec![kept(ID), kept("other@a.example")], ..message(&html) };
+        let parts = mb.rule_parts_shown(&m);
+        [parts.wants(&m.attachments[0]), parts.wants(&m.attachments[1])]
+    };
+    assert_eq!(wants(Condition::HasAttachment), [false, false]);
+    assert_eq!(wants(Condition::BodyContains(vec!["plan".into()])), [true, false]);
 }
 
 /// What a body shows is worked out once and stays right for another body.

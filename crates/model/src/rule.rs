@@ -197,7 +197,9 @@ impl RuleParts {
                 Condition::MeetingRequest => parts.calendars = true,
                 // A picture the body shows is no attachment, and is one by its bytes: read unless
                 // another file is listed whatever they are ([`Message::listed_attachments`]).
-                Condition::HasAttachment => parts.pictures |= m.attachments.iter().all(|a| a.inline && parts.may_show(a)),
+                Condition::HasAttachment => {
+                    parts.pictures |= m.attachments.iter().all(|a| a.inline && parts.shows(a));
+                }
                 Condition::FromContains(_)
                 | Condition::ToContains(_)
                 | Condition::SubjectContains(_)
@@ -243,8 +245,14 @@ impl RuleParts {
         self.pictures && self.may_show(a) && (a.inline || crate::shown::declares_picture(a))
     }
 
-    /// Whether the body may show `a` in place, if it is a picture.
+    /// Whether the body may show `a` in place, if it is a picture: what its words turn on.
     fn may_show(&self, a: &Attachment) -> bool {
+        !a.content_id.is_empty() && self.shown.as_ref().is_none_or(|ids| ids.may_show(&a.content_id))
+    }
+
+    /// Whether `a`, if it is a picture, is left out of the attachment list. (One only a look not
+    /// read may draw is listed, whatever its bytes: [`crate::shown::ShownIds::shows`].)
+    fn shows(&self, a: &Attachment) -> bool {
         !a.content_id.is_empty() && self.shown.as_ref().is_none_or(|ids| ids.shows(&a.content_id))
     }
 }
