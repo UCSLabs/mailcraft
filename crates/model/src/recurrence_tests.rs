@@ -77,6 +77,15 @@ fn the_end_of_a_moved_series_is_found_by_counting() {
     assert_eq!(ends(&fifth, d(2026, 1, 30), d(2026, 7, 29), d(2025, 10, 31)), Some(d(2026, 10, 30)));
     // No end, as some programs write it.
     assert_eq!(ends(&monthly, d(2026, 1, 2), d(9999, 12, 31), d(2026, 1, 1)), Some(d(9999, 12, 30)));
+    // Named weekdays are not evenly apart; one that goes by others now has no such end.
+    let named = |days: &[Weekday]| Recurrence { by_day: days.to_vec(), ..Recurrence::every(Freq::Weekly) };
+    let both = named(&[Weekday::Mon, Weekday::Wed]);
+    assert_eq!(ends(&both, d(2026, 11, 2), d(2026, 11, 30), d(2026, 11, 4)), Some(d(2026, 12, 2)));
+    assert_eq!(ends(&both, d(2026, 11, 4), d(2026, 12, 2), d(2026, 11, 2)), Some(d(2026, 11, 30)));
+    // (Ten of them, not as many days later.)
+    assert_eq!(ends(&both, d(2026, 11, 2), d(2026, 12, 2), d(2026, 11, 4)), Some(d(2026, 12, 7)));
+    let until = Recurrence { until: Some(d(2026, 11, 30)), ..both };
+    assert_eq!(until.until_moved(d(2026, 11, 2), &named(&[Weekday::Tue, Weekday::Fri]), d(2026, 11, 3)), None);
     // Before its own start there is nothing to count.
     assert_eq!(ends(&monthly, d(2026, 1, 2), d(2025, 12, 1), d(2026, 1, 3)), Some(d(2025, 12, 2)));
 }

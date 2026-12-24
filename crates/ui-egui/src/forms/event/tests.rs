@@ -931,6 +931,13 @@ fn the_end_of_a_series_follows_its_start() {
     f.start_date = "2026-11-02".into();
     f.start_moved(true);
     assert_eq!(f.repeat.until, "2026-12-23");
+    // On two days a week, it goes on for as many occurrences.
+    let rule = json!({"freq": "weekly", "byDay": ["mon", "wed"], "until": "2026-11-30"});
+    let id = s.run("calendar.new", &json!({"title": "Kurs", "start": "2026-11-02T09:00", "recurrence": rule})).unwrap()["id"].as_u64().unwrap();
+    let mut f = EventForm::edit(&s, &json!({"id": id})).unwrap();
+    f.start_date = "2026-11-04".into();
+    f.start_moved(true);
+    assert_eq!(f.repeat.until, "2026-12-02");
 }
 
 #[test]

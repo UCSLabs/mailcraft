@@ -541,20 +541,27 @@ impl Recurrence {
     }
 
     /// Whether the series goes by its start's own day: it names no weekday, or only the one it
-    /// starts on (`start`).
+    /// starts on (`start`), or is on every day.
     pub fn goes_by(&self, start: Date) -> bool {
-        self.by_day.is_empty() || self.by_day == [start.weekday()]
+        let daily = matches!(self.freq, Freq::Daily | Freq::Weekly) && self.step() == 1 && self.distinct_days() == 7;
+        self.by_day.is_empty() || self.by_day == [start.weekday()] || daily
     }
 
-    /// The day a series that goes by its start ends on once it starts on `to` by the rule `now`
-    /// instead of on `from` by this one: its last occurrence stays the last.
+    /// The day a series ends on once it starts on `to` by the rule `now` instead of on `from` by
+    /// this one: its last occurrence stays the last. `None` when it has no such end, or goes by
+    /// other weekdays now.
     pub fn until_moved(&self, from: Date, now: &Recurrence, to: Date) -> Option<Date> {
         let until = self.until?;
         let moved = until.add_days(from.days_until(to));
-        if matches!(self.freq, Freq::Daily | Freq::Weekly) {
+        let goes = self.goes_by(from) && now.goes_by(to);
+        if !goes && self.by_day != now.by_day {
+            return None;
+        }
+        if goes && matches!(self.freq, Freq::Daily | Freq::Weekly) {
             return Some(moved);
         }
-        // (A month can lack the day: the same number of occurrences.)
+        // (A month can lack the day, and named weekdays are not evenly apart: the same number of
+        // occurrences.)
         // (An end no occurrence comes after, the year 9999, moves by the days.)
         let last = self.days(from).position(|day| day > until).and_then(|many| many.checked_sub(1));
         Some(last.and_then(|n| now.days(to).nth(n)).unwrap_or(moved))

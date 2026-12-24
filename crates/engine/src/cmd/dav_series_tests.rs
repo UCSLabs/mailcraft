@@ -505,9 +505,8 @@ fn a_series_moved_past_midnight_here_skips_the_same_days_there() {
 /// deleted here stays deleted. So it is with one that names every weekday.
 #[test]
 fn a_daily_series_moved_within_its_day_here_skips_the_same_day() {
-    let within = ["2026-11-02T02:00", "2026-11-02T17:00"];
-    let beyond = ["2026-11-02T02:00", "2026-11-02T17:00", "2026-11-03T02:00", "2026-11-03T17:00", "2026-11-02T17:00"];
-    for (rule, starts) in [("RRULE:FREQ=DAILY", &beyond[..]), ("RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA,SU", &within[..])] {
+    let starts = ["2026-11-02T02:00", "2026-11-02T17:00", "2026-11-03T02:00", "2026-11-03T17:00", "2026-11-02T17:00"];
+    for rule in ["RRULE:FREQ=DAILY", "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA,SU"] {
         let (mut s, _, series, dir) = kept("daily-elsewhere", &weekly().replace(RULE, rule));
         s.clock.offset = None;
         s.clock.zone = Some(mailcraft_time::Zone::named("Europe/Berlin").unwrap());
@@ -519,6 +518,57 @@ fn a_daily_series_moved_within_its_day_here_skips_the_same_day() {
             assert_eq!(s.mailbox.event(series).unwrap().exceptions, [day("2026-11-09")], "{rule} {start}");
         }
         let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// Named weekdays are those by the series' own clock: Berlin's Monday afternoon is Tuesday in
+/// Tokyo, and the occurrence skipped stays skipped, whichever day here it is on.
+#[test]
+fn a_series_on_named_weekdays_moved_past_midnight_here_skips_the_same_occurrence() {
+    for (rule, starts, skipped, wanted) in [
+        ("MO,WE", &["2026-11-02T17:00", "2026-11-10T01:00"][..], &["2026-11-09"][..], &["2026-11-10"][..]),
+        // The same day here, by another weekday there.
+        ("MO,TU,WE,TH,FR", &["2026-11-03T02:00", "2026-11-03T17:00"], &["2026-11-12"], &["2026-11-12"]),
+        // (A day skipped before the start says nothing.)
+        (
+            "MO,TU,WE,TH,FR",
+            &["2026-11-03T02:00", "2026-11-10T02:00", "2026-11-10T17:00"],
+            &["2026-11-05", "2026-11-12"],
+            &["2026-11-05", "2026-11-12"],
+        ),
+        // It shows only one of the two days skipped then: both go by the weekday there.
+        ("MO,TU", &["2026-11-03T02:00", "2026-11-03T17:00"], &["2026-11-10", "2026-11-11"], &["2026-11-09", "2026-11-10"]),
+    ] {
+        let doc = weekly().replace(RULE, &format!("RRULE:FREQ=WEEKLY;BYDAY={rule}")).replace("EXDATE;TZID=Europe/Berlin:20261109T090000\r\n", "");
+        let (mut s, _, series, dir) = kept("named-elsewhere", &doc);
+        s.clock.offset = None;
+        s.clock.zone = Some(mailcraft_time::Zone::named("Asia/Tokyo").unwrap());
+        assert!(s.settle_zone());
+        s.run("calendar.move", &json!({"id": series, "start": starts[0]})).unwrap();
+        for day in skipped {
+            s.run("calendar.delete", &json!({"id": series, "occurrence": day})).unwrap();
+        }
+        let days = |days: &[&str]| days.iter().map(|d| day(d)).collect::<Vec<_>>();
+        assert_eq!(s.mailbox.event(series).unwrap().exceptions, days(skipped), "{rule}");
+        for start in &starts[1..] {
+            s.run("calendar.move", &json!({"id": series, "start": start})).unwrap();
+        }
+        assert_eq!(s.mailbox.event(series).unwrap().exceptions, days(wanted), "{rule}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// On two days a week, a series that starts on the other one goes on for as many occurrences.
+#[test]
+fn a_series_on_named_weekdays_moved_ends_by_occurrence() {
+    let (mut s, _) = session();
+    let own = s.mailbox.calendars.iter().find(|c| c.origin.account == 0).unwrap().id;
+    let rule = json!({"freq": "weekly", "byDay": ["mon", "wed"], "until": "2026-11-30"});
+    let v = json!({"title": "Kurs", "calendar": own, "start": "2026-11-02T09:00", "recurrence": rule});
+    let e = s.run("calendar.new", &v).unwrap()["id"].as_u64().unwrap();
+    for (cmd, start, until) in [("calendar.move", "2026-11-04T09:00", "2026-12-02"), ("calendar.edit", "2026-11-02T10:00", "2026-11-30")] {
+        s.run(cmd, &json!({"id": e, "start": start})).unwrap();
+        assert_eq!(s.mailbox.event(e).unwrap().recurrence.as_ref().unwrap().until, Some(day(until)), "{cmd}");
     }
 }
 

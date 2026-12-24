@@ -211,8 +211,9 @@ fn days_follow(s: &Session, before: &Event, e: &mut Event, ends: bool) {
     // (Skipped days are named by the day here, the rule goes by the series' own clock.)
     let (from, to) = (start_there(before, &here), start_there(e, &here));
     let (shown, by) = (before.start.date.days_until(e.start.date), from.days_until(to));
-    let goes = (old.freq, old.interval.max(1)) == (new.freq, new.interval.max(1)) && old.goes_by(from) && new.goes_by(to);
-    let until = old.until_moved(from, new, to).filter(|_| goes && ends && by != 0);
+    let alike = (old.freq, old.interval.max(1)) == (new.freq, new.interval.max(1));
+    let goes = alike && old.goes_by(from) && new.goes_by(to);
+    let until = old.until_moved(from, new, to).filter(|_| alike && ends && by != 0);
     if let Some(last) = before.exceptions.iter().max().filter(|_| shown != 0 || by != 0) {
         // The same occurrence by its number: a month can lack the day.
         let (off_was, off_is) = (from.days_until(before.start.date), to.days_until(e.start.date));
@@ -234,9 +235,14 @@ fn days_follow(s: &Session, before: &Event, e: &mut Event, ends: bool) {
         let same_days = if goes { onto_itself() } else { None };
         let (fewer, more) = same_days.unwrap_or_default();
         let is: Vec<Date> = new.days(to).take(was.len().saturating_add(more)).collect();
-        // (One that names its weekdays stays on them, and so do the days it skips; another time on
-        // the same day there can be another day here.)
-        let apart = if goes || by == 0 { shown } else { 0 };
+        // One that names its weekdays stays on them by its own clock, and so do the days it skips;
+        // at another time on the same day here, they stay the days they are if it shows them all
+        // (but those before its start).
+        let stays = || {
+            let on: Vec<Date> = new.days(to).map(|day| day.add_days(off_is)).take_while(|day| *day <= last.add_days(off_was)).collect();
+            before.exceptions.iter().all(|day| *day < e.start.date || on.binary_search(day).is_ok())
+        };
+        let apart = if goes || (shown == 0 && stays()) { shown } else { shown.saturating_sub(by) };
         let follows = |day: &Date| {
             let n = was.binary_search(&day.add_days(-off_was)).ok();
             match n.and_then(|n| is.get(n.checked_sub(fewer)?.saturating_add(more))) {
