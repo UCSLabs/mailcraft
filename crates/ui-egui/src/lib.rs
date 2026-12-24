@@ -6827,7 +6827,7 @@ impl MailApp {
             return;
         }
         let Some(key) = self.session.mailbox.account(account).map(|a| Self::secret_key("password", a)) else { return };
-        if self.secret_cache.get(&key).map(|kept| &**kept) != Some(sent) {
+        if self.secret_cache.get(&key).map(|kept| &**kept) != Some(sent) && !self.hold_accepted_password(account, &key, sent) {
             self.remember("password", account, sent);
         }
     }
