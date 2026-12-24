@@ -52,6 +52,9 @@ pub const MAX_KEPT_BYTES: usize = 128 * 1024 * 1024;
 pub const MAX_VALUES: usize = MAX_ADDRESS_LIST * 32;
 /// The most bytes of certificates held for a whole address list.
 pub const MAX_CERTIFICATE_BYTES: usize = 64 * 1024 * 1024;
+/// The longest `OABUrl` taken: with the account's own host in it and a file's name after it, it is
+/// still an address a request can go to ([`check_endpoint`]).
+const MAX_OAB_URL: usize = 1024;
 /// The longest file name taken from the table of contents.
 const MAX_FILE_NAME: usize = 128;
 /// `ver` of a version 4 full details file in the table of contents.
@@ -93,9 +96,10 @@ pub fn oab_url(body: &[u8], ews_url: &str) -> Result<Option<String>, Error> {
 pub fn oab_url_here(body: &[u8], ews_url: &str) -> Result<Option<String>, Error> {
     let here = origin(ews_url).ok_or(Error::Unexpected)?;
     Ok(oab_urls(body)?.iter().find_map(|url| {
-        let path = url.get(origin(url)?.len()..)?;
+        let there = origin(url)?;
+        let path = url.get(there.len()..)?;
         let plain = path.len() > 1 && !path.contains("//") && !path.contains('%') && !path.split('/').any(|part| part == "..");
-        (url.starts_with("https://") && plain).then(|| format!("{here}{path}"))
+        (there.starts_with("https://") && plain).then(|| format!("{here}{path}"))
     }))
 }
 
@@ -110,7 +114,7 @@ fn oab_urls(body: &[u8]) -> Result<Vec<String>, Error> {
     Ok(account
         .all("Protocol")
         .map(|protocol| protocol.text_of("OABUrl"))
-        .filter(|url| !url.contains(['?', '#']) && check_endpoint(url).is_ok())
+        .filter(|url| url.len() <= MAX_OAB_URL && !url.contains(['?', '#']) && check_endpoint(url).is_ok())
         .map(|url| if url.ends_with('/') { url.to_owned() } else { format!("{url}/") })
         .collect())
 }

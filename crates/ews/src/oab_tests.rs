@@ -177,16 +177,19 @@ fn a_passing_failure_at_the_path_does_not_say_there_is_none() {
 /// An address no request can go to is passed over for the next one, on either host.
 #[test]
 fn an_address_no_request_can_go_to_is_passed_over() {
-    let two = |host: &str| {
+    let two = |host: &str, first: &str| {
         format!(
             "<Autodiscover xmlns=\"http://schemas.microsoft.com/exchange/autodiscover/responseschema/2006\">\
              <Response xmlns=\"http://schemas.microsoft.com/exchange/autodiscover/outlook/responseschema/2006a\"><Account>\
-             <Protocol><OABUrl>https://{host}/OAB/\u{f6}/</OABUrl></Protocol>\
+             <Protocol><OABUrl>https://{host}/{first}/</OABUrl></Protocol>\
              <Protocol><OABUrl>https://{host}/OAB/b/</OABUrl></Protocol></Account></Response></Autodiscover>"
         )
     };
-    assert_eq!(oab_url_here(two("srv01.example").as_bytes(), URL).unwrap().as_deref(), Some("https://exchange.example/OAB/b/"));
-    assert_eq!(oab_url(two("exchange.example").as_bytes(), URL).unwrap().as_deref(), Some("https://exchange.example/OAB/b/"));
+    // (The second is short enough itself, and too long with the account's host and `oab.xml`.)
+    for first in ["OAB/\u{f6}".to_owned(), format!("{}a", "a/".repeat(1008))] {
+        assert_eq!(oab_url_here(two("srv01.example", &first).as_bytes(), URL).unwrap().as_deref(), Some("https://exchange.example/OAB/b/"));
+        assert_eq!(oab_url(two("exchange.example", &first).as_bytes(), URL).unwrap().as_deref(), Some("https://exchange.example/OAB/b/"));
+    }
 }
 
 /// Whatever name the answer gives, only its path is used, on the account's own server.
@@ -201,6 +204,7 @@ fn another_name_gives_its_path_alone() {
     };
     let here = |url: &str| oab_url_here(answer(url).as_bytes(), URL).unwrap();
     assert_eq!(here("https://srv01.example/OAB/x").as_deref(), Some("https://exchange.example/OAB/x/"));
+    assert_eq!(here("HTTPS://srv01.example/OAB/x/").as_deref(), Some("https://exchange.example/OAB/x/"));
     assert_eq!(here("https://srv01.example:444/OAB/x/").as_deref(), Some("https://exchange.example/OAB/x/"));
     for none in [
         "http://srv01.example/OAB/x/",
