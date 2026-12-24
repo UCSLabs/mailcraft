@@ -1,6 +1,6 @@
 # CASA and DASA: the security baseline
 
-> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-15 · **Change:** major · **Spec:** App Defense Alliance ASA-WG v2.2.0 (CASA, on OWASP ASVS 4.0.3, and DASA)
+> **Last reviewed:** 2026-12-22 · **Last updated:** 2026-12-23 · **Change:** minor · **Spec:** App Defense Alliance ASA-WG v2.2.0 (CASA, on OWASP ASVS 4.0.3, and DASA)
 
 This is MailCraft's security baseline: the 48 requirements of the App Defense Alliance's **Cloud
 Application Security Assessment (CASA)** and the 41 of its **Desktop Application Security
@@ -297,7 +297,7 @@ repository are noted but don't make it a PASS while a deployed component is unsc
 
 | ID | Component | Requirement (our words) | Status | Evidence | How to verify | What affects it |
 |---|---|---|---|---|---|---|
-| CASA-6.1.1 | AUTH, WEB, PORT, RELAY | No component with a known exploitable vulnerability | UNKNOWN | `cargo deny` refuses RustSec advisories in CI (`deny` job), in `cargo xtask ci` and daily for both lock files (`.github/workflows/audit.yml`); Dependabot weekly for crates and actions (`.github/dependabot.yml`). cargo-deny matches no advisory to a crate that comes from git, so the crates of our own forks (winit, wgpu) are checked in the same places as the crates.io versions they start from (`xtask/forks`; `xtask/src/forks.rs` fails when one is missing), and are moved by hand, not by Dependabot; an advisory may be ignored only with its reason in `deny.toml`. **In this repository PASS:** V4: `cargo deny check` exit 0; Dependabot shows only medium alerts, each explained in `deny.toml` or `osv-scanner.toml` or not in what ships (DASA-1.5.1). **RELAY UNKNOWN:** its source, configuration and tests are not in this repository. **Missing:** a dependency scan of the relay and its runtime. | `cargo deny --locked check`; `cargo xtask deny` for the forks; the relay's own scan | `Cargo.lock`, `Cargo.toml`, `deny.toml`, `xtask/forks`, workflows, relay |
+| CASA-6.1.1 | AUTH, WEB, PORT, RELAY | No component with a known exploitable vulnerability | UNKNOWN | `cargo deny` refuses RustSec advisories in CI (`deny` job), in `cargo xtask ci` and daily for both lock files (`.github/workflows/audit.yml`); Dependabot alerts for crates, with updates made by hand, and a weekly grouped pull request for actions (`.github/dependabot.yml`). cargo-deny matches no advisory to a crate that comes from git, so the crates of our own forks (winit, wgpu) are checked in the same places as the crates.io versions they start from (`xtask/forks`; `xtask/src/forks.rs` fails when one is missing), and are moved by hand; an advisory may be ignored only with its reason in `deny.toml`. **In this repository PASS:** V4: `cargo deny check` exit 0; Dependabot shows only medium alerts, each explained in `deny.toml` or `osv-scanner.toml` or not in what ships (DASA-1.5.1). **RELAY UNKNOWN:** its source, configuration and tests are not in this repository. **Missing:** a dependency scan of the relay and its runtime. | `cargo deny --locked check`; `cargo xtask deny` for the forks; the relay's own scan | `Cargo.lock`, `Cargo.toml`, `deny.toml`, `xtask/forks`, workflows, relay |
 
 **6.2 Disable debug modes in production environments**
 
@@ -680,4 +680,5 @@ requirements by number.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-23 | minor | CASA-6.1.1 evidence: Dependabot opens one grouped pull request for actions and none for crates: its alerts cover crates, not actions pinned by SHA |
 | 2026-12-15 | major | First version: the 48 requirements of CASA v2.1.1 as MailCraft's security floor, where each is met, the gaps, MailCraft's own minimums beyond it, and how every security review uses the list |
