@@ -517,6 +517,7 @@ impl SyncHost {
         let ctx = self.context(session, secrets.as_deref());
         let kept = inner.sr.adopt_password(session, &ctx, account, password, None);
         if kept == PasswordKept::Kept {
+            session.driver.round.end_sign_in_wait(account);
             inner.needs_sign_in.remove(&account);
         }
         self.note_keys(&mut inner);
@@ -767,10 +768,25 @@ impl SyncHost {
         let inner = self.lock();
         let lang = session.interface_language;
         let message = lang.t("This kind of account can't be sent and received on the phone yet.").to_string();
+        // An account whose password is kept nowhere waits for it whether or not a round has found
+        // so yet: the app may have opened after the event that said it, or in a new process. (A
+        // store that can't be read now says nothing.)
+        let mut needs_sign_in = inner.needs_sign_in.clone();
+        let store = self.host.platform().secrets();
+        let remember = self.remember.load(Ordering::Relaxed);
+        for a in session.mailbox.accounts.iter().filter(|a| crate::mail_accounts::with_password(a) && !inner.sr.holds_password(a.id)) {
+            let kept = match store.as_deref() {
+                Some(store) if remember => store.read(&secret_key("password", a)).map(|p| p.is_some_and(|p| !p.is_empty())),
+                _ => Ok(false),
+            };
+            if matches!(kept, Ok(false)) {
+                needs_sign_in.insert(a.id);
+            }
+        }
         SyncStatus {
             running: inner.active || inner.sr.busy() || !session.driver.round.queue.is_empty(),
             messages: inner.last_errors.clone(),
-            needs_sign_in: inner.needs_sign_in.iter().copied().collect(),
+            needs_sign_in: needs_sign_in.into_iter().collect(),
             unsupported: inner.unsupported.keys().map(|account| UnsupportedAccount { account: *account, message: message.clone() }).collect(),
         }
     }
@@ -810,7 +826,16 @@ impl SyncHost {
         }
         let mut supported = Vec::new();
         let mut held = false;
+        let now = self.now_ms();
         for id in accounts {
+            // A server that turned the sign-in away, without saying the password is wrong, isn't
+            // shown it again by a background run until the wait is over; for the owner it is.
+            if release {
+                session.driver.round.end_sign_in_wait(id);
+            } else if session.driver.round.sign_in_waits(id, false, now) {
+                held = true;
+                continue;
+            }
             if inner.sr.held(id) {
                 held = true;
                 continue;
@@ -1151,7 +1176,9 @@ impl SyncHost {
             }
             Step::LeftOut { account, why } => match why {
                 Left::NoSignIn => {
-                    inner.needs_sign_in.insert(account);
+                    if inner.needs_sign_in.insert(account) {
+                        self.sink.push(Event::SignInNeeded { account });
+                    }
                 }
                 Left::Gone | Left::Held => {}
                 Left::Refused => add_error(&mut inner.errors, words("An account couldn't be sent and received.").to_string()),
@@ -1213,7 +1240,13 @@ impl SyncHost {
         let new_mail = u64::try_from(found.len()).unwrap_or(u64::MAX);
         self.tell(inner, session, found);
         let errors: Vec<String> = std::mem::take(&mut inner.errors).iter().map(|e| lang.t(e).to_string()).collect();
-        inner.last_errors = errors.clone();
+        // (An account whose sign-in waits is left out of the clock's rounds: what its server said
+        // stands until it is asked again.)
+        let now = self.now_ms();
+        let waits = server_accounts(session).into_iter().any(|a| session.driver.round.sign_in_waits(a, false, now));
+        if !(errors.is_empty() && waits) {
+            inner.last_errors = errors.clone();
+        }
         let summary = SyncSummary { ran: inner.ran, finished, new_mail, errors, sign_in_needed: !inner.needs_sign_in.is_empty() };
         if let Some(since) = inner.round_began.take() {
             self.log(format!("round: {} ms, {} mail runs, {}", ms(since), inner.runs, if finished { "finished" } else { "called off" }));

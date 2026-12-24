@@ -22,7 +22,7 @@ use mailcraft_i18n::{Lang, said};
 use mailcraft_model::sync::{GraphFetchResult, GraphFetched, ImapFetchKey, ImapFetchRequest};
 use mailcraft_proto::imap::uid_sets;
 
-use crate::sync::{MAX_MESSAGE, because, open_imap_with, shown};
+use crate::sync::{MAX_MESSAGE, PASSWORD_RETRY_DELAY, because, open_imap_twice, shown};
 use crate::transport::Patience;
 use crate::{NetError, kinds, scrub};
 
@@ -65,11 +65,12 @@ fn fetch_into(request: &ImapFetchRequest, secret: &str, cancel: &AtomicBool, lan
     if by_mailbox.is_empty() || cancel.load(Ordering::Relaxed) {
         return;
     }
-    let mut imap = match open_imap_with(&request.account, secret, &Patience::default(), Some(cancel)) {
+    let mut imap = match open_imap_twice(&request.account, secret, &Patience::default(), PASSWORD_RETRY_DELAY, Some(cancel), cancel) {
         Ok(imap) => imap,
         Err(e) => {
             out.offline = e.is_unreachable();
             out.auth_refused = e.is_refused_sign_in();
+            out.sign_in_unclear = e.is_unclear_sign_in();
             out.errors.push(because(said!("Couldn't download the message"), &e.without(secret)).in_lang(lang));
             return;
         }

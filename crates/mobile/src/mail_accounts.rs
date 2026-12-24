@@ -16,6 +16,9 @@
 //!   call before that keeps nothing.
 //! - A connection is TLS or STARTTLS; there is no other on the phone.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::preset_request;
 use mailcraft_host::sync::PasswordKept;
@@ -118,6 +121,44 @@ impl Shed for Found {
     }
 }
 
+/// Whether the call that asked goes on: taken back when the owner cancels (the app drops the
+/// call), until the moment what was asked for is done. One or the other, never both.
+#[derive(Clone, Default)]
+pub(crate) struct Asked(Arc<Going>);
+
+#[derive(Default)]
+struct Going {
+    /// Set by a cancel: the check of the servers stops with it.
+    cancelled: AtomicBool,
+    /// [`Asked::done`] or [`CallOff`] came first.
+    settled: AtomicBool,
+}
+
+impl Asked {
+    /// What was asked for is being done now: false when it was taken back.
+    pub(crate) fn done(&self) -> bool {
+        !self.0.settled.swap(true, Ordering::AcqRel)
+    }
+}
+
+#[cfg(test)]
+impl Asked {
+    pub(crate) fn cancelled(&self) -> bool {
+        self.0.cancelled.load(Ordering::Acquire)
+    }
+}
+
+/// Takes [`Asked`] back when the call is dropped.
+pub(crate) struct CallOff(pub(crate) Asked);
+
+impl Drop for CallOff {
+    fn drop(&mut self) {
+        if !self.0.0.settled.swap(true, Ordering::AcqRel) {
+            self.0.0.cancelled.store(true, Ordering::Release);
+        }
+    }
+}
+
 /// Words for the catalogue, said in the interface language where they are used.
 const fn words(text: &'static str) -> &'static str {
     text
@@ -199,19 +240,21 @@ pub(crate) fn with_password(a: &Account) -> bool {
     a.kind == AccountKind::Imap && a.oauth.is_none() && a.goa.is_none()
 }
 
+/// (No address is nobody's, though the phone's own folders are an account without one.)
 fn known(session: &Session, email: &str) -> bool {
-    session.mailbox.accounts.iter().any(|a| a.email.trim().eq_ignore_ascii_case(email.trim()))
+    let email = email.trim();
+    !email.is_empty() && session.mailbox.accounts.iter().any(|a| a.email.trim().eq_ignore_ascii_case(email))
 }
 
 const ALREADY: &str = words("This account is already on the phone.");
 
 impl Core {
     /// Sign `account` in to both its servers with `password`, on a thread of its own.
-    async fn check_servers(&self, account: Account, password: Secret) -> Checked {
+    async fn check_servers(&self, account: Account, password: Secret, asked: Asked) -> Checked {
         let lang = self.lang();
         let reply = Queue::<Checked>::new();
         let job_reply = reply.clone();
-        let job = move || match mailcraft_net::test_account_with(&account, &password, None) {
+        let job = move || match mailcraft_net::test_account_until(&account, &password, None, &asked.0.cancelled) {
             Ok(()) => Checked::Good,
             Err(e) if e.is_refused_sign_in() => Checked::Refused(e.said().in_lang(lang)),
             Err(e) => Checked::Failed(e.said().in_lang(lang)),
@@ -274,7 +317,8 @@ impl Core {
     /// Add an account over IMAP and SMTP: both servers are signed in to with `password` first, and
     /// only when both took it is the account added, with its password in the platform's credential
     /// store and `settings` for what the phone keeps of its mail. Nothing is kept otherwise, nor
-    /// when the call is dropped before that. `name` is the owner's, as their mail is signed.
+    /// when the call is dropped before that: the servers aren't sent the password after a drop.
+    /// (One dropped while the account is being added finds it in the list of accounts.) `name` is the owner's, as their mail is signed.
     pub async fn add_mail_account(
         &self,
         setup: MailSetup,
@@ -291,14 +335,16 @@ impl Core {
             "email": field(&setup.email), "displayName": field(&name), "username": field(&setup.username), "auth": "password",
             "incoming": server(&setup.incoming), "outgoing": server(&setup.outgoing), "keepOffline": crate::settings::MOBILE_KEEP_OFFLINE,
         });
-        let (asked, email) = (params.clone(), field(&setup.email));
-        let account = match self.call(move |s| if known(s, &email) { Ok(None) } else { planned(&asked).map(Some) }).await {
+        let (form, email) = (params.clone(), field(&setup.email));
+        let account = match self.call(move |s| if known(s, &email) { Ok(None) } else { planned(&form).map(Some) }).await {
             Ok(Some(account)) => account,
             Ok(None) => return Ok(failed(lang, ALREADY)),
             Err(CoreError::Failed { reason } | CoreError::BadRequest { reason }) => return Ok(MailAccountOutcome::Failed { reason }),
             Err(e) => return Err(e),
         };
-        match self.check_servers(account, password.clone()).await {
+        let asked = Asked::default();
+        let _call_off = CallOff(asked.clone());
+        match self.check_servers(account, password.clone(), asked.clone()).await {
             Checked::Good => {}
             Checked::Refused(reason) => return Ok(MailAccountOutcome::PasswordRefused { reason }),
             Checked::Failed(reason) => return Ok(MailAccountOutcome::Failed { reason }),
@@ -309,6 +355,10 @@ impl Core {
             .call(move |s| {
                 if known(s, params.get("email").and_then(Value::as_str).unwrap_or_default()) {
                     return Ok(failed(lang, ALREADY));
+                }
+                // (Cancelled before this began: nothing is added.)
+                if !asked.done() {
+                    return Err(CoreError::Cancelled);
                 }
                 let limits_before = s.mailbox.device_limits;
                 let id = s.run("account.add", &params).map_err(CoreError::from)?.get("id").and_then(Value::as_u64).ok_or(CoreError::Internal)?;
@@ -345,7 +395,9 @@ impl Core {
                 found.cloned().ok_or_else(|| CoreError::BadRequest { reason: "there is no such account".to_string() })
             })
             .await?;
-        match self.check_servers(before.clone(), password.clone()).await {
+        let asked = Asked::default();
+        let _call_off = CallOff(asked.clone());
+        match self.check_servers(before.clone(), password.clone(), asked.clone()).await {
             Checked::Good => {}
             Checked::Refused(reason) => return Ok(MailAccountOutcome::PasswordRefused { reason }),
             Checked::Failed(reason) => return Ok(MailAccountOutcome::Failed { reason }),
@@ -356,6 +408,9 @@ impl Core {
             let same = s.mailbox.account(account).is_some_and(|a| mailcraft_host::job_sign_in::same_sign_in_identity(&before, a));
             if !same {
                 return Ok(failed(lang, words("The account can't be signed in now.")));
+            }
+            if !asked.done() {
+                return Err(CoreError::Cancelled);
             }
             Ok(match sync.adopt_password(s, account, password) {
                 PasswordKept::Kept => MailAccountOutcome::Ready { account },

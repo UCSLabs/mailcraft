@@ -439,3 +439,24 @@ fn undoing_an_outgoing_name_change_keeps_the_incoming_password() {
     assert_eq!(a.passwords.get(&id).map(|s| s.as_str()), Some(TYPED));
     assert!(!a.outgoing_passwords.contains_key(&id));
 }
+
+/// #2804: a server that says no for another reason (too many connections) doesn't cost the owner
+/// the password; what starts by itself waits before it is shown again.
+#[test]
+fn a_sign_in_that_says_nothing_of_the_password_keeps_it_and_waits() {
+    let store = Store::default();
+    let (mut app, id, pipe) = imap_run(&store);
+    let key = MailApp::secret_key("password", app.session.mailbox.account(id).unwrap());
+    store.set(&key, TYPED).unwrap();
+    let why = "Couldn't check for new mail: sign-in failed: [LIMIT] LOGIN Rate limit hit";
+    let answer = SyncResult { account: id, auth_refused: Some(false), sign_in_unclear: true, errors: vec![why.into()], ..Default::default() };
+    send(&mut app, &pipe, answer);
+    assert_eq!(store.get(&key).as_deref(), Some(TYPED));
+    assert!(app.passwords.contains_key(&id) && app.has_sync_problems());
+    assert!(app.session.driver.round.sign_in_waits(id, false, crate::now_ms()));
+    // A download on its own that is told the same, alike.
+    app.session.driver.round.sign_in_waits.clear();
+    let answer = mailcraft_model::sync::GraphFetchResult { account: id, sign_in_unclear: true, ..Default::default() };
+    app.fetch_sign_in_refused(&answer);
+    assert!(app.passwords.contains_key(&id) && app.session.driver.round.sign_in_waits(id, false, crate::now_ms()));
+}

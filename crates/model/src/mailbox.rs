@@ -138,6 +138,10 @@ pub struct Folder {
     /// and when what was read wasn't the whole of it.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub imap_status: Option<ImapStatus>,
+    /// How many messages an IMAP server had in the folder when it was last read: more than are here
+    /// when a limit left some out, or the device let some go ([`crate::DeviceLimits`], #2804).
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
+    pub on_server: Option<u32>,
     /// IMAP messages that failed to download, by UID, and in how many runs (#1581); see
     /// [`crate::sync::FolderState::failing`].
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty", deserialize_with = "crate::sync::lenient_or_default")]

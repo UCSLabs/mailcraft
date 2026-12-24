@@ -835,8 +835,8 @@ impl<S: Read + Write> Imap<S> {
         Ok(self.wire.into_inner())
     }
 
-    /// LOGIN with properly quoted (or literal) strings. A credential refusal becomes
-    /// `ProtoError::Auth`; temporary UNAVAILABLE remains a non-authentication rejection.
+    /// LOGIN with properly quoted (or literal) strings. A refusal of the password itself becomes
+    /// `ProtoError::Auth`; any other NO (too many connections, a policy) is `ProtoError::NotSignedIn`.
     pub fn login(&mut self, user: &str, password: &str) -> Result<(), ProtoError> {
         self.password_refused = false;
         if user.contains('\0') || password.contains('\0') {
@@ -844,7 +844,7 @@ impl<S: Read + Write> Imap<S> {
         }
         // RFC 3501 §6.2.3: a server that says LOGINDISABLED must not be sent a password.
         if self.offers("LOGINDISABLED") {
-            return Err(ProtoError::Auth(said!("the server doesn't take a password on this connection")));
+            return Err(ProtoError::NotSignedIn(said!("the server doesn't take a password on this connection")));
         }
         self.secrets.add(password);
         let command = Command::new("LOGIN").string(user.as_bytes()).string(password.as_bytes()).shown_as("LOGIN ***");
@@ -1674,18 +1674,23 @@ impl<S: Read + Write> Imap<S> {
         }
     }
 
-    /// Whether the last password authentication received a tagged refusal from the server.
-    /// Local validation, unsupported mechanisms, protocol errors and temporary service
-    /// unavailability do not count. No error text is inspected by the caller.
+    /// Whether the server judged the password of the last password authentication and refused it.
+    /// Local validation, unsupported mechanisms, protocol errors and a NO that doesn't say it is
+    /// about the password do not count. No error text is inspected by the caller.
     pub fn password_was_refused(&self) -> bool {
         self.password_refused
     }
 
     fn password_refusal(&mut self, line: &StatusLine) -> ProtoError {
-        // RFC 9051 section 7.1: UNAVAILABLE is a temporary authentication backend outage,
-        // not evidence that the saved password is wrong.
-        if line.code == "UNAVAILABLE" {
-            return ProtoError::Rejected(self.refusal(line));
+        // Only the codes of RFC 5530 (RFC 9051 section 7.1) that say the password itself is wrong
+        // or has run out. Any other NO ([LIMIT], [INUSE], [UNAVAILABLE], "Too many simultaneous
+        // connections" with [ALERT] or with no code at all) may be said of a good password, which
+        // is not to be forgotten over it (#2804): the owner is told what the server said.
+        match line.code.as_str() {
+            "AUTHENTICATIONFAILED" | "EXPIRED" => {}
+            // (A sign-in service that is down for the moment: a passing refusal, tried again as one.)
+            "UNAVAILABLE" => return ProtoError::Rejected(self.refusal(line)),
+            _ => return ProtoError::NotSignedIn(self.refusal(line)),
         }
         self.password_refused = true;
         ProtoError::Auth(self.refusal(line))

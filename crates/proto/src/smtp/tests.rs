@@ -112,7 +112,7 @@ fn sign_in_needs_a_method_and_sendable_text() {
     let mut s = Script::new("250-x\r\n250 AUTH XOAUTH2\r\n");
     let mut smtp = Smtp::resume(&mut s);
     smtp.hello("localhost").unwrap();
-    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::Auth(_))));
+    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::NotSignedIn(_))));
     assert!(matches!(smtp.auth("ada", "hun\0ter2"), Err(ProtoError::Auth(_))));
     // Neither attempt put anything on the wire.
     assert_eq!(s.sent(), "EHLO localhost\r\n");
@@ -242,7 +242,7 @@ fn an_unexpected_second_question_cancels_the_sign_in() {
     let mut s = Script::new("250-x\r\n250 AUTH PLAIN\r\n334 more?\r\n501 cancelled\r\n");
     let mut smtp = Smtp::resume(&mut s);
     smtp.hello("localhost").unwrap();
-    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::Auth(_))));
+    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::NotSignedIn(_))));
     assert!(s.sent().ends_with("\r\n*\r\n"));
 }
 
@@ -276,7 +276,20 @@ fn only_a_permanent_refusal_of_sign_in_is_an_auth_error() {
     smtp.hello("localhost").unwrap();
     assert!(matches!(smtp.auth_xoauth2("ada", "tok.en-123"), Err(ProtoError::Rejected(_))));
 
-    // A permanent refusal (5xx) is still a refused sign-in.
+    // Of the permanent ones only 535 is about the password (RFC 4954 §6): a good one is refused
+    // with the others too (#2804).
+    for refusal in
+        ["504 5.5.4 Unrecognized authentication type", "530 5.7.0 Must issue STARTTLS first", "534 5.7.9 Use the web", "550 5.7.1 Too many tries"]
+    {
+        for offer in ["AUTH PLAIN", "AUTH LOGIN"] {
+            let mut s = Script::new(format!("250-x\r\n250 {offer}\r\n{refusal}\r\n"));
+            let mut smtp = Smtp::resume(&mut s);
+            smtp.hello("localhost").unwrap();
+            assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::NotSignedIn(_))), "{offer} {refusal}");
+        }
+    }
+
+    // A refused password is still a refused sign-in.
     let mut s = Script::new("250-x\r\n250 AUTH PLAIN\r\n535 5.7.8 Authentication credentials invalid\r\n");
     let mut smtp = Smtp::resume(&mut s);
     smtp.hello("localhost").unwrap();

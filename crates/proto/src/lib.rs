@@ -43,7 +43,11 @@ pub enum ProtoError {
     Protocol(Text),
     /// The server refused the command (IMAP NO/BAD, SMTP 4xx/5xx); the text is the server's.
     Rejected(Text),
+    /// The server refused the user name, the password or the token itself.
     Auth(Text),
+    /// A sign-in with a password that came to nothing without the server saying the password is
+    /// wrong (too many connections, a policy, no way to take one here): the password may be good.
+    NotSignedIn(Text),
 }
 
 impl ProtoError {
@@ -53,7 +57,7 @@ impl ProtoError {
             ProtoError::Io(why) => said!("connection problem: {reason}", reason = Arg::said(why.clone())),
             ProtoError::Protocol(why) => said!("unexpected server response: {reason}", reason = Arg::said(why.clone())),
             ProtoError::Rejected(why) => said!("the server said: {reason}", reason = Arg::said(why.clone())),
-            ProtoError::Auth(why) => said!("sign-in failed: {reason}", reason = Arg::said(why.clone())),
+            ProtoError::Auth(why) | ProtoError::NotSignedIn(why) => said!("sign-in failed: {reason}", reason = Arg::said(why.clone())),
         }
     }
 
@@ -67,7 +71,7 @@ impl ProtoError {
     /// Why, without the kind of trouble before it.
     pub fn reason(&self) -> &Text {
         match self {
-            ProtoError::Io(why) | ProtoError::Protocol(why) | ProtoError::Rejected(why) | ProtoError::Auth(why) => why,
+            ProtoError::Io(why) | ProtoError::Protocol(why) | ProtoError::Rejected(why) | ProtoError::Auth(why) | ProtoError::NotSignedIn(why) => why,
         }
     }
 }

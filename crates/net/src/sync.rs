@@ -18,6 +18,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use mailcraft_mime_model::WriteOptions;
+use mailcraft_model::device_limits::DeviceRoom;
 use mailcraft_model::gmail::tidy_labels;
 use mailcraft_model::sync::{
     FolderDelta, FolderState, GmailLabels, GmailSorted, MAX_GMAIL_MOVES, MAX_TRIES, Placed, RemoteFlags, RemoteOp, SENT_COPY_MARKER,
@@ -59,7 +60,7 @@ const MAX_AGAIN: usize = 100;
 /// How many times a run replaces a broken connection to carry on with the next message (#1581).
 pub(crate) const MAX_RECONNECTS: usize = 5;
 /// One desktop-only authentication retry, with a bounded quiet interval.
-const PASSWORD_RETRY_DELAY: Duration = Duration::from_secs(2);
+pub(crate) const PASSWORD_RETRY_DELAY: Duration = Duration::from_secs(2);
 /// Most new messages handed over in one piece, and most bytes of them...
 const BATCH_MESSAGES: usize = 50;
 const BATCH_BYTES: usize = 4 * 1024 * 1024;
@@ -194,6 +195,8 @@ pub(crate) fn sync_as(request: &SyncRequest, limits: Limits, host: Host, cancel:
         counted: 0,
         reconnects: 0,
         body_batches: true,
+        room: request.device,
+        unread: 0,
     };
     let sent = send_outbox(&mut run, host);
     let imap = exchange(&mut run, &sent, host);
@@ -240,9 +243,31 @@ pub(crate) struct Run<'a> {
     pub(crate) reconnects: usize,
     /// Whether this server has accepted batched message fetches so far this run.
     body_batches: bool,
+    /// What a device that can't hold a whole mailbox still has room for ([`SyncRequest::device`]).
+    room: Option<DeviceRoom>,
+    /// How many folders never read before, with mail in them, are still to come: they share it.
+    unread: u64,
 }
 
+/// Room for less than this isn't filled with older mail: every folder would be listed for it.
+const LEAST_ROOM: u64 = 100;
+
 impl Run<'_> {
+    /// `message` came: what it weighs is taken off the device's room.
+    fn weigh(&mut self, message: &Message) -> u64 {
+        let weight = mailcraft_model::device_limits::weight(message);
+        if let Some(room) = &mut self.room {
+            (room.free, room.most) = (room.free.saturating_sub(weight), room.most.saturating_sub(weight));
+        }
+        weight
+    }
+
+    /// Whether older mail that was left out may come down now: there is room for it here, and
+    /// every folder has been read once.
+    fn takes_older(&self) -> bool {
+        self.unread == 0 && self.room.is_none_or(|room| room.free >= LEAST_ROOM)
+    }
+
     /// Whether the run was called off. Once it was, it stays so, whatever becomes of the flag.
     pub(crate) fn cancelled(&mut self) -> bool {
         self.stopped |= self.cancel.load(Ordering::Relaxed);
@@ -335,6 +360,7 @@ impl Run<'_> {
         } else if error.is_refused_sign_in() {
             self.out.auth_refused = Some(true);
         }
+        self.out.sign_in_unclear |= error.is_unclear_sign_in();
     }
 
     /// Note that something went wrong: `what`, and why. A command cut short because the run was
@@ -437,6 +463,12 @@ fn send_outbox(run: &mut Run, host: Host) -> Vec<Message> {
                     run.out.problem(because(said!("Couldn't send mail"), &e));
                     return sent;
                 }
+            }
+            // (The outgoing server's own trouble: the incoming one may take the password.)
+            if e.is_unclear_sign_in() {
+                run.out.smtp_sign_in_unclear = true;
+                run.out.problem(because(said!("Couldn't send mail"), &e));
+                return sent;
             }
             run.failed(said!("Couldn't send mail"), &e);
             return sent;
@@ -723,6 +755,7 @@ fn sent_copy_marker(signed: bool) -> Option<String> {
 
 /// Connect to the account's incoming server, encrypt as it asks, and sign in: with `secret` as
 /// the password, or, for an account that signs in with OAuth, as the access token (XOAUTH2).
+#[cfg(test)]
 pub(crate) fn open_imap<'a>(account: &Account, secret: &str) -> Result<Imap<Stream<'a>>, NetError> {
     open_imap_with(account, secret, &Patience::default(), None)
 }
@@ -832,11 +865,27 @@ fn open_initial_imap<'a>(
     cancel: Option<&'a AtomicBool>,
     stop_retry: &'a AtomicBool,
 ) -> Result<Imap<Stream<'a>>, NetError> {
+    match limits.password_retry_delay {
+        Some(delay) => open_imap_twice(&request.account, request.secret(), &limits.patience, delay, cancel, stop_retry),
+        None => open_imap_with(&request.account, request.secret(), &limits.patience, cancel),
+    }
+}
+
+/// [`open_imap_with`], signing in once more after `delay` when the server refused the password: some
+/// say a good one is wrong while they are busy, and it is forgotten only when they say so twice.
+pub(crate) fn open_imap_twice<'a>(
+    account: &Account,
+    secret: &str,
+    patience: &Patience,
+    delay: Duration,
+    cancel: Option<&'a AtomicBool>,
+    stop_retry: &'a AtomicBool,
+) -> Result<Imap<Stream<'a>>, NetError> {
     let mut refused = None;
-    match open_imap_attempt(&request.account, request.secret(), &limits.patience, cancel, None, &mut refused) {
-        Err(first_refusal) if refused.is_some() && request.account.oauth.is_none() && limits.password_retry_delay.is_some() => {
+    match open_imap_attempt(account, secret, patience, cancel, None, &mut refused) {
+        Err(first_refusal) if refused.is_some() && account.oauth.is_none() => {
             let start = Instant::now();
-            let delay = limits.password_retry_delay.unwrap_or_default().min(PASSWORD_RETRY_DELAY);
+            let delay = delay.min(PASSWORD_RETRY_DELAY);
             loop {
                 if stop_retry.load(Ordering::Relaxed) {
                     return Err(NetError::Proto(ProtoError::Io(transport::STOPPED.into())));
@@ -847,7 +896,7 @@ fn open_initial_imap<'a>(
                 }
                 std::thread::sleep(remaining.min(Duration::from_millis(50)));
             }
-            let result = open_imap_attempt(&request.account, request.secret(), &limits.patience, Some(stop_retry), refused, &mut None);
+            let result = open_imap_attempt(account, secret, patience, Some(stop_retry), refused, &mut None);
             // Connection and TLS setup use their existing bounded network waits, before
             // a Stream can watch cancellation. A canceled retry is still stopped when
             // setup finishes or fails, rather than surfacing its connection error.
@@ -1261,6 +1310,16 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         Ok(statuses) => statuses,
         Err(()) => return None,
     };
+    // On a device with limits, folders never read before share what room is left: each has its
+    // newest mail, rather than the first few all of theirs (#2804).
+    let first_time = |mailbox: &Mailbox, remote: &str, kind: FolderKind| {
+        !mailbox.has_flag("\\Noselect") && never_read(states.get(remote, kind)) && statuses.get(remote).is_none_or(|status| status.messages > 0)
+    };
+    if run.room.is_some() {
+        let folders = plan.iter().take(MAX_FOLDERS).filter(|(_, kind)| !(inbox_read && *kind == FolderKind::Inbox));
+        run.unread = folders.filter(|(mailbox, kind)| first_time(mailbox, &kinds::remote_name(mailbox), *kind)).count() as u64;
+    }
+    let mut left_for_later = false;
     for (at, (mailbox, kind)) in plan.into_iter().take(MAX_FOLDERS).enumerate() {
         if run.cancelled() {
             break;
@@ -1279,9 +1338,19 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
             && !state.failing.values().any(|tries| *tries < MAX_TRIES)
             && arrived.is_empty()
             && !touched.contains(remote.as_str())
+            && !(run.room.is_some() && more_on_server(state, status, request.max_per_folder) && (run.takes_older() || !state.uid_gaps.is_empty()))
         {
             log::debug!("a folder is passed over: its counts are the same");
             run.out.timings.skipped = run.out.timings.skipped.saturating_add(1);
+            continue;
+        }
+        let first = run.room.is_some() && first_time(mailbox, &remote, kind);
+        // No room is left for more of it: it is as it was, and the next run goes on from there.
+        if run.room.is_some_and(|room| room.most == 0) {
+            left_for_later = true;
+            if let Some(status) = status.filter(|_| first) {
+                run.out.not_read.push((remote, status.messages));
+            }
             continue;
         }
         let folder = FolderSync {
@@ -1300,8 +1369,9 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
             // The connection is gone: the other mailboxes wait for the next run.
             return None;
         }
+        run.unread = run.unread.saturating_sub(u64::from(first));
     }
-    run.out.read_through = !run.cancelled();
+    run.out.read_through = !run.cancelled() && !left_for_later;
     Some(imap)
 }
 
@@ -1471,6 +1541,17 @@ fn unchanged(state: &FolderState, now: FolderStatus, limit: u32) -> bool {
         && state.uid_validity != 0
         && state.uid_validity == now.uid_validity
         && (was.messages, was.uid_next, was.unseen, was.limit) == (now.messages, now.uid_next, now.unseen, limit)
+}
+
+/// Whether a folder of the server's was never read here: nothing of it was listed yet.
+fn never_read(state: Option<&FolderState>) -> bool {
+    state.is_none_or(|s| s.uid_validity == 0)
+}
+
+/// Whether the server has more of the folder than is here, of what `limit` allows.
+fn more_on_server(state: &FolderState, now: FolderStatus, limit: u32) -> bool {
+    let here = u32::try_from(state.known_uids.len()).unwrap_or(u32::MAX);
+    here < now.messages && (limit == 0 || here < limit)
 }
 
 /// Of the gaps a folder's reading goes by ([`FolderState::uid_gaps`], #2384), what the limit
@@ -1966,16 +2047,34 @@ impl FolderSync<'_> {
         };
         let gaps = merged_gaps(uid_gaps.iter().copied().chain(opened).collect());
         let in_gap = |uid: u32| in_gaps(&gaps, uid);
-        let wanted: Vec<u32> = present
+        // (On a device with limits, older mail only while there is room for it.)
+        let takes_older = run.takes_older();
+        let mut wanted: Vec<u32> = present
             .keys()
             .skip(older)
             .copied()
             .filter(|uid| {
                 // Numbered anew, what was counted of the old numbers means nothing (#1581).
                 let counted = !reset && self.failing(*uid);
-                (*uid > uid_seen || *uid < uid_from || in_gap(*uid) || counted) && !known.contains(uid) && (reset || !self.given_up(*uid))
+                (*uid > uid_seen || (*uid < uid_from && takes_older) || in_gap(*uid) || counted)
+                    && !known.contains(uid)
+                    && (reset || !self.given_up(*uid))
             })
             .collect();
+        // How far the mailbox is read while messages are still to come.
+        let below = wanted.first().map_or(uid_seen, |lowest| lowest.saturating_sub(1).max(uid_seen));
+        // How much of it a device with limits takes this time, the newest first: all the room
+        // there is; of a folder read for the first time its share, while others wait for theirs,
+        // and half of it for the Inbox, which comes first.
+        let mut share = match run.room {
+            Some(room) if reset || never_read(self.state) => room.most.div_ceil(if self.kind == FolderKind::Inbox { 2 } else { run.unread.max(1) }),
+            Some(room) => room.most,
+            None => u64::MAX,
+        };
+        // What there is no room for stays on the server, as what lies past the limit does.
+        let too_many = wanted.len().saturating_sub(usize::try_from(share).unwrap_or(usize::MAX));
+        wanted.drain(..too_many);
+        let mut cut = too_many > 0;
         // Classify incoming mail before it is handed over, so that Gmail tabs and Primary-only
         // notifications use its real category. Known messages in the range can wait, even when
         // we are also retrying an older UID or fetching mail after the limit was raised.
@@ -1995,8 +2094,6 @@ impl FolderSync<'_> {
         // incoming UIDs from that pass's result so they are classified exactly once for the UI.
         let history = if sparse { gmail_uids.as_slice() } else { history };
 
-        // How far the mailbox is read while messages are still to come.
-        let below = wanted.first().map_or(uid_seen, |lowest| lowest.saturating_sub(1).max(uid_seen));
         // What is said once, with the first piece: the flags of the messages already here, and
         // which of them are gone.
         let mut delta = FolderDelta {
@@ -2015,6 +2112,7 @@ impl FolderSync<'_> {
             },
             complete: false,
             left_out: false,
+            on_server: None,
             status: None,
             refetched: Vec::new(),
             refetch_done: Vec::new(),
@@ -2063,10 +2161,13 @@ impl FolderSync<'_> {
         let mut left = still_left_out(&gaps, &listed_all, |uid| known.contains(&uid));
         // Mail to keep offline (#653): never of Drafts or the Outbox.
         let since = run.request.keep_since.filter(|_| !matches!(self.kind, FolderKind::Drafts | FolderKind::Outbox));
+        // On a device with limits everything comes as its start, whatever it is and whenever it
+        // came (#2804).
+        let thin = run.request.device.is_some();
         let (sizes, arrived) = match since {
             _ if !alive => (BTreeMap::new(), BTreeMap::new()),
-            Some(_) => self.sizes_and_dates(imap, &wanted, run, &mut alive),
-            None => (self.sizes(imap, &wanted, run, &mut alive), BTreeMap::new()),
+            Some(_) if !thin => self.sizes_and_dates(imap, &wanted, run, &mut alive),
+            _ => (self.sizes(imap, &wanted, run, &mut alive), BTreeMap::new()),
         };
         let total = wanted.len();
         // The bytes of the messages waiting to be handed over.
@@ -2076,17 +2177,25 @@ impl FolderSync<'_> {
         let mut delivered_early = 0;
         let is_old = |uid: u32| {
             let draft = present.get(&uid).is_some_and(|m| has(&m.flags, "\\Draft"));
-            !draft && since.is_some_and(|since| arrived.get(&uid).is_some_and(|at| *at < since))
+            thin || (!draft && since.is_some_and(|since| arrived.get(&uid).is_some_and(|at| *at < since)))
         };
         // Where in `wanted` the messages older than the mail to keep offline are, listed once: a
         // group of whole messages never reaches past one (#653).
         let olds: Vec<usize> =
-            if since.is_some() { wanted.iter().enumerate().filter(|(_, uid)| is_old(**uid)).map(|(i, _)| i).collect() } else { Vec::new() };
+            if thin || since.is_some() { wanted.iter().enumerate().filter(|(_, uid)| is_old(**uid)).map(|(i, _)| i).collect() } else { Vec::new() };
+        // Where in `wanted` what was gone through ends: its start, unless the room runs out.
+        let mut taken_from = 0;
         // Newest first, so that when a run is cut short the latest mail is what is already here.
         for (at, uid) in wanted.iter().rev().copied().enumerate() {
             if !alive || run.cancelled() {
                 // This one and all below it.
                 missed = wanted.first().copied();
+                break;
+            }
+            // The device has no room for more: this one and all below it stay on the server.
+            if share == 0 || (takes_older && uid < uid_from && run.room.is_some_and(|room| room.free == 0)) {
+                taken_from = total.saturating_sub(at);
+                cut = true;
                 break;
             }
             let size = sizes.get(&uid).copied().unwrap_or(0);
@@ -2176,6 +2285,7 @@ impl FolderSync<'_> {
                         message.gmail_category = sorted.get(&uid).copied();
                         message.gmail_id = present.get(&uid).and_then(|m| m.gmail_id).unwrap_or(0);
                     }
+                    share = share.saturating_sub(run.weigh(&message));
                     came_down(&mut left, &listed_all, uid);
                     delta.new.push(message);
                 }
@@ -2253,23 +2363,43 @@ impl FolderSync<'_> {
         if alive && !reset && !run.cancelled() {
             self.read_again(imap, &present, run, &mut delta, &mut alive);
         }
+        // The lowest message that was gone through when the room for more ran out.
+        let lowest = wanted.get(taken_from).copied().filter(|_| cut);
         delta.uid_seen = match missed {
+            // (What there was no room for lies below what failed: all of it is asked for again.)
+            Some(_) if cut => below,
             Some(missed) => missed.saturating_sub(1).max(below),
             None => highest.unwrap_or(uid_seen),
         };
         // Read down to the oldest the limit allows, unless older mail asked for is still to come.
         delta.uid_from = match (missed, oldest) {
+            (Some(_), _) if cut => uid_from,
+            (None, _) if let Some(lowest) = lowest => {
+                if uid_from == 0 || lowest < uid_from {
+                    lowest
+                } else {
+                    uid_from
+                }
+            }
             (Some(missed), _) if missed < uid_from => uid_from,
-            (_, Some(oldest)) if uid_from == 0 || oldest < uid_from => oldest,
+            (_, Some(oldest)) if uid_from == 0 || (oldest < uid_from && takes_older) => oldest,
             _ => uid_from,
         };
+        // New mail there was no room for, in a folder read before, is a gap as what the limit
+        // leaves out of it is (#2384): it comes with the next run.
+        let unfit = lowest.filter(|lowest| missed.is_none() && *lowest > uid_seen.saturating_add(1)).map(|lowest| (uid_seen + 1, lowest - 1));
+        if let Some(gap) = unfit.filter(|_| uid_from != 0) {
+            let all = merged_gaps(left.take().unwrap_or_default().into_iter().chain([gap]).collect());
+            left = still_left_out(&all, &listed_all, |uid| known.contains(&uid));
+        }
         delta.uid_gaps = left;
         // Everything wanted came: the folder is read whole (an empty one at its first reading).
         delta.complete = alive && missed.is_none();
         // Newer mail than the folder's last reading that the limit left out (#1884): a copy another
         // program put here since then has a UID above that reading, and may be among it. The older
         // mail a folder past the limit always leaves out is no reason to wait.
-        delta.left_out = older.checked_sub(1).and_then(|last| present.keys().nth(last)).is_some_and(|uid| *uid > uid_seen);
+        delta.left_out = older.checked_sub(1).and_then(|last| present.keys().nth(last)).is_some_and(|uid| *uid > uid_seen) || unfit.is_some();
+        delta.on_server = delta.complete.then(|| u32::try_from(present.len()).unwrap_or(u32::MAX));
         // What the server said of it is kept with a reading that came to the end, if the folder
         // was the one that was asked about.
         delta.status =
@@ -2686,6 +2816,9 @@ mod size_tests;
 #[path = "sync_drawn_tests.rs"]
 mod drawn_tests;
 
+#[cfg(test)]
+#[path = "sync_room_tests.rs"]
+mod room_tests;
 #[cfg(test)]
 #[path = "sync_window_tests.rs"]
 mod window_tests;

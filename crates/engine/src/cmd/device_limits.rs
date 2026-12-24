@@ -17,7 +17,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mailcraft_model::device_limits::{MAX_MESSAGES, MAX_STORAGE, MIN_MESSAGES, MIN_STORAGE};
+use mailcraft_model::device_limits::{
+    BYTES_BROUGHT, DeviceRoom, LEAST_NEW, MAX_MESSAGES, MAX_STORAGE, MIN_MESSAGES, MIN_STORAGE, ROOM_FOR_NEW, header_bytes, weight,
+};
 use mailcraft_model::sync::MessageChange;
 use mailcraft_model::{AccountKind, Id, Message, OfflineWindow, Queued};
 use serde_json::{Value, json};
@@ -109,11 +111,24 @@ enum Step {
 
 /// The bytes message `m` is counted as on this device.
 pub fn local_bytes(m: &Message) -> u64 {
-    HEADER_BYTES.saturating_add(m.subject.len() as u64).saturating_add(content_bytes(m))
+    HEADER_BYTES.max(header_bytes(m)).saturating_add(m.subject.len() as u64).saturating_add(content_bytes(m))
 }
 
-/// The messages of the Microsoft and IMAP accounts that have a change the server hasn't heard of,
-/// or are named by one waiting to go up. (An IMAP message moved here has no UID until the move is
+/// What a run may bring to this device before the oldest mail has to leave it (#2804): the
+/// messages that fit below both caps, and beyond them enough for new mail to come all the same.
+/// The caps hold during a run too, but for that much. `None` on a computer.
+pub fn room(s: &Session) -> Option<DeviceRoom> {
+    let limits = s.mailbox.device_limits?.clamped();
+    let here = s.mailbox.messages.values().map(|m| weight(m)).fold(0u64, u64::saturating_add);
+    let bytes = s.mailbox.messages.values().map(|m| local_bytes(m)).fold(0u64, u64::saturating_add);
+    let free = limits.messages.saturating_sub(here).min(limits.storage.saturating_sub(bytes) / BYTES_BROUGHT);
+    // (Another account's run of the same round may have used it already.)
+    let new = ROOM_FOR_NEW.saturating_sub(here.saturating_sub(limits.messages)).max(LEAST_NEW);
+    Some(DeviceRoom { free, most: free.saturating_add(new) })
+}
+
+/// The messages of the Microsoft and IMAP accounts that have a change the server hasn't heard of
+/// (or never will), or are named by one waiting to go up. (An IMAP message moved here has no UID until the move is
 /// made there: [`OfflineWindow::server_copies`] leaves it alone.)
 fn waiting_to_go(s: &Session) -> HashSet<Id> {
     let mut ids = HashSet::new();
@@ -134,6 +149,16 @@ fn waiting_to_go(s: &Session) -> HashSet<Id> {
     let imap = s.mailbox.messages.values().filter(|m| m.synced.is_some_and(|base| super::account::flag_changes(m, base).is_some()));
     ids.extend(imap.map(|m| m.id));
     ids.extend(s.mailbox.messages.values().filter(|m| m.gmail_move_waiting().is_some()).map(|m| m.id));
+    // What the owner gave a message that no server is told of goes with it for good: a pin, a snooze
+    // and a reminder, and on an IMAP account categories and a due date too.
+    // lean: such mail counts against the caps and never leaves; a rule that gives every message a
+    // category would fill them, which wants the categories kept apart from the mail.
+    let on_imap: HashSet<Id> = s.mailbox.accounts.iter().filter(|a| a.kind == AccountKind::Imap).map(|a| a.id).collect();
+    let only_here = |m: &Message| {
+        let kept = m.pinned || m.snooze.is_some() || m.follow_up.is_some();
+        kept || (on_imap.contains(&m.account) && (!m.categories.is_empty() || m.flag_due.is_some()))
+    };
+    ids.extend(s.mailbox.messages.values().filter(|m| only_here(m)).map(|m| m.id));
     for q in &s.mailbox.queued {
         if let Queued::CopyMessage { copy, .. } = q {
             ids.insert(*copy);
@@ -170,7 +195,7 @@ impl Tally {
         if self.gone.insert(m.id) {
             let already = self.thinned.get(&m.id).copied().unwrap_or(0);
             self.steps.push((m.id, Step::Drop));
-            self.count = self.count.saturating_sub(1);
+            self.count = self.count.saturating_sub(weight(m));
             self.bytes = self.bytes.saturating_sub(local_bytes(m).saturating_sub(already));
         }
     }
@@ -199,7 +224,7 @@ fn plan(s: &Session) -> Vec<(Id, Step)> {
         steps: Vec::new(),
         gone: HashSet::new(),
         thinned: HashMap::new(),
-        count: mb.messages.len() as u64,
+        count: mb.messages.values().map(|m| weight(m)).fold(0u64, u64::saturating_add),
         bytes: mb.messages.values().map(|m| local_bytes(m)).fold(0u64, u64::saturating_add),
     };
     // Older than its account's window: not listed on this device at all; an IMAP account's stays

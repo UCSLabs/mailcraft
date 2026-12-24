@@ -103,3 +103,43 @@ fn junk_times_do_not_panic() {
         let _ = (r.push_look_due(true, t), r.run_look_due(true, t), r.round_due(true, 5.0, t), r.pushes_due(&[w(1, 1)], t));
     }
 }
+
+#[test]
+fn after_an_unclear_sign_in_nothing_starts_by_itself_for_longer_and_longer() {
+    let minute = 60_000.0;
+    let mut r = RoundDriver::default();
+    let mut now = 1_000.0;
+    for wait in [5.0, 10.0, 20.0, 40.0, 80.0, 160.0, 240.0, 240.0] {
+        r.note_sign_in(1, false, true, now);
+        r.begin_auto_round(&[1, 2], now + wait * minute - 1.0);
+        assert_eq!(r.round(), [2], "{wait}");
+        assert_eq!(r.pushes_due(&[w(1, 1), w(2, 1)], now + wait * minute - 1.0), [2]);
+        now += wait * minute;
+        r.begin_auto_round(&[1, 2], now);
+        assert_eq!(r.round(), [1, 2], "{wait}");
+    }
+    // The owner's own round goes at once.
+    r.note_sign_in(1, false, true, now);
+    r.begin_round(&[1, 2], false);
+    assert_eq!(r.round(), [1, 2]);
+    // One that went well ends the wait; so does a clock set back.
+    let mut run = crate::cmd::account::SyncTotals { errors: vec!["no network".into()], ..Default::default() };
+    r.note_run(1, &run, now);
+    assert!(r.sign_in_waits(1, false, now), "other trouble says nothing of the sign-in");
+    assert!(!r.sign_in_waits(1, false, 0.0));
+    run.errors.clear();
+    r.note_run(1, &run, now);
+    assert!(!r.sign_in_waits(1, false, now));
+    // The outgoing server has a wait of its own, half an hour at most: mail still comes in.
+    run = crate::cmd::account::SyncTotals { smtp_sign_in_unclear: true, errors: vec!["530".into()], ..Default::default() };
+    for _ in 0..10 {
+        r.note_run(1, &run, now);
+    }
+    assert!(!r.sign_in_waits(1, false, now) && r.sign_in_waits(1, true, now + 29.0 * minute) && !r.sign_in_waits(1, true, now + 30.0 * minute));
+    r.end_sign_in_wait(1);
+    assert!(!r.sign_in_waits(1, true, now), "the owner asked");
+    r.note_sign_in(1, true, true, now);
+    assert!(r.sign_in_waits(1, true, now + 29.0 * minute), "and it said the same again: the wait goes on as it was");
+    r.forget_accounts(&[1].into_iter().collect());
+    assert!(r.sign_in_waits.is_empty());
+}

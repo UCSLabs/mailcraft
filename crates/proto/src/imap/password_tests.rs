@@ -263,7 +263,11 @@ fn only_a_tagged_password_refusal_sets_the_retry_observation() {
     for plain in [false, true] {
         for (verdict, refused) in [
             ("NO [AUTHENTICATIONFAILED] denied", true),
-            ("NO denied", true),
+            ("NO [EXPIRED] the password has run out", true),
+            ("NO denied", false),
+            ("NO [LIMIT] LOGIN rate limit hit", false),
+            ("NO [INUSE] too many sessions", false),
+            ("NO [ALERT] Too many simultaneous connections. (Failure)", false),
             ("NO [UNAVAILABLE] sign-in service unavailable", false),
             ("BAD invalid command", false),
         ] {
@@ -275,6 +279,9 @@ fn only_a_tagged_password_refusal_sets_the_retry_observation() {
             assert_eq!(imap.password_was_refused(), refused, "{verdict}");
             if verdict.contains("UNAVAILABLE") {
                 assert!(matches!(result, Err(ProtoError::Rejected(_))));
+            } else if verdict.starts_with("NO") {
+                assert_eq!(matches!(result, Err(ProtoError::Auth(_))), refused, "{verdict}");
+                assert_eq!(matches!(result, Err(ProtoError::NotSignedIn(_))), !refused, "{verdict}");
             }
             assert!(imap.authenticate_password("user@example.org", "").is_err());
             assert!(!imap.password_was_refused(), "a local error clears the previous observation");

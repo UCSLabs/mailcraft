@@ -476,9 +476,13 @@ impl MailApp {
     /// and what the system remembered of it too, and the next Send/Receive the owner asks for
     /// signs in anew. An account that signs in with OAuth is only left without its access token,
     /// which the next round renews through its refresh token.
-    fn fetch_sign_in_refused(&mut self, result: &GraphFetchResult) {
+    pub(crate) fn fetch_sign_in_refused(&mut self, result: &GraphFetchResult) {
         let account = result.account;
         let Some(a) = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap) else { return };
+        if result.sign_in_unclear {
+            // (The password may be good: it is kept, and shown again later.)
+            self.session.driver.round.note_sign_in(account, false, true, now_ms());
+        }
         if !result.auth_refused {
             return;
         }

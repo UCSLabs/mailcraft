@@ -420,3 +420,29 @@ fn what_a_run_says_of_its_sign_in() {
     assert_eq!(Verdict::of(false, &signed, true), Verdict { keep: true, keep_outgoing: true, ..Default::default() });
     assert_eq!(format!("{:?}", Credential::Password { incoming: "x1y2".into(), outgoing: None }), "Credential::Password");
 }
+
+/// #2804: a busy server costs the owner nothing, and isn't shown the password at every round.
+#[test]
+fn a_sign_in_that_says_nothing_of_the_password_keeps_it_and_the_clocks_rounds_wait() {
+    let (imap, smtp) = servers();
+    let (mut s, id) = session(&imap, &smtp);
+    let store = Store::default();
+    let c = ctx(&store, 10_000.0);
+    let mut sr = SendReceive::new();
+    sr.adopt_password(&s, &c, id, PASSWORD.into(), None);
+    imap.world().password_replies = vec!["NO Too many simultaneous connections".into()];
+    match round(&mut sr, &mut s, &c, id) {
+        Taken::Done { errors, .. } => assert!(errors.iter().any(|e| e.contains("Too many simultaneous connections")), "{errors:?}"),
+        other => panic!("{other:?}"),
+    }
+    assert!(store.kept.lock().unwrap().values().any(|p| p == PASSWORD));
+    let connections = imap.world().connections;
+    // (Before the wait of five minutes is over, whatever the owner's minutes are.)
+    let soon = Context { minutes: 1.0, ..ctx(&store, 10_000.0 + 299_000.0) };
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &soon), Step::Idle));
+    assert_eq!(imap.world().connections, connections);
+    let later = ctx(&store, 10_000.0 + 700_000.0);
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &later), Step::Started { .. }));
+    done(until_over(&mut sr, &mut s, &later));
+    assert!(!s.driver.round.sign_in_waits(id, false, later.now_ms));
+}

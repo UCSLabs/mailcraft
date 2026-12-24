@@ -551,6 +551,11 @@ impl SendReceive {
         ctx.secrets?.get(&secret_key(kind, a)).filter(|p| !p.is_empty()).map(Secret::from)
     }
 
+    /// Whether this session holds the password of `account`.
+    pub fn holds_password(&self, account: Id) -> bool {
+        self.passwords.contains_key(&account)
+    }
+
     /// What a job of an IMAP account signs in with: its password, or its provider's access token
     /// (one of this session that is good for the whole of a run, else the refresh token to renew
     /// it from, on the job's thread). `None` when there is nothing to sign in with, the account
@@ -623,6 +628,8 @@ impl SendReceive {
             }
             let round = self.round_accounts(session);
             session.driver.round.begin_auto_round(&round, ctx.now_ms);
+            // (Without those whose sign-in waits.)
+            let round = session.driver.round.round();
             if round.is_empty() {
                 return Step::Idle;
             }
@@ -821,6 +828,11 @@ impl SendReceive {
         // go waits (#1089).
         // lean: a host with no window has no question for that password yet; its Outbox says it waits.
         if request.account.outgoing_own_sign_in && request.account.oauth.is_none() && outgoing.is_none() {
+            request.outbox.clear();
+        }
+        // Nor is a server that let the password in nowhere lately shown it again so soon, unless the
+        // owner asked ([`mailcraft_engine::sync_driver::RoundDriver::end_sign_in_wait`]).
+        if session.driver.round.sign_in_waits(account, true, ctx.now_ms) {
             request.outbox.clear();
         }
         // A run that only tells the server what changed here, when that is all it was started for.
@@ -1034,6 +1046,7 @@ impl SendReceive {
         // What still waits after this run doesn't start another every few seconds.
         let waiting = mailcraft_engine::sync_driver::waiting_to_go(session, account);
         session.driver.round.note_pushed(account, waiting, ctx.now_ms);
+        session.driver.round.note_run(account, &leg.totals, ctx.now_ms);
         let mut errors = errors;
         errors.extend(renewal.error);
         if let Some(tokens) = renewal.tokens

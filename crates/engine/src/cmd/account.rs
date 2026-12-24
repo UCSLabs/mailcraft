@@ -1706,12 +1706,9 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
         })
         .collect();
     // Mail older than its mail to keep offline comes down as its headers and a preview (#653).
-    // (On a device that can't hold a whole mailbox all of it does: what is recent is fetched whole
-    // afterwards, on a connection that isn't paid by the byte, #2804.)
-    let keep_since = match s.mailbox.device_limits {
-        Some(_) => Some(mailcraft_time::Timestamp::MAX),
-        None => s.mailbox.keep_offline_of(account).since(s.now()),
-    };
+    // (On a device that can't hold a whole mailbox all of it does, [`SyncRequest::device`].)
+    let keep_since = s.mailbox.keep_offline_of(account).since(s.now());
+    let device = super::device_limits::room(s);
     let gmail_moves = gmail_moves(s, account);
     Ok(SyncRequest {
         account: a.clone(),
@@ -1721,6 +1718,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
         ops,
         places,
         keep_since,
+        device,
         gmail_moves,
         ..Default::default()
     })
@@ -2166,6 +2164,10 @@ pub struct SyncTotals {
     pub smtp_auth_refused: Option<bool>,
     /// A piece said the outgoing server took its sign-in (#1089): the window keeps that password.
     pub smtp_signed_in: Option<bool>,
+    /// A piece said that the incoming server, or the outgoing one, let the password in nowhere
+    /// without saying it is wrong ([`SyncResult::sign_in_unclear`]).
+    pub sign_in_unclear: bool,
+    pub smtp_sign_in_unclear: bool,
 }
 
 impl SyncTotals {
@@ -2324,6 +2326,8 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
     if result.smtp_signed_in == Some(true) {
         run.smtp_signed_in = Some(true);
     }
+    run.sign_in_unclear |= result.sign_in_unclear;
+    run.smtp_sign_in_unclear |= result.smtp_sign_in_unclear;
     run.stopped |= stopped;
     run.finished = !partial;
     if !partial {
@@ -2420,6 +2424,12 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
             && f.remote.is_empty()
         {
             f.remote = made.remote.clone();
+        }
+    }
+    // Left for the next run, and not in silence: the folder says that the server has mail of it.
+    for (remote, messages) in &result.not_read {
+        if let Some(f) = mb.folders.iter_mut().find(|f| f.account == account && f.remote == *remote) {
+            f.on_server = Some(*messages);
         }
     }
     let mut on_server = OnServer::of(mb, account);
@@ -4262,6 +4272,9 @@ fn take_in(
         }
         if reset {
             f.imap_status = None;
+        }
+        if reset || delta.on_server.is_some() {
+            f.on_server = delta.on_server;
         }
         // Messages that failed to download are counted in the runs they failed in, up to the
         // number after which they are left out (#1581); numbered anew, the count means nothing.

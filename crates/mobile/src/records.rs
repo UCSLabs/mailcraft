@@ -35,6 +35,10 @@ pub struct FolderRecord {
     pub favorite: bool,
     pub total: u32,
     pub unread: u32,
+    /// The mail server has more mail in it than the phone keeps (an IMAP account's folder): the
+    /// list says so at its end.
+    #[uniffi(default = false)]
+    pub more_on_server: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]

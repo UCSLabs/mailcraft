@@ -5461,6 +5461,10 @@ impl MailApp {
         }
         let mut request = mailcraft_engine::cmd::account::sync_request(&self.session, account).map_err(|e| e.to_string())?;
         let mut outbox_left = false;
+        // (An outgoing server that let the password in nowhere lately isn't shown it again by itself.)
+        if quiet && self.session.driver.round.sign_in_waits(account, true, now_ms()) {
+            request.outbox.clear();
+        }
         // A run that only tells the server what changed here, when that is all it was started for.
         request.push_only = self.session.driver.round.push_only_next.remove(&account) && quiet && request.outbox.is_empty();
         let address = request.account.email.clone();
@@ -5964,6 +5968,8 @@ impl MailApp {
         }
         let round = self.server_accounts();
         self.session.driver.round.begin_auto_round(&round, now);
+        // (Without those whose sign-in waits.)
+        let round = self.session.driver.round.round();
         if !round.is_empty() {
             self.session.sync_progress.begin(&round);
             self.queue_inbox_passes(&round, true);
@@ -6885,6 +6891,7 @@ impl MailApp {
             // the same Send/Receive, and a second refusal there waits for the next one.)
             let retried = if called_off { self.token_retried.contains(&account) } else { self.token_retried.remove(&account) };
             let totals = std::mem::take(&mut self.sync_totals);
+            self.session.driver.round.note_run(account, &totals, now_ms());
             let own_outgoing = self.session.mailbox.account(account).is_some_and(|a| a.outgoing_own_sign_in);
             let refused = std::mem::take(&mut self.sync_refused);
             let verdict = mailcraft_host::imap::Verdict::of(refused, &totals, own_outgoing);
