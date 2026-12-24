@@ -378,8 +378,8 @@ not in a release yet are marked "when the app is released".
   exists only on the phone is sent only after you said which account it goes to. While the app is
   open, the calendar and the tasks are also brought up to date every few minutes. The bodies of
   new mail within how long you keep mail offline come
-  only on a connection that is not metered (when the phone can't tell, it counts as metered). Pictures, sender images and other folders come only
-  when you open the app. The system decides when a check runs and may skip it: the app says
+  only on a connection that is not metered (when the phone can't tell, it counts as metered). Pictures, sender images and a Microsoft account's
+  other folders come only when you open the app. The system decides when a check runs and may skip it: the app says
   "Updated N min ago" and "Offline" instead of promising. The app asks for no battery exemption
   and runs no foreground service, and exact alarms are used for reminders only, never to check
   mail.
