@@ -122,3 +122,36 @@ fn closing_holds_again_for_more_changes() {
     assert!(!w.state_mut().close_requested(), "there is more to lose now");
     assert!(w.state_mut().close_requested());
 }
+
+/// Told what leaving the page does, the owner hasn't been told what closing the window does, and
+/// the other way round.
+#[test]
+fn leaving_the_page_and_closing_the_window_are_each_held_once() {
+    let mut w = with_a_picture_from_a_file();
+    w.state_mut().execute("ui.backstage", json!({"value": false})).unwrap();
+    w.run_steps(3);
+    assert!(on_the_page(&w) && note(&w).contains("Leave this page again"), "{}", note(&w));
+    assert!(!w.state_mut().close_requested(), "nothing was said of closing");
+    assert!(note(&w).contains("Close again"), "{}", note(&w));
+    w.state_mut().execute("ui.backstage", json!({"value": false})).unwrap();
+    w.run_steps(3);
+    assert!(on_the_page(&w), "said of closing alone");
+    assert!(w.state().session.signature_edit.as_ref().is_some_and(|e| e.dirty));
+}
+
+/// What was said of changes let go isn't said of the same changes made anew.
+#[test]
+fn the_same_changes_made_again_are_held_again() {
+    let mut w = with_a_picture_from_a_file();
+    for _ in 0..2 {
+        for held in [true, false] {
+            w.state_mut().execute("ui.backstage", json!({"value": false})).unwrap();
+            w.run_steps(3);
+            assert_eq!(on_the_page(&w), held);
+        }
+        w.state_mut().execute("ui.backstage", json!({"value": true, "page": "signatures"})).unwrap();
+        w.state_mut().execute("signature.open", json!({"name": "Standard"})).unwrap();
+        w.state_mut().execute("signature.html", json!({"html": "<p>Avery</p><img src=\"logo.png\">"})).unwrap();
+        w.run_steps(2);
+    }
+}
