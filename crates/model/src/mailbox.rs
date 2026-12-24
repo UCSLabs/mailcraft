@@ -69,6 +69,10 @@ pub enum FolderKind {
 }
 
 impl FolderKind {
+    /// The kinds All Accounts has a row for (All Inboxes, All Drafts, All Sent Items, All Deleted
+    /// Items, All Archives), the only ones that go among the Favorites as such (#2904).
+    pub const ALL_ACCOUNTS: [FolderKind; 5] = [FolderKind::Inbox, FolderKind::Drafts, FolderKind::Sent, FolderKind::Deleted, FolderKind::Archive];
+
     /// The folders every account has, in the order the folder pane lists them.
     pub const STANDARD: [FolderKind; 7] =
         [FolderKind::Inbox, FolderKind::Drafts, FolderKind::Sent, FolderKind::Deleted, FolderKind::Archive, FolderKind::Junk, FolderKind::Outbox];
@@ -178,8 +182,8 @@ pub struct Folder {
     pub theirs: Option<bool>,
     /// Its place among the folders that share its parent, where the owner put it (#1514): kept
     /// on this computer alone, never sent to a server. `None` until the owner first moves it or
-    /// one beside it, and in a file from before there was an order; such a folder comes after
-    /// those with a place, by name ([`sort_as_listed`]).
+    /// one beside it, and in a file from before there was an order; such a folder goes among
+    /// those with a place by its name ([`sort_as_listed`], #1960).
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub place: Option<u32>,
     /// Its place among the Favorites kept in MailCraft (#1514), as [`Folder::place`] is among its
@@ -187,10 +191,16 @@ pub struct Folder {
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub favorite_place: Option<u32>,
     /// Its [`Folder::place`] before a move to another parent cleared it, until the server has
-    /// taken the move or refused it (#1514): a refused move puts it back where it was. A
-    /// file from before has none.
+    /// taken the move or refused it (#1514): a refused move puts it back where it was, even if
+    /// it was moved again or the folders of its new parent were put in another order meanwhile
+    /// (#1960). A file from before has none.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub place_before_move: Option<u32>,
+    /// A move to another parent is waiting on the server, and [`Folder::place_before_move`] is
+    /// the place the folder had before it, even when that was none (#1960): a second move keeps
+    /// it rather than saving the place the new siblings gave it.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub move_waiting: bool,
     /// A grouping folder in the IMAP hierarchy with no mailbox of its own
     /// ([`crate::sync::ListedFolder::holds_only`]). Users cannot create folders here, move
     /// local-only folders here, or move or copy mail here ([`HOLDS_ONLY`]). IMAP sync can add
@@ -217,11 +227,60 @@ pub fn leads(f: &Folder) -> bool {
 /// Put folders that share a parent (`top`: none, they are an account's top level) in the order
 /// the folder pane lists them: at the top level Inbox, Drafts, Sent Items and Deleted Items lead;
 /// every other folder, Archive, Junk Email and Outbox among them, follows in the order the owner
-/// put them in ([`Folder::place`], #1514), and those without a place after them by name without
-/// regard to case. Subfolders are so too, with nothing leading.
+/// put them in ([`Folder::place`], #1514). One without a place, such as a Gmail label made since
+/// the owner last moved a folder, goes among them by name without regard to case (#1960): before
+/// the first placed folder whose name comes after its own, in the owner's order, so that it shows
+/// where the folder menus show it and not at the end of a long list. With no places at all the
+/// folders are by name alone. Subfolders are so too, with nothing leading.
 pub fn sort_as_listed(list: &mut [&Folder], top: bool) {
-    // The id last: two folders of one name keep their places from frame to frame.
-    list.sort_by_cached_key(|f| (if top { lead_rank(f.kind) } else { 0 }, f.place.unwrap_or(u32::MAX), f.name.to_lowercase(), f.id));
+    // By name first, the id last: two folders of one name keep their places from frame to frame.
+    list.sort_by_cached_key(|f| (if top { lead_rank(f.kind) } else { 0 }, f.name.to_lowercase(), f.id));
+    if list.iter().all(|f| f.place.is_none()) {
+        return;
+    }
+    let rank = |f: &Folder| if top { lead_rank(f.kind) } else { 0 };
+    let mut start = 0;
+    while start < list.len() {
+        let Some(first) = list.get(start) else { break };
+        let group = rank(first);
+        let end = list.iter().skip(start).position(|f| rank(f) != group).map_or(list.len(), |n| start.saturating_add(n));
+        if let Some(run) = list.get_mut(start..end) {
+            merge_places(run);
+        }
+        start = end;
+    }
+}
+
+/// [`sort_as_listed`] for folders of one rank, already by name: those with a place in the owner's
+/// order, and each without one put before the first of them whose name comes after its own.
+fn merge_places(run: &mut [&Folder]) {
+    let key = |f: &Folder| (f.name.to_lowercase(), f.id);
+    let mut placed: Vec<&Folder> = run.iter().copied().filter(|f| f.place.is_some()).collect();
+    if placed.is_empty() {
+        return;
+    }
+    placed.sort_by_cached_key(|f| (f.place, f.name.to_lowercase(), f.id));
+    let unplaced: Vec<&Folder> = run.iter().copied().filter(|f| f.place.is_none()).collect();
+    let mut merged = Vec::with_capacity(run.len());
+    let (mut p, mut u) = (placed.into_iter().peekable(), unplaced.into_iter().peekable());
+    loop {
+        let next = match (p.peek(), u.peek()) {
+            (Some(a), Some(b)) => {
+                if key(b) < key(a) {
+                    u.next()
+                } else {
+                    p.next()
+                }
+            }
+            (Some(_), None) => p.next(),
+            (None, Some(_)) => u.next(),
+            (None, None) => break,
+        };
+        merged.extend(next);
+    }
+    for (slot, f) in run.iter_mut().zip(merged) {
+        *slot = f;
+    }
 }
 
 /// A search kept at the top of Favorites: the name the owner gave it, the query Advanced Search
@@ -383,16 +442,27 @@ fn is_false(b: &bool) -> bool {
 }
 
 impl Folder {
-    /// Put the folder under `parent`. Moved to another parent it goes last there: its place among
-    /// the old siblings means nothing among the new ones (#1514).
+    /// Put the folder under `parent`. Moved to another parent it goes among the new siblings by
+    /// its name ([`sort_as_listed`], #1960): its place among the old ones means nothing there (#1514).
     pub fn set_parent(&mut self, parent: Option<Id>) {
         if self.parent != parent {
-            if self.place.is_some() {
+            // (The place it had before the first move the server hasn't answered yet: a second
+            // move keeps it, even when that was none, #1960.)
+            // (A file from before the flag has the place and no flag: that move still waits.)
+            if !self.move_waiting && self.place_before_move.is_none() {
                 self.place_before_move = self.place;
             }
+            self.move_waiting = true;
             self.place = None;
         }
         self.parent = parent;
+    }
+
+    /// No move of this computer's waits on the server any more (taken, refused or undone): the
+    /// place kept from before it is let go (#1960).
+    pub fn forget_move(&mut self) {
+        self.place_before_move = None;
+        self.move_waiting = false;
     }
 
     /// It is one of its server's own folders ([`ServerFolder::well_known`]), which can't be
@@ -503,6 +573,19 @@ impl AccountKind {
     /// can't use it.
     pub fn has_server(self) -> bool {
         matches!(self, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra)
+    }
+
+    /// Whether an account of this kind may sign in with an identity provider of the owner's own
+    /// ([`OAuthProvider::Custom`]): one with IMAP and SMTP servers alone. A mailbox file may give
+    /// such a sign-in to an account of any kind; it is nothing the account can use. (Each kind is
+    /// named, so that a new one has to say.)
+    pub fn may_sign_in_with_own_provider(self) -> bool {
+        match self {
+            AccountKind::Imap => true,
+            AccountKind::Local | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra | AccountKind::Unknown => {
+                false
+            }
+        }
     }
 
     /// Whether the account keeps its mail in full only within its mail to keep offline (#143),
@@ -702,6 +785,12 @@ pub struct Account {
     /// form this version can't read.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub color: Option<Rgb>,
+    /// The time zone the times of this account's mail are shown in (#1903), by name
+    /// (`America/Halifax`): the list, the reading pane and its conversation say when a message
+    /// came by that zone's clock. Empty, as for a new account and in a file from before there was
+    /// one: by the time zone in File › Options ([`Account::own_zone`]).
+    #[serde(skip_serializing_if = "String::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
+    pub time_zone: String,
     /// For a Gmail account: its owner turned off Gmail's categories (#911), which the folder pane
     /// then doesn't show under its Inbox. Off for a new account and in a file from before there
     /// was one: they are shown. Every other account has none to show, whatever this says.
@@ -735,6 +824,15 @@ pub struct Account {
 }
 
 impl Account {
+    /// The time zone of its own the times of its mail are shown in (#1903): `None` when it has
+    /// none, or names one this version doesn't know, and they follow File › Options.
+    pub fn own_zone(&self) -> Option<mailcraft_time::Zone> {
+        if self.time_zone.trim().is_empty() {
+            return None;
+        }
+        mailcraft_time::Zone::named(&self.time_zone).filter(|zone| !zone.is_local())
+    }
+
     /// The name the folder pane gives an account the owner hasn't named (#1017): its address, or
     /// `Mailbox` for one without an address.
     pub fn name_by_default(&self) -> String {
@@ -1638,6 +1736,11 @@ pub struct Mailbox {
     /// Searches saved from Advanced Search, newest first, shown at the top of Favorites.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub search_favorites: Vec<SearchFavorite>,
+    /// The rows of All Accounts (All Inboxes, All Drafts…) put among the Favorites (#2904), in the
+    /// order they were put there. Kept in the mailbox alone, whatever each account's Favorites come
+    /// from: nothing of it is written to a server.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub all_accounts_favorites: Vec<FolderKind>,
     /// The Favorites of the accounts whose server has a list of them ([`ServerFavorites`]), one
     /// entry an account at most ([`Mailbox::server_favorites`]). Nothing is written of it until
     /// a server's list has been taken in.
@@ -1837,6 +1940,7 @@ impl Default for Mailbox {
             event_checks: Vec::new(),
             favorites_from_server: Vec::new(),
             search_favorites: Vec::new(),
+            all_accounts_favorites: Vec::new(),
             queued: Vec::new(),
             account_categories: BTreeMap::new(),
             server_categories: BTreeMap::new(),
@@ -2493,7 +2597,7 @@ impl Mailbox {
     /// Top-level folders of an account (`parent` `None`) or a folder's subfolders, as the
     /// folder pane lists them ([`sort_as_listed`], #1514): at the top level only Inbox, Drafts,
     /// Sent Items and Deleted Items lead, in that order; every other folder follows in the
-    /// owner's places, those without one by name.
+    /// owner's places, those without one among them by name.
     pub fn children(&self, account: Id, parent: Option<Id>) -> Vec<&Folder> {
         let mut v: Vec<&Folder> = self.folders.iter().filter(|f| f.account == account && f.parent == parent).collect();
         sort_as_listed(&mut v, parent.is_none());
@@ -2543,11 +2647,49 @@ impl Mailbox {
         let place: HashMap<Id, u32> = order.iter().enumerate().map(|(n, id)| (*id, u32::try_from(n).unwrap_or(u32::MAX))).collect();
         for f in self.folders.iter_mut() {
             if let Some(n) = place.get(&f.id) {
+                // (A move to this parent the server hasn't taken yet keeps the place it had
+                // before, for a refusal to put it back there: [`Folder::place_before_move`].)
                 f.place = Some(*n);
-                f.place_before_move = None;
             }
         }
         Ok(true)
+    }
+
+    /// Put the folder `id`, back under the parent it had before a move that went no further, in
+    /// the place it had there ([`Folder::place_before_move`], #1514): at that rank among the
+    /// folders the owner placed beside it now, even if they were put in another order meanwhile
+    /// (#1960). Without one it goes among them by its name. Nothing is sent to a server.
+    pub fn put_back_in_place(&mut self, id: Id, place: Option<u32>) {
+        let Ok(f) = self.folder_mut(id) else { return };
+        f.forget_move();
+        f.place = None;
+        let Some(saved) = place else { return };
+        let siblings = self.reorder_siblings(id);
+        if siblings.is_empty() {
+            return;
+        }
+        // (The places beside it, looked up once.)
+        let places: HashMap<Id, Option<u32>> = self.folders.iter().map(|f| (f.id, f.place)).collect();
+        let place_of = |g: &Id| places.get(g).copied().flatten();
+        // Its own number again when none beside it has taken it: the others there keep theirs,
+        // so folders whose moves are refused one after another go back in the old order (#1960).
+        if !siblings.iter().any(|g| *g != id && place_of(g) == Some(saved)) {
+            if let Ok(f) = self.folder_mut(id) {
+                f.place = Some(saved);
+            }
+            return;
+        }
+        // Taken (the owner put them in another order meanwhile): at that rank among them.
+        let Ok(n) = usize::try_from(saved) else { return };
+        // (Among those the owner placed: one never placed keeps going by its name.)
+        let mut order: Vec<Id> = siblings.into_iter().filter(|g| *g != id && place_of(g).is_some()).collect();
+        order.insert(n.min(order.len()), id);
+        let place: HashMap<Id, u32> = order.iter().enumerate().map(|(n, id)| (*id, u32::try_from(n).unwrap_or(u32::MAX))).collect();
+        for f in self.folders.iter_mut() {
+            if let Some(n) = place.get(&f.id) {
+                f.place = Some(*n);
+            }
+        }
     }
 
     /// The folder is an Outbox or lies under one: mail put there is sent by the next Send/Receive.
@@ -2795,10 +2937,18 @@ impl Mailbox {
         if self.name_taken(f.account, parent, &f.name, Some(id)) {
             return Err(invalid(format!("a folder named \"{}\" already exists there", f.name)));
         }
+        // Back under the parent its server has it in, before the server heard of the move away:
+        // no move is waiting any more, and it goes back in its old place (#1960).
+        let home = f.server.as_ref().map(|s| if s.parent.is_empty() { None } else { self.folder_by_server(f.account, &s.parent) });
+        let back_home = f.parent != parent && home == Some(parent);
         let new_name = f.name.clone();
         let f = self.folder_mut(id)?;
         f.name = new_name;
+        let saved = f.place_before_move;
         f.set_parent(parent);
+        if back_home {
+            self.put_back_in_place(id, saved);
+        }
         Ok(())
     }
 
@@ -2833,11 +2983,18 @@ impl Mailbox {
                     n += 1;
                     name = format!("{} ({n})", f.name);
                 }
+                // Back in Deleted Items where its server still has it, as for a move there
+                // (move_folder_as): nothing waits, and it goes back in its old place (#1960).
+                let back_home = f.server.as_ref().is_some_and(|s| !s.parent.is_empty() && self.folder_by_server(f.account, &s.parent) == Some(d));
                 let folder = self.folder_mut(id)?;
+                let saved = folder.place_before_move;
                 folder.set_parent(Some(d));
                 folder.name = name;
                 folder.favorite = false;
                 folder.favorite_place = None;
+                if back_home {
+                    self.put_back_in_place(id, saved);
+                }
                 Ok(false)
             }
             _ => {
@@ -6137,6 +6294,26 @@ impl Mailbox {
 
     /// Drop saved searches a file shouldn't hold: too many, no name, a repeated or impossible
     /// id, a query or a scope this version doesn't keep. Returns whether any went or changed.
+    /// The rows of All Accounts among the Favorites, as a file has them (#2904): each of
+    /// [`FolderKind::ALL_ACCOUNTS`] once, in the order put there. Anything else, and a repeat, is
+    /// dropped, so the list is five long at most however long the file made it (a file is read as
+    /// hostile: the folder pane reads this list on every frame).
+    fn repair_all_accounts_favorites(&mut self) -> bool {
+        let before = self.all_accounts_favorites.len();
+        let mut kept: Vec<FolderKind> = Vec::with_capacity(FolderKind::ALL_ACCOUNTS.len());
+        for kind in &self.all_accounts_favorites {
+            if FolderKind::ALL_ACCOUNTS.contains(kind) && !kept.contains(kind) {
+                kept.push(*kind);
+                if kept.len() == FolderKind::ALL_ACCOUNTS.len() {
+                    break;
+                }
+            }
+        }
+        let changed = kept.len() != before;
+        self.all_accounts_favorites = kept;
+        changed
+    }
+
     fn repair_search_favorites(&mut self) -> bool {
         let scopes = ["folder", "subfolders", "mailbox", "everywhere"];
         let folders: HashSet<Id> = self.folders.iter().map(|f| f.id).collect();
@@ -6305,6 +6482,9 @@ impl Mailbox {
             fixed.push("rules made for an online archive given to its owner".to_string());
         }
         let mut saved_searches = self.repair_search_favorites();
+        if self.repair_all_accounts_favorites() {
+            fixed.push("All Accounts rows among the Favorites tidied".to_string());
+        }
         if self.repair_follow_ups_pending() {
             fixed.push("reminders waiting for a sent copy cut".to_string());
         }

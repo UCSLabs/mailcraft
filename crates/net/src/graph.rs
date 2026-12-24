@@ -352,6 +352,8 @@ enum Doing {
     /// Reading the automatic replies, and changing them.
     Replies,
     ChangingReplies,
+    /// Ending every sign-in of the owner's ([`end_sessions`]).
+    Sessions,
 }
 
 impl Doing {
@@ -368,6 +370,7 @@ impl Doing {
             Doing::Tasks => "tasks",
             Doing::Rules => "rules",
             Doing::Replies | Doing::ChangingReplies => "automatic replies",
+            Doing::Sessions => "sign-ins",
         }
     }
 }
@@ -731,19 +734,17 @@ impl<'a> Graph<'a> {
     /// The error for an answer that isn't the one hoped for. `sent` is what went to Graph besides
     /// the token: none of it may come back in the error.
     fn refusal(&self, doing: Doing, reply: &Reply, sent: &str) -> NetError {
-        // The mail's refusals are logged by status and Graph's code alone, never its message.
-        if matches!(doing, Doing::Folders | Doing::Mail) {
-            let code = logged_code(&reply.body, &[&self.token(), sent]);
-            log::info!("graph {}: Microsoft Graph refused a request (status {}{code})", doing.word(), reply.status);
-        }
+        let token = self.token();
+        let sent = &[token.as_str(), sent];
         // A shared mailbox that won't let the owner in says so by Graph's code (#70).
         if self.shared() && matches!(doing, Doing::Folders | Doing::Mail) {
             let body = serde_json::from_slice::<Value>(&reply.body).unwrap_or(Value::Null);
             if let Some(why) = shared_refusal(u64::from(reply.status), &body) {
+                log_refusal(doing, reply.status, &reply.body, sent);
                 return NetError::SharedRefused(why);
             }
         }
-        refusal(doing, reply, &[&self.token(), sent], mailcraft_time::now())
+        refusal(doing, reply, sent, mailcraft_time::now())
     }
 
     /// Read a list page by page, handing every entry to `take`, `most` of them at most. Whether
@@ -848,8 +849,14 @@ fn wait_of(retry_after: Option<&str>, now: Timestamp) -> Option<u32> {
     u32::try_from(seconds.min(MAX_WAIT)).ok()
 }
 
+/// Log the status and a checked error code without logging Graph's message or the request.
+fn log_refusal(doing: Doing, status: u16, body: &[u8], sent: &[&str]) {
+    log::info!("graph {}: Microsoft Graph refused a request (status {status}{})", doing.word(), logged_code(body, sent));
+}
+
 /// The error for an answer that isn't the one hoped for.
 fn refusal(doing: Doing, reply: &Reply, sent: &[&str], now: Timestamp) -> NetError {
+    log_refusal(doing, reply.status, &reply.body, sent);
     let code = || code_of(&reply.body, sent);
     match reply.status {
         401 => NetError::Proto(ProtoError::Auth(format!("Microsoft Graph didn't take the sign-in{}", code()).into())),
@@ -867,6 +874,7 @@ fn refusal(doing: Doing, reply: &Reply, sent: &[&str], now: Timestamp) -> NetErr
                 Doing::Rules => "this account may not read or change its rules through Microsoft Graph",
                 Doing::Replies => "this account may not read its automatic replies through Microsoft Graph",
                 Doing::ChangingReplies => "this account may not change its automatic replies through Microsoft Graph",
+                Doing::Sessions => "this account may not end its sign-ins through Microsoft Graph",
             };
             NetError::Forbidden(format!("{what}{}", code()))
         }
@@ -2453,6 +2461,9 @@ pub use settings::{MailboxSettings, WorkingHours, mailbox_settings};
 mod auto_replies;
 pub use auto_replies::{automatic_replies, set_automatic_replies};
 
+mod sessions;
+pub use sessions::end_sessions;
+
 mod favorites;
 pub use favorites::favorites;
 
@@ -2479,6 +2490,8 @@ mod people_tests;
 mod recategorize_tests;
 #[cfg(test)]
 mod rules_tests;
+#[cfg(test)]
+mod sessions_tests;
 #[cfg(test)]
 mod shared_calendar_tests;
 #[cfg(test)]
