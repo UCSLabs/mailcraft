@@ -8709,7 +8709,7 @@ msgid "Hide details"
 msgstr "Ascunde detaliile"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/alerts.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Hide names and subjects in desktop alerts and window titles"
 msgstr "Ascunde numele și subiectele în alertele pe desktop și în titlurile ferestrelor"

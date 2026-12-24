@@ -8673,7 +8673,7 @@ msgid "Hide details"
 msgstr "Részletek elrejtése"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/alerts.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Hide names and subjects in desktop alerts and window titles"
 msgstr "Nevek és tárgyak elrejtése az asztali értesítésekben és az ablakok címsorában"

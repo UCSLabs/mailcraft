@@ -8674,7 +8674,7 @@ msgid "Hide details"
 msgstr "Nascondi dettagli"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/alerts.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Hide names and subjects in desktop alerts and window titles"
 msgstr "Nascondi nomi e oggetti negli avvisi desktop e nei titoli delle finestre"

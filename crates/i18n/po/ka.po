@@ -8692,7 +8692,7 @@ msgid "Hide details"
 msgstr "დეტალების დამალვა"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/alerts.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Hide names and subjects in desktop alerts and window titles"
 msgstr "სახელებისა და თემების დამალვა სამუშაო მაგიდის შეტყობინებებსა და ფანჯრების სათაურებში"

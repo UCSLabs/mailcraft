@@ -1371,7 +1371,15 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     // Where the system can show them (not in the browser).
     if app.services.alert.is_some() {
         find.section(ui, tl!("Desktop alerts"), t);
-        if find.shows(ui, &[tl!("Show a desktop alert when new mail arrives"), tl!("Show a desktop alert for reminders"), tl!("notifications")]) {
+        if find.shows(
+            ui,
+            &[
+                tl!("Show a desktop alert when new mail arrives"),
+                tl!("Show a desktop alert for reminders"),
+                tl!("Hide names and subjects in desktop alerts and window titles"),
+                tl!("notifications"),
+            ],
+        ) {
             crate::alerts::options(app, ui, t);
         }
     }

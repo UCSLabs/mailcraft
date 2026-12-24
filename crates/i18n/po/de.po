@@ -8272,7 +8272,7 @@ msgid "Hide details"
 msgstr "Details ausblenden"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/alerts.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Hide names and subjects in desktop alerts and window titles"
 msgstr "Namen und Betreffzeilen in Desktopbenachrichtigungen und Fenstertiteln ausblenden"

@@ -7203,7 +7203,7 @@ msgid "Hide details"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/alerts.rs crates/ui-egui/src/backstage.rs
 msgid "Hide names and subjects in desktop alerts and window titles"
 msgstr ""
 

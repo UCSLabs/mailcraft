@@ -8695,7 +8695,7 @@ msgid "Hide details"
 msgstr "Ayrıntıları gizle"
 
 #. interface
-#: crates/ui-egui/src/alerts.rs
+#: crates/ui-egui/src/alerts.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Hide names and subjects in desktop alerts and window titles"
 msgstr "Masaüstü uyarılarında ve pencere başlıklarında adları ve konuları gizle"
