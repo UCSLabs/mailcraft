@@ -7,6 +7,9 @@
 | « Résume mes mails non lus » | cherche, lit et résume |
 | « Prépare une réponse à ce message pour accepter le rendez-vous de mardi » | ouvre un brouillon rempli, que vous relisez |
 | « Marque comme lus tous les mails de la newsletter » | recherche puis marque |
+| « Range ma boîte de réception dans quelques dossiers » | analyse les expéditeurs et propose un plan |
+| « Archive les mails de plus de six mois » | compte, demande votre accord, archive |
+| « Et fais-le tout seul à l'avenir » | crée des règles, après votre accord |
 | « Rappelle-moi vendredi d'appeler la banque » | crée la tâche |
 | « Mets une réunion avec Rado demain à 15 h » | crée l'événement |
 
@@ -27,6 +30,17 @@
 
 Les noms de modèles changent souvent chez les fournisseurs : si l'un d'eux est refusé, cliquez sur
 **Tester** et prenez-en un dans la liste.
+
+## Ranger et archiver toute la boîte
+
+L'assistant ne lit pas vos mails un par un : il compte qui écrit, combien et depuis quand (jusqu'à
+10 000 messages par dossier), puis propose un **plan** avec le nombre de messages de chaque étape.
+Rien ne bouge avant que vous cliquiez sur **Appliquer**.
+
+- Les messages marqués d'un drapeau ou épinglés restent en place, sauf demande contraire.
+- Les dossiers qui manquent sont créés.
+- **Ctrl+Z** annule, une étape à la fois.
+- Au-delà de 25 messages, passer par un plan est obligatoire.
 
 ## Commande vocale
 

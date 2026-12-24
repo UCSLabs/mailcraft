@@ -51,10 +51,29 @@ fn endpoint() -> Endpoint {
     Config::default().with_key("k-123")
 }
 
+/// The owner, who answers every plan the same.
+struct Owner {
+    yes: bool,
+    heard: RefCell<Vec<Event>>,
+}
+impl Listener for Owner {
+    fn tell(&self, event: Event) {
+        self.heard.borrow_mut().push(event);
+    }
+    fn agree(&self, plan: Vec<PlanLine>) -> bool {
+        self.tell(Event::Plan(plan));
+        self.yes
+    }
+}
+
 fn turn(p: &Played, w: &mut Headless, history: &mut Vec<Value>, said: &str) -> (Result<String, Failure>, Vec<Event>) {
-    let heard = RefCell::new(Vec::new());
-    let r = take_turn(p, &endpoint(), w, history, "{}", said, &AtomicBool::new(false), &|e| heard.borrow_mut().push(e));
-    (r, heard.into_inner())
+    turn_with(p, w, history, said, true)
+}
+
+fn turn_with(p: &Played, w: &mut Headless, history: &mut Vec<Value>, said: &str, yes: bool) -> (Result<String, Failure>, Vec<Event>) {
+    let owner = Owner { yes, heard: Default::default() };
+    let r = take_turn(p, &endpoint(), w, history, "{}", said, &AtomicBool::new(false), &owner);
+    (r, owner.heard.into_inner())
 }
 
 #[test]
@@ -102,7 +121,7 @@ fn tools_it_is_not_given_and_bad_arguments_run_nothing() {
         assert!(!wire::is_tool(name));
     }
     let names: Vec<String> = wire::tools().as_array().unwrap().iter().map(|t| t["function"]["name"].as_str().unwrap().to_string()).collect();
-    assert_eq!(names.len(), 10, "{names:?}");
+    assert_eq!(names.len(), 12, "{names:?}");
     let bad = ok(json!({"choices": [{"message": {"tool_calls": [
         {"id": "a", "function": {"name": "open_mailbox", "arguments": "{\"sample\":true}"}},
         {"id": "b", "function": {"name": "execute", "arguments": "[1"}},
@@ -127,7 +146,7 @@ fn a_request_cut_short_leaves_a_conversation_that_can_go_on() {
     let p = Played::new((0..40).map(|_| step()).collect());
     assert_eq!(turn(&p, &mut w, &mut Vec::new(), "x").0, Err(Failure::TooManySteps));
     // Stop.
-    let r = take_turn(&p, &endpoint(), &mut w, &mut Vec::new(), "", "x", &AtomicBool::new(true), &|_| {});
+    let r = take_turn(&p, &endpoint(), &mut w, &mut Vec::new(), "", "x", &AtomicBool::new(true), &Owner { yes: true, heard: Default::default() });
     assert_eq!(r, Err(Failure::Stopped));
 }
 
@@ -222,4 +241,100 @@ fn a_reply_written_as_told_keeps_what_it_answers() {
         w.call("engine.execute", json!({"command": "compose.close", "params": {"compose": compose}})).unwrap();
     }
     assert!(quoted > 0, "a signature or a quote was there to lose");
+}
+
+fn folder_of(w: &Headless, id: u64) -> u64 {
+    w.session.mailbox.message(id).unwrap().folder
+}
+
+/// The ids and digest of a folder.
+fn listed(w: &mut Headless, folder: &str, query: &str) -> Vec<Value> {
+    let r = w.call("engine.execute", json!({"command": "mail.digest", "params": {"folder": folder, "query": query}})).unwrap();
+    r["messages"].as_array().unwrap().clone()
+}
+
+#[test]
+fn a_plan_is_shown_first_and_carried_out_on_a_yes_alone() {
+    let mut w = window();
+    let inbox = listed(&mut w, "inbox", "");
+    let from = |m: &Value, who: &str| m["email"].as_str().unwrap().starts_with(who);
+    let stays = |m: &Value| m["flagged"] == true || m["pinned"] == true;
+    let maya: Vec<u64> = inbox.iter().filter(|m| from(m, "maya@") && !stays(m)).map(|m| m["id"].as_u64().unwrap()).collect();
+    let rest: Vec<u64> = inbox.iter().filter(|m| !from(m, "maya@") && !stays(m)).map(|m| m["id"].as_u64().unwrap()).collect();
+    let held: Vec<u64> = inbox.iter().filter(|m| stays(m)).map(|m| m["id"].as_u64().unwrap()).collect();
+    assert!(!maya.is_empty() && !rest.is_empty() && !held.is_empty());
+    let plan = || {
+        calls(&[(
+            "organize",
+            json!({"steps": [
+                {"folder": "inbox", "query": "from:maya", "action": "move", "to": "Maquettes"},
+                {"folder": "inbox", "action": "archive"}
+            ]}),
+        )])
+    };
+    let places: Vec<u64> = inbox.iter().map(|m| folder_of(&w, m["id"].as_u64().unwrap())).collect();
+    let folders = w.session.mailbox.folders.len();
+
+    // A no changes nothing, not even a folder.
+    let p = Played::new(vec![plan(), says("ok")]);
+    let (_, heard) = turn_with(&p, &mut w, &mut Vec::new(), "range", false);
+    let Some(Event::Plan(lines)) = heard.iter().find(|e| matches!(e, Event::Plan(_))) else { panic!("{heard:?}") };
+    assert_eq!((lines[0].count, lines[0].new_folder, lines[0].to.as_str()), (maya.len(), true, "Maquettes"));
+    assert_eq!((lines[1].action, lines[1].count), (Action::Archive, rest.len()), "what the first step took isn't counted again");
+    assert_eq!(w.session.mailbox.folders.len(), folders);
+    assert_eq!(inbox.iter().map(|m| folder_of(&w, m["id"].as_u64().unwrap())).collect::<Vec<_>>(), places);
+
+    // A yes carries it out, and what is flagged or pinned stays.
+    let p = Played::new(vec![plan(), says("ok")]);
+    let mut history = Vec::new();
+    turn_with(&p, &mut w, &mut history, "range", true).0.unwrap();
+    assert!(history[2]["content"].as_str().unwrap().contains("\"done\":true"), "{}", history[2]["content"]);
+    let name = |w: &Headless, id: u64| w.session.mailbox.folder(folder_of(w, id)).unwrap().name.clone();
+    assert!(maya.iter().all(|id| name(&w, *id) == "Maquettes"));
+    assert!(rest.iter().all(|id| name(&w, *id) == "Archive"));
+    assert!(held.iter().all(|id| places.contains(&folder_of(&w, *id))));
+
+    // Undone step by step.
+    w.call("engine.execute", json!({"command": "edit.undo", "params": {}})).unwrap();
+    assert!(rest.iter().all(|id| places.contains(&folder_of(&w, *id))));
+}
+
+#[test]
+fn a_survey_says_who_writes_and_bad_plans_do_nothing() {
+    let mut w = window();
+    let inbox = listed(&mut w, "inbox", "").len();
+    let s = organize::survey(&mut w, &json!({"folder": "inbox"})).unwrap();
+    assert_eq!(s["messages"], inbox);
+    let counted: u64 = s["bySender"].as_array().unwrap().iter().map(|r| r[1].as_u64().unwrap()).sum();
+    assert_eq!(counted as usize, inbox);
+    let owner = Owner { yes: true, heard: Default::default() };
+    for bad in [
+        json!({}),
+        json!({"steps": []}),
+        json!({"steps": [{"folder": "inbox", "action": "explode"}]}),
+        json!({"steps": [{"folder": "inbox", "action": "move"}]}),
+        json!({"steps": [{"folder": "inbox", "action": "move", "to": "inbox"}]}),
+        json!({"steps": [{"folder": "inbox", "action": "move", "to": "No/Such/Place"}]}),
+        json!({"steps": [{"folder": "nowhere", "action": "archive"}]}),
+        json!({"steps": vec![json!({"folder": "inbox", "action": "archive"}); 21]}),
+    ] {
+        assert!(organize::organize(&mut w, &bad, &owner).is_err(), "{bad}");
+    }
+    assert!(owner.heard.borrow().is_empty());
+    assert_eq!(listed(&mut w, "inbox", "").len(), inbox);
+    let none = organize::organize(&mut w, &json!({"steps": [{"folder": "inbox", "query": "zzzz", "action": "archive"}]}), &owner).unwrap();
+    assert_eq!(none["done"], false);
+}
+
+#[test]
+fn many_messages_named_one_by_one_are_refused() {
+    let ids: Vec<u64> = (1..40).collect();
+    let one = json!({"command": "mail.archive", "params": {"ids": ids}});
+    let split: Vec<Value> = ids.iter().map(|i| json!({"command": "mail.delete", "params": {"ids": [i]}})).collect();
+    let p = Played::new(vec![calls(&[("execute", one), ("batch", json!({"commands": split}))]), says("ok")]);
+    let mut w = window();
+    let before = listed(&mut w, "inbox", "").len();
+    let (_, heard) = turn(&p, &mut w, &mut Vec::new(), "x");
+    assert_eq!(heard.iter().filter(|e| **e == Event::Stepped(false)).count(), 2);
+    assert_eq!(listed(&mut w, "inbox", "").len(), before);
 }

@@ -3,6 +3,7 @@
 //! Which provider the assistant talks to. The key is never part of it: it lives in the
 //! system's credential store and in memory.
 
+use mailcraft_model::secret::Secret;
 use serde::{Deserialize, Serialize};
 
 /// A provider offered by name; what it fills in stays the owner's to change.
@@ -113,7 +114,7 @@ impl Config {
     }
 
     pub fn with_key(&self, key: &str) -> Endpoint {
-        Endpoint { config: self.clone(), key: key.trim().to_string() }
+        Endpoint { config: self.clone(), key: Secret::new(key.trim()) }
     }
 }
 
@@ -121,7 +122,7 @@ impl Config {
 #[derive(Clone)]
 pub struct Endpoint {
     pub config: Config,
-    pub key: String,
+    pub key: Secret,
 }
 
 impl std::fmt::Debug for Endpoint {

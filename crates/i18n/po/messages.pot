@@ -8,6 +8,13 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid " and {n} other"
+msgid_plural " and {n} others"
+msgstr[0] ""
+msgstr[1] ""
+
 #. why a mail server couldn't be used
 #: crates/proto/src/smtp.rs
 msgid "\"{address}\" can't be used as an address"
@@ -1880,8 +1887,13 @@ msgstr ""
 msgid "Application (client) ID"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Applied. Ctrl+Z undoes it step by step."
+msgstr ""
+
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/assistant.rs crates/ui-egui/src/ribbon.rs
 msgid "Apply"
 msgstr ""
 
@@ -2068,6 +2080,16 @@ msgstr ""
 #. android, command label, interface, name, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeButtons.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/engine/src/cmd/mail.rs crates/model/src/mailbox.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs
 msgid "Archive"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Archive the mail older than six months"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Archive: {count}"
 msgstr ""
 
 #. name
@@ -3186,6 +3208,11 @@ msgstr ""
 #. command label
 #: crates/engine/src/cmd/categories_remote.rs
 msgid "Category Changes to Send"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Category {category}: {count}"
 msgstr ""
 
 #. android, interface, ribbon
@@ -8846,6 +8873,11 @@ msgid "List Notes"
 msgstr ""
 
 #. command label
+#: crates/engine/src/cmd/mail.rs
+msgid "List Senders and Dates"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/tasks.rs
 msgid "List Tasks"
 msgstr ""
@@ -8928,6 +8960,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/assistant.rs
 msgid "Looking at the tasks"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Looking at who fills the folder"
 msgstr ""
 
 #. interface
@@ -9676,6 +9713,11 @@ msgstr ""
 msgid "Mark as read"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Mark as read: {count}"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/ui-egui/src/mail_view.rs
 msgid "Mark as unread"
@@ -10409,6 +10451,11 @@ msgstr ""
 msgid "Move to the Account's Calendar"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Move to {folder}: {count}"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt
 msgid "Move to…"
@@ -10735,6 +10782,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
 msgid "New event"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "New folder {folder}: {count}"
 msgstr ""
 
 #. interface
@@ -11452,6 +11504,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt
 msgid "Not answered"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Not applied: nothing was changed."
 msgstr ""
 
 #. interface
@@ -13158,6 +13215,11 @@ msgid "Preferences"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Preparing a plan"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 msgid "Preparing attachment preview…"
 msgstr ""
@@ -13362,6 +13424,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 msgid "Proposed end"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Proposed plan"
 msgstr ""
 
 #. interface
@@ -20988,6 +21055,11 @@ msgid "Tick this shared mailbox's calendar in the calendar's folder pane to answ
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Tidy my inbox into a few folders"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 msgid "Tidying the mailbox's content folder…"
 msgstr ""
@@ -21059,6 +21131,11 @@ msgstr ""
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs
 msgid "To"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "To Deleted Items: {count}"
 msgstr ""
 
 #. android
@@ -27863,6 +27940,13 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "{n} flagged or pinned message stays"
+msgid_plural "{n} flagged or pinned messages stay"
+msgstr[0] ""
+msgstr[1] ""
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 msgid "{n} folder"
 msgid_plural "{n} folders"
@@ -27996,7 +28080,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/assistant.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
 msgid "{n} message"
 msgid_plural "{n} messages"
 msgstr[0] ""

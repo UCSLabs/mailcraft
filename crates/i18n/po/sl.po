@@ -10,6 +10,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=4; plural=(n%100==1 ? 0 : n%100==2 ? 1 : n%100==3 || n%100==4 ? 2 : 3);\n"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid " and {n} other"
+msgid_plural " and {n} others"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
 #. why a mail server couldn't be used
 #: crates/proto/src/smtp.rs
 #, fuzzy
@@ -2273,8 +2282,13 @@ msgstr "Videz"
 msgid "Application (client) ID"
 msgstr "ID aplikacije (odjemalca)"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Applied. Ctrl+Z undoes it step by step."
+msgstr ""
+
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/assistant.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Apply"
 msgstr "Uporabi"
@@ -2500,6 +2514,16 @@ msgstr "Akvamarin"
 #, fuzzy
 msgid "Archive"
 msgstr "Arhiviraj"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Archive the mail older than six months"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Archive: {count}"
+msgstr ""
 
 #. name
 #: crates/model/src/rich.rs
@@ -3843,6 +3867,11 @@ msgstr "Spremembe kategorij dovoljene"
 #, fuzzy
 msgid "Category Changes to Send"
 msgstr "Spremembe kategorij za pošiljanje"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Category {category}: {count}"
+msgstr ""
 
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -10697,6 +10726,11 @@ msgid "List Notes"
 msgstr "Navedi opombe"
 
 #. command label
+#: crates/engine/src/cmd/mail.rs
+msgid "List Senders and Dates"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "List Tasks"
@@ -10792,6 +10826,11 @@ msgstr "Pregledovanje potrdila strežnika…"
 #. interface
 #: crates/ui-egui/src/assistant.rs
 msgid "Looking at the tasks"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Looking at who fills the folder"
 msgstr ""
 
 #. interface
@@ -11692,6 +11731,11 @@ msgstr "Označi kot neprebrano"
 msgid "Mark as read"
 msgstr "Označi kot prebrano"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Mark as read: {count}"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/ui-egui/src/mail_view.rs
 #, fuzzy
@@ -12576,6 +12620,11 @@ msgstr "Premakni v mapo in Kopiraj v mapo potrebujeta mapo; Razvrsti v kategorij
 msgid "Move to the Account's Calendar"
 msgstr "Premakni v koledar računa"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Move to {folder}: {count}"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt
 #, fuzzy
@@ -12982,6 +13031,11 @@ msgstr "Nova kategorija"
 #, fuzzy
 msgid "New event"
 msgstr "Nov dogodek"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "New folder {folder}: {count}"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -13844,6 +13898,11 @@ msgstr "Ni e-poštni naslov: {names}"
 #, fuzzy
 msgid "Not answered"
 msgstr "Brez odgovora"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Not applied: nothing was changed."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src
@@ -15895,6 +15954,11 @@ msgid "Preferences"
 msgstr "Prednostne nastavitve"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Preparing a plan"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Preparing attachment preview…"
@@ -16143,6 +16207,11 @@ msgstr "Predlagani časi"
 #, fuzzy
 msgid "Proposed end"
 msgstr "Predlagani konec"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Proposed plan"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -25361,6 +25430,11 @@ msgid "Tick this shared mailbox's calendar in the calendar's folder pane to answ
 msgstr "Označite koledar tega nabiralnika v skupni rabi v podoknu map koledarja, da odgovorite na njegove zahteve za srečanja."
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Tidy my inbox into a few folders"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Tidying the mailbox's content folder…"
@@ -25451,6 +25525,11 @@ msgstr "Naziv"
 #, fuzzy
 msgid "To"
 msgstr "Za"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "To Deleted Items: {count}"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -33712,6 +33791,15 @@ msgstr[2] "Odstranjene {n} datoteke ali mape"
 msgstr[3] "Odstranjenih {n} datotek in map"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "{n} flagged or pinned message stays"
+msgid_plural "{n} flagged or pinned messages stay"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} folder"
@@ -33902,7 +33990,7 @@ msgstr[2] "{n} datoteke poštnega predala"
 msgstr[3] "{n} datotek poštnega predala"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/assistant.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "{n} message"
 msgid_plural "{n} messages"

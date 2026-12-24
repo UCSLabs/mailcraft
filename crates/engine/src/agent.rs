@@ -153,6 +153,7 @@ const SAFE: &[&str] = &[
     "mail.collapseConversation",
     "mail.get",
     "mail.list",
+    "mail.digest",
     "mail.delete",
     "mail.archive",
     "mail.move",

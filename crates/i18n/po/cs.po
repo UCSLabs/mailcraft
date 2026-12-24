@@ -10,6 +10,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;\n"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid " and {n} other"
+msgid_plural " and {n} others"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
 #. why a mail server couldn't be used
 #: crates/proto/src/smtp.rs
 #, fuzzy
@@ -2265,8 +2273,13 @@ msgstr "Vzhled"
 msgid "Application (client) ID"
 msgstr "ID aplikace (klienta)"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Applied. Ctrl+Z undoes it step by step."
+msgstr ""
+
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/ribbon.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/ui-egui/src/assistant.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Apply"
 msgstr "Použít"
@@ -2492,6 +2505,16 @@ msgstr "Akvamarín"
 #, fuzzy
 msgid "Archive"
 msgstr "Archivovat"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Archive the mail older than six months"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Archive: {count}"
+msgstr ""
 
 #. name
 #: crates/model/src/rich.rs
@@ -3834,6 +3857,11 @@ msgstr "Změny kategorií povoleny"
 #, fuzzy
 msgid "Category Changes to Send"
 msgstr "Změny kategorií k odeslání"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Category {category}: {count}"
+msgstr ""
 
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
@@ -10670,6 +10698,11 @@ msgid "List Notes"
 msgstr "Vypsat poznámky"
 
 #. command label
+#: crates/engine/src/cmd/mail.rs
+msgid "List Senders and Dates"
+msgstr ""
+
+#. command label
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "List Tasks"
@@ -10765,6 +10798,11 @@ msgstr "Prohlížím certifikát serveru…"
 #. interface
 #: crates/ui-egui/src/assistant.rs
 msgid "Looking at the tasks"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Looking at who fills the folder"
 msgstr ""
 
 #. interface
@@ -11664,6 +11702,11 @@ msgstr "Označit jako nepřečtené"
 msgid "Mark as read"
 msgstr "Označit jako přečtené"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Mark as read: {count}"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailRowView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt crates/ui-egui/src/mail_view.rs
 #, fuzzy
@@ -12547,6 +12590,11 @@ msgstr "Přesunout do složky a Kopírovat do složky potřebují složku; Zařa
 msgid "Move to the Account's Calendar"
 msgstr "Přesunout do kalendáře účtu"
 
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Move to {folder}: {count}"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/RowActionsSheet.kt
 #, fuzzy
@@ -12952,6 +13000,11 @@ msgstr "Nová kategorie"
 #, fuzzy
 msgid "New event"
 msgstr "Nová událost"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "New folder {folder}: {count}"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -13814,6 +13867,11 @@ msgstr "Není e-mailová adresa: {names}"
 #, fuzzy
 msgid "Not answered"
 msgstr "Bez odpovědi"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Not applied: nothing was changed."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src
@@ -15864,6 +15922,11 @@ msgid "Preferences"
 msgstr "Předvolby"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Preparing a plan"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Preparing attachment preview…"
@@ -16111,6 +16174,11 @@ msgstr "Navržené časy"
 #, fuzzy
 msgid "Proposed end"
 msgstr "Navržený konec"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Proposed plan"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -25298,6 +25366,11 @@ msgid "Tick this shared mailbox's calendar in the calendar's folder pane to answ
 msgstr "Chcete-li odpovídat na žádosti o schůzku této sdílené poštovní schránky, zaškrtněte její kalendář v podokně složek kalendáře."
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "Tidy my inbox into a few folders"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Tidying the mailbox's content folder…"
@@ -25388,6 +25461,11 @@ msgstr "Název"
 #, fuzzy
 msgid "To"
 msgstr "Komu"
+
+#. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "To Deleted Items: {count}"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -33593,6 +33671,14 @@ msgstr[1] "Odstraněny {n} soubory a složky"
 msgstr[2] "Odstraněno {n} souborů a složek"
 
 #. interface
+#: crates/ui-egui/src/assistant.rs
+msgid "{n} flagged or pinned message stays"
+msgid_plural "{n} flagged or pinned messages stay"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} folder"
@@ -33764,7 +33850,7 @@ msgstr[1] "{n} soubory poštovních schránek"
 msgstr[2] "{n} souborů poštovních schránek"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
+#: crates/ui-egui/src/assistant.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "{n} message"
 msgid_plural "{n} messages"

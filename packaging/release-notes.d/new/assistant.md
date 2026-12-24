@@ -1,1 +1,1 @@
-- The assistant: ask for something in your own words, typed or spoken, and a language model you choose does it with MailCraft's own commands. Off until you turn it on in its panel (Ctrl+J).
+- The assistant: ask for something in your own words, typed or spoken, and a language model you choose does it with MailCraft's own commands. It can tidy and archive a whole mailbox: it shows a plan with its counts, and nothing moves until you say yes. Off until you turn it on in its panel (Ctrl+J).

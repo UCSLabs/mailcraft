@@ -9,7 +9,7 @@ use std::time::Duration;
 use mailcraft_mcp::tools::{Policy, call_tool};
 use serde_json::{Value, json};
 
-use crate::{Backend, Call, Endpoint, Failure, Transport, wire};
+use crate::{Backend, Call, Endpoint, Failure, Listener, PlanLine, Transport, organize, wire};
 
 /// The most times the model is asked for one request.
 const MOST_ROUNDS: usize = 16;
@@ -29,6 +29,8 @@ pub enum Event {
     Step(String),
     /// It ran; whether it did what it was asked.
     Stepped(bool),
+    /// A plan waits for the owner's yes or no.
+    Plan(Vec<PlanLine>),
     /// The answer, in the owner's language.
     Reply(String),
     /// Why there is none.
@@ -56,6 +58,12 @@ recurrence: {freq: \"weekly\", byDay: [\"mon\"]}}; calendar.edit {id, ...}; cale
 folder.new {name}; sync.request is not yours: ui.sync {} sends and receives; edit.undo {} undoes the last change.\n\
 For anything else look it up first with list_commands {query}. Searches take from:, to:, subject:, has:attachment, is:unread, \
 is:flagged, after:YYYY-MM-DD, before:YYYY-MM-DD and plain words.\n\
+TIDYING. To sort, clean or archive a mailbox: survey_folder first (inbox, unless another is named), then propose a plan with one \
+call of `organize` holding every step: a few clear folders (such as Invoices, Newsletters, Projects), never one per sender, existing \
+folders before new ones, old mail to the archive (`before:`), and what a person wrote lately left in place. Name searches, never lists of ids. \
+The owner sees the plan and its counts and answers in the window, so don't ask them in words first when the request is clear. \
+Don't put anything in Deleted Items unless they asked to delete. If they want it to go on by itself, make a rule for each kind of mail: \
+rules.add {name, conditions: [{type: \"from\", value: [\"a@x\"]}], actions: [{type: \"moveTo\", value: folder number}]}.\n\
 SENDING. Send only when the owner asked for it to be sent. Asked to write, draft or prepare a message, leave it open for them to \
 read and say so. Never guess an address: find it with list_contacts or in the messages, and ask when there is none or more than one. \
 Sending, deleting for good and changing settings are asked of the owner in the window; if they said no, say so and stop.\n\
@@ -130,11 +138,11 @@ pub fn take_turn(
     context: &str,
     said: &str,
     stop: &AtomicBool,
-    tell: &dyn Fn(Event),
+    owner: &dyn Listener,
 ) -> Result<String, Failure> {
     let from = history.len();
     history.push(json!({"role": "user", "content": said}));
-    let answer = rounds(t, to, window, history, context, stop, tell);
+    let answer = rounds(t, to, window, history, context, stop, owner);
     if answer.is_err() {
         // What the tools did stays done; the half-finished exchange goes, since a call without
         // its answer can't be sent again.
@@ -153,7 +161,7 @@ fn rounds(
     history: &mut Vec<Value>,
     context: &str,
     stop: &AtomicBool,
-    tell: &dyn Fn(Event),
+    owner: &dyn Listener,
 ) -> Result<String, Failure> {
     let tools = wire::tools();
     let policy = Policy::default();
@@ -185,7 +193,7 @@ fn rounds(
             let result = if n >= MOST_CALLS {
                 "too many calls at once: this one was not run".to_string()
             } else {
-                run(window, &policy, name, &call["function"]["arguments"], tell)
+                run(window, &policy, name, &call["function"]["arguments"], owner)
             };
             history.push(json!({"role": "tool", "tool_call_id": call["id"], "content": clip(result)}));
         }
@@ -194,8 +202,9 @@ fn rounds(
 }
 
 /// Run one tool; its answer as text for the model, an error included.
-fn run(window: &mut dyn Backend, policy: &Policy, name: &str, arguments: &Value, tell: &dyn Fn(Event)) -> String {
-    if !wire::is_tool(name) {
+fn run(window: &mut dyn Backend, policy: &Policy, name: &str, arguments: &Value, owner: &dyn Listener) -> String {
+    let ours = matches!(name, "survey_folder" | "organize");
+    if !ours && !wire::is_tool(name) {
         return "there is no such tool".into();
     }
     let args = match arguments {
@@ -209,8 +218,21 @@ fn run(window: &mut dyn Backend, policy: &Policy, name: &str, arguments: &Value,
         _ => json!({}),
     };
     let shown = args["command"].as_str().filter(|_| name == "execute").unwrap_or(name);
-    tell(Event::Step(shown.chars().filter(|c| !c.is_control()).take(60).collect()));
+    owner.tell(Event::Step(shown.chars().filter(|c| !c.is_control()).take(60).collect()));
+    if ours {
+        let result = if name == "organize" { organize::organize(window, &args, owner) } else { organize::survey(window, &args) };
+        owner.tell(Event::Stepped(result.is_ok()));
+        // (Senders, subjects and folders are others' words, as in every tool's answer.)
+        return match result {
+            Ok(v) => mailcraft_mcp::tools::frame(v).to_string(),
+            Err(e) => mailcraft_mcp::tools::frame_error(&e),
+        };
+    }
+    if organize::needs_plan(name, &args) {
+        owner.tell(Event::Stepped(false));
+        return format!("more than {} messages: use `organize`, which shows the owner the plan. Nothing was done", organize::MOST_NAMED);
+    }
     let result = call_tool(window, policy, name, &args);
-    tell(Event::Stepped(!result.is_error));
+    owner.tell(Event::Stepped(!result.is_error));
     result.content.iter().filter_map(|c| c["text"].as_str()).collect::<Vec<_>>().join("\n")
 }

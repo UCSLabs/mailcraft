@@ -17,7 +17,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 
 use egui::{Align, Key, Layout, Margin, RichText, Sense, Stroke, TextEdit, Ui, vec2};
-use mailcraft_assistant::{Config, Endpoint, Event, Failure, PRESETS};
+use mailcraft_assistant::{Action, Config, Endpoint, Event, Failure, PRESETS, PlanLine, Secret};
 use serde_json::{Value, json};
 
 use crate::theme::{Tokens, medium, regular, semibold};
@@ -42,6 +42,8 @@ pub struct Job {
     /// The way to the window: the host marks each request as an agent's.
     pub requests: Sender<ControlRequest>,
     pub events: Sender<Event>,
+    /// The owner's answer to each plan, in turn.
+    pub answers: Receiver<bool>,
     pub stop: Arc<AtomicBool>,
 }
 
@@ -76,6 +78,11 @@ enum Line {
         label: String,
         done: Option<bool>,
     },
+    /// What it would do to many messages; the owner's answer, once given.
+    Plan {
+        steps: Vec<PlanLine>,
+        answer: Option<bool>,
+    },
     Reply(String),
     Problem(String),
 }
@@ -85,8 +92,8 @@ enum Line {
 enum KeyState {
     #[default]
     Unread,
-    Reading(Receiver<Option<String>>),
-    Read(String),
+    Reading(Receiver<Option<Secret>>),
+    Read(Secret),
 }
 
 enum Mic {
@@ -98,6 +105,7 @@ enum Mic {
 struct Running {
     requests: Receiver<ControlRequest>,
     events: Receiver<Event>,
+    answers: Sender<bool>,
     stop: Arc<AtomicBool>,
     /// The messages being written when it began: a new one is brought to the owner at the end.
     writing: Vec<u64>,
@@ -118,7 +126,7 @@ pub(crate) struct State {
     key_of: String,
     /// The setup page's fields.
     draft: Option<Config>,
-    draft_key: String,
+    draft_key: Secret,
     show_key: bool,
     models: Option<Receiver<Result<Vec<String>, Failure>>>,
     checked: Option<Result<Vec<String>, String>>,
@@ -171,6 +179,8 @@ fn step_label(app: &MailApp, id: &str) -> String {
         "list_contacts" => tl!("Looking for a contact").into(),
         "list_tasks" => tl!("Looking at the tasks").into(),
         "list_commands" => tl!("Looking for a command").into(),
+        "survey_folder" => tl!("Looking at who fills the folder").into(),
+        "organize" => tl!("Preparing a plan").into(),
         "batch" => tl!("Running several commands").into(),
         "compose.set" | "compose.type" => tl!("Writing the message").into(),
         "mail.list" => tl!("Searching the messages").into(),
@@ -238,11 +248,50 @@ pub(crate) fn inspect(app: &MailApp) -> Value {
         .map(|l| match l {
             Line::You { text, spoken } => json!({"you": text, "spoken": spoken}),
             Line::Step { label, done } => json!({"step": label, "done": done}),
+            Line::Plan { steps, answer } => json!({"plan": steps.iter().map(plan_text).collect::<Vec<_>>(), "answer": answer}),
             Line::Reply(text) => json!({"reply": text}),
             Line::Problem(text) => json!({"problem": text}),
         })
         .collect();
     json!({"open": a.open, "enabled": app.ui.assistant.enabled, "busy": a.busy(), "lines": lines})
+}
+
+/// A step of a plan in one line.
+fn plan_text(s: &PlanLine) -> String {
+    let count = tln!(s.count, "{n} message", "{n} messages");
+    match s.action {
+        Action::Archive => i18n::fmt(tl!("Archive: {count}"), &[("count", &count)]),
+        Action::Move if s.new_folder => i18n::fmt(tl!("New folder {folder}: {count}"), &[("folder", &s.to), ("count", &count)]),
+        Action::Move => i18n::fmt(tl!("Move to {folder}: {count}"), &[("folder", &s.to), ("count", &count)]),
+        Action::Delete => i18n::fmt(tl!("To Deleted Items: {count}"), &[("count", &count)]),
+        Action::MarkRead => i18n::fmt(tl!("Mark as read: {count}"), &[("count", &count)]),
+        Action::Categorize => i18n::fmt(tl!("Category {category}: {count}"), &[("category", &s.to), ("count", &count)]),
+    }
+}
+
+/// Who a step's messages are from, and what stays.
+fn plan_detail(s: &PlanLine) -> String {
+    let mut parts = Vec::new();
+    if !s.from.is_empty() {
+        let mut from = s.from.join(", ");
+        if s.more > 0 {
+            from.push_str(&tln!(s.more, " and {n} other", " and {n} others"));
+        }
+        parts.push(from);
+    }
+    if s.kept > 0 {
+        parts.push(tln!(s.kept, "{n} flagged or pinned message stays", "{n} flagged or pinned messages stay"));
+    }
+    parts.join(" · ")
+}
+
+/// The owner's answer to the plan that waits.
+fn answer(app: &mut MailApp, yes: bool) {
+    let Some(running) = &app.assistant.running else { return };
+    if let Some(Line::Plan { answer, .. }) = app.assistant.lines.iter_mut().rev().find(|l| matches!(l, Line::Plan { answer: None, .. })) {
+        *answer = Some(yes);
+        let _ = running.answers.send(yes);
+    }
 }
 
 fn stop(app: &mut MailApp) {
@@ -263,7 +312,7 @@ fn ask(app: &mut MailApp, said: Said) -> Result<(), String> {
         KeyState::Read(key) => key.clone(),
         _ => return Err(tl!("The key is still being read: try again in a moment.").into()),
     };
-    if key.is_empty() && !config.is_local() {
+    if key.as_str().is_empty() && !config.is_local() {
         app.assistant.setup = true;
         return Err(tl!("Set the assistant up first.").into());
     }
@@ -280,8 +329,9 @@ fn ask(app: &mut MailApp, said: Said) -> Result<(), String> {
     };
     let (requests_tx, requests) = channel();
     let (events_tx, events) = channel();
+    let (answers_tx, answers) = channel();
     let stop = Arc::new(AtomicBool::new(false));
-    app.assistant.running = Some(Running { requests, events, stop: stop.clone(), writing });
+    app.assistant.running = Some(Running { requests, events, answers: answers_tx, stop: stop.clone(), writing });
     (host.run)(Job {
         to: config.with_key(&key),
         said,
@@ -289,6 +339,7 @@ fn ask(app: &mut MailApp, said: Said) -> Result<(), String> {
         history: app.assistant.history.clone(),
         requests: requests_tx,
         events: events_tx,
+        answers,
         stop,
     });
     Ok(())
@@ -309,19 +360,19 @@ fn poll_key(app: &mut MailApp) {
                     let (tx, rx) = channel();
                     let wake = app.ctx.clone();
                     let spawned = std::thread::Builder::new().name("assistant key".into()).spawn(move || {
-                        let _ = tx.send(store.get(&name));
+                        let _ = tx.send(store.get(&name).map(Secret::from));
                         if let Some(ctx) = wake {
                             ctx.request_repaint();
                         }
                     });
-                    if spawned.is_ok() { KeyState::Reading(rx) } else { KeyState::Read(String::new()) }
+                    if spawned.is_ok() { KeyState::Reading(rx) } else { KeyState::Read(Secret::default()) }
                 }
-                None => KeyState::Read(String::new()),
+                None => KeyState::Read(Secret::default()),
             };
         }
         KeyState::Reading(rx) => match rx.try_recv() {
             Ok(key) => app.assistant.key = KeyState::Read(key.unwrap_or_default()),
-            Err(TryRecvError::Disconnected) => app.assistant.key = KeyState::Read(String::new()),
+            Err(TryRecvError::Disconnected) => app.assistant.key = KeyState::Read(Secret::default()),
             Err(TryRecvError::Empty) => {}
         },
         KeyState::Read(_) => {}
@@ -349,6 +400,10 @@ pub(crate) fn poll(app: &mut MailApp, ctx: &egui::Context) {
                         *done = Some(ok);
                     }
                 }
+                Ok(Event::Plan(steps)) => {
+                    app.assistant.open = true;
+                    app.assistant.push(Line::Plan { steps, answer: None });
+                }
                 Ok(Event::Reply(text)) => {
                     app.assistant.push(Line::Reply(text));
                     over = true;
@@ -368,6 +423,12 @@ pub(crate) fn poll(app: &mut MailApp, ctx: &egui::Context) {
             }
         }
         if over {
+            // (A plan nobody answered is answered by the end.)
+            for line in &mut app.assistant.lines {
+                if let Line::Plan { answer: answer @ None, .. } = line {
+                    *answer = Some(false);
+                }
+            }
             // A message it wrote is the owner's to read now: its window comes in front.
             let new = app.session.all_composing().map(|c| c.id).find(|c| !running.writing.contains(c));
             if let Some(compose) = new {
@@ -464,9 +525,11 @@ fn heading(app: &mut MailApp, ui: &mut Ui) {
 }
 
 /// Requests to start from, which show what can be asked.
-fn examples() -> [&'static str; 4] {
+fn examples() -> [&'static str; 6] {
     [
         tl!("Summarise my unread mail"),
+        tl!("Tidy my inbox into a few folders"),
+        tl!("Archive the mail older than six months"),
         tl!("Draft a reply to this message"),
         tl!("What is on my calendar this week?"),
         tl!("Remind me on Friday to call the bank"),
@@ -491,6 +554,8 @@ fn conversation(app: &mut MailApp, ui: &mut Ui) {
     }
     let follow = std::mem::take(&mut app.assistant.follow);
     let working = app.assistant.busy();
+    let mut said = None;
+    let mut marks = Vec::new();
     egui::ScrollArea::vertical().id_salt("assistant_lines").auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
         for line in &app.assistant.lines {
@@ -516,6 +581,41 @@ fn conversation(app: &mut MailApp, ui: &mut Ui) {
                         ui.add(egui::Label::new(RichText::new(label).font(regular(12.0)).color(t.text_dim)).truncate());
                     });
                 }
+                Line::Plan { steps, answer } => {
+                    let frame = egui::Frame::NONE.stroke(Stroke::new(1.0, t.border_strong)).corner_radius(8.0).inner_margin(Margin::same(10));
+                    frame.show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.spacing_mut().item_spacing.y = 4.0;
+                        ui.label(RichText::new(tl!("Proposed plan")).font(semibold(13.0)).color(t.text));
+                        for s in steps {
+                            ui.add(egui::Label::new(RichText::new(plan_text(s)).font(medium(12.5)).color(t.text)).wrap());
+                            let detail = plan_detail(s);
+                            if !detail.is_empty() {
+                                ui.add(egui::Label::new(RichText::new(detail).font(regular(11.5)).color(t.text_dim)).wrap());
+                            }
+                        }
+                        ui.add_space(4.0);
+                        match answer {
+                            None => {
+                                ui.horizontal(|ui| {
+                                    let yes = primary_button(ui, tl!("Apply"), true);
+                                    let no = plain_button(ui, tl!("Cancel"));
+                                    marks.push(("assistantApply", yes.rect));
+                                    marks.push(("assistantCancel", no.rect));
+                                    if yes.clicked() || no.clicked() {
+                                        said = Some(yes.clicked());
+                                    }
+                                });
+                            }
+                            Some(true) => {
+                                ui.label(RichText::new(tl!("Applied. Ctrl+Z undoes it step by step.")).font(regular(12.0)).color(t.green));
+                            }
+                            Some(false) => {
+                                ui.label(RichText::new(tl!("Not applied: nothing was changed.")).font(regular(12.0)).color(t.text_dim));
+                            }
+                        }
+                    });
+                }
                 Line::Reply(text) => {
                     ui.add(egui::Label::new(RichText::new(text).font(regular(13.0)).color(t.text)).wrap().selectable(true));
                 }
@@ -534,6 +634,12 @@ fn conversation(app: &mut MailApp, ui: &mut Ui) {
             ui.scroll_to_cursor(Some(Align::BOTTOM));
         }
     });
+    for (name, rect) in marks {
+        app.hit.add(name, 0, rect);
+    }
+    if let Some(yes) = said {
+        answer(app, yes);
+    }
 }
 
 fn input(app: &mut MailApp, ui: &mut Ui) {
@@ -649,7 +755,7 @@ fn setup(app: &mut MailApp, ui: &mut Ui) {
         let watch = app.secret_watch();
         let hint = if app.ui.assistant.enabled && c.key_name() == app.ui.assistant.key_name() { tl!("Unchanged") } else { "" };
         let (key, shown) = (&mut app.assistant.draft_key, &mut app.assistant.show_key);
-        crate::secret_field::field(ui, key, shown, watch, Margin::symmetric(4, 2), |e| e.hint_text(hint).char_limit(500));
+        crate::secret_field::field(ui, key.text_mut(), shown, watch, Margin::symmetric(4, 2), |e| e.hint_text(hint).char_limit(500));
         if let Some(page) = c.preset().map(|p| p.keys_page).filter(|p| !p.is_empty())
             && ui.link(RichText::new(tl!("Get a key from the provider")).font(regular(12.0))).clicked()
             && let Some(open) = &app.services.open_page
@@ -697,13 +803,13 @@ fn setup(app: &mut MailApp, ui: &mut Ui) {
         app.assistant.draft_key.clear();
     }
 
-    let typed = app.assistant.draft_key.trim().to_string();
+    let typed = Secret::new(app.assistant.draft_key.trim());
     let held = match &app.assistant.key {
         KeyState::Read(key) if c.key_name() == app.ui.assistant.key_name() => key.clone(),
-        _ => String::new(),
+        _ => Secret::default(),
     };
-    let key = if typed.is_empty() { held } else { typed.clone() };
-    let good = c.is_safe() && !c.model.trim().is_empty() && (c.is_local() || !key.is_empty());
+    let key = if typed.as_str().is_empty() { held } else { typed.clone() };
+    let good = c.is_safe() && !c.model.trim().is_empty() && (c.is_local() || !key.as_str().is_empty());
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         let r = primary_button(ui, if app.ui.assistant.enabled { tl!("Save") } else { tl!("Turn On") }, good);
@@ -747,17 +853,17 @@ fn model_field(app: &MailApp, ui: &mut Ui, value: &mut String, id: &str) {
     }
 }
 
-fn save(app: &mut MailApp, c: &Config, typed: &str) {
+fn save(app: &mut MailApp, c: &Config, typed: &Secret) {
     let mut c = c.clone();
     c.enabled = true;
     c.base = c.address().to_string();
     let name = c.key_name().unwrap_or_default();
-    if !typed.is_empty() {
-        app.assistant.key = KeyState::Read(typed.to_string());
+    if !typed.as_str().is_empty() {
+        app.assistant.key = KeyState::Read(typed.clone());
         app.assistant.key_of.clone_from(&name);
         if let Some(store) = app.services.secrets.clone().filter(|_| app.ui.remember_sign_in) {
             app.index_secret_key(name.clone());
-            let key = typed.to_string();
+            let key = typed.clone();
             // (A key that couldn't be kept is asked for again at the next start.)
             let _ = std::thread::Builder::new().name("assistant key".into()).spawn(move || {
                 if let Err(e) = store.set(&name, &key) {

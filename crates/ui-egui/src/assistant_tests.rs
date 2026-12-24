@@ -94,8 +94,32 @@ fn a_host_that_goes_away_is_said() {
 fn the_key_is_never_in_the_settings_file() {
     let (mut app, _jobs) = app(false);
     let c = Config { base: "https://provider.example/v1/".into(), model: "m".into(), ..Config::default() };
-    save(&mut app, &c, "very-secret");
-    assert!(matches!(&app.assistant.key, KeyState::Read(k) if k == "very-secret"));
+    save(&mut app, &c, &Secret::new("very-secret"));
+    assert!(matches!(&app.assistant.key, KeyState::Read(k) if *k == *"very-secret"));
     let kept = serde_json::to_string(&app.ui).unwrap();
     assert!(!kept.contains("very-secret") && kept.contains("https://provider.example/v1\""));
+}
+
+#[test]
+fn a_plan_waits_for_the_owner_and_one_left_unanswered_is_a_no() {
+    let (mut app, jobs) = app(true);
+    let ctx = egui::Context::default();
+    let line =
+        |count| PlanLine { action: Action::Move, to: "Factures".into(), new_folder: true, count, kept: 2, from: vec!["Cloudline".into()], more: 1 };
+    app.execute("ui.assistant", json!({"prompt": "range"})).unwrap();
+    let job = jobs.borrow_mut().remove(0);
+    job.events.send(Event::Plan(vec![line(12)])).unwrap();
+    poll(&mut app, &ctx);
+    assert!(job.answers.try_recv().is_err(), "nobody has answered");
+    let shown = inspect(&app);
+    assert_eq!(shown["lines"][1]["plan"][0], "New folder Factures: 12 messages");
+    assert!(shown["lines"][1]["answer"].is_null());
+    assert!(plan_detail(&line(1)).contains("2 flagged or pinned messages stay"));
+    answer(&mut app, true);
+    answer(&mut app, true);
+    assert_eq!(job.answers.try_iter().collect::<Vec<_>>(), [true], "one answer for one plan");
+    job.events.send(Event::Plan(vec![line(1)])).unwrap();
+    job.events.send(Event::Failed(Failure::Stopped)).unwrap();
+    poll(&mut app, &ctx);
+    assert_eq!(inspect(&app)["lines"][2]["answer"], false);
 }

@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use mailcraft_assistant::{Answer, Backend, Call, Event, Failure, Transport, audio, take_turn, turn};
+use mailcraft_assistant::{Answer, Backend, Call, Event, Failure, Listener, PlanLine, Secret, Transport, audio, take_turn, turn};
 use mailcraft_net::https;
 use mailcraft_ui_egui::ControlRequest;
 use mailcraft_ui_egui::assistant::{Host, Job, Recording, Said};
@@ -42,14 +42,15 @@ struct Net;
 
 impl Transport for Net {
     fn send(&self, call: &Call) -> Result<Answer, String> {
-        let bearer = format!("Bearer {}", call.key);
+        // (Overwritten once it is sent, as the key itself.)
+        let bearer = Secret::new(format!("Bearer {}", call.key.as_str()));
         let mut fields = vec![("Accept", "application/json")];
-        if !call.key.is_empty() {
+        if !call.key.as_str().is_empty() {
             // (A key with a line break in it would write a header of its own.)
-            if !call.key.chars().all(|c| c.is_ascii_graphic()) {
+            if !call.key.as_str().chars().all(|c| c.is_ascii_graphic()) {
                 return Ok(Answer { status: 401, ..Answer::default() });
             }
-            fields.push(("Authorization", &bearer));
+            fields.push(("Authorization", bearer.as_str()));
         }
         if !call.content_type.is_empty() {
             fields.push(("Content-Type", &call.content_type));
@@ -93,27 +94,48 @@ impl Backend for Window<'_> {
     }
 }
 
+/// The owner, at the panel.
+struct Panel<'a> {
+    job: &'a Job,
+    ctx: &'a egui::Context,
+}
+
+impl Listener for Panel<'_> {
+    fn tell(&self, event: Event) {
+        let _ = self.job.events.send(event);
+        self.ctx.request_repaint();
+    }
+    fn agree(&self, plan: Vec<PlanLine>) -> bool {
+        self.tell(Event::Plan(plan));
+        // As long as it takes: Stop, or a window that has closed, is a no.
+        loop {
+            match self.job.answers.recv_timeout(Duration::from_millis(200)) {
+                Ok(yes) => return yes,
+                Err(RecvTimeoutError::Timeout) if !self.job.stop.load(Ordering::Relaxed) => {}
+                Err(_) => return false,
+            }
+        }
+    }
+}
+
 fn run(job: &Job, ctx: &egui::Context) {
-    let tell = |event: Event| {
-        let _ = job.events.send(event);
-        ctx.request_repaint();
-    };
+    let panel = Panel { job, ctx };
     let work = || -> Result<String, Failure> {
         let said = match &job.said {
             Said::Text(text) => text.clone(),
             Said::Voice(wav) => {
                 let text = turn::transcribe(&Net, &job.to, wav, &job.stop)?;
-                tell(Event::Heard(text.clone()));
+                panel.tell(Event::Heard(text.clone()));
                 text
             }
         };
         let mut window = Window { requests: &job.requests, ctx, stop: &job.stop };
         let mut history = job.history.lock().unwrap_or_else(|e| e.into_inner());
-        take_turn(&Net, &job.to, &mut window, &mut history, &job.context, &said, &job.stop, &tell)
+        take_turn(&Net, &job.to, &mut window, &mut history, &job.context, &said, &job.stop, &panel)
     };
     match work() {
-        Ok(text) => tell(Event::Reply(text)),
-        Err(why) => tell(Event::Failed(why)),
+        Ok(text) => panel.tell(Event::Reply(text)),
+        Err(why) => panel.tell(Event::Failed(why)),
     }
 }
 

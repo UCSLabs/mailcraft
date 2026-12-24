@@ -16,19 +16,29 @@
 
 pub mod audio;
 pub mod config;
+pub mod organize;
 pub mod turn;
 pub mod wire;
 
 pub use config::{Config, Endpoint, PRESETS, Preset};
 pub use mailcraft_mcp::Backend;
+pub use mailcraft_model::secret::Secret;
+pub use organize::{Action, PlanLine};
 pub use turn::{Event, take_turn};
+
+/// The owner, while a request is carried out.
+pub trait Listener {
+    fn tell(&self, event: Event);
+    /// Show the owner a plan and wait for the answer; no answer is a no.
+    fn agree(&self, plan: Vec<PlanLine>) -> bool;
+}
 
 /// One HTTP exchange the host makes for the assistant.
 pub struct Call {
     pub method: &'static str,
     pub url: String,
     /// The key, sent as a bearer token; empty: none is sent (a local server).
-    pub key: String,
+    pub key: Secret,
     pub content_type: String,
     pub body: Vec<u8>,
 }

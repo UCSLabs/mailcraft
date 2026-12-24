@@ -3710,6 +3710,7 @@ dependencies = [
  "base64 0.23.1",
  "mailcraft-engine",
  "mailcraft-mcp",
+ "mailcraft-model",
  "serde",
  "serde_json",
 ]

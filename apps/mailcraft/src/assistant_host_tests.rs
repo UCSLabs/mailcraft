@@ -69,6 +69,7 @@ fn a_spoken_request_is_written_down_and_runs_as_an_agents() {
         history: Default::default(),
         requests: requests_tx,
         events: events_tx,
+        answers: channel().1,
         stop: Default::default(),
     };
     run(&job, &egui::Context::default());
