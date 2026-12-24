@@ -848,7 +848,8 @@ fn a_name_two_people_have_is_looked_up_no_further() {
     assert_eq!((the_one(many), looked.get()), (None, 2));
     assert_eq!(the_one([(who("ada"), true), (who("ada"), false), (who("ADA"), false)].into_iter()), Some(who("ada")));
     assert_eq!(the_one([(who("ada"), true), (who("bo"), false)].into_iter()), None);
-    assert_eq!(the_one([(who("ada"), true), (who("ada"), true)].into_iter()), None, "two contacts of the owner's own");
+    assert_eq!(the_one([(who("ada"), true), (who("Ada"), true)].into_iter()), Some(who("ada")), "one person twice in the owner's contacts");
+    assert_eq!(the_one([(who("ada"), true), (who("bo"), true)].into_iter()), None, "two people");
     assert_eq!(the_one([(who("ada"), false), (who("ada"), false)].into_iter()), None);
     assert_eq!(the_one(std::iter::empty()), None);
 }
