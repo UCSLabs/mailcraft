@@ -20,18 +20,18 @@ use crate::{
     SignInOutcome,
 };
 
-const SCHEME: &str = "org.example.mailcraft";
+pub(crate) const SCHEME: &str = "org.example.mailcraft";
 const ADA: &str = "ada@lumen.example";
 const ORGANISATION: &str = "3a1c5e7b-9d2f-4a6c-8e0b-1d3f5a7c9e2b";
 
 /// A token endpoint on this machine: answers each request with what `answer` makes of its form.
-struct TokenServer {
+pub(crate) struct TokenServer {
     port: u16,
-    forms: Arc<Mutex<Vec<String>>>,
+    pub(crate) forms: Arc<Mutex<Vec<String>>>,
 }
 
 impl TokenServer {
-    fn start(answer: impl Fn(&str) -> (u16, String) + Send + 'static) -> TokenServer {
+    pub(crate) fn start(answer: impl Fn(&str) -> (u16, String) + Send + 'static) -> TokenServer {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let forms = Arc::new(Mutex::new(Vec::new()));
@@ -74,7 +74,7 @@ impl TokenServer {
         TokenServer { port, forms }
     }
 
-    fn asked(&self) -> usize {
+    pub(crate) fn asked(&self) -> usize {
         self.forms.lock().unwrap().len()
     }
 }
@@ -112,21 +112,21 @@ fn percent_decoded(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn query_of(url: &str) -> HashMap<String, String> {
+pub(crate) fn query_of(url: &str) -> HashMap<String, String> {
     let query = url.split_once('?').map_or("", |(_, q)| q);
     query.split('&').filter_map(|pair| pair.split_once('=')).map(|(k, v)| (percent_decoded(k), percent_decoded(v))).collect()
 }
 
-type OnPage = Box<dyn Fn(&Core, &HashMap<String, String>) + Send + Sync>;
+pub(crate) type OnPage = Box<dyn Fn(&Core, &HashMap<String, String>) + Send + Sync>;
 
 /// A phone: Microsoft's page is `on_page`, what it does when it is opened.
-struct Phone {
-    secrets: Arc<FakeSecrets>,
+pub(crate) struct Phone {
+    pub(crate) secrets: Arc<FakeSecrets>,
     has_store: AtomicBool,
-    opens: AtomicBool,
+    pub(crate) opens: AtomicBool,
     core: Mutex<Weak<Core>>,
-    on_page: Mutex<OnPage>,
-    pages: Mutex<Vec<String>>,
+    pub(crate) on_page: Mutex<OnPage>,
+    pub(crate) pages: Mutex<Vec<String>>,
 }
 
 impl Platform for Phone {
@@ -187,13 +187,13 @@ impl Platform for Phone {
     }
 }
 
-struct Rig {
-    core: Arc<Core>,
-    phone: Arc<Phone>,
+pub(crate) struct Rig {
+    pub(crate) core: Arc<Core>,
+    pub(crate) phone: Arc<Phone>,
 }
 
 impl Rig {
-    fn new(server: &TokenServer) -> Rig {
+    pub(crate) fn new(server: &TokenServer) -> Rig {
         let phone = Arc::new(Phone {
             secrets: Arc::new(FakeSecrets::default()),
             has_store: AtomicBool::new(true),
@@ -221,13 +221,13 @@ impl Rig {
         block_on(self.core.sign_in_microsoft(hint.to_string(), Default::default())).unwrap()
     }
 
-    fn secret(&self, key: &str) -> Option<String> {
+    pub(crate) fn secret(&self, key: &str) -> Option<String> {
         self.phone.secrets.kept.lock().unwrap().iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
     }
 
     /// The sign-ins kept (Send/Receive's own entries, the index of the names it wrote among them,
     /// are no sign-in).
-    fn secrets_kept(&self) -> usize {
+    pub(crate) fn secrets_kept(&self) -> usize {
         self.phone.secrets.kept.lock().unwrap().iter().filter(|(k, _)| !k.starts_with("mailcraft:")).count()
     }
 

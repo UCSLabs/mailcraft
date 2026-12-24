@@ -20,17 +20,17 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use mailcraft_model::sync::Tokens;
-use mailcraft_model::{OAuth, OAuthProvider};
+use mailcraft_model::{Account, OAuth, OAuthProvider};
 use mailcraft_net::oauth::{
-    CustomScheme, DEFAULT_REDIRECT_HOST, Handback, RedirectStrategy, refresh_for_at, refresh_graph_shared_at, refresh_graph_shared_send_at,
-    refresh_graph_tasks_at, sign_in_ending_via, sign_in_for_permission_at,
+    CustomScheme, DEFAULT_REDIRECT_HOST, DEFAULT_REDIRECT_PATH, Handback, RedirectStrategy, refresh_for_at, refresh_graph_shared_at,
+    refresh_graph_shared_send_at, refresh_graph_tasks_at, sign_in_ending_via, sign_in_for_permission_at, sign_in_google_phone_via,
 };
 
 // What a front end needs to name the page it asks for, without a dependency on the network crate of its own.
 pub use mailcraft_net::NetError;
-pub use mailcraft_net::oauth::{Ending, Endpoints, FavoritesRefusal, Permission, Resource, admin_consent_url, permission_endpoints};
+pub use mailcraft_net::oauth::{Ending, Endpoints, FavoritesRefusal, Permission, Resource, admin_consent_url, permission_endpoints, revoke_google};
 
-use crate::secrets::{SecretError, microsoft_secret_key};
+use crate::secrets::{SecretError, microsoft_secret_key, secret_key};
 use crate::{Platform, Redirect};
 
 /// The application (client) id this build presents to Microsoft's page: the project's own
@@ -39,6 +39,20 @@ const CLIENT_ID: &str = match option_env!("MAILCRAFT_MS_CLIENT_ID") {
     Some(id) => id,
     None => "",
 };
+
+/// The id of the client this build signs Google accounts in with on a phone, registered with Google
+/// for the platform (`MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID`): an identifier, it has no secret. Empty
+/// in a build without one, which then offers no Google sign-in: the desktop's client is never used.
+pub const GOOGLE_CLIENT_ID: &str = match option_env!("MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID") {
+    Some(id) => id,
+    None => "",
+};
+
+/// The registration `id` stands for ([`GOOGLE_CLIENT_ID`], or a test's), when there is one.
+pub fn google_oauth(id: &str) -> Option<OAuth> {
+    let id = id.trim();
+    (!id.is_empty()).then(|| OAuth { provider: OAuthProvider::Google, client_id: id.to_string(), ..Default::default() })
+}
 
 /// The longest address handed back that is looked at; the OAuth strategy refuses a longer one.
 const MAX_ADDRESS: usize = 8 * 1024;
@@ -225,7 +239,7 @@ pub fn redirect_scheme(platform: &dyn Platform) -> Option<String> {
     }
 }
 
-/// Run a sign-in on the page, waiting for the address on `landed` (taken: the wait holds it) as long as the owner takes
+/// Run a sign-in on Microsoft's page, waiting for the address on `landed` (taken: the wait holds it) as long as the owner takes
 /// (five minutes at most) and not past `cancel`. Blocks.
 pub fn page(
     platform: &dyn Platform,
@@ -237,6 +251,51 @@ pub fn page(
     cancel: &AtomicBool,
 ) -> Page {
     let Some(oauth) = client_oauth() else { return Page::Unable("this build of MailCraft has no Microsoft sign-in set up") };
+    on_page(platform, landed, armer, cancel, OAuthProvider::Microsoft, &|open, via| match why {
+        Why::Account => match sign_in_ending_via(endpoints, &oauth, hint, open, cancel, via) {
+            // (Called off while the tokens were being traded: the owner's Cancel stands.)
+            Ok(_) if cancel.load(Ordering::Acquire) => Page::Ended(Ending::Cancelled),
+            Ok(tokens) => Page::Tokens(tokens),
+            Err(end) => Page::Ended(end),
+        },
+        Why::Permission => match sign_in_for_permission_at(endpoints, &oauth, hint, open, cancel, via) {
+            Ok(_) if cancel.load(Ordering::Acquire) => Page::Refused(FavoritesRefusal::Other(NetError::SignInCancelled)),
+            Ok(tokens) => Page::Tokens(tokens),
+            Err(refusal) => Page::Refused(refusal),
+        },
+    })
+}
+
+/// [`page`] for a Google account, with the client `oauth` names ([`google_oauth`]). Google takes the
+/// app's address in the form with one slash (`scheme:/oauth2redirect`), Microsoft in the one with two.
+pub fn google_page(
+    platform: &dyn Platform,
+    oauth: &OAuth,
+    landed: Receiver<String>,
+    armer: &Armer,
+    endpoints: &Endpoints,
+    hint: &str,
+    cancel: &AtomicBool,
+) -> Page {
+    on_page(platform, landed, armer, cancel, OAuthProvider::Google, &|open, via| match sign_in_google_phone_via(
+        endpoints, oauth, hint, open, cancel, via,
+    ) {
+        Ok(_) if cancel.load(Ordering::Acquire) => Page::Ended(Ending::Cancelled),
+        Ok(tokens) => Page::Tokens(tokens),
+        Err(end) => Page::Ended(end),
+    })
+}
+
+/// What a provider's page has in common with another's: opened through the platform, its redirect
+/// waited for in the slot, `attempt` being the sign-in itself.
+fn on_page(
+    platform: &dyn Platform,
+    landed: Receiver<String>,
+    armer: &Armer,
+    cancel: &AtomicBool,
+    provider: OAuthProvider,
+    attempt: &dyn Fn(&dyn Fn(&str), &RedirectStrategy<'_>) -> Page,
+) -> Page {
     let Some(scheme) = redirect_scheme(platform) else { return Page::Unable("this phone can't take a sign-in back through the app's own address") };
     let no_browser = AtomicBool::new(false);
     // (No page opened means nothing will come back: the wait is over.)
@@ -258,24 +317,51 @@ pub fn page(
         Ok(address)
     };
     let handback: &Handback = &handback;
-    let via = match CustomScheme::with_host_only(&scheme, DEFAULT_REDIRECT_HOST, handback) {
-        Ok(custom) => RedirectStrategy::CustomScheme(custom),
-        Err(_) => return Page::Unable("this app's sign-in address is not one Microsoft's page can come back to"),
+    let back = match provider {
+        OAuthProvider::Google => CustomScheme::new(&scheme, DEFAULT_REDIRECT_PATH, handback),
+        _ => CustomScheme::with_host_only(&scheme, DEFAULT_REDIRECT_HOST, handback),
     };
-    match why {
-        Why::Account => match sign_in_ending_via(endpoints, &oauth, hint, &open, cancel, &via) {
-            // (Called off while the tokens were being traded: the owner's Cancel stands.)
-            Ok(_) if cancel.load(Ordering::Acquire) => Page::Ended(Ending::Cancelled),
-            Ok(tokens) => Page::Tokens(tokens),
-            Err(_) if no_browser.load(Ordering::Acquire) => Page::NoBrowser,
-            Err(end) => Page::Ended(end),
-        },
-        Why::Permission => match sign_in_for_permission_at(endpoints, &oauth, hint, &open, cancel, &via) {
-            Ok(_) if cancel.load(Ordering::Acquire) => Page::Refused(FavoritesRefusal::Other(NetError::SignInCancelled)),
-            Ok(tokens) => Page::Tokens(tokens),
-            Err(_) if no_browser.load(Ordering::Acquire) => Page::NoBrowser,
-            Err(refusal) => Page::Refused(refusal),
-        },
+    let via = match back {
+        Ok(custom) => RedirectStrategy::CustomScheme(custom),
+        Err(_) => return Page::Unable("this app's sign-in address is not one the provider's page can come back to"),
+    };
+    match attempt(&open, &via) {
+        Page::Ended(_) | Page::Refused(_) if no_browser.load(Ordering::Acquire) => Page::NoBrowser,
+        ended => ended,
+    }
+}
+
+/// A new access token for `oauth` from its refresh token, asking nobody: a Google sign-in made here
+/// goes with the client it was made with ([`GOOGLE_CLIENT_ID`]) and no secret; any other as
+/// [`mailcraft_net::oauth::refresh`] has it.
+pub fn renew(oauth: &OAuth, refresh: &str) -> Result<Tokens, NetError> {
+    renew_with(GOOGLE_CLIENT_ID, &Endpoints::of(oauth), oauth, refresh)
+}
+
+/// [`renew`] with the phone's Google client and the endpoints given (the tests' own).
+pub fn renew_with(google_id: &str, endpoints: &Endpoints, oauth: &OAuth, refresh: &str) -> Result<Tokens, NetError> {
+    match google_oauth(google_id) {
+        Some(phone) if oauth.provider == OAuthProvider::Google => mailcraft_net::oauth::refresh_google_phone_at(endpoints, &phone, refresh),
+        _ => mailcraft_net::oauth::refresh_at(endpoints, oauth, refresh),
+    }
+}
+
+/// The refresh token kept for `account`, an account that isn't a Microsoft one ([`secret_key`]).
+pub fn kept_for(platform: &dyn Platform, account: &Account) -> Option<String> {
+    platform.secrets()?.get(&secret_key("refresh", account)).filter(|refresh| !refresh.is_empty())
+}
+
+/// Keep `refresh` for `account`, or `None` to keep none: what a sign-in replaced, put back.
+pub fn keep_for(platform: &dyn Platform, account: &Account, refresh: Option<&str>) -> Result<(), &'static str> {
+    let Some(store) = platform.secrets() else { return Err("this phone has no secure store to keep your sign-in in") };
+    let key = secret_key("refresh", account);
+    match refresh {
+        Some("") => Err("the provider didn't let MailCraft stay signed in to this account"),
+        Some(refresh) => store.set(&key, refresh).map_err(|_| "MailCraft couldn't keep your sign-in in this phone's secure store"),
+        None => {
+            store.delete(&key);
+            Ok(())
+        }
     }
 }
 
@@ -304,6 +390,11 @@ pub fn restore_refresh(platform: &dyn Platform, email: &str, before: Option<&str
         Some(before) if store.set(&key, before).is_ok() => {}
         _ => store.delete(&key),
     }
+}
+
+/// Take away the sign-in kept for `account` on this phone, an account that isn't a Microsoft one.
+pub fn forget_for(platform: &dyn Platform, account: &Account) -> Result<(), SecretError> {
+    platform.secrets().map_or(Ok(()), |store| store.remove(&secret_key("refresh", account)))
 }
 
 /// Take back every sign-in kept for the account at `email`.

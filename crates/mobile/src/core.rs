@@ -131,7 +131,7 @@ pub struct Core {
     pub(crate) native: Arc<Native>,
     /// The sign-in that is open, and where its redirect lands (`accounts.rs`): the one sign-in of
     /// the phone, Add Account's and an account's signing in again alike.
-    pub(crate) signins: SignIns,
+    pub(crate) signins: Arc<SignIns>,
     memory_budget: u64,
     language: AtomicU8,
     /// The latest language asked for, until the session thread has applied it (before its next job):
@@ -279,7 +279,7 @@ impl Core {
             events,
             platform,
             native,
-            signins: SignIns::default(),
+            signins: Arc::default(),
             memory_budget,
             language: AtomicU8::new(0),
             pending_language: Arc::default(),

@@ -42,6 +42,9 @@ pub enum Event {
     MessageFetched { message: u64 },
     /// A message the owner opened couldn't be fetched, and why: the app says so in its own words.
     FetchFailed { message: u64, reason: FetchFailure },
+    /// A Google account was removed, but Google didn't confirm that its sign-in is over: the owner is
+    /// told where to end it themselves.
+    GoogleAccessRemains,
 }
 
 /// What the owner is told about the mailbox file.
@@ -71,7 +74,8 @@ impl Shed for Event {
             | Event::StorageNotice { .. }
             | Event::SaveFailed { .. }
             | Event::MessageFetched { .. }
-            | Event::FetchFailed { .. } => Weight::Actionable,
+            | Event::FetchFailed { .. }
+            | Event::GoogleAccessRemains => Weight::Actionable,
         }
     }
 }

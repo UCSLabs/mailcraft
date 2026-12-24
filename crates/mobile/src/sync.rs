@@ -471,7 +471,7 @@ impl SyncHost {
         Context {
             secrets,
             remember: self.remember.load(Ordering::Relaxed),
-            ids: ClientIds { microsoft_built_in: MS_CLIENT_ID, ..Default::default() },
+            ids: ClientIds { microsoft_built_in: MS_CLIENT_ID, google_built_in: mailcraft_host::signin::GOOGLE_CLIENT_ID, ..Default::default() },
             now_ms: self.now_ms(),
             now_s: self.host.platform().now(),
             minutes: f64::from(session.prefs.sync_minutes),

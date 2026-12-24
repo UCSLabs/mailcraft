@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Accounts and sign-in for the phone: Add Account (a Microsoft account), the permissions that
+//! Accounts and sign-in for the phone: Add Account (a Microsoft account; Google's is in `google.rs`), the permissions that
 //! are asked for by themselves, the message for an administrator, and Remove Account.
 //!
 //! The owner signs in on Microsoft's own page in the system browser; the page comes back to the
@@ -21,12 +21,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(test)]
 use std::sync::{Mutex, PoisonError};
 
+use mailcraft_engine::Session;
 use mailcraft_host::signin::{
     self, Checked, Ending, Endpoints, FavoritesRefusal, NetError, Page, Permission as NetPermission, Resource, Standing, Why, admin_consent_url,
     permission_endpoints,
 };
 use mailcraft_model::sync::Tokens;
-use mailcraft_model::{AccountKind, Directory};
+use mailcraft_model::{AccountKind, Directory, OAuth, OAuthProvider};
 use serde_json::{Value, json};
 
 use crate::queue::{Queue, Shed, Weight};
@@ -84,6 +85,9 @@ pub enum SignInOutcome {
     OrganisationBlocks,
     /// No browser could be started for the page.
     NoBrowser,
+    /// Google signed the owner in without the access to mail (its box on the page was not ticked):
+    /// nothing was kept.
+    MailNotAllowed,
     /// Anything else; `reason` is in the program's words.
     Failed { reason: String },
 }
@@ -127,6 +131,14 @@ pub(crate) struct SignIns {
     /// isn't a test's: nothing sets it).
     #[cfg(test)]
     pub(crate) server: Mutex<Option<(String, String)>>,
+    /// A Google client of the tests' own (a build has one only when it was made with one).
+    #[cfg(test)]
+    pub(crate) google_id: Mutex<Option<String>>,
+    /// The sign-ins given back at Google, and whether Google fails to confirm it.
+    #[cfg(test)]
+    pub(crate) revoked: Mutex<Vec<String>>,
+    #[cfg(test)]
+    pub(crate) revoking_fails: AtomicBool,
 }
 
 impl SignIns {
@@ -140,7 +152,7 @@ impl SignIns {
     }
 
     /// `endpoints`, at the tests' own server when a test set one.
-    fn at(&self, endpoints: Endpoints) -> Endpoints {
+    pub(crate) fn at(&self, endpoints: Endpoints) -> Endpoints {
         #[cfg(test)]
         if let Some((authorize, token)) = self.server.lock().unwrap_or_else(PoisonError::into_inner).clone() {
             return Endpoints { authorize, token, ..endpoints };
@@ -162,8 +174,33 @@ impl Shed for Checked {
     }
 }
 
-fn failed(reason: &str) -> SignInOutcome {
+pub(crate) fn failed(reason: &str) -> SignInOutcome {
     SignInOutcome::Failed { reason: reason.to_string() }
+}
+
+/// Add the new account `params` describe, with what the owner chose the phone keeps of its mail
+/// (MB3.16): the account with its settings, or none.
+pub(crate) fn add_new(s: &mut Session, params: &Value, settings: crate::limits::DownloadSettings) -> Result<u64, CoreError> {
+    let limits_before = s.mailbox.device_limits;
+    let made = s.run("account.add", params).map_err(CoreError::from)?;
+    let id = made.get("id").and_then(Value::as_u64).ok_or(CoreError::Internal)?;
+    if let Err(e) = crate::limits::apply_to(s, id, settings) {
+        take_back(s, id, limits_before);
+        return Err(CoreError::from(e));
+    }
+    Ok(id)
+}
+
+/// Remove an account added for a sign-in that came to nothing, and put the storage cap back (it is
+/// the mailbox's, not the account's).
+pub(crate) fn take_back(s: &mut Session, account: u64, limits_before: Option<mailcraft_model::device_limits::DeviceLimits>) {
+    if s.run("account.remove", &json!({"id": account})).is_err() {
+        log::warn!("accounts: an account added for a refused sign-in couldn't be removed again");
+    }
+    if s.mailbox.device_limits != limits_before {
+        s.mailbox.device_limits = limits_before;
+        s.mailbox_changed();
+    }
 }
 
 fn not_granted(reason: &str) -> PermissionOutcome {
@@ -174,13 +211,17 @@ impl Core {
     /// Run a sign-in on the page on a thread of its own, which waits as long as the owner takes
     /// (five minutes at most), and give what it came to. The page and the waiting are the host's
     /// (`mailcraft_host::signin`); this only lends it a thread and an answer to wait for.
-    async fn page(&self, endpoints: Endpoints, hint: String, why: Why, cancel: Arc<AtomicBool>) -> Page {
+    /// `google` is the client of a Google sign-in; without one the page is Microsoft's.
+    async fn page(&self, google: Option<OAuth>, endpoints: Endpoints, hint: String, why: Why, cancel: Arc<AtomicBool>) -> Page {
         let armer = self.signins.host.armer();
         let landed = armer.arm();
         let reply = Queue::<Page>::new();
         let platform = self.native.clone();
         let job_reply = reply.clone();
-        let job = move || signin::page(platform.as_ref(), landed, &armer, &endpoints, &hint, why, &cancel);
+        let job = move || match google {
+            Some(oauth) => signin::google_page(platform.as_ref(), &oauth, landed, &armer, &endpoints, &hint, &cancel),
+            None => signin::page(platform.as_ref(), landed, &armer, &endpoints, &hint, why, &cancel),
+        };
         // (A panic in the job is an answer, not a wait that never ends.)
         let spawned = std::thread::Builder::new().name("mailcraft-sign-in".to_string()).spawn(move || {
             let page = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).unwrap_or(Page::Unable("the sign-in stopped unexpectedly"));
@@ -209,6 +250,7 @@ fn ending_outcome(end: Ending) -> SignInOutcome {
         Ending::TimedOut => SignInOutcome::TimedOut,
         Ending::Cancelled => SignInOutcome::Cancelled,
         Ending::Blocked => SignInOutcome::OrganisationBlocks,
+        Ending::MailNotAllowed => SignInOutcome::MailNotAllowed,
         Ending::Other(e) => failed(&e.to_string()),
     }
 }
@@ -249,7 +291,7 @@ impl Core {
     /// of a new account's mail (its window, and the phone's storage cap); an account the owner
     /// had already keeps its own.
     pub async fn sign_in_microsoft(&self, email: String, settings: crate::limits::DownloadSettings) -> Result<SignInOutcome, CoreError> {
-        let (address, tokens) = match self.account_sign_in(signin::hint_of(&email)).await? {
+        let (address, tokens) = match self.provider_sign_in(OAuthProvider::Microsoft, signin::hint_of(&email)).await? {
             Ok(signed) => signed,
             Err(outcome) => return Ok(outcome),
         };
@@ -290,50 +332,25 @@ impl Core {
                         signin::restore_refresh(platform, &for_call, before.as_deref());
                     }
                 };
-                // (The storage cap is the mailbox's, not the account's: a new account's choice of it
-                // goes again with the account when its setup fails.)
                 let limits_before = s.mailbox.device_limits;
-                let restore_limits = |s: &mut mailcraft_engine::Session| {
-                    if s.mailbox.device_limits != limits_before {
-                        s.mailbox.device_limits = limits_before;
-                        s.mailbox_changed();
-                    }
-                };
                 let account = match known {
                     Some(id) => id,
-                    None => {
-                        let made = s.run("account.add", &new_account).map_err(CoreError::from);
-                        // The phone keeps what the owner chose of a new account's mail (MB3.16).
-                        let made = made.and_then(|m| m.get("id").and_then(Value::as_u64).ok_or(CoreError::Internal)).and_then(|id| {
-                            match crate::limits::apply_to(s, id, settings) {
-                                Ok(()) => Ok(id),
-                                Err(e) => {
-                                    let _ = s.run("account.remove", &json!({"id": id}));
-                                    restore_limits(s);
-                                    Err(CoreError::from(e))
-                                }
-                            }
-                        });
-                        match made {
-                            Ok(id) => id,
-                            Err(error) => {
-                                // (Nothing is kept of a sign-in that made no account.)
-                                undo_kept(platform.as_ref());
-                                return Err(error);
-                            }
+                    None => match add_new(s, &new_account, settings) {
+                        Ok(id) => id,
+                        Err(error) => {
+                            // (Nothing is kept of a sign-in that made no account.)
+                            undo_kept(platform.as_ref());
+                            return Err(error);
                         }
-                    }
+                    },
                 };
                 // Send/Receive has the sign-in for the session at once, and an account that had to
                 // be signed in again no longer does. When it refuses the sign-in, nothing of it is
                 // left: an account made for it goes again, and the credential store has what it had.
                 let adopted = sync.adopt(s, account, tokens);
                 if let Some(why) = crate::sync_api::adopt_refusal(lang, adopted) {
-                    if known.is_none() && s.run("account.remove", &json!({"id": account})).is_err() {
-                        log::warn!("accounts: an account added for a refused sign-in couldn't be removed again");
-                    }
                     if known.is_none() {
-                        restore_limits(s);
+                        take_back(s, account, limits_before);
                     }
                     undo_kept(platform.as_ref());
                     return Ok(Err(why));
@@ -364,7 +381,7 @@ impl Core {
             Some(o) => self.signins.at(permission_endpoints(&o, permission.into())),
             None => return Ok(not_granted("this build of MailCraft has no Microsoft sign-in set up")),
         };
-        let page = self.page(endpoints, email.clone(), Why::Permission, place.cancel_flag()).await;
+        let page = self.page(None, endpoints, email.clone(), Why::Permission, place.cancel_flag()).await;
         let tokens = match page {
             Page::Tokens(tokens) => tokens,
             Page::Refused(refusal) => return Ok(refusal_outcome(refusal)),
@@ -481,6 +498,9 @@ impl Core {
     /// its sign-in from the platform's credential store. Nothing on the server is touched. The
     /// sign-in is removed only once the account is.
     pub async fn remove_account(&self, account: u64) -> Result<(), CoreError> {
+        if self.call(move |s| Ok(s.mailbox.account(account).is_some_and(crate::google::is_google))).await? {
+            return self.remove_google(account).await;
+        }
         let email = self.email_of(account).await?;
         // One job: the account goes and, when no other account has its address, so does its sign-in,
         // whatever becomes of the caller (a shutdown between two calls would leave the credential).
@@ -510,8 +530,8 @@ impl Core {
     /// The one sign-in on the page of a phone, for Add Account and for an account signing in
     /// again ([`Core::sign_in`]): one at a time, its redirect handed over by
     /// [`Core::hand_back_redirect`] and called off by [`Core::cancel_sign_in`]. Gives who signed in
-    /// (as Microsoft names them, never the hint) and the tokens, or how it ended.
-    pub(crate) async fn account_sign_in(&self, hint: String) -> Result<Result<(String, Tokens), SignInOutcome>, CoreError> {
+    /// (as `provider` names them, never the hint) and the tokens, or how it ended.
+    pub(crate) async fn provider_sign_in(&self, provider: OAuthProvider, hint: String) -> Result<Result<(String, Tokens), SignInOutcome>, CoreError> {
         if self.closing.load(Ordering::Acquire) {
             return Err(CoreError::Cancelled);
         }
@@ -520,15 +540,20 @@ impl Core {
         if self.closing.load(Ordering::Acquire) {
             return Err(CoreError::Cancelled);
         }
-        let endpoints = match signin::client_oauth() {
+        let google = if provider == OAuthProvider::Google { self.signins.google() } else { None };
+        let endpoints = match (&google, signin::client_oauth()) {
+            (Some(o), _) => self.google_endpoints(o),
             // (The page of a phone's sign-in asks for nothing of the to-dos, the rules, the automatic
             // replies and the categories: the to-dos are asked for by themselves, and the rest the
             // phone doesn't keep in step, #661.)
             // (A personal account's page asks for sending over SMTP too, #2603.)
-            Some(o) => self.signins.at(Endpoints::for_resource_without_sync(&o, Resource::GraphMail).for_hint(&o, &hint, Resource::GraphMail)),
-            None => return Ok(Err(failed("this build of MailCraft has no Microsoft sign-in set up"))),
+            (None, Some(o)) if provider == OAuthProvider::Microsoft => {
+                self.signins.at(Endpoints::for_resource_without_sync(&o, Resource::GraphMail).for_hint(&o, &hint, Resource::GraphMail))
+            }
+            _ if provider == OAuthProvider::Microsoft => return Ok(Err(failed("this build of MailCraft has no Microsoft sign-in set up"))),
+            _ => return Ok(Err(failed("this build of MailCraft has no Google sign-in set up"))),
         };
-        let page = self.page(endpoints, hint, Why::Account, place.cancel_flag()).await;
+        let page = self.page(google, endpoints, hint, Why::Account, place.cancel_flag()).await;
         // (The place is given up here, before the account is dealt with: the page is over.)
         drop(place);
         let tokens = match page {
@@ -538,10 +563,11 @@ impl Core {
             Page::Unable(why) => return Ok(Err(failed(why))),
             Page::Refused(_) => return Ok(Err(failed("the sign-in stopped unexpectedly"))),
         };
-        // Who signed in is who Microsoft says (the owner picks the account on its page), never
+        // Who signed in is who the provider says (the owner picks the account on its page), never
         // what was typed: the typed address is only a hint for the page.
         match signin::signed_in_address(&tokens) {
             Some(address) => Ok(Ok((address, tokens))),
+            None if provider == OAuthProvider::Google => Ok(Err(failed("Google didn't say which account signed in"))),
             None => Ok(Err(failed("Microsoft didn't say which account signed in"))),
         }
     }

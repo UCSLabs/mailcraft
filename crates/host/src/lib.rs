@@ -36,6 +36,8 @@ mod secrets_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod signin;
 #[cfg(all(test, not(target_arch = "wasm32")))]
+mod signin_google_tests;
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod signin_tests;
 pub mod sync;
 #[cfg(test)]
