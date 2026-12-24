@@ -10,8 +10,12 @@ use std::process::ExitCode;
 use mailcraft_engine::Session;
 use mailcraft_engine::store::seal::{MailboxId, MailboxKey, MailboxKeys};
 use mailcraft_model::Mailbox;
+use mailcraft_model::secret::Secret;
+use mailcraft_model::sync::GraphMailRequest;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
+
+mod smtp_sending;
 
 const USAGE: &str = "\
 mailcraft-cli — MailCraft from the command line
@@ -53,7 +57,9 @@ USAGE:
                                                 page to open (application id: MAILCRAFT_MS_CLIENT_ID;
                                                 an own provider's client secret:
                                                 MAILCRAFT_CLIENT_SECRET), or takes a token from
-                                                MAILCRAFT_ACCESS_TOKEN
+                                                MAILCRAFT_ACCESS_TOKEN (for Microsoft, one for
+                                                Graph: an Outlook.com account's Outbox waits
+                                                then, as its mail goes only with a sign-in)
   mailcraft-cli detect <address> [--offline]    the mail servers and sign-in an address usually
                                                 takes; for a domain it doesn't know it asks the
                                                 DNS who takes the domain's mail (only the domain
@@ -392,83 +398,132 @@ fn hold_before_sync(s: &mut Session, account: mailcraft_model::Id) {
     }
 }
 
+/// The tokens a run of `sync` through Microsoft Graph goes with.
+struct GraphTokens {
+    /// For the folders, the changes and the drafts.
+    mail: Secret,
+    /// For the contacts (#1917): the one given, or one of their own from the sign-in.
+    contacts: Option<Secret>,
+    /// The sign-in doesn't cover changing contacts.
+    contacts_consent: bool,
+    /// The way a personal account's mail goes (#2856), when something waits to go that way; or why
+    /// there is none this run, and it waits.
+    smtp: Result<Option<mailcraft_net::graph::SmtpRoute>, String>,
+}
+
 /// `sync` for an account kept in step through Microsoft Graph: the folder changes made here go
 /// up and the folders are listed. The token for Graph is taken from `MAILCRAFT_ACCESS_TOKEN`, or
 /// the owner signs in on Microsoft's page (for Graph, with `Mail.ReadWrite`).
 fn sync_graph(s: &mut Session, account: mailcraft_model::Id, path: &str) -> Result<(), Failure> {
     hold_before_sync(s, account);
     let request = mailcraft_engine::cmd::graph_mail::graph_mail_request(s, account)?;
-    // (The token for the contacts, #1917: the one given, or one of their own from the sign-in.)
-    let (mut contacts_token, mut contacts_consent) = (None, false);
-    let token = match std::env::var("MAILCRAFT_ACCESS_TOKEN") {
-        Ok(token) => {
-            contacts_token = Some(token.clone());
-            token
-        }
-        Err(_) => {
-            // A shared mailbox is read with the sign-in of the account it is opened through (#70).
-            let signer = s.mailbox.owner_of(account).map_or(account, |owner| owner.id);
-            let hint = s.mailbox.account(signer).map(|a| a.email.clone()).unwrap_or_default();
-            let mut oauth = s.mailbox.account(signer).and_then(|a| a.oauth.clone()).unwrap_or_default();
-            if oauth.client_id.is_empty() {
-                let built_in = option_env!("MAILCRAFT_MS_CLIENT_ID").unwrap_or_default().to_string();
-                oauth.client_id = std::env::var("MAILCRAFT_MS_CLIENT_ID").unwrap_or(built_in);
-            }
-            let open = |url: &str| eprintln!("sync: open this page in a browser to sign in:\n{url}");
-            let cancel = std::sync::atomic::AtomicBool::new(false);
-            let resource = mailcraft_net::oauth::Resource::GraphMail;
-            let signed = mailcraft_net::oauth::sign_in_for(&oauth, &hint, &open, &cancel, resource).map_err(|e| format!("sync: {e}"))?;
-            // (Whoever signs in has to be the account that reads it: a shared mailbox's owner. Nothing
-            // of somebody else's sign-in is used, not even to renew it.)
-            let username = s.mailbox.account(signer).map(|a| a.username.clone()).unwrap_or_default();
-            if signed.someone_else(&hint, &username) {
-                return Err(SOMEONE_ELSE.to_string().into());
-            }
-            // A shared mailbox's token is asked for with what reading it takes, and sending from it
-            // when something waits in its Outbox (a sign-in's page asks for both with the rest).
-            let tokens = if request.shared {
-                let renewed = if request.sends.is_empty() {
-                    mailcraft_net::oauth::refresh_graph_shared(&oauth, &signed.refresh)
-                } else {
-                    mailcraft_net::oauth::refresh_graph_shared_send(&oauth, &signed.refresh)
-                };
-                let renewed = renewed.map_err(|e| format!("sync: the sign-in doesn't cover this shared mailbox ({e})"))?;
-                renewed.tokens
-            } else {
-                // (Shared mailboxes' contacts, or folders a person shared, take the shared permission.)
-                let shared = !s.mailbox.shared_mailboxes(account).is_empty()
-                    || s.mailbox.contact_folders.iter().any(|f| f.account == account && !f.owner.is_own());
-                let resource = mailcraft_net::oauth::Resource::GraphMail;
-                match mailcraft_net::oauth::refresh_graph_contacts(&oauth, &signed.refresh, shared, resource) {
-                    Ok(renewed) => {
-                        // (A sign-in just now that may change them: what was held for it goes.)
-                        mailcraft_engine::cmd::contacts_remote::retry_contact_changes(s, account);
-                        contacts_token = Some(renewed.tokens.access.to_string());
-                    }
-                    Err(e) => {
-                        contacts_consent = e.is_consent_needed();
-                        eprintln!("sync: contact changes wait: no token for changing contacts ({e})");
-                    }
-                }
-                signed
-            };
-            tokens.access.to_string()
-        }
+    let tokens = match std::env::var("MAILCRAFT_ACCESS_TOKEN") {
+        Ok(token) => given_token(&request, token.into()),
+        Err(_) => graph_sign_in(s, account, &request)?,
     };
-    let result = mailcraft_net::graph::sync_folders(&token, &request);
-    let failed = !result.errors.is_empty();
+    run_graph(s, account, path, request, tokens)
+}
+
+/// The run with the one token that was handed in: it is for Graph, so a personal account's mail,
+/// which takes one for Microsoft's SMTP server, waits (#2856).
+fn given_token(request: &GraphMailRequest, token: Secret) -> GraphTokens {
+    let smtp = if smtp_sending::goes_by_smtp(request) { Err(smtp_sending::GIVEN_TOKEN.to_string()) } else { Ok(None) };
+    GraphTokens { contacts: Some(token.clone()), mail: token, contacts_consent: false, smtp }
+}
+
+/// The tokens of a sign-in on Microsoft's page, whose address is printed for a browser.
+fn graph_sign_in(s: &mut Session, account: mailcraft_model::Id, request: &GraphMailRequest) -> Result<GraphTokens, Failure> {
+    // A shared mailbox is read with the sign-in of the account it is opened through (#70).
+    let signer = s.mailbox.owner_of(account).map_or(account, |owner| owner.id);
+    let signer = s.mailbox.account(signer).cloned().unwrap_or_default();
+    let hint = signer.email.clone();
+    let mut oauth = signer.oauth.clone().unwrap_or_default();
+    if oauth.client_id.is_empty() {
+        let built_in = option_env!("MAILCRAFT_MS_CLIENT_ID").unwrap_or_default().to_string();
+        oauth.client_id = std::env::var("MAILCRAFT_MS_CLIENT_ID").unwrap_or(built_in);
+    }
+    let open = |url: &str| eprintln!("sync: open this page in a browser to sign in:\n{url}");
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let resource = mailcraft_net::oauth::Resource::GraphMail;
+    let signed = mailcraft_net::oauth::sign_in_for(&oauth, &hint, &open, &cancel, resource).map_err(|e| format!("sync: {e}"))?;
+    // (Whoever signs in has to be the account that reads it: a shared mailbox's owner. Nothing
+    // of somebody else's sign-in is used, not even to renew it.)
+    if signed.someone_else(&hint, &signer.username) {
+        return Err(SOMEONE_ELSE.to_string().into());
+    }
+    // A shared mailbox's token is asked for with what reading it takes, and sending from it
+    // when something waits in its Outbox (a sign-in's page asks for both with the rest).
+    if request.shared {
+        let renewed = if request.sends.is_empty() {
+            mailcraft_net::oauth::refresh_graph_shared(&oauth, &signed.refresh)
+        } else {
+            mailcraft_net::oauth::refresh_graph_shared_send(&oauth, &signed.refresh)
+        };
+        let renewed = renewed.map_err(|e| format!("sync: the sign-in doesn't cover this shared mailbox ({e})"))?;
+        return Ok(GraphTokens { mail: renewed.tokens.access, contacts: None, contacts_consent: false, smtp: Ok(None) });
+    }
+    // A personal account's mail goes over SMTP, with a token of its own (#2856). (Before the
+    // contacts': the page that may be needed for it settles theirs too.)
+    let mut refresh = signed.refresh.clone();
+    let smtp = if smtp_sending::goes_by_smtp(request) {
+        let ask = |oauth: &mailcraft_model::OAuth| {
+            eprintln!("sync: this sign-in doesn't let MailCraft send mail through Outlook.com's mail server yet");
+            mailcraft_net::oauth::sign_in_for_sync(oauth, &hint, true, &open, &cancel).map_err(smtp_sending::refusal)
+        };
+        smtp_sending::route(&signer, &oauth, &mut refresh, &mailcraft_net::oauth::refresh_smtp, &ask).map(Some)
+    } else {
+        Ok(None)
+    };
+    // (Shared mailboxes' contacts, or folders a person shared, take the shared permission.)
+    let shared =
+        !s.mailbox.shared_mailboxes(account).is_empty() || s.mailbox.contact_folders.iter().any(|f| f.account == account && !f.owner.is_own());
+    let (mut contacts, mut contacts_consent) = (None, false);
+    match mailcraft_net::oauth::refresh_graph_contacts(&oauth, &refresh, shared, resource) {
+        Ok(renewed) => {
+            // (A sign-in just now that may change them: what was held for it goes.)
+            mailcraft_engine::cmd::contacts_remote::retry_contact_changes(s, account);
+            contacts = Some(renewed.tokens.access);
+        }
+        Err(e) => {
+            contacts_consent = e.is_consent_needed();
+            eprintln!("sync: contact changes wait: no token for changing contacts ({e})");
+        }
+    }
+    Ok(GraphTokens { mail: signed.access, contacts, contacts_consent, smtp })
+}
+
+/// The run itself, with its tokens: what waits here goes up, what came of it is taken in, and the
+/// mailbox is saved.
+fn run_graph(s: &mut Session, account: mailcraft_model::Id, path: &str, mut request: GraphMailRequest, tokens: GraphTokens) -> Result<(), Failure> {
+    let mut failed = false;
+    let smtp = tokens.smtp.unwrap_or_else(|why| {
+        // (Said here: the run isn't offered it, and nothing of it goes through Graph instead.)
+        eprintln!("sync: {why}");
+        request.sends.clear();
+        failed = true;
+        None
+    });
+    // What it sends is marked so, on disk, before it leaves (AU3-26): should this run stop before
+    // its answer is saved, the next one holds it as one that may have gone, never sends it twice.
+    let going: Vec<_> = request.sends.iter().map(|up| up.message).collect();
+    if s.send_marking(account, &going).is_some() {
+        s.run("file.save", &json!({"path": path}))?;
+    }
+    let result = mailcraft_net::graph::sync_folders_routed(&tokens.mail, smtp.as_ref(), &request);
+    failed |= !result.errors.is_empty();
     for e in &result.errors {
         eprintln!("sync: {e}");
     }
     let applied = mailcraft_engine::cmd::graph_mail::apply_graph_mail(s, result)?;
+    s.send_run_answered(account);
     let contacts = !request.shared && s.mailbox.account(account).is_some_and(mailcraft_model::Account::keeps_contacts);
     let contacts_failed = if contacts {
-        if contacts_consent {
+        if tokens.contacts_consent {
             mailcraft_engine::cmd::contacts_remote::wait_for_permission(s, account);
         }
         // (An error is said, and what was taken in is still saved: a change the server took isn't
         // sent again.)
-        sync_contacts(s, account, contacts_token.as_deref(), &token).unwrap_or_else(|e| {
+        sync_contacts(s, account, tokens.contacts.as_deref(), &tokens.mail).unwrap_or_else(|e| {
             eprintln!("sync: {e}");
             true
         })
@@ -978,6 +1033,8 @@ fn main() -> ExitCode {
 mod client_secret_tests;
 #[cfg(test)]
 mod folder_kinds_tests;
+#[cfg(test)]
+mod smtp_sending_tests;
 #[cfg(test)]
 mod sync_hold_tests;
 
