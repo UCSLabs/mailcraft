@@ -23,6 +23,10 @@ image = { workspace = true }
 # A private scratch directory for the optional local attachment renderer.
 tempfile = { workspace = true }
 mailcraft-host = { workspace = true }
+mailcraft-assistant = { workspace = true }
+# The microphone, for a request spoken to the assistant. Apache-2.0. On Linux and FreeBSD it needs
+# the system's ALSA library (`libasound2-dev` to build), which PulseAudio and PipeWire stand in for.
+cpal = { version = "0.18.2", default-features = false }
 mailcraft-ui-egui = { workspace = true }
 # The bundled spelling list is parsed off the frame thread at start (`main`).
 mailcraft-spell = { workspace = true }

@@ -555,7 +555,7 @@ Linux (build on Ubuntu 22.04 so the result runs on newer systems; these are the 
 release workflow installs):
 
 ```
-sudo apt-get install -y build-essential pkg-config libxkbcommon-dev libwayland-dev libx11-dev \
+sudo apt-get install -y build-essential pkg-config libasound2-dev libxkbcommon-dev libwayland-dev libx11-dev \
   libxrandr-dev libxi-dev libgl1-mesa-dev desktop-file-utils appstream zsync
 # nfpm 2.47.0 from https://github.com/goreleaser/nfpm/releases, then:
 packaging/linux/package.sh
