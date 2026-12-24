@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! An attached message (#3112): shown by its subject, opened in a window of MailCraft's own and
-//! never handed to another program, and the files of that window opened and saved from what it
+//! never handed to another program unless the owner picks one, and the files of that window opened and saved from what it
 //! holds, by the rules a mailbox attachment's are.
 //!
 //! The people and files are invented.
@@ -149,6 +149,21 @@ fn an_attached_message_opens_in_a_window_of_mailcrafts_own() {
         assert_eq!(file_windows(&app)[0]["id"], r["window"], "{name}");
         assert_eq!(shown(&app), ["The plans"], "{name}");
         assert_eq!(app.session.mailbox.messages.len(), before, "{name}: nothing is filed");
+    }
+}
+
+/// Open With… (#288) is the owner's own choice of another program, so it hands the attached message
+/// over, as a message's file whatever the sender named it; Open still shows it here.
+#[test]
+fn open_with_hands_an_attached_message_to_the_program_picked_as_a_message_file() {
+    for (name, file) in [("The plans.eml", "The plans.eml"), ("message.eml", "The plans.eml"), ("plans.exe", "plans.exe.eml")] {
+        let (mut app, id, opened) = app(Attachment::new(name, "message/rfc822", plans()));
+        app.services.open_file_with = app.services.open_file.take();
+        app.run("mail.openAttachmentWith", json!({"id": id, "index": 0})).unwrap();
+        assert_eq!(*opened.lock().unwrap(), [(file.to_string(), plans())], "{name}");
+        assert!(file_windows(&app).is_empty());
+        app.run("mail.openAttachment", json!({"id": id, "index": 0})).unwrap();
+        assert_eq!((file_windows(&app).len(), opened.lock().unwrap().len()), (1, 1), "{name}");
     }
 }
 
