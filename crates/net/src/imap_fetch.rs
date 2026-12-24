@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use mailcraft_i18n::{Lang, said};
-use mailcraft_model::sync::{GraphFetchResult, GraphFetched, ImapFetchKey, ImapFetchRequest};
+use mailcraft_model::sync::{GraphFetchResult, GraphFetched, ImapFetchKey, ImapFetchRequest, SignInNo};
 use mailcraft_proto::imap::uid_sets;
 
 use crate::sync::{MAX_MESSAGE, PASSWORD_RETRY_DELAY, because, open_imap_twice, shown};
@@ -70,8 +70,10 @@ fn fetch_into(request: &ImapFetchRequest, secret: &str, cancel: &AtomicBool, lan
         Err(e) => {
             out.offline = e.is_unreachable();
             out.auth_refused = e.is_refused_sign_in();
-            out.sign_in_unclear = e.is_unclear_sign_in();
-            out.errors.push(because(said!("Couldn't download the message"), &e.without(secret)).in_lang(lang));
+            let ask = e.unclear_sign_in();
+            let said = because(said!("Couldn't download the message"), &e.without(secret)).in_lang(lang);
+            out.sign_in_unclear = ask.map(|ask| SignInNo { said: said.clone(), ask });
+            out.errors.push(said);
             return;
         }
     };

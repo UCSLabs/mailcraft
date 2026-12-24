@@ -709,8 +709,10 @@ impl SyncHost {
                     return self.job_failed(inner, session, account, what, FetchFailure::SignInNeeded, &result.errors);
                 }
                 // (Neither a round nor a fetch shows the server the password again at once.)
-                if result.sign_in_unclear {
-                    session.driver.round.note_sign_in(account, false, true, self.now_ms());
+                if let Some(no) = &result.sign_in_unclear {
+                    session.note_sign_in_no(account, false, no);
+                } else if job.password.is_some() && !result.fetched.is_empty() {
+                    session.end_sign_in_wait(account, false);
                 }
                 self.took_messages(inner, session, account, what, result);
             }

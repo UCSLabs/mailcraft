@@ -836,7 +836,8 @@ impl<S: Read + Write> Imap<S> {
     }
 
     /// LOGIN with properly quoted (or literal) strings. A refusal of the password itself becomes
-    /// `ProtoError::Auth`; any other NO (too many connections, a policy) is `ProtoError::NotSignedIn`.
+    /// `ProtoError::Auth`; a NO for another reason by its code is `ProtoError::SignInBusy`, and one
+    /// that doesn't say is `ProtoError::NotSignedIn`.
     pub fn login(&mut self, user: &str, password: &str) -> Result<(), ProtoError> {
         self.password_refused = false;
         if user.contains('\0') || password.contains('\0') {
@@ -844,7 +845,7 @@ impl<S: Read + Write> Imap<S> {
         }
         // RFC 3501 §6.2.3: a server that says LOGINDISABLED must not be sent a password.
         if self.offers("LOGINDISABLED") {
-            return Err(ProtoError::NotSignedIn(said!("the server doesn't take a password on this connection")));
+            return Err(ProtoError::SignInBusy(said!("the server doesn't take a password on this connection")));
         }
         self.secrets.add(password);
         let command = Command::new("LOGIN").string(user.as_bytes()).string(password.as_bytes()).shown_as("LOGIN ***");
@@ -1683,13 +1684,22 @@ impl<S: Read + Write> Imap<S> {
 
     fn password_refusal(&mut self, line: &StatusLine) -> ProtoError {
         // Only the codes of RFC 5530 (RFC 9051 section 7.1) that say the password itself is wrong
-        // or has run out. Any other NO ([LIMIT], [INUSE], [UNAVAILABLE], "Too many simultaneous
-        // connections" with [ALERT] or with no code at all) may be said of a good password, which
-        // is not to be forgotten over it (#2804): the owner is told what the server said.
+        // or has run out. Any other NO may be said of a good password, which is not to be forgotten
+        // over it (#2804): the owner is told what the server said, and asked for the password only
+        // when the server doesn't name another reason (Exchange, Courier and others give no code).
         match line.code.as_str() {
             "AUTHENTICATIONFAILED" | "EXPIRED" => {}
-            // (A sign-in service that is down for the moment: a passing refusal, tried again as one.)
-            "UNAVAILABLE" => return ProtoError::Rejected(self.refusal(line)),
+            "UNAVAILABLE"
+            | "LIMIT"
+            | "INUSE"
+            | "SERVERBUG"
+            | "CLIENTBUG"
+            | "CANNOT"
+            | "OVERQUOTA"
+            | "NOPERM"
+            | "CONTACTADMIN"
+            | "AUTHORIZATIONFAILED"
+            | "PRIVACYREQUIRED" => return ProtoError::SignInBusy(self.refusal(line)),
             _ => return ProtoError::NotSignedIn(self.refusal(line)),
         }
         self.password_refused = true;

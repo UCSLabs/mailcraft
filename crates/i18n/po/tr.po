@@ -11210,7 +11210,7 @@ msgid "MailCraft moves a JMAP account's mail only between the folders its server
 msgstr "MailCraft bir JMAP hesabının postalarını yalnızca sunucusunun sahip olduğu klasörler arasında taşır: bir sonraki Gönder/Al işlemi onları geri getirir"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
 msgstr "MailCraft, {address} hesabının parolasına ihtiyaç duyuyor. Yazana kadar hiçbir şey gönderilmez veya alınmaz."
@@ -22195,6 +22195,12 @@ msgstr "Bu hesabın postaları daha sonra Microsoft'tan yeniden indirilir. En ye
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "Posta sunucusu bu kullanıcı adını ve parolayı kabul etmedi. Bunları denetleyip yeniden deneyin."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
+msgstr "{address} hesabının posta sunucusu MailCraft'ın oturum açmasına izin vermedi ve parolanın yanlış olduğunu söylemedi. Değiştirdiyseniz yenisini yazın."
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -23012,6 +23018,12 @@ msgstr "sunucu \"{name}\" içindeki 1 iletiyi vermedi"
 #, fuzzy
 msgid "The server didn't hand over {count} messages of \"{name}\""
 msgstr "sunucu \"{name}\" içindeki {count} iletiyi vermedi"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+msgstr "Sunucu parolanın yanlış olduğunu söylemedi, bu nedenle MailCraft onu saklıyor. Değiştirdiyseniz yenisini yazın. Değiştirmediyseniz yeniden deneyin."
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -25518,7 +25530,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Güvenilen sertifika (SHA-256 parmak izi):"
 
 #. interface
-#: crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "Yeniden Dene"
@@ -25535,8 +25547,8 @@ msgstr "Resimleri İndirmeyi Yeniden Dene"
 msgid "Try Signing In Again"
 msgstr "Yeniden Oturum Açmayı Dene"
 
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "Yeniden dene"
@@ -25644,7 +25656,7 @@ msgid "Type the outgoing server's password"
 msgstr "Giden sunucunun parolasını yazın"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "Type the password"
 msgstr "Parolayı yaz"

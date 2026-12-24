@@ -10651,7 +10651,7 @@ msgid "MailCraft moves a JMAP account's mail only between the folders its server
 msgstr "MailCraft verschiebt E-Mails eines JMAP-Kontos nur zwischen den Ordnern, die auf seinem Server vorhanden sind: Beim nächsten Senden/Empfangen würden sie wiederhergestellt"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
 msgstr "MailCraft benötigt das Kennwort von {address}. Bis Sie es eingeben, wird nichts gesendet oder empfangen."
@@ -21105,6 +21105,12 @@ msgstr "Die E-Mails dieses Kontos werden dann erneut von Microsoft heruntergelad
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "Der Mailserver hat diesen Benutzernamen und dieses Kennwort nicht akzeptiert. Prüfen Sie beides und versuchen Sie es erneut."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
+msgstr "Der Mailserver von {address} hat MailCraft nicht angemeldet und nicht gesagt, dass das Kennwort falsch ist. Wenn Sie es geändert haben, geben Sie das neue ein."
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -21899,6 +21905,12 @@ msgstr "Der Server hat 1 Nachricht aus „{name}“ nicht herausgegeben"
 #, fuzzy
 msgid "The server didn't hand over {count} messages of \"{name}\""
 msgstr "Der Server hat {count} Nachrichten aus „{name}“ nicht herausgegeben"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+msgstr "Der Server hat nicht gesagt, dass das Kennwort falsch ist, daher behält MailCraft es. Wenn Sie es geändert haben, geben Sie das neue ein. Wenn nicht, versuchen Sie es erneut."
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -24285,7 +24297,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Vertrauenswürdiges Zertifikat (SHA-256-Fingerabdruck):"
 
 #. interface
-#: crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "Erneut versuchen"
@@ -24302,8 +24314,8 @@ msgstr "Bilder erneut herunterladen"
 msgid "Try Signing In Again"
 msgstr "Erneut anmelden"
 
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "Erneut versuchen"
@@ -24408,7 +24420,7 @@ msgid "Type the outgoing server's password"
 msgstr "Geben Sie das Kennwort des Postausgangsservers ein"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "Type the password"
 msgstr "Kennwort eingeben"

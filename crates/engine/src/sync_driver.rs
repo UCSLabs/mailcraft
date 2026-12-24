@@ -57,6 +57,10 @@ mod rules_tests;
 pub mod sending;
 #[cfg(test)]
 mod sending_tests;
+mod sign_in;
+#[cfg(test)]
+mod sign_in_tests;
+pub(crate) use sign_in::keep_waits;
 pub mod tasks;
 #[cfg(test)]
 mod tasks_tests;

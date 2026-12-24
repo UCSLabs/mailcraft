@@ -11254,7 +11254,7 @@ msgid "MailCraft moves a JMAP account's mail only between the folders its server
 msgstr "MailCraft premika pošto računa JMAP samo med mapami, ki jih ima njegov strežnik: naslednje Pošlji/prejmi bi jo vrnilo"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
 msgstr "MailCraft potrebuje geslo za {address}. Dokler ga ne vnesete, se nič ne pošlje in nič ne prejme."
@@ -22271,6 +22271,12 @@ msgstr "Pošta tega računa se nato znova prenese iz Microsofta. Najnovejša spo
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "Poštni strežnik ni sprejel tega uporabniškega imena in gesla. Preverite ju in poskusite znova."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
+msgstr "Poštni strežnik za {address} MailCraftu ni dovolil prijave in ni povedal, da je geslo napačno. Če ste ga spremenili, vnesite novega."
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -23090,6 +23096,12 @@ msgstr "Strežnik ni izročil 1 sporočila iz „{name}“"
 #, fuzzy
 msgid "The server didn't hand over {count} messages of \"{name}\""
 msgstr "Strežnik ni izročil {count} sporočil iz „{name}“"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+msgstr "Strežnik ni povedal, da je geslo napačno, zato ga MailCraft obdrži. Če ste ga spremenili, vnesite novega. Če ga niste, poskusite znova."
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -25632,7 +25644,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Zaupanja vredno potrdilo (prstni odtis SHA-256):"
 
 #. interface
-#: crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "Poskusi znova"
@@ -25649,8 +25661,8 @@ msgstr "Znova prenesi slike"
 msgid "Try Signing In Again"
 msgstr "Znova se prijavi"
 
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "Poskusi znova"
@@ -25758,7 +25770,7 @@ msgid "Type the outgoing server's password"
 msgstr "Vnesite geslo strežnika za odhodno pošto"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "Type the password"
 msgstr "Vnesi geslo"

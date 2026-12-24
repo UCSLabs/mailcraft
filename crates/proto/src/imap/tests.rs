@@ -115,7 +115,7 @@ fn a_wrong_password_is_an_auth_error_that_never_shows_it() {
 fn no_password_for_a_server_that_disabled_login() {
     let mut s = Script::new("* OK [CAPABILITY IMAP4rev1 STARTTLS LOGINDISABLED] ready\r\nA0001 OK welcome\r\n");
     let mut imap = Imap::connect(&mut s).unwrap();
-    assert!(matches!(imap.login("ada", "hunter2"), Err(ProtoError::NotSignedIn(_))));
+    assert!(matches!(imap.login("ada", "hunter2"), Err(ProtoError::SignInBusy(_))));
     assert_eq!(s.sent(), "");
 }
 

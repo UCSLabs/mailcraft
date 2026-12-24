@@ -16,14 +16,6 @@ pub const RUN_LOOK_MS: f64 = 3_000.0;
 pub const PUSH_LOOK_MS: f64 = 1_500.0;
 /// How long what a server didn't take is left alone before it is tried again.
 pub const PUSH_RETRY_MS: f64 = 300_000.0;
-/// How long nothing starts by itself after a server let a password in nowhere without saying it is
-/// wrong: twice as long each time, up to [`SIGN_IN_MOST_MS`]. Servers lock an account after a handful
-/// of tries within minutes.
-pub const SIGN_IN_WAIT_MS: f64 = 300_000.0;
-pub const SIGN_IN_MOST_MS: f64 = 14_400_000.0;
-/// The same for an outgoing server, sooner: what the owner sent waits for it.
-pub const SEND_SIGN_IN_MOST_MS: f64 = 1_800_000.0;
-
 /// What a front end does next with the line of accounts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Next {
@@ -59,51 +51,9 @@ pub struct RoundDriver {
     pub push_only_next: HashSet<Id>,
     /// Per account: how much was still waiting after its last run, and when that was.
     pub push_seen: HashMap<Id, (usize, f64)>,
-    /// Per account and server (`true`: the outgoing one): how many sign-ins in a row it let in
-    /// nowhere without saying the password is wrong, and until when the next waits.
-    pub sign_in_waits: HashMap<(Id, bool), (u32, f64)>,
 }
 
 impl RoundDriver {
-    /// What a run of `account` that is over (or a fetch from it) said of its sign-in, at `now`:
-    /// `unclear`, and to the `outgoing` server; or that it went well, which ends the wait.
-    pub fn note_sign_in(&mut self, account: Id, outgoing: bool, unclear: bool, now: f64) {
-        if !unclear {
-            self.sign_in_waits.remove(&(account, outgoing));
-            return;
-        }
-        let (tries, until) = self.sign_in_waits.entry((account, outgoing)).or_default();
-        let wait = SIGN_IN_WAIT_MS * f64::from(1u32 << (*tries).min(6));
-        *tries = tries.saturating_add(1);
-        *until = now + wait.min(if outgoing { SEND_SIGN_IN_MOST_MS } else { SIGN_IN_MOST_MS });
-    }
-
-    /// [`note_sign_in`](Self::note_sign_in) for both servers, from what a run came to. A run that
-    /// had other trouble, or was called off, says nothing of a sign-in.
-    pub fn note_run(&mut self, account: Id, run: &crate::cmd::account::SyncTotals, now: f64) {
-        let well = run.errors.is_empty() && !run.stopped;
-        if run.sign_in_unclear || well {
-            self.note_sign_in(account, false, run.sign_in_unclear, now);
-        }
-        if run.smtp_sign_in_unclear || run.smtp_signed_in == Some(true) {
-            self.note_sign_in(account, true, run.smtp_sign_in_unclear, now);
-        }
-    }
-
-    /// The owner asked for `account` (or typed its password): its servers are asked now, however
-    /// long the wait still was.
-    pub fn end_sign_in_wait(&mut self, account: Id) {
-        for ((_, _), (_, until)) in self.sign_in_waits.iter_mut().filter(|((a, _), _)| *a == account) {
-            *until = 0.0;
-        }
-    }
-
-    /// Whether nothing that starts by itself may show `account`'s password to its incoming (or
-    /// `outgoing`) server at `now`. (A clock set back ends the wait.)
-    pub fn sign_in_waits(&self, account: Id, outgoing: bool, now: f64) -> bool {
-        self.sign_in_waits.get(&(account, outgoing)).is_some_and(|(_, until)| now < *until && *until - now <= SIGN_IN_MOST_MS)
-    }
-
     /// Another mailbox took the place of the open one: its accounts are not these. What the clock
     /// says of the last look is the window's and stays.
     pub fn reset(&mut self) {
@@ -116,7 +66,6 @@ impl RoundDriver {
         self.inbox_queue.retain(|(a, _)| !gone.contains(a));
         self.push_only_next.retain(|a| !gone.contains(a));
         self.push_seen.retain(|a, _| !gone.contains(a));
-        self.sign_in_waits.retain(|(a, _), _| !gone.contains(a));
     }
 
     /// Everything that waits its turn is let go of (a run stopped, a mailbox replaced).
@@ -180,7 +129,7 @@ impl RoundDriver {
             .iter()
             .filter(|w| {
                 let (seen, at) = self.push_seen.get(&w.account).copied().unwrap_or((0, 0.0));
-                w.count > 0 && (w.count != seen || now - at > PUSH_RETRY_MS) && !self.sign_in_waits(w.account, false, now)
+                w.count > 0 && (w.count != seen || now - at > PUSH_RETRY_MS)
             })
             .map(|w| w.account)
             .collect()
@@ -202,11 +151,10 @@ impl RoundDriver {
         auto_sync && minutes != 0.0 && (self.last_auto == 0.0 || now - self.last_auto >= minutes * 60_000.0)
     }
 
-    /// A round of `accounts`, in this order, begins at `now`, nobody having asked for it. (One whose
-    /// server let its password in nowhere lately waits, [`Self::note_sign_in`].)
+    /// A round of `accounts`, in this order, begins at `now`, nobody having asked for it.
     pub fn begin_auto_round(&mut self, accounts: &[Id], now: f64) {
         self.last_auto = now;
-        self.queue = accounts.iter().filter(|a| !self.sign_in_waits(**a, false, now)).map(|a| (*a, true)).collect();
+        self.queue = accounts.iter().map(|a| (*a, true)).collect();
     }
 
     /// A round the owner asked for: `accounts` in this order, `quiet` as the caller says.

@@ -146,8 +146,8 @@ impl<S: Read + Write> Smtp<S> {
     }
 
     /// AUTH PLAIN when offered, else AUTH LOGIN. 535 (the credentials are invalid, RFC 4954 §6) →
-    /// `ProtoError::Auth`; any other 5xx, and a server that takes no password →
-    /// `ProtoError::NotSignedIn`; a temporary 4xx → `ProtoError::Rejected`.
+    /// `ProtoError::Auth`; a temporary 4xx, a server that takes no password or wants encryption →
+    /// `ProtoError::SignInBusy`; any other 5xx → `ProtoError::NotSignedIn`.
     pub fn auth(&mut self, user: &str, password: &str) -> Result<(), ProtoError> {
         if user.contains('\0') || password.contains('\0') {
             return Err(ProtoError::Auth(said!("the user name or password has a character that can't be sent")));
@@ -183,7 +183,7 @@ impl<S: Read + Write> Smtp<S> {
             let reply = self.secret_command(&encoded, "***")?;
             return self.password_verdict(&reply);
         }
-        Err(ProtoError::NotSignedIn(said!("the server offers no way to sign in with a password")))
+        Err(ProtoError::SignInBusy(said!("the server offers no way to sign in with a password")))
     }
 
     /// AUTH XOAUTH2: an OAuth access token in place of a password. A server that doesn't offer
@@ -427,7 +427,9 @@ impl<S: Read + Write> Smtp<S> {
     fn password_refused(&self, reply: &Reply) -> ProtoError {
         match self.refused(reply) {
             ProtoError::Rejected(text) if reply.code == 535 => ProtoError::Auth(text),
-            ProtoError::Rejected(text) if (500..600).contains(&reply.code) => ProtoError::NotSignedIn(text),
+            // (A mechanism it doesn't know, 504, or encryption it wants, 530 and 538: not the password.)
+            ProtoError::Rejected(text) if reply.class() == 4 || matches!(reply.code, 500..=504 | 530 | 538) => ProtoError::SignInBusy(text),
+            ProtoError::Rejected(text) => ProtoError::NotSignedIn(text),
             other => other,
         }
     }
@@ -439,7 +441,7 @@ impl<S: Read + Write> Smtp<S> {
             334 => {
                 // Another question we have no answer to: cancel the exchange (RFC 4954 §4).
                 let _ = self.command("*");
-                Err(ProtoError::NotSignedIn(said!("the server asked for more than a user name and password")))
+                Err(ProtoError::SignInBusy(said!("the server asked for more than a user name and password")))
             }
             _ => Err(self.password_refused(reply)),
         }

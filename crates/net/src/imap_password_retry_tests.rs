@@ -373,11 +373,18 @@ fn oauth_post_authentication_token_expiry_keeps_the_existing_renewal_verdict() {
 /// showing the password again.
 #[test]
 fn a_no_for_another_reason_is_not_a_refused_password_and_is_not_tried_again() {
-    for reply in ["NO [LIMIT] LOGIN Rate limit hit", "NO [ALERT] Too many simultaneous connections. (Failure)", "NO Login failed"] {
+    for (reply, ask) in [
+        ("NO [LIMIT] LOGIN Rate limit hit", false),
+        ("NO [UNAVAILABLE] Try later", false),
+        ("NO [INUSE] Mailbox in use", false),
+        ("NO [ALERT] Too many simultaneous connections. (Failure)", true),
+        ("NO Login failed", true),
+    ] {
         for plain in [false, true] {
             let imap = peer(&[reply], plain);
             let (result, _) = run(&request(imap.port), limits(Duration::from_millis(20)), &AtomicBool::new(false), false);
-            assert_eq!((result.auth_refused, result.sign_in_unclear), (Some(false), true), "{reply}");
+            let no = result.sign_in_unclear.as_ref().unwrap();
+            assert_eq!((result.auth_refused, no.ask, &no.said), (Some(false), ask, &result.errors[0]), "{reply}");
             assert!(result.errors[0].contains("sign-in failed: ") && !result.errors[0].contains(PASSWORD), "{:?}", result.errors);
             assert_eq!(imap.world().connections, 1, "{reply}");
         }
@@ -399,7 +406,9 @@ fn an_outgoing_server_that_says_no_for_another_reason_holds_up_only_what_is_sent
     request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
     request.outbox = vec![Message { id: 41, to: vec![Address::new("", "recipient@example.org")], subject: "Waits".into(), ..Default::default() }];
     let (result, _) = run(&request, limits(Duration::from_millis(20)), &AtomicBool::new(false), true);
-    assert_eq!((result.auth_refused, result.sign_in_unclear, result.smtp_sign_in_unclear), (Some(false), false, true));
+    assert_eq!((result.auth_refused, result.sign_in_unclear, result.signed_in), (Some(false), None, true));
+    let no = result.smtp_sign_in_unclear.unwrap();
+    assert!(no.ask && no.said == result.errors[0], "{no:?}");
     assert!(result.sent.is_empty() && smtp.world().delivered.is_empty());
     assert_eq!((result.errors.len(), smtp.world().connections, imap.world().connections), (1, 1, 1), "{:?}", result.errors);
 }

@@ -16,6 +16,8 @@
 //!   closing the mailbox stops the watch.
 //! - A server that can't do IDLE, one that refuses the sign-in, and one whose connection keeps
 //!   dropping are left alone for a while ([`retry_after`]); the timer brings their mail as ever.
+//!   One that turned a mail password away isn't watched at all until a run is let in
+//!   (`sync_driver::sign_in` in the engine): only rounds try it again.
 //! - Nothing of a message passes through here: the watch hears a count and says "more mail".
 //!
 //! JMAP accounts are watched the same way where the host listens to their server's event source
@@ -166,6 +168,11 @@ impl MailApp {
                 self.say_turned_down(id);
                 continue;
             }
+            // The mail server wouldn't have the password. Whether it is wrong the account's next run
+            // finds out, which waits its turn as after a no of its own (#2804).
+            if end == Some(IdleEnd::Refused) && kind == Some(AccountKind::Imap) && key.is_some() && key == self.idle_key(id) {
+                self.session.note_sign_in_no(id, false, &Default::default());
+            }
             if let Some(wait) = end.map_or(Some(600), retry_after) {
                 self.idle.retry.insert(id, (now.saturating_add(wait), key.filter(|_| jmap)));
             }
@@ -219,7 +226,9 @@ impl MailApp {
             return Vec::new();
         }
         let watched = |a: &&mailcraft_model::Account| match a.kind {
-            AccountKind::Imap => self.services.idle.is_some() && a.incoming.is_some(),
+            // (Not while its server turns the sign-in away: the round tries again when the wait is
+            // over, and once it is let in the account is watched again, #2804.)
+            AccountKind::Imap => self.services.idle.is_some() && a.incoming.is_some() && self.session.sign_in_trouble(a.id, false).is_none(),
             // (One whose server turned its secret down waits for the owner, as its runs do.)
             AccountKind::Jmap => self.services.jmap_push.is_some() && a.jmap.is_some() && !self.jmap_refused.contains(&a.id),
             // An Exchange server account (its server's notifications, `mailcraft_ews::events`): not one

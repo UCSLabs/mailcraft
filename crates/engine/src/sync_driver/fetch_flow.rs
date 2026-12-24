@@ -343,11 +343,11 @@ impl Session {
     }
 
     /// The accounts the background may fetch from at `now`, in order: those whose batches haven't
-    /// stopped lately, and whose server didn't leave a sign-in unclear ([`super::round::RoundDriver::note_sign_in`]).
+    /// stopped lately, and who have no trouble with the sign-in ([`Session::sign_in_trouble`]).
     pub fn fetch_background_accounts(&self, fetched: impl Fn(AccountKind) -> bool, now: f64) -> Vec<Id> {
         self.fetch_accounts(fetched)
             .into_iter()
-            .filter(|a| !self.driver.fetch.account_waits(*a, now) && !self.driver.round.sign_in_waits(*a, false, now))
+            .filter(|a| !self.driver.fetch.account_waits(*a, now) && self.sign_in_trouble(*a, false).is_none())
             .collect()
     }
 }

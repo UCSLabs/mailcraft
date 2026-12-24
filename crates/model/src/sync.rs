@@ -56,6 +56,12 @@ pub struct FolderState {
     /// below `uid_from` does.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub uid_gaps: Vec<(u32, u32)>,
+    /// How many messages of it wait on the server for room here ([`crate::Folder::older_there`]).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub older_there: u32,
+    /// The server wouldn't open it at the last try ([`crate::Folder::not_opened`]).
+    #[serde(skip_serializing_if = "is_false")]
+    pub not_opened: bool,
     /// UIDs of the messages the mailbox has in this folder (to notice deletions and flag changes).
     pub known_uids: Vec<u32>,
     /// UIDs of messages here that are to be downloaded again, whole, to be read anew (#650:
@@ -274,6 +280,17 @@ pub enum IdleNote {
     Arrived,
     /// The watch is over, and why.
     Ended(IdleEnd),
+}
+
+/// A server let a sign-in with a password in nowhere without saying that the password is wrong
+/// (#2804). No secret is in it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SignInNo {
+    /// The problem as the run says it (a line of its `errors`), the server's words in it.
+    pub said: String,
+    /// The password may be the reason: the owner is asked. Not when the server named another one.
+    pub ask: bool,
 }
 
 /// Why a watch on an Inbox ended ([`IdleNote::Ended`]).
@@ -664,8 +681,8 @@ pub struct GraphFetchResult {
     pub auth_refused: bool,
     /// An IMAP server let the password in nowhere without saying that it is wrong
     /// ([`SyncResult::sign_in_unclear`]).
-    #[serde(skip_serializing_if = "is_false")]
-    pub sign_in_unclear: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sign_in_unclear: Option<SignInNo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub busy_for: Option<u32>,
 }
@@ -744,10 +761,11 @@ pub struct FolderDelta {
     /// `complete` (#1884). The older ones a folder past the limit always leaves out don't set it.
     #[serde(skip_serializing_if = "is_false")]
     pub left_out: bool,
-    /// How many messages the server has in the folder, those it is about to remove apart: said by
-    /// the piece that ends its reading ([`crate::Folder::on_server`]).
+    /// How many messages of the folder the server has that aren't here, and how many of them come
+    /// down once there is room: said by the piece that ends its reading
+    /// ([`crate::Folder::not_here`], [`crate::Folder::older_there`]).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub on_server: Option<u32>,
+    pub not_here: Option<(u32, u32)>,
     /// With the piece that ends a folder's reading whole: what the server's STATUS said of it
     /// before it was read ([`crate::Folder::imap_status`], #276).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1048,13 +1066,19 @@ pub struct SyncResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub smtp_signed_in: Option<bool>,
     /// The incoming server let the password in nowhere without saying that it is wrong (too many
-    /// connections, a policy): it is kept, and runs nobody asked for wait longer and longer before
-    /// they show it to the server again (#2804).
-    #[serde(skip_serializing_if = "is_false")]
-    pub sign_in_unclear: bool,
+    /// connections, a policy): it is kept, and what nobody asked for waits longer and longer before
+    /// it shows it to the server again ([`crate::SignInWait`], #2804).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sign_in_unclear: Option<SignInNo>,
     /// The same of the outgoing server: what waits to go waits, and mail still comes in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub smtp_sign_in_unclear: Option<SignInNo>,
+    /// The incoming server let the run in.
     #[serde(skip_serializing_if = "is_false")]
-    pub smtp_sign_in_unclear: bool,
+    pub signed_in: bool,
+    /// Folders the server lists and wouldn't open.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_opened: Vec<String>,
     /// The same problems as texts the window says in its language, for those a host said that
     /// way ([`SyncResult::problem`]); [`SyncResult::problems`] pairs them with `errors`. Never
     /// sent anywhere: an answer that crosses as JSON has the English only.
@@ -1136,6 +1160,7 @@ impl SyncResult {
             && self.gmail_refused.is_empty()
             && self.gmail_unsent == 0
             && self.not_read.is_empty()
+            && self.not_opened.is_empty()
             && self.pushed_count() == 0)
     }
 
@@ -1179,6 +1204,8 @@ impl SyncResult {
             smtp_signed_in: _,
             sign_in_unclear: _,
             smtp_sign_in_unclear: _,
+            signed_in: _,
+            not_opened: _,
             said: _,
             partial: _,
             progress: _,
@@ -1196,9 +1223,11 @@ impl SyncResult {
         };
         self.smtp_auth_refused = self.smtp_auth_refused.or(later.smtp_auth_refused);
         self.smtp_signed_in = self.smtp_signed_in.or(later.smtp_signed_in);
-        self.sign_in_unclear |= later.sign_in_unclear;
+        self.sign_in_unclear = later.sign_in_unclear.or(self.sign_in_unclear.take());
+        self.signed_in |= later.signed_in;
+        self.not_opened.extend(later.not_opened);
         self.not_read.extend(later.not_read);
-        self.smtp_sign_in_unclear |= later.smtp_sign_in_unclear;
+        self.smtp_sign_in_unclear = later.smtp_sign_in_unclear.or(self.smtp_sign_in_unclear.take());
         (self.account, self.email) = (later.account, later.email);
         (self.partial, self.progress, self.step, self.stopped) = (later.partial, later.progress, later.step, later.stopped);
         self.timings.absorb(&later.timings);
@@ -1249,7 +1278,7 @@ impl SyncResult {
                         removed,
                         complete,
                         left_out,
-                        on_server,
+                        not_here,
                         status,
                         refetched,
                         refetch_done,
@@ -1283,7 +1312,7 @@ impl SyncResult {
                     folder.gmail_labels.extend(gmail_labels);
                     folder.complete |= complete;
                     folder.left_out |= left_out;
-                    folder.on_server = on_server.or(folder.on_server);
+                    folder.not_here = not_here.or(folder.not_here);
                     if status.is_some() {
                         folder.status = status;
                     }

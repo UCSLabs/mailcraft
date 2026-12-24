@@ -11207,7 +11207,7 @@ msgid "MailCraft moves a JMAP account's mail only between the folders its server
 msgstr "MailCraft JMAP ანგარიშის ფოსტას მხოლოდ იმ საქაღალდეებს შორის გადაიტანს, რომლებიც მის სერვერზეა: შემდეგი გაგზავნა/მიღება მას დააბრუნებდა"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
 msgstr "MailCraft-ს სჭირდება {address}-ის პაროლი. სანამ არ შეიყვანთ, არაფერი გაიგზავნება და არაფერი მიიღება."
@@ -22191,6 +22191,12 @@ msgstr "ამ ანგარიშის ფოსტა შემდეგ Mi
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "ფოსტის სერვერმა ეს მომხმარებლის სახელი და პაროლი არ მიიღო. შეამოწმეთ და სცადეთ ხელახლა."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
+msgstr "{address}-ის საფოსტო სერვერმა MailCraft არ შეუშვა და არ უთქვამს, რომ პაროლი არასწორია. თუ შეცვალეთ, შეიყვანეთ ახალი."
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -23007,6 +23013,12 @@ msgstr "სერვერმა საქაღალდიდან „{name}�
 #, fuzzy
 msgid "The server didn't hand over {count} messages of \"{name}\""
 msgstr "სერვერმა საქაღალდიდან „{name}“ წერილები ({count}) არ გადმოსცა"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+msgstr "სერვერს არ უთქვამს, რომ პაროლი არასწორია, ამიტომ MailCraft მას ინახავს. თუ შეცვალეთ, შეიყვანეთ ახალი. თუ არა, სცადეთ ხელახლა."
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -25513,7 +25525,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "სანდო სერტიფიკატი (SHA-256 ანაბეჭდი):"
 
 #. interface
-#: crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "ხელახლა ცდა"
@@ -25530,8 +25542,8 @@ msgstr "სურათების ჩამოტვირთვის ხე�
 msgid "Try Signing In Again"
 msgstr "შესვლის ხელახლა ცდა"
 
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "ხელახლა ცდა"
@@ -25639,7 +25651,7 @@ msgid "Type the outgoing server's password"
 msgstr "აკრიფეთ გამავალი სერვერის პაროლი"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "Type the password"
 msgstr "პაროლის აკრეფა"

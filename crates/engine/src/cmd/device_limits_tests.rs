@@ -313,3 +313,22 @@ fn the_room_a_run_is_given_is_what_is_left_of_both_caps() {
     s.run("account.deviceLimits", &json!({"storage": 50u64 << 20, "messages": 50_000})).unwrap();
     assert!(crate::cmd::device_limits::room(&s).unwrap().free <= (50 << 20) / (16 << 10), "storage counts too");
 }
+
+/// #2804: mail that may not leave can fill the cap by itself: what arrives is still there to see.
+#[test]
+fn new_inbox_mail_stays_though_mail_that_may_not_leave_fills_the_cap() {
+    let (mut s, account, inbox) = graph_session();
+    s.run("account.edit", &json!({"id": account, "keepOffline": "all"})).unwrap();
+    s.run("account.deviceLimits", &json!({"messages": 2000})).unwrap();
+    for _ in 0..2_100 {
+        let id = add(&mut s, account, inbox, 900, 0);
+        s.mailbox.message_mut(id).unwrap().pinned = true;
+    }
+    let new: Vec<u64> = (0..150).map(|n| add(&mut s, account, inbox, 150 - n, 0)).collect();
+    s.run("account.trimDevice", &json!({})).unwrap();
+    let stayed: Vec<bool> = new.iter().map(|id| s.mailbox.message(*id).is_some()).collect();
+    assert_eq!(stayed, (0..150).map(|n| n >= 50).collect::<Vec<bool>>(), "the newest hundred");
+    let arrived = add(&mut s, account, inbox, 0, 0);
+    s.run("account.trimDevice", &json!({})).unwrap();
+    assert!(s.mailbox.message(arrived).is_some());
+}

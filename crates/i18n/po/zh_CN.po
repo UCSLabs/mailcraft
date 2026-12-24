@@ -11181,7 +11181,7 @@ msgid "MailCraft moves a JMAP account's mail only between the folders its server
 msgstr "MailCraft 只在 JMAP 账户服务器已有的文件夹之间移动邮件：下次发送/接收时邮件会移回原处"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
 msgstr "MailCraft 需要 {address} 的密码。在您输入之前，不会发送或接收任何邮件。"
@@ -22141,6 +22141,12 @@ msgstr "随后将从 Microsoft 重新下载此账户的邮件。最新邮件会�
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "邮件服务器未接受此用户名和密码。请检查后重试。"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
+msgstr "{address} 的邮件服务器没有让 MailCraft 登录，也没有说密码错误。如果您更改过密码，请输入新密码。"
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -22957,6 +22963,12 @@ msgstr "服务器未提供“{name}”中的 1 封邮件"
 #, fuzzy
 msgid "The server didn't hand over {count} messages of \"{name}\""
 msgstr "服务器未提供“{name}”中的 {count} 封邮件"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+msgstr "服务器没有说密码错误，因此 MailCraft 会保留它。如果您更改过密码，请输入新密码。如果没有，请重试。"
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -25445,7 +25457,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "可信证书（SHA-256 指纹）："
 
 #. interface
-#: crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "重试"
@@ -25462,8 +25474,8 @@ msgstr "尝试再次下载图片"
 msgid "Try Signing In Again"
 msgstr "尝试重新登录"
 
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "重试"
@@ -25571,7 +25583,7 @@ msgid "Type the outgoing server's password"
 msgstr "输入发件服务器的密码"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "Type the password"
 msgstr "输入密码"

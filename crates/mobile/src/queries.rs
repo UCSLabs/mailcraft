@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::calendar::occurrences;
-use mailcraft_model::{Address, Contact, Event, Folder, FolderKind, Id, Importance, Message, Task};
+use mailcraft_model::{Address, Contact, Event, FolderKind, Id, Importance, Message, Task};
 use mailcraft_time::Date;
 
 use crate::records::{
@@ -180,14 +180,6 @@ pub(crate) fn account_kind(kind: mailcraft_model::AccountKind) -> &'static str {
     }
 }
 
-/// Whether the server had more mail in `f` when it was last read than the `here` messages of it,
-/// those the owner moved or deleted since apart (the server is told at the next Send/Receive).
-fn more_on_server(s: &Session, f: &Folder, here: usize) -> bool {
-    let Some(there) = f.on_server.and_then(|n| usize::try_from(n).ok()).filter(|there| *there > here) else { return false };
-    let going = s.mailbox.pending.iter().filter(|p| p.account() == f.account && p.source().0 == f.remote).count();
-    there > here.saturating_add(going)
-}
-
 #[uniffi::export]
 impl Core {
     /// The folders of `account` (0 for every account), with the accounts they belong to, their
@@ -214,7 +206,7 @@ impl Core {
                 favorite: f.favorite,
                 total: text::count_of(counts.total(f.id)),
                 unread: text::count_of(counts.unread(f.id)),
-                more_on_server: more_on_server(s, f, counts.total(f.id)),
+                more_on_server: f.not_here > 0,
             });
             Ok(FolderList { rev: s.rev(), accounts, folders })
         })

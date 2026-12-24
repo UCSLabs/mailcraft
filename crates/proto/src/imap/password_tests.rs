@@ -277,8 +277,8 @@ fn only_a_tagged_password_refusal_sets_the_retry_observation() {
             let result = imap.authenticate_password("user@example.org", "invented");
             assert!(result.is_err());
             assert_eq!(imap.password_was_refused(), refused, "{verdict}");
-            if verdict.contains("UNAVAILABLE") {
-                assert!(matches!(result, Err(ProtoError::Rejected(_))));
+            if ["UNAVAILABLE", "LIMIT", "INUSE"].iter().any(|code| verdict.contains(code)) {
+                assert!(matches!(result, Err(ProtoError::SignInBusy(_))), "{verdict}");
             } else if verdict.starts_with("NO") {
                 assert_eq!(matches!(result, Err(ProtoError::Auth(_))), refused, "{verdict}");
                 assert_eq!(matches!(result, Err(ProtoError::NotSignedIn(_))), !refused, "{verdict}");

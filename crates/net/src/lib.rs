@@ -243,6 +243,7 @@ mod native {
                     P::Rejected(text) => P::Rejected(blank(text)),
                     P::Auth(text) => P::Auth(blank(text)),
                     P::NotSignedIn(text) => P::NotSignedIn(blank(text)),
+                    P::SignInBusy(text) => P::SignInBusy(blank(text)),
                 }),
                 NetError::ConsentNeeded(text) => NetError::ConsentNeeded(clean(text)),
                 NetError::Forbidden(text) => NetError::Forbidden(clean(text)),
@@ -266,9 +267,14 @@ mod native {
         }
 
         /// Whether a sign-in with a password came to nothing without the server saying that the
-        /// password is wrong: it is kept, and not shown to the server again and again.
-        pub fn is_unclear_sign_in(&self) -> bool {
-            matches!(self, NetError::Proto(mailcraft_proto::ProtoError::NotSignedIn(_)))
+        /// password is wrong: it is kept, and not shown to the server again and again. Whether the
+        /// owner is asked for it: not when the server named another reason.
+        pub fn unclear_sign_in(&self) -> Option<bool> {
+            match self {
+                NetError::Proto(mailcraft_proto::ProtoError::NotSignedIn(_)) => Some(true),
+                NetError::Proto(mailcraft_proto::ProtoError::SignInBusy(_)) => Some(false),
+                _ => None,
+            }
         }
 
         /// Whether the mail server refused a token because it doesn't cover mail
@@ -293,7 +299,7 @@ mod native {
         /// Whether the connection the error came from can't be used any more.
         pub(crate) fn is_fatal(&self) -> bool {
             use mailcraft_proto::ProtoError as P;
-            !matches!(self, NetError::Proto(P::Rejected(_) | P::Auth(_) | P::NotSignedIn(_)) | NetError::Config(_))
+            !matches!(self, NetError::Proto(P::Rejected(_) | P::Auth(_) | P::NotSignedIn(_) | P::SignInBusy(_)) | NetError::Config(_))
         }
     }
 

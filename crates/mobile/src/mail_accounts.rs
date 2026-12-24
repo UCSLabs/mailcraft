@@ -141,13 +141,6 @@ impl Asked {
     }
 }
 
-#[cfg(test)]
-impl Asked {
-    pub(crate) fn cancelled(&self) -> bool {
-        self.0.cancelled.load(Ordering::Acquire)
-    }
-}
-
 /// Takes [`Asked`] back when the call is dropped.
 pub(crate) struct CallOff(pub(crate) Asked);
 

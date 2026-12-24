@@ -11228,7 +11228,7 @@ msgid "MailCraft moves a JMAP account's mail only between the folders its server
 msgstr "MailCraft přesouvá poštu účtu JMAP jen mezi složkami, které má jeho server: další Odeslat/přijmout by ji vrátilo"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
 msgstr "MailCraft potřebuje heslo účtu {address}. Dokud ho nezadáte, nic se neodešle ani nepřijme."
@@ -22228,6 +22228,12 @@ msgstr "Pošta tohoto účtu se pak znovu stáhne od Microsoftu. Nejnovější z
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "Poštovní server toto uživatelské jméno a heslo nepřijal. Zkontrolujte je a zkuste to znovu."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
+msgstr "Poštovní server účtu {address} nedovolil MailCraftu přihlášení a neřekl, že je heslo nesprávné. Pokud jste ho změnili, zadejte nové."
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -23046,6 +23052,12 @@ msgstr "Server nepředal 1 zprávu ze složky „{name}“"
 #, fuzzy
 msgid "The server didn't hand over {count} messages of \"{name}\""
 msgstr "Server nepředal zprávy ze složky „{name}“ (počet: {count})"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+msgstr "Server neřekl, že je heslo nesprávné, proto si je MailCraft ponechá. Pokud jste ho změnili, zadejte nové. Pokud ne, zkuste to znovu."
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -25570,7 +25582,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Důvěryhodný certifikát (otisk SHA-256):"
 
 #. interface
-#: crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "Zkusit znovu"
@@ -25587,8 +25599,8 @@ msgstr "Zkusit znovu stáhnout obrázky"
 msgid "Try Signing In Again"
 msgstr "Zkusit se znovu přihlásit"
 
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "Zkusit znovu"
@@ -25696,7 +25708,7 @@ msgid "Type the outgoing server's password"
 msgstr "Zadejte heslo serveru odchozí pošty"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "Type the password"
 msgstr "Zadat heslo"

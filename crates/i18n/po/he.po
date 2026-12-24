@@ -11207,7 +11207,7 @@ msgid "MailCraft moves a JMAP account's mail only between the folders its server
 msgstr "MailCraft מעביר דואר של חשבון JMAP רק בין התיקיות הקיימות בשרת שלו: פעולת השליחה והקבלה הבאה תחזיר אותו"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
 msgstr "MailCraft צריך את הסיסמה של {address}. דבר לא נשלח ולא מתקבל עד שתקלידו אותה."
@@ -22192,6 +22192,12 @@ msgstr "הדואר של חשבון זה יורד לאחר מכן מחדש מ־Mi
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "שרת הדואר לא קיבל את שם המשתמש והסיסמה האלה. בדקו אותם ונסו שוב."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
+msgstr "שרת הדואר של {address} לא אפשר ל-MailCraft להיכנס, ולא אמר שהסיסמה שגויה. אם שיניתם אותה, הקלידו את החדשה."
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -23009,6 +23015,12 @@ msgstr "השרת לא מסר הודעה אחת מתוך \"{name}\""
 #, fuzzy
 msgid "The server didn't hand over {count} messages of \"{name}\""
 msgstr "השרת לא מסר {count} הודעות מתוך \"{name}\""
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+msgstr "השרת לא אמר שהסיסמה שגויה, ולכן MailCraft שומר אותה. אם שיניתם אותה, הקלידו את החדשה. אם לא, נסו שוב."
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -25515,7 +25527,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "תעודה מהימנה (טביעת אצבע SHA-256):"
 
 #. interface
-#: crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "ניסיון חוזר"
@@ -25532,8 +25544,8 @@ msgstr "ניסיון הורדת תמונות מחדש"
 msgid "Try Signing In Again"
 msgstr "ניסיון כניסה מחדש"
 
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "ניסיון חוזר"
@@ -25641,7 +25653,7 @@ msgid "Type the outgoing server's password"
 msgstr "יש להקליד את הסיסמה של שרת הדואר היוצא"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "Type the password"
 msgstr "הקלדת הסיסמה"

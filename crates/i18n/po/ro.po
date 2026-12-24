@@ -11226,7 +11226,7 @@ msgid "MailCraft moves a JMAP account's mail only between the folders its server
 msgstr "MailCraft mută e-mailurile unui cont JMAP doar între folderele pe care le are serverul său: următoarea Trimitere/primire le-ar readuce"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
 msgstr "MailCraft are nevoie de parola pentru {address}. Nimic nu se trimite și nu se primește până nu o introduceți."
@@ -22226,6 +22226,12 @@ msgstr "E-mailurile acestui cont se descarcă apoi din nou de la Microsoft. Cele
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "Serverul de e-mail nu a acceptat acest nume de utilizator și această parolă. Verificați-le și încercați din nou."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
+msgstr "Serverul de e-mail pentru {address} nu a permis conectarea MailCraft și nu a spus că parola este greșită. Dacă ați schimbat-o, introduceți-o pe cea nouă."
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -23044,6 +23050,12 @@ msgstr "Serverul nu a predat 1 mesaj din „{name}”"
 #, fuzzy
 msgid "The server didn't hand over {count} messages of \"{name}\""
 msgstr "Serverul nu a predat {count} mesaje din „{name}”"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+msgstr "Serverul nu a spus că parola este greșită, așa că MailCraft o păstrează. Dacă ați schimbat-o, introduceți-o pe cea nouă. Dacă nu, încercați din nou."
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -25568,7 +25580,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Certificat de încredere (amprentă SHA-256):"
 
 #. interface
-#: crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "Reîncercare"
@@ -25585,8 +25597,8 @@ msgstr "Încercați din nou descărcarea imaginilor"
 msgid "Try Signing In Again"
 msgstr "Încercați din nou conectarea"
 
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "Încercați din nou"
@@ -25694,7 +25706,7 @@ msgid "Type the outgoing server's password"
 msgstr "Introduceți parola serverului de ieșire"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "Type the password"
 msgstr "Introduceți parola"

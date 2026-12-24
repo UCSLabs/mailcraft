@@ -77,7 +77,7 @@ impl<S: Read + Write> Imap<S> {
             self.wire.flush()?;
         };
         match verdict.status {
-            _ if cancelled => Err(ProtoError::NotSignedIn(said!("the server requested more than one PLAIN response"))),
+            _ if cancelled => Err(ProtoError::SignInBusy(said!("the server requested more than one PLAIN response"))),
             Status::Ok if !sent => Err(ProtoError::Protocol(said!("the server accepted a password that was not sent"))),
             Status::Ok => self.signed_in(&verdict),
             Status::No => Err(self.password_refusal(&verdict)),

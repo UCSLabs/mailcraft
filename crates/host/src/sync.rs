@@ -224,7 +224,8 @@ pub enum Left {
     Refused,
     /// The messages about to go could not be marked on disk first: nothing was sent.
     NotSaved,
-    /// The owner held the account back ([`SendReceive::hold`]) after its round was queued.
+    /// The owner held the account back ([`SendReceive::hold`]) after its round was queued, or its
+    /// server turned the sign-in away since and nobody asked for the run.
     Held,
 }
 
@@ -494,7 +495,7 @@ impl SendReceive {
     /// own, for an account that has one): kept for the session, and in the credential store when
     /// the owner lets it be. One the store refuses is kept nowhere: the owner is told, rather than
     /// asked for it again at the next start.
-    pub fn adopt_password(&mut self, session: &Session, ctx: &Context, account: Id, incoming: Secret, outgoing: Option<Secret>) -> PasswordKept {
+    pub fn adopt_password(&mut self, session: &mut Session, ctx: &Context, account: Id, incoming: Secret, outgoing: Option<Secret>) -> PasswordKept {
         self.follow_opening(session);
         let Some(a) = session.mailbox.account(account).filter(|a| over_imap(a) && a.oauth.is_none()) else { return PasswordKept::Refused };
         if ctx.held() || incoming.is_empty() {
@@ -515,7 +516,9 @@ impl SendReceive {
         self.passwords.insert(account, incoming);
         if let Some(outgoing) = outgoing {
             self.outgoing_passwords.insert(account, outgoing);
+            session.password_typed(account, true);
         }
+        session.password_typed(account, false);
         PasswordKept::Kept
     }
 
@@ -626,10 +629,9 @@ impl SendReceive {
             if !session.driver.round.round_due(auto, ctx.minutes, ctx.now_ms) {
                 return Step::Idle;
             }
-            let round = self.round_accounts(session);
+            // (Without those whose sign-in waits, #2804.)
+            let round: Vec<Id> = self.round_accounts(session).into_iter().filter(|a| !session.sign_in_waits(*a, false)).collect();
             session.driver.round.begin_auto_round(&round, ctx.now_ms);
-            // (Without those whose sign-in waits.)
-            let round = session.driver.round.round();
             if round.is_empty() {
                 return Step::Idle;
             }
@@ -650,7 +652,7 @@ impl SendReceive {
     fn can_start_quietly(&self, session: &Session, ctx: &Context, account: Id) -> bool {
         let Some(a) = session.mailbox.account(account) else { return false };
         if over_imap(a) {
-            return self.imap_credential(session, ctx, account).is_some();
+            return !session.sign_in_waits(account, false) && self.imap_credential(session, ctx, account).is_some();
         }
         own_microsoft(a) && self.refresh_for(session, ctx, account).is_some()
     }
@@ -798,6 +800,10 @@ impl SendReceive {
             session.sync_progress.leave_out(account);
             Step::LeftOut { account, why }
         };
+        // (A round it was put in line for before its server turned the sign-in away.)
+        if quiet && session.sign_in_waits(account, false) {
+            return left_out(session, Left::Held);
+        }
         let Some(credential) = self.imap_credential(session, ctx, account) else {
             if quiet {
                 return left_out(session, Left::NoSignIn);
@@ -831,8 +837,8 @@ impl SendReceive {
             request.outbox.clear();
         }
         // Nor is a server that let the password in nowhere lately shown it again so soon, unless the
-        // owner asked ([`mailcraft_engine::sync_driver::RoundDriver::end_sign_in_wait`]).
-        if session.driver.round.sign_in_waits(account, true, ctx.now_ms) {
+        // owner asked ([`Session::allow_sign_in`]).
+        if session.sign_in_waits(account, true) {
             request.outbox.clear();
         }
         // A run that only tells the server what changed here, when that is all it was started for.
@@ -1046,7 +1052,6 @@ impl SendReceive {
         // What still waits after this run doesn't start another every few seconds.
         let waiting = mailcraft_engine::sync_driver::waiting_to_go(session, account);
         session.driver.round.note_pushed(account, waiting, ctx.now_ms);
-        session.driver.round.note_run(account, &leg.totals, ctx.now_ms);
         let mut errors = errors;
         errors.extend(renewal.error);
         if let Some(tokens) = renewal.tokens
@@ -1061,6 +1066,10 @@ impl SendReceive {
         let Some(a) = session.mailbox.account(account).filter(|a| crate::job_sign_in::same_sign_in_identity(&leg.started, a)).cloned() else {
             return Taken::Done { account, errors };
         };
+        // (The owner typed another password while the run was under way: the no wasn't to that one.)
+        if leg.incoming.is_some() && self.password_for(ctx, &a, "password").is_some_and(|now| leg.incoming.as_ref() != Some(&now)) {
+            session.password_typed(account, false);
+        }
         let verdict = Verdict::of(leg.refused, &leg.totals, a.outgoing_own_sign_in);
         if verdict.forget_outgoing && same(self.outgoing_passwords.get(&account), leg.outgoing.as_ref()) {
             self.outgoing_passwords.remove(&account);

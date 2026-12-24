@@ -11188,7 +11188,7 @@ msgid "MailCraft moves a JMAP account's mail only between the folders its server
 msgstr "MailCraft csak a szerverének mappái között mozgatja a JMAP fiókját: a következő Küldés/fogadó visszahozná"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
 msgstr "A MailCraftnak szüksége van a(z) {address} jelszavára. Amíg be nem írja, semmi sem érkezik és semmi sem megy el."
@@ -22158,6 +22158,12 @@ msgstr "A fiók levele ezután ismét letölthető a Microsoft-tól. A legújabb
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "A levelezőkiszolgáló nem fogadta el ezt a felhasználónevet és jelszót. Ellenőrizze őket, majd próbálja újra."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
+msgstr "A(z) {address} levelezőkiszolgálója nem engedte bejelentkezni a MailCraftot, és nem mondta, hogy a jelszó hibás. Ha megváltoztatta, írja be az újat."
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -22975,6 +22981,12 @@ msgstr "A szerver nem adott át 1 üzenetet a {name}-ról."
 #, fuzzy
 msgid "The server didn't hand over {count} messages of \"{name}\""
 msgstr "A szerver nem adta át a {count} üzeneteit {name}-ról."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+msgstr "A kiszolgáló nem mondta, hogy a jelszó hibás, ezért a MailCraft megtartja. Ha megváltoztatta, írja be az újat. Ha nem, próbálja újra."
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -25479,7 +25491,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Megbízható tanúsítvány (SHA-256 ujjlenyomat):"
 
 #. interface
-#: crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "Próbálja újra"
@@ -25496,8 +25508,8 @@ msgstr "Próbálja meg újra letölteni a képeket"
 msgid "Try Signing In Again"
 msgstr "Próbáljon újra bejelentkezni!"
 
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "Próbáld újra."
@@ -25605,7 +25617,7 @@ msgid "Type the outgoing server's password"
 msgstr "Írja be a kimenő kiszolgáló jelszavát"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "Type the password"
 msgstr "Jelszó beírása"

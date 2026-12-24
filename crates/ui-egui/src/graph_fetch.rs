@@ -479,20 +479,23 @@ impl MailApp {
     pub(crate) fn fetch_sign_in_refused(&mut self, result: &GraphFetchResult) {
         let account = result.account;
         let Some(a) = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap) else { return };
-        if result.sign_in_unclear {
+        let password = a.oauth.is_none();
+        let key = Self::secret_key("password", a);
+        if let Some(no) = &result.sign_in_unclear {
             // (The password may be good: it is kept, and shown again later.)
-            self.session.driver.round.note_sign_in(account, false, true, now_ms());
+            self.session.note_sign_in_no(account, false, no);
+        } else if password && !result.fetched.is_empty() {
+            self.session.end_sign_in_wait(account, false);
         }
         if !result.auth_refused {
             return;
         }
-        if a.oauth.is_some() {
+        if !password {
             if let Some(tokens) = self.tokens.get_mut(&account) {
                 tokens.access.clear();
             }
             return;
         }
-        let key = Self::secret_key("password", a);
         self.jmap_refused.insert(account);
         self.passwords.remove(&account);
         if let Some(store) = &self.services.secrets {

@@ -46,8 +46,12 @@ pub enum ProtoError {
     /// The server refused the user name, the password or the token itself.
     Auth(Text),
     /// A sign-in with a password that came to nothing without the server saying the password is
-    /// wrong (too many connections, a policy, no way to take one here): the password may be good.
+    /// wrong: a plain no, or a reason of its own that may be the password (a policy). It may be
+    /// good, and the owner may have changed it: only the owner knows.
     NotSignedIn(Text),
+    /// The same for a reason that is not the password, by the server's own word: it is busy, has too
+    /// many connections, or takes no password here. Typing it again changes nothing.
+    SignInBusy(Text),
 }
 
 impl ProtoError {
@@ -57,7 +61,9 @@ impl ProtoError {
             ProtoError::Io(why) => said!("connection problem: {reason}", reason = Arg::said(why.clone())),
             ProtoError::Protocol(why) => said!("unexpected server response: {reason}", reason = Arg::said(why.clone())),
             ProtoError::Rejected(why) => said!("the server said: {reason}", reason = Arg::said(why.clone())),
-            ProtoError::Auth(why) | ProtoError::NotSignedIn(why) => said!("sign-in failed: {reason}", reason = Arg::said(why.clone())),
+            ProtoError::Auth(why) | ProtoError::NotSignedIn(why) | ProtoError::SignInBusy(why) => {
+                said!("sign-in failed: {reason}", reason = Arg::said(why.clone()))
+            }
         }
     }
 
@@ -71,7 +77,12 @@ impl ProtoError {
     /// Why, without the kind of trouble before it.
     pub fn reason(&self) -> &Text {
         match self {
-            ProtoError::Io(why) | ProtoError::Protocol(why) | ProtoError::Rejected(why) | ProtoError::Auth(why) | ProtoError::NotSignedIn(why) => why,
+            ProtoError::Io(why)
+            | ProtoError::Protocol(why)
+            | ProtoError::Rejected(why)
+            | ProtoError::Auth(why)
+            | ProtoError::NotSignedIn(why)
+            | ProtoError::SignInBusy(why) => why,
         }
     }
 }

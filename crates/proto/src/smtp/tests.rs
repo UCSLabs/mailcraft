@@ -112,7 +112,7 @@ fn sign_in_needs_a_method_and_sendable_text() {
     let mut s = Script::new("250-x\r\n250 AUTH XOAUTH2\r\n");
     let mut smtp = Smtp::resume(&mut s);
     smtp.hello("localhost").unwrap();
-    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::NotSignedIn(_))));
+    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::SignInBusy(_))));
     assert!(matches!(smtp.auth("ada", "hun\0ter2"), Err(ProtoError::Auth(_))));
     // Neither attempt put anything on the wire.
     assert_eq!(s.sent(), "EHLO localhost\r\n");
@@ -242,7 +242,7 @@ fn an_unexpected_second_question_cancels_the_sign_in() {
     let mut s = Script::new("250-x\r\n250 AUTH PLAIN\r\n334 more?\r\n501 cancelled\r\n");
     let mut smtp = Smtp::resume(&mut s);
     smtp.hello("localhost").unwrap();
-    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::NotSignedIn(_))));
+    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::SignInBusy(_))));
     assert!(s.sent().ends_with("\r\n*\r\n"));
 }
 
@@ -262,7 +262,7 @@ fn only_a_permanent_refusal_of_sign_in_is_an_auth_error() {
         let mut smtp = Smtp::resume(&mut s);
         smtp.hello("localhost").unwrap();
         let err = smtp.auth("ada", "hunter2").unwrap_err();
-        assert!(matches!(err, ProtoError::Rejected(_)), "{offer} {replies:?}: {err:?}");
+        assert!(matches!(err, ProtoError::SignInBusy(_)), "{offer} {replies:?}: {err:?}");
         assert!(!format!("{err} {err:?}").contains("hunter2"));
     }
     // The same for an access token.
@@ -285,7 +285,11 @@ fn only_a_permanent_refusal_of_sign_in_is_an_auth_error() {
             let mut s = Script::new(format!("250-x\r\n250 {offer}\r\n{refusal}\r\n"));
             let mut smtp = Smtp::resume(&mut s);
             smtp.hello("localhost").unwrap();
-            assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::NotSignedIn(_))), "{offer} {refusal}");
+            let err = smtp.auth("ada", "hunter2").unwrap_err();
+            // (A mechanism it doesn't know and encryption it wants aren't the password; the others may be.)
+            let other_reason = refusal.starts_with("504") || refusal.starts_with("530");
+            assert_eq!(matches!(err, ProtoError::SignInBusy(_)), other_reason, "{offer} {refusal}");
+            assert_eq!(matches!(err, ProtoError::NotSignedIn(_)), !other_reason, "{offer} {refusal}");
         }
     }
 

@@ -21,7 +21,7 @@ use mailcraft_model::device_limits::{
     BYTES_BROUGHT, DeviceRoom, LEAST_NEW, MAX_MESSAGES, MAX_STORAGE, MIN_MESSAGES, MIN_STORAGE, ROOM_FOR_NEW, header_bytes, weight,
 };
 use mailcraft_model::sync::MessageChange;
-use mailcraft_model::{AccountKind, Id, Message, OfflineWindow, Queued};
+use mailcraft_model::{AccountKind, FolderKind, Id, Message, OfflineWindow, Queued};
 use serde_json::{Value, json};
 
 use super::bad;
@@ -232,8 +232,20 @@ fn plan(s: &Session) -> Vec<(Id, Step)> {
     for m in may.iter().filter(|m| !window.within(m)) {
         if imap.contains(&m.account) { t.thin(s, m) } else { t.leave(m) }
     }
+    // The newest mail of each Inbox within its window stays, whatever else fills the caps (mail that may not leave can):
+    // what arrives is never gone before it was seen. A few for each account.
+    let mut newest: HashMap<Id, u64> = HashMap::new();
+    let mut stays = HashSet::new();
+    let in_inbox = |m: &Message| mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Inbox);
+    for m in may.iter().rev().filter(|m| window.within(m) && in_inbox(m)) {
+        let kept = newest.entry(m.folder).or_default();
+        *kept += weight(m);
+        if *kept <= LEAST_NEW {
+            stays.insert(m.id);
+        }
+    }
     // Past the cap of messages: the oldest leave.
-    for m in &may {
+    for m in may.iter().filter(|m| !stays.contains(&m.id)) {
         if t.count <= limits.messages {
             break;
         }
@@ -246,7 +258,7 @@ fn plan(s: &Session) -> Vec<(Id, Step)> {
         }
         t.thin(s, m);
     }
-    for m in &may {
+    for m in may.iter().filter(|m| !stays.contains(&m.id)) {
         if t.bytes <= limits.storage {
             break;
         }
@@ -289,6 +301,15 @@ fn leave_device(s: &mut Session, ids: &HashSet<Id>) -> usize {
                 refs.extend(crate::store::content_names(*id, m));
             }
         }
+    }
+    // (Said at the end of the folder's list. A Microsoft account's folders say nothing of it.)
+    let imap: HashSet<Id> = s.mailbox.accounts.iter().filter(|a| a.kind == AccountKind::Imap).map(|a| a.id).collect();
+    let mut left: HashMap<Id, u32> = HashMap::new();
+    for m in ids.iter().filter_map(|id| s.mailbox.messages.get(id)).filter(|m| imap.contains(&m.account)) {
+        *left.entry(m.folder).or_default() += 1;
+    }
+    for f in &mut s.mailbox.folders {
+        f.not_here = f.not_here.saturating_add(left.get(&f.id).copied().unwrap_or(0));
     }
     s.let_go(ids);
     let before = s.mailbox.messages.len();
