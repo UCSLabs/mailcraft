@@ -25,12 +25,11 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mailcraft_engine::cmd::ews_mail::apply_ews_mail;
 use mailcraft_engine::sync_driver::Waiting;
-use mailcraft_model::secret::Secret;
 use mailcraft_model::sync::{EwsMailRequest, EwsMailResult, SyncPhase};
 use mailcraft_model::{AccountKind, Id};
 use serde_json::json;
 
-use crate::ews_mail::EwsJob;
+use crate::ews_mail::{EwsJob, RunSignIn};
 use crate::{MailApp, MailRun, now_ms};
 
 /// How often the accounts are looked at for something to take up beside a busy run (milliseconds).
@@ -75,7 +74,7 @@ pub(crate) struct ExtraRun {
     /// The password it went with, worth remembering once the server takes it (as the first run's is).
     sent: Option<String>,
     /// The same, for as long as the run lasts: the one a refusal is of.
-    pub(crate) used: Option<Secret>,
+    pub(crate) used: Option<RunSignIn>,
     /// A piece said the server turned the password down, or a certificate asks the owner.
     pub(crate) refused: bool,
     untrusted: bool,
@@ -297,7 +296,7 @@ impl MailApp {
     pub(crate) fn hand_extra(&mut self, account: Id, request: EwsMailRequest, secret: String, push_only: bool, quiet: bool, baseline: usize) -> bool {
         let cancel = Arc::new(AtomicBool::new(false));
         let sent = Some(secret.clone());
-        let used = Some(Secret::new(secret.as_str()));
+        let used = self.ews_run_sign_in(account, &secret);
         // Whether this request carries the listing of the public folders the owner asked for.
         let browse = request.directory.as_ref().filter(|directory| directory.browse_public).map(|directory| directory.browse_token);
         let job = EwsJob { request, secret: secret.into(), cancel: cancel.clone(), on_screen: self.ews_on_screen.clone() };

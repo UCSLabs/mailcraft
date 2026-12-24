@@ -628,16 +628,40 @@ fn a_reload_after_a_refusal_doesnt_ask_the_browse_again() {
     }
 }
 
-/// The owner gives another password while a run whose old one was turned down is still under way:
-/// at the run's end, or when it is cut short, only the old one would be forgotten, and the new one
-/// stays for the next run, with nothing asked (CodeRabbit on #1270).
+/// The passwords a system remembers, for the tests.
+#[derive(Default)]
+struct Kept(std::sync::Mutex<std::collections::HashMap<String, String>>);
+
+impl mailcraft_host::SecretStore for Kept {
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.lock().unwrap().get(key).cloned()
+    }
+    fn set(&self, key: &str, secret: &str) -> Result<(), mailcraft_host::SecretError> {
+        self.0.lock().unwrap().insert(key.into(), secret.into());
+        Ok(())
+    }
+    fn delete(&self, key: &str) {
+        self.0.lock().unwrap().remove(key);
+    }
+}
+
+/// The owner gives another password, the same one for another server, or another server and no
+/// password yet, while a run whose sign-in was turned down is still under way: at the run's end, or
+/// when it is cut short, only the refused one is forgotten, by the system too. The new one stays
+/// for the next run, and no server is said to have turned down what it never saw (CodeRabbit on
+/// #1270).
 #[test]
 fn a_password_given_during_a_refused_run_is_kept() {
     for (beside, cut_short) in [(false, false), (true, false), (false, true), (true, true)] {
-        for replaced in [true, false] {
+        for (moved, given) in [(false, None), (false, Some("new")), (true, Some("old")), (true, None)] {
             let (mut a, account) = app_with_asked_browse(4);
+            let store = std::sync::Arc::new(Kept::default());
+            a.services.secrets = Some(store.clone());
+            let key = MailApp::secret_key("password", a.session.mailbox.account(account).unwrap());
+            store.0.lock().unwrap().insert(key.clone(), "old".into());
+            a.secret_cache.insert(key.clone(), "old".into());
             a.passwords.insert(account, "old".into());
-            let used = Some(mailcraft_model::secret::Secret::new("old"));
+            let used = a.ews_run_sign_in(account, "old");
             let (tx, rx) = std::sync::mpsc::channel();
             if beside {
                 let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
@@ -649,6 +673,7 @@ fn a_password_given_during_a_refused_run_is_kept() {
                 a.ews_run_password = used;
             }
             let mut piece = last_piece(&a, account, true);
+            let last = piece.clone();
             piece.partial = true;
             tx.send(piece).unwrap();
             let poll = |a: &mut MailApp| {
@@ -656,19 +681,25 @@ fn a_password_given_during_a_refused_run_is_kept() {
                 if beside { a.poll_ews_extras(&mut frame) } else { a.poll_ews(&mut frame) }
             };
             poll(&mut a);
-            if replaced {
-                a.passwords.insert(account, "new".into());
+            if moved {
+                a.session.mailbox.accounts[0].ews.as_mut().unwrap().url = "https://mail.example.org/EWS/Exchange.asmx".into();
+                a.passwords.remove(&account);
+            }
+            if let Some(given) = given {
+                a.passwords.insert(account, given.into());
             }
             if !cut_short {
-                tx.send(last_piece(&a, account, true)).unwrap();
+                tx.send(last).unwrap();
             }
             drop(tx);
             poll(&mut a);
             assert!(a.sync_rx.is_none() && a.ews_extra.is_empty(), "the run is over");
-            let case = format!("beside {beside}, cut short {cut_short}, replaced {replaced}");
-            assert_eq!(a.passwords.get(&account).map(|p| p.to_string()), replaced.then(|| "new".to_owned()), "{case}");
-            assert_eq!(a.ews_refused.contains(&account), !replaced, "{case}");
-            assert_eq!(a.dialog.is_some(), !replaced && !beside && !cut_short, "{case}");
+            let case = format!("beside {beside}, cut short {cut_short}, moved {moved}, given {given:?}");
+            let refused = !moved && given.is_none();
+            assert_eq!(a.passwords.get(&account).map(|p| p.to_string()).as_deref(), given, "{case}");
+            assert_eq!(a.ews_refused.contains(&account), refused, "{case}");
+            assert_eq!(a.dialog.is_some(), refused && !beside && !cut_short, "{case}");
+            assert!(!a.secret_cache.contains_key(&key) && store.0.lock().unwrap().is_empty(), "{case}: the refused one isn't remembered");
         }
     }
 }
