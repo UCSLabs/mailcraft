@@ -422,6 +422,30 @@ fn a_signatures_body_leaves_its_text_look() {
     assert_eq!(quotable(html), "<p>Priya</p>");
 }
 
+/// The colours a `<body>` gives in its attributes go with those it gives in CSS, which count for
+/// more: white text isn't left without the black it was to be read on.
+#[test]
+fn a_signatures_body_colours_stay_together() {
+    for (body, look) in [
+        ("<body bgcolor=\"#000000\" style=\"color:#ffffff\">", "background-color:#000000;color:#ffffff"),
+        ("<style>body{background:black}</style><body text=\"FFFFFF\">", "color:#ffffff;background:black"),
+        ("<body text=\"red\" style=\"color:blue\">", "color:#ff0000;color:blue"),
+    ] {
+        assert_eq!(signed(&format!("{body}<p>Priya</p></body>")), format!("<div style=\"{look}\"><p>Priya</p></div>"));
+    }
+    assert_eq!(signed("<body text=\"red;x:url(a)\" bgcolor=\"nonsense\"><p>Priya</p></body>"), "<p>Priya</p>");
+}
+
+/// A picture the reading pane takes for a spacer is one here too, however much its sheet says of
+/// it that MailCraft has no use for.
+#[test]
+fn a_spacer_with_a_long_rule_is_no_picture_from_a_file() {
+    let more: String = (0..40).map(|n| format!("x{n}:0;")).collect();
+    let html = |width: &str| format!("<style>img{{width:{width};{more}}}</style><p>Priya</p><img src=\"logo.png\">");
+    assert_eq!(signature_file_picture(&html("1px")), None);
+    assert_eq!(signature_file_picture(&html("90px")).as_deref(), Some("logo.png"));
+}
+
 /// A sheet can't make a signature grow without end: past the cap, elements keep their own `style`.
 #[test]
 fn a_signatures_styles_are_bounded() {

@@ -1216,3 +1216,30 @@ fn an_html_signature_keeps_the_look_of_its_style_sheet_in_drafts_and_sent_mail()
         assert_eq!(sent.contains("<p class=\"card\">The original</p>"), reply, "{sent}");
     }
 }
+
+/// A draft whose original and signature together are more than is read whole (#1652: the look on
+/// every element of a signature adds to it) opens again all the same: its signature is then text of
+/// its own, and the original stays below it.
+#[test]
+fn a_reply_to_a_long_original_opens_again_with_a_signature_of_many_styles() {
+    let signature = format!("<style>b{{color:red;font-family:\"{}\"}}</style><p>{}</p>", "x".repeat(900), "<b>Priya</b> ".repeat(100));
+    let mut s = session();
+    run(&mut s, "signature.html", json!({"name": "Standard", "html": signature}));
+    run(&mut s, "signature.defaults", json!({"new": "Standard", "reply": "Standard"}));
+    let original = s.mailbox.messages.values().find(|m| !m.draft && !m.from.email.is_empty() && !m.body.text.is_empty()).map(|m| m.id).unwrap();
+    let paragraph = format!("<p>{}</p>", "words of the original ".repeat(100));
+    let long = paragraph.repeat((mailcraft_html::MAX_INPUT - 60_000) / paragraph.len());
+    s.mailbox.message_mut(original).unwrap().body.html = Some(long);
+    run(&mut s, "mail.reply", json!({"id": original}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    run(&mut s, "compose.saveDraft", json!({}));
+    let draft = s.compose.as_ref().unwrap().draft.unwrap();
+    let html = s.mailbox.message(draft).unwrap().body.html.clone().unwrap();
+    assert!(html.len() > mailcraft_html::MAX_INPUT && html.contains("color:red"), "{}", html.len());
+    run(&mut s, "compose.close", json!({}));
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    let c = s.compose.as_ref().unwrap();
+    assert_eq!(c.body.plain().matches("Priya").count(), 100, "the signature is there");
+    assert!(!c.body.plain().contains("words of the original"));
+    assert!(c.quote.is_some(), "and the original is below it");
+}

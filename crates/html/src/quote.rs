@@ -18,7 +18,7 @@ use crate::entities::{escape, unescape};
 use crate::media::Env;
 use crate::sheet::Sheet;
 use crate::tokenizer::{Tag, Token, Tokenizer};
-use crate::{MAX_INPUT_WITH_PICTURES, is_embedded, is_safe_url, truncate};
+use crate::{MAX_INPUT_WITH_PICTURES, Rgb, is_embedded, is_safe_url, truncate};
 
 /// What is given a picture written into the message being quoted, with its type (`image/png`,
 /// `image/jpeg`, `image/gif` or `image/webp`) and its bytes: the Content-ID it goes out under, or
@@ -197,8 +197,10 @@ const ATTRIBUTES: [&str; 34] = [
 const RISKY_STYLE: [&str; 9] = ["url(", "image(", "image-set(", "expression(", "@import", "behavior", "-moz-binding", "javascript:", "vbscript:"];
 
 /// Most bytes of `style` attributes that a signature's sheet gives it; the elements after keep their
-/// own. (A draft is read back whole only up to [`MAX_INPUT`](crate::MAX_INPUT).)
-const MAX_SIGNATURE_STYLES: usize = crate::MAX_INPUT / 4;
+/// own. As much as a signature's own HTML may hold (`mailcraft_model::signature::MAX_HTML`), so that
+/// a sheet makes no more of a message than the same look written on the elements could: a draft is
+/// read back whole only up to [`MAX_INPUT`](crate::MAX_INPUT).
+const MAX_SIGNATURE_STYLES: usize = 64 * 1024;
 
 /// What is carried of the look of a signature's `<body>` ([`Quoter::open_body`]): what the text in
 /// it takes over, and the background its colour is read on; never its margins or its size.
@@ -238,13 +240,13 @@ const BODY_LOOK: [&str; 15] = [
 /// reading pane reads (at most [`MAX_INPUT`](crate::MAX_INPUT) bytes besides the pictures written
 /// into the message) and is linear in it.
 pub fn quotable(html: &str) -> String {
-    quote(html, None, &[Env::default()], None, None, false).html
+    quote(html, None, &[Env::default()], None, None, For::Mail).html
 }
 
 /// [`quotable`], read as the panes `envs` read it, as [`quotable_with_pictures`] reads them,
 /// without the pictures written into the message (nothing of them is decoded).
 pub fn quotable_in(html: &str, envs: &[Env]) -> String {
-    quote(html, None, envs, None, None, false).html
+    quote(html, None, envs, None, None, For::Mail).html
 }
 
 /// Split a draft at the quote's opening tag, using its whole-document visibility rules.
@@ -253,10 +255,10 @@ pub fn quotable_in(html: &str, envs: &[Env]) -> String {
 /// always uses the received-mail rules. Returns `None` if the pass cannot reach the split
 /// or if the rewritten prefix would be cut short when read back into the editor.
 pub fn split_draft_quote(html: &str, split_at: usize, draft_link: DraftLink) -> Option<(String, String)> {
-    let Quoted { before, html: quoted, .. } = quote(html, None, &[], Some(split_at), Some(draft_link), false);
+    let Quoted { before, html: quoted, .. } = quote(html, None, &[], Some(split_at), Some(draft_link), For::Mail);
     let visible_prefix = before?;
     let raw_prefix = html.get(..split_at)?;
-    let stand_alone = quote(raw_prefix, None, &[Env::default()], None, Some(draft_link), false).html;
+    let stand_alone = quote(raw_prefix, None, &[Env::default()], None, Some(draft_link), For::Mail).html;
     if stand_alone == visible_prefix {
         return Some((raw_prefix.to_string(), quoted));
     }
@@ -282,7 +284,7 @@ pub fn split_draft_quote(html: &str, split_at: usize, draft_link: DraftLink) -> 
 /// shows is carried, and nothing of it when it has more looks than are told apart
 /// ([`crate::MAX_MEDIA_ENVS`]).
 pub fn quotable_with_pictures(html: &str, written: &mut WrittenPicture<'_>, envs: &[Env]) -> String {
-    quote(html, Some(written), envs, None, None, false).html
+    quote(html, Some(written), envs, None, None, For::Mail).html
 }
 
 /// Clean the owner's signature with the same bounds as quoted mail, keeping picture
@@ -296,7 +298,7 @@ pub fn quotable_with_pictures(html: &str, written: &mut WrittenPicture<'_>, envs
 /// its place.
 /// Supplying `written` carries embedded pictures as parts; `None` cleans existing CID HTML.
 pub fn signature_html(html: &str, written: Option<&mut WrittenPicture<'_>>) -> String {
-    quote(html, written, &[Env::default()], None, None, true).html
+    quote(html, written, &[Env::default()], None, None, For::Signature).html
 }
 
 /// The first picture that [`signature_html`] leaves out of the owner's signature because its
@@ -304,7 +306,21 @@ pub fn signature_html(html: &str, written: Option<&mut WrittenPicture<'_>>) -> S
 /// relative to where the HTML was): that address, as it is written. Not one that is hidden or too small
 /// to see, which would not go out from the web either.
 pub fn signature_file_picture(html: &str) -> Option<String> {
-    quote(html, None, &[Env::default()], None, None, true).file_picture
+    quote(html, None, &[Env::default()], None, None, For::FilePicture).file_picture
+}
+
+/// What [`quote`] is asked for.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum For {
+    /// Mail to go below a reply or forward, or a draft's own text.
+    #[default]
+    Mail,
+    /// The owner's signature: it keeps its picture descriptions for the plain-text part, and what
+    /// its sheet says goes on its elements.
+    Signature,
+    /// Only [`signature_file_picture`]: its sheet is read as the reading pane reads it, so that the
+    /// two agree on what is hidden or too small to see.
+    FilePicture,
 }
 
 /// What [`quote`] wrote.
@@ -313,7 +329,7 @@ struct Quoted {
     /// What comes before the place the caller asked to split at, when it was reached.
     before: Option<String>,
     html: String,
-    /// See [`signature_file_picture`]; only looked for in a signature.
+    /// See [`signature_file_picture`]; only looked for when asked for.
     file_picture: Option<String>,
 }
 
@@ -323,7 +339,7 @@ fn quote(
     envs: &[Env],
     split_at: Option<usize>,
     draft_link: Option<DraftLink>,
-    signature: bool,
+    purpose: For,
 ) -> Quoted {
     let html = truncate(html, MAX_INPUT_WITH_PICTURES);
     // What the reading pane shows, token by token: nothing it leaves out is carried, and it is
@@ -343,11 +359,16 @@ fn quote(
     let last = seen.shown.len().checked_sub(1);
     let mut after = seen.after.iter().peekable();
     let mut drawn = seen.drawn.iter().peekable();
-    let mut q =
-        Quoter { written, draft_link, signature, style_left: if signature { MAX_SIGNATURE_STYLES } else { crate::MAX_INPUT }, ..Quoter::default() };
+    let mut q = Quoter {
+        written,
+        draft_link,
+        purpose,
+        style_left: if purpose == For::Signature { MAX_SIGNATURE_STYLES } else { crate::MAX_INPUT },
+        ..Quoter::default()
+    };
     // The message's style sheets are read to see what the sender hid with them; they are not
     // carried (what one says of the owner's signature is, on its elements: `Quoter::style`).
-    let mut sheet = if signature { Sheet::read_whole_in(html, env) } else { Sheet::read_in(html, env) };
+    let mut sheet = if purpose == For::Signature { Sheet::read_whole_in(html, env) } else { Sheet::read_in(html, env) };
     let mut opened = 0usize;
     let mut before = None;
     let mut tokens = Tokenizer::new(html);
@@ -388,9 +409,7 @@ fn quote(
 #[derive(Default)]
 struct Quoter<'a, 'w> {
     draft_link: Option<DraftLink>,
-    /// It is the owner's signature: it keeps its picture descriptions for the plain-text part, and
-    /// `file_picture` is looked for.
-    signature: bool,
+    purpose: For,
     /// The first picture left out because it is a file on this computer.
     file_picture: Option<String>,
     /// Limit the copied styles that one sheet can add to a draft prefix or a signature.
@@ -430,11 +449,11 @@ impl Quoter<'_, '_> {
                     body: true,
                     written,
                     draft_link: self.draft_link,
-                    signature: self.signature,
+                    purpose: self.purpose,
                     style_left: self.style_left,
                     ..Quoter::default()
                 };
-                if self.signature {
+                if self.purpose == For::Signature {
                     self.open_body(tag);
                 }
             }
@@ -522,7 +541,7 @@ impl Quoter<'_, '_> {
             match self.picture(tag) {
                 Some(src) => Some(src),
                 None => {
-                    if self.signature && self.file_picture.is_none() && !blocks::left_out(tag, &css_of(tag)) {
+                    if self.purpose == For::FilePicture && self.file_picture.is_none() && !blocks::left_out(tag, &css_of(tag)) {
                         self.file_picture = tag.attr("src").filter(|src| names_a_file(src));
                     }
                     return;
@@ -555,7 +574,7 @@ impl Quoter<'_, '_> {
                 (Some(src), "src") => src.clone(),
                 (_, "style") if style.is_some() => continue,
                 // A picture in the message is drawn; its description is not shown.
-                (Some(src), "alt") if !self.signature && self.draft_link.is_none() && !web(src) => continue,
+                (Some(src), "alt") if self.purpose != For::Signature && self.draft_link.is_none() && !web(src) => continue,
                 (_, "href") if kept == "a" && self.draft_link.is_some() => {
                     let Some(link) = self.draft_link.and_then(|accept| accept(&value)) else { continue };
                     link
@@ -580,7 +599,15 @@ impl Quoter<'_, '_> {
     /// only what the text in it takes over, and the background it was to be read on.
     fn open_body(&mut self, body: &Tag<'_>) {
         let own = body.attr("style");
-        let cascade = body.sheet.as_ref().map_or_else(|| own.clone().unwrap_or_default(), |applied| applied.cascade(own.as_deref()));
+        // Its `text` and `bgcolor` colours, before the rest, which counts for more: one without the
+        // other could leave the text unreadable.
+        let mut cascade = String::new();
+        for (attr, property) in [("text", "color"), ("bgcolor", "background-color")] {
+            if let Some(Rgb(r, g, b)) = body.attr(attr).and_then(|value| crate::style::attr_color(&value)) {
+                cascade.push_str(&format!("{property}:#{r:02x}{g:02x}{b:02x};"));
+            }
+        }
+        cascade.push_str(&body.sheet.as_ref().map_or_else(|| own.clone().unwrap_or_default(), |applied| applied.cascade(own.as_deref())));
         if let Some(style) = self.look(&cascade, |property| BODY_LOOK.iter().any(|kept| property.eq_ignore_ascii_case(kept))) {
             self.out.push_str("<div style=\"");
             self.out.push_str(&style);
@@ -593,7 +620,7 @@ impl Quoter<'_, '_> {
     /// doesn't: into the draft editor, so that the visible text keeps the look it had in the whole
     /// document, or out with the owner's signature. `None` leaves its own `style` as it is.
     fn style(&mut self, tag: &Tag<'_>) -> Option<String> {
-        if self.draft_link.is_none() && !self.signature {
+        if self.draft_link.is_none() && self.purpose != For::Signature {
             return None;
         }
         let applied = tag.sheet.as_ref()?;
