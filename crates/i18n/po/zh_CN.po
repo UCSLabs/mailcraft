@@ -5549,6 +5549,12 @@ msgstr "自定义颜色"
 msgid "Custom dictionary"
 msgstr "自定义词典"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Custom label"
+msgstr "自定义标签"
+
 #. command label, interface, name, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy

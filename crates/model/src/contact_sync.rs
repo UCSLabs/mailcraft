@@ -1516,6 +1516,12 @@ pub fn local_only(mailbox: &crate::Mailbox, c: &Contact) -> LocalOnly {
     places_of(mailbox, c).map(|places| of_places(c, &places(c))).unwrap_or_default()
 }
 
+/// Whether a contact of the account `account` (0: On this computer) keeps a label of the owner's
+/// own: Microsoft 365 and an Exchange server have fixed places instead ([`local_only`]).
+pub fn keeps_own_labels(mailbox: &crate::Mailbox, account: crate::Id) -> bool {
+    mailbox.account(account).is_none_or(|a| !a.contacts_in_graph() && !a.contacts_in_ews())
+}
+
 /// What of `c`, empty entries aside, has no place among `places`, or waits for it.
 fn of_places(c: &Contact, places: &Places) -> LocalOnly {
     let w = &c.waiting;

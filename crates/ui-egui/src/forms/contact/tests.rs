@@ -677,3 +677,152 @@ fn copies_of_an_address_that_came_or_went_while_the_form_was_open_are_counted() 
         assert_eq!(keys(&s), want);
     }
 }
+
+/// A label of the owner's own is typed in the label's menu (#2980), and got back there after
+/// another choice; an account with fixed labels has no such field.
+#[test]
+fn a_label_of_the_owners_own_is_typed_in_the_menu() {
+    use egui_kittest::kittest::{Queryable as _, by};
+    let mut w = crate::people_view::testing::window("view.people");
+    w.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    let lin = contact_id(&w.state().session, "Lin Zhao");
+    let phones = json!([{"label": "fax", "value": "+1 555 0100"}]);
+    w.state_mut().execute("people.edit", json!({"id": lin, "emails": [], "phones": phones})).unwrap();
+    w.state_mut().execute("ui.dialog", json!({"name": "editContact", "id": lin})).unwrap();
+    w.run_steps(5);
+    let label = |w: &crate::people_view::testing::Window| match &w.state().dialog {
+        Some(crate::dialogs::Dialog::Form(crate::forms::Form::Contact(f))) => f.phones[0].label.clone(),
+        _ => panic!("no contact form"),
+    };
+    let menu = |w: &mut crate::people_view::testing::Window, shown: &str| {
+        w.get(by().role(egui::accesskit::Role::ComboBox).value(shown)).click();
+        w.run_steps(5);
+    };
+    let field = |w: &mut crate::people_view::testing::Window, typed: &str| {
+        w.get_by_role_and_label(egui::accesskit::Role::TextInput, "Custom label").focus();
+        w.run_steps(2);
+        for c in typed.chars() {
+            w.event(egui::Event::Text(c.to_string()));
+            w.run_steps(2);
+        }
+    };
+    menu(&mut w, "Fax");
+    // A choice on the way to a longer word is no end of it.
+    field(&mut w, "Workshop");
+    assert_eq!(label(&w), "Workshop");
+    w.key_press(egui::Key::Enter);
+    w.run_steps(5);
+    assert!(w.query_by_label("Custom label").is_none(), "Enter closes the menu");
+    w.get_by_label("Save").click();
+    w.run_steps(5);
+    assert_eq!(w.state().session.mailbox.contact(lin).unwrap().phones, [Labeled::new("Workshop", "+1 555 0100")]);
+    // Another choice, and a choice typed is that choice.
+    w.state_mut().execute("ui.dialog", json!({"name": "editContact", "id": lin})).unwrap();
+    w.run_steps(5);
+    menu(&mut w, "Workshop");
+    w.get_by_role_and_label(egui::accesskit::Role::Button, "Mobile").click();
+    w.run_steps(5);
+    assert_eq!(label(&w), "mobile");
+    assert!(w.query_by_label("Custom label").is_none(), "a choice closes the menu");
+    menu(&mut w, "Mobile");
+    field(&mut w, "HOME");
+    assert_eq!(label(&w), "home");
+    // (Left standing for more than a second, which makes it something to undo.)
+    w.run_steps(70);
+    // Escape closes the menu alone.
+    w.key_press(egui::Key::Escape);
+    w.run_steps(5);
+    assert!(w.query_by_label("Custom label").is_none());
+    assert_eq!(label(&w), "home");
+    // Opened anew, the field has nothing of before, and nothing to undo.
+    menu(&mut w, "Home");
+    w.get_by_role_and_label(egui::accesskit::Role::TextInput, "Custom label").focus();
+    w.run_steps(2);
+    // (The first one may only put the cursor back.)
+    for _ in 0..4 {
+        w.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        w.run_steps(3);
+        assert_eq!(label(&w), "home");
+        assert_eq!(w.get_by_role_and_label(egui::accesskit::Role::TextInput, "Custom label").value().unwrap_or_default(), "");
+    }
+    field(&mut w, "Cabin");
+    assert_eq!(label(&w), "Cabin");
+}
+
+/// However long a label is, the number beside it has its room.
+#[test]
+fn a_long_label_leaves_the_number_its_room() {
+    use egui_kittest::kittest::{Queryable as _, by};
+    let mut w = crate::people_view::testing::window("view.people");
+    w.state_mut().execute("ui.dismissReminder", json!({"all": true})).unwrap();
+    let lin = contact_id(&w.state().session, "Lin Zhao");
+    let phones = json!([{"label": "mobile", "value": "+1 555 0100"}, {"label": "The house by the lake, second floor left", "value": "+1 555 0101"}]);
+    w.state_mut().execute("people.edit", json!({"id": lin, "phones": phones})).unwrap();
+    w.state_mut().execute("ui.dialog", json!({"name": "editContact", "id": lin})).unwrap();
+    w.run_steps(5);
+    let width = |number: &str| w.get(by().role(egui::accesskit::Role::TextInput).value(number)).rect().width();
+    let (short, long) = (width("+1 555 0100"), width("+1 555 0101"));
+    assert!(short - long < 40.0, "{long} beside a long label, {short} beside a short one");
+}
+
+/// A choice typed as the menu shows it in the interface language is that choice, and no end of a
+/// longer word.
+#[test]
+fn a_choice_typed_in_the_interface_language_is_that_choice() {
+    let _restore = crate::i18n::RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::German);
+    let ctx = egui::Context::default();
+    let mut label = "mobile".to_string();
+    let frame = |label: &mut String, events: Vec<egui::Event>| {
+        let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+            own_label(ui, label, &PHONE_LABELS);
+            let id = ui.scope_id().with("own");
+            ui.memory_mut(|m| m.request_focus(id));
+        });
+        out.textures_delta.clear();
+    };
+    frame(&mut label, Vec::new());
+    frame(&mut label, Vec::new());
+    for (typed, wanted) in [("Privat", "home"), ("büro", "Privatbüro")] {
+        for c in typed.chars() {
+            frame(&mut label, vec![egui::Event::Text(c.to_string())]);
+        }
+        assert_eq!(label, wanted);
+    }
+}
+
+/// Microsoft 365 and an Exchange server have fixed places for a contact's numbers: what was typed
+/// for a new contact before it was to go there is Other.
+#[test]
+fn an_account_with_fixed_labels_takes_none_of_the_owners_own() {
+    use egui_kittest::kittest::{Queryable as _, by};
+    use mailcraft_model::contact_sync::keeps_own_labels;
+    let mut s = session();
+    let params = json!({"email": "ada@example.org", "incoming": {"host": "outlook.example.org"}, "auth": "oauth2"});
+    let ada = s.run("account.add", &params).unwrap()["id"].as_u64().unwrap();
+    assert!(!keeps_own_labels(&s.mailbox, ada) && keeps_own_labels(&s.mailbox, 0));
+    let contact = mailcraft_model::remote::RemoteContact { id: "mo".into(), display_name: "Mo Main".into(), ..Default::default() };
+    let download = mailcraft_model::remote::ContactsDownload {
+        account: ada,
+        email: "ada@example.org".into(),
+        complete: true,
+        contacts: vec![contact],
+        ..Default::default()
+    };
+    mailcraft_engine::cmd::remote::apply_contacts(&mut s, &download).unwrap();
+    // Its menu has no field for one.
+    let mut w = crate::people_view::testing::window("view.people");
+    let mo = contact_id(&s, "Mo Main");
+    w.state_mut().session = s;
+    w.state_mut().execute("ui.dialog", json!({"name": "editContact", "id": mo})).unwrap();
+    w.run_steps(5);
+    w.get(by().role(egui::accesskit::Role::ComboBox).value("Mobile")).click();
+    w.run_steps(5);
+    assert!(w.query_all_by_label("Fax").next().is_some() && w.query_by_label("Custom label").is_none());
+    let mut f = ContactForm::new(&json!({}));
+    f.phones = vec![Labeled::new("Workshop", "+1 555 0100"), Labeled::new("fax", "+1 555 0101")];
+    f.addresses[0].label = "Cabin".into();
+    f.fixed_labels();
+    let labels: Vec<&str> = f.phones.iter().chain(&f.emails).map(|r| r.label.as_str()).collect();
+    assert_eq!((labels, f.addresses[0].label.as_str()), (vec!["other", "fax", "work"], "other"));
+}

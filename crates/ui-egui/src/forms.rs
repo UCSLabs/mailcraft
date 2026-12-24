@@ -3736,15 +3736,60 @@ mod contact {
         }
     }
 
-    /// The menu that labels an address or a number.
-    fn label_combo(ui: &mut Ui, salt: impl Hash + Debug, label: &mut String, options: &[&str]) {
-        egui::ComboBox::from_id_salt(salt).width(84.0).selected_text(label_text(label)).truncate().show_ui(ui, |ui| {
-            for option in options {
-                if ui.selectable_label(label.eq_ignore_ascii_case(option), label_text(option)).clicked() {
-                    *label = (*option).to_string();
+    /// The menu that labels an address or a number; `own`: with a field for a label of the owner's
+    /// own (#2980).
+    fn label_combo(ui: &mut Ui, salt: impl Hash + Debug, label: &mut String, options: &[&str], own: bool) {
+        ui.scope(|ui| {
+            // A long label is cut short: the number or address beside it keeps its room.
+            ui.set_max_width(120.0);
+            let combo = egui::ComboBox::from_id_salt(salt).width(84.0).selected_text(label_text(label)).truncate();
+            combo.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
+                for option in options {
+                    if ui.selectable_label(label.eq_ignore_ascii_case(option), label_text(option)).clicked() {
+                        *label = (*option).to_string();
+                        ui.close();
+                    }
                 }
-            }
+                if own {
+                    ui.separator();
+                    own_label(ui, label, options);
+                }
+            });
         });
+    }
+
+    /// The field for a label of the owner's own. Emptied, the label is the last of `options`.
+    fn own_label(ui: &mut Ui, label: &mut String, options: &[&str]) {
+        // What is typed is kept as it is typed (`work` on the way to `workshop` is no choice yet),
+        // with the label it gave, while the menu stays open: not for another row or contact.
+        let id = ui.scope_id().with("own");
+        let pass = ui.ctx().cumulative_pass_nr();
+        let known = |typed: &str| {
+            let typed = typed.to_lowercase();
+            options.iter().find(|o| **o == typed || label_text(o).to_lowercase() == typed).copied()
+        };
+        let kept = ui.data(|d| d.get_temp::<(String, String, u64)>(id)).filter(|(_, gave, at)| gave == label && at.saturating_add(1) >= pass);
+        let mut text = match kept {
+            Some((text, ..)) => text,
+            None => {
+                if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), id) {
+                    state.clear_undoer();
+                    state.store(ui.ctx(), id);
+                }
+                if known(label).is_some() { String::new() } else { label.clone() }
+            }
+        };
+        let title = ui.label(tl!("Custom label"));
+        let resp = ui.add(egui::TextEdit::singleline(&mut text).id(id).desired_width(120.0).char_limit(40)).labelled_by(title.id);
+        if resp.changed() {
+            text.retain(|c| !c.is_control());
+            let own = text.trim();
+            *label = if own.is_empty() { options.last().copied().unwrap_or_default() } else { known(own).unwrap_or(own) }.to_string();
+        }
+        ui.data_mut(|d| d.insert_temp(id, (text, label.clone(), pass)));
+        if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            ui.close();
+        }
     }
 
     /// Where a new contact goes, `picked` or by itself: the folder (0: On this computer; `None`:
@@ -3932,14 +3977,14 @@ mod contact {
 
     /// The rows of e-mail addresses or phone numbers, each with a handle to drag it by and a star
     /// that makes it the first, and one button that adds one more.
-    fn labeled_rows(ui: &mut Ui, pass: &mut Pass, title: &str, key: &'static str, rows: &mut Vec<Labeled>, labels: &[&str], more: &str) {
+    fn labeled_rows(ui: &mut Ui, pass: &mut Pass, title: &str, key: &'static str, rows: &mut Vec<Labeled>, labels: &[&str], own: bool, more: &str) {
         let count = rows.len();
         let (mut add, mut moved, mut spans) = (false, None, Vec::with_capacity(count));
         for (i, entry) in rows.iter_mut().enumerate() {
             let top = ui.cursor().min.y;
             row(ui, if i == 0 { title } else { "" }, |ui| {
                 handle(ui, key, i, count, &mut moved);
-                label_combo(ui, (key, "label", i), &mut entry.label, labels);
+                label_combo(ui, (key, "label", i), &mut entry.label, labels, own);
                 let last = i + 1 == count && count < MAX_ROWS;
                 // Every row leaves the room the buttons take, so the fields line up.
                 let width = ui.available_width() - buttons_room(ui);
@@ -3971,14 +4016,14 @@ mod contact {
 
     /// The postal addresses, each with its label and its fields, a handle to drag it by (as a
     /// whole) and a star that makes it the first, and one button that adds one more.
-    fn address_rows(ui: &mut Ui, pass: &mut Pass, list: &mut Vec<PostalAddress>) {
+    fn address_rows(ui: &mut Ui, pass: &mut Pass, list: &mut Vec<PostalAddress>, own: bool) {
         let count = list.len();
         let (mut add, mut moved, mut spans) = (false, None, Vec::with_capacity(count));
         for (i, a) in list.iter_mut().enumerate() {
             let top = ui.cursor().min.y;
             row(ui, tl!("Address"), |ui| {
                 handle(ui, "address", i, count, &mut moved);
-                label_combo(ui, ("address", "label", i), &mut a.label, &ADDRESS_LABELS);
+                label_combo(ui, ("address", "label", i), &mut a.label, &ADDRESS_LABELS, own);
                 // Under the buttons of the rows above.
                 ui.add_space(ui.available_width() - buttons_room(ui) + ui.spacing().item_spacing.x);
                 star(ui, "address", i, count, &mut moved);
@@ -4195,6 +4240,16 @@ mod contact {
             }))
         }
 
+        /// A new contact that goes to an account with fixed labels after all: one typed before is Other.
+        fn fixed_labels(&mut self) {
+            let labels = |rows: &mut Vec<Labeled>, known: &[&str]| {
+                rows.iter_mut().filter(|r| !known.contains(&r.label.as_str())).for_each(|r| r.label = "other".into());
+            };
+            labels(&mut self.emails, &EMAIL_LABELS);
+            labels(&mut self.phones, &PHONE_LABELS);
+            self.addresses.iter_mut().filter(|a| !ADDRESS_LABELS.contains(&a.label.as_str())).for_each(|a| a.label = "other".into());
+        }
+
         /// Before changed addresses are saved, which sends all of them: one that came to the
         /// contact since the form opened (a synchronisation brought it) joins them, and one that
         /// went from it goes, unless it was changed here.
@@ -4308,6 +4363,10 @@ mod contact {
                 None => destination(&app.session, self.folder).1,
             };
             let categories = app.session.mailbox.categories_of(account).to_vec();
+            let own = mailcraft_model::contact_sync::keeps_own_labels(&app.session.mailbox, account);
+            if self.id.is_none() && !own {
+                self.fixed_labels();
+            }
             body(ui, |ui| {
                 // Where a new contact goes, where there is more than one place (#1917).
                 if self.id.is_none() && mailcraft_engine::cmd::people::has_contact_accounts(&app.session.mailbox) {
@@ -4334,9 +4393,9 @@ mod contact {
                 row(ui, tl!("Department"), |ui| {
                     pass.text(ui, "department", &mut self.department, f32::INFINITY, "");
                 });
-                labeled_rows(ui, &mut pass, tl!("E-mail"), "email", &mut self.emails, &EMAIL_LABELS, tl!("Add another e-mail address"));
-                labeled_rows(ui, &mut pass, tl!("Phone"), "phone", &mut self.phones, &PHONE_LABELS, tl!("Add another phone number"));
-                address_rows(ui, &mut pass, &mut self.addresses);
+                labeled_rows(ui, &mut pass, tl!("E-mail"), "email", &mut self.emails, &EMAIL_LABELS, own, tl!("Add another e-mail address"));
+                labeled_rows(ui, &mut pass, tl!("Phone"), "phone", &mut self.phones, &PHONE_LABELS, own, tl!("Add another phone number"));
+                address_rows(ui, &mut pass, &mut self.addresses, own);
                 row(ui, tl!("Website"), |ui| {
                     pass.text(ui, "website", &mut self.website, f32::INFINITY, "");
                 });
