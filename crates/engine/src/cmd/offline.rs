@@ -205,6 +205,7 @@ pub(crate) fn thin_these(s: &mut Session, ids: impl IntoIterator<Item = Id>) -> 
         return done;
     }
     s.let_go(&thinned);
+    s.forget_signatures(&thinned);
     s.mailbox_changed();
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(path) = s.path.clone() {

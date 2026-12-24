@@ -3658,6 +3658,8 @@ dependencies = [
  "mailcraft-pst",
  "mailcraft-time",
  "serde_json",
+ "winresource",
+ "zeroize",
 ]
 
 [[package]]
@@ -3705,12 +3707,14 @@ dependencies = [
  "mailcraft-smime",
  "mailcraft-spell",
  "mailcraft-time",
+ "mailcraft-tnef",
  "mailcraft-vcard",
  "p256 0.14.0",
  "proptest",
  "quick-xml 0.42.0",
  "rcgen",
  "ring",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sysinfo",
@@ -3749,6 +3753,7 @@ dependencies = [
  "mailcraft-net",
  "mailcraft-time",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]
@@ -3911,6 +3916,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]
@@ -3962,6 +3968,7 @@ dependencies = [
  "aes-kw",
  "ed25519-dalek",
  "hkdf 0.12.4",
+ "mailcraft-charset",
  "mailcraft-names",
  "pgp",
  "proptest",
@@ -4090,7 +4097,9 @@ dependencies = [
  "mailcraft-pst",
  "mailcraft-spell",
  "mailcraft-time",
+ "proptest",
  "resvg 0.45.1",
+ "ring",
  "serde",
  "serde_json",
  "sha2 0.11.1",
