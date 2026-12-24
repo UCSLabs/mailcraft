@@ -756,6 +756,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let count = books.len();
         let mut pending = Vec::new();
         let mut cut = std::collections::BTreeSet::new();
+        let mut stopped = None;
         for (read, (at, picked)) in books.into_iter().enumerate() {
             let Some(id) = FolderId::new(&picked.id) else { continue };
             let folder = shown_folder(id, picked);
@@ -779,7 +780,10 @@ impl<E: HttpExchange> Run<'_, E> {
                         cut.insert(at);
                     }
                 }
-                Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+                Err(Asked::Stop(stop)) => {
+                    stopped = Some(stop);
+                    break;
+                }
                 // (Its contacts stay as they were: there is no download to say otherwise.)
                 Err(_) => {
                     out.errors
@@ -788,9 +792,15 @@ impl<E: HttpExchange> Run<'_, E> {
             }
         }
         // (A confirmation can bring a contact there is no room for too, so what was cut is said once
-        // they are through, also when one was stopped, CodeRabbit on #3243.)
-        self.confirm_at_a_time = self.confirm_at_a_time.saturating_add(crate::run::CONFIRM_PUBLIC);
-        let confirmed = self.confirm_books(request, true, count, pending, room, out, &mut cut).await;
+        // they are through, also when one of them or a book's read was stopped, CodeRabbit on
+        // #3243. Nothing more is asked after a stop.)
+        let confirmed = match stopped {
+            Some(stop) => Err(Asked::Stop(stop)),
+            None => {
+                self.confirm_at_a_time = self.confirm_at_a_time.saturating_add(crate::run::CONFIRM_PUBLIC);
+                self.confirm_books(request, true, count, pending, room, out, &mut cut).await
+            }
+        };
         if !cut.is_empty() {
             let cut = cut.len();
             out.errors.push(format!(

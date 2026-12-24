@@ -22,13 +22,15 @@ struct Books {
     books: Vec<(&'static str, Vec<String>)>,
     gone: HashSet<String>,
     page: usize,
+    /// The sign-in is turned down for the request that names this alone.
+    stops: Option<&'static str>,
     /// Each request's body, with the mailbox its routing fields name.
     asked: Mutex<Vec<(Option<String>, String)>>,
 }
 
 impl Books {
     fn new(books: Vec<(&'static str, Vec<String>)>, gone: &[&str], page: usize) -> Books {
-        Books { books, gone: gone.iter().map(|id| (*id).to_owned()).collect(), page, asked: Mutex::default() }
+        Books { books, gone: gone.iter().map(|id| (*id).to_owned()).collect(), page, stops: None, asked: Mutex::default() }
     }
 
     fn asked(&self) -> Vec<(Option<String>, String)> {
@@ -64,8 +66,10 @@ impl HttpExchange for Books {
     async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let body = String::from_utf8_lossy(request.body()).into_owned();
         let answer = self.answer(&body);
+        let named: Vec<&str> = body.split("Id=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
+        let stops = self.stops.is_some_and(|stops| named == [stops]);
         self.asked.lock().unwrap().push((request.field("X-PublicFolderMailbox").map(str::to_owned), body));
-        Ok(HttpResponse::new(200, answer.into_bytes()))
+        Ok(HttpResponse::new(if stops { 401 } else { 200 }, answer.into_bytes()))
     }
 }
 
@@ -83,14 +87,27 @@ fn held(book: &str, public: bool, ids: &[&str]) -> BookHeld {
 
 /// Read the picked books of `request` with `room`, their requests going where `routes` says.
 fn read(server: &Books, request: &EwsDirectoryRequest, room: &mut ContactsRoom, routes: &[(&str, &str)], confirms: u32) -> EwsDirectoryResult {
+    let (out, through) = read_until(server, request, room, routes, confirms);
+    assert!(through, "nothing stopped it");
+    out
+}
+
+/// The same, with whether it went through to its end.
+fn read_until(
+    server: &Books,
+    request: &EwsDirectoryRequest,
+    room: &mut ContactsRoom,
+    routes: &[(&str, &str)],
+    confirms: u32,
+) -> (EwsDirectoryResult, bool) {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
     let mut run = public_run(&client, server);
     run.confirm_at_a_time = confirms;
     run.routes = routes.iter().map(|(book, mailbox)| ((*book).to_owned(), Route::for_test(mailbox))).collect();
     let mut out = EwsDirectoryResult::default();
-    crate::standin::block_on(run.read_public_books(request, &mut out, room)).unwrap().ok().unwrap();
+    let through = crate::standin::block_on(run.read_public_books(request, &mut out, room)).unwrap().is_ok();
     assert!(run.route.is_none(), "no book's route is left standing");
-    out
+    (out, through)
 }
 
 fn of<'a>(out: &'a EwsDirectoryResult, book: &str) -> &'a ContactsDownload {
@@ -194,4 +211,35 @@ fn a_confirmed_contact_there_is_no_room_for_is_said() {
         assert!(a.gone.is_empty(), "{:?}", a.gone);
         assert_eq!(out.errors.iter().filter(|e| e.contains("1 address book(s)")).count(), said, "room for {room}: {:?}", out.errors);
     }
+}
+
+/// The same when the server stops the run at the confirmation's next request: the contact there was
+/// no room for is said all the same, and one there was room for is none (CodeRabbit on #3243).
+#[test]
+fn a_confirmed_contact_there_is_no_room_for_is_said_when_the_run_stops_after_it() {
+    for (room, said) in [(4, 1), (5, 0)] {
+        // (Of the two asked for at once one comes back; the other is asked for again by itself.)
+        let server = Books { stops: Some("a-gone"), ..Books::new(vec![("pf-a", ids("a", 4))], &["a-gone"], 2) };
+        let known = held("pf-a", true, &["a-left-out", "a-gone"]);
+        let request = EwsDirectoryRequest { public: vec![book("pf-a")], contact_held: Some(vec![known]), ..request() };
+        let (out, through) = read_until(&server, &request, &mut ContactsRoom::sized(room, 1 << 20), &[], 4);
+        assert!(!through, "stopped");
+        let a = of(&out, "pf-a");
+        assert_eq!((a.contacts.len(), a.complete), (room, false), "room for {room}");
+        assert_eq!(out.errors.iter().filter(|e| e.contains("1 address book(s)")).count(), said, "room for {room}: {:?}", out.errors);
+    }
+}
+
+/// A book cut short is said also when the server stops the run at a book after it, and nothing more
+/// is asked then, not even what the first book's listing left out.
+#[test]
+fn a_book_cut_short_is_said_when_the_run_stops_at_a_later_one() {
+    let server = Books { stops: Some("pf-b"), ..Books::new(vec![("pf-a", ids("a", 4)), ("pf-b", ids("b", 1))], &[], 2) };
+    let known = vec![held("pf-a", true, &["a-left-out"]), held("pf-b", true, &["b-0", "b-1"])];
+    let request = EwsDirectoryRequest { public: vec![book("pf-a"), book("pf-b")], contact_held: Some(known), ..request() };
+    let (out, through) = read_until(&server, &request, &mut ContactsRoom::sized(4, 1 << 20), &[], 4);
+    assert!(!through, "stopped");
+    assert_eq!((of(&out, "pf-a").contacts.len(), of(&out, "pf-a").complete), (2, false));
+    assert_eq!(out.errors.iter().filter(|e| e.contains("1 address book(s)")).count(), 1, "{:?}", out.errors);
+    assert!(server.asked().last().is_some_and(|(_, body)| body.contains("Id=\"pf-b\"")), "the stop is the last word");
 }

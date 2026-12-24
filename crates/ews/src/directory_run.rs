@@ -1256,6 +1256,8 @@ impl<E: HttpExchange> Run<'_, E> {
     async fn confirm_part(&mut self, work: &Pending, room: &mut ContactsRoom, share: usize) -> (Confirmed, Option<Asked>) {
         let mut stop_gone: Vec<String> = Vec::new();
         let mut stop_contacts: Vec<RemoteContact> = Vec::new();
+        // (Every contact the server answered with, kept or not.)
+        let mut stood: Vec<String> = Vec::new();
         let mut walked = 0u32;
         // (More candidates than one run confirms: the window asks at most `MAX_GONE_CONFIRMED`
         // of them, and it rotates with this book's own cursor - the ones the window leaves out
@@ -1276,7 +1278,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let own = outer.min(u32::try_from(share).unwrap_or(u32::MAX));
         self.confirm_at_a_time = own;
         let answered =
-            self.read_contacts_whole_reporting(&asked, room, true, false, &mut stop_gone, &mut Vec::new(), &mut stop_contacts, &mut walked).await;
+            self.read_contacts_whole_reporting(&asked, room, true, false, &mut stop_gone, &mut stood, &mut stop_contacts, &mut walked).await;
         self.confirm_at_a_time = outer.saturating_sub(own.saturating_sub(self.confirm_at_a_time));
         match answered {
             Ok((found, found_whole, full, _hole, missing)) => {
@@ -1297,7 +1299,10 @@ impl<E: HttpExchange> Run<'_, E> {
                 // request goes out after the stop (#1270 review round 34). What the
                 // confirmation walked rides along too: the next window heads where this one
                 // stopped working (#1270 review round 40).)
-                (Confirmed { contacts: stop_contacts, gone: stop_gone, walked, settled: false, full: false }, Some(Asked::Stop(stop)))
+                // (One the server answered with that isn't among those kept had no room: that is
+                // still to be said (CodeRabbit on #3243).)
+                let full = stood.iter().any(|id| !stop_contacts.iter().any(|kept| &kept.id == id));
+                (Confirmed { contacts: stop_contacts, gone: stop_gone, walked, settled: false, full }, Some(Asked::Stop(stop)))
             }
             // (The reader folds every answer it can't use into a hole and a book that isn't whole;
             // an error that still comes out says nothing about the candidates: unsettled.)
