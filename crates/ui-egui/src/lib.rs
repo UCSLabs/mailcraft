@@ -7868,9 +7868,11 @@ impl MailApp {
         // until it ends, as their state is the app's.
         if self.streamer_hides {
             // What runs on without the window stays in reach: Undo Send's wait (its bar names no
-            // message), and agents' questions that time out, which leave the queue as they would.
+            // message; Ctrl+Z, before the bar, as without the canvas), and agents' questions that
+            // time out, which leave the queue as they would.
             // Nothing laid out of the mailbox, so nothing for `ui.inspect` or a click to find.
             self.hit.clear();
+            keys::undo_send_under_canvas(self, &ctx);
             send_later::undo_bar(self, ui);
             agent_gate::expire(self, now_ms());
             // Set here, not by `run`: that refuses everything while the mailbox opens, and the

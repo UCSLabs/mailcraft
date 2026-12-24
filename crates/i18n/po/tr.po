@@ -26435,8 +26435,8 @@ msgstr "GnuPG'nin tam olarak güvendiği anahtarların son okunma zamanı: {when
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
-msgstr "Herhangi bir ekran paylaşılırken, bu monitördeki MailCraft gri bir yüzey gösterir ve adresinizi başlıktan çıkarır. MailCraft'ın adlandıramadığı bir monitör bu monitör sayılır; bu monitör bağlı değilken her monitör sayılır. Sistem pencereyi taşıdığında veya pencere sistem tepsisinden döndüğünde paylaşımda bir iki karelik posta görünebilir, paylaşım başlarken de yarım saniyeye kadar."
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to 2 seconds as sharing starts."
+msgstr "Herhangi bir ekran paylaşılırken, bu monitördeki MailCraft gri bir yüzey gösterir ve adresinizi başlıktan çıkarır. MailCraft'ın adlandıramadığı bir monitör bu monitör sayılır; bu monitör bağlı değilken her monitör sayılır. Sistem pencereyi taşıdığında veya pencere sistem tepsisinden döndüğünde paylaşımda bir iki karelik posta görünebilir, paylaşım başlarken de 2 saniyeye kadar."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

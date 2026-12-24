@@ -102,6 +102,20 @@ fn streamer_modes_grey_window_keeps_undo_send_and_names_no_message() {
 }
 
 #[test]
+fn ctrl_z_on_streamer_modes_grey_canvas_takes_the_message_back() {
+    let (mut h, account) = window();
+    h.state_mut().run("sync.waitBeforeSending", json!({"seconds": 10})).unwrap();
+    write(&mut h, account);
+    let id = h.state_mut().run("compose.send", json!({})).unwrap()["id"].as_u64().unwrap();
+    h.state_mut().streamer_hides = true;
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(3);
+    assert!(h.state().session.undo_send_wait().is_none(), "the wait is called off");
+    assert_eq!(h.state().session.compose.as_ref().and_then(|c| c.draft), Some(id), "the message is back to write");
+}
+
+#[test]
 fn ctrl_z_while_the_undo_bar_shows_takes_the_message_back() {
     let (mut h, account) = window();
     h.state_mut().run("sync.waitBeforeSending", json!({"seconds": 10})).unwrap();

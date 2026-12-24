@@ -22,7 +22,7 @@ const UNKNOWN: u8 = 2;
 /// went Off can't land after the Off forgot the last.
 pub struct Answer {
     pub state: u8,
-    /// When `pw-cli` gave it, in ms since [`SINCE`].
+    /// When `pw-cli` was asked for it, in ms since [`SINCE`].
     pub at: u64,
     /// How many times streamer mode has gone Off.
     pub offs: u64,
@@ -67,8 +67,9 @@ static PROBED_AT: AtomicU64 = AtomicU64::new(0);
 /// How often [`works`] asks again while `pw-cli` hasn't answered: PipeWire can start after
 /// MailCraft at login.
 const PROBE_AGAIN_MS: u64 = 5000;
-/// How long "no screen is shared" holds: a `pw-cli` that hangs as sharing starts never says
-/// otherwise, so an answer older than this hides as an unknown one does. (It answers twice a second.)
+/// How long "no screen is shared" holds, from when `pw-cli` was asked: one that hangs or is slow
+/// as sharing starts never says otherwise, so an answer older than this hides as an unknown one
+/// does. (It is asked twice a second.)
 pub const FRESH_MS: u64 = 2000;
 
 fn answer() -> MutexGuard<'static, Answer> {
@@ -157,6 +158,8 @@ fn watch(ctx: &egui::Context) {
             std::thread::sleep(Duration::from_millis(500));
             continue;
         }
+        // As old as its question: a slow answer is trusted no longer (`FRESH_MS`).
+        let asked = now_ms();
         let listing = list_nodes();
         let now = match listing {
             Ok(out) if out.status.success() => {
@@ -173,7 +176,7 @@ fn watch(ctx: &egui::Context) {
                 UNKNOWN
             }
         };
-        let Some(redraw) = answer().take(offs, now, now_ms()) else {
+        let Some(redraw) = answer().take(offs, now, asked) else {
             // Turned Off while pw-cli ran: asked again as soon as streamer mode is back on.
             continue;
         };

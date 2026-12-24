@@ -25801,8 +25801,8 @@ msgstr "Welke sleutels uw GnuPG volledig vertrouwt, laatst gelezen: {when}. Ze w
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
-msgstr "Zolang een scherm gedeeld wordt, toont MailCraft op deze monitor een grijs vlak en laat het je adres uit de titel weg. Een monitor waarvan MailCraft de naam niet kent, telt als deze, en zolang deze niet aangesloten is, telt elke monitor. Bij het delen kan een beeldje mail te zien zijn als het systeem het venster verplaatst of het uit het systeemvak terugkomt, en tot een halve seconde als het delen begint."
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to 2 seconds as sharing starts."
+msgstr "Zolang een scherm gedeeld wordt, toont MailCraft op deze monitor een grijs vlak en laat het je adres uit de titel weg. Een monitor waarvan MailCraft de naam niet kent, telt als deze, en zolang deze niet aangesloten is, telt elke monitor. Bij het delen kan een beeldje mail te zien zijn als het systeem het venster verplaatst of het uit het systeemvak terugkomt, en tot 2 seconden als het delen begint."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

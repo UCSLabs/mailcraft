@@ -824,7 +824,7 @@ fn streamer_row(app: &mut MailApp, ui: &mut Ui) {
             }
         });
         let combo = combo.response.on_hover_text(tl!(
-            "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
+            "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to 2 seconds as sharing starts."
         ));
         app.hit.add("optionStreamerScreen", 0, combo.rect);
         combo.widget_info(|| {

@@ -25799,8 +25799,8 @@ msgstr "Les clés auxquelles votre GnuPG fait entièrement confiance, lues pour 
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
-msgstr "Tant qu'un écran est partagé, MailCraft sur ce moniteur affiche un fond gris et retire votre adresse de son titre. Un moniteur que MailCraft ne sait pas nommer compte comme celui-ci, et tant que celui-ci n'est pas connecté, tous les moniteurs comptent. Un partage peut montrer une image ou deux de courrier quand le système déplace la fenêtre ou qu'elle revient de la zone de notification, et jusqu'à une demi-seconde au début du partage."
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to 2 seconds as sharing starts."
+msgstr "Tant qu'un écran est partagé, MailCraft sur ce moniteur affiche un fond gris et retire votre adresse de son titre. Un moniteur que MailCraft ne sait pas nommer compte comme celui-ci, et tant que celui-ci n'est pas connecté, tous les moniteurs comptent. Un partage peut montrer une image ou deux de courrier quand le système déplace la fenêtre ou qu'elle revient de la zone de notification, et jusqu'à 2 secondes au début du partage."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

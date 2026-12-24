@@ -26561,8 +26561,8 @@ msgstr "Katerim ključem GnuPG popolnoma zaupa, nazadnje prebrano: {when}. Znova
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
-msgstr "Dokler je kateri koli zaslon v skupni rabi, MailCraft na tem monitorju prikaže sivo ploskev in iz naslova izpusti vaš naslov. Monitor, ki ga MailCraft ne zna poimenovati, šteje za tega, in dokler ta ni povezan, šteje vsak monitor. Pri skupni rabi se lahko pokaže sličica ali dve pošte, ko sistem premakne okno ali se to vrne iz sistemske vrstice, in do pol sekunde ob začetku skupne rabe."
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to 2 seconds as sharing starts."
+msgstr "Dokler je kateri koli zaslon v skupni rabi, MailCraft na tem monitorju prikaže sivo ploskev in iz naslova izpusti vaš naslov. Monitor, ki ga MailCraft ne zna poimenovati, šteje za tega, in dokler ta ni povezan, šteje vsak monitor. Pri skupni rabi se lahko pokaže sličica ali dve pošte, ko sistem premakne okno ali se to vrne iz sistemske vrstice, in do 2 sekund ob začetku skupne rabe."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

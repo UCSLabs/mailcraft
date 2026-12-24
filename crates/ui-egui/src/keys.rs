@@ -920,6 +920,26 @@ pub fn global_shortcuts(app: &mut MailApp, ctx: &egui::Context) {
     }
 }
 
+/// The one key streamer mode's grey canvas takes: Undo in Undo Send's wait, which takes the
+/// message back as the canvas's Undo button does (#950). Only where the shortcuts would run it,
+/// so no key acts on what the canvas hides.
+pub fn undo_send_under_canvas(app: &mut MailApp, ctx: &egui::Context) {
+    if !takes_commands(app) || ctx.egui_wants_keyboard_input() || app.session.undo_send_wait().is_none() || !app.session.undo_send_latest() {
+        return;
+    }
+    let undo = ctx.input(|i| {
+        i.events.iter().any(|e| match *e {
+            egui::Event::Key { key, pressed: true, modifiers, .. } => {
+                key_name(key).is_some_and(|name| resolve(app, &combo(modifiers, name)) == Some("edit.undo"))
+            }
+            _ => false,
+        })
+    });
+    if undo {
+        let _ = app.run("edit.undo", json!({}));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

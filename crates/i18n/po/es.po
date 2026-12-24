@@ -26400,8 +26400,8 @@ msgstr "Qué claves valida plenamente su GnuPG, última lectura: {when}. Se vuel
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
-msgstr "Mientras se comparte cualquier pantalla, MailCraft en este monitor muestra un lienzo gris y deja tu dirección fuera de su título. Un monitor que MailCraft no puede nombrar cuenta como este, y mientras este no está conectado, cuenta cualquier monitor. Al compartir puede verse un fotograma o así de correo cuando el sistema mueve la ventana o vuelve de la bandeja, y hasta medio segundo al empezar a compartir."
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to 2 seconds as sharing starts."
+msgstr "Mientras se comparte cualquier pantalla, MailCraft en este monitor muestra un lienzo gris y deja tu dirección fuera de su título. Un monitor que MailCraft no puede nombrar cuenta como este, y mientras este no está conectado, cuenta cualquier monitor. Al compartir puede verse un fotograma o así de correo cuando el sistema mueve la ventana o vuelve de la bandeja, y hasta 2 segundos al empezar a compartir."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

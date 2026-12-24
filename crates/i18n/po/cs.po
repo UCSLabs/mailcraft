@@ -26495,8 +26495,8 @@ msgstr "Kterým klíčům vaše GnuPG plně důvěřuje, naposledy načteno: {wh
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
-msgstr "Dokud se sdílí jakákoli obrazovka, MailCraft na tomto monitoru zobrazí šedou plochu a vynechá vaši adresu z titulku. Monitor, který MailCraft nedokáže pojmenovat, se počítá jako tento, a dokud tento není připojen, počítá se tak každý monitor. Sdílení může ukázat snímek nebo dva pošty, když okno přesune systém nebo se vrátí z oznamovací oblasti, a až půl sekundy na začátku sdílení."
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to 2 seconds as sharing starts."
+msgstr "Dokud se sdílí jakákoli obrazovka, MailCraft na tomto monitoru zobrazí šedou plochu a vynechá vaši adresu z titulku. Monitor, který MailCraft nedokáže pojmenovat, se počítá jako tento, a dokud tento není připojen, počítá se tak každý monitor. Sdílení může ukázat snímek nebo dva pošty, když okno přesune systém nebo se vrátí z oznamovací oblasti, a až 2 sekundy na začátku sdílení."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

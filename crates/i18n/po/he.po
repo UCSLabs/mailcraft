@@ -26435,8 +26435,8 @@ msgstr "המפתחות שבהם GnuPG נותן אמון מלא, נקראו לא�
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
-msgstr "כל עוד מסך כלשהו משותף, MailCraft בצג זה מציג משטח אפור ומשמיט את הכתובת שלך מהכותרת. צג ש־MailCraft לא יכול לתת לו שם נחשב לצג זה, וכל עוד צג זה אינו מחובר, כל צג נחשב. שיתוף עלול להציג פריים או שניים של דואר כשהמערכת מזיזה את החלון או כשהוא חוזר ממגש המערכת, ועד חצי שנייה בתחילת השיתוף."
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to 2 seconds as sharing starts."
+msgstr "כל עוד מסך כלשהו משותף, MailCraft בצג זה מציג משטח אפור ומשמיט את הכתובת שלך מהכותרת. צג ש־MailCraft לא יכול לתת לו שם נחשב לצג זה, וכל עוד צג זה אינו מחובר, כל צג נחשב. שיתוף עלול להציג פריים או שניים של דואר כשהמערכת מזיזה את החלון או כשהוא חוזר ממגש המערכת, ועד 2 שניות בתחילת השיתוף."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs

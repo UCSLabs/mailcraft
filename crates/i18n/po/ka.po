@@ -26433,8 +26433,8 @@ msgstr "რომელ გასაღებებს ენდობა თქ
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
-msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to half a second as sharing starts."
-msgstr "სანამ რომელიმე ეკრანი გაზიარებულია, MailCraft ამ მონიტორზე აჩვენებს ნაცრისფერ ზედაპირს და სათაურიდან ტოვებს თქვენს მისამართს. მონიტორი, რომლის სახელსაც MailCraft ვერ იგებს, ამ მონიტორად ითვლება, და სანამ ეს მონიტორი არ არის დაკავშირებული, ყველა მონიტორი ითვლება. გაზიარებისას შეიძლება ფოსტის ერთი-ორი კადრი გამოჩნდეს, როცა სისტემა ფანჯარას გადაადგილებს ან ის სისტემური უჯრიდან ბრუნდება, და ნახევარ წამამდე გაზიარების დაწყებისას."
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to 2 seconds as sharing starts."
+msgstr "სანამ რომელიმე ეკრანი გაზიარებულია, MailCraft ამ მონიტორზე აჩვენებს ნაცრისფერ ზედაპირს და სათაურიდან ტოვებს თქვენს მისამართს. მონიტორი, რომლის სახელსაც MailCraft ვერ იგებს, ამ მონიტორად ითვლება, და სანამ ეს მონიტორი არ არის დაკავშირებული, ყველა მონიტორი ითვლება. გაზიარებისას შეიძლება ფოსტის ერთი-ორი კადრი გამოჩნდეს, როცა სისტემა ფანჯარას გადაადგილებს ან ის სისტემური უჯრიდან ბრუნდება, და 2 წამამდე გაზიარების დაწყებისას."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
