@@ -998,6 +998,12 @@ impl Rule {
         if except.is_empty() { format!("When {when}: {then}") } else { format!("When {when}, except if {except}: {then}") }
     }
 
+    /// Whether it runs here: when it is switched on, or, on new mail, when its server last had it
+    /// on.
+    pub fn runs(&self) -> bool {
+        self.enabled || self.server.as_ref().is_some_and(|s| s.synced_enabled)
+    }
+
     /// Whether it names the category `name`, as a rule matches a category
     /// ([`crate::sync::same_category`]): in a condition or an exception, or (`whole`) in
     /// Categorize too.

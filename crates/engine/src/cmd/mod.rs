@@ -235,6 +235,8 @@ mod rules_archive_tests;
 #[cfg(test)]
 mod rules_budget_tests;
 #[cfg(test)]
+mod rules_categories_tests;
+#[cfg(test)]
 mod rules_edit_agent_tests;
 #[cfg(test)]
 mod rules_edit_tests;

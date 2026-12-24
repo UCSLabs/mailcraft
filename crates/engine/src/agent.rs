@@ -1255,7 +1255,7 @@ fn gathered(made: Vec<(String, Id)>) -> Option<MadeInOutlook> {
 /// make there, counted as the rule calls count it ([`rules_make_in_outlook`]).
 pub(crate) fn rules_in_outlook(mb: &Mailbox) -> Vec<(String, Id)> {
     let mut out = Vec::new();
-    for r in mb.rules.iter().filter(|r| runs_on_new_mail(r)) {
+    for r in mb.rules.iter().filter(|r| r.runs()) {
         rule_makes_in_outlook(mb, r, one_account(r), Counted::Alone, &mut out);
     }
     out
@@ -1285,7 +1285,7 @@ fn undo_reaches_in_outlook(now: &Mailbox, back: &Mailbox) -> Vec<(String, Id)> {
     // server's is read, and what a rule gives its mail is made there then: judged on the list as
     // it is kept in step.
     let lists = |a: Id| if back.synced_list_owner(a).is_none() && now.synced_list_owner(a).is_some() { now } else { back };
-    for r in back.rules.iter().filter(|r| runs_on_new_mail(r) && reached(&changed, r)) {
+    for r in back.rules.iter().filter(|r| r.runs() && reached(&changed, r)) {
         match one_account(r) {
             Some(a) => rule_makes_in_outlook(lists(a), r, Some(a), Counted::Alone, &mut out),
             // A rule for every account's mail: what it does with the mail of the accounts the step
@@ -1320,12 +1320,6 @@ fn lists_differ(now: &Mailbox, to: &Mailbox) -> bool {
 /// are looked up on.
 pub(crate) fn undo_changes_what_rules_read(now: &Mailbox, to: &Mailbox) -> bool {
     to.rules == now.rules && (!changed_accounts(now, to).is_empty() || lists_differ(now, to))
-}
-
-/// Whether a rule runs here: when it is switched on, or, on new mail, when its server last had it
-/// on.
-fn runs_on_new_mail(r: &mailcraft_model::Rule) -> bool {
-    r.enabled || r.server.as_ref().is_some_and(|s| s.synced_enabled)
 }
 
 /// The categories the rules a call makes, switches on or off, deletes, moves, keeps elsewhere or
@@ -1410,9 +1404,9 @@ fn beside_makes_in_outlook(s: &Session, id: &str, params: &Value) -> Vec<(String
     // The rules for the mail of `account` (0: each for whichever mail it is for) that a change of
     // what `reads` reads reaches; every rule for that mail when nothing in particular is read.
     let reached = |account: Id, reads: Option<fn(&mailcraft_model::Rule) -> bool>| {
-        mb.rules.iter().filter(move |r| {
-            runs_on_new_mail(r) && (account == 0 || r.is_for(account)) && reads.is_none_or(|reads| read_beside(mb, account, r, reads))
-        })
+        mb.rules
+            .iter()
+            .filter(move |r| r.runs() && (account == 0 || r.is_for(account)) && reads.is_none_or(|reads| read_beside(mb, account, r, reads)))
     };
     match id {
         _ if id.starts_with("junk.") => {
@@ -1466,7 +1460,7 @@ fn beside_makes_in_outlook(s: &Session, id: &str, params: &Value) -> Vec<(String
             if !mailcraft_model::sync::same_category(from.trim(), &to) {
                 for (was, now) in mb.rules.iter().zip(&after.rules) {
                     let reads = was.conditions != now.conditions || was.exceptions != now.exceptions || now.names_category(&to, false);
-                    if runs_on_new_mail(now) && reads {
+                    if now.runs() && reads {
                         rule_makes_in_outlook(&after, now, one_account(now), Counted::WithOthers, &mut out);
                     }
                 }
@@ -1523,7 +1517,7 @@ fn rule_makes_in_outlook(mb: &Mailbox, r: &mailcraft_model::Rule, from: Option<I
         }
     }
     let own = (counted != Counted::Others).then_some(r);
-    let others = mb.rules.iter().filter(|x| counted != Counted::Alone && x.id != r.id && runs_on_new_mail(x) && runs_with(x));
+    let others = mb.rules.iter().filter(|x| counted != Counted::Alone && x.id != r.id && x.runs() && runs_with(x));
     let given = own.into_iter().chain(others).flat_map(|x| x.actions.iter());
     for action in given {
         let mailcraft_model::Action::Categorize(name) = action else { continue };

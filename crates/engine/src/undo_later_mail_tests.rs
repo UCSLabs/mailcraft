@@ -41,6 +41,27 @@ fn with_subject(s: &Session, subject: &str) -> Option<Id> {
     s.mailbox.messages.values().find(|m| m.subject == subject).map(|m| m.id)
 }
 
+/// A rule that categorizes mail which arrived after a step puts a name on the list the accounts
+/// share (#2171): undoing that step leaves it there, and takes off only what the step put on.
+#[test]
+fn undo_keeps_a_category_a_rule_listed_for_mail_that_came_in_after_it() {
+    let (mut s, a, inbox, id) = imap();
+    let conditions = json!([{"type": "subjectContains", "value": "Weekly"}]);
+    let actions = json!([{"type": "categorize", "value": "Rule Made"}]);
+    s.run("rules.add", &json!({"name": "T", "account": a, "conditions": conditions, "actions": actions})).unwrap();
+    s.run("mail.categorize", &json!({"ids": [id], "category": "By hand", "value": true})).unwrap();
+    arrives(&mut s, a, Some(inbox), 6, vec![received(6, "Weekly")]);
+    let on = |s: &Session, name: &str| s.mailbox.category(name).is_some();
+    assert!(on(&s, "By hand") && on(&s, "Rule Made"));
+
+    s.run("edit.undo", &json!({})).unwrap();
+    assert!(!on(&s, "By hand") && on(&s, "Rule Made"));
+    assert!(s.mailbox.message(with_subject(&s, "Weekly").unwrap()).unwrap().has_category("Rule Made"));
+    s.run("edit.redo", &json!({})).unwrap();
+    assert!(on(&s, "By hand") && on(&s, "Rule Made"));
+    assert_eq!(s.mailbox.categories.iter().filter(|c| c.name == "Rule Made").count(), 1);
+}
+
 #[test]
 fn undo_of_a_flag_keeps_mail_that_came_in_after_it() {
     let (mut s, a, inbox, plans) = imap();

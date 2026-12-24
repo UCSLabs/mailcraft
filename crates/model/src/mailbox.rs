@@ -45,6 +45,8 @@ pub const MAX_RULES: usize = 500;
 pub const MAX_ACCOUNTS: usize = 1_000;
 pub const MAX_FOLDERS: usize = 50_000;
 pub const MAX_CATEGORIES: usize = 1_000;
+/// Most categories a list has for the owner to make one more on it, by hand or by a rule.
+pub const MAX_MADE_CATEGORIES: usize = 200;
 /// Most shared mailboxes one account opens ([`Mailbox::add_shared_mailbox`]).
 pub const MAX_SHARED: usize = 20;
 /// Most folders one account's Favorites from its server hold ([`Mailbox::server_favorites`]).
@@ -4570,7 +4572,7 @@ impl Mailbox {
                     } else {
                         std::borrow::Cow::Borrowed(&rule.actions)
                     };
-                    let (did, problem) = self.act(id, &actions, clock);
+                    let (did, problem) = self.act(id, &actions, Some(ruled), clock);
                     if did {
                         ran.push(rule.name.clone());
                     }
@@ -4674,7 +4676,7 @@ impl Mailbox {
                 } else {
                     std::borrow::Cow::Borrowed(&rule.actions)
                 };
-                if self.act(id, &actions, clock).0 {
+                if self.act(id, &actions, Some(account), clock).0 {
                     ran.push(rule.name.clone());
                 }
             }
@@ -4814,7 +4816,7 @@ impl Mailbox {
         if !rule.matches_in(m, &self.rule_matching(&rule, account, clock.zone)) {
             return false;
         }
-        self.act(id, &rule.actions, clock).0
+        self.act(id, &rule.actions, None, clock).0
     }
 
     /// Whether message `id` lies in its account's Deleted Items, or a folder under it: looked for
@@ -4843,15 +4845,21 @@ impl Mailbox {
     /// folder gone) or changes nothing (a mark the message has already, a move into the folder it
     /// is in, a delete of mail in Deleted Items), so that Run Rules Now doesn't count it.
     /// Also returns why a move into a folder that exists failed, for the IMAP run to report.
-    fn act(&mut self, id: Id, actions: &[Action], clock: &crate::RuleClock) -> (bool, Option<String>) {
+    ///
+    /// A category it names goes on the list of the account the message ends up in, and of the one
+    /// each copy is in ([`Mailbox::list_rule_categories`]). `ruled`: the account whose rules run on
+    /// the message one after another, as those before this one may have categorized what it takes
+    /// into another account; `None` for a rule run alone.
+    fn act(&mut self, id: Id, actions: &[Action], ruled: Option<Id>, clock: &crate::RuleClock) -> (bool, Option<String>) {
+        let came_from = self.message(id).map(|m| m.account);
         let mut ordered: Vec<&Action> = actions.iter().collect();
         ordered.sort_by_key(|a| a.stage());
         let (mut did, mut problem) = (false, None);
-        // The categories it was given, for the list of the account it ends up in: a move into
-        // another account's folder comes after them ([`Action::stage`]), and so does a copy, for
-        // the list of the account the copy is in.
-        let mut categorized: Vec<String> = Vec::new();
-        let mut copied_into: Vec<Id> = Vec::new();
+        // The categories it names, and whether it put each on (the message may have had it). They
+        // are listed last, as a move or a copy into another account's folder comes after them
+        // ([`Action::stage`]).
+        let mut named: Vec<(String, bool)> = Vec::new();
+        let mut copies: Vec<Id> = Vec::new();
         for action in ordered {
             if self.message(id).is_none() {
                 break;
@@ -4878,11 +4886,7 @@ impl Mailbox {
                     let jmap = |m: &Message| self.account(m.account).is_some_and(|a| a.kind == AccountKind::Jmap);
                     let never_whole = self.message(id).is_some_and(|m| m.unfetched && jmap(m));
                     let copy = if self.is_send_queue(*folder) || never_whole { None } else { self.copy_message_marked(id, *folder, at).ok() };
-                    if let Some(account) = copy.and_then(|c| self.message(c)).map(|m| m.account)
-                        && !copied_into.contains(&account)
-                    {
-                        copied_into.push(account);
-                    }
+                    copies.extend(copy);
                     did |= copy.is_some();
                 }
                 // To Deleted Items, as Outlook's "delete it" does, and never for good: mail in
@@ -4900,9 +4904,12 @@ impl Mailbox {
                     // Only what it changes counts: a mark it has already is no change.
                     let was = (m.read, m.flag, m.flag_due, m.importance, m.categories.len());
                     match change {
-                        Action::Categorize(c) if !m.has_category(c) => {
-                            m.categories.push(c.clone());
-                            categorized.push(c.clone());
+                        Action::Categorize(c) => {
+                            let new = !m.has_category(c);
+                            if new {
+                                m.categories.push(c.clone());
+                            }
+                            named.push((c.clone(), new));
                         }
                         Action::Flag => m.flag = crate::FlagStatus::Flagged,
                         Action::FlagFor(when) => {
@@ -4922,13 +4929,43 @@ impl Mailbox {
                 }
             }
         }
-        let kept = self.message(id).map(|m| m.account);
-        for account in kept.into_iter().chain(copied_into) {
-            for c in &categorized {
-                self.adopt_category(account, c);
-            }
+        for item in std::iter::once(id).chain(copies) {
+            self.list_rule_categories(item, &named, came_from, ruled);
         }
         (did, problem)
+    }
+
+    /// Put the categories a rule named (`named`, each with whether it put it on just now) that
+    /// message `id` carries on the list its account's items use, as one put on by hand goes there
+    /// (#2171): one it put on takes the list's spelling, and one the list hasn't got joins it. Of a
+    /// message in another account than the one it `came_from`, so do those the rules for `ruled`'s
+    /// mail name, one of which may have put them on before.
+    fn list_rule_categories(&mut self, id: Id, named: &[(String, bool)], came_from: Option<Id>, ruled: Option<Id>) {
+        let Some(m) = self.message(id).filter(|m| !m.categories.is_empty()) else { return };
+        let account = m.account;
+        let mut names: Vec<(String, bool)> = named.iter().filter(|(name, _)| m.has_category(name)).cloned().collect();
+        if let Some(ruled) = ruled.filter(|_| came_from != Some(account)) {
+            for rule in self.rules.iter().filter(|r| r.is_for(ruled) && r.runs()) {
+                for action in &rule.actions {
+                    if let Action::Categorize(name) = action
+                        && m.has_category(name)
+                        && !names.iter().any(|(n, _)| same_category(n, name))
+                    {
+                        names.push((name.clone(), false));
+                    }
+                }
+            }
+        }
+        for (name, put_on) in names {
+            self.list_rule_category(account, &name);
+            let Some(listed) = self.category_of(account, &name).map(|c| &c.name).filter(|listed| put_on && **listed != name) else { continue };
+            let listed = listed.clone();
+            if let Ok(m) = self.message_mut(id)
+                && let Some(c) = m.categories.iter_mut().find(|c| **c == name)
+            {
+                *c = listed;
+            }
+        }
     }
 
     // ---- contacts, events, tasks ----
@@ -6215,8 +6252,21 @@ impl Mailbox {
         }
     }
 
-    /// Put a category that a rule gave an item of `account` on the account's own list, in the
-    /// shared list's colour: the rule isn't any one account's.
+    /// Put a category that a rule gives mail of `account` on the list that account's items use,
+    /// when the list hasn't got it: in the shared list's colour, else in grey, so that it can be
+    /// given one. Not one that isn't a category's name, nor on a list that is read-only here or
+    /// has no room for one made by hand ([`MAX_MADE_CATEGORIES`]): the mail carries it all the same.
+    fn list_rule_category(&mut self, account: Id, name: &str) {
+        if !crate::remote::is_category_name_cut(name)
+            && self.category_of(account, name).is_none()
+            && self.categories_of(account).len() < MAX_MADE_CATEGORIES
+        {
+            let _ = self.set_category(account, name, self.category_color(name));
+        }
+    }
+
+    /// Put a category that a to-do carries into `account` on the account's own list, in the
+    /// shared list's colour.
     fn adopt_category(&mut self, account: Id, name: &str) {
         if self.category_list_owner(account).is_some() && self.category_of(account, name).is_none() {
             let _ = self.set_category(account, name, self.category_color(name));
