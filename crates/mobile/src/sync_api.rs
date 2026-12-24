@@ -223,7 +223,7 @@ impl Core {
                     return Ok((a.email.clone(), OAuthProvider::Google));
                 }
                 if a.kind != AccountKind::Microsoft || a.is_shared() {
-                    return Err(fail(lang, words("This account doesn't sign in on a provider's page.")));
+                    return Err(fail(lang, words("This account doesn't sign in on a page of its provider.")));
                 }
                 Ok((a.email.clone(), OAuthProvider::Microsoft))
             })

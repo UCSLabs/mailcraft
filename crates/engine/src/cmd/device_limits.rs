@@ -6,7 +6,8 @@
 //! - `account.deviceLimits` reads them, sets them (a device that had none starts with a phone's
 //!   defaults), or takes them away.
 //! - `account.trimDevice` keeps the mailbox within them: mail older than its account's window
-//!   leaves this device; past the cap of messages the oldest leave; past the cap of storage the
+//!   leaves this device (an IMAP account's goes back to its headers instead: it isn't listed from
+//!   the server again once it left, #2804); past the cap of messages the oldest leave; past the cap of storage the
 //!   oldest go back to their headers first, and leave only when that isn't enough. Only mail the
 //!   server has as it is here may leave or be thinned ([`OfflineWindow::server_copies`]): never
 //!   the Outbox, Drafts, a held message, one not uploaded yet or with a change the server hasn't
@@ -37,7 +38,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"storage"?: number (bytes of mail kept on this device, 50 MB to 64 GB), "messages"?: number (messages kept on this device, 2000 to 500000), "defaults"?: number (the version of the phone's defaults the mailbox was moved to), "off"?: true (no limits: a computer's way)} — a device that can't hold a whole mailbox (a phone): mail older than an account's mail to keep offline isn't listed from the server at all, and past either cap the oldest mail goes back to its headers, then leaves this device (never the server, never mail not sent or uploaded yet). With nothing given, changes nothing. Answers {"on": bool, "storage": number, "messages": number, "defaults": number}"#),
         CommandSpec::new("account.trimDevice", "Keep Mail Within This Device's Limits", "File › Info", trim_device)
             .pure()
-            .params(r#"{"most"?: number (default and at most 100000)} — on a device with limits (account.deviceLimits): mail older than its account's mail to keep offline leaves this device; past the cap of messages the oldest leave; past the cap of storage the oldest go back to their headers and preview first, then leave. Only mail the server has as it is here: never the Outbox, Drafts, held mail, mail not uploaded or with a change waiting to go up, the message shown or one fetched this session. Nothing on the server changes. Not an undo step. Answers {"thinned": number, "dropped": number, "bytes": number (estimated, kept after), "messages": number (kept after), "left": number (still to do, past "most")}"#),
+            .params(r#"{"most"?: number (default and at most 100000)} — on a device with limits (account.deviceLimits): mail older than its account's mail to keep offline leaves this device (an IMAP account's goes back to its headers and preview); past the cap of messages the oldest leave; past the cap of storage the oldest go back to their headers and preview first, then leave. Only mail the server has as it is here: never the Outbox, Drafts, held mail, mail not uploaded or with a change waiting to go up, the message shown or one fetched this session. Nothing on the server changes. Not an undo step. Answers {"thinned": number, "dropped": number, "bytes": number (estimated, kept after), "messages": number (kept after), "left": number (still to do, past "most")}"#),
     ]
 }
 
@@ -111,8 +112,9 @@ pub fn local_bytes(m: &Message) -> u64 {
     HEADER_BYTES.saturating_add(m.subject.len() as u64).saturating_add(content_bytes(m))
 }
 
-/// The messages of the Microsoft accounts that have a change the server hasn't heard of, or are
-/// named by one waiting to go up.
+/// The messages of the Microsoft and IMAP accounts that have a change the server hasn't heard of,
+/// or are named by one waiting to go up. (An IMAP message moved here has no UID until the move is
+/// made there: [`OfflineWindow::server_copies`] leaves it alone.)
 fn waiting_to_go(s: &Session) -> HashSet<Id> {
     let mut ids = HashSet::new();
     let accounts: Vec<Id> = s.mailbox.accounts.iter().filter(|a| a.kind == AccountKind::Microsoft).map(|a| a.id).collect();
@@ -129,6 +131,9 @@ fn waiting_to_go(s: &Session) -> HashSet<Id> {
             }
         }
     }
+    let imap = s.mailbox.messages.values().filter(|m| m.synced.is_some_and(|base| super::account::flag_changes(m, base).is_some()));
+    ids.extend(imap.map(|m| m.id));
+    ids.extend(s.mailbox.messages.values().filter(|m| m.gmail_move_waiting().is_some()).map(|m| m.id));
     for q in &s.mailbox.queued {
         if let Queued::CopyMessage { copy, .. } = q {
             ids.insert(*copy);
@@ -141,14 +146,29 @@ fn waiting_to_go(s: &Session) -> HashSet<Id> {
 struct Tally {
     steps: Vec<(Id, Step)>,
     gone: HashSet<Id>,
+    /// What thinning released of each message thinned.
+    thinned: HashMap<Id, u64>,
     count: u64,
     bytes: u64,
 }
 
 impl Tally {
-    /// `m` leaves this device; `already` of its bytes were counted off by thinning it.
-    fn leave(&mut self, m: &Message, already: u64) {
+    /// `m` goes back to its headers, when it is more than that here. (What it releases is the
+    /// content less the preview it keeps.)
+    fn thin(&mut self, s: &Session, m: &Message) {
+        let content = content_bytes(m);
+        if content > 0 && !m.unfetched && !self.gone.contains(&m.id) && !self.thinned.contains_key(&m.id) {
+            let released = content.saturating_sub(super::offline::preview_of(s, m.id).len() as u64);
+            self.thinned.insert(m.id, released);
+            self.steps.push((m.id, Step::Thin));
+            self.bytes = self.bytes.saturating_sub(released);
+        }
+    }
+
+    /// `m` leaves this device (what thinning it released was counted off already).
+    fn leave(&mut self, m: &Message) {
         if self.gone.insert(m.id) {
+            let already = self.thinned.get(&m.id).copied().unwrap_or(0);
             self.steps.push((m.id, Step::Drop));
             self.count = self.count.saturating_sub(1);
             self.bytes = self.bytes.saturating_sub(local_bytes(m).saturating_sub(already));
@@ -163,13 +183,14 @@ fn plan(s: &Session) -> Vec<(Id, Step)> {
     let copies = OfflineWindow::server_copies(mb);
     let window = OfflineWindow::of(mb, s.now());
     let waiting = waiting_to_go(s);
-    // (Only a Microsoft account's mail: the one kind a phone keeps in step.)
-    let microsoft: HashSet<Id> = mb.accounts.iter().filter(|a| a.kind == AccountKind::Microsoft).map(|a| a.id).collect();
+    // (Only mail of the kinds a phone keeps in step: a Microsoft account's, and an IMAP one's.)
+    let of = |kind| mb.accounts.iter().filter(|a| a.kind == kind).map(|a| a.id).collect::<HashSet<Id>>();
+    let (microsoft, imap) = (of(AccountKind::Microsoft), of(AccountKind::Imap));
     let mut may: Vec<&Message> = mb
         .messages
         .values()
         .map(|m| &**m)
-        .filter(|m| microsoft.contains(&m.account) && !copies.within(m) && m.returned == 0)
+        .filter(|m| (microsoft.contains(&m.account) || imap.contains(&m.account)) && !copies.within(m) && m.returned == 0)
         .filter(|m| !waiting.contains(&m.id) && !s.kept_for_now.contains(&m.id) && !s.sel.messages.contains(&m.id))
         .collect();
     let age = |m: &Message| if m.received != 0 { m.received } else { m.date };
@@ -177,41 +198,34 @@ fn plan(s: &Session) -> Vec<(Id, Step)> {
     let mut t = Tally {
         steps: Vec::new(),
         gone: HashSet::new(),
+        thinned: HashMap::new(),
         count: mb.messages.len() as u64,
         bytes: mb.messages.values().map(|m| local_bytes(m)).fold(0u64, u64::saturating_add),
     };
-    // Older than its account's window: not listed on this device at all.
+    // Older than its account's window: not listed on this device at all; an IMAP account's stays
+    // as its headers and preview.
     for m in may.iter().filter(|m| !window.within(m)) {
-        t.leave(m, 0);
+        if imap.contains(&m.account) { t.thin(s, m) } else { t.leave(m) }
     }
     // Past the cap of messages: the oldest leave.
     for m in &may {
         if t.count <= limits.messages {
             break;
         }
-        t.leave(m, 0);
+        t.leave(m);
     }
     // Past the cap of storage: the oldest go back to their headers, then leave.
-    // (What thinning releases is the content less the preview it keeps.)
-    let mut thinned: HashMap<Id, u64> = HashMap::new();
     for m in &may {
         if t.bytes <= limits.storage {
             break;
         }
-        let content = content_bytes(m);
-        if content > 0 && !m.unfetched && !t.gone.contains(&m.id) {
-            let released = content.saturating_sub(super::offline::preview_of(s, m.id).len() as u64);
-            thinned.insert(m.id, released);
-            t.steps.push((m.id, Step::Thin));
-            t.bytes = t.bytes.saturating_sub(released);
-        }
+        t.thin(s, m);
     }
     for m in &may {
         if t.bytes <= limits.storage {
             break;
         }
-        let already = thinned.get(&m.id).copied().unwrap_or(0);
-        t.leave(m, already);
+        t.leave(m);
     }
     let Tally { mut steps, gone, .. } = t;
     // (A message thinned and then left is only left.)

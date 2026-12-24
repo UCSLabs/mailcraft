@@ -21080,7 +21080,7 @@ msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see 
 msgstr "UCS Labs 的名称和标志是 UCS Care Group Limited 的商标；请参阅 TRADEMARKS.md。"
 
 #. what a command says
-#: crates/mobile/src/sync_api.rs
+#: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
 #, fuzzy
 msgid "The account can't be signed in now."
 msgstr "目前无法登录该账户。"
@@ -21574,6 +21574,16 @@ msgstr "该证书不是由该计算机信任的证书颁发机构颁发的。"
 #, fuzzy
 msgid "The certificates and keys couldn't be looked for."
 msgstr "无法查找证书和密钥。"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "The check of the mail servers couldn't be started."
+msgstr ""
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "The check of the mail servers stopped unexpectedly."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -22970,6 +22980,11 @@ msgstr "服务器繁忙。请几分钟后重试。"
 msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
 msgstr "服务器上已没有在线存档：其中尚未到达服务器的更改已丢失"
 
+#. what a command says
+#: crates/mobile/src/fetch.rs
+msgid "The server of this account can't be searched from the phone yet."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -23844,7 +23859,7 @@ msgstr "此账户不从 MailCraft 发送邮件，因此无法通过邮件退订�
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
-msgid "This account doesn't sign in on a provider's page."
+msgid "This account doesn't sign in on a page of its provider."
 msgstr "此账户不在提供商的页面上登录。"
 
 #. interface
@@ -23864,6 +23879,11 @@ msgstr "此账户没有可用于发送回复的邮件服务器。"
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "此账户未使用 Microsoft 登录"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "This account is already on the phone."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24812,6 +24832,11 @@ msgstr "无法读取此联系人。"
 msgid "This phone"
 msgstr "此手机"
 
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "This phone's secure store couldn't keep the password, so nothing was kept."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/select.rs
 #, fuzzy
@@ -25492,6 +25517,11 @@ msgstr "输入接收邮件服务器的名称"
 msgid "Type the outgoing server's password"
 msgstr "输入发件服务器的密码"
 
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "Type the password."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -25509,6 +25539,11 @@ msgstr "输入您的地址，MailCraft 会查找您的邮件服务器和登录�
 #, fuzzy
 msgid "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
 msgstr "输入电子邮件地址，MailCraft 会查找其余设置：Microsoft 365、Outlook.com、Google 及其他服务商；也可以使用仅保存在此设备上的邮箱。"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "Type your whole e-mail address."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

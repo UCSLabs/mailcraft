@@ -21093,7 +21093,7 @@ msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see 
 msgstr "UCS Labs の名称とロゴは UCS Care Group Limited の商標です。TRADEMARKS.md を参照してください。"
 
 #. what a command says
-#: crates/mobile/src/sync_api.rs
+#: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
 #, fuzzy
 msgid "The account can't be signed in now."
 msgstr "このアカウントは現在サインインできません。"
@@ -21587,6 +21587,16 @@ msgstr "証明書は、このコンピューターが信頼する認証機関に
 #, fuzzy
 msgid "The certificates and keys couldn't be looked for."
 msgstr "証明書と鍵を検索できませんでした。"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "The check of the mail servers couldn't be started."
+msgstr ""
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "The check of the mail servers stopped unexpectedly."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -22983,6 +22993,11 @@ msgstr "サーバーがビジー状態です。数分後にもう一度お試し
 msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
 msgstr "サーバーにオンライン アーカイブがなくなりました。サーバーに届いていなかった変更は失われました"
 
+#. what a command says
+#: crates/mobile/src/fetch.rs
+msgid "The server of this account can't be searched from the phone yet."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -23857,7 +23872,7 @@ msgstr "このアカウントは MailCraft からメールを送信しないた�
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
-msgid "This account doesn't sign in on a provider's page."
+msgid "This account doesn't sign in on a page of its provider."
 msgstr "このアカウントはプロバイダーのページでサインインしません。"
 
 #. interface
@@ -23877,6 +23892,11 @@ msgstr "このアカウントには、返答を送信するメール サーバ�
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "このアカウントには Microsoft のサインインがありません"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "This account is already on the phone."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24825,6 +24845,11 @@ msgstr "この連絡先を読み取れませんでした。"
 msgid "This phone"
 msgstr "このスマートフォン"
 
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "This phone's secure store couldn't keep the password, so nothing was kept."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/select.rs
 #, fuzzy
@@ -25505,6 +25530,11 @@ msgstr "受信メール サーバーの名前を入力してください"
 msgid "Type the outgoing server's password"
 msgstr "送信サーバーのパスワードを入力してください"
 
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "Type the password."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -25522,6 +25552,11 @@ msgstr "アドレスを入力してください。MailCraft がメール サー�
 #, fuzzy
 msgid "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
 msgstr "メール アドレスを入力すると、残りは MailCraft が見つけます: Microsoft 365、Outlook.com、Google などのプロバイダー、またはこのデバイス上のみのメールボックス"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "Type your whole e-mail address."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

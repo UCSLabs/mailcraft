@@ -13,7 +13,7 @@
 //! - **Bounded**: a message larger than a synchronisation takes whole is refused (it stays as it
 //!   is here); nothing is downloaded whole while the server doesn't say how large it is, and is
 //!   asked for again; and one request brings at most so many bytes; what it didn't get to is
-//!   asked for again.
+//!   asked for again. A request may ask for less than that ([`ImapFetchRequest::most_bytes`]).
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,7 +29,7 @@ use crate::{NetError, kinds, scrub};
 /// Most messages one request asks for.
 const MOST: usize = 100;
 /// Most bytes of messages one request brings; the rest waits for the next.
-const MOST_BYTES: usize = 64 * 1024 * 1024;
+const MOST_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Fetch the messages `request` names, whole, signing in with `secret` (the password, or the
 /// access token of an account that signs in with OAuth). Never fails as a whole: what couldn't
@@ -83,6 +83,9 @@ fn fetch_into(request: &ImapFetchRequest, secret: &str, cancel: &AtomicBool, lan
             return;
         }
     };
+    let least = |asked: u64, most: u64| if asked == 0 { most } else { asked.min(most) };
+    let largest = least(request.most_bytes, MAX_MESSAGE);
+    let most_total = usize::try_from(least(request.most_total, MOST_BYTES)).unwrap_or(usize::MAX);
     let mut bytes = 0usize;
     'mailboxes: for (remote, keys) in by_mailbox {
         let Some(mailbox) = mailboxes.iter().find(|m| kinds::selectable(m) && kinds::remote_name(m) == remote) else {
@@ -140,12 +143,13 @@ fn fetch_into(request: &ImapFetchRequest, secret: &str, cancel: &AtomicBool, lan
                     continue;
                 }
             };
-            if size > MAX_MESSAGE {
+            if size > largest {
+                out.too_large.push(key.write());
                 out.failed.push(key.write());
                 continue;
             }
             // One that would take the request past what it brings waits for the next.
-            if bytes > 0 && bytes.saturating_add(usize::try_from(size).unwrap_or(usize::MAX)) > MOST_BYTES {
+            if bytes > 0 && bytes.saturating_add(usize::try_from(size).unwrap_or(usize::MAX)) > most_total {
                 break 'mailboxes;
             }
             match imap.uid_fetch_message(key.uid) {

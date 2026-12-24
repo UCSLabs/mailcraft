@@ -196,6 +196,7 @@ impl Core {
                 color: a.color.map(rgb),
                 kind: account_kind(a.kind).to_string(),
                 provider: a.oauth.as_ref().map_or("", |o| o.provider.code()).to_string(),
+                password_sign_in: crate::mail_accounts::with_password(a),
             });
             let folders = text::first(s.mailbox.folders.iter().filter(|f| wanted(f.account)), MAX_FOLDERS, |f| FolderRecord {
                 id: f.id,

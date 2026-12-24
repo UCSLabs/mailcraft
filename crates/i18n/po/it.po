@@ -21080,7 +21080,7 @@ msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see 
 msgstr "Il nome e il logo di UCS Labs sono marchi di UCS Care Group Limited; vedere TRADEMARKS.md."
 
 #. what a command says
-#: crates/mobile/src/sync_api.rs
+#: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
 #, fuzzy
 msgid "The account can't be signed in now."
 msgstr "Al momento non è possibile accedere con l'account."
@@ -21576,6 +21576,16 @@ msgstr "Il certificato non è stato emesso da un'autorità di certificazione di 
 #, fuzzy
 msgid "The certificates and keys couldn't be looked for."
 msgstr "Non è stato possibile cercare i certificati e le chiavi."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "The check of the mail servers couldn't be started."
+msgstr ""
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "The check of the mail servers stopped unexpectedly."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -22973,6 +22983,11 @@ msgstr "Il server è occupato. Riprova tra qualche minuto."
 msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
 msgstr "Il server non ha più l'archivio online: le modifiche fatte che non avevano raggiunto il server sono perse"
 
+#. what a command says
+#: crates/mobile/src/fetch.rs
+msgid "The server of this account can't be searched from the phone yet."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -23854,7 +23869,7 @@ msgstr "Questo account non invia posta da MailCraft, quindi non può disiscriver
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
-msgid "This account doesn't sign in on a provider's page."
+msgid "This account doesn't sign in on a page of its provider."
 msgstr "Questo account non accede sulla pagina di un provider."
 
 #. interface
@@ -23874,6 +23889,11 @@ msgstr "Questo account non ha un server di posta tramite cui inviare la risposta
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "Questo account non ha un accesso con Microsoft"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "This account is already on the phone."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24831,6 +24851,11 @@ msgstr "Non è stato possibile leggere questo contatto."
 msgid "This phone"
 msgstr "Questo telefono"
 
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "This phone's secure store couldn't keep the password, so nothing was kept."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/select.rs
 #, fuzzy
@@ -25510,6 +25535,11 @@ msgstr "Digitare il nome del server della posta in arrivo"
 msgid "Type the outgoing server's password"
 msgstr "Digita la password del server in uscita"
 
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "Type the password."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -25527,6 +25557,11 @@ msgstr "Digitare il proprio indirizzo. MailCraft trova i server di posta e il mo
 #, fuzzy
 msgid "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
 msgstr "Digitare il proprio indirizzo di posta elettronica e MailCraft trova il resto: Microsoft 365, Outlook.com, Google e altri provider, oppure una cassetta postale solo su questo dispositivo"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "Type your whole e-mail address."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

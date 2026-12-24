@@ -107,6 +107,7 @@ fn setup(s: &Session) -> TaskSetup {
         color: a.color.map(crate::queries::rgb),
         kind: account_kind(a.kind).to_string(),
         provider: a.oauth.as_ref().map_or("", |o| o.provider.code()).to_string(),
+        password_sign_in: crate::mail_accounts::with_password(a),
     });
     let (answered, sent_to) = match s.mailbox.local_tasks {
         LocalTasks::Unasked => (false, None),

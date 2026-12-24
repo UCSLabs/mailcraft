@@ -21155,7 +21155,7 @@ msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see 
 msgstr "Název a logo UCS Labs jsou ochranné známky společnosti UCS Care Group Limited; viz TRADEMARKS.md."
 
 #. what a command says
-#: crates/mobile/src/sync_api.rs
+#: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
 #, fuzzy
 msgid "The account can't be signed in now."
 msgstr "Účet se teď nemůže přihlásit."
@@ -21657,6 +21657,16 @@ msgstr "Certifikát nevydala certifikační autorita, které tento počítač d�
 #, fuzzy
 msgid "The certificates and keys couldn't be looked for."
 msgstr "Certifikáty a klíče se nepodařilo vyhledat."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "The check of the mail servers couldn't be started."
+msgstr ""
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "The check of the mail servers stopped unexpectedly."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -23059,6 +23069,11 @@ msgstr "Server je zaneprázdněn. Zkuste to za několik minut znovu."
 msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
 msgstr "Server už online archiv nemá: změny v něm, které nedorazily na server, jsou ztraceny"
 
+#. what a command says
+#: crates/mobile/src/fetch.rs
+msgid "The server of this account can't be searched from the phone yet."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -23947,7 +23962,7 @@ msgstr "Tento účet neodesílá poštu z MailCraftu, takže se nemůže odhlás
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
-msgid "This account doesn't sign in on a provider's page."
+msgid "This account doesn't sign in on a page of its provider."
 msgstr "Tento účet se nepřihlašuje na stránce poskytovatele."
 
 #. interface
@@ -23967,6 +23982,11 @@ msgstr "Tento účet nemá poštovní server, přes který by odpověď odeslal.
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "Tento účet nemá přihlášení přes Microsoft"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "This account is already on the phone."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24937,6 +24957,11 @@ msgstr "Tuto osobu se nepodařilo přečíst."
 msgid "This phone"
 msgstr "Tento telefon"
 
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "This phone's secure store couldn't keep the password, so nothing was kept."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/select.rs
 #, fuzzy
@@ -25617,6 +25642,11 @@ msgstr "Zadejte název serveru příchozí pošty"
 msgid "Type the outgoing server's password"
 msgstr "Zadejte heslo serveru odchozí pošty"
 
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "Type the password."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -25634,6 +25664,11 @@ msgstr "Zadejte svou adresu. MailCraft najde vaše poštovní servery a způsob 
 #, fuzzy
 msgid "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
 msgstr "Zadejte svou e-mailovou adresu a MailCraft najde zbytek: Microsoft 365, Outlook.com, Google a další poskytovatele, nebo poštovní schránku jen v tomto zařízení"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "Type your whole e-mail address."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

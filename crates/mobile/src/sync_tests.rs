@@ -461,12 +461,9 @@ fn an_account_of_another_kind_is_said_so_in_words() {
         platform,
         || {
             let mut s = Session::empty();
-            s.run(
-                "account.add",
-                &json!({"email": "ada@example.org", "auth": "oauth2", "provider": "microsoft", "incoming": {"host": "outlook.office365.com"}}),
-            )
-            .unwrap();
-            s.mailbox.accounts.iter_mut().filter(|a| a.kind == AccountKind::Imap).for_each(|a| a.kind = AccountKind::Jmap);
+            let id =
+                s.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+            s.mailbox.account_mut(id).unwrap().kind = AccountKind::Jmap;
             s.prefs.sync_minutes = 0;
             s
         },

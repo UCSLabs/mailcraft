@@ -21128,7 +21128,7 @@ msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see 
 msgstr "UCS Labs adı ve logosu UCS Care Group Limited şirketinin ticari markalarıdır; bkz. TRADEMARKS.md."
 
 #. what a command says
-#: crates/mobile/src/sync_api.rs
+#: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
 #, fuzzy
 msgid "The account can't be signed in now."
 msgstr "Hesapta şu anda oturum açılamıyor."
@@ -21626,6 +21626,16 @@ msgstr "Sertifika, bu bilgisayarın güvendiği bir sertifika yetkilisi tarafın
 #, fuzzy
 msgid "The certificates and keys couldn't be looked for."
 msgstr "Sertifikalar ve anahtarlar aranamadı."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "The check of the mail servers couldn't be started."
+msgstr ""
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "The check of the mail servers stopped unexpectedly."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -23025,6 +23035,11 @@ msgstr "Sunucu meşgul. Birkaç dakika sonra yeniden deneyin."
 msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
 msgstr "Sunucuda artık çevrimiçi arşiv yok: içinde yapılıp henüz sunucuya ulaşmamış değişiklikler kayboldu"
 
+#. what a command says
+#: crates/mobile/src/fetch.rs
+msgid "The server of this account can't be searched from the phone yet."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -23906,7 +23921,7 @@ msgstr "Bu hesap MailCraft üzerinden posta göndermiyor, bu nedenle e-posta ile
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
-msgid "This account doesn't sign in on a provider's page."
+msgid "This account doesn't sign in on a page of its provider."
 msgstr "Bu hesap bir sağlayıcının sayfasında oturum açmıyor."
 
 #. interface
@@ -23926,6 +23941,11 @@ msgstr "Bu hesabın yanıtı göndereceği bir posta sunucusu yok."
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "Bu hesapta Microsoft ile oturum açma yok"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "This account is already on the phone."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24885,6 +24905,11 @@ msgstr "Bu kişi okunamadı."
 msgid "This phone"
 msgstr "Bu telefon"
 
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "This phone's secure store couldn't keep the password, so nothing was kept."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/select.rs
 #, fuzzy
@@ -25565,6 +25590,11 @@ msgstr "Gelen posta sunucusunun adını yazın"
 msgid "Type the outgoing server's password"
 msgstr "Giden sunucunun parolasını yazın"
 
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "Type the password."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -25582,6 +25612,11 @@ msgstr "Adresinizi yazın. MailCraft posta sunucularınızı ve nasıl oturum a�
 #, fuzzy
 msgid "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
 msgstr "E-posta adresinizi yazın, gerisini MailCraft bulsun: Microsoft 365, Outlook.com, Google ve diğer sağlayıcılar veya yalnızca bu cihazdaki bir posta kutusu"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "Type your whole e-mail address."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs

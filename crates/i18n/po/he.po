@@ -21125,7 +21125,7 @@ msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see 
 msgstr "השם והסמליל של UCS Labs הם סימנים מסחריים של UCS Care Group Limited; פרטים נוספים ב־TRADEMARKS.md."
 
 #. what a command says
-#: crates/mobile/src/sync_api.rs
+#: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
 #, fuzzy
 msgid "The account can't be signed in now."
 msgstr "לא ניתן להתחבר כעת לחשבון."
@@ -21623,6 +21623,16 @@ msgstr "תעודת האבטחה לא הונפקה על ידי רשות תעוד�
 #, fuzzy
 msgid "The certificates and keys couldn't be looked for."
 msgstr "לא ניתן היה לחפש את התעודות והמפתחות."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "The check of the mail servers couldn't be started."
+msgstr ""
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "The check of the mail servers stopped unexpectedly."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -23022,6 +23032,11 @@ msgstr "השרת עמוס. יש לנסות שוב בעוד מספר דקות."
 msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
 msgstr "השרת כבר אינו מכיל את הארכיון המקוון: שינויים שנעשו בו ולא הגיעו לשרת אבדו"
 
+#. what a command says
+#: crates/mobile/src/fetch.rs
+msgid "The server of this account can't be searched from the phone yet."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -23903,7 +23918,7 @@ msgstr "חשבון זה אינו שולח דואר מתוך MailCraft, ולכן 
 #. what a command says
 #: crates/mobile/src/sync_api.rs
 #, fuzzy
-msgid "This account doesn't sign in on a provider's page."
+msgid "This account doesn't sign in on a page of its provider."
 msgstr "חשבון זה אינו נכנס בדף של ספק."
 
 #. interface
@@ -23923,6 +23938,11 @@ msgstr "לחשבון זה אין שרת דואר שדרכו ניתן לשלוח 
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "לחשבון זה אין כניסה באמצעות Microsoft"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "This account is already on the phone."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24882,6 +24902,11 @@ msgstr "לא ניתן היה לקרוא איש קשר זה."
 msgid "This phone"
 msgstr "טלפון זה"
 
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "This phone's secure store couldn't keep the password, so nothing was kept."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/reading/select.rs
 #, fuzzy
@@ -25562,6 +25587,11 @@ msgstr "יש להקליד את שם שרת הדואר הנכנס"
 msgid "Type the outgoing server's password"
 msgstr "יש להקליד את הסיסמה של שרת הדואר היוצא"
 
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "Type the password."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -25579,6 +25609,11 @@ msgstr "יש להקליד את כתובת הדוא״ל. MailCraft יאתר את 
 #, fuzzy
 msgid "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
 msgstr "יש להקליד את כתובת הדוא״ל ו־MailCraft ימצא את השאר: Microsoft 365, Outlook.com, Google וספקים אחרים, או תיבת דואר במכשיר זה בלבד"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+msgid "Type your whole e-mail address."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
