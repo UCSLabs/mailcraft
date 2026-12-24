@@ -272,6 +272,8 @@ fn an_exchange_password_is_kept_once_the_server_answers_with_its_folders() {
     send(&mut a, &pipe, EwsMailResult { folders: Some(EwsFolderDeltas::default()), ..ews_piece(id) });
     assert_eq!(kept(&a, &store, id).as_deref(), Some(TYPED));
     send(&mut a, &pipe, EwsMailResult { partial: false, auth_refused: true, ..ews_piece(id) });
+    // (The store is looked at on a thread of its own before the entry goes.)
+    crate::refused_sign_in::tests::settle(&mut a);
     assert_eq!(kept(&a, &store, id), None);
     assert!(!a.passwords.contains_key(&id), "the next Send/Receive asks");
 }

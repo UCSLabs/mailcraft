@@ -151,6 +151,7 @@ impl MailApp {
     /// not had one (and again when remembering is switched on).
     pub(crate) fn secrets_tick(&mut self) {
         self.poll_dav_forgetting();
+        self.poll_refused_sign_ins();
         self.poll_secret_read();
         if self.secret_read.is_some() || self.data_removed || self.unconfirmed || self.services.secrets.is_none() {
             return;
@@ -194,7 +195,7 @@ impl MailApp {
                     if matches!(overtaken, None | Some(crate::Overtaken::Stayed)) {
                         self.index_secret_key(key.clone());
                     }
-                    if overtaken.is_none() {
+                    if overtaken.is_none() && !self.is_refused_sign_in(&key, &secret) {
                         self.secret_cache.insert(key, secret.into());
                     }
                 }

@@ -6,6 +6,7 @@
 
 use mailcraft_engine::Session;
 
+use crate::refused_sign_in::tests::{Kept, settle};
 use crate::{MailApp, Services};
 
 const NOW: i64 = 1_791_993_600;
@@ -685,37 +686,28 @@ fn a_reload_after_a_refusal_doesnt_ask_the_browse_again() {
     }
 }
 
-/// The passwords a system remembers, for the tests.
-#[derive(Default)]
-struct Kept(std::sync::Mutex<std::collections::HashMap<String, String>>);
-
-impl mailcraft_host::SecretStore for Kept {
-    fn get(&self, key: &str) -> Option<String> {
-        self.0.lock().unwrap().get(key).cloned()
-    }
-    fn set(&self, key: &str, secret: &str) -> Result<(), mailcraft_host::SecretError> {
-        self.0.lock().unwrap().insert(key.into(), secret.into());
-        Ok(())
-    }
-    fn delete(&self, key: &str) {
-        self.0.lock().unwrap().remove(key);
-    }
-}
-
 /// The owner gives another password, the same one for another server, or another server and no
 /// password yet, while a run whose sign-in was turned down is still under way: at the run's end, or
 /// when it is cut short, only the refused one is forgotten, by the system too. The new one stays
-/// for the next run, and no server is said to have turned down what it never saw (CodeRabbit on
-/// #1270).
+/// for the next run, and no server is said to have turned down what it never saw. What another
+/// window had the system remember meanwhile stays too (CodeRabbit on #1270).
 #[test]
 fn a_password_given_during_a_refused_run_is_kept() {
     for (beside, cut_short) in [(false, false), (true, false), (false, true), (true, true)] {
-        for (moved, given) in [(false, None), (false, Some("new")), (true, Some("old")), (true, None)] {
+        for (moved, given, elsewhere) in [
+            (false, None, false),
+            (false, None, true),
+            (false, Some("new"), false),
+            (false, Some("new"), true),
+            (true, Some("old"), false),
+            (true, None, false),
+            (true, None, true),
+        ] {
             let (mut a, account) = app_with_asked_browse(4);
             let store = std::sync::Arc::new(Kept::default());
             a.services.secrets = Some(store.clone());
             let key = MailApp::secret_key("password", a.session.mailbox.account(account).unwrap());
-            store.0.lock().unwrap().insert(key.clone(), "old".into());
+            store.0.lock().unwrap().insert(key.clone(), if elsewhere { "accepted elsewhere" } else { "old" }.into());
             a.secret_cache.insert(key.clone(), "old".into());
             a.passwords.insert(account, "old".into());
             let used = a.ews_run_sign_in(account, "old");
@@ -758,12 +750,15 @@ fn a_password_given_during_a_refused_run_is_kept() {
             drop(tx);
             poll(&mut a);
             assert!(a.sync_rx.is_none() && a.ews_extra.is_empty(), "the run is over");
-            let case = format!("beside {beside}, cut short {cut_short}, moved {moved}, given {given:?}");
+            let case = format!("beside {beside}, cut short {cut_short}, moved {moved}, given {given:?}, elsewhere {elsewhere}");
             let refused = !moved && given.is_none();
             assert_eq!(a.passwords.get(&account).map(|p| p.to_string()).as_deref(), given, "{case}");
             assert_eq!(a.ews_refused.contains(&account), refused, "{case}");
             assert_eq!(a.dialog.is_some(), refused && !beside && !cut_short, "{case}");
-            assert!(!a.secret_cache.contains_key(&key) && store.0.lock().unwrap().is_empty(), "{case}: the refused one isn't remembered");
+            settle(&mut a);
+            assert!(!a.secret_cache.contains_key(&key), "{case}: the refused one isn't at hand");
+            let remembered = store.0.lock().unwrap().get(&key).cloned();
+            assert_eq!(remembered.as_deref(), elsewhere.then_some("accepted elsewhere"), "{case}: only the refused one goes");
         }
     }
 }
@@ -771,15 +766,24 @@ fn a_password_given_during_a_refused_run_is_kept() {
 /// The same for a run still carrying its browse when a piece says the server turned the sign-in
 /// down: a reload drops it with the browse failed, as its end would have settled it, instead of
 /// putting the account back in line to sign in again with the refused password (CodeRabbit on
-/// #1270).
+/// #1270). The system doesn't remember that password any longer, or the next run would find it
+/// there.
 #[test]
 fn a_reload_drops_a_refused_run_still_carrying_its_browse() {
     for beside in [false, true] {
         let (mut a, account) = app_with_asked_browse(4);
+        let store = std::sync::Arc::new(Kept::default());
+        a.services.secrets = Some(store.clone());
+        let key = MailApp::secret_key("password", a.session.mailbox.account(account).unwrap());
+        store.0.lock().unwrap().insert(key, "old".into());
+        let used = a.ews_run_sign_in(account, "old");
         let (tx, rx) = std::sync::mpsc::channel();
         if beside {
-            a.ews_extra.push(crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx));
+            let mut run = crate::ews_push_lane::ExtraRun::for_test(account, a.session.openings(), Some(4), rx);
+            run.used = used;
+            a.ews_extra.push(run);
         } else {
+            a.ews_run_password = used;
             a.sync_rx = Some(crate::MailRun::Ews {
                 account,
                 opening: a.session.openings(),
@@ -805,6 +809,8 @@ fn a_reload_drops_a_refused_run_still_carrying_its_browse() {
         let listing = a.session.public_folders.get(&account).expect("the listing is kept");
         assert!(listing.failed && !listing.asked, "beside {beside}: the refused run's browse failed: {listing:?}");
         assert!(a.session.driver.round.round().is_empty(), "beside {beside}: nothing goes back in line: {:?}", a.session.driver.round.round());
+        settle(&mut a);
+        assert!(store.0.lock().unwrap().is_empty(), "beside {beside}: the refused password is forgotten");
         drop(tx);
     }
 }
