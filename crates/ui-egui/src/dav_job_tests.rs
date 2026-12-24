@@ -57,7 +57,7 @@ fn a_password_is_held_only_while_no_forget_is_pending_for_its_name() {
     assert!(a.dav_passwords.is_empty());
     a.dav_forget_queue.clear();
     assert!(a.hold_dav_password(id, HOME, "pw"));
-    assert_eq!(a.dav_passwords.get(&(id, HOME.to_string())).map(String::as_str), Some("pw"));
+    assert_eq!(a.dav_passwords.get(&(id, HOME.to_string())).map(|s| s.as_str()), Some("pw"));
     assert!(!a.hold_dav_password(id, HOME, ""), "nothing empty");
     assert!(!a.hold_dav_password(id + 99, HOME, "pw"), "no account, no name");
 }
@@ -388,7 +388,7 @@ fn what_is_held_is_the_password_that_was_sent_unless_the_owner_gave_another_sinc
             assert!(a.hold_dav_password(id, HOME, since));
         }
         a.dav_tick();
-        assert_eq!(a.dav_passwords.get(&(id, HOME.to_string())).map(String::as_str), since.or(Some("own")));
+        assert_eq!(a.dav_passwords.get(&(id, HOME.to_string())).map(|s| s.as_str()), since.or(Some("own")));
     }
 }
 

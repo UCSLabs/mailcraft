@@ -45,7 +45,7 @@ use crate::delete_check::Found;
 use crate::error::{Error, ResponseCode};
 use crate::folder::Store;
 use crate::http::HttpExchange;
-use crate::run::{Asked, Run, base};
+use crate::run::{Asked, BUSY_TRIES, Run, Stop, base};
 
 /// Most markers one run looks for clear copies of (the engine asks for no more).
 const MAX_CLEAR_COPIES: usize = 10;
@@ -91,7 +91,8 @@ fn refused_status(code: &ResponseCode) -> u16 {
 
 /// Why a folder change was refused, in words that name nothing of the folder. A code these words
 /// don't cover is named as the short identifier it is, and the log says the refusal with the kind
-/// of change, naming the code only when it is one named here ([`ResponseCode::logged`], #2682).
+/// of change, naming the code only when it is one of the service's published list
+/// ([`ResponseCode::logged`], #2682).
 fn why(code: &ResponseCode, change: &FolderChange) -> String {
     let text = match code.to_string().as_str() {
         "ErrorAccessDenied" => "the server doesn't allow it",
@@ -329,24 +330,44 @@ impl<E: HttpExchange> Run<'_, E> {
                 self.ask_once(&op.element(), &|reply| op.answer(reply)).await.map(|id| folder(&id, "", parent))
             }
             FolderChange::Delete { id, shown } => {
-                // Only what the owner was shown goes with it (AU3-H7): the server is asked what it
-                // holds there first, and anything more keeps the folder (and the folder list is read
-                // afresh, so that it comes back here).
-                match self.unshown(id, shown).await? {
-                    Found::Gone => return Ok(Some(ChangeOutcome::Gone)),
-                    Found::Unshown(0) => {}
-                    Found::Unshown(items) => {
-                        self.reread_folders = true;
-                        return Ok(Some(ChangeOutcome::NotShown { items }));
+                let op = DeleteFolder::new(id, DeleteMode::SoftDelete);
+                // (How many times the check was made again: at most as often as one request is, #3141.)
+                let mut again = 0u32;
+                loop {
+                    // Only what the owner was shown goes with it (AU3-H7): the server is asked what it
+                    // holds there first, and anything more keeps the folder (and the folder list is read
+                    // afresh, so that it comes back here).
+                    match self.unshown(id, shown).await? {
+                        Found::Gone => return Ok(Some(ChangeOutcome::Gone)),
+                        Found::Unshown(0) => {}
+                        Found::Unshown(items) => {
+                            self.reread_folders = true;
+                            return Ok(Some(ChangeOutcome::NotShown { items }));
+                        }
+                        Found::Stale if again < BUSY_TRIES => {
+                            again = again.saturating_add(1);
+                            continue;
+                        }
+                        // (A server that has to be waited for in every check: none of them says what
+                        // it holds now.)
+                        Found::Stale | Found::Unknown => {
+                            self.reread_folders = true;
+                            let why = "what the server holds in it couldn't be checked first, so nothing was deleted".to_owned();
+                            return Ok(Some(ChangeOutcome::Refused { why }));
+                        }
                     }
-                    Found::Unknown => {
-                        self.reread_folders = true;
-                        let why = "what the server holds in it couldn't be checked first, so nothing was deleted".to_owned();
-                        return Ok(Some(ChangeOutcome::Refused { why }));
+                    match self.ask_now(&op.element(), &|reply| op.answer(reply)).await {
+                        // (A busy server may ask for minutes, and mail may come in meanwhile: what it
+                        // holds is checked again before it is asked again, #3141.)
+                        Err(Asked::Stop(Stop::Busy(seconds))) if again < BUSY_TRIES => {
+                            again = again.saturating_add(1);
+                            if !(self.wait)(seconds.saturating_mul(1000)) {
+                                return Err(Asked::Stop(Stop::Cancelled));
+                            }
+                        }
+                        asked => break asked.map(|()| GraphFolder::default()),
                     }
                 }
-                let op = DeleteFolder::new(id, DeleteMode::SoftDelete);
-                self.ask(&op.element(), &|reply| op.answer(reply)).await.map(|()| GraphFolder::default())
             }
         };
         match asked {
@@ -662,8 +683,8 @@ impl<E: HttpExchange> Run<'_, E> {
                     return Ok(());
                 }
                 Err(Asked::Code(code)) => {
-                    // (The owner has the status; the log has the code when it is one named here,
-                    // #2682.)
+                    // (The owner has the status; the log has the code when it is one of
+                    // the service's published list, #2682.)
                     log::warn!("ews up: the server refused a draft's change with {}", code.logged());
                     done.refused = Some(refused_status(&code));
                     return Ok(());
@@ -937,7 +958,8 @@ fn plain_or_lost(error: &Asked) -> SendOutcome {
     match error {
         Asked::Code(code) if NOT_SENT.contains(&code.to_string().as_str()) => SendOutcome::Held { lost: false, why: plain(code) },
         // (Any other code may follow the server having sent it: held as "may have been sent" all
-        // the same, and said in the log, its code when it is one named here, #2682.)
+        // the same, and said in the log, its code when it is one of the service's published list,
+        // #2682.)
         Asked::Code(code) => {
             log::warn!(
                 "ews sending: a send was answered with {}, which may follow its being sent; it is held, not sent again by itself",

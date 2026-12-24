@@ -38,7 +38,7 @@ fn window(answer: impl Fn(&EwsResolveRequest, &str) -> Option<EwsResolveResult> 
     let (log, keep) = (asked.clone(), kept.clone());
     app.services.ews_resolve = Some(Box::new(move |job| {
         assert!(job.request.address_list, "nobody is looked up");
-        log.lock().unwrap().push((job.request.account, job.request.address_list_held, job.secret.clone(), job.cancel.clone()));
+        log.lock().unwrap().push((job.request.account, job.request.address_list_held, job.secret.to_string(), job.cancel.clone()));
         let (tx, rx) = std::sync::mpsc::channel();
         match answer(&job.request, &job.secret) {
             Some(result) => tx.send(result).unwrap(),
@@ -196,7 +196,7 @@ fn a_password_turned_down_is_tried_once_only() {
         poll(&mut app);
     }
     assert_eq!(count(&asked), 1);
-    assert_eq!(app.passwords.get(&account).map(String::as_str), Some(TYPED));
+    assert_eq!(app.passwords.get(&account).map(|p| p.as_str()), Some(TYPED));
     quiet(&app, account);
     // Another password is another try, at once.
     app.passwords.insert(account, "another invented password".into());
