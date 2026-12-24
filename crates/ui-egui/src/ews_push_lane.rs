@@ -460,6 +460,10 @@ impl MailApp {
         if let Some(token) = self.ews_extra[at].browse {
             mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
         }
+        // (As for the first run: a password the server turned down isn't used again.)
+        if self.ews_extra[at].refused && self.ews_extra[at].opening == self.session.openings() {
+            self.ews_password_refused(account);
+        }
         if !push_only {
             self.logged_problems.end_run(account, "mail");
         }

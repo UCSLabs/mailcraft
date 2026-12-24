@@ -2133,7 +2133,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 // the retry; what those answer is newer, and takes it back (#3184 review). A day of
                 // a series has an id of its own, which no removal names.)
                 let whole_item = matches!(item.kind, RemoteEventKind::Single | RemoteEventKind::SeriesMaster);
-                if whole_item && item.start != 0 && wanted(&item) && (known_ids.contains(item.id.as_str()) || held.contains(item.id.as_str())) {
+                // (One this read itself said is gone is meant too, known or not.)
+                let of_note = known_ids.contains(item.id.as_str()) || held.contains(item.id.as_str()) || said_gone.contains(&item.id);
+                if whole_item && item.start != 0 && wanted(&item) && of_note {
                     answered_out.insert(item.id.clone());
                 }
                 // (A window later in the walk that names an item already walked: only a matching,
@@ -2433,7 +2435,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             }
             match self.ask(&get.element(), &|reply| get.answer(reply).map(|items| (items, get.carries_extra(reply)))).await {
-                Ok((mut items, extra)) => {
+                Ok((items, extra)) => {
                     if extra {
                         // (The answer carried an item nobody asked for: the by-name retries
                         // below can settle every asked id on their own, and the stranger's
@@ -2484,14 +2486,25 @@ impl<E: HttpExchange> Run<'_, E> {
                     // (So are the others whose rows failed, while there is room for what they bring: a
                     // row recovered so leaves the read whole, one that fails again or can't be asked
                     // leaves it not whole (#3093).)
+                    // (Such an answer is newer than every row of the batch, also one of the same id
+                    // further down it, as a listing that shifted names an id twice: they are taken in
+                    // after it, CodeRabbit on #3243.)
+                    let mut later: Vec<(String, directory::Got)> = Vec::new();
+                    let mut settled: HashSet<usize> = HashSet::new();
                     let (mut asked_one, mut any) = (false, false);
                     if get.ids().len() > 1 {
-                        let mut failed: Vec<(&String, &mut directory::Got)> =
-                            get.ids().iter().zip(items.iter_mut()).filter(|(_, item)| matches!(item, directory::Got::Failed)).collect();
+                        let mut failed: Vec<(usize, &String)> = get
+                            .ids()
+                            .iter()
+                            .zip(items.iter())
+                            .enumerate()
+                            .filter(|(_, (_, item))| matches!(item, directory::Got::Failed))
+                            .map(|(at, (id, _))| (at, id))
+                            .collect();
                         // (Those asked about by name first: they have the first claim to what may
                         // be asked so in a run.)
-                        failed.sort_by_key(|(id, _)| !by_name.contains(id));
-                        for (id, item) in failed {
+                        failed.sort_by_key(|(_, id)| !by_name.contains(id));
+                        for (at, id) in failed {
                             if room.spent() && !by_name.contains(id) {
                                 break;
                             }
@@ -2533,6 +2546,11 @@ impl<E: HttpExchange> Run<'_, E> {
                                                 && !wanted(event)
                                                 && event.kind != RemoteEventKind::SeriesMaster;
                                         }
+                                        // (A listed one that isn't there no longer stands by the listing's
+                                        // word: an older removal of it stays, #3243 review.)
+                                        if matches!(got, directory::Got::Gone) {
+                                            answered.remove(id);
+                                        }
                                         if (matches!(got, directory::Got::Gone) && by_name.contains(id)) || kind_flip {
                                             // (The retirement supersedes every earlier answer
                                             // for this id — a wanted answer behind it here or in
@@ -2541,7 +2559,8 @@ impl<E: HttpExchange> Run<'_, E> {
                                             answered.remove(id);
                                             said_gone.insert(id.clone());
                                         }
-                                        *item = got;
+                                        settled.insert(at);
+                                        later.push((id.clone(), got));
                                     }
                                 }
                                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
@@ -2552,7 +2571,11 @@ impl<E: HttpExchange> Run<'_, E> {
                             self.one_at_a_time = 0;
                         }
                     }
-                    whole &= took(get.ids(), items, &mut out, &mut gone, answered, said_gone, changed_kind, room, by_name, expected, wanted)
+                    let rows = get.ids().iter().cloned().zip(items).enumerate().filter(|(at, _)| !settled.contains(at));
+                    let batch: (Vec<String>, Vec<directory::Got>) = rows.map(|(_, row)| row).unzip();
+                    for (ids, items) in [batch, later.into_iter().unzip()] {
+                        whole &= took(&ids, items, &mut out, &mut gone, answered, said_gone, changed_kind, room, by_name, expected, wanted);
+                    }
                 }
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // An answer that can't be used (too big, too many parts, one item the reader

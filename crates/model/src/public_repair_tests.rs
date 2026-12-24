@@ -4621,6 +4621,57 @@ fn an_appointment_made_here_leaves_a_mirror_for_no_calendar_of_the_servers() {
     assert!(mb.calendar(46).is_some(), "the picked mirror stands");
 }
 
+/// Nor does one of another account that its server never named: in the first account's calendar it
+/// would leave with that calendar. One queued to go up to the account whose calendar it goes to
+/// still goes up (#3184 review).
+#[test]
+fn an_unsent_appointment_goes_only_to_a_servers_calendar_it_is_queued_for() {
+    use crate::remote::{EventChange, EventChangeKind};
+    let mut mb = Mailbox::default();
+    let opened_public = vec![PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar }];
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, opened_public, ..Default::default() });
+    mb.accounts.push(Account { id: 8, email: "ben@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let own = Origin { account: 7, id: "calendar".into(), ..Default::default() };
+    mb.calendars.push(Calendar { id: 40, name: "Calendar".into(), origin: own, ..Default::default() });
+    let pick = Origin { account: 7, id: "pf-holidays".into(), ..Default::default() };
+    mb.calendars.push(Calendar { id: 46, name: "Holidays".into(), group: PUBLIC_GROUP.into(), origin: pick, ..Default::default() });
+    // (On the mirror with nothing queued, there with a create queued, and in no calendar at all.)
+    for (event, calendar, account) in [(901, 46, 8), (902, 46, 8), (903, 999, 8), (904, 999, 7)] {
+        let origin = Origin { account, original: Some(1_700_000_000), ..Default::default() };
+        mb.events.insert(event, std::sync::Arc::new(Event { id: event, calendar, origin, ..Default::default() }));
+    }
+    for (event, account) in [(902, 8), (904, 7)] {
+        mb.event_changes.push(EventChange { account, kind: EventChangeKind::Create, event, token: format!("t{event}"), ..Default::default() });
+    }
+    mb.repair();
+    for event in [901, 902, 903] {
+        let kept = mb.event(event).expect("stands");
+        assert!(kept.origin.is_local(), "{event}: this computer's from now on: {:?}", kept.origin);
+        assert_eq!(kept.origin.original, Some(1_700_000_000), "{event}: which day of an invitation it is stays known");
+        assert!(mb.calendar(kept.calendar).is_some_and(|c| c.origin.is_local()), "{event}: in a calendar no server keeps: {}", kept.calendar);
+    }
+    let goes = mb.event(904).expect("stands");
+    assert_eq!((goes.calendar, goes.origin.account), (40, 7), "the one queued for that account waits in its calendar");
+    let queued: Vec<Id> = mb.event_changes.iter().map(|c| c.event).collect();
+    assert_eq!(queued, [904], "and nothing waits for a calendar that is gone");
+}
+
+/// Nor into a calendar whose number a copy of a calendar on the web has too: that one's next
+/// refresh would take it away (#3184 review).
+#[test]
+fn an_appointment_made_here_goes_to_no_number_a_subscribed_calendar_shares() {
+    let mut mb = Mailbox::default();
+    mb.accounts.push(Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    let subscription = Some(Default::default());
+    mb.calendars.push(Calendar { id: 40, name: "Matches".into(), subscription, ..Default::default() });
+    mb.calendars.push(Calendar { id: 40, name: "Calendar".into(), ..Default::default() });
+    mb.events.insert(901, std::sync::Arc::new(Event { id: 901, calendar: 999, ..Default::default() }));
+    mb.repair();
+    let home = mb.event(901).expect("stands").calendar;
+    assert!(mb.calendars.iter().filter(|c| c.id == home).all(|c| !c.is_subscribed()), "in calendar {home}: {:?}", mb.calendars);
+    assert!(mb.calendar(home).is_some(), "in a calendar");
+}
+
 /// The same where the file damaged the mirror's number, to 0 or to one out of range that two
 /// mirrors share: those mirrors' copies go before the numbers are mended, and what waited to go up
 /// stays all the same (#3184 review).
@@ -4649,4 +4700,37 @@ fn an_appointment_that_waited_to_go_up_outlives_a_mirror_with_a_damaged_number()
         assert!(mb.event(902).is_none(), "{number}: the mirror's copy goes with it");
         assert!(mb.event_changes.is_empty(), "{number}: {:?}", mb.event_changes);
     }
+}
+
+/// The repair gives an account the very number an appointment on its lone mirror was saved under:
+/// nothing says whose the appointment is, and closing the pick would delete it. It goes to a
+/// calendar of the mailbox's own and names no account; the mirror's own copy stays (CodeRabbit on
+/// #3243).
+#[test]
+fn an_appointment_nobody_can_be_told_for_leaves_a_mirror_that_stands_alone() {
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: OUT_OF_RANGE, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(ada);
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: OUT_OF_RANGE, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mut add = |account: Id, id: &str| {
+        let origin = Origin { account, id: id.into(), ..Default::default() };
+        mb.add_event(Event { calendar: 46, title: id.into(), origin, ..Default::default() }).unwrap()
+    };
+    // (47 is the number the mailbox hands out next, so Ada's account gets it.)
+    let (theirs, unknown) = (add(OUT_OF_RANGE, "pf-ev"), add(47, "ev-none"));
+    mb.repair();
+    let account = mb.accounts[0].id;
+    assert_eq!(account, 47, "the test's premise");
+    assert_eq!((mb.event(theirs).unwrap().calendar, mb.event(theirs).unwrap().origin.account), (46, account), "the mirror's own copy stays on it");
+    let kept = mb.event(unknown).expect("the appointment stands");
+    assert!(kept.origin.is_local(), "it isn't taken for the renumbered account's: {:?}", kept.origin);
+    assert!(mb.calendar(kept.calendar).is_some_and(|c| c.origin.is_local() && c.group != PUBLIC_GROUP), "in a calendar no pick closes");
 }

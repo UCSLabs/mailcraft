@@ -370,8 +370,10 @@ fn fits_server(s: &Session, e: &Event) -> Result<(), CmdError> {
             "A meeting that repeats and skips some days can't be put on the server's calendar from here: everyone invited would get a cancellation for each skipped day. Keep it in a calendar on this computer, or make it again without the skipped days.",
         ));
     }
-    remote::writable_for_new_of(s, e.calendar, e.origin.account)?;
-    if remote::dav_addable_of(&s.mailbox, e.calendar, e.origin.account) { remote::dav_new_fits(e) } else { Ok(()) }
+    // (Where it goes is asked for on its own, not by the account it comes from: a mirror of that
+    // one may share the number, CodeRabbit on #3243.)
+    remote::writable_for_new(s, e.calendar)?;
+    if remote::dav_addable(&s.mailbox, e.calendar) { remote::dav_new_fits(e) } else { Ok(()) }
 }
 
 /// Refuse to change what is in a calendar the account may only read.
@@ -887,7 +889,6 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     } else if moved && served(s, e.calendar) {
         // One of the mailbox's own that goes into a server's calendar: a meeting is then one
         // the server sends invitations for.
-        remote::writable_for_new_of(s, e.calendar, e.origin.account)?;
         fits_server(s, &e)?;
         send = may_send(v, e.attendees.len(), TELLS_INVITE)?;
         if send {

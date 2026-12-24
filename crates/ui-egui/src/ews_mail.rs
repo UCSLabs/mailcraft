@@ -442,8 +442,14 @@ impl MailApp {
                     // (The refusal goes with the run, and what it settled with it: a reload has no
                     // other word that the browse isn't to be asked again with that password,
                     // CodeRabbit on #1270.)
+                    // (And the password is forgotten as at a run's end, or the next round would
+                    // sign in with it again, CodeRabbit on #3184; not where another mailbox was
+                    // opened since, whose account of that number is another one.)
                     if self.sync_refused {
                         self.ews_browse_settled = None;
+                        if opening == self.session.openings() {
+                            self.ews_password_refused(account);
+                        }
                     }
                     (self.sync_rx, self.sync_refused, self.sync_password) = (None, false, None);
                     if quiet_look {
