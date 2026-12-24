@@ -37,6 +37,7 @@ private class MailApi : AccountsApi {
     var gate: CompletableDeferred<Unit>? = null
     var needed: Set<ULong> = emptySet()
     var problems = emptyList<String>()
+    var said = emptyMap<ULong, String>()
     val looked = mutableListOf<String>()
     val added = mutableListOf<AddAccountState.Mail>()
     val entered = mutableListOf<Pair<ULong, String>>()
@@ -59,7 +60,7 @@ private class MailApi : AccountsApi {
         return result
     }
 
-    override suspend fun syncState() = SyncState(needed, problems)
+    override suspend fun syncState() = SyncState(needed, problems, said)
 
     override suspend fun signIn(email: String, keep: KeepChoice): SignInResult = SignInResult.Cancelled
 
@@ -223,6 +224,20 @@ class MailAccountsTest {
         background.accountsShown(window)
         assertTrue(background.ui.value.passwordsNeeded.isEmpty())
         assertEquals("a sign-in that says nothing of the password is told", api.problems, background.ui.value.syncProblems)
+    }
+
+    @Test
+    fun aServerThatDoesNotSayWhyIsQuotedAndTriedAgainOnTheOwnersWord() {
+        val asked = mutableListOf<ULong>()
+        val again = AccountsController(api, CoroutineScope(Dispatchers.Unconfined), EnglishTexts, { listOf(post) }, {}, {}, tryAgain = asked::add)
+        api.needed = setOf(9u)
+        api.said = mapOf<ULong, String>(9uL to "LOGIN failed.")
+        again.accountsShown(listOf(post))
+        assertEquals(setOf<ULong>(9u), again.ui.value.passwordsNeeded)
+        assertEquals("LOGIN failed.", again.ui.value.passwordSaid[9u])
+        assertNull("nothing opens by itself", again.ui.value.password)
+        again.actions().mail.onTryAgain(post)
+        assertEquals(listOf<ULong>(9u), asked)
     }
 
     @Test

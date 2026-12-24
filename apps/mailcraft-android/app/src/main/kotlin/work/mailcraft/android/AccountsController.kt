@@ -29,6 +29,7 @@ internal class AccountsController(
     private val copy: (String) -> Unit,
     private val retrySave: suspend () -> Unit = {},
     private val signedIn: suspend (account: ULong, keep: KeepChoice, added: Boolean) -> Unit = { _, _, _ -> },
+    private val tryAgain: (ULong) -> Unit = {},
 ) {
     val ui = MutableStateFlow(AccountsUi())
 
@@ -47,6 +48,7 @@ internal class AccountsController(
         onNext = mail::next,
         onStop = mail::stop,
         onAskPassword = mail::askPassword,
+        onTryAgain = { tryAgain(it.id) },
         onNewPassword = mail::password,
         onPasswordNext = mail::passwordNext,
         onPasswordCancel = mail::passwordCancel,
@@ -246,7 +248,13 @@ internal class AccountsController(
     suspend fun readSyncState(): String? {
         val state = api.syncState() ?: return null
         val passwords = accounts().filter { it.passwordSignIn }.map { it.id }.toSet()
-        ui.update { it.copy(passwordsNeeded = state.needed.intersect(passwords), syncProblems = state.problems) }
+        ui.update {
+            it.copy(
+                passwordsNeeded = state.needed.intersect(passwords),
+                passwordSaid = state.said,
+                syncProblems = state.problems,
+            )
+        }
         return state.problems.firstOrNull()
     }
 

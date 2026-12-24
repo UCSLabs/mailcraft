@@ -225,7 +225,7 @@ internal fun AccountsPage(texts: Texts, accounts: List<AccountItem>, ui: Account
                     }
                 }
             }
-            if (account.passwordSignIn) PasswordRow(texts, account, account.id in ui.passwordsNeeded, actions.mail)
+            if (account.passwordSignIn) PasswordRow(texts, account, account.id in ui.passwordsNeeded, ui.passwordSaid[account.id], actions.mail)
             TextButton(onClick = { actions.onRemoveAsk(account) }) { Text(texts.t("Remove account")) }
         }
         HorizontalDivider()
@@ -278,8 +278,7 @@ internal fun WithAppNotices(
                     TextButton(onClick = actions.onRetrySave) { Text(texts.t("Retry")) }
                 }
                 if (refused != null) {
-                    NoticeCard(texts.t("MailCraft needs the password of {address}. Nothing is sent or received until you type it.").replace("{address}", refused.email))
-                    TextButton(onClick = { actions.mail.onAskPassword(refused) }) { Text(texts.t("Type the password")) }
+                    PasswordNotice(texts, refused, ui.passwordSaid[refused.id], actions.mail)
                 }
                 if (ui.interrupted != null) {
                     NoticeCard(texts.t("Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."))

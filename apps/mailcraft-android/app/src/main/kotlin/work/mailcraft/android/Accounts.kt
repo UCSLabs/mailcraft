@@ -403,6 +403,8 @@ internal data class AccountsUi(
     val question: QuestionState? = null,
     /** The accounts whose password the phone no longer has (their mail server refused it, say). */
     val passwordsNeeded: Set<ULong> = emptySet(),
+    /** What the mail server of one of those said, when the phone still has the password: it may be good. */
+    val passwordSaid: Map<ULong, String> = emptyMap(),
     /** What went wrong at the last Send/Receive, a line each, in the owner's language. */
     val syncProblems: List<String> = emptyList(),
     /** The password of an account being typed again. */
@@ -433,6 +435,8 @@ internal class MailActions(
     /** Calls the look-up or the check off; the page stays. */
     val onStop: () -> Unit = {},
     val onAskPassword: (AccountItem) -> Unit = {},
+    /** Send/Receive for the account with the password the phone has. */
+    val onTryAgain: (AccountItem) -> Unit = {},
     val onNewPassword: (String) -> Unit = {},
     val onPasswordNext: () -> Unit = {},
     val onPasswordCancel: () -> Unit = {},

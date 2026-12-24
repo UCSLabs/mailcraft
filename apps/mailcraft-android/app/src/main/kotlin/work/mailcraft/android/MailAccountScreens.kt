@@ -7,6 +7,7 @@ package work.mailcraft.android
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -188,12 +189,35 @@ private fun PasswordField(texts: Texts, password: Typed, onChange: (String) -> U
     )
 }
 
-/** Settings › Accounts: the password of an account that signs in with one. */
+/**
+ * The password of [account] is asked for: the phone has none any more, or its mail server turned the
+ * sign-in away with the words [said], which may not be about the password. That one is kept, and tried
+ * again on the owner's word.
+ */
 @Composable
-internal fun PasswordRow(texts: Texts, account: AccountItem, needed: Boolean, actions: MailActions) {
+internal fun PasswordNotice(texts: Texts, account: AccountItem, said: String?, actions: MailActions) {
+    NoticeCard(listOfNotNull(passwordAsked(texts, account, said), said).joinToString("\n\n"))
+    FlowRow {
+        TextButton(onClick = { actions.onAskPassword(account) }) { Text(texts.t("Type the password")) }
+        if (said != null) TextButton(onClick = { actions.onTryAgain(account) }) { Text(texts.t("Try again")) }
+    }
+}
+
+private fun passwordAsked(texts: Texts, account: AccountItem, said: String?): String {
+    val text = if (said == null) {
+        texts.t("MailCraft needs the password of {address}. Nothing is sent or received until you type it.")
+    } else {
+        texts.t("The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one.")
+    }
+    return text.replace("{address}", account.email)
+}
+
+/** Settings › Accounts: the password of an account that signs in with one. (The problems above it quote the server.) */
+@Composable
+internal fun PasswordRow(texts: Texts, account: AccountItem, needed: Boolean, said: String?, actions: MailActions) {
     if (needed) {
         Text(
-            texts.t("MailCraft needs the password of {address}. Nothing is sent or received until you type it.").replace("{address}", account.email),
+            passwordAsked(texts, account, said),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
         )

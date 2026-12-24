@@ -112,6 +112,18 @@ class MailAccountScreenshotTest {
     }
 
     @Composable
+    private fun Quoted() = MailCraftTheme {
+        val ui = AccountsUi(passwordsNeeded = setOf(mail.id), passwordSaid = mapOf(mail.id to "Couldn't check for new mail: sign-in failed: LOGIN failed."))
+        Surface(modifier = Modifier.fillMaxSize()) { WithAppNotices(EnglishTexts, ui, listOf(mail), none, {}) {} }
+    }
+
+    @Test
+    fun passwordNoticeLight100() = shoot("password_notice_light_100", false, 1f) { Quoted() }
+
+    @Test
+    fun passwordNoticeDark200() = shoot("password_notice_dark_200", true, 2f, tall = true) { Quoted() }
+
+    @Composable
     private fun Accounts() = AppShell(
         EnglishTexts,
         ShellData(

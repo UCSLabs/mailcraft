@@ -127,6 +127,7 @@ internal class AccountsHub(
         copy = copy,
         retrySave = { saveNow() },
         signedIn = { account, keep, added -> firstSync(account, keep, added) },
+        tryAgain = { syncNow(it) },
     )
 
     /** The accounts as the window has them now. */
