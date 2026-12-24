@@ -708,7 +708,7 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
         o.redirect_port = None;
     }
     // An own identity provider is for an IMAP account's servers alone.
-    if a.signs_in_with_own_provider() && a.kind != AccountKind::Imap {
+    if a.signs_in_with_own_provider() && !a.kind.may_sign_in_with_own_provider() {
         return Err(bad("only an account with IMAP and SMTP servers signs in with your own identity provider"));
     }
     // Never with Microsoft's or Google's mail servers: a token from an own provider is never sent

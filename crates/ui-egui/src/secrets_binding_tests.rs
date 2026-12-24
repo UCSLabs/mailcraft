@@ -291,8 +291,8 @@ fn removing_a_pinned_account_forgets_its_password_under_every_name_it_had() {
     let pinned = exchange(7001, OWNER, &"ab".repeat(32));
     let unpinned = exchange(7001, OWNER, "");
     let mut a = app(&store, &seen);
-    open(&mut a, from_file(vec![pinned.clone()]));
-    a.execute("ui.confirmServers", json!({})).unwrap();
+    // (The owner's own mailbox: in one from a file, the old name isn't the account's.)
+    a.session.mailbox.accounts.push(pinned.clone());
     for key in [MailApp::secret_key("password", &unpinned), MailApp::secret_key("password", &pinned), MailApp::legacy_secret_key("password", OWNER)] {
         store.set(&key, SECRET).unwrap();
         a.index_secret_key(key);
@@ -434,7 +434,8 @@ fn the_certificate_look_waits_for_the_servers_to_be_confirmed() {
 #[test]
 fn the_secret_cache_and_the_old_names_are_used_only_where_they_are_listed() {
     let allowed: &[(&str, &str, usize)] = &[
-        ("lib.rs", "legacy_secret_key(", 2),
+        // (Made there; for the owner's own account, `secret_keys_of`; and for forgetting everything.)
+        ("lib.rs", "legacy_secret_key(", 3),
         ("secret_read.rs", "legacy_secret_key_for(", 1),
         // The account's password and the outgoing server's own (#1089), each looked at before it
         // is written (`keep_password_sent`, `keep_outgoing_password_sent`). (And the client secret
@@ -443,9 +444,8 @@ fn the_secret_cache_and_the_old_names_are_used_only_where_they_are_listed() {
         // account is removed, `revoke_own_sign_in`.)
         ("lib.rs", "secret_cache.get(", 5),
         // Whether the system still remembers the password an Exchange server run was refused with,
-        // before it is forgotten, and what a server accepted while the store forgot that one, to
-        // write it there again (`refused_sign_in`, #1270): two looks, neither for a sign-in.
-        ("refused_sign_in.rs", "secret_cache.get(", 2),
+        // before it is forgotten (`forget_refused_sign_in`, #1270): one look, compared, never sent.
+        ("refused_sign_in.rs", "secret_cache.get(", 1),
         // (Whether the read brought the refresh token, the password, and an own identity
         // provider's client secret, by the account's own names, `store_may_know`.)
         ("secret_read.rs", "secret_cache.contains_key(", 3),

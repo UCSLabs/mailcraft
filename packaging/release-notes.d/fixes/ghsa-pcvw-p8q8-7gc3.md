@@ -1,0 +1,1 @@
+- A mailbox file's Microsoft account that signs in with another identity provider no longer gets your remembered Microsoft sign-in, so removing that account no longer hands your Microsoft refresh token to the address the file names, nor forgets your own sign-in ([GHSA-pcvw-p8q8-7gc3](https://github.com/GITHUB_REPOSITORY/security/advisories/GHSA-pcvw-p8q8-7gc3)).

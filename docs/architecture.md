@@ -1,6 +1,6 @@
 # MailCraft architecture
 
-> **Last reviewed:** 2026-10-11 · **Last updated:** 2026-12-10 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
+> **Last reviewed:** 2026-10-11 · **Last updated:** 2026-12-23 · **Change:** minor · **Target:** Microsoft Outlook (Microsoft 365)
 
 How MailCraft is built today. Rules for working in the code are in [`AGENTS.md`](../AGENTS.md). The
 shape — layers, "everything is a command", the swappable egui front end, the control channel, MCP,
@@ -384,7 +384,7 @@ a made-up mailbox of 64,000 messages (ignored by `cargo test`).
 - `cargo xtask ci`: fmt, clippy `-D warnings`, tests, asset attribution, layering, wasm build,
   `cargo deny check` ([`deny.toml`](../deny.toml): RustSec advisories, licences, sources; skipped
   with a hint when cargo-deny isn't installed, required in CI).
-- Workflows pin every third-party action to a commit SHA (Dependabot keeps them current); zizmor
+- Workflows pin every third-party action to a commit SHA (Dependabot keeps them current, in one grouped pull request); zizmor
   checks them, OpenSSF Scorecard scores the repository. What all this defends against:
   [`threat-model.md`](threat-model.md).
 - `cargo xtask parity` regenerates [`parity-checklist.md`](parity-checklist.md); a test keeps the
@@ -396,6 +396,7 @@ a made-up mailbox of 64,000 messages (ignored by `cargo test`).
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-23 | minor | Dependabot opens one grouped pull request for actions and none for crates |
 | 2026-12-10 | minor | #2336: `keylock`, a crate of its own (no workspace crate): the `p1` post-quantum key profile (SLH-DSA-SHAKE-256s and ML-KEM-1024+X448), its size limits, messages to it, both Key Lock formats and the SLH-DSA recovery verifier; a `keylock` fuzz target |
 | 2026-12-07 | minor | #2424: the mailbox file in format 5, which only adds how a message is to be sent; a build that reads format 4 refuses it rather than send in the clear what was to go Encrypted |
 | 2026-12-01 | patch | #2223: an identity token that comes with a sign-in or renewal is checked for its issuer, audience and expiry, or the tokens are refused |

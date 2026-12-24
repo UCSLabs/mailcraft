@@ -44,7 +44,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use mailcraft_model::FolderKind;
 use mailcraft_model::sync::{
     ArchiveSeen, EwsFetchRequest, EwsFolderDeltas, EwsMailRequest, EwsMailResult, EwsMessagePage, EwsScope, EwsSignature, FolderChange,
-    GraphFetchResult, GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_THREAD_ASKS, ThreadOf,
+    GraphFetchResult, GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_LISTED_FOLDERS, MAX_THREAD_ASKS, ThreadOf,
 };
 
 use crate::client::Client;
@@ -612,6 +612,10 @@ impl<E: HttpExchange> Run<'_, E> {
                         deltas.changed.push(folder);
                     }
                     deltas.deleted.extend(page.deleted);
+                    // (More than is ever taken in, `EwsMailResult::check`: no more of it is read and held.)
+                    if deltas.changed.len() > MAX_LISTED_FOLDERS || deltas.deleted.len() > MAX_LISTED_FOLDERS {
+                        return Err(Asked::Bad);
+                    }
                     state = page.state;
                     if page.last {
                         if skipped > 0 {

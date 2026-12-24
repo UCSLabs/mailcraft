@@ -575,6 +575,19 @@ impl AccountKind {
         matches!(self, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra)
     }
 
+    /// Whether an account of this kind may sign in with an identity provider of the owner's own
+    /// ([`OAuthProvider::Custom`]): one with IMAP and SMTP servers alone. A mailbox file may give
+    /// such a sign-in to an account of any kind; it is nothing the account can use. (Each kind is
+    /// named, so that a new one has to say.)
+    pub fn may_sign_in_with_own_provider(self) -> bool {
+        match self {
+            AccountKind::Imap => true,
+            AccountKind::Local | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra | AccountKind::Unknown => {
+                false
+            }
+        }
+    }
+
     /// Whether the account keeps its mail in full only within its mail to keep offline (#143),
     /// and older mail as headers and a preview: a Microsoft account, an Exchange server account
     /// (#966) and a Zimbra account, which all bring every message's headers and fetch the whole
