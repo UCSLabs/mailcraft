@@ -155,6 +155,52 @@ fn a_forged_report_hides_nobody() {
     assert!(!offered(&s, REX));
 }
 
+/// A report dated further ahead than is believed counts once the clock has come near enough, with
+/// nothing changed in the mailbox.
+#[test]
+fn a_report_dated_ahead_counts_once_the_clock_is_near() {
+    let mut s = session();
+    sent(&mut s, "one@lumen.example", &[REX], now() - 4 * HOUR);
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, "5.1.1"), now() + 30 * HOUR));
+    assert!(offered(&s, REX));
+    s.clock.now = Some(now() + 7 * HOUR);
+    assert!(!offered(&s, REX));
+}
+
+/// However many reports answer nothing the owner sent, and however often one is repeated, the
+/// one that does answer counts.
+#[test]
+fn no_number_of_other_reports_keeps_a_true_one_from_counting() {
+    let mut s = session();
+    let part: String = (0..14).map(|n| format!("Final-Recipient:rfc822;{n}@a.example\nAction:failed\nStatus:5.1.1\n\n")).collect();
+    let mut other = from("mallory@example.net", now() - 5 * HOUR);
+    other.attachments = report("x@example.net", &failed(REX, "5.1.1"), now()).attachments;
+    let status = other.attachments.iter_mut().find(|a| a.mime == "message/delivery-status").unwrap();
+    status.data = std::sync::Arc::new(part.into_bytes());
+    assert!(status.data.len() <= super::undeliverable::MAX_STATUS_PART);
+    sent(&mut s, "one@lumen.example", &["0@a.example", REX], now() - 4 * HOUR);
+    for n in 0..=super::compose::MAX_SUGGEST_TRACKED / 14 {
+        // Every other one a repeat, about the message that was sent.
+        let about = if n % 2 == 0 { format!("{n}@example.net") } else { "one@lumen.example".into() };
+        put(&mut s, FolderKind::Inbox, Message { in_reply_to: about, ..other.clone() });
+    }
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, "5.1.1"), now() - 3 * HOUR));
+    assert!(!offered(&s, REX) && !offered(&s, "0@a.example"));
+}
+
+/// The report is the latest word on the address until something newer than it comes: a message sent
+/// before the report arrived, which may yet come back too, is not that.
+#[test]
+fn a_message_sent_before_the_report_came_does_not_answer_it() {
+    let mut s = session();
+    sent(&mut s, "one@lumen.example", &[REX], now() - 4 * HOUR);
+    sent(&mut s, "two@lumen.example", &[REX], now() - 3 * HOUR);
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, "5.1.1"), now() - 2 * HOUR));
+    assert!(!offered(&s, REX));
+    sent(&mut s, "three@lumen.example", &[REX], now() - HOUR);
+    assert!(offered(&s, REX));
+}
+
 #[test]
 fn mail_from_the_address_after_the_report_brings_it_back() {
     let mut s = bounced();

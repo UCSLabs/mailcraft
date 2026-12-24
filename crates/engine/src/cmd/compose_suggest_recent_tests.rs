@@ -102,6 +102,30 @@ fn a_send_counts_half_after_ninety_days_and_the_latest_send_breaks_a_tie() {
     assert_eq!(found(&s, "le"), ["len@example.org", "leo@example.org", "lea@example.org"]);
 }
 
+/// Mail dated ahead of the clock (a message in the Outbox for later) counts as sent now, so what it
+/// weighs beside older mail changes with the clock: it is weighed again within the hour. Counts with
+/// nothing ahead stand, whatever the clock says.
+#[test]
+fn mail_dated_ahead_is_weighed_again_as_time_passes() {
+    let mut s = session();
+    sent(&mut s, "ann@example.org", now() - 90 * DAY + 1);
+    sent(&mut s, "ann@example.org", now() - 90 * DAY + 1);
+    sent(&mut s, "ana@example.org", now() - DAY);
+    s.mailbox_changed();
+    assert_eq!(found(&s, "an"), ["ann@example.org", "ana@example.org"]);
+    let kept = |s: &Session| s.send_counts.lock().unwrap().as_ref().map(|(_, counts)| counts.clone()).unwrap();
+    let first = kept(&s);
+    s.clock.now = Some(now() + 30 * DAY);
+    assert_eq!(found(&s, "an"), ["ann@example.org", "ana@example.org"]);
+    assert!(std::sync::Arc::ptr_eq(&first, &kept(&s)), "nothing is counted again for the time alone");
+    s.clock.now = Some(now());
+    sent(&mut s, "ani@example.org", now() + DAY);
+    s.mailbox_changed();
+    assert_eq!(found(&s, "an"), ["ann@example.org", "ani@example.org", "ana@example.org"]);
+    s.clock.now = Some(now() + 3_600);
+    assert_eq!(found(&s, "an"), ["ani@example.org", "ann@example.org", "ana@example.org"]);
+}
+
 /// The same dates give the same sum in whatever order they are added up, so the next tie-break
 /// (a favourite first) is reached.
 #[test]
