@@ -90,7 +90,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .when_writing(needs_compose),
         CommandSpec::new("compose.suggest", "Suggest Recipients", "Message › Names", suggest_command)
             .pure()
-            .params(r#"{"query": string, "limit"?: 1-20} — answers who the start of a name or address could be, those written to most lately first (each message in Sent Items and the Outbox counts 1, halved for every 90 days since it; an incoming From is not a send), then favourites and other contacts before anyone only seen in mail. The owner's own addresses are included. An address a delivery report says doesn't exist (status 5.1.1 or 5.1.10, for a message the owner sent there) is left out until mail comes from it, or it is written to without such a report. Junk E-mail and Drafts are left out, and a date after now counts as now. It goes by the mail and the contacts alone: an organisation's address list the window holds, which the window's own suggestions go by as well, is neither read nor told here"#),
+            .params(r#"{"query": string, "limit"?: 1-20} — answers who the start of a name or address could be, those written to most lately first (each message in Sent Items and the Outbox counts 1, halved for every 90 days since it; an incoming From is not a send), then favourites and other contacts before anyone only seen in mail. The owner's own addresses are included. An address a delivery report says doesn't exist (status 5.1.1 or 5.1.10, for a message the owner sent there) is left out until, after the report, mail comes from it or it is written to without another. Junk E-mail and Drafts are left out, and a date after now counts as now. It goes by the mail and the contacts alone: an organisation's address list the window holds, which the window's own suggestions go by as well, is neither read nor told here"#),
         CommandSpec::new("compose.replyTo", "Direct Replies To", "Options › More Options", reply_to)
             .pure()
             .params(r#"{"value": string} — the addresses replies to the message being written go to (its `Reply-To` line), separated by `;` or `,`, at most 20; "" sends replies to the sender again. Each must be an e-mail address"#)
@@ -3362,13 +3362,18 @@ fn with_lower(email: &str, mut f: impl FnMut(&str)) {
     f(&owned);
 }
 
+/// How long counts that hold mail dated ahead of the clock stand, in seconds: an hour. Such mail
+/// counts as sent now, so what it weighs beside older mail changes with the clock.
+const RECOUNT_AHEAD: u64 = 3600;
+
 /// How long it takes a send to count for half as much, in seconds: 90 days.
 const HALF_LIFE: u64 = 90 * 24 * 3600;
 
 /// What a message sent at `date` counts for in who is suggested first, seen from `at`: 1 (as
 /// 2^96) for one sent then or dated later, half that for one 90 days older, a quarter at 180. Only
 /// how two sums compare matters, and that is the same from whatever moment they are seen, so sums
-/// made once stand for as long as the mailbox does. Whole numbers, so that the same sends come to
+/// made once stand for as long as the mailbox does (with mail dated later among them,
+/// [`RECOUNT_AHEAD`]). Whole numbers, so that the same sends come to
 /// the same sum in any order, and room for 2^32 of them; one of more than some 23 years counts for
 /// nothing, and then the latest send decides.
 fn send_weight(at: i64, date: i64) -> u128 {
@@ -3387,6 +3392,9 @@ pub(crate) struct SendCounts {
     by_address: HashMap<String, (u128, i64)>,
     /// When they were counted: the moment the sends are seen from.
     at: i64,
+    /// A message sent, or a delivery report left out for it, is dated ahead of `at`: they are
+    /// counted again after [`RECOUNT_AHEAD`].
+    ahead: bool,
     /// The addresses a delivery report says don't exist, by lower-cased address
     /// ([`super::undeliverable`]).
     unknown: HashSet<String>,
@@ -3461,6 +3469,11 @@ fn tally(rows: &mut HashMap<String, Tally>, full: &mut bool, a: &Address, date: 
 }
 
 impl SendCounts {
+    /// Whether they still say what a count made at `now` would.
+    fn stand(&self, now: i64) -> bool {
+        !self.ahead || now.abs_diff(self.at) < RECOUNT_AHEAD
+    }
+
     /// How many addresses are counted.
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
@@ -3494,6 +3507,7 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
     if let Some(guard) = &kept
         && let Some((at, counts)) = guard.as_ref()
         && *at == key
+        && counts.stand(s.now())
     {
         return counts.clone();
     }
@@ -3518,6 +3532,7 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
         for a in m.to.iter().chain(&m.cc).chain(&m.bcc) {
             tally(&mut tallies, &mut counts.seen_full, a, m.date);
         }
+        counts.ahead |= m.date > at;
         let weight = send_weight(at, m.date);
         for_each_sent_address(m, |lower| {
             if let Some(row) = counts.by_address.get_mut(lower) {
@@ -3532,6 +3547,7 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
         let name = row.names.into_iter().max_by_key(|n| (n.1, n.2)).map(|n| n.0).unwrap_or_default();
         counts.seen.insert(key, Seen { email: row.email, name, last: row.last });
     }
+    counts.ahead |= reports.ahead;
     counts.unknown = reports.unknown(s, junk, outgoing);
     let counts = Arc::new(counts);
     if let Some(guard) = kept.as_mut() {

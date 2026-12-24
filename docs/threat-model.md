@@ -577,7 +577,9 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   is left out. A report can be forged, so one counts only when it answers a message in Sent Items
   that was addressed to that recipient, and never from Junk E-mail: somebody who was sent a message
   can so keep another of its recipients off the list, and nothing more (the address can be typed,
-  and the next mail from it or to it puts it back). The status part is read in memory, at most
+  and the next mail from it or to it puts it back). What is in Sent Items is taken as sent by the
+  owner, a file imported there too; and the mail that puts an address back is taken by its `From:`,
+  which can be forged, as that only restores what would be suggested without the report. The status part is read in memory, at most
   1 KB (`crates/engine/src/cmd/undeliverable.rs`). A new message's suggestions include the owner's own
   addresses; the people the search box offers after `from:`, `to:` and `cc:` (#308) come from the
   same ranking and then offer those addresses last. Nothing is asked of a server for them.
