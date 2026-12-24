@@ -705,11 +705,13 @@ fn removed_since(then: &Mailbox, c: &Calendar, now: &Mailbox) -> bool {
 /// step being undone itself took away — the undo brings that one back, empty as well as with
 /// its events, and evicting it would eat what the undo restores — and never one whose events
 /// the step touched: the merge restores those, and an event whose calendar was forgotten is
-/// dropped (#1270 review).
+/// dropped (#1270 review). Nor one with something not sent yet that no calendar here could take
+/// (CodeRabbit on #3243).
 pub(crate) fn place_free(then: &Mailbox, now: &Mailbox, touched: &crate::undo::Touched, c: &Calendar) -> bool {
     removed_since(then, c, now)
         && !touched.holds_calendar(c.origin.account, &c.origin.id)
         && !then.events.values().any(|e| e.calendar == c.id && touched.holds_event(e.id))
+        && super::remote::can_give_up(then, c.id)
 }
 
 /// A calendar whose place the undo may take for a restored one: a row the sync removed since
@@ -852,7 +854,9 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
                 let exclusive = |c: &Calendar| out.calendars.iter().filter(|o| o.id == c.id).count() == 1;
                 let safe: Vec<Id> = out.calendars.iter().filter(|c| place_free(out, now, touched, c) && exclusive(c)).map(|c| c.id).collect();
                 if let Some(need) = (0..=safe.len()).find(|n| fits(*n)) {
-                    super::remote::forget_calendars(out, &safe[..need]);
+                    for id in safe.into_iter().take(need) {
+                        super::remote::give_up_calendar(out, id);
+                    }
                 }
             }
             // (The replacement stands only once it really fits — as things are, with an evicted
@@ -893,7 +897,7 @@ pub(crate) fn run_public_stay(out: &mut Mailbox, now: &Mailbox, touched: &crate:
             // calendar waits for a later run rather than trade one loss for another (#1270
             // review).)
             let Some(gone) = free_place(out, now, touched) else { continue };
-            super::remote::forget_calendars(out, &[gone]);
+            super::remote::give_up_calendar(out, gone);
         }
         out.calendars.push(calendar);
     }

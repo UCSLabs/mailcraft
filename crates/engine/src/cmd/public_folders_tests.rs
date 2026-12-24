@@ -2296,6 +2296,64 @@ fn an_undo_that_overfills_the_table_first_drops_what_the_server_removed() {
     assert!(back.calendars.iter().all(|c| !c.origin.id.starts_with("sec-")), "the calendars the server removed stay removed");
 }
 
+/// An appointment not sent yet on a calendar the server removed since the snapshot is kept on this
+/// computer when an undo needs the calendar's place, for a subscription that came since or for a
+/// public folder's calendar read since: the clock moved, so the undo doesn't take the copy the
+/// download had kept. With no calendar here to keep it in, the calendar stays instead. Either way
+/// the deletion of the original it was moved from still waits (CodeRabbit on #3243).
+#[test]
+fn an_undo_that_takes_a_removed_calendars_place_keeps_what_was_not_sent_from_it() {
+    use mailcraft_model::Event;
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    for (subscribed, home) in [(true, true), (false, true), (true, false), (false, false)] {
+        let (mut s, account) = session();
+        s.mailbox.calendars.clear();
+        s.mailbox.account_mut(account).unwrap().opened_public = listing();
+        let remote = |id: u64, name: &str| Calendar {
+            id,
+            origin: Origin { account, id: name.into(), ..Default::default() },
+            rights: Rights::Edit,
+            ..Default::default()
+        };
+        let mut then = s.mailbox.clone();
+        then.zone = "Europe/Berlin".into();
+        then.calendars.push(remote(4_000, "gone"));
+        if home {
+            then.calendars.push(Calendar { id: 4_001, name: "Here".into(), ..Default::default() });
+        }
+        while then.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
+            let id = 1_000 + then.calendars.len() as u64;
+            then.calendars.push(remote(id, &format!("own-{id}")));
+        }
+        let origin = Origin { account, ..Default::default() };
+        then.events.insert(900, std::sync::Arc::new(Event { id: 900, calendar: 4_000, title: "Not sent".into(), origin, ..Default::default() }));
+        then.event_changes.push(EventChange { account, kind: EventChangeKind::Create, event: 900, token: "t-900".into(), ..Default::default() });
+        then.event_changes.push(EventChange { account, kind: EventChangeKind::Delete, event: 900, remote: "original".into(), ..Default::default() });
+        // (Now: a download removed the calendar, and something else came in its place.)
+        let mut now = then.clone();
+        now.zone = "America/New_York".into();
+        now.calendars.retain(|c| c.id != 4_000);
+        now.event_changes.clear();
+        now.events.clear();
+        now.calendars.push(if subscribed {
+            let subscription = Some(mailcraft_model::subscription::Subscription { host: "cal.example.org".into(), ..Default::default() });
+            Calendar { id: 6_000, subscription, ..Default::default() }
+        } else {
+            Calendar { group: mailcraft_model::PUBLIC_GROUP.into(), ..remote(6_000, "pf-holidays") }
+        });
+        let (back, _) = crate::undo::keep_in_step(then, &crate::undo::Touched::default(), &now, mailcraft_i18n::Lang::English);
+        let case = format!("subscribed {subscribed}, home {home}");
+        let kept = back.event(900).unwrap_or_else(|| panic!("the appointment is gone: {case}"));
+        assert_eq!(kept.calendar, if home { 4_001 } else { 4_000 }, "{case}");
+        assert!(back.calendars.iter().any(|c| c.id == kept.calendar), "it is in a calendar that is here: {case}");
+        let waits = |kind: EventChangeKind| back.event_changes.iter().any(|c| c.kind == kind);
+        assert_eq!(waits(EventChangeKind::Create), !home, "one kept here waits for no server: {case}");
+        assert!(waits(EventChangeKind::Delete), "the original still goes: {case}");
+        assert_eq!(kept.origin.is_local(), home, "{case}");
+        assert_eq!(back.calendars.iter().any(|c| c.id == 6_000), subscribed || home, "what came since has the place where one was made: {case}");
+    }
+}
+
 /// The retention prediction sees the same protection: a calendar the step removed gives up no
 /// room, so a mirror downloaded since the step is not predicted to keep its appointments when
 /// the undo leaves it no table slot. Predicting it in would have the preview say the
@@ -6580,5 +6638,41 @@ fn the_trim_keeps_an_appointment_made_here() {
         assert_eq!(kept.calendar, if own { 900 } else { 5_010 }, "own: {own}");
         assert_eq!(back.calendars.iter().any(|c| c.id == 5_010), !own, "own: {own}");
         assert_eq!(back.event(theirs).is_some(), !own, "the folder's own copy goes with the mirror, own: {own}");
+    }
+}
+
+/// A number the mirror of one account shares with ordinary calendars of another: the mirror's copy
+/// still doesn't answer for the first account's deletion, while a copy on an ordinary calendar of
+/// that account, or on one of the mailbox's own, under the number does (CodeRabbit on #3243).
+#[test]
+fn a_mirrors_copy_answers_for_no_deletion_under_a_number_shared_with_another_account() {
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    use mailcraft_model::{Event, PUBLIC_GROUP};
+    for (ordinary, stays) in [("another account's", true), ("the account's", false), ("the mailbox's", false)] {
+        let (mut s, account) = session();
+        let ews = json!({"url": "https://exchange.example.org/EWS/Exchange.asmx"});
+        let other = s.run("account.add", &json!({"email": "bo@example.org", "kind": "exchange", "ews": ews})).unwrap()["id"].as_u64().unwrap();
+        s.mailbox.account_mut(account).unwrap().opened_public = listing();
+        let row = |origin: Origin, group: &str| Calendar { id: 702, group: group.into(), origin, ..Default::default() };
+        let named = |account: u64, id: &str| Origin { account, id: id.into(), ..Default::default() };
+        s.mailbox.calendars.push(row(named(account, "pf-holidays"), PUBLIC_GROUP));
+        match ordinary {
+            "another account's" => s.mailbox.calendars.extend([row(named(other, "one"), ""), row(named(other, "two"), "")]),
+            "the account's" => s.mailbox.calendars.push(row(named(account, "own"), "")),
+            _ => s.mailbox.calendars.push(row(Origin::default(), "")),
+        }
+        let copy = Event { id: 911, calendar: 702, title: "Mine".into(), origin: named(account, "E"), ..Default::default() };
+        s.mailbox.events.insert(911, std::sync::Arc::new(copy.clone()));
+        let base = Some(Box::new(Event { id: 910, calendar: 701, ..copy }));
+        s.mailbox.event_changes.push(EventChange {
+            account,
+            kind: EventChangeKind::Delete,
+            event: 910,
+            remote: "E".into(),
+            base,
+            ..Default::default()
+        });
+        crate::cmd::remote::settle_changes(&mut s);
+        assert_eq!(!s.mailbox.event_changes.is_empty(), stays, "{ordinary} calendar under the number");
     }
 }

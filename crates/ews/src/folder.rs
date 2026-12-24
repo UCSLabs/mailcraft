@@ -335,7 +335,7 @@ pub struct FoldersPage {
     /// The answer carried neither a `t:Folders` container nor a `TotalItemsInView` at all: an
     /// answer that says nothing about the view, whatever its end flag claims. An empty tree is
     /// told by an empty container with a count of zero, not by an answer with nothing in it
-    /// (#1270 review round 28).
+    /// (#1270 review round 28). Nor does one with several `t:Folders` say what the view holds.
     pub payload_missing: bool,
 }
 
@@ -404,7 +404,10 @@ impl FindFolder {
         // (Neither the folders nor the count the view holds: the answer says nothing about the
         // view, and its end flag alone must not read as a tree of nothing (#1270 review
         // round 28).)
-        page.payload_missing = root.child_in(TYPES, "Folders").is_none() && said.is_none();
+        // (More than one list of them: only the first is read, so what is here isn't all the server
+        // put in the page (CodeRabbit on #3243).)
+        let lists = root.children.iter().filter(|child| child.is(TYPES, "Folders")).count();
+        page.payload_missing = lists > 1 || (lists == 0 && said.is_none());
         if let Some(folders) = root.child_in(TYPES, "Folders") {
             for folder in &folders.children {
                 if *folder.namespace != *TYPES {

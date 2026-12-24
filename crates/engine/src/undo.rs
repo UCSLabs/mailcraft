@@ -706,7 +706,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
             .find(|c| crate::cmd::public_folders::place_free(&out, now, touched, c) && out.calendars.iter().filter(|o| o.id == c.id).count() == 1)
             .map(|c| c.id);
         if let Some(id) = spare {
-            crate::cmd::remote::forget_calendars(&mut out, &[id]);
+            crate::cmd::remote::give_up_calendar(&mut out, id);
             continue;
         }
         let victim = out

@@ -1385,34 +1385,33 @@ fn events_here(mailbox: &Mailbox) -> HashSet<(Id, &str)> {
     // (A copy that stands on a number only a public mirror answers to never answers for the
     // ordinary queue: the merge can keep an ordinary appointment and the mirror's copy of the
     // same server item under one account, and the read-only mirror can neither hold the
-    // ordinary deletion up nor take it. A number an ordinary row stands under too keeps its say
-    // — there the copies can't be told apart, and the ordinary presence must still count
-    // (#1270 review round 40).)
-    let mirror_only: std::collections::HashSet<Id> = {
-        let mirrored: std::collections::HashSet<Id> = mailbox
-            .calendars
-            .iter()
-            .filter(|c| {
-                c.group == mailcraft_model::PUBLIC_GROUP
-                    && mailbox.account(c.origin.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
-            })
-            .map(|c| c.id)
-            .collect();
-        let ordinary: std::collections::HashSet<Id> = mailbox
-            .calendars
-            .iter()
-            .filter(|c| {
-                !(c.group == mailcraft_model::PUBLIC_GROUP
-                    && mailbox.account(c.origin.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange))
-            })
-            .map(|c| c.id)
-            .collect();
-        mirrored.difference(&ordinary).copied().collect()
+    // ordinary deletion up nor take it. A number an ordinary row of its account stands under too
+    // keeps its say — there the copies can't be told apart, and the ordinary presence must still
+    // count (#1270 review round 40).)
+    // (Under a number of both, an event whose account has only the mirror's row there is the
+    // mirror's: another account's rows say nothing about it. One of the mailbox's own, which names
+    // no account, could hold it (CodeRabbit on #3243).)
+    let is_mirror = |c: &Calendar| {
+        c.group == mailcraft_model::PUBLIC_GROUP
+            && mailbox.account(c.origin.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
+    };
+    let (mut mirrors, mut ordinary) = (HashSet::<(Id, Id)>::new(), HashSet::<(Id, Id)>::new());
+    for c in &mailbox.calendars {
+        let rows = if is_mirror(c) { &mut mirrors } else { &mut ordinary };
+        rows.insert((c.id, c.origin.account));
+    }
+    let mirrored: HashSet<Id> = mirrors.iter().map(|(number, _)| *number).collect();
+    let shared: HashSet<Id> = ordinary.iter().map(|(number, _)| *number).collect();
+    let on_mirror = |event: &Event| {
+        let (number, account) = (event.calendar, event.origin.account);
+        mirrored.contains(&number)
+            && (!shared.contains(&number)
+                || (mirrors.contains(&(number, account)) && !ordinary.contains(&(number, account)) && !ordinary.contains(&(number, 0))))
     };
     mailbox
         .events
         .values()
-        .filter(|event| !event.origin.id.is_empty() && !mirror_only.contains(&event.calendar))
+        .filter(|event| !event.origin.id.is_empty() && !on_mirror(event))
         .map(|event| (event.origin.account, event.origin.id.as_str()))
         .collect()
 }
@@ -1476,6 +1475,35 @@ fn says_nothing(mailbox: &Mailbox, change: &EventChange) -> bool {
         (Some(base), Some(event)) => changed_fields(base, event, &|_| 0).is_empty(),
         _ => false,
     }
+}
+
+/// The events of `calendar` made or changed here and not sent yet: nothing else has them so.
+fn unsent_in(mailbox: &Mailbox, calendar: Id) -> impl Iterator<Item = Id> + '_ {
+    let waits = |change: &&EventChange| matches!(change.kind, EventChangeKind::Create | EventChangeKind::Update);
+    let there = move |id: &Id| mailbox.event(*id).is_some_and(|event| event.calendar == calendar);
+    mailbox.event_changes.iter().filter(waits).map(|change| change.event).filter(there)
+}
+
+/// Whether `calendar` can go without taking what wasn't sent yet with it: there is none, or a
+/// calendar of the mailbox's own is here to take it ([`give_up_calendar`]).
+pub(crate) fn can_give_up(mailbox: &Mailbox, calendar: Id) -> bool {
+    let own = |c: &Calendar| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed();
+    unsent_in(mailbox, calendar).next().is_none() || mailbox.calendars.iter().any(own)
+}
+
+/// Remove `calendar`, one the server no longer lists, for the place it takes. What was made or
+/// changed on it here and not sent yet is kept in a calendar of the mailbox's own first, as when a
+/// download removes it ([`keep_unsent`], CodeRabbit on #3243). Only one that [`can_give_up`].
+pub(crate) fn give_up_calendar(mailbox: &mut Mailbox, calendar: Id) {
+    let unsent: HashSet<Id> = unsent_in(mailbox, calendar).collect();
+    for id in &unsent {
+        if keep_on_this_computer(mailbox, *id) {
+            log::warn!("calendar: an event not yet sent was in a calendar the server no longer lists; kept on this computer");
+        }
+    }
+    // (A deletion stays, as in [`forget_calendars`]: of the original of one that was moved here.)
+    mailbox.event_changes.retain(|change| change.kind == EventChangeKind::Delete || !unsent.contains(&change.event));
+    forget_calendars(mailbox, &[calendar]);
 }
 
 /// Take an event that can't be on a server out of the server's calendar and keep it in one of
