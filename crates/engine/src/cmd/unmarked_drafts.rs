@@ -21,9 +21,10 @@ pub(super) fn folder(mb: &Mailbox, account: Id) -> Option<Id> {
 /// Not one that came by mail, unless the owner wrote it: saved as a draft, what somebody else
 /// wrote would be written over here, and sent, taken off the server. Nor one that couldn't be
 /// written on and can be read as the message it is: one of which only a part is here, or that is
-/// Digitally signed or Encrypted.
+/// Digitally signed or Encrypted (which it may be without the bytes it came as: those are kept
+/// while there is room for them).
 pub(super) fn is_draft(mb: &Mailbox, m: &Message) -> bool {
-    !m.only_a_part_here() && m.original.is_none() && (!came_by_mail(m) || mb.is_owners(&m.from.email))
+    !m.only_a_part_here() && m.original.is_none() && !m.looks_protected() && (!came_by_mail(m) || mb.is_owners(&m.from.email))
 }
 
 /// Whether a server took `m` in from outside, by its `Received` lines (RFC 5322, 3.6.7), of which
@@ -34,9 +35,10 @@ fn came_by_mail(m: &Message) -> bool {
     m.keeps_a_hop() || (!m.hops_kept && (m.header_block.kept.is_some() || m.header_block.lines().iter().any(|line| hop(&line.name))))
 }
 
-/// At the end of a run: the messages in the Drafts of `account` that are here already and were
-/// taken for received mail are drafts from now on. The run may have passed their folder over, so
-/// this doesn't wait for the server to list them. Returns how many.
+/// At the end of a run, and when messages were fetched whole: the messages in the Drafts of
+/// `account` that are here already and were taken for received mail are drafts from now on. The
+/// run may have passed their folder over, so this doesn't wait for the server to list them.
+/// Returns how many.
 pub(super) fn settle(mb: &mut Mailbox, account: Id) -> usize {
     let Some(drafts) = folder(mb, account) else { return 0 };
     let unmarked: Vec<Id> = mb.messages_in(drafts).filter(|m| !m.draft && m.uid != 0 && is_draft(mb, m)).map(|m| m.id).collect();

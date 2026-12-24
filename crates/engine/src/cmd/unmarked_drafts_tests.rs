@@ -3,12 +3,13 @@
 //! Which messages of an account's Drafts are drafts though their server doesn't say so (#3246).
 
 use mailcraft_model::headers::HeaderBlock;
-use mailcraft_model::sync::{FolderDelta, RemoteFlags, SyncResult};
-use mailcraft_model::{Address, ContentRef, FolderKind, Id, Message, Original};
+use mailcraft_model::sync::{FolderDelta, GraphFetchResult, GraphFetched, ImapFetchKey, RemoteFlags, SyncResult};
+use mailcraft_model::{Address, Attachment, ContentRef, FolderKind, Id, Message, Original};
 use serde_json::json;
 
 use crate::Session;
 use crate::cmd::account::{apply_sync, unpushed};
+use crate::cmd::imap_fetch::apply_imap_fetch;
 
 /// An IMAP account whose Drafts has `messages`, their UIDs from 1 on, and who it is.
 fn drafts_of(messages: Vec<Message>) -> (Session, Id) {
@@ -67,11 +68,33 @@ fn what_is_written_is_a_draft_and_what_came_is_not() {
 #[test]
 fn what_cannot_be_written_on_stays_a_message() {
     let sealed = Original::new(b"Content-Type: multipart/encrypted\r\n\r\n".to_vec());
+    // (Signed, its bytes not kept: there was no room for them.)
+    let signature = Attachment { name: "smime.p7s".into(), mime: "application/pkcs7-signature".into(), ..Default::default() };
     let (s, _) = drafts_of(vec![
         Message { not_downloaded: 200 * 1024 * 1024, ..from("ada@mail.example", "too large") },
         Message { original: sealed, ..from("ada@mail.example", "sealed") },
+        Message { attachments: vec![signature], ..from("ada@mail.example", "signed") },
     ]);
-    assert!(!is_draft(&s, "too large") && !is_draft(&s, "sealed"));
+    assert!(!is_draft(&s, "too large") && !is_draft(&s, "sealed") && !is_draft(&s, "signed"));
+}
+
+/// One of which only the preview was here is a draft as soon as it is fetched whole, not at the
+/// next Send/Receive.
+#[test]
+fn one_fetched_whole_is_a_draft_at_once() {
+    let preview = |address: &str, subject: &str| Message { unfetched: true, ..from(address, subject) };
+    let (mut s, account) = drafts_of(vec![preview("ada@mail.example", "own"), preview("bo@example.net", "came")]);
+    assert!(!is_draft(&s, "own") && !is_draft(&s, "came"));
+    let whole = |uid: u32, received: &str, address: &str, subject: &str| GraphFetched {
+        id: ImapFetchKey { remote: "Drafts".into(), uid_validity: 7, uid }.write(),
+        mime: format!("{received}From: {address}\r\nSubject: {subject}\r\nMessage-ID: <{subject}@mail.example>\r\n\r\nAll of it.\r\n").into_bytes(),
+    };
+    let hop = "Received: from relay.example.net by mx.mail.example with ESMTPS; Thu, 15 Oct 2026 09:52:40 +0000\r\n";
+    let fetched = vec![whole(1, "", "ada@mail.example", "own"), whole(2, hop, "bo@example.net", "came")];
+    let done = apply_imap_fetch(&mut s, GraphFetchResult { account, fetched, ..Default::default() }).unwrap();
+    assert_eq!(done["fetched"], 2);
+    assert!(is_draft(&s, "own") && !is_draft(&s, "came"));
+    assert_eq!(unpushed(&s, account), 0, "nothing of it goes up");
 }
 
 /// What was changed here and hasn't gone up yet still goes.
