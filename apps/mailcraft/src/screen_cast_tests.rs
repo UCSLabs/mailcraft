@@ -43,12 +43,24 @@ fn no_share_holds_only_while_the_answer_is_fresh() {
 fn an_answer_asked_before_an_off_is_dropped() {
     use crate::screen_cast::{Answer, NONE, shows_mail};
     let mut last = Answer::new();
-    assert_eq!(last.take(last.offs, NONE, 1000), Some(true));
-    assert_eq!(last.take(last.offs, NONE, 1500), Some(false), "the same answer, still fresh");
+    assert_eq!(last.take(last.offs, NONE, 1000, 1100), Some(true));
+    assert_eq!(last.take(last.offs, NONE, 1500, 1600), Some(false), "the same answer, still fresh");
     let asked = last.offs;
     last.forget();
-    assert_eq!(last.take(asked, NONE, 2000), None);
+    assert_eq!(last.take(asked, NONE, 2000, 2100), None);
     assert!(!shows_mail(last.state, 0));
-    assert_eq!(last.take(last.offs, NONE, 2500), Some(true));
+    assert_eq!(last.take(last.offs, NONE, 2500, 2600), Some(true));
     assert!(shows_mail(last.state, 0));
+}
+
+/// A slow `pw-cli` (#2918): the last "no share" went stale before the next came, so the window
+/// hid, and the next draws it again, however soon after the last it was asked.
+#[test]
+fn an_answer_given_after_the_last_went_stale_draws_the_window() {
+    use crate::screen_cast::{Answer, FRESH_MS, NONE};
+    let mut last = Answer::new();
+    assert_eq!(last.take(last.offs, NONE, 1000, 1500), Some(true));
+    let given = 1000 + FRESH_MS + 200;
+    assert_eq!(last.take(last.offs, NONE, 2000, given), Some(true));
+    assert_eq!(last.take(last.offs, NONE, given + 500, given + 600), Some(false), "the same answer, still fresh");
 }

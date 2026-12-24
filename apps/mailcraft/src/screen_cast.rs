@@ -39,14 +39,15 @@ impl Answer {
         self.offs += 1;
     }
 
-    /// Takes the answer `state` given at `at`, asked when there had been `offs` Offs: `None` if
-    /// there has been one since (it's dropped: a share may have started after it was asked), else
-    /// whether to draw at once (a changed answer, or one after a stale one, which hid).
-    pub fn take(&mut self, offs: u64, state: u8, at: u64) -> Option<bool> {
+    /// Takes the answer `state` that `pw-cli` was asked for at `at` and gave at `given`, when there
+    /// had been `offs` Offs: `None` if there has been one since (it's dropped: a share may have
+    /// started after it was asked), else whether to draw at once (a changed answer, or one given
+    /// after the last went stale, which hid, however soon after the last it was asked).
+    pub fn take(&mut self, offs: u64, state: u8, at: u64, given: u64) -> Option<bool> {
         if self.offs != offs {
             return None;
         }
-        let redraw = self.state != state || at.saturating_sub(self.at) > FRESH_MS;
+        let redraw = self.state != state || given.saturating_sub(self.at) > FRESH_MS;
         (self.state, self.at) = (state, at);
         Some(redraw)
     }
@@ -96,11 +97,12 @@ pub fn casting(ctx: &egui::Context) -> bool {
         }
     });
     ON.store(true, Ordering::Relaxed);
-    let (state, at) = {
+    // The time read under the answer's lock, as `watch` reads it: an answer taken meanwhile knows
+    // whether this frame hid.
+    let (state, age) = {
         let last = answer();
-        (last.state, last.at)
+        (last.state, now_ms().saturating_sub(last.at))
     };
-    let age = now_ms().saturating_sub(at);
     if !shows_mail(state, age) {
         return true;
     }
@@ -176,7 +178,9 @@ fn watch(ctx: &egui::Context) {
                 UNKNOWN
             }
         };
-        let Some(redraw) = answer().take(offs, now, asked) else {
+        // Given now, read under the lock (`answer()` comes first), as `casting` reads the time: a
+        // frame that hid as the last answer went stale gets one with this answer.
+        let Some(redraw) = answer().take(offs, now, asked, now_ms()) else {
             // Turned Off while pw-cli ran: asked again as soon as streamer mode is back on.
             continue;
         };
