@@ -52,7 +52,7 @@ private val Gap = 12.dp
 private val Spinner = 28.dp
 private val ChipGap = 8.dp
 
-/** Add Account: Microsoft first. Its three faces are the form, the wait, and what to do when an administrator has to approve. */
+/** Add Account: the kind of account, then Microsoft's form, wait and approval help, or the address, servers and password of another. */
 @Composable
 internal fun AddAccountScreen(texts: Texts, state: AddAccountState, actions: AccountActions, onBack: () -> Unit) {
     Scaffold(
@@ -70,6 +70,8 @@ internal fun AddAccountScreen(texts: Texts, state: AddAccountState, actions: Acc
             verticalArrangement = Arrangement.spacedBy(Gap),
         ) {
             when (state) {
+                is AddAccountState.Choice -> AccountChoice(texts, actions)
+                is AddAccountState.Mail -> MailAccountForm(texts, state, actions)
                 is AddAccountState.Form -> AddAccountForm(texts, state, actions)
                 is AddAccountState.Waiting -> SignInWaiting(texts, actions.onCancelSignIn)
                 is AddAccountState.Approval -> ApprovalHelp(texts, state, actions)
@@ -105,7 +107,7 @@ private fun AddAccountForm(texts: Texts, state: AddAccountState.Form, actions: A
 
 /** What the phone keeps of the new account's mail: the defaults chosen, so the owner can just go on. */
 @Composable
-private fun KeepOnPhone(texts: Texts, keep: KeepChoice, actions: AccountActions) {
+internal fun KeepOnPhone(texts: Texts, keep: KeepChoice, actions: AccountActions) {
     Text(texts.t("Mail on this phone"), style = MaterialTheme.typography.titleSmall)
     Text(
         texts.t("Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."),
@@ -189,7 +191,7 @@ internal fun NoAccount(texts: Texts, onAdd: () -> Unit, modifier: Modifier = Mod
     ) {
         Text(texts.t("No account yet"), style = MaterialTheme.typography.titleMedium)
         Text(
-            texts.t("Add a Microsoft account to read your mail here."),
+            texts.t("Add an account to read your mail here."),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -211,13 +213,16 @@ internal fun AccountsPage(texts: Texts, accounts: List<AccountItem>, ui: Account
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            PermissionKind.entries.forEach { kind ->
-                PermissionRow(texts, account, kind, ui.statuses[StatusKey(account.id, kind)] ?: PermissionStatus.Checking, actions) {
-                    // Add Account opens with the address as its hint.
-                    actions.onSignInAgain(account)
-                    onAdd()
+            if (account.microsoft) {
+                PermissionKind.entries.forEach { kind ->
+                    PermissionRow(texts, account, kind, ui.statuses[StatusKey(account.id, kind)] ?: PermissionStatus.Checking, actions) {
+                        // Add Account opens with the address as its hint.
+                        actions.onSignInAgain(account)
+                        onAdd()
+                    }
                 }
             }
+            if (account.passwordSignIn) PasswordRow(texts, account, account.id in ui.passwordsNeeded, actions.mail)
             TextButton(onClick = { actions.onRemoveAsk(account) }) { Text(texts.t("Remove account")) }
         }
         HorizontalDivider()
@@ -252,11 +257,13 @@ private fun PermissionRow(
 internal fun WithAppNotices(
     texts: Texts,
     ui: AccountsUi,
+    accounts: List<AccountItem>,
     actions: AccountActions,
     onRestart: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val notices = ui.savingOff || ui.saveFailed || ui.interrupted != null
+    val refused = accounts.firstOrNull { it.id in ui.passwordsNeeded }
+    val notices = ui.savingOff || ui.saveFailed || ui.interrupted != null || refused != null
     Column(modifier = Modifier.fillMaxSize()) {
         if (notices) {
             Column(modifier = Modifier.statusBarsPadding().padding(horizontal = Gutter, vertical = Gap)) {
@@ -266,6 +273,10 @@ internal fun WithAppNotices(
                 if (ui.saveFailed) {
                     NoticeCard(texts.t("MailCraft couldn't save your latest changes yet. It will try again; if the app closes first they may be lost."))
                     TextButton(onClick = actions.onRetrySave) { Text(texts.t("Retry")) }
+                }
+                if (refused != null) {
+                    NoticeCard(texts.t("The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had.").replace("{address}", refused.email))
+                    TextButton(onClick = { actions.mail.onAskPassword(refused) }) { Text(texts.t("Type the password")) }
                 }
                 if (ui.interrupted != null) {
                     NoticeCard(texts.t("Android closed MailCraft while Microsoft's page was open, so that sign-in could not be finished. Nothing was added."))

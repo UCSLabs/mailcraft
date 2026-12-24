@@ -1,0 +1,218 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+package work.mailcraft.android
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** An [AccountsApi] with no accounts that sign in with a password. */
+internal abstract class NoMailApi : AccountsApi {
+    override suspend fun findServers(email: String): LookupResult = LookupResult.Refused("")
+
+    override suspend fun addMail(form: AddAccountState.Mail): MailResult = MailResult.Failed("")
+
+    override suspend fun enterPassword(account: ULong, password: Typed): MailResult = MailResult.Failed("")
+}
+
+private val servers = SetupForm(
+    username = "ada@example.org",
+    incoming = ServerForm("imap.example.org", "993", startTls = false),
+    outgoing = ServerForm("smtp.example.org", "587", startTls = true),
+)
+
+private class MailApi : AccountsApi {
+    var found: LookupResult = LookupResult.Servers(servers)
+    var result: MailResult = MailResult.Ready(9u)
+    var gate: CompletableDeferred<Unit>? = null
+    val looked = mutableListOf<String>()
+    val added = mutableListOf<AddAccountState.Mail>()
+    val entered = mutableListOf<Pair<ULong, String>>()
+
+    override suspend fun findServers(email: String): LookupResult {
+        looked.add(email)
+        gate?.await()
+        return found
+    }
+
+    override suspend fun addMail(form: AddAccountState.Mail): MailResult {
+        added.add(form)
+        gate?.await()
+        return result
+    }
+
+    override suspend fun enterPassword(account: ULong, password: Typed): MailResult {
+        entered.add(account to password.text)
+        gate?.await()
+        return result
+    }
+
+    override suspend fun signIn(email: String, keep: KeepChoice): SignInResult = SignInResult.Cancelled
+
+    override suspend fun grant(account: ULong, permission: PermissionKind): GrantResult = GrantResult.Cancelled
+
+    override suspend fun status(account: ULong, permission: PermissionKind) = PermissionStatus.Unknown
+
+    override suspend fun remove(account: ULong) = true
+
+    override fun approvalLink(email: String): String? = null
+
+    override fun cancel() = Unit
+}
+
+/** Add Account for a mail account with a password; every address and server is invented. */
+class MailAccountsTest {
+    private val api = MailApi()
+    private val post = AccountItem(9u, "Ada", "ada@example.org", emptyList(), microsoft = false, passwordSignIn = true)
+    private val ready = mutableListOf<Triple<ULong, KeepChoice, Boolean>>()
+    private val controller = AccountsController(
+        api = api,
+        scope = CoroutineScope(Dispatchers.Unconfined),
+        texts = EnglishTexts,
+        accounts = { listOf(post) },
+        changed = {},
+        copy = {},
+        signedIn = { account, keep, added -> ready.add(Triple(account, keep, added)) },
+    )
+    private val actions = controller.actions()
+    private val ui get() = controller.ui.value
+    private val form get() = ui.add as AddAccountState.Mail
+
+    private fun toServers() {
+        actions.mail.onStart()
+        actions.mail.onName("Ada")
+        actions.mail.onEmail("ada@example.org")
+        actions.mail.onNext()
+    }
+
+    @Test
+    fun theAddressFindsTheServersAndThePasswordAddsTheAccount() {
+        assertEquals(AddAccountState.Choice, ui.add)
+        actions.mail.onStart()
+        actions.mail.onEmail("ada@example.org")
+        assertTrue("nothing is looked up while the address is typed", api.looked.isEmpty())
+        actions.mail.onNext()
+        assertEquals(listOf("ada@example.org"), api.looked)
+        assertEquals(servers, form.setup)
+        assertFalse(form.showServers)
+        actions.mail.onPassword("a secret")
+        actions.onKeepSpan(KeepSpan.Week1)
+        actions.mail.onNext()
+        assertEquals("a secret", api.added.single().password.text)
+        assertEquals(AddAccountState.Done(9u), ui.add)
+        assertEquals(listOf(Triple<ULong, KeepChoice, Boolean>(9u, KeepChoice(KeepSpan.Week1), true)), ready)
+    }
+
+    @Test
+    fun theServersCanBeChangedAndAGuessShowsThemAtOnce() {
+        api.found = LookupResult.Servers(servers.copy(found = false))
+        toServers()
+        assertTrue(form.showServers)
+        actions.mail.onSetup { it.copy(incoming = it.incoming.copy(host = "mail.example.org", port = "0")) }
+        actions.mail.onPassword("a secret")
+        actions.mail.onNext()
+        assertNotNull("a port that isn't one is said", form.notice)
+        assertTrue(api.added.isEmpty())
+        actions.mail.onSetup { it.copy(incoming = it.incoming.copy(port = "143", startTls = true)) }
+        assertNull(form.notice)
+        actions.mail.onNext()
+        assertEquals(ServerForm("mail.example.org", "143", startTls = true), api.added.single().setup?.incoming)
+    }
+
+    @Test
+    fun aRefusedPasswordIsSaidAndTheFormStaysToTryAgain() {
+        toServers()
+        actions.mail.onNext()
+        assertNotNull("no password, nothing asked", form.notice)
+        assertTrue(api.added.isEmpty())
+        api.result = MailResult.PasswordRefused("app password required")
+        actions.mail.onPassword("everyday")
+        actions.mail.onNext()
+        assertTrue(form.notice.orEmpty().endsWith("app password required"))
+        assertFalse(form.busy)
+        assertTrue(ready.isEmpty())
+        api.result = MailResult.Ready(9u)
+        actions.mail.onPassword("an app password")
+        actions.mail.onNext()
+        assertEquals(AddAccountState.Done(9u), ui.add)
+    }
+
+    @Test
+    fun whileTheServersAreAskedNothingChangesAndLeavingCallsItOff() {
+        toServers()
+        actions.mail.onPassword("a secret")
+        api.gate = CompletableDeferred()
+        actions.mail.onNext()
+        assertTrue(form.busy)
+        actions.mail.onPassword("another")
+        actions.mail.onNext()
+        assertEquals(1, api.added.size)
+        assertEquals("a secret", form.password.text)
+        actions.onLeaveAdd()
+        assertEquals(AddAccountState.Choice, ui.add)
+        api.gate?.complete(Unit)
+        assertEquals("the late answer opens nothing", AddAccountState.Choice, ui.add)
+        assertTrue(ready.isEmpty())
+    }
+
+    @Test
+    fun backGoesToTheAddressWithoutThePasswordThenToTheFirstPage() {
+        toServers()
+        actions.mail.onPassword("a secret")
+        actions.onAddBack()
+        assertEquals(AddAccountState.Mail(email = "ada@example.org", name = "Ada"), ui.add)
+        actions.onAddBack()
+        assertEquals(AddAccountState.Choice, ui.add)
+    }
+
+    @Test
+    fun anAddressMicrosoftHasGoesToMicrosoftsForm() {
+        api.found = LookupResult.Microsoft
+        toServers()
+        assertEquals(AddAccountState.Form("ada@example.org", Notice.UseMicrosoft), ui.add)
+    }
+
+    @Test
+    fun aRefusedPasswordOfAnAccountIsAskedForAgain() {
+        controller.signInNeeded(9u)
+        assertEquals(setOf<ULong>(9u), ui.passwordsNeeded)
+        assertTrue("no permission of Microsoft's is shown for it", ui.statuses.isEmpty())
+        actions.onShown(listOf(post))
+        assertTrue(ui.statuses.isEmpty())
+        actions.mail.onAskPassword(post)
+        api.result = MailResult.PasswordRefused("")
+        actions.mail.onNewPassword("wrong")
+        actions.mail.onPasswordNext()
+        assertNotNull(ui.password?.notice)
+        assertEquals(setOf<ULong>(9u), ui.passwordsNeeded)
+        api.result = MailResult.Ready(9u)
+        actions.mail.onNewPassword("right")
+        actions.mail.onPasswordNext()
+        assertNull(ui.password)
+        assertTrue(ui.passwordsNeeded.isEmpty())
+        assertEquals(listOf<Pair<ULong, String>>(9uL to "wrong", 9uL to "right"), api.entered)
+        assertEquals(listOf(Triple<ULong, KeepChoice, Boolean>(9u, KeepChoice(), false)), ready)
+    }
+
+    @Test
+    fun aPasswordIsInNothingThatIsWrittenOut() {
+        toServers()
+        actions.mail.onPassword("a secret")
+        actions.mail.onAskPassword(post)
+        actions.mail.onNewPassword("a secret")
+        assertFalse(ui.toString().contains("a secret"))
+        assertFalse(Typed("a secret").hashCode() == "a secret".hashCode())
+    }
+
+    @Test
+    fun aPortIsANumberThatCanBeOne() {
+        assertEquals(993u.toUShort(), portOf(" 993 "))
+        listOf("", "0", "65536", "-1", "9a", "99999999999").forEach { assertNull(it, portOf(it)) }
+    }
+}

@@ -21,7 +21,7 @@ import uniffi.mailcraft_mobile.Event
 import uniffi.mailcraft_mobile.StorageNotice
 import uniffi.mailcraft_mobile.SyncAnswer
 
-private class HubApi(val gate: CompletableDeferred<Unit>) : AccountsApi {
+private class HubApi(val gate: CompletableDeferred<Unit>) : NoMailApi() {
     override suspend fun signIn(email: String, keep: KeepChoice): SignInResult {
         gate.await()
         return SignInResult.SignedIn(7u, "ada@example.org", "Ada Example")
@@ -57,6 +57,7 @@ class AccountsHubTest {
         val window = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val seen = mutableListOf<AddAccountState>()
         window.launch { hub.controller.ui.collect { seen.add(it.add) } }
+        hub.controller.actions().onMicrosoft()
         hub.controller.actions().onEmail("ada@example.org")
         hub.controller.actions().onSignIn()
         assertEquals(AddAccountState.Waiting("ada@example.org"), hub.controller.ui.value.add)

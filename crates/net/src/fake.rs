@@ -548,8 +548,13 @@ pub type FakeSmtp = Fake<SmtpWorld>;
 impl<W: Send + 'static> Fake<W> {
     /// Listen on a free loopback port and serve every connection on its own thread.
     fn start(world: W, serve: fn(TcpStream, Arc<Mutex<W>>)) -> Fake<W> {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
+        Fake::start_on(0, world, serve).unwrap()
+    }
+
+    /// [`start`](Self::start) on loopback `port` (0 for a free one).
+    fn start_on(port: u16, world: W, serve: fn(TcpStream, Arc<Mutex<W>>)) -> std::io::Result<Fake<W>> {
+        let listener = TcpListener::bind(("127.0.0.1", port))?;
+        let port = listener.local_addr()?.port();
         let world = Arc::new(Mutex::new(world));
         let shared = world.clone();
         let (stop, halt) = Stop::new(port);
@@ -562,7 +567,7 @@ impl<W: Send + 'static> Fake<W> {
                 std::thread::spawn(move || serve(stream, shared));
             }
         });
-        Fake { port, _stop: stop, world }
+        Ok(Fake { port, _stop: stop, world })
     }
 
     /// The state itself, for a thread of the test's own to change.
@@ -580,11 +585,21 @@ impl Fake<ImapWorld> {
     pub fn imap(world: ImapWorld) -> FakeImap {
         Fake::start(world, serve_imap)
     }
+
+    /// On a loopback port that is known beforehand (the phone's end-to-end run).
+    pub fn imap_on(port: u16, world: ImapWorld) -> std::io::Result<FakeImap> {
+        Fake::start_on(port, world, serve_imap)
+    }
 }
 
 impl Fake<SmtpWorld> {
     pub fn smtp(world: SmtpWorld) -> FakeSmtp {
         Fake::start(world, serve_smtp)
+    }
+
+    /// On a loopback port that is known beforehand (the phone's end-to-end run).
+    pub fn smtp_on(port: u16, world: SmtpWorld) -> std::io::Result<FakeSmtp> {
+        Fake::start_on(port, world, serve_smtp)
     }
 }
 
