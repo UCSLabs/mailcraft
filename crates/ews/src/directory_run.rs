@@ -626,12 +626,12 @@ impl<E: HttpExchange> Run<'_, E> {
         };
         let (deleted, deleted_told) = self.deleted_of(class, mailbox).await?;
         let mut all: Vec<FolderInfo> = Vec::new();
+        let mut once = HashSet::new();
         let mut complete = false;
         let mut whole_so_far = deleted_told;
-        let mut offset = 0u32;
         let mut so_far = crate::folder::ListedSoFar::default();
         for _ in 0..MAX_PAGES {
-            let mut find = FindFolder::new(DistinguishedFolder::MessageRoot, true, offset, 512);
+            let mut find = FindFolder::new(DistinguishedFolder::MessageRoot, true, so_far.offset, 512);
             if let Some(address) = mailbox {
                 find = find.in_mailbox(address);
             }
@@ -650,8 +650,13 @@ impl<E: HttpExchange> Run<'_, E> {
             let before = page.listed;
             // (One the server listed that couldn't be read, or a page that doesn't say what it
             // holds: the list isn't whole, whatever the pages after it say.)
-            let unread = page.holds_back(offset, &mut so_far);
-            all.extend(page.folders.into_iter().filter(|folder| folder.class.eq_ignore_ascii_case(class) && !deleted.contains(&folder.id)));
+            let unread = page.holds_back(&mut so_far);
+            // (A page begins with the folder the one before ended with: it is read once.)
+            all.extend(
+                page.folders
+                    .into_iter()
+                    .filter(|folder| folder.class.eq_ignore_ascii_case(class) && !deleted.contains(&folder.id) && once.insert(folder.id.clone())),
+            );
             if all.len() > MAX_FOLDERS_LISTED {
                 // (A mailbox with more calendars than are kept: what was listed is not the whole.)
                 all.truncate(MAX_FOLDERS_LISTED);
@@ -662,11 +667,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 break;
             }
             whole_so_far &= !unread;
-            offset = offset.saturating_add(u32::try_from(before).unwrap_or(u32::MAX));
         }
-        // (One that moved between two pages may be listed twice; it is read once.)
-        let mut once = HashSet::new();
-        all.retain(|folder| once.insert(folder.id.clone()));
         // The default calendar first, wherever the listing put it: it is never the one left out
         // when there are more calendars than are kept (CodeRabbit on #962).
         if let Some(default) = &default {
@@ -679,10 +680,9 @@ impl<E: HttpExchange> Run<'_, E> {
     /// The folders of `class` anywhere in Deleted Items, and whether that is all of them.
     async fn deleted_of(&mut self, class: &str, mailbox: Option<&str>) -> Result<(HashSet<FolderId>, bool), Asked> {
         let mut deleted = HashSet::new();
-        let mut offset = 0u32;
         let mut so_far = crate::folder::ListedSoFar::default();
         for _ in 0..MAX_PAGES {
-            let mut find = FindFolder::new(DistinguishedFolder::DeletedItems, true, offset, 512);
+            let mut find = FindFolder::new(DistinguishedFolder::DeletedItems, true, so_far.offset, 512);
             if let Some(address) = mailbox {
                 find = find.in_mailbox(address);
             }
@@ -695,9 +695,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             };
             // (One listed that couldn't be read may be one of them.)
-            let whole = !page.holds_back(offset, &mut so_far);
+            let whole = !page.holds_back(&mut so_far);
             for folder in page.folders.into_iter().filter(|folder| folder.class.eq_ignore_ascii_case(class)) {
-                if deleted.len() >= MAX_FOLDERS_LISTED {
+                if deleted.len() >= MAX_FOLDERS_LISTED && !deleted.contains(&folder.id) {
                     return Ok((deleted, false));
                 }
                 deleted.insert(folder.id);
@@ -708,7 +708,6 @@ impl<E: HttpExchange> Run<'_, E> {
             if page.last || page.listed == 0 {
                 return Ok((deleted, page.last));
             }
-            offset = offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX));
         }
         Ok((deleted, false))
     }

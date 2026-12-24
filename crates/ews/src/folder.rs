@@ -342,6 +342,13 @@ pub struct FoldersPage {
 /// What the pages of one list of folders said so far, for [`FoldersPage::holds_back`].
 #[derive(Default)]
 pub(crate) struct ListedSoFar {
+    /// Where the next page starts: at the folder the page before ended with, which it must begin
+    /// with again. When it begins with another, the list moved in between (a folder deleted
+    /// further up, say, with one made further down, so that the count stayed), and the page may
+    /// have stepped over a folder.
+    pub offset: u32,
+    /// The folder the page before ended with.
+    ended_with: Option<FolderId>,
     /// The first count a page gave.
     counted: Option<u32>,
     /// The folders they brought, at most [`MAX_SEEN`], each by a hash of its id: an id may be long,
@@ -353,26 +360,35 @@ pub(crate) struct ListedSoFar {
 pub(crate) const MAX_SEEN: usize = 200 * 512;
 
 impl FoldersPage {
-    /// Whether the page, asked for from `offset`, holds back something of the list: a folder that
-    /// couldn't be read, what it holds or how much the view holds not said, an end that isn't
-    /// where the server's count has it, another count than a page before gave, or a folder listed
-    /// before (or more of them than are told apart). The last three are a list that changed while it was read: a folder deleted between
-    /// two pages moves those after it up, and the next page steps over one. A list with such a page
-    /// is not the whole list, whatever the other pages say. `so_far` is what the pages before said,
-    /// and takes in this one.
-    pub(crate) fn holds_back(&self, offset: u32, so_far: &mut ListedSoFar) -> bool {
+    /// Whether the page, asked for from `so_far.offset`, holds back something of the list: a folder
+    /// that couldn't be read, what it holds or how much the view holds not said, or an end that
+    /// isn't where the server's count has it; or whether the list changed since the page before: it
+    /// begins with another folder than that one ended with, gives another count, or lists a folder
+    /// again (or more of them than are told apart). A page of a single folder with more to come is
+    /// one too, as the next has nothing to be held to. A list with such a page is not the whole
+    /// list, whatever the other pages say. `so_far` takes in this page, and where the next starts.
+    pub(crate) fn holds_back(&self, so_far: &mut ListedSoFar) -> bool {
+        use std::hash::BuildHasher as _;
         so_far.counted = so_far.counted.or(self.total);
         let mut changed = self.total.is_some() && self.total != so_far.counted;
-        for folder in &self.folders {
-            use std::hash::BuildHasher as _;
+        let ended_with = so_far.ended_with.take();
+        let again = ended_with.is_some() && ended_with.as_ref() == self.folders.first().map(|folder| &folder.id);
+        changed |= ended_with.is_some() && !again;
+        for folder in self.folders.iter().skip(usize::from(again)) {
             let id = so_far.seen.hasher().hash_one(&folder.id);
             changed |= so_far.seen.len() >= MAX_SEEN || !so_far.seen.insert(id);
         }
-        let reached = u32::try_from(self.listed).map_or(u32::MAX, |listed| offset.saturating_add(listed));
+        let listed = u32::try_from(self.listed).unwrap_or(u32::MAX);
+        let reached = so_far.offset.saturating_add(listed);
+        if listed > 1 {
+            so_far.ended_with = self.folders.last().map(|folder| folder.id.clone());
+        }
+        so_far.offset = if so_far.ended_with.is_some() { reached.saturating_sub(1) } else { reached };
         self.payload_missing
             || self.total_invalid
             || changed
             || self.folders.len() < self.listed
+            || (!self.last && so_far.ended_with.is_none())
             || (self.last && so_far.counted.is_some_and(|total| total != reached))
     }
 }
