@@ -35,8 +35,10 @@ Outlook users know. No pixel of the target's artwork is used: every icon is draw
 HTML signatures, including those read from a linked file, keep supported inline styles and
 image dimensions. Embedded Base64 PNG, JPEG, GIF and WebP images appear in the signature preview
 and composer and travel as inline `cid:` parts in HTML drafts and outgoing messages. Pictures on
-the web remain placeholders while composing; relative image paths and `file:` images are not
-loaded. Plain-text messages contain only the signature's text.
+the web remain placeholders while composing; a signature that shows a picture from a file
+(a relative path or `file:`) is refused when it is saved, and the page comes back once when it is
+left with one; a linked file's page says that such a picture is left out. Plain-text messages
+contain only the signature's text.
 Reopening a draft retains an unchanged signature with embedded pictures, its layout and explicit image dimensions,
 including all 32 supported embedded pictures. A plain-text draft retains the signature for a
 later switch to HTML; a plain-text send omits its image parts.

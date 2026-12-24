@@ -829,3 +829,26 @@ fn a_long_path_shows_its_end_and_a_short_one_whole() {
     assert!(shown.starts_with('…') && shown.ends_with("signature-ü.html"));
     assert_eq!(path_tail("", 44), "");
 }
+
+/// #1652: a signature file with a picture that is a file here is used as before, without the
+/// picture, and its page says so.
+#[test]
+fn the_page_says_that_a_signature_files_picture_is_left_out() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut w = crate::people_view::testing::window("view.mail");
+    let account = w.state().session.mailbox.default_account().unwrap().id;
+    w.state_mut().execute("ui.dismissReminder", json!({"all":true})).unwrap();
+    w.state_mut().execute("ui.backstage", json!({"value":true,"page":"signatures"})).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(&dir, "signature.html", b"<p>Avery Quinn</p><img src=\"logo.png\">");
+    configure(w.state_mut(), account, &path, true);
+    w.run_steps(4);
+    assert!(w.query_by_label_contains("\"logo.png\" is a file on this computer").is_some());
+    assert!(compose_text(w.state_mut(), account).contains("Avery Quinn"));
+    w.state_mut().execute("compose.close", json!({"discard": true})).unwrap();
+
+    std::fs::write(&path, "<p>Avery Quinn</p><img src=\"https://lumen.example/logo.png\">").unwrap();
+    w.state_mut().signature_file_preview = None;
+    w.run_steps(4);
+    assert!(w.query_by_label_contains("is a file on this computer").is_none());
+}

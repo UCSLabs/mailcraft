@@ -23380,6 +23380,12 @@ msgid "The signature couldn't be saved: {why}. Close again to leave it unsaved."
 msgstr "Podpisa ni bilo mogoče shraniti: {why}. Zaprite znova, da ostane neshranjen."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The signature couldn't be saved: {why}. Leave this page again to discard its changes."
+msgstr "Podpisa ni bilo mogoče shraniti: {why}. Znova zapustite to stran, da zavržete spremembe."
+
+#. interface
 #: crates/ui-egui/src/signature_files.rs
 #, fuzzy
 msgid "The signature file could not be read."
@@ -30746,6 +30752,12 @@ msgstr "nadrejena mapa pripada drugemu računu"
 #, fuzzy
 msgid "the pasted items would land outside the years a calendar can hold"
 msgstr "prilepljeni predmeti bi pristali zunaj let, ki jih koledar lahko hrani"
+
+#. what a command says
+#: crates/engine/src/cmd/signature.rs
+#, fuzzy
+msgid "the picture \"{picture}\" is a file on this computer and can't go with the signature: give its address on the web, or embed it as Base64"
+msgstr "slika »{picture}« je datoteka v tem računalniku in je ni mogoče poslati s podpisom: navedite njen spletni naslov ali jo vdelajte kot Base64"
 
 #. what a command says
 #: crates/mobile/src/message.rs
