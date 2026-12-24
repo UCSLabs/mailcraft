@@ -728,8 +728,8 @@ fn read_in(html: &str, claimed: Claimed, tables: bool, own_links: bool, keep_bre
 /// Whether [`RichText::from_paragraphs`] would keep `paragraphs`. The cost is high: every
 /// character counts, and each `\n` or `\r` counts again as a paragraph it may start, so a text
 /// near the cap can be refused when it would have fitted. A table costs its stored size plus one
-/// (it is dropped unless that size is under the budget), a picture costs one, and each paragraph
-/// costs one.
+/// (it is dropped unless that size is under the budget), a picture costs one, a horizontal
+/// line its one character, and each paragraph costs one.
 fn paragraphs_fit(paragraphs: &[Paragraph]) -> bool {
     if paragraphs.len() >= mailcraft_model::rich::MAX_PARAGRAPHS {
         return false;
@@ -859,8 +859,11 @@ struct Reader {
 
 impl Reader {
     fn blocks(&mut self, blocks: &[Block]) {
-        // The list item read last, and which paragraph it is.
-        let mut open: Option<(u32, usize)> = None;
+        self.blocks_in(blocks, &mut None);
+    }
+
+    /// `open`: the list item read last, and which paragraph it is.
+    fn blocks_in(&mut self, blocks: &[Block], open: &mut Option<(u32, usize)>) {
         for b in blocks {
             if self.out.len() >= mailcraft_model::rich::MAX_PARAGRAPHS {
                 self.short = true;
@@ -878,7 +881,7 @@ impl Reader {
                         self.out.push(Paragraph::new(vec![Run::table(std::sync::Arc::new(table))], ListKind::None));
                     } else {
                         for cell in table.rows.iter().flat_map(|r| &r.cells) {
-                            self.blocks(&cell.blocks);
+                            self.blocks_in(&cell.blocks, open);
                         }
                     }
                 }
@@ -900,7 +903,7 @@ impl Reader {
                         self.gap(b.space);
                         let (list, level) = leads.map_or((ListKind::None, 0), |(marker, depth)| list_of(marker, *depth));
                         if leads.is_some() {
-                            open = Some((b.item, self.out.len()));
+                            *open = Some((b.item, self.out.len()));
                         }
                         self.out.push(Paragraph { level: level.min(MAX_LEVEL), ..Paragraph::new(vec![Run::rule()], list) });
                     }
@@ -941,7 +944,7 @@ impl Reader {
                         }
                     }
                     if list != ListKind::None {
-                        open = Some((b.item, self.out.len().saturating_sub(1)));
+                        *open = Some((b.item, self.out.len().saturating_sub(1)));
                     }
                 }
             }

@@ -900,3 +900,24 @@ fn a_line_at_the_start_of_an_item_is_that_items() {
     // Between two lists it is nobody's.
     assert_eq!(items("<ol><li>One</li></ol><hr><p>After</p>").iter().filter(|(k, _)| *k == n).count(), 1);
 }
+
+#[test]
+fn a_line_in_a_box_inside_an_item_leaves_the_numbers_going() {
+    for html in [
+        "<ol><li>One<div style='background:#ffc'><hr></div></li><li>Two</li></ol>",
+        "<ol><li>One<div style='background:#ffc'><hr>more</div></li><li>Two</li></ol>",
+    ] {
+        let t = from_html(html);
+        assert!(t.has_rules() && t.to_plain().contains("2. Two"), "{html}: {:?}", t.to_plain());
+        assert_eq!(from_html(&to_html(&t)), t, "{html}");
+    }
+}
+
+#[test]
+fn a_line_counts_when_an_original_is_near_the_size_limit() {
+    let fits = |n: usize| {
+        let text = Run::new("x".repeat(mailcraft_model::rich::MAX_CHARS - n), Style::default());
+        paragraphs_fit(&[Paragraph::new(vec![text, Run::rule()], ListKind::None)])
+    };
+    assert!(fits(3) && !fits(2));
+}

@@ -27,6 +27,7 @@
 //! character takes, and undo inside the message.
 
 use serde::{Deserialize, Serialize};
+use std::ops::Range;
 
 use crate::ModelError;
 
@@ -1782,26 +1783,49 @@ impl RichText {
         let new: Vec<char> = text.replace("\r\n", "\n").replace('\r', "\n").chars().filter(|c| *c == '\n' || is_kept(*c)).collect();
         let old: Vec<char> = self.text().chars().collect();
         let (old_nl, new_nl) = (newline_counts(&old), newline_counts(&new));
-        let mut prefix = 0;
-        while prefix < old.len() && prefix < new.len() && same_char(&old, prefix, &new, prefix, &old_nl, &new_nl) {
-            prefix += 1;
-        }
-        let max_suffix = old.len().min(new.len()) - prefix;
-        let mut suffix = 0;
-        while suffix < max_suffix {
-            let (oi, ni) = (old.len() - 1 - suffix, new.len() - 1 - suffix);
-            if oi < prefix || ni < prefix || !same_char(&old, oi, &new, ni, &old_nl, &new_nl) {
-                break;
+        // The part of `old` in `a` and of `new` in `b` without what they share at their ends.
+        let changed = |mut a: Range<usize>, mut b: Range<usize>| {
+            while !a.is_empty() && !b.is_empty() && same_char(&old, a.start, &new, b.start, &old_nl, &new_nl) {
+                (a.start, b.start) = (a.start + 1, b.start + 1);
             }
-            suffix += 1;
+            while !a.is_empty() && !b.is_empty() && same_char(&old, a.end - 1, &new, b.end - 1, &old_nl, &new_nl) {
+                (a.end, b.end) = (a.end - 1, b.end - 1);
+            }
+            (a, b)
+        };
+        let (was, now) = changed(0..old.len(), 0..new.len());
+        // The objects between two changes stay as well, in their order. With fewer of them than
+        // there were nothing says which one went, so none of them stays.
+        let objects = |chars: &[char], r: &Range<usize>| -> Vec<usize> { r.clone().filter(|i| chars.get(*i) == Some(&OBJECT)).collect() };
+        let (stood, stand) = (objects(&old, &was), objects(&new, &now));
+        // shortcut: each edit goes over the whole text, so with more than 2,000 objects between the
+        // changes none stays either; rebuild the text in one pass if that is ever too few.
+        let kept = if stand.len() < stood.len() || stood.len() > 2_000 { 0 } else { stood.len() };
+        let mut edits = Vec::with_capacity(kept + 1);
+        let (mut a, mut b) = (was.start, now.start);
+        for (o, n) in stood.iter().zip(&stand).take(kept) {
+            edits.push(changed(a..*o, b..*n));
+            (a, b) = (o + 1, n + 1);
         }
-        let (old_end, new_end) = (old.len() - suffix, new.len() - suffix);
-        let typed: String = new.get(prefix..new_end).map(|s| s.iter().collect()).unwrap_or_default();
-        let mut style = self.style_at(prefix);
-        style.link = None;
+        edits.push(changed(a..was.end, b..now.end));
         let mut next = self.clone();
-        next.delete(prefix, old_end)?;
-        next.insert(prefix, &typed, &style)?;
+        // (All that goes, from the end, so that the positions before it still hold; then what is
+        // new, so that only the text as it ends up has to fit.)
+        for (was, _) in edits.iter().rev() {
+            next.delete(was.start, was.end)?;
+        }
+        let (mut gone, mut added) = (0, 0);
+        for (was, now) in edits {
+            if !now.is_empty() {
+                let typed: String = new.get(now).map(|s| s.iter().collect()).unwrap_or_default();
+                let mut style = self.style_at(was.start);
+                style.link = None;
+                let (at, before) = ((was.start + added).saturating_sub(gone), next.len());
+                next.insert(at, &typed, &style)?;
+                added += next.len().saturating_sub(before);
+            }
+            gone += was.len();
+        }
         *self = next;
         Ok(())
     }
