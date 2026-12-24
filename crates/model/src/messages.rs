@@ -98,6 +98,11 @@ impl Messages {
         &self.chunks
     }
 
+    /// The key in [`Messages::chunks`] of the chunk that holds message `id`, when it is there.
+    pub fn chunk_key(id: Id) -> Id {
+        chunk_of(id)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }

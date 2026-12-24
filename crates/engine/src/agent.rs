@@ -132,6 +132,8 @@ const SAFE: &[&str] = &[
     "file.print",
     "file.saveAsPdf",
     "file.info",
+    // Whether the mailbox is encrypted on disk: never its key, and nothing is changed.
+    "file.encryption",
     // Reads what is known of the automatic replies (and has the window read them again).
     "account.automaticReplies",
     "edit.undo",
@@ -258,6 +260,9 @@ const SAFE: &[&str] = &[
     "compose.select",
     "compose.type",
     "compose.replaceText",
+    "compose.setTableCell",
+    "compose.addTableRow",
+    "compose.addTableColumn",
     "compose.replaceSubject",
     "compose.delete",
     "compose.undo",
@@ -319,6 +324,7 @@ const SAFE: &[&str] = &[
     "view.calendar",
     "view.people",
     "view.tasks",
+    "view.folders",
     "view.readingPane",
     "view.gmailCategories",
     // Every account's folder of a kind in one list (#625): only what the window shows.
@@ -370,6 +376,7 @@ const SAFE: &[&str] = &[
     "view.changeView",
     "view.density",
     "view.shadeRows",
+    "view.highlightUnread",
     "view.zoom",
     "view.zoomIn",
     "view.zoomOut",
@@ -691,6 +698,7 @@ const SETTINGS: &[&str] = &[
     "ui.keepPictures",
     "ui.senderImages",
     "ui.desktopAlerts",
+    "ui.privateTitles",
     "ui.closeToTray",
     "ui.dockBadge",
     "ui.repliesInWindow",
@@ -704,6 +712,10 @@ const SETTINGS: &[&str] = &[
 ];
 
 const NEVER: &[&str] = &[
+    // Pictures by plain http, where https didn't bring them: the owner's yes alone.
+    "ui.downloadPicturesUnencrypted",
+    // Every sign-in of the owner's Microsoft account, in every program: the owner's click alone.
+    "ui.endMicrosoftSessions",
     // Opening an Encrypted message again may bring up the owner's PIN or passphrase prompt (#30 part 6).
     "mail.decryptAgain",
     // Which key an account Digitally signs with, and whether always (#30): the owner's alone.
@@ -712,6 +724,11 @@ const NEVER: &[&str] = &[
     "account.setEncryption",
     "ui.signatureFile",
     "ui.chooseSignatureFile",
+    // Whether the mailbox is encrypted on this computer, and its recovery key: the owner's alone.
+    "ui.encryptMailbox",
+    "ui.decryptMailbox",
+    "ui.encryptionLeftovers",
+    "ui.showRecoveryKey",
     // The owner's Dismiss and Snooze of a follow-up reminder (#948): an agent never does either
     // for the owner.
     "mail.dismissReminder",
@@ -795,6 +812,8 @@ const NEVER: &[&str] = &[
     "ui.calendarPaste",
     // A file from a message opened with another program: only ever the owner's own doing.
     "mail.openAttachment",
+    "mail.openAttachmentWith",
+    "ui.openPicture",
     "ui.openDraftAttachment",
     "ui.previewAttachment",
     // Installing a new version, or going back to the one before: only the owner's click.

@@ -76,15 +76,17 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
 - **Security fixes: a fix for a security finding comes with a test that covers every site of its
   root cause**, not only the one that was reported: a table over every command, reader or writer
   of that kind, built so that one added later without the fix fails it.
-- **Every change meets CASA at least, and checking that is the job of whoever raises the pull
-  request**, before a reviewer sees it. Check the change against the requirements it touches in
+- **Every change meets CASA and DASA at least, and checking that is the job of whoever raises the
+  pull request**, before a reviewer sees it. Go through the security baseline gate in
+  [`AGENTS.md`](AGENTS.md#security-baseline-gate) against
   [`docs/casa-requirements.md`](docs/casa-requirements.md) (sign-in, secrets, connections,
-  anything read from outside, the control port or MCP, dependencies, logs and the rest of its
-  table), update their rows when how they are met changes, and say in the pull request which
-  controls it touches, or why none. A change may not erode the floor: no row's status lowered, no
-  evidence removed, no "Not applicable" widened, no new way to turn a control off
+  anything read from outside, the control port or MCP, dependencies, logs, packaging and the rest
+  of its table), update the rows when how they are met changes, and put the gate's report in the
+  pull request. A change may not erode the floor: no row's status lowered, no evidence removed, no
+  N/A widened, no new way to turn a control off
   ([Before you raise a pull request](docs/casa-requirements.md#before-you-raise-a-pull-request)).
-  Leaving one unmet blocks the change.
+  Leaving one unmet in what the change introduces blocks it. A problem that was there before
+  doesn't: highlight it in the report.
 - **Tests go in files of their own**: `tests.rs`, `<name>_tests.rs` or a `tests/` directory,
   brought in with `#[cfg(test)] mod <name>_tests;`, not an inline `mod tests { … }` in a source
   file. Code scanning ([`.github/codeql/codeql-config.yml`](.github/codeql/codeql-config.yml))
@@ -104,6 +106,11 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
 
 `ci-ok` is the check a pull request must pass (with `cla`). CI runs in tiers:
 
+- **Every run** scans the tree for secrets (`secrets`: gitleaks, `.gitleaks.toml`), and a pull request's
+  `quick` also refuses a security baseline status that got worse, unless the baseline records it
+  as found in code that was already there. A secret that was there before is a warning, not a
+  failure. A pull request is held to the
+  exceptions already on `main` as well as its own, so a new one is merged first, by itself.
 - **A pull request** runs `quick` at once: the cheap checks of `cargo xtask ci` (formatting, SPDX
   lines, the catalogues, the fragments…), so a stale `.po` or a fragment that won't join fails in
   a few minutes. Beside it, the tests of the packages it changes and of every package that depends
@@ -167,6 +174,9 @@ issue the maintainers read. Don't press it to try the window out: build with
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-22 | minor | A change goes through the security baseline gate (CASA and DASA), and its report goes in the pull request |
+| 2026-12-19 | minor | Every change meets CASA, checked by whoever raises the pull request before review, which says which controls it touches; no change may erode the floor |
+| 2026-12-15 | minor | Security changes meet CASA at least: checked against `docs/casa-requirements.md`, their rows updated |
 | 2026-12-08 | patch | macOS runs in the merge queue alone, on the whole suite; pull requests and the push to `main` run Linux and Windows |
 | 2026-12-01 | minor | Commits and pull requests carry no AI co-author trailer and are never authored as an AI; AI help is credited with the line "Human-reviewed, AI-assisted, nobody's mailbox harmed." |
 | 2026-11-23 | patch | `cargo xtask ci` runs `text-part`: a message's text part read as it is only where `xtask/text-part-readers.txt` says why |
