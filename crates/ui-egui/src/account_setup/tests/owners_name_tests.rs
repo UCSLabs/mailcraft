@@ -115,7 +115,7 @@ fn an_own_identity_provider_and_an_existing_account_are_not_asked() {
 }
 
 /// In both themes: in the default window the password and the name are in view above Connect; in
-/// the smallest one the page scrolls, and Connect stays in the window.
+/// the smallest one Connect stays in the window and the page scrolls to the name as it gets the keyboard.
 #[test]
 fn the_password_and_the_name_are_in_view() {
     for theme in ["light", "dark"] {
@@ -130,6 +130,13 @@ fn the_password_and_the_name_are_in_view() {
             if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
                 h.render().unwrap().save(std::path::Path::new(&dir).join(format!("your-name-{shot}-{theme}.png"))).unwrap();
             }
+            for _ in 0..2 {
+                press(&mut h, Key::Tab);
+            }
+            h.run_steps(30);
+            assert!(h.ctx.memory(|m| m.has_focus(name_id())), "{theme} {shot}");
+            let (name, button) = (h.ctx.read_response(name_id()).unwrap().rect, h.get_by_role_and_label(Role::Button, "Connect").rect());
+            assert!(name.min.y > 0.0 && name.center().y < button.min.y, "{name:?} {button:?} {theme} {shot}");
         }
     }
 }
