@@ -521,8 +521,10 @@ pub struct EwsFolderDeltas {
     pub left_out: Vec<String>,
     /// The state the run began from was lost (the server no longer knew it, or there was none): this
     /// is every folder the server has, and a folder of the account that isn't in `changed` is
-    /// removed when the run ends (but see `named_only`). Otherwise it is a delta and nothing is removed for
-    /// not being in it.
+    /// removed when the run ends (but see `named_only`). One that the list named again while it was read is here
+    /// as what the list said last, a mail folder, another kind (so in neither) or deleted (#3189): not in
+    /// `deleted` and `changed` both, but for the server's Outbox while it holds mail. Of two places in `changed`
+    /// the last counts. Otherwise it is a delta and nothing is removed for not being in it.
     #[serde(skip_serializing_if = "is_false")]
     pub afresh: bool,
     /// Read afresh past mail folders that couldn't be read (#1108): the server ids of the folders
@@ -818,6 +820,7 @@ impl EwsMailResult {
                 || folders.well_known.len() > MAX_LISTED_FOLDERS
                 || folders.unreadable_in.len() > MAX_LISTED_FOLDERS
                 || folders.left_out.len() > MAX_LISTED_FOLDERS
+                || folders.named_only.len() > MAX_LISTED_FOLDERS
             {
                 return Err(TOO_MANY);
             }
@@ -827,6 +830,7 @@ impl EwsMailResult {
                 || !folders.deleted.iter().all(|id| id_ok(id))
                 || !folders.well_known.iter().all(|id| id_ok(id))
                 || !folders.left_out.iter().all(|id| id_ok(id))
+                || !folders.named_only.iter().all(|id| id_ok(id))
                 || !folders.unreadable_in.iter().all(parent_ok)
             {
                 return Err(ODD_ID);

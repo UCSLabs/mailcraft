@@ -64,6 +64,10 @@ pub struct HierarchyPage {
     /// Where those of them lie that are mail folders that couldn't be read: the server's id of the
     /// folder above each, empty when that couldn't be read either.
     pub unreadable: Vec<String>,
+    /// Every folder the answer names, in its order, as one may be named again (#3189): the id, and the folder
+    /// above it with whether it is a mail folder, read or not (`None`: deleted). An id that couldn't be read
+    /// is empty.
+    pub order: Vec<(String, Option<(String, bool)>)>,
 }
 
 impl std::fmt::Debug for HierarchyPage {
@@ -75,6 +79,19 @@ impl std::fmt::Debug for HierarchyPage {
             .field("skipped", &self.skipped)
             .field("unreadable", &self.unreadable.len())
             .finish()
+    }
+}
+
+impl HierarchyPage {
+    /// Passes over a folder, a `mail` folder that couldn't be read or one that isn't a mail folder.
+    fn pass_over(&mut self, id: Option<String>, parent: Option<String>, mail: bool) {
+        let (id, parent) = (id.unwrap_or_default(), parent.unwrap_or_default());
+        self.skipped = self.skipped.saturating_add(1);
+        self.order.push((id.clone(), Some((parent.clone(), mail))));
+        if mail {
+            self.unreadable.push(parent.clone());
+        }
+        self.passed_over.push((id, parent));
     }
 }
 
@@ -135,19 +152,16 @@ impl SyncFolderHierarchy {
             }
             match change.name.as_str() {
                 "Create" | "Update" => match read_folder(change) {
-                    Read::Folder(folder) => page.changed.push(folder),
-                    Read::Other { id, parent } => {
-                        page.skipped = page.skipped.saturating_add(1);
-                        page.passed_over.push((id.unwrap_or_default(), parent.unwrap_or_default()));
+                    Read::Folder(folder) => {
+                        page.order.push((folder.id.clone(), Some((folder.parent.clone(), true))));
+                        page.changed.push(folder);
                     }
-                    Read::Unreadable { id, parent } => {
-                        page.skipped = page.skipped.saturating_add(1);
-                        page.unreadable.push(parent.clone().unwrap_or_default());
-                        page.passed_over.push((id.unwrap_or_default(), parent.unwrap_or_default()));
-                    }
+                    Read::Other { id, parent } => page.pass_over(id, parent, false),
+                    Read::Unreadable { id, parent } => page.pass_over(id, parent, true),
                 },
                 "Delete" => {
                     if let Some(id) = change.child_in(TYPES, "FolderId").and_then(|id| id.attribute("Id")).filter(|id| valid_id(id)) {
+                        page.order.push((id.to_owned(), None));
                         page.deleted.push(id.to_owned());
                     }
                 }

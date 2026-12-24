@@ -262,9 +262,10 @@ pub(crate) fn take_folders(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDelt
     let missing = !deltas.afresh && own.iter().any(|id| !have(id) && !deltas.deleted.contains(id));
     let lost = queued || missing;
     super::graph_mail::drop_own_deletes(mb, account, &own);
-    // (Where the list names a folder again, as moved or deleted while it was read, the last counts. A delta
-    // that has one both ways may say that it was deleted and then made again: it stays.)
-    let mut named: HashSet<&str> = deltas.deleted.iter().filter(|_| deltas.afresh).map(String::as_str).collect();
+    // (Of a folder brought twice, as one moved while the list was read, the last counts. One said to be deleted
+    // too stays: a delta may say that it was deleted and then made again, and a read afresh has only the server's
+    // Outbox in both, while it holds mail.)
+    let mut named: HashSet<&str> = HashSet::new();
     let mut folders: Vec<GraphFolder> = deltas.changed.iter().rev().filter(|f| named.insert(&f.id)).cloned().collect();
     folders.reverse();
     named.extend(deltas.deleted.iter().map(String::as_str));

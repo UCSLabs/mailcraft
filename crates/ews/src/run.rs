@@ -515,8 +515,8 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut skipped = 0usize;
         // (What is in `unreadable_in` already, looked up in one step: a server may name thousands.)
         let mut seen = std::collections::HashSet::new();
-        // Where each folder lies that a read afresh has, a mail folder or not; of one named again, the last.
-        let mut lies_in: HashMap<String, String> = HashMap::new();
+        // Where each folder lies that a read afresh has, and whether it is a mail folder; of one named again, the last.
+        let mut lies_in: HashMap<String, (String, bool)> = HashMap::new();
         // (The pages of this read: a read afresh after a state the server no longer knows follows
         // as many as any, the answer that refused the state not among them.)
         let mut pages = 0usize;
@@ -528,18 +528,15 @@ impl<E: HttpExchange> Run<'_, E> {
                     skipped = skipped.saturating_add(page.skipped);
                     // (Nor is it taken for whole past more folders that aren't mail folders than are held here.)
                     deltas.unreadable_anywhere |= page.reach == Reach::Unread || skipped > MAX_LISTED_FOLDERS;
-                    if deltas.afresh && !deltas.unreadable_anywhere {
-                        let mail = page.changed.iter().map(|f| (f.id.clone(), f.parent.clone()));
-                        for (id, parent) in page.passed_over.into_iter().chain(mail) {
-                            // (One whose id couldn't be read can't be named again.)
-                            if id.is_empty() {
-                                deltas.named_only.push(parent);
-                            } else {
-                                lies_in.insert(id, parent);
+                    if deltas.afresh {
+                        for (id, place) in page.order {
+                            // (Past those held, one that isn't a mail folder is taken out, as one deleted.)
+                            match place.filter(|(_, mail)| *mail || skipped <= MAX_LISTED_FOLDERS) {
+                                // (One whose id couldn't be read can't be named again.)
+                                Some((parent, _)) if id.is_empty() => deltas.named_only.push(parent),
+                                Some(place) => drop(lies_in.insert(id, place)),
+                                None => drop(lies_in.remove(&id)),
                             }
-                        }
-                        for id in &page.deleted {
-                            lies_in.remove(id);
                         }
                     }
                     for parent in page.unreadable {
@@ -576,12 +573,22 @@ impl<E: HttpExchange> Run<'_, E> {
                         if skipped > 0 {
                             log::info!("ews folders: {skipped} folders that are not mail folders or can't be read are left out");
                         }
+                        // (A folder is what the list said last: a mail folder that is a calendar by now goes here, as
+                        // one listed only as a calendar does. A delta gives all that was said, as it came.)
+                        if deltas.afresh {
+                            deltas.changed.retain(|f| lies_in.get(&f.id).is_some_and(|(_, mail)| *mail));
+                            deltas.deleted.retain(|id| !lies_in.contains_key(id));
+                        }
                         // The places that the list doesn't have itself, but for the top of the mail (#3189).
                         let root = specials.root.as_deref().unwrap_or_default();
-                        deltas.named_only.extend(lies_in.values().cloned());
+                        deltas.named_only.extend(lies_in.values().map(|(parent, _)| parent.clone()));
                         deltas.named_only.retain(|at| !at.is_empty() && at != root && !lies_in.contains_key(at));
                         deltas.named_only.sort_unstable();
                         deltas.named_only.dedup();
+                        // (More than the engine takes: which they are doesn't matter when nothing is removed.)
+                        if deltas.named_only.len() > MAX_LISTED_FOLDERS {
+                            (deltas.named_only, deltas.unreadable_anywhere) = (Vec::new(), true);
+                        }
                         if !deltas.afresh {
                             // (A delta removes nothing for not being in it: where they lie means nothing.)
                             (deltas.unreadable_in, deltas.unreadable_anywhere) = (Vec::new(), false);
