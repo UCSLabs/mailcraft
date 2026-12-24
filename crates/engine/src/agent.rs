@@ -2468,9 +2468,9 @@ pub(crate) fn sign_in_said(was_account: Option<&mailcraft_model::Account>, new: 
                     said(&page),
                     said(&token)
                 ));
-                // A token from Microsoft's or Google's sign-in (an account turned into an own
-                // provider's keeps their token address) is their credential, and it goes to the
-                // account's own mail servers: said in so many words (#1844 review).
+                // A token from Microsoft's or Google's sign-in (a mailbox file may name their token
+                // address, though such settings don't sign in) is their credential: said in so
+                // many words (#1844 review).
                 if mailcraft_model::is_microsoft_or_google_host(&url_host(&token)) {
                     text.push_str("; its tokens are Microsoft's or Google's, and go to its own mail servers");
                 }

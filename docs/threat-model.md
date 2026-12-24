@@ -705,7 +705,9 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   confirms, and nothing is read from the store, and no server is contacted, for a mailbox whose
   servers are not confirmed, nor for one where two accounts share an address until the owner has
   confirmed it (AU3-02, AU3-03). A Microsoft or Google sign-in goes only to that provider's own mail
-  servers, never to this computer outside a test (AU3-19). Work started for a mailbox (a sign-in, the copy
+  servers, never to this computer outside a test (AU3-19). An own identity provider, whose token goes
+  to the account's own servers, never has an address Microsoft, Google, Yahoo or AOL is known to sign
+  people in at (`OAuth::check`). Work started for a mailbox (a sign-in, the copy
   before a switch to Graph) records `Session::openings()` and is dropped when another mailbox has
   taken its place; a mailbox waiting for confirmation starts no switch (AU2-15, AU2-16). So does
   every background job of the window, listed in one place (`crates/ui-egui/src/jobs.rs`): each
