@@ -18,10 +18,10 @@ fn what_is_given_back_for_each_mix_of_addresses() {
         ([GOOGLE, GOOGLE, GOOGLE, OWN], false),
         (["", "", GOOGLE, OWN], false),
         ([OWN, OWN, OWN, GOOGLE], false),
-        ([GOOGLE, OWN, OWN, OWN], false),
-        ([OWN, MICROSOFT, OWN, OWN], false),
-        ([GOOGLE, "", MICROSOFT, MICROSOFT], false),
-        (["", MICROSOFT, GOOGLE, GOOGLE], false),
+        ([GOOGLE, OWN, OWN, OWN], true),
+        ([OWN, MICROSOFT, OWN, OWN], true),
+        ([GOOGLE, "", MICROSOFT, MICROSOFT], true),
+        (["", MICROSOFT, GOOGLE, GOOGLE], true),
         (["", "", MICROSOFT, GOOGLE], false),
     ] {
         let oauth = OAuth {

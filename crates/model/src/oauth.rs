@@ -439,13 +439,14 @@ impl Company {
 }
 
 /// Whether `host` (lower case) is, or is under, one of Google's sign-in names: `accounts.google`
-/// with `com` or a country (`accounts.google.de`), or with `co` or `com` and a country
+/// with `com`, `cat` or a country (`accounts.google.de`), or with `co` or `com` and a country
 /// (`accounts.google.co.uk`). By shape, as Google has too many to list.
 fn is_google_accounts(host: &str) -> bool {
+    let is_country = |label: &str| label.len() == 2 && label.bytes().all(|b| b.is_ascii_lowercase());
     let labels: Vec<&str> = host.split('.').collect();
     match labels.as_slice() {
-        [.., "accounts", "google", _] => true,
-        [.., "accounts", "google", "co" | "com", country] => country.len() == 2 && country.bytes().all(|b| b.is_ascii_lowercase()),
+        [.., "accounts", "google", "com" | "cat"] => true,
+        [.., "accounts", "google", country] | [.., "accounts", "google", "co" | "com", country] => is_country(country),
         _ => false,
     }
 }
@@ -460,9 +461,7 @@ impl OAuth {
     /// Whether an own identity provider's refresh token is to be given back to the revocation
     /// address when its account is removed.
     pub fn may_give_back(&self) -> bool {
-        let token = Company::at(&self.token);
-        Company::at(&self.revoke) == token
-            && [&self.issuer, &self.authorize].into_iter().all(|address| Company::at(address).is_none_or(|company| Some(company) == token))
+        Company::at(&self.revoke) == Company::at(&self.token)
     }
 }
 

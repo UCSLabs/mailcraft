@@ -87,6 +87,8 @@ const OWNERS: &[&str] = &[
     "https://accounts.google.com.example.org/token",
     "https://accounts.google.example.org/token",
     "https://accounts.google.co.example/token",
+    "https://accounts.google.internal/token",
+    "https://accounts.google.lan/token",
     "https://id.chinacloudapi.cn/realms/mail",
     "https://id.example.org/https://accounts.google.com",
     "https://id.example.org/?next=login.yahoo.com",
