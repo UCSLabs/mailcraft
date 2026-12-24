@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Title bar (Quick Access Toolbar, search, account) and status bar.
 
+use std::collections::BTreeMap;
+
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::{Module, Pane, Scope};
+use mailcraft_model::{FolderKind, Id, Message};
 use serde_json::json;
 
 use crate::theme::{Tokens, TypeRung, medium, regular, semibold, text_width};
@@ -441,6 +444,37 @@ pub(crate) enum SyncShown {
     Text(String),
 }
 
+/// Held messages in each account's Outbox, also counted by the status bar.
+pub(crate) fn held_outbox_counts(app: &MailApp) -> BTreeMap<Id, u64> {
+    let mailbox = &app.session.mailbox;
+    let mut held = BTreeMap::new();
+    let mut count = |message: &Message| {
+        if !message.held.is_empty() {
+            *held.entry(message.account).or_default() += 1;
+        }
+    };
+    if let Some(counts) = app.session.fresh_counts() {
+        mailbox
+            .folders
+            .iter()
+            .filter(|folder| folder.kind == FolderKind::Outbox)
+            .flat_map(|folder| counts.ids(folder.id))
+            .filter_map(|&id| mailbox.message(id))
+            .for_each(count);
+    } else {
+        for message in mailbox.messages.values().filter(|message| !message.held.is_empty()) {
+            if mailbox.folder(message.folder).is_some_and(|folder| folder.kind == FolderKind::Outbox) {
+                count(message);
+            }
+        }
+    }
+    held
+}
+
+pub(crate) fn held_outbox_label(held: u64) -> String {
+    tln!(held, "{n} Outbox message needs attention", "{n} Outbox messages need attention")
+}
+
 /// What the status bar says of Send/Receive now: while a run goes on, a bar under a label that
 /// changes only from one account to the next; else the words the run left.
 pub(crate) fn sync_shown(app: &MailApp) -> SyncShown {
@@ -462,28 +496,9 @@ pub(crate) fn sync_shown(app: &MailApp) -> SyncShown {
     }
     let sync = &app.session.sync_status;
     if !app.syncing() && !waiting_for_owner {
-        let mailbox = &app.session.mailbox;
-        let held = match app.session.fresh_counts() {
-            Some(counts) => mailbox
-                .folders
-                .iter()
-                .filter(|folder| folder.kind == mailcraft_model::FolderKind::Outbox)
-                .flat_map(|folder| counts.ids(folder.id))
-                .filter_map(|&id| mailbox.message(id))
-                .filter(|message| !message.held.is_empty())
-                .count(),
-            None => mailbox
-                .messages
-                .values()
-                .filter(|message| {
-                    !message.held.is_empty()
-                        && mailbox.folder(message.folder).is_some_and(|folder| folder.kind == mailcraft_model::FolderKind::Outbox)
-                })
-                .count(),
-        };
+        let held = held_outbox_counts(app).values().sum();
         if held > 0 {
-            let label = tln!(held, "{n} Outbox message needs attention", "{n} Outbox messages need attention");
-            return SyncShown::Text(label);
+            return SyncShown::Text(held_outbox_label(held));
         }
     }
     if sync.is_empty() { SyncShown::Nothing } else { SyncShown::Text(sync.clone()) }
@@ -689,12 +704,13 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                             if shown.hovered() {
                                 ui.painter().hline(shown.rect.x_range(), shown.rect.max.y - 1.0, egui::Stroke::new(1.0, t.text_dim));
                             }
-                            // Under the pointer, the run's own words say where it is.
-                            let tip = match &shown_sync {
-                                SyncShown::Bar { .. } | SyncShown::Text(_) if !app.session.sync_status.is_empty() => {
-                                    format!("{}\n{}", app.session.sync_status, tl!("Show Send/Receive Progress"))
-                                }
-                                _ => tl!("Show Send/Receive Progress").to_string(),
+                            // Keep the run's words under the pointer when the bar shows something else.
+                            let summary = &app.session.sync_status;
+                            let open = tl!("Show Send/Receive Progress");
+                            let tip = if summary.is_empty() || matches!(&shown_sync, SyncShown::Text(said) if said == summary) {
+                                open.to_string()
+                            } else {
+                                format!("{summary}\n{open}")
                             };
                             if shown.on_hover_text(tip).clicked() {
                                 if app.sync_panel.is_some() {
