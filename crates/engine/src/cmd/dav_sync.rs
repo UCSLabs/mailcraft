@@ -684,7 +684,7 @@ fn changed_while_out(s: &mut Session, account: Id, id: Id, origin: Origin, offse
 fn settle_update(s: &mut Session, account: Id, id: Id, theirs: &Event, offset_at: &dyn Fn(i64) -> i32, took: &mut Took) -> bool {
     let waiting = |c: &EventChange| c.account == account && c.kind == EventChangeKind::Update && c.event == id;
     let Some(at) = s.mailbox.event_changes.iter().position(waiting) else { return false };
-    let has = |e: &Event| !super::remote::dav_differs(&tidied(e), theirs, offset_at);
+    let has = |e: &Event| is_still(e, theirs, offset_at);
     let same_here = s.mailbox.event(id).is_some_and(has);
     let Some(change) = s.mailbox.event_changes.get_mut(at) else { return false };
     let Some(base) = change.base.as_deref_mut() else { return false };
@@ -813,7 +813,7 @@ fn settle_delete(
         .iter()
         .find(|(key, _)| *key == remote)
         .map(|(_, e)| tidied(e))
-        .is_some_and(|e| std::iter::once(&*base).chain(&c.tried).any(|b| !super::remote::dav_differs(&tidied(b), &e, offset_at)))
+        .is_some_and(|e| std::iter::once(&*base).chain(&c.tried).any(|b| is_still(b, &e, offset_at)))
         // (And nothing was put into its document since that isn't shown: it would go unseen.)
         && change.raw.as_deref().is_some_and(|raw| super::remote::shown_whole(raw, base));
     if same && !change.etag.is_empty() {
@@ -2161,6 +2161,14 @@ fn tidied(event: &Event) -> Event {
     let mut event = event.clone();
     tidy(&mut event);
     event
+}
+
+/// Whether what the server has now is `ours` as it was: the same event, by its `UID` (another
+/// program may have put another one at its address), that says the same.
+fn is_still(ours: &Event, theirs: &Event, offset_at: &dyn Fn(i64) -> i32) -> bool {
+    let ours = tidied(ours);
+    let named = !ours.uid.trim().is_empty() || !theirs.uid.trim().is_empty();
+    (!named || sent_uid(&ours) == sent_uid(theirs)) && !super::remote::dav_differs(&ours, theirs, offset_at)
 }
 
 /// The bytes of text an event of the server's takes up here, counted against [`MAX_ACCOUNT_TEXT`]

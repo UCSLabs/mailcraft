@@ -232,6 +232,32 @@ fn a_day_deleted_while_the_last_change_was_on_its_way_goes_up_after_it() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Another program puts another series that reads the same in its place while a change or a deletion
+/// waits for its ETag: neither goes to that one.
+#[test]
+fn what_waits_for_a_series_never_goes_to_another_one_at_its_address() {
+    for (cmd, more) in [("calendar.delete", json!({"occurrence": "2026-11-30"})), ("calendar.delete", json!({"scope": "series"}))] {
+        let (mut s, id, series, dir) = kept("another", &weekly());
+        s.run("calendar.delete", &json!({"id": series, "occurrence": "2026-11-16"})).unwrap();
+        let sent = updates(&mut s, id);
+        let mut v = json!({"id": series});
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        s.run(cmd, &v).unwrap();
+        let server = server_of(&s, id);
+        let updated = vec![mailcraft_model::DavUpdated { href: format!("{COLLECTION}s.ics"), outcome: mailcraft_model::DavPutOver::Done }];
+        let download = mailcraft_model::DavDownload { account: id, email: "ada@example.org".into(), server, updated, ..Default::default() };
+        s.run("sync.applyDav", &json!({"result": download})).unwrap();
+        let other = sent[0].body.replace("UID:s\r\n", "UID:another\r\n");
+        assert_ne!(other, sent[0].body);
+        let out = apply(&mut s, id, None, vec![read(vec![change("s.ics", "\"2\"", &other)], false, true, "t2")]);
+        assert!(updates(&mut s, id).is_empty() && deletes(&mut s, id).is_empty() && s.mailbox.event_changes.is_empty(), "{more}");
+        assert_eq!(out["kept"], json!(["Jour fixe"]), "{more}: the owner is told");
+        let theirs = s.mailbox.events.values().find(|e| e.recurrence.is_some()).unwrap();
+        assert_eq!((theirs.uid.as_str(), theirs.exceptions.as_slice()), ("another", [day("2026-11-09"), day("2026-11-16")].as_slice()), "{more}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
 /// A rule MailCraft reads only in part would be simplified on the server when it is written anew: its
 /// time and its repetition stay as they are, and anything else may change.
 #[test]
