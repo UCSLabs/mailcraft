@@ -837,3 +837,22 @@ fn the_status_tooltip_shows_the_sync_summary_only_when_the_bar_does_not() {
     h.run_steps(60);
     assert!(says(&h, "Up to date\nShow Send/Receive Progress"), "the warning replaced the summary, so the tooltip should preserve it");
 }
+
+#[test]
+fn resetting_the_idle_sync_bar_skips_the_mailbox_scan_with_stale_counts() {
+    let (mut app, accounts, _) = app();
+    app.session.folder_counts();
+    let account = accounts[0];
+    let outbox = app.session.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    app.session.mailbox.add_message(Message { account, folder: outbox, held: "Delivery was interrupted".into(), ..Default::default() }).unwrap();
+    assert!(app.session.fresh_counts().is_none());
+
+    let ctx = egui::Context::default();
+    let key = egui::Id::unique("status_sync_bar");
+    ctx.data_mut(|data| data.insert_temp(key, 0.8_f32));
+    crate::chrome::HELD_OUTBOX_SCANS.set(0);
+    crate::chrome::sync_bar_rest(&app, &ctx);
+
+    assert_eq!(ctx.data(|data| data.get_temp::<f32>(key)), None);
+    assert_eq!(crate::chrome::HELD_OUTBOX_SCANS.get(), 0, "resetting progress does not need to look at messages");
+}

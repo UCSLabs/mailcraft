@@ -444,6 +444,11 @@ pub(crate) enum SyncShown {
     Text(String),
 }
 
+#[cfg(test)]
+std::thread_local! {
+    pub(crate) static HELD_OUTBOX_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Held messages in each account's Outbox, also counted by the status bar.
 pub(crate) fn held_outbox_counts(app: &MailApp) -> BTreeMap<Id, u64> {
     let mailbox = &app.session.mailbox;
@@ -462,6 +467,8 @@ pub(crate) fn held_outbox_counts(app: &MailApp) -> BTreeMap<Id, u64> {
             .filter_map(|&id| mailbox.message(id))
             .for_each(count);
     } else {
+        #[cfg(test)]
+        HELD_OUTBOX_SCANS.with(|scans| scans.set(scans.get() + 1));
         for message in mailbox.messages.values().filter(|message| !message.held.is_empty()) {
             if mailbox.folder(message.folder).is_some_and(|folder| folder.kind == FolderKind::Outbox) {
                 count(message);
@@ -475,16 +482,19 @@ pub(crate) fn held_outbox_label(held: u64) -> String {
     tln!(held, "{n} Outbox message needs attention", "{n} Outbox messages need attention")
 }
 
+/// How far the active Send/Receive bar has got, while progress can be shown.
+fn sync_bar_fraction(app: &MailApp) -> Option<f32> {
+    app.session.sync_progress.fraction().filter(|_| app.syncing() && !app.signing_in() && !app.approving())
+}
+
 /// What the status bar says of Send/Receive now: while a run goes on, a bar under a label that
 /// changes only from one account to the next; else the words the run left.
 pub(crate) fn sync_shown(app: &MailApp) -> SyncShown {
-    let progress = &app.session.sync_progress;
-    let waiting_for_owner = app.signing_in() || app.approving();
-    if let Some(fraction) = progress.fraction().filter(|_| app.syncing() && !waiting_for_owner) {
+    if let Some(fraction) = sync_bar_fraction(app) {
         let label = if app.services.sync_cancel.load(std::sync::atomic::Ordering::Relaxed) {
             tl!("Stopping…").to_string()
         } else {
-            match progress.current().and_then(|r| app.session.mailbox.account(r.account)) {
+            match app.session.sync_progress.current().and_then(|r| app.session.mailbox.account(r.account)) {
                 Some(account) => {
                     let name: String = account.name.chars().filter(|c| !c.is_control()).take(32).collect();
                     crate::i18n::fmt(tl!("Updating {account}"), &[("account", name.trim())])
@@ -495,7 +505,7 @@ pub(crate) fn sync_shown(app: &MailApp) -> SyncShown {
         return SyncShown::Bar { label, fraction };
     }
     let sync = &app.session.sync_status;
-    if !app.syncing() && !waiting_for_owner {
+    if !app.syncing() && !app.signing_in() && !app.approving() {
         let held = held_outbox_counts(app).values().sum();
         if held > 0 {
             return SyncShown::Text(held_outbox_label(held));
@@ -806,7 +816,7 @@ fn indexing_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
 
 /// Forget how far the bar of the last run got, once no run is under way.
 pub(crate) fn sync_bar_rest(app: &MailApp, ctx: &egui::Context) {
-    if !matches!(sync_shown(app), SyncShown::Bar { .. }) {
+    if sync_bar_fraction(app).is_none() {
         ctx.data_mut(|d| d.remove::<f32>(egui::Id::unique("status_sync_bar")));
     }
 }
