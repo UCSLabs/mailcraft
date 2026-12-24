@@ -418,6 +418,8 @@ mod subscribed;
 #[cfg(test)]
 mod subscribed_tests;
 pub mod swipe;
+#[cfg(test)]
+mod switch_value_tests;
 mod symbol;
 mod sync_panel;
 pub mod task_sync;
@@ -1308,7 +1310,7 @@ struct SigningIn {
 /// A switch's new state from a command's params: `value` when it is given (true or false), or
 /// else `now` turned over.
 fn switched(p: &serde_json::Value, now: bool) -> Result<bool, String> {
-    match p.get("value").filter(|v| !v.is_null()) {
+    match p.get("value") {
         None => Ok(!now),
         Some(v) => v.as_bool().ok_or_else(|| "`value` is true or false".to_string()),
     }

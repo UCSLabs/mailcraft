@@ -364,6 +364,103 @@ fn an_open_line_over_the_cap_keeps_how_many_more_there_are() {
     assert!(shown.ends_with("and 10 more"), "{}", shown.chars().rev().take(40).collect::<String>());
 }
 
+// ---- what a line that was opened copies (#3071) ----
+
+/// A line of more than [`super::RECIPIENTS_OPEN_BYTES`], opened, with a Bcc line under it, and
+/// all of its names as it has them folded.
+fn opened_long_line() -> (Window, String) {
+    let mut m = web_message(0, "sender@example.org", "Planning", &[]);
+    m.cc = (0..60).map(|n| Address::new("y".repeat(200), format!("p{n}@example.org"))).collect();
+    m.bcc = people(1);
+    let (names, _) = mailcraft_model::format_list_capped(&m.cc, super::SHOWN_NAMES);
+    let (app, ids) = app_with(vec![m]);
+    let mut h = window(app, (1280.0, 800.0));
+    select(&mut h, ids[0]);
+    h.run_steps(3);
+    press(&mut h, ids[0]);
+    (h, format!("Cc: {names}; and 10 more"))
+}
+
+/// Drag over the whole of the Cc line, into the line under it: what was copied of the Cc line.
+fn copy_all_of_cc(h: &mut Window) -> String {
+    use egui_kittest::kittest::Queryable as _;
+    let from = cc_line(h).min;
+    let under = h.get_by_label_contains("Bcc: ").rect();
+    let copied = drag_and_copy(h, Rect::from_min_max(from, under.max));
+    copied.split_once("\nBcc: ").map(|(cc, _)| cc.to_string()).unwrap_or(copied)
+}
+
+/// What the open Cc line shows.
+fn cc_shown(h: &Window) -> String {
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    let data = h.get_by_label_contains("Cc: ").accesskit_node().data().clone();
+    data.label().unwrap_or_default().to_string() + data.value().unwrap_or_default()
+}
+
+#[test]
+fn a_line_opened_in_part_is_copied_with_all_its_names_when_all_of_it_is_selected() {
+    let (mut h, whole) = opened_long_line();
+    assert!(whole.len() > super::RECIPIENTS_OPEN_BYTES && !cc_shown(&h).contains("p49@"), "only a part of it is shown");
+    assert_eq!(copy_all_of_cc(&mut h), whole);
+}
+
+#[test]
+fn a_part_of_a_line_opened_in_part_is_copied_as_it_is_shown() {
+    use egui_kittest::kittest::Queryable as _;
+    let (mut h, whole) = opened_long_line();
+    let shown = cc_shown(&h);
+    let cc = cc_line(&h);
+    // From its start to the middle of its second row ("Cc: " is alone on the first).
+    let middle = Pos2::new(cc.center().x, cc.min.y + 22.0);
+    let copied = drag_and_copy(&mut h, Rect::from_min_max(cc.min, middle));
+    assert!(copied.starts_with("Cc: y") && shown.starts_with(&copied), "{copied}");
+    // From there to the line under it: the rest of the names, past what is shown.
+    let bcc = h.get_by_label_contains("Bcc: ").rect();
+    let copied = drag_and_copy(&mut h, Rect::from_min_max(middle, bcc.max));
+    let (rest, under) = copied.split_once('\n').expect("both lines");
+    assert!(whole.ends_with(rest) && rest.len() > shown.len() && rest.starts_with('y'), "{rest}");
+    assert!(under.starts_with("Bcc: "), "{under}");
+}
+
+#[test]
+fn a_drag_from_past_the_start_of_an_opened_line_copies_the_rest_of_its_names() {
+    use egui_kittest::kittest::Queryable as _;
+    let (mut h, whole) = opened_long_line();
+    // The left edge of the second row: \"Cc: \" is alone on the first.
+    let from = cc_line(&h).min + vec2(0.0, 20.0);
+    let bcc = h.get_by_label_contains("Bcc: ").rect();
+    let copied = drag_and_copy(&mut h, Rect::from_min_max(from, bcc.max));
+    let (cc, _) = copied.split_once("\nBcc: ").expect("both lines");
+    assert_eq!(Some(cc), whole.strip_prefix("Cc: "));
+}
+
+#[test]
+fn a_drag_within_how_many_more_there_are_copies_only_that() {
+    use egui_kittest::kittest::Queryable as _;
+    let (mut h, _) = opened_long_line();
+    h.event(egui::Event::PointerMoved(cc_line(&h).min + vec2(30.0, 30.0)));
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: vec2(0.0, -100_000.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
+    });
+    h.run_steps(30);
+    let line = cc_line(&h);
+    let bcc = h.get_by_label_contains("Bcc: ").rect();
+    assert!(line.max.y <= bcc.min.y + 0.5, "scrolled to the end: {line:?} {bcc:?}");
+    // Leftwards along the last row, to the first place with something of the line after it.
+    let copied = (1..200)
+        .map(|n| {
+            let from = Pos2::new(line.max.x - n as f32 * 4.0, line.max.y - 5.0);
+            drag_and_copy(&mut h, Rect::from_min_max(from, bcc.max))
+        })
+        .find_map(|copied| copied.split_once("\nBcc: ").map(|(cc, _)| cc.to_string()).filter(|cc| cc.len() > 3))
+        .expect("the end of the line is on its last row");
+    assert!("…; and 10 more".ends_with(&copied), "{copied}");
+}
+
 #[test]
 fn the_keyboard_opens_and_folds_a_line() {
     use egui_kittest::kittest::Queryable as _;

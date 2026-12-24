@@ -781,11 +781,12 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                         // A line that is cut short has a control at its end that wraps it whole (#2734).
                         let open = app.text_selection.state(place).is_some_and(|s| s.recipients_open.get(which).copied().unwrap_or(false));
                         // (Opened, no more than a bounded amount of it is laid out.)
-                        let shown = if open && line_text.len() > RECIPIENTS_OPEN_BYTES {
+                        let (shown, whole) = if open && line_text.len() > RECIPIENTS_OPEN_BYTES {
                             let head = names.get(..names.len().saturating_sub(tail.len())).unwrap_or_default();
-                            crate::i18n::fmt(said, &[("names", &format!("{}{tail}", capped(head, RECIPIENTS_OPEN_BYTES)))])
+                            let cut = crate::i18n::fmt(said, &[("names", &format!("{}{tail}", capped(head, RECIPIENTS_OPEN_BYTES)))]);
+                            (cut, Some(line_text))
                         } else {
-                            line_text
+                            (line_text, None)
                         };
                         let text = egui::RichText::new(shown).font(regular(11.5)).color(t.text_dim);
                         let pane = ui.clip_rect().height();
@@ -802,7 +803,7 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                                             .max_height(height)
                                             .auto_shrink([false, true])
                                             .show(ui, |ui| {
-                                                fields.add(ui, field, egui::Label::new(text).wrap());
+                                                fields.add_part(ui, field, egui::Label::new(text).wrap(), whole);
                                             });
                                     } else {
                                         fields.add(ui, field, egui::Label::new(text).truncate());
