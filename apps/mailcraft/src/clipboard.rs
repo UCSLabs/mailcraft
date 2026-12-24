@@ -26,6 +26,7 @@
 
 use std::cell::RefCell;
 
+use mailcraft_mime_model::rich::COPIED_CELL_MARK;
 use mailcraft_ui_egui::{RichClipboard, clipboard_picture_png as png};
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -295,19 +296,23 @@ fn html_of(html: &str) -> Option<String> {
         return None;
     }
     // Windows' own reader (`clipboard-win`) already hands over the fragment alone: a spreadsheet's
-    // rows with no table around them, which would paste as loose lines of text. (One cell is meant
-    // to: `loose_rows`.)
+    // rows with no table around them, which would paste as loose lines of text. (One cell goes on
+    // as it came: the engine makes text in the line of it, #3249.)
     // (Unless that alone would make it more than the engine takes: then as it came.)
     const AROUND: usize = "<table></table>".len();
-    let wrap = loose_rows(&html) && html.len().saturating_add(AROUND) <= MAX_HTML;
+    let wrap = loose_rows(&html) && !one_cell(&html) && html.len().saturating_add(AROUND) <= MAX_HTML;
     Some(if wrap { format!("<table>{html}</table>") } else { html.into_owned() })
 }
 
-/// Rows or cells of a table, first thing (a table inside a cell is still a cell's). One cell alone
-/// is not: it goes on as it came, and the engine makes text in the line of it (#3249).
+/// Rows or cells of a table, first thing (a table inside a cell is still a cell's, and a comment is
+/// nothing).
 fn loose_rows(html: &str) -> bool {
-    let name = tag_name(html.trim_start());
-    ["tr", "td", "th", "col", "colgroup", "tbody", "thead", "tfoot"].iter().any(|tag| name.eq_ignore_ascii_case(tag)) && !one_cell(html)
+    let mut html = html.trim_start();
+    while let Some(comment) = html.strip_prefix("<!--") {
+        html = comment.split_once("-->").map_or("", |(_, after)| after.trim_start());
+    }
+    let name = tag_name(html);
+    ["tr", "td", "th", "col", "colgroup", "tbody", "thead", "tfoot"].iter().any(|tag| name.eq_ignore_ascii_case(tag))
 }
 
 /// Whether the rows `html` hold one cell and no more, not counting those of a table inside it.
@@ -351,8 +356,7 @@ fn after_raw_text<'a>(name: &str, rest: &'a str) -> Option<&'a str> {
 /// header (`Version:0.9 StartHTML:… <html>… <!--StartFragment-->…<!--EndFragment-->…`): then
 /// what was copied is the fragment between the markers, else everything from the first tag.
 /// A spreadsheet (Excel) puts the markers inside its `<table>`, around the rows alone: then the
-/// rows go back into that table's own start (its tag and columns), with none of its other rows,
-/// unless they are one cell alone.
+/// rows go back into that table's own start (its tag and columns), with none of its other rows.
 fn fragment(html: &str) -> std::borrow::Cow<'_, str> {
     if !html.starts_with("Version:") {
         return html.into();
@@ -370,7 +374,8 @@ fn fragment(html: &str) -> std::borrow::Cow<'_, str> {
 /// The rows `[from, to)` inside the start of the table still open before the marker at `at` (its
 /// `<table …>` tag and its columns, without its caption or its other rows), then `</table>`; none
 /// when what is there is not rows, no table is open there, or it would be more than the engine
-/// takes.
+/// takes. One cell alone goes back into its table too, marked as a cell to be taken out of it once
+/// it has been read there: what the table hides, or how it looks, is the cell's as well.
 fn in_its_table(html: &str, at: usize, from: usize, to: usize) -> Option<String> {
     let rows = html.get(from..to)?;
     if !loose_rows(rows) {
@@ -378,7 +383,11 @@ fn in_its_table(html: &str, at: usize, from: usize, to: usize) -> Option<String>
     }
     let head = open_table(html.get(..at)?)?;
     const CLOSE: &str = "</table>";
-    (head.len().saturating_add(rows.len()).saturating_add(CLOSE.len()) <= MAX_HTML).then(|| format!("{head}{rows}{CLOSE}"))
+    let size = head.len().saturating_add(rows.len()).saturating_add(CLOSE.len());
+    // (No room for the mark: the table all the same, never the cell without it.)
+    let marked = one_cell(rows) && size.saturating_add(COPIED_CELL_MARK.len()) <= MAX_HTML;
+    let mark = if marked { COPIED_CELL_MARK } else { "" };
+    (size <= MAX_HTML).then(|| format!("{mark}{head}{rows}{CLOSE}"))
 }
 
 /// The start of the innermost table `html` leaves open: its tag and the columns before its first

@@ -22,6 +22,7 @@
 //! paragraphs in reading order. A paragraph's indent and its alignment (a list item's excepted)
 //! are kept.
 
+pub use mailcraft_html::COPIED_CELL_MARK;
 use mailcraft_html::{Block, BlockKind, CopiedCells, Marker, Span};
 use mailcraft_model::rich::{
     Align, CellAlignment, CellText, Font, LINE_BREAK, ListKind, MAX_LEVEL, MAX_PARAGRAPHS, MAX_PASTED_CELLS, MAX_PASTED_COLUMNS, MAX_PASTED_ROWS,

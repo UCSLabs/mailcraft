@@ -13,9 +13,14 @@ pub enum CopiedCells {
     /// Rows or cells with no table around them: the "HTML Format" of the Windows clipboard has its
     /// fragment inside the table then, and the table itself was not copied.
     Loose,
-    /// A whole table with a spreadsheet's mark.
+    /// A whole table with a spreadsheet's mark, or [`COPIED_CELL_MARK`].
     Spreadsheet,
 }
+
+/// What the clipboard's reader writes before a table it has put back around one copied cell, so
+/// that the cell is read with all its table says of it (what is hidden stays out) and only then
+/// taken out of it.
+pub const COPIED_CELL_MARK: &str = "<meta name=\"mailcraft-copied\" content=\"cell\">";
 
 /// How the style sheet begins that LibreOffice Calc and Apache OpenOffice Calc write with cells
 /// (Writer, which names the same generator, begins another way).
@@ -24,7 +29,7 @@ const CALC_SHEET: &str = "body,div,table,thead,tbody,tfoot,tr,th,td,p";
 /// Whether `html` says that it holds cells picked out of a table: it begins with rows or cells, or
 /// carries a spreadsheet's mark no later than its first cell. The marks are Excel's
 /// `<meta name=ProgId content=Excel.Sheet>`, Google Sheets' `data-sheets-…` attributes, and
-/// Calc's `sdval` and `sdnum` attributes or its style sheet.
+/// Calc's `sdval` and `sdnum` attributes or its style sheet; and [`COPIED_CELL_MARK`].
 pub fn copied_cells(html: &str) -> Option<CopiedCells> {
     let mut tokens = Tokenizer::new(html);
     let mut marked = false;
@@ -56,6 +61,7 @@ fn has_mark(tag: &Tag<'_>) -> bool {
     let says = |name: &str, value: &str| tag.raw_attr(name).is_some_and(|v| v.trim().eq_ignore_ascii_case(value));
     let sheets = |name: &str| name.get(..12).is_some_and(|start| start.eq_ignore_ascii_case("data-sheets-"));
     (tag.name == "meta" && says("name", "ProgId") && says("content", "Excel.Sheet"))
+        || (tag.name == "meta" && says("name", "mailcraft-copied") && says("content", "cell"))
         || (tag.name == "td" && (tag.has("sdval") || tag.has("sdnum")))
         || tag.attributes().any(|(name, _)| sheets(name))
 }

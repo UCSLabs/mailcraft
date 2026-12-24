@@ -193,10 +193,10 @@ fn copied_rows_go_into_the_table_open_around_them_without_the_rest_of_it() {
     assert_eq!(html_of(&most).as_deref(), Some(most.as_str()));
 }
 
-/// #3249: one cell is handed on with no table around it, so that it is pasted as text in the line,
-/// whether Windows' reader gave the fragment alone or the header came with it.
+/// #3249: one cell is handed on as it came, so that it is pasted as text in the line; when the header
+/// came with it, in its own table, marked as one cell.
 #[test]
-fn one_cell_copied_on_windows_is_not_put_in_a_table() {
+fn one_cell_copied_on_windows_is_told_from_a_range() {
     for cell in [
         "\r\n  <td height=20 class=xl65>PC55</td>\r\n",
         "\r\n <col width=64>\r\n <tr height=20>\r\n  <td height=20>PC55</td>\r\n </tr>\r\n",
@@ -211,12 +211,35 @@ fn one_cell_copied_on_windows_is_not_put_in_a_table() {
         let whole = format!(
             "Version:1.0\r\n<html><body>\r\n<table border=0 width=64>\r\n<!--StartFragment-->{cell}<!--EndFragment-->\r\n</table></body></html>"
         );
-        assert_eq!(html_of(&whole).as_deref(), Some(cell));
+        assert_eq!(html_of(&whole).as_deref(), Some(format!("{COPIED_CELL_MARK}<table border=0 width=64>{cell}</table>").as_str()));
     }
     // Two cells, whichever way they lie and whatever is in them.
     for cells in
         ["<td>a</td><td></td>", "<tr><td>a</td></tr><tr><td>b</td></tr>", "<td><table><tr><td>in</td></tr></table></td><td>b</td>", "<td>a<td>b"]
     {
         assert_eq!(html_of(cells).as_deref(), Some(format!("<table>{cells}</table>").as_str()));
+    }
+}
+
+/// #3249: one cell that comes with the table around it is read inside that table and only then taken
+/// out of it: it keeps the look the table gives it, and what a hidden table left out stays out.
+#[test]
+fn one_cell_is_read_in_its_own_table_before_it_is_taken_out_of_it() {
+    use mailcraft_mime_model::rich::from_html_for_compose;
+    let pasted = |table: &str, cell: &str| {
+        let whole = format!(
+            "Version:1.0\r\n<html><body>\r\n<{table}>\r\n<col width=64>\r\n<!--StartFragment-->{cell}<!--EndFragment-->\r\n</table></body></html>"
+        );
+        from_html_for_compose(&html_of(&whole).unwrap())
+    };
+    for cell in ["<tr><td align=right>A1</td></tr>", "<td>A1</td>", "<col width=9><tr><th>A1</th></tr>", "<!-- c -->\r\n<td>A1</td>"] {
+        let shown = pasted("table style=\"color:#ff0000\"", cell);
+        assert_eq!(shown.text(), "A1", "{cell}");
+        assert!(shown.paragraphs().iter().flat_map(|p| &p.runs).all(|run| run.table.is_none()), "{cell}");
+        assert!(shown.all(0, 2, |style| style.color.as_deref() == Some("#ff0000")).unwrap(), "{cell}");
+        for hidden in ["hidden", "style=\"display:none\"", "style=\"visibility:hidden\"", "style=\"font-size:0\""] {
+            let left_out = pasted(&format!("table {hidden}"), cell);
+            assert!(left_out.is_empty(), "{hidden} {cell}: {left_out:?}");
+        }
     }
 }

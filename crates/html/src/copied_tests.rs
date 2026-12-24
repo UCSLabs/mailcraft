@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use crate::{CopiedCells, copied_cells};
+use crate::{COPIED_CELL_MARK, CopiedCells, copied_cells};
 
 #[test]
 fn cells_with_no_table_around_them_are_loose() {
@@ -27,6 +27,7 @@ fn a_spreadsheets_table_is_told_by_its_marks() {
     let table = "<table><tr><td>a</td></tr></table>";
     for html in [
         format!("<html><head><meta name=ProgId content=Excel.Sheet></head><body>{table}</body></html>"),
+        format!("{COPIED_CELL_MARK}{table}"),
         format!("<HTML><META content=\"excel.sheet\" name='progid'>{table}"),
         "<table data-sheets-root=\"1\"><tr><td>a</td></tr></table>".to_string(),
         "<table><tr><td data-sheets-value=\"{}\">a</td></tr></table>".to_string(),
