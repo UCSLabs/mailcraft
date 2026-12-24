@@ -1898,6 +1898,11 @@ msgstr "允许读取他人的日历"
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "允许从共享邮箱发送邮件"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Allow the Calendar…"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -8350,6 +8355,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 msgid "Google Calendar: off"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Google Calendar: off (not allowed when you signed in)"
 msgstr ""
 
 #. interface
@@ -19394,11 +19404,6 @@ msgid "Sign In Again for Automatic Replies"
 msgstr "重新登录以使用自动回复"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
-msgid "Sign In Again…"
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/microsoft_removed.rs
 #, fuzzy
 msgid "Sign Out Everywhere"
@@ -19538,7 +19543,7 @@ msgstr "使用 Google 登录"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "Sign in with Google and allow the calendar"
+msgid "Sign in with Google for the calendar alone"
 msgstr ""
 
 #. android
@@ -24384,6 +24389,11 @@ msgstr "这不是由他人组织的会议，无法通过邮件将其取消。"
 #, fuzzy
 msgid "This isn't an online meeting."
 msgstr "这不是在线会议。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "This isn't for the account's Google Calendar: turn that on in File › Info. Type the addresses of another server that keeps calendars or contacts for you."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

@@ -199,6 +199,8 @@ mod follow_up_tick;
 mod font_index;
 #[cfg(test)]
 mod foreign_sign_in_tests;
+#[cfg(test)]
+mod google_calendar_tests;
 #[cfg_attr(target_arch = "wasm32", path = "mailbox_encryption_none.rs")]
 pub mod mailbox_encryption;
 pub mod signature_files;
@@ -1259,6 +1261,9 @@ pub struct SignInRequest {
     /// Ask for mail alone, without the calendar and contacts along: the owner's way out when the
     /// provider's page won't have the fuller request.
     pub mail_only: bool,
+    /// Google Calendar's "Turn On" (or its sign-in again): Google's page asks for the calendar
+    /// alone, keeping what was granted before, rather than for everything again.
+    pub calendar_only: bool,
     /// With `graph`: ask also for what reading the Favorites of Outlook takes (the owner chose
     /// "Show Outlook's Favorites"). The tokens that come back are then good for that too. A no
     /// that is not the owner's to change is answered with exactly
@@ -2539,6 +2544,8 @@ pub struct MailApp {
     shared_check_next: Option<Id>,
     /// The next sign-in asks for mail alone (account setup's "mail only").
     mail_only_next: bool,
+    /// The next sign-in is Google Calendar's, for the calendar alone ([`SignInRequest::calendar_only`]).
+    calendar_only_next: bool,
     /// A sign-in the host is waiting on (the owner is in the browser).
     signing_in: Option<SigningIn>,
     /// Revocations at Google under way for accounts removed ([`google_revoke`]).
@@ -2978,6 +2985,7 @@ impl MailApp {
             shared_checking: Default::default(),
             shared_check_next: None,
             mail_only_next: false,
+            calendar_only_next: false,
             signing_in: None,
             revoking: Vec::new(),
             revoking_sign_ins: Vec::new(),
@@ -3729,7 +3737,10 @@ impl MailApp {
             None
         };
         // (Restoring the default OAuth settings may change the client a sign-in is for, #1844 review.)
-        let edited = if matches!(id, "account.edit" | "account.oauthRestoreDefaults" | "account.davSet" | "account.davOff" | "account.googleCalendar" | "account.graphSwitch") {
+        let edited = if matches!(
+            id,
+            "account.edit" | "account.oauthRestoreDefaults" | "account.davSet" | "account.davOff" | "account.googleCalendar" | "account.graphSwitch"
+        ) {
             // (`account.graphSwitch` names its account `account`.)
             let key = if id == "account.graphSwitch" { "account" } else { "id" };
             params.get(key).and_then(Value::as_u64).and_then(|a| self.session.mailbox.account(a)).cloned()
@@ -5178,6 +5189,7 @@ impl MailApp {
         graph: bool,
     ) -> Result<(), String> {
         let mail_only = std::mem::take(&mut self.mail_only_next);
+        let calendar_only = std::mem::take(&mut self.calendar_only_next) && oauth.provider == mailcraft_model::OAuthProvider::Google;
         let favorites = std::mem::take(&mut self.favorites_next) && graph;
         let sync = std::mem::take(&mut self.sync_next) && graph;
         let shared = self.shared_next.take().filter(|_| sync);
@@ -5231,6 +5243,7 @@ impl MailApp {
             quiet,
             graph,
             mail_only,
+            calendar_only,
             favorites,
             // An account kept in step through Graph needs its mail read and changed there too.
             mail_write: graph
@@ -5246,15 +5259,16 @@ impl MailApp {
         Ok(())
     }
 
-    /// Google Calendar: sign the owner of a Google account in again on Google's page, which asks
-    /// for the calendar beside the mail (while Google Calendar is switched on), so that a sign-in
-    /// from before it was asked for, or one that left it out, allows it now. The new sign-in
-    /// takes the old one's place as any renewed sign-in does; the mail goes on either way.
+    /// Google Calendar: sign the owner of a Google account in on Google's page for the calendar
+    /// alone (Google keeps what was granted before), so that a sign-in from before it was asked
+    /// for, or one that left it out, allows it now. The new sign-in takes the old one's place as
+    /// any renewed sign-in does; the mail goes on either way.
     pub(crate) fn google_calendar_sign_in(&mut self, account: Id) -> Result<(), String> {
         let a = self.session.mailbox.account(account).cloned().ok_or_else(|| tl!("There is no such account").to_string())?;
         let Some(oauth) = a.oauth.clone().filter(|o| o.provider == mailcraft_model::OAuthProvider::Google) else {
             return Err(tl!("This account doesn't sign in with Google").to_string());
         };
+        self.calendar_only_next = true;
         self.begin_sign_in(account, oauth, a.email.trim(), String::new(), false, false)?;
         // (Asked again once the sign-in is in, not after the back-off of the refusal.)
         self.dav.trouble.remove(&account);
@@ -5310,7 +5324,22 @@ impl MailApp {
         self.remember("refresh", account, &tokens.refresh);
         self.note_directory(account, &tokens.tenant);
         let tenant = tokens.tenant.clone();
+        // Google's page asked for the calendar with the mail, and the owner left it ticked: the
+        // account's Google Calendar is read from now on. Unticked, the mail goes on without it
+        // and File › Info shows the calendar as off.
+        let calendar = mailcraft_model::dav_google::calendar_named(&tokens.granted_scope);
         self.tokens.insert(account, tokens);
+        if calendar
+            && self.session.dav_enabled
+            && self
+                .session
+                .mailbox
+                .account(account)
+                .is_some_and(|a| a.dav.is_none() && a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Google))
+            && self.execute("account.googleCalendar", json!({"id": account, "on": true})).is_err()
+        {
+            log::info!("account setup: Google Calendar wasn't turned on");
+        }
         // The application its setup sign-in went through (#2633); without one seen, the one it
         // signs in through now.
         let client = match self.setup_client.take() {

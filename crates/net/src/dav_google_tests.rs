@@ -185,3 +185,29 @@ fn a_token_never_goes_to_a_server_that_isnt_googles_nor_a_password_to_googles() 
     assert_eq!(out.problem, DavProblem::NotCalendarServer);
     assert!(x.seen.borrow().is_empty());
 }
+
+#[test]
+fn a_home_google_refuses_with_a_403_asks_for_a_sign_in() {
+    // (Google's answer to a token that doesn't allow the calendar, or one it no longer takes.)
+    let x = Scripted { answer: Box::new(|_| HttpResponse::new(403, Vec::new())), seen: RefCell::new(Vec::new()) };
+    let out = run_signed(&ask(), Sign::Token(TOKEN), &x, NOW, &Limits::default());
+    assert_eq!(out.problem, DavProblem::SignInAgain, "not a server that has trouble: the owner can do something about it");
+}
+
+#[test]
+fn the_stand_ins_endpoint_signs_in_with_its_token_once_it_takes_one() {
+    let s = google();
+    assert_eq!(s.credential().expose(), format!("Bearer {TOKEN}"));
+    let plain = StandIn::new(GOOGLE_CALDAV_ORIGIN, "owner@example.org", "pw").unwrap();
+    assert!(plain.credential().expose().starts_with("Basic "));
+}
+
+#[test]
+fn turn_on_asks_google_for_the_calendar_and_who_signs_in_and_nothing_more() {
+    let alone = crate::oauth::google_calendar_alone_scope();
+    let asked: Vec<&str> = alone.split_ascii_whitespace().collect();
+    assert_eq!(asked, ["openid", "email", mailcraft_model::dav_google::GOOGLE_CALENDAR_SCOPE]);
+    // (The mail sign-in asks for the calendar beside the mail only when the host says so.)
+    assert!(!crate::oauth::google_scope_with(false).contains(mailcraft_model::dav_google::GOOGLE_CALENDAR_SCOPE));
+    assert!(crate::oauth::google_scope_with(true).contains(mailcraft_model::dav_google::GOOGLE_CALENDAR_SCOPE));
+}

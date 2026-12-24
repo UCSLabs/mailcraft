@@ -90,7 +90,7 @@ impl std::fmt::Debug for DavJob {
 /// The account's Google sign-in, as Google Calendar's job would use it.
 enum GoogleToken {
     /// What the host gets: a fresh access token, or the refresh token to renew one with.
-    Sign(GoogleSign),
+    Sign(Box<GoogleSign>),
     /// No sign-in at all yet: Send/Receive signs in.
     NotYet,
     /// It doesn't allow the calendars: the owner signs in again.
@@ -305,7 +305,10 @@ impl MailApp {
                 Err(std::sync::mpsc::TryRecvError::Empty) => return,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     let (contacts, generation) = (self.dav.contacts.last, self.dav.sent_generation);
-                    DavDone { download: DavDownload { account, contacts, generation, problem: DavProblem::Unreachable, ..Default::default() }, renewed: None }
+                    DavDone {
+                        download: DavDownload { account, contacts, generation, problem: DavProblem::Unreachable, ..Default::default() },
+                        renewed: None,
+                    }
                 }
             };
             self.dav.job = None;
@@ -359,7 +362,7 @@ impl MailApp {
         // sign-in that doesn't allow the calendars is told to the owner without asking Google.
         if ask.google {
             let sign = match self.google_calendar_token(account) {
-                GoogleToken::Sign(sign) => sign,
+                GoogleToken::Sign(sign) => *sign,
                 // (Send/Receive signs in: the next tick looks again.)
                 GoogleToken::NotYet => {
                     if self.dav.google_waiting.insert(account) {
@@ -451,13 +454,13 @@ impl MailApp {
         let oauth = self.effective_oauth(oauth);
         let client_secret = self.google_client_secret().to_string();
         if let Some(t) = held.filter(|t| t.fresh(mailcraft_time::now() + 60)) {
-            return GoogleToken::Sign(GoogleSign { access: t.access.clone(), refresh: Secret::new(String::new()), oauth, client_secret });
+            return GoogleToken::Sign(Box::new(GoogleSign { access: t.access.clone(), refresh: Secret::new(String::new()), oauth, client_secret }));
         }
         let refresh = held.map(|t| t.refresh.clone()).filter(|r| !r.as_str().is_empty()).or_else(|| self.remembered("refresh", account));
         let Some(refresh) = refresh.filter(|r| !r.as_str().is_empty()) else {
             return GoogleToken::NotYet;
         };
-        GoogleToken::Sign(GoogleSign { access: Secret::new(String::new()), refresh, oauth, client_secret })
+        GoogleToken::Sign(Box::new(GoogleSign { access: Secret::new(String::new()), refresh, oauth, client_secret }))
     }
 
     /// What each origin of the account's homes would be given now, and whether it is the mail password.
@@ -479,22 +482,7 @@ impl MailApp {
     }
 
     fn take_in_dav(&mut self, done: DavDone) {
-        let download = done.download;
-        // A sign-in the host renewed for Google Calendar's is held as any renewal is, when it is
-        // still the account's own.
-        if let Some(renewed) = done.renewed
-            && let Some(a) = self.session.mailbox.account(download.account)
-            && a.google_calendar()
-            && !renewed.someone_else(&a.email, a.login())
-        {
-            let mut renewed = renewed;
-            if renewed.refresh.is_empty()
-                && let Some(held) = self.tokens.get(&download.account)
-            {
-                renewed.refresh = held.refresh.clone();
-            }
-            self.tokens.insert(download.account, renewed);
-        }
+        let DavDone { download, renewed } = done;
         let (account, mut problem, mut signed_in) = (download.account, download.problem, download.signed_in.clone());
         let contacts = download.contacts;
         let wrote = !download.written.is_empty();
@@ -515,6 +503,22 @@ impl MailApp {
                 self.session.dav_contacts.ask_again(account);
             }
             return;
+        }
+        // A sign-in the host renewed for Google Calendar's is held as any renewal is, when it is
+        // still the account's own: only once the job is known to be of the settings the account has
+        // now (an address changed meanwhile drops the old sign-in, and its renewal with it).
+        if let Some(renewed) = renewed
+            && let Some(a) = self.session.mailbox.account(download.account)
+            && a.google_calendar()
+            && !renewed.someone_else(&a.email, a.login())
+        {
+            let mut renewed = renewed;
+            if renewed.refresh.is_empty()
+                && let Some(held) = self.tokens.get(&download.account)
+            {
+                renewed.refresh = held.refresh.clone();
+            }
+            self.tokens.insert(download.account, renewed);
         }
         let applied = match self.session.run("sync.applyDav", &json!({"result": download})) {
             Ok(applied) => {

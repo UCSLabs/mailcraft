@@ -8,8 +8,8 @@ existing account keeps its current sign-in method until you explicitly change it
 
 This guide describes the desktop implementation in this contribution, not a promise that an
 older downloaded release includes it. It covers Gmail and Google Workspace mail over IMAP and
-SMTP, and Google Calendar over CalDAV while calendar servers are switched on (`MAILCRAFT_DAV=1`,
-[Google Calendar](#google-calendar)). It does not add Google Contacts, nor Gmail access in the browser build;
+SMTP, and Google Calendar over CalDAV in development builds and with `MAILCRAFT_DAV=1`
+([Google Calendar](#google-calendar)). It does not add Google Contacts, nor Gmail access in the browser build;
 [browser Gmail #233](https://github.com/UCSLabs/mailcraft/issues/233) is separate.
 
 ## Add a Google account
@@ -360,22 +360,29 @@ restarts. To reopen a chosen saved mailbox directly, use the supported
 
 ## Google Calendar
 
-While calendar and contacts servers are switched on (`MAILCRAFT_DAV=1`, a preview), a Google
-account can keep its Google Calendar too: **File › Info**, the account's **Google Calendar** line,
-**Turn On**. Every calendar Google lists for the account comes in under it (its own, the ones
+In a development build, or with `MAILCRAFT_DAV=1` (a preview), a Google account can keep its
+Google Calendar too. A release build doesn't ask for the calendar yet: its sign-in asks for the
+mail alone. An account set up with the calendar allowed has it on at once; any other turns it on
+in **File › Info**, the account's **Google Calendar** line, **Turn On**. Every calendar Google lists for the account comes in under it (its own, the ones
 created beside it and the ones it subscribed to); a calendar the account may only read, such
 as a holiday calendar, shows a lock.
 
 - **Sign-in.** Google Calendar is read with the account's Google sign-in, never a password. With
   the preview on, Google's sign-in page asks for the calendar (`https://www.googleapis.com/auth/calendar`)
-  beside the mail; leaving it out there keeps the mail working. An account that signed in before
-  the calendar was asked for, or left it out, says so on its Google Calendar line: **Sign In
-  Again…** opens Google's page once more.
+  beside the mail, and MailCraft reads back which permissions Google granted. Unticking the
+  calendar there keeps the mail working, and the Google Calendar line shows the calendar as off.
+  **Turn On** then asks only for what is missing: Google's page for the calendar alone, which keeps
+  what was granted before, not a whole new sign-in. So does **Allow the Calendar…**, when Google
+  later refuses the calendar to the sign-in the account has.
+- **Why the whole calendar scope.** Google's CalDAV service is documented for the `calendar`
+  scope; MailCraft has not yet tried whether it accepts a narrower one such as
+  `calendar.events`.
 - **Where the token goes.** Only to Google's CalDAV service at
   `https://apidata.googleusercontent.com/caldav/v2/`, over TLS. The calendars' addresses are made
   from the account's address and are never typed; an address in an answer that is anywhere else,
   or a redirect off that service, ends the read with nothing sent there. Typed calendar server
-  settings still never reach Google's hosts, and no password is ever sent to them.
+  settings still never reach Google's hosts, and no password is ever sent to them. A Google
+  account whose calendars were set up on another server keeps that server's line in File › Info.
 - **Changes.** Where the preview writes to calendar servers, appointments made, changed or deleted
   here go to Google with the conditional requests every calendar server gets. When Google's copy
   changed meanwhile, Google's is kept and shown, and MailCraft says so.

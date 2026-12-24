@@ -138,6 +138,18 @@ pub fn ask_google_calendar(on: bool) {
     GOOGLE_CALENDAR.store(on, Ordering::Relaxed);
 }
 
+/// Whether Google sign-ins ask for the calendars beside the mail ([`ask_google_calendar`]).
+pub fn asks_google_calendar() -> bool {
+    GOOGLE_CALENDAR.load(Ordering::Relaxed)
+}
+
+/// What a Google sign-in for the calendar alone asks for: the calendar, and who signs in. Google's
+/// page asks only for that; what was granted before is kept (`include_granted_scopes`), so the
+/// tokens that come back are good for the mail too.
+pub fn google_calendar_alone_scope() -> String {
+    format!("openid email {}", mailcraft_model::dav_google::GOOGLE_CALENDAR_SCOPE)
+}
+
 /// What a Google sign-in asks for.
 fn google_scope() -> String {
     google_scope_with(GOOGLE_CALENDAR.load(Ordering::Relaxed))

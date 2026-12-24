@@ -157,7 +157,11 @@ impl StandIn {
     /// The credential the stand-in takes.
     pub fn credential(&self) -> Secret {
         let s = self.lock();
-        Secret::basic(&s.user, &s.password).unwrap_or_else(|_| Secret::new(""))
+        // (The access token, once it takes one instead of the password.)
+        match &s.bearer {
+            Some(token) => Secret::bearer(token).unwrap_or_else(|_| Secret::new("")),
+            None => Secret::basic(&s.user, &s.password).unwrap_or_else(|_| Secret::new("")),
+        }
     }
     /// An endpoint on this server with its credential (the account's own origin, as the settings
     /// would have it).

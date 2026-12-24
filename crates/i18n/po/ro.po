@@ -1906,6 +1906,11 @@ msgstr "Permiteți citirea calendarelor altor persoane"
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "Permiteți trimiterea din cutii poștale partajate"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Allow the Calendar…"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -8391,6 +8396,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 msgid "Google Calendar: off"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Google Calendar: off (not allowed when you signed in)"
 msgstr ""
 
 #. interface
@@ -19467,11 +19477,6 @@ msgid "Sign In Again for Automatic Replies"
 msgstr "Conectare din nou pentru răspunsuri automate"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
-msgid "Sign In Again…"
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/microsoft_removed.rs
 #, fuzzy
 msgid "Sign Out Everywhere"
@@ -19611,7 +19616,7 @@ msgstr "Conectare cu Google"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "Sign in with Google and allow the calendar"
+msgid "Sign in with Google for the calendar alone"
 msgstr ""
 
 #. android
@@ -24501,6 +24506,11 @@ msgstr "Aceasta nu este întâlnirea altcuiva: un mesaj nu o poate anula."
 #, fuzzy
 msgid "This isn't an online meeting."
 msgstr "Aceasta nu este o întâlnire online."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "This isn't for the account's Google Calendar: turn that on in File › Info. Type the addresses of another server that keeps calendars or contacts for you."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

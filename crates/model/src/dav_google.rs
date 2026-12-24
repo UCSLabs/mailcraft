@@ -64,6 +64,13 @@ pub fn dav_origin(google: bool, address: &str) -> Option<String> {
 
 /// Whether a Google sign-in whose token answer stated `granted_scope` covers the calendars. An
 /// answer that stated none was for what was asked (RFC 6749 §5.1): the server says the rest.
+/// Whether a Google sign-in's granted scopes name the calendar: it was asked for and given.
+pub fn calendar_named(granted_scope: &str) -> bool {
+    granted_scope.split_ascii_whitespace().any(|scope| scope == GOOGLE_CALENDAR_SCOPE)
+}
+
+/// Whether a Google sign-in's granted scopes (as its token answer gave them) allow the calendar;
+/// an answer that named none is taken to allow what was asked for.
 pub fn calendar_granted(granted_scope: &str) -> bool {
     let granted = granted_scope.trim();
     granted.is_empty() || granted.split_ascii_whitespace().any(|scope| scope == GOOGLE_CALENDAR_SCOPE)

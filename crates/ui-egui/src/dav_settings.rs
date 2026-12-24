@@ -807,6 +807,13 @@ fn is_google(a: &Account) -> bool {
 /// Google one's can't, and a Microsoft sign-in's, an Exchange server's and a JMAP account's come
 /// another way. The calendars it is given here are on another server. `None` for any other account.
 pub(crate) fn own_calendars_elsewhere(a: &Account) -> Option<&'static str> {
+    // (One that signs in with Google has Google Calendar's own line in File › Info, read with its
+    // sign-in; a password-signed one's can't be, since a password never goes to Google.)
+    if signs_in_with_google(a) {
+        return Some(tl!(
+            "This isn't for the account's Google Calendar: turn that on in File › Info. Type the addresses of another server that keeps calendars or contacts for you."
+        ));
+    }
     if is_google(a) {
         return Some(tl!("Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."));
     }
@@ -822,14 +829,27 @@ fn signs_in_with_google(a: &Account) -> bool {
 }
 
 /// A Google account's line in File › Info: Google Calendar on or off, how the last read went, and
-/// a new sign-in when Google wants one for the calendar.
+/// a sign-in for the calendar alone when the account's sign-in doesn't allow it. On, but with a
+/// sign-in that left the calendar out (the owner unticked it on Google's page), it shows as off:
+/// the mail goes on, and "Turn On" asks Google for the calendar alone.
 fn google_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) {
-    let on = a.google_calendar();
+    let set = a.google_calendar();
+    // (What the window's sign-in for the account says; none held yet is taken to allow it, and the
+    // job finds out at its first read.)
+    let held = app.tokens.get(&a.id).filter(|tokens| !tokens.someone_else(&a.email, a.login()));
+    let allowed = held.is_none_or(|tokens| mailcraft_model::dav_google::calendar_granted(&tokens.granted_scope));
+    let on = set && allowed;
     let wants_sign_in = on && app.dav_trouble(a.id) == Some(DavProblem::SignInAgain);
     let status = if on { status(app, a) } else { None };
     ui.horizontal(|ui| {
         ui.add_space(36.0);
-        let line = if on { tl!("Google Calendar: on") } else { tl!("Google Calendar: off") };
+        let line = if on {
+            tl!("Google Calendar: on")
+        } else if set {
+            tl!("Google Calendar: off (not allowed when you signed in)")
+        } else {
+            tl!("Google Calendar: off")
+        };
         ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
         let (link, hover) = if on {
             (tl!("Turn Off"), tl!("Stop reading this account's Google Calendar. Nothing is removed from Google."))
@@ -837,16 +857,10 @@ fn google_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) {
             (tl!("Turn On"), tl!("Read this account's Google Calendar with its Google sign-in"))
         };
         if ui.link(link).on_hover_text(hover).clicked() {
-            match app.execute("account.googleCalendar", json!({"id": a.id, "on": !on})) {
-                Ok(_) => {
-                    // (Read right away, rather than at the job's next turn.)
-                    app.dav.next = 0.0;
-                }
-                Err(e) => app.status(e),
-            }
+            turn_google_calendar(app, a.id, !on, set, allowed);
         }
         if wants_sign_in
-            && ui.link(tl!("Sign In Again…")).on_hover_text(tl!("Sign in with Google and allow the calendar")).clicked()
+            && ui.link(tl!("Allow the Calendar…")).on_hover_text(tl!("Sign in with Google for the calendar alone")).clicked()
             && let Err(e) = app.google_calendar_sign_in(a.id)
         {
             app.status(e);
@@ -859,6 +873,24 @@ fn google_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) {
         });
     }
     ui.add_space(4.0);
+}
+
+/// Google Calendar's "Turn On" and "Turn Off". On asks Google, on its page, for what is missing
+/// and nothing else: the calendar alone, when the account's sign-in doesn't allow it.
+pub(crate) fn turn_google_calendar(app: &mut MailApp, account: Id, on: bool, set: bool, allowed: bool) {
+    if !(on && set) {
+        match app.execute("account.googleCalendar", json!({"id": account, "on": on})) {
+            // (Read right away, rather than at the job's next turn.)
+            Ok(_) => app.dav.next = 0.0,
+            Err(e) => return app.status(e),
+        }
+    }
+    if on
+        && !allowed
+        && let Err(e) = app.google_calendar_sign_in(account)
+    {
+        app.status(e);
+    }
 }
 
 /// The account's line in File › Info: where its calendars and contacts are and how the last read
@@ -880,7 +912,9 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
     if !app.session.dav_enabled || !may_have(a) {
         return;
     }
-    if signs_in_with_google(a) {
+    // (A Google account whose calendars the owner set up on another server keeps that server's
+    // line, with its way to change it.)
+    if signs_in_with_google(a) && a.dav.as_ref().is_none_or(|d| d.google) {
         google_row(app, ui, t, a);
         return;
     }

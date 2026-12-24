@@ -1905,6 +1905,11 @@ msgstr "Hagyjuk, hogy más emberek naptárait olvassák"
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "Megosztott postafiókák küldése"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Allow the Calendar…"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -8355,6 +8360,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 msgid "Google Calendar: off"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Google Calendar: off (not allowed when you signed in)"
 msgstr ""
 
 #. interface
@@ -19405,11 +19415,6 @@ msgid "Sign In Again for Automatic Replies"
 msgstr "Automatikus válaszlépések esetén ismét jelentkezzen be"
 
 #. interface
-#: crates/ui-egui/src/dav_settings.rs
-msgid "Sign In Again…"
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/microsoft_removed.rs
 #, fuzzy
 msgid "Sign Out Everywhere"
@@ -19549,7 +19554,7 @@ msgstr "Jelentkezz be a Google-lal"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
-msgid "Sign in with Google and allow the calendar"
+msgid "Sign in with Google for the calendar alone"
 msgstr ""
 
 #. android
@@ -24417,6 +24422,11 @@ msgstr "Ez nem valaki más találkozója, egy üzenet nem fújhatja le."
 #, fuzzy
 msgid "This isn't an online meeting."
 msgstr "Ez nem egy online találkozó."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "This isn't for the account's Google Calendar: turn that on in File › Info. Type the addresses of another server that keeps calendars or contacts for you."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

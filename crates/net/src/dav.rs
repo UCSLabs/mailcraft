@@ -316,8 +316,14 @@ fn no_password(_: &str) -> Option<String> {
 /// [`run`], signing in as `sign` says. A token goes only with an ask for Google Calendar's, and a
 /// password never does: anything else ends the run before a request is made.
 pub fn run_signed(ask: &DavAsk, sign: Sign<'_>, x: &dyn HttpExchange, now: i64, limits: &Limits) -> DavDownload {
-    let mut out =
-        DavDownload { account: ask.account, email: ask.email.clone(), server: ask.server.clone(), generation: ask.generation, contacts: ask.contacts, ..Default::default() };
+    let mut out = DavDownload {
+        account: ask.account,
+        email: ask.email.clone(),
+        server: ask.server.clone(),
+        generation: ask.generation,
+        contacts: ask.contacts,
+        ..Default::default()
+    };
     let (passwords, google): (Passwords<'_>, Option<Secret>) = match (ask.google, sign) {
         (false, Sign::Passwords(passwords)) => (passwords, None),
         (true, Sign::Token(token)) => match Secret::bearer(token) {
@@ -882,6 +888,11 @@ impl Run<'_> {
         // 404 or 405.)
         if matches!(response.status(), 400 | 404 | 405 | 410) {
             return Ok(Listed { found: Vec::new(), whole: false, no_home: true });
+        }
+        // (Google refuses the home of a sign-in that doesn't allow the calendar with a 403: the
+        // owner signs in again for it, rather than being told the server had trouble.)
+        if self.google.is_some() && response.status() == 403 {
+            return Err(Fail::Stop(DavProblem::SignInAgain));
         }
         let mut ms = self.multistatus(site, &response, home)?;
         // (The server may spell the home itself otherwise than it was typed, `%40` for `@`: what is

@@ -991,6 +991,12 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
         }
         return Err(format!("The sign-in for {} has run out. Use Send/Receive to sign in again.", request.email));
     }
+    // Google Calendar's "Turn On": the calendar alone on Google's page, which keeps what was
+    // granted before, so the tokens that come back are good for the mail too.
+    if request.calendar_only && request.oauth.provider == mailcraft_model::OAuthProvider::Google {
+        let calendar = Endpoints { scope: mailcraft_net::oauth::google_calendar_alone_scope(), ..Endpoints::of(&request.oauth) };
+        return on_the_page(&calendar);
+    }
     if request.mail_only {
         // Without the calendar and contacts along: for when the provider's page won't have both.
         let mail = Endpoints { consent: String::new(), fewer: String::new(), lesser: String::new(), ..Endpoints::of(&request.oauth) };
@@ -2180,9 +2186,11 @@ fn main() -> eframe::Result {
                 // Calendar servers (#209), a preview: read unless `MAILCRAFT_DAV=0`; changes go up
                 // only with `MAILCRAFT_DAV=1`, while that is being built.
                 session.switch_dav(std::env::var("MAILCRAFT_DAV").ok().as_deref());
-                // (Google Calendar's permission is asked on Google's sign-in page only with
-                // `MAILCRAFT_DAV=1`, while it is being built.)
-                mailcraft_net::oauth::ask_google_calendar(session.dav_writes);
+                // Google's sign-in page asks for the calendar beside the mail only in a
+                // development build or with `MAILCRAFT_DAV=1`, until Google Calendar ships: a
+                // release build asks for the mail alone.
+                let dav_on = std::env::var("MAILCRAFT_DAV").ok().is_some_and(|v| v.trim() == "1");
+                mailcraft_net::oauth::ask_google_calendar(session.dav_enabled && (build_sha() == "dev" || dav_on));
                 // A run that keeps its mailbox and its settings keeps downloaded pictures too.
                 let kept_pictures = if kept && !sample && prefs_enabled() { keep_pictures() } else { None };
                 let mut services = services(file_dialog, ctx.clone(), kept_pictures, host_updates.as_ref());
