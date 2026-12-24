@@ -20321,6 +20321,18 @@ msgid "Storage on this phone"
 msgstr "Úložiště v tomto telefonu"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Streamer mode is on"
+msgstr "Režim streamera je zapnutý"
+
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Streamer mode: hide MailCraft on"
+msgstr "Režim streamera: skrýt MailCraft na"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Street"
@@ -25468,6 +25480,12 @@ msgid "Tuesday"
 msgstr "úterý"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Turn off streamer mode"
+msgstr "Vypnout režim streamera"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Turn on attachment previews in File › Options."
@@ -26503,6 +26521,12 @@ msgstr "Zda se koná online, určuje organizátor."
 #, fuzzy
 msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
 msgstr "Kterým klíčům vaše GnuPG plně důvěřuje, naposledy načteno: {when}. Znovu se načte, když se MailCraft vrátí do popředí, a tlačítkem Aktualizovat."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to 2 seconds as sharing starts."
+msgstr "Dokud se sdílí jakákoli obrazovka, MailCraft na tomto monitoru zobrazí šedou plochu a vynechá vaši adresu z titulku. Monitor, který MailCraft nedokáže pojmenovat, se počítá jako tento, a dokud tento není připojen, počítá se tak každý monitor. Sdílení může ukázat snímek nebo dva pošty, když okno přesune systém nebo se vrátí z oznamovací oblasti, a až 2 sekundy na začátku sdílení."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -32461,6 +32485,12 @@ msgstr "{line} · při posledním běhu nešlo přečíst: {folders}"
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · certifikát serveru vyžaduje vaše rozhodnutí"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{monitor} (not connected)"
+msgstr "{monitor} (nepřipojen)"
+
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -34605,6 +34635,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+#~ msgstr "Když je sdílena jakákoli obrazovka, MailCraft na tomto monitoru zobrazí šedou plochu a ve svém názvu vynechá vaši adresu. Monitor, který MailCraft nedokáže pojmenovat, se počítá jako tento."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

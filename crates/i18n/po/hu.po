@@ -20257,6 +20257,18 @@ msgid "Storage on this phone"
 msgstr "Tárhely ezen a telefonon"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Streamer mode is on"
+msgstr "A streamer mód be van kapcsolva"
+
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Streamer mode: hide MailCraft on"
+msgstr "Streamer mód: MailCraft elrejtése ezen:"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Street"
@@ -25377,6 +25389,12 @@ msgid "Tuesday"
 msgstr "kedd"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Turn off streamer mode"
+msgstr "Streamer mód kikapcsolása"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Turn on attachment previews in File › Options."
@@ -26405,6 +26423,12 @@ msgstr "Hogy online tartják-e, azt a szervezőnek kell megmondania."
 #, fuzzy
 msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
 msgstr "Ami a GnuPG-d teljes bizalmát adja, utolsó olvasat: {when}. Újra olvasható, amikor MailCraft visszajön a frontra, és a Refresh."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to 2 seconds as sharing starts."
+msgstr "Amíg bármely képernyő meg van osztva, a MailCraft ezen a monitoron szürke felületet mutat, és kihagyja a címét a címsorból. Az a monitor, amelyet a MailCraft nem tud megnevezni, ennek számít, és amíg ez nincs csatlakoztatva, minden monitor annak számít. Megosztáskor egy-két képkockányi levél látszhat, amikor a rendszer mozgatja az ablakot vagy az visszatér a tálcáról, és legfeljebb 2 másodpercig a megosztás kezdetén."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -32352,6 +32376,12 @@ msgstr "{line} nem volt olvasható az utolsó menetben: {folders}"
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · A kiszolgáló tanúsítványát jóvá kell hagynia"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{monitor} (not connected)"
+msgstr "{monitor} (nincs csatlakoztatva)"
+
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -34347,6 +34377,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+#~ msgstr "Amíg bármelyik képernyő meg van osztva, a MailCraft ezen a monitoron szürke felületet mutat, és a címéből kihagyja az Ön címét. Az a monitor, amelyet a MailCraft nem tud megnevezni, ennek számít."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

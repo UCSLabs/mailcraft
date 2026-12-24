@@ -365,7 +365,13 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
             // Drag the window by the title bar (integrated title bar on macOS).
             let drag = ui.interact(full, ui.scope_id().with("title_drag"), Sense::click_and_drag());
             if drag.drag_started() {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                if app.streamer_casting {
+                    // Grey first, moved after (streamer mode).
+                    app.streamer_drag = crate::streamer::Drag::Asked;
+                    ui.ctx().request_repaint();
+                } else {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                }
             }
             if drag.double_clicked() {
                 let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));

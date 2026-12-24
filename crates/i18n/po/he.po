@@ -20291,6 +20291,18 @@ msgid "Storage on this phone"
 msgstr "אחסון בטלפון זה"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Streamer mode is on"
+msgstr "מצב סטרימר פעיל"
+
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Streamer mode: hide MailCraft on"
+msgstr "מצב סטרימר: הסתרת MailCraft במסך"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Street"
@@ -25413,6 +25425,12 @@ msgid "Tuesday"
 msgstr "יום שלישי"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Turn off streamer mode"
+msgstr "כיבוי מצב סטרימר"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Turn on attachment previews in File › Options."
@@ -26443,6 +26461,12 @@ msgstr "המארגן הוא שקובע אם היא תתקיים באופן מק�
 #, fuzzy
 msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
 msgstr "המפתחות שבהם GnuPG נותן אמון מלא, נקראו לאחרונה: {when}. הרשימה תיקרא שוב כש־MailCraft יחזור לחזית, ובלחיצה על ״רענון״."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to 2 seconds as sharing starts."
+msgstr "כל עוד מסך כלשהו משותף, MailCraft בצג זה מציג משטח אפור ומשמיט את הכתובת שלך מהכותרת. צג ש־MailCraft לא יכול לתת לו שם נחשב לצג זה, וכל עוד צג זה אינו מחובר, כל צג נחשב. שיתוף עלול להציג פריים או שניים של דואר כשהמערכת מזיזה את החלון או כשהוא חוזר ממגש המערכת, ועד 2 שניות בתחילת השיתוף."
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -32394,6 +32418,12 @@ msgstr "{line} · לא ניתן היה לקרוא בהרצה האחרונה: {fo
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · תעודת השרת ממתינה להחלטה"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{monitor} (not connected)"
+msgstr "{monitor} (לא מחובר)"
+
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -34389,6 +34419,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+#~ msgstr "בזמן שמסך כלשהו משותף, MailCraft במסך זה מציג משטח אפור ומשמיט את הכתובת שלך מהכותרת. מסך ש‑MailCraft אינו יכול לזהות בשמו נחשב כמסך זה."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

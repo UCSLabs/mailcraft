@@ -272,6 +272,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.privateTitles", r#"{"value": true}"#, Setup::None),
     ("ui.closeToTray", r#"{"value": true}"#, Setup::None),
     ("ui.dockBadge", r#"{"value": false}"#, Setup::None),
+    ("ui.streamerScreen", r#"{"value": ""}"#, Setup::None),
     ("ui.repliesInWindow", "{}", Setup::None),
     ("ui.attachmentPictures", "{}", Setup::None),
     ("ui.swipeAction", r#"{"direction": "left", "action": "archive"}"#, Setup::None),

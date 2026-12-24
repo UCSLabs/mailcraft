@@ -430,6 +430,11 @@ fn arrive(app: &mut MailApp, arrival: Arrival) {
     // What the styles had before animations were stopped while the mailbox was read (#1183): the
     // window that takes over gives it back when they play again.
     next.motion = std::mem::take(&mut app.motion);
+    // Streamer mode (#2918) as the waiting window had it: an Off pressed on its grey canvas stands
+    // (the host built `next` with the saved monitor), and the canvas stays for this frame, drawn
+    // before the host looks at the share again.
+    next.ui.streamer_screen = std::mem::take(&mut app.ui.streamer_screen);
+    (next.streamer_hides, next.streamer_casting, next.streamer_drag) = (app.streamer_hides, app.streamer_casting, app.streamer_drag);
     *app = next;
     for what in o.queued {
         app.open_from_system(&what);

@@ -853,11 +853,37 @@ fn names_and_subjects_can_be_left_out_of_alerts_and_titles() {
     assert_ne!(app.title_stem(), title);
     assert_eq!(app.title_stem(), "Mail");
     // Several at once are counted as before.
-    let many = Planned { kind: AlertKind::Mail, title: "New mail".into(), body: "9 new messages".into(), opens: Opens::Folder { folder: inbox } };
+    let many = Planned {
+        kind: AlertKind::Mail,
+        title: "New mail".into(),
+        body: "9 new messages".into(),
+        opens: Opens::Folder { folder: inbox },
+        counts: true,
+    };
     assert_eq!(without_names(many.clone()), many);
     let many = plan_reminders(&vec![reminder("x", "y"); AT_ONCE + 1], true, false).remove(0);
     assert_eq!(without_names(many.clone()), many);
+    // One appointment that is itself called "Reminders" is no count: its time and place go.
+    let one = plan_reminders(&[reminder("Reminders", "Ward 7")], true, false).remove(0);
+    assert_eq!(one.title, "Reminders");
+    assert_eq!(without_names(one).body, "1 reminder is due");
     assert!(app.execute("ui.privateTitles", json!({"value": "yes"})).is_err());
     assert_eq!(app.execute("ui.privateTitles", json!({"value": false})).unwrap(), json!({"value": false}));
     assert_eq!(app.title_stem(), title);
+}
+
+/// Streamer mode (#2918): while a screen is shared, alerts only count, as with the names hidden;
+/// after it they say who and what again.
+#[test]
+fn while_a_screen_is_shared_alerts_only_count() {
+    let (mut app, recorder, account, inbox) = window();
+    let ctx = egui::Context::default();
+    app.streamer_casting = true;
+    run(&mut app, &ctx, false, account, inbox, &[(3, "Rowan Pike", "Secret plans")]);
+    reminders_due(&mut app, &[reminder("Visit to the clinic", "Ward 7")]);
+    app.streamer_casting = false;
+    run(&mut app, &ctx, false, account, inbox, &[(4, "Rowan Pike", "Lunch?")]);
+    let shown = recorder.shown.lock().unwrap().clone();
+    let said: Vec<_> = shown.iter().map(|a| (a.title.as_str(), a.body.as_str())).collect();
+    assert_eq!(said, [("New mail", "1 new message"), ("Reminders", "1 reminder is due"), ("Rowan Pike", "Lunch?")]);
 }

@@ -20246,6 +20246,18 @@ msgid "Storage on this phone"
 msgstr "此手机上的存储空间"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Streamer mode is on"
+msgstr "主播模式已开启"
+
+#. command label, interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Streamer mode: hide MailCraft on"
+msgstr "主播模式：在此显示器上隐藏 MailCraft"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Street"
@@ -25343,6 +25355,12 @@ msgid "Tuesday"
 msgstr "星期二"
 
 #. interface
+#: crates/ui-egui/src/streamer.rs
+#, fuzzy
+msgid "Turn off streamer mode"
+msgstr "关闭主播模式"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Turn on attachment previews in File › Options."
@@ -26368,6 +26386,12 @@ msgstr "是否在线举行由组织者决定。"
 #, fuzzy
 msgid "Which keys your GnuPG trusts fully, last read: {when}. It is read again when MailCraft comes back to the front, and by Refresh."
 msgstr "GnuPG 完全信任的密钥，上次读取时间：{when}。MailCraft 重新回到前台时以及点击“刷新”时会重新读取。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one, and while this one isn't connected, every monitor does. A share can show a frame or so of mail as the window is moved by the system or comes back from the tray, and up to 2 seconds as sharing starts."
+msgstr "共享任何屏幕时，此显示器上的 MailCraft 会显示灰色画布，并从标题中省去你的地址。MailCraft 无法命名的显示器算作此显示器；此显示器未连接时，所有显示器都算。系统移动窗口或窗口从托盘恢复时，共享画面可能露出一两帧邮件；共享开始时最多 2 秒。"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -32312,6 +32336,12 @@ msgstr "{line} · 上次运行时无法读取：{folders}"
 msgid "{line} · the server's certificate needs your say"
 msgstr "{line} · 服务器证书需要您确认"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "{monitor} (not connected)"
+msgstr "{monitor}（未连接）"
+
 #. date and time
 #: crates/i18n/src/date.rs
 #, fuzzy
@@ -34158,6 +34188,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "While any screen is shared, MailCraft on this monitor shows a grey canvas and leaves your address out of its title. A monitor MailCraft can't name counts as this one."
+#~ msgstr "共享任何屏幕时，此显示器上的 MailCraft 显示灰色画面，并在标题中省略你的地址。MailCraft 无法识别名称的显示器视为此显示器。"
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

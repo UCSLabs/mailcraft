@@ -207,6 +207,8 @@ pub struct Planned {
     pub title: String,
     pub body: String,
     pub opens: Opens,
+    /// It only counts (more than [`AT_ONCE`]): nothing in it to hide ([`without_names`]).
+    pub counts: bool,
 }
 
 /// The alerts for new mail that arrived in a run: none while the window is in front, and with
@@ -224,6 +226,7 @@ pub fn plan_mail(found: &[Arrival], on: bool, focused: bool) -> Vec<Planned> {
             title: tl!("New mail").to_string(),
             body: tln!(found.len(), "{n} new message", "{n} new messages"),
             opens: Opens::Folder { folder: first },
+            counts: true,
         }];
     }
     found
@@ -236,6 +239,7 @@ pub fn plan_mail(found: &[Arrival], on: bool, focused: bool) -> Vec<Planned> {
                 title: if sender.is_empty() { tl!("New message").to_string() } else { sender },
                 body: if subject.is_empty() { tl!("(no subject)").to_string() } else { subject },
                 opens: Opens::Message { message: a.message, folder: a.folder },
+                counts: false,
             }
         })
         .collect()
@@ -253,6 +257,7 @@ pub fn plan_reminders(due: &[Reminder], on: bool, twelve_hour: bool) -> Vec<Plan
             title: tl!("Reminders").to_string(),
             body: tln!(due.len(), "{n} reminder is due", "{n} reminders are due"),
             opens: Opens::Reminders,
+            counts: true,
         }];
     }
     due.iter()
@@ -265,6 +270,7 @@ pub fn plan_reminders(due: &[Reminder], on: bool, twelve_hour: bool) -> Vec<Plan
                 title: if title.is_empty() { tl!("(no title)").to_string() } else { title },
                 body: if place.is_empty() { time } else { format!("{time} · {place}") },
                 opens: Opens::Reminders,
+                counts: false,
             }
         })
         .collect()
@@ -282,6 +288,7 @@ pub(crate) fn plan_follow_ups(due: &[crate::reminders::MailRow], on: bool) -> Ve
             title: tl!("Reminders").to_string(),
             body: tln!(due.len(), "{n} reminder is due", "{n} reminders are due"),
             opens: Opens::Reminders,
+            counts: true,
         }];
     }
     due.iter()
@@ -292,6 +299,7 @@ pub(crate) fn plan_follow_ups(due: &[crate::reminders::MailRow], on: bool) -> Ve
                 title: if subject.is_empty() { tl!("(no subject)").to_string() } else { subject },
                 body: if r.no_reply { tl!("No reply yet").to_string() } else { tl!("Follow up").to_string() },
                 opens: Opens::Reminders,
+                counts: false,
             }
         })
         .collect()
@@ -304,18 +312,16 @@ pub fn without_names(planned: Planned) -> Planned {
         AlertKind::Mail => (tl!("New mail"), tln!(1u64, "{n} new message", "{n} new messages")),
         AlertKind::Reminder => (tl!("Reminders"), tln!(1u64, "{n} reminder is due", "{n} reminders are due")),
     };
-    // (One that counts several says nothing else as it is.)
-    let counts = match planned.opens {
-        Opens::Message { .. } => false,
-        Opens::Folder { .. } => true,
-        Opens::Reminders => planned.title == title,
-    };
-    if counts { planned } else { Planned { title: title.to_string(), body, ..planned } }
+    // (One that counts several says nothing else as it is. Told by how it was planned, not by its
+    // title: a single appointment can be called "Reminders" too.)
+    if planned.counts { planned } else { Planned { title: title.to_string(), body, ..planned } }
 }
 
 /// Show what was planned, through the host when there is one; what was shown is remembered.
 fn show(app: &mut MailApp, planned: Vec<Planned>) {
-    let private = app.ui.private_titles;
+    // While a screen is shared (streamer mode), alerts say only that there is something: the
+    // desktop draws them on a monitor of its choice, the streamed one as like as not.
+    let private = app.ui.private_titles || app.streamer_casting;
     let planned: Vec<Planned> = planned.into_iter().map(|p| if private { without_names(p) } else { p }).collect();
     let Some(host) = &app.services.alert else { return };
     for p in planned {

@@ -1355,7 +1355,9 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
         window.start = Some(window_places::place_new(saved, default.into(), min, last, monitors, ctx.zoom_factor()));
     }
     let Some(start) = window.start else { return false };
-    let builder = egui::ViewportBuilder::default().with_title(window.title.clone()).with_inner_size(start.size).with_min_inner_size(MIN_SIZE);
+    // Streamer mode: no address in the title while a screen is shared ([`crate::streamer`]).
+    let title = if app.streamer_casting { "MailCraft".to_string() } else { window.title.clone() };
+    let builder = egui::ViewportBuilder::default().with_title(title).with_inner_size(start.size).with_min_inner_size(MIN_SIZE);
     // Near its place to begin with (the system takes a place in points by a scale of its choice),
     // then put there exactly, by its own scale, once it is open.
     let builder = match start.at {
@@ -1370,6 +1372,22 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
     let mut close = false;
     window.asked = true;
     show_own_window(ctx, viewport, builder, |ui, class| {
+        // Streamer mode: the system doesn't say which monitor this window is on (Wayland gives no
+        // places), so while a screen is shared it hides wherever it is. (Inside the main window, it
+        // hides with that one.)
+        if app.streamer_casting && class != egui::ViewportClass::EmbeddedWindow {
+            crate::streamer::show(ui, crate::streamer::Button::None);
+            // Its close button still works: one with nothing to save closes; one with changes
+            // asks once the share ends, as the question names what is in it.
+            if ui.ctx().input(|i| i.viewport().close_requested()) {
+                if window.what.unsaved(&app.session) {
+                    window.asking = true;
+                } else {
+                    close = window.what.compose().is_none_or(|compose| compose_window::close_message(app, compose, true));
+                }
+            }
+            return;
+        }
         let ctx = ui.ctx().clone();
         // eframe gives `raw_input_hook` no say over a window shown like this: where the window
         // layer's clipboard keys are off, they become cut, copy and paste here (#1217).
