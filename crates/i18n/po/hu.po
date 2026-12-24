@@ -9865,12 +9865,6 @@ msgstr "A levelei lépésben haladnak a Microsoft Graph-on, a levelező szervere
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
 msgstr "A fiók levelei ezen a telefonon és a bejelentkezése törlődnek. A levelezőkiszolgálóról semmi sem törlődik, és a fiókot később újra hozzáadhatja."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
-msgstr "A fiók levelezőkiszolgálója nem fogadta el a jelszót. Amíg újra be nem írja, semmi sem érkezik és semmi sem megy el."
-
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -11192,6 +11186,12 @@ msgstr "A MailCraft a fiók szabályait ezen a számítógépen tárolja. A szab
 #, fuzzy
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
 msgstr "MailCraft csak a szerverének mappái között mozgatja a JMAP fiókját: a következő Küldés/fogadó visszahozná"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
+msgstr "A MailCraftnak szüksége van a(z) {address} jelszavára. Amíg be nem írja, semmi sem érkezik és semmi sem megy el."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -13340,13 +13340,13 @@ msgid "No messages in this folder."
 msgstr "Ebben a mappában nincs üzenet."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages match."
 msgstr "Nincs találat."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages."
 msgstr "Nincs üzenet."
@@ -22584,12 +22584,6 @@ msgstr "A nyomtatandó oldalak nem oldalszámok listája."
 msgid "The passphrase or PIN you typed was wrong."
 msgstr "A beírt jelmondat vagy PIN hibás volt."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
-msgstr "A(z) {address} jelszavát újra be kell írni: a levelezőkiszolgáló nem fogadta el azt, amelyet a MailCraft tárolt."
-
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -24919,6 +24913,12 @@ msgstr "Ezt a névjegyet nem sikerült beolvasni."
 #, fuzzy
 msgid "This phone"
 msgstr "Ez a telefon"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
+#, fuzzy
+msgid "This phone keeps the newest mail. There is more on the mail server."
+msgstr "Ez a telefon a legújabb leveleket őrzi meg. A levelezőkiszolgálón több is van."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
@@ -34533,6 +34533,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
+#~ msgstr "A fiók levelezőkiszolgálója nem fogadta el a jelszót. Amíg újra be nem írja, semmi sem érkezik és semmi sem megy el."
+
+#, fuzzy
+#~ msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
+#~ msgstr "A(z) {address} jelszavát újra be kell írni: a levelezőkiszolgáló nem fogadta el azt, amelyet a MailCraft tárolt."
 
 #, fuzzy
 #~ msgid "Add a Microsoft account to read your mail here."

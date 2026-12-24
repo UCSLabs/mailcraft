@@ -179,6 +179,9 @@ internal interface AccountsApi {
 
     /** The password of an account typed again, kept once both its servers took it. */
     suspend fun enterPassword(account: ULong, password: Typed): MailResult
+
+    /** How the last Send/Receive went, and which accounts wait for the owner; null when the core can't say. */
+    suspend fun syncState(): SyncState?
 }
 
 /** [AccountsApi] over the Rust core. What it hands the screens carries no token: the core keeps those. */
@@ -190,6 +193,8 @@ internal class CoreAccounts(private val core: Core, private val handback: SignIn
     override suspend fun addMail(form: AddAccountState.Mail): MailResult = mail.add(form)
 
     override suspend fun enterPassword(account: ULong, password: Typed): MailResult = mail.enterPassword(account, password)
+
+    override suspend fun syncState(): SyncState? = mail.syncState()
 
     override suspend fun signIn(email: String, keep: KeepChoice): SignInResult {
         // (If the system closes the app while the page is open, the next start knows this was under way.)
@@ -396,8 +401,10 @@ internal data class AccountsUi(
     val add: AddAccountState = AddAccountState.Choice,
     val statuses: Map<StatusKey, PermissionStatus> = emptyMap(),
     val question: QuestionState? = null,
-    /** The accounts whose mail server refused the password kept for them: it has to be typed again. */
+    /** The accounts whose password the phone no longer has (their mail server refused it, say). */
     val passwordsNeeded: Set<ULong> = emptySet(),
+    /** What went wrong at the last Send/Receive, a line each, in the owner's language. */
+    val syncProblems: List<String> = emptyList(),
     /** The password of an account being typed again. */
     val password: PasswordForm? = null,
     /** The account the owner is asked to confirm removing. */

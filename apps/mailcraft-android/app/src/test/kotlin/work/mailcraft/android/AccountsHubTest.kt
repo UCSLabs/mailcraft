@@ -21,7 +21,7 @@ import uniffi.mailcraft_mobile.Event
 import uniffi.mailcraft_mobile.StorageNotice
 import uniffi.mailcraft_mobile.SyncAnswer
 
-private class HubApi(val gate: CompletableDeferred<Unit>) : NoMailApi() {
+private class HubApi(val gate: CompletableDeferred<Unit>, val problems: List<String> = emptyList()) : NoMailApi() {
     override suspend fun signIn(email: String, keep: KeepChoice): SignInResult {
         gate.await()
         return SignInResult.SignedIn(7u, "ada@example.org", "Ada Example")
@@ -36,6 +36,8 @@ private class HubApi(val gate: CompletableDeferred<Unit>) : NoMailApi() {
     override fun approvalLink(email: String): String? = null
 
     override fun cancel() = Unit
+
+    override suspend fun syncState() = SyncState(emptySet(), problems)
 }
 
 /** The account work lives in the application's scope: a window that goes away takes none of it with it. */
@@ -70,6 +72,19 @@ class AccountsHubTest {
         assertEquals(1, hub.reloads.value)
         // The window that was lost saw the wait, and nothing after.
         assertEquals(AddAccountState.Waiting("ada@example.org"), seen.last())
+    }
+
+    @Test
+    fun whatWentWrongInARoundTheOwnerAskedForIsSaid() {
+        val api = HubApi(gate, listOf("the server is busy"))
+        val asked = AccountsHub(api, EnglishTexts, app, save = {}, copy = {}, sync = { SyncAnswer(started = true, message = "") })
+        val over = Event.SyncFinished(newMail = 0u, finished = true)
+        asked.handle(over)
+        assertEquals("the page has it whoever asked", listOf("the server is busy"), asked.controller.ui.value.syncProblems)
+        assertEquals("nobody asked for this round", null, asked.syncNotice.value)
+        asked.syncNow()
+        asked.handle(over)
+        assertEquals("the server is busy", asked.syncNotice.value)
     }
 
     @Test

@@ -9887,12 +9887,6 @@ msgstr "Postaları, posta sunucuları olmadan Microsoft Graph aracılığıyla e
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
 msgstr "Hesabın bu telefondaki postaları ve oturum bilgisi kaldırılır. Posta sunucusundan hiçbir şey silinmez ve hesabı daha sonra yeniden ekleyebilirsiniz."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
-msgstr "Hesabın posta sunucusu parolayı kabul etmedi. Yeniden yazana kadar hiçbir şey gönderilmez veya alınmaz."
-
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -11214,6 +11208,12 @@ msgstr "MailCraft bu hesabın kurallarını bu bilgisayarda tutar: kural MailCra
 #, fuzzy
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
 msgstr "MailCraft bir JMAP hesabının postalarını yalnızca sunucusunun sahip olduğu klasörler arasında taşır: bir sonraki Gönder/Al işlemi onları geri getirir"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
+msgstr "MailCraft, {address} hesabının parolasına ihtiyaç duyuyor. Yazana kadar hiçbir şey gönderilmez veya alınmaz."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -13366,13 +13366,13 @@ msgid "No messages in this folder."
 msgstr "Bu klasörde ileti yok."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages match."
 msgstr "Eşleşen ileti yok."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages."
 msgstr "İleti yok."
@@ -22621,12 +22621,6 @@ msgstr "Yazdırılacak sayfalar bir sayfa numarası listesi değil."
 msgid "The passphrase or PIN you typed was wrong."
 msgstr "Yazdığınız parola veya PIN yanlıştı."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
-msgstr "{address} hesabının parolası yeniden yazılmalı: posta sunucusu MailCraft'taki parolayı kabul etmedi."
-
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -24956,6 +24950,12 @@ msgstr "Bu kişi okunamadı."
 #, fuzzy
 msgid "This phone"
 msgstr "Bu telefon"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
+#, fuzzy
+msgid "This phone keeps the newest mail. There is more on the mail server."
+msgstr "Bu telefon en yeni postaları tutar. Posta sunucusunda daha fazlası var."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
@@ -34573,6 +34573,14 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
+#~ msgstr "Hesabın posta sunucusu parolayı kabul etmedi. Yeniden yazana kadar hiçbir şey gönderilmez veya alınmaz."
+
+#, fuzzy
+#~ msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
+#~ msgstr "{address} hesabının parolası yeniden yazılmalı: posta sunucusu MailCraft'taki parolayı kabul etmedi."
 
 #, fuzzy
 #~ msgid "Add a Microsoft account to read your mail here."

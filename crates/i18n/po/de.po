@@ -9386,12 +9386,6 @@ msgstr "Seine E-Mails werden über Microsoft Graph auf dem neuesten Stand gehalt
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
 msgstr "Die E-Mails des Kontos auf diesem Telefon und seine Anmeldung werden entfernt. Auf dem Mailserver wird nichts gelöscht, und Sie können das Konto später wieder hinzufügen."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
-msgstr "Der Mailserver hat das Kennwort nicht akzeptiert. Bis Sie es erneut eingeben, wird nichts gesendet oder empfangen."
-
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -10655,6 +10649,12 @@ msgstr "MailCraft speichert die Regeln dieses Kontos auf diesem Computer: Die Re
 #: crates/model/src/mailbox.rs crates/model/src/mailbox_bulk.rs
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
 msgstr "MailCraft verschiebt E-Mails eines JMAP-Kontos nur zwischen den Ordnern, die auf seinem Server vorhanden sind: Beim nächsten Senden/Empfangen würden sie wiederhergestellt"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
+msgstr "MailCraft benötigt das Kennwort von {address}. Bis Sie es eingeben, wird nichts gesendet oder empfangen."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -12703,12 +12703,12 @@ msgid "No messages in this folder."
 msgstr "Keine Nachrichten in diesem Ordner."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 msgid "No messages match."
 msgstr "Keine passenden Nachrichten."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 msgid "No messages."
 msgstr "Keine Nachrichten."
 
@@ -21524,12 +21524,6 @@ msgstr "Die zu druckenden Seiten sind keine Liste von Seitenzahlen."
 msgid "The passphrase or PIN you typed was wrong."
 msgstr "Die eingegebene Passphrase oder PIN war falsch."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
-msgstr "Das Kennwort von {address} muss erneut eingegeben werden: Der Mailserver hat das von MailCraft gespeicherte nicht akzeptiert."
-
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -23751,6 +23745,12 @@ msgstr "Dieser Kontakt konnte nicht gelesen werden."
 #, fuzzy
 msgid "This phone"
 msgstr "Dieses Telefon"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
+#, fuzzy
+msgid "This phone keeps the newest mail. There is more on the mail server."
+msgstr "Dieses Telefon behält die neuesten E-Mails. Auf dem Mailserver sind weitere."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
@@ -32985,6 +32985,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Zeilen"
+
+#, fuzzy
+#~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
+#~ msgstr "Der Mailserver hat das Kennwort nicht akzeptiert. Bis Sie es erneut eingeben, wird nichts gesendet oder empfangen."
+
+#, fuzzy
+#~ msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
+#~ msgstr "Das Kennwort von {address} muss erneut eingegeben werden: Der Mailserver hat das von MailCraft gespeicherte nicht akzeptiert."
 
 #~ msgid "Add a Microsoft account to read your mail here."
 #~ msgstr "Fügen Sie ein Microsoft-Konto hinzu, um Ihre E-Mails hier zu lesen."

@@ -9929,12 +9929,6 @@ msgstr "Njegova pošta se sinhronizira prek Microsoft Graph, brez poštnih stre�
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
 msgstr "Pošta računa v tem telefonu in njegova prijava se odstranita. S poštnega strežnika se nič ne izbriše, račun pa lahko pozneje znova dodate."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
-msgstr "Poštni strežnik računa gesla ni sprejel. Dokler ga znova ne vnesete, se nič ne pošlje ali prejme."
-
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -11258,6 +11252,12 @@ msgstr "MailCraft hrani pravila tega računa na tem računalniku: pravilo teče,
 #, fuzzy
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
 msgstr "MailCraft premika pošto računa JMAP samo med mapami, ki jih ima njegov strežnik: naslednje Pošlji/prejmi bi jo vrnilo"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
+msgstr "MailCraft potrebuje geslo za {address}. Dokler ga ne vnesete, se nič ne pošlje in nič ne prejme."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -13416,13 +13416,13 @@ msgid "No messages in this folder."
 msgstr "V tej mapi ni sporočil."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages match."
 msgstr "Nobeno sporočilo se ne ujema."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages."
 msgstr "Ni sporočil."
@@ -22697,12 +22697,6 @@ msgstr "Strani za tiskanje niso seznam številk strani."
 msgid "The passphrase or PIN you typed was wrong."
 msgstr "Vnesena šifrirna fraza ali PIN je bila napačna."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
-msgstr "Geslo za {address} je treba znova vnesti: poštni strežnik ni sprejel tistega, ki ga je imel MailCraft."
-
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -25070,6 +25064,12 @@ msgstr "Te osebe ni bilo mogoče prebrati."
 #, fuzzy
 msgid "This phone"
 msgstr "Ta telefon"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
+#, fuzzy
+msgid "This phone keeps the newest mail. There is more on the mail server."
+msgstr "Ta telefon hrani najnovejšo pošto. Na poštnem strežniku je je še več."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
@@ -35012,6 +35012,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
+#~ msgstr "Poštni strežnik računa gesla ni sprejel. Dokler ga znova ne vnesete, se nič ne pošlje ali prejme."
+
+#, fuzzy
+#~ msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
+#~ msgstr "Geslo za {address} je treba znova vnesti: poštni strežnik ni sprejel tistega, ki ga je imel MailCraft."
 
 #, fuzzy
 #~ msgid "Add a Microsoft account to read your mail here."

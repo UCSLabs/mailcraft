@@ -9883,12 +9883,6 @@ msgstr "Seu email é mantido em sincronia pelo Microsoft Graph, sem servidores d
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
 msgstr "Os e-mails da conta neste telefone e o login dela são removidos. Nada é excluído do servidor de e-mail, e você pode adicionar a conta de novo mais tarde."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
-msgstr "O servidor de e-mail da conta não aceitou a senha. Nada é enviado nem recebido até você digitá-la de novo."
-
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -11210,6 +11204,12 @@ msgstr "O MailCraft mantém as regras desta conta neste computador: a regra roda
 #, fuzzy
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
 msgstr "O MailCraft move email de conta JMAP só entre as pastas que o servidor tem: o próximo Enviar/Receber o traria de volta"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
+msgstr "O MailCraft precisa da senha de {address}. Nada é enviado nem recebido até você digitá-la."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -13362,13 +13362,13 @@ msgid "No messages in this folder."
 msgstr "Nenhuma mensagem nesta pasta."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages match."
 msgstr "Nenhuma mensagem corresponde."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages."
 msgstr "Nenhuma mensagem."
@@ -22617,12 +22617,6 @@ msgstr "As páginas a imprimir não são uma lista de números de página."
 msgid "The passphrase or PIN you typed was wrong."
 msgstr "A frase-senha ou o PIN digitado estava incorreto."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
-msgstr "A senha de {address} precisa ser digitada de novo: o servidor de e-mail não aceitou a que o MailCraft tinha."
-
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -24952,6 +24946,12 @@ msgstr "Esta pessoa não pôde ser lida."
 #, fuzzy
 msgid "This phone"
 msgstr "Este telefone"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
+#, fuzzy
+msgid "This phone keeps the newest mail. There is more on the mail server."
+msgstr "Este telefone guarda os e-mails mais recentes. Há mais no servidor de e-mail."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
@@ -34570,6 +34570,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
+#~ msgstr "O servidor de e-mail da conta não aceitou a senha. Nada é enviado nem recebido até você digitá-la de novo."
+
+#, fuzzy
+#~ msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
+#~ msgstr "A senha de {address} precisa ser digitada de novo: o servidor de e-mail não aceitou a que o MailCraft tinha."
 
 #, fuzzy
 #~ msgid "Add a Microsoft account to read your mail here."

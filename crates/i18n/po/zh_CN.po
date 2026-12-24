@@ -9859,12 +9859,6 @@ msgstr "其邮件通过 Microsoft Graph 保持同步，无需邮件服务器"
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
 msgstr "将删除此手机上该帐户的邮件及其登录信息。邮件服务器上的内容不会被删除，以后可以重新添加该帐户。"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
-msgstr "邮件服务器未接受密码。在您重新输入之前，不会收发任何邮件。"
-
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -11185,6 +11179,12 @@ msgstr "MailCraft 将此账户的规则保存在这台计算机上，规则仅�
 #, fuzzy
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
 msgstr "MailCraft 只在 JMAP 账户服务器已有的文件夹之间移动邮件：下次发送/接收时邮件会移回原处"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
+msgstr "MailCraft 需要 {address} 的密码。在您输入之前，不会发送或接收任何邮件。"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -13332,13 +13332,13 @@ msgid "No messages in this folder."
 msgstr "此文件夹中没有邮件。"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages match."
 msgstr "没有匹配的邮件。"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages."
 msgstr "没有邮件。"
@@ -22567,12 +22567,6 @@ msgstr "要打印的页面不是页码列表。"
 msgid "The passphrase or PIN you typed was wrong."
 msgstr "您输入的密码短语或 PIN 有误。"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
-msgstr "需要重新输入 {address} 的密码：邮件服务器未接受 MailCraft 保存的密码。"
-
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -24883,6 +24877,12 @@ msgstr "无法读取此联系人。"
 #, fuzzy
 msgid "This phone"
 msgstr "此手机"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
+#, fuzzy
+msgid "This phone keeps the newest mail. There is more on the mail server."
+msgstr "此手机保留最新的邮件。邮件服务器上还有更多邮件。"
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
@@ -34344,6 +34344,14 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
+#~ msgstr "邮件服务器未接受密码。在您重新输入之前，不会收发任何邮件。"
+
+#, fuzzy
+#~ msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
+#~ msgstr "需要重新输入 {address} 的密码：邮件服务器未接受 MailCraft 保存的密码。"
 
 #, fuzzy
 #~ msgid "Add a Microsoft account to read your mail here."

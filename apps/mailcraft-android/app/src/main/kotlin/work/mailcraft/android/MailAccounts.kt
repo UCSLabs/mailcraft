@@ -59,6 +59,9 @@ internal sealed interface MailResult {
     class Failed(val reason: String) : MailResult
 }
 
+/** The accounts that wait for the owner to sign in or type their password ([needed]), and the last round's problems. */
+internal data class SyncState(val needed: Set<ULong>, val problems: List<String>)
+
 /** The password of an account typed again. */
 internal data class PasswordForm(
     val account: AccountItem,
@@ -106,6 +109,12 @@ internal class CoreMailAccounts(private val core: Core) {
 
     suspend fun enterPassword(account: ULong, password: Typed): MailResult =
         asked { core.enterPassword(account, password.text) }
+
+    suspend fun syncState(): SyncState? = try {
+        core.syncStatus().let { SyncState(it.needsSignIn.toSet(), it.messages) }
+    } catch (_: CoreException) {
+        null
+    }
 
     private suspend fun asked(ask: suspend () -> MailAccountOutcome): MailResult = try {
         when (val outcome = ask()) {

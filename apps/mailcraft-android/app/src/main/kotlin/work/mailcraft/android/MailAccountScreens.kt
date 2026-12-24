@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -27,6 +28,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -87,9 +93,12 @@ internal fun MailAccountForm(texts: Texts, state: AddAccountState.Mail, actions:
 private fun Busy(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
         CircularProgressIndicator(modifier = Modifier.size(Spinner))
-        Text(text, modifier = Modifier.weight(1f))
+        Text(text, modifier = Modifier.weight(1f).spoken())
     }
 }
+
+/** A line that comes by itself: a screen reader says it when it does. */
+internal fun Modifier.spoken(): Modifier = semantics { liveRegion = LiveRegionMode.Polite }
 
 @Composable
 private fun AddressFields(texts: Texts, state: AddAccountState.Mail, actions: MailActions) {
@@ -120,7 +129,7 @@ private fun ServersAndPassword(texts: Texts, state: AddAccountState.Mail, setup:
                 .replace("{hosts}", outside.joinToString()),
         )
     }
-    PasswordField(texts, state.password, actions.mail.onPassword)
+    PasswordField(texts, state.password, actions.mail.onPassword, actions.mail.onNext)
     if (state.showServers) {
         Field(texts.t("User name"), setup.username, { name -> actions.mail.onSetup { it.copy(username = name) } })
         ServerFields(texts, texts.t("Incoming mail server (IMAP)"), setup.incoming) { change -> actions.mail.onSetup { it.copy(incoming = change(it.incoming)) } }
@@ -160,18 +169,22 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit, type
     )
 }
 
-/** The password: hidden, and the keyboard is told so (it learns nothing of it). Its text is in the screen's state alone. */
+/**
+ * The password: hidden, and the keyboard is told so (it learns nothing of it); its Done signs in, and the owner's
+ * password manager may fill it. Its text is in the screen's state alone, never in what is saved of the screen.
+ */
 @Composable
-private fun PasswordField(texts: Texts, password: Typed, onChange: (String) -> Unit) {
+private fun PasswordField(texts: Texts, password: Typed, onChange: (String) -> Unit, onDone: () -> Unit) {
     OutlinedTextField(
         value = password.text,
         onValueChange = onChange,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
         label = { Text(texts.t("Password")) },
         supportingText = { Text(texts.t("Kept only in this phone's secure store.")) },
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
     )
 }
 
@@ -180,7 +193,7 @@ private fun PasswordField(texts: Texts, password: Typed, onChange: (String) -> U
 internal fun PasswordRow(texts: Texts, account: AccountItem, needed: Boolean, actions: MailActions) {
     if (needed) {
         Text(
-            texts.t("Its mail server didn't accept the password. Nothing is sent or received until you type it again."),
+            texts.t("MailCraft needs the password of {address}. Nothing is sent or received until you type it.").replace("{address}", account.email),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
         )
@@ -195,8 +208,8 @@ internal fun PasswordCard(texts: Texts, state: PasswordForm, actions: MailAction
         Column(modifier = Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gap)) {
             Text(texts.t("Type the password again"), style = MaterialTheme.typography.titleMedium)
             Text(state.account.email, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            PasswordField(texts, state.password, actions.onNewPassword)
-            state.notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+            PasswordField(texts, state.password, actions.onNewPassword, actions.onPasswordNext)
+            state.notice?.let { Text(it, modifier = Modifier.spoken(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
             if (state.checking) Busy(texts.t("Signing in to your mail servers…"))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = actions.onPasswordCancel) { Text(texts.t("Cancel")) }

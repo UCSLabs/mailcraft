@@ -9863,12 +9863,6 @@ msgstr "メールは、メール サーバーを使わずに Microsoft Graph 経
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
 msgstr "この電話にあるこのアカウントのメールとサインイン情報を削除します。メール サーバーからは何も削除されず、後でアカウントをもう一度追加できます。"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
-msgstr "メール サーバーがパスワードを受け付けませんでした。もう一度入力するまで、送受信は行われません。"
-
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -11189,6 +11183,12 @@ msgstr "MailCraft はこのアカウントのルールをこのコンピュー�
 #, fuzzy
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
 msgstr "MailCraft は、JMAP アカウントのメールをサーバーにあるフォルダー間でのみ移動します。次回の送受信で元に戻ってしまいます"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
+msgstr "MailCraft には {address} のパスワードが必要です。入力するまで送受信は行われません。"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -13338,13 +13338,13 @@ msgid "No messages in this folder."
 msgstr "このフォルダーにメッセージはありません。"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages match."
 msgstr "一致するメッセージはありません。"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages."
 msgstr "メッセージはありません。"
@@ -22580,12 +22580,6 @@ msgstr "印刷するページがページ番号の一覧になっていません
 msgid "The passphrase or PIN you typed was wrong."
 msgstr "入力したパスフレーズまたは PIN が正しくありませんでした。"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
-msgstr "{address} のパスワードをもう一度入力する必要があります。MailCraft にあったパスワードをメール サーバーが受け付けませんでした。"
-
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -24896,6 +24890,12 @@ msgstr "この連絡先を読み取れませんでした。"
 #, fuzzy
 msgid "This phone"
 msgstr "このスマートフォン"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
+#, fuzzy
+msgid "This phone keeps the newest mail. There is more on the mail server."
+msgstr "このスマートフォンには新しいメールだけが保存されます。残りはメールサーバーにあります。"
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
@@ -34349,6 +34349,14 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
+#~ msgstr "メール サーバーがパスワードを受け付けませんでした。もう一度入力するまで、送受信は行われません。"
+
+#, fuzzy
+#~ msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
+#~ msgstr "{address} のパスワードをもう一度入力する必要があります。MailCraft にあったパスワードをメール サーバーが受け付けませんでした。"
 
 #, fuzzy
 #~ msgid "Add a Microsoft account to read your mail here."

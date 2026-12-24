@@ -233,11 +233,27 @@ internal class AccountsController(
         }
     }
 
-    /** The core says an account's sign-in is over. */
+    /**
+     * A window has the accounts (it opened, or they changed). Whose password is needed is asked of the core
+     * then: the event that said so may have come while there was no window, or in an earlier run of the app.
+     */
+    fun accountsShown(accounts: List<AccountItem>) {
+        mail.accountsShown(accounts)
+        if (accounts.isNotEmpty()) scope.launch { readSyncState() }
+    }
+
+    /** What the core says of the last round is what the screens say; the first problem is handed back. */
+    suspend fun readSyncState(): String? {
+        val state = api.syncState() ?: return null
+        val passwords = accounts().filter { it.passwordSignIn }.map { it.id }.toSet()
+        ui.update { it.copy(passwordsNeeded = state.needed.intersect(passwords), syncProblems = state.problems) }
+        return state.problems.firstOrNull()
+    }
+
+    /** The core says an account's sign-in is over. (With no window yet, the first one asks: [accountsShown].) */
     fun signInNeeded(account: ULong) = ui.update { state ->
-        if (accounts().any { it.id == account && it.passwordSignIn }) {
-            return@update state.copy(passwordsNeeded = state.passwordsNeeded + account)
-        }
+        val which = accounts().find { it.id == account } ?: return@update state
+        if (which.passwordSignIn) return@update state.copy(passwordsNeeded = state.passwordsNeeded + account)
         val over = PermissionKind.entries.associate { StatusKey(account, it) to PermissionStatus.SignInNeeded }
         // (An answer still on its way is older than this and must not replace it.)
         over.keys.forEach { generations[it] = (generations[it] ?: 0) + 1 }

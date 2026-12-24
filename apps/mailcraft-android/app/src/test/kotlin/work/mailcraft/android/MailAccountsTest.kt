@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
+@file:Suppress("MaxLineLength")
+
 package work.mailcraft.android
 
 import kotlinx.coroutines.CompletableDeferred
@@ -19,6 +21,8 @@ internal abstract class NoMailApi : AccountsApi {
     override suspend fun addMail(form: AddAccountState.Mail): MailResult = MailResult.Failed("")
 
     override suspend fun enterPassword(account: ULong, password: Typed): MailResult = MailResult.Failed("")
+
+    override suspend fun syncState(): SyncState? = null
 }
 
 private val servers = SetupForm(
@@ -31,6 +35,8 @@ private class MailApi : AccountsApi {
     var found: LookupResult = LookupResult.Servers(servers)
     var result: MailResult = MailResult.Ready(9u)
     var gate: CompletableDeferred<Unit>? = null
+    var needed: Set<ULong> = emptySet()
+    var problems = emptyList<String>()
     val looked = mutableListOf<String>()
     val added = mutableListOf<AddAccountState.Mail>()
     val entered = mutableListOf<Pair<ULong, String>>()
@@ -52,6 +58,8 @@ private class MailApi : AccountsApi {
         gate?.await()
         return result
     }
+
+    override suspend fun syncState() = SyncState(needed, problems)
 
     override suspend fun signIn(email: String, keep: KeepChoice): SignInResult = SignInResult.Cancelled
 
@@ -198,6 +206,40 @@ class MailAccountsTest {
         assertTrue(ui.passwordsNeeded.isEmpty())
         assertEquals(listOf<Pair<ULong, String>>(9uL to "wrong", 9uL to "right"), api.entered)
         assertEquals(listOf(Triple<ULong, KeepChoice, Boolean>(9u, KeepChoice(), false)), ready)
+    }
+
+    @Test
+    fun aPasswordThatWasForgottenWithNoWindowIsAskedForWhenOneOpens() {
+        var window = emptyList<AccountItem>()
+        val background = AccountsController(api, CoroutineScope(Dispatchers.Unconfined), EnglishTexts, { window }, {}, {})
+        background.signInNeeded(9u)
+        assertTrue("not taken for a Microsoft account", background.ui.value.statuses.isEmpty())
+        api.needed = setOf(4u, 9u)
+        window = listOf(post)
+        background.accountsShown(window)
+        assertEquals(setOf<ULong>(9u), background.ui.value.passwordsNeeded)
+        api.needed = emptySet()
+        api.problems = listOf("Couldn't check for new mail: the server is busy")
+        background.accountsShown(window)
+        assertTrue(background.ui.value.passwordsNeeded.isEmpty())
+        assertEquals("a sign-in that says nothing of the password is told", api.problems, background.ui.value.syncProblems)
+    }
+
+    @Test
+    fun anAccountAddedJustBeforeCancelIsShownAsAdded() {
+        toServers()
+        actions.mail.onPassword("a secret")
+        api.gate = CompletableDeferred()
+        actions.mail.onNext()
+        actions.mail.onStop()
+        assertFalse(form.busy)
+        controller.accountsShown(emptyList())
+        assertFalse(form.busy)
+        controller.accountsShown(listOf(post))
+        assertEquals(AddAccountState.Done(9u), ui.add)
+        assertEquals(listOf(Triple<ULong, KeepChoice, Boolean>(9u, KeepChoice(), true)), ready)
+        controller.accountsShown(listOf(post))
+        assertEquals("once", 1, ready.size)
     }
 
     @Test

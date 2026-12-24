@@ -8196,11 +8196,6 @@ msgstr ""
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
 msgstr ""
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
-msgstr ""
-
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "Its messages in other folders stay where they are."
@@ -9301,6 +9296,11 @@ msgstr ""
 #. what a command says
 #: crates/model/src/mailbox.rs crates/model/src/mailbox_bulk.rs
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
+msgstr ""
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
 msgstr ""
 
 #. interface
@@ -11078,12 +11078,12 @@ msgid "No messages in this folder."
 msgstr ""
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 msgid "No messages match."
 msgstr ""
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 msgid "No messages."
 msgstr ""
 
@@ -18752,11 +18752,6 @@ msgstr ""
 msgid "The passphrase or PIN you typed was wrong."
 msgstr ""
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
-msgstr ""
-
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 msgid "The paste asks for more, and this route never asks: nothing was moved"
@@ -20703,6 +20698,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonPlaces.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
 msgid "This phone"
+msgstr ""
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
+msgid "This phone keeps the newest mail. There is more on the mail server."
 msgstr ""
 
 #. what a command says

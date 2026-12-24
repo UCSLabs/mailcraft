@@ -9884,12 +9884,6 @@ msgstr "მისი ფოსტა სინქრონიზდება Mic
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
 msgstr "ამ ტელეფონზე არსებული მისი ფოსტა და შესვლის მონაცემები წაიშლება. ფოსტის სერვერიდან არაფერი წაიშლება და ანგარიშის ხელახლა დამატება მოგვიანებით შეგიძლიათ."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
-msgstr "ფოსტის სერვერმა პაროლი არ მიიღო. სანამ მას ხელახლა არ აკრეფთ, არაფერი გაიგზავნება და არაფერი მიიღება."
-
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -11211,6 +11205,12 @@ msgstr "MailCraft ამ ანგარიშის წესებს ამ �
 #, fuzzy
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
 msgstr "MailCraft JMAP ანგარიშის ფოსტას მხოლოდ იმ საქაღალდეებს შორის გადაიტანს, რომლებიც მის სერვერზეა: შემდეგი გაგზავნა/მიღება მას დააბრუნებდა"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
+msgstr "MailCraft-ს სჭირდება {address}-ის პაროლი. სანამ არ შეიყვანთ, არაფერი გაიგზავნება და არაფერი მიიღება."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -13363,13 +13363,13 @@ msgid "No messages in this folder."
 msgstr "ამ საქაღალდეში წერილები არ არის."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages match."
 msgstr "შესაბამისი წერილები არ არის."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages."
 msgstr "წერილები არ არის."
@@ -22617,12 +22617,6 @@ msgstr "დასაბეჭდი გვერდები გვერდე�
 msgid "The passphrase or PIN you typed was wrong."
 msgstr "თქვენ მიერ შეყვანილი საიდუმლო ფრაზა ან PIN არასწორი იყო."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
-msgstr "{address}-ის პაროლი ხელახლა უნდა აკრიფოთ: ფოსტის სერვერმა არ მიიღო ის, რომელიც MailCraft-ს ჰქონდა."
-
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -24951,6 +24945,12 @@ msgstr "ამ ადამიანის მონაცემების წ
 #, fuzzy
 msgid "This phone"
 msgstr "ეს ტელეფონი"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
+#, fuzzy
+msgid "This phone keeps the newest mail. There is more on the mail server."
+msgstr "ეს ტელეფონი უახლეს ფოსტას ინახავს. საფოსტო სერვერზე კიდევ არის."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
@@ -34573,6 +34573,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
+#~ msgstr "ფოსტის სერვერმა პაროლი არ მიიღო. სანამ მას ხელახლა არ აკრეფთ, არაფერი გაიგზავნება და არაფერი მიიღება."
+
+#, fuzzy
+#~ msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
+#~ msgstr "{address}-ის პაროლი ხელახლა უნდა აკრიფოთ: ფოსტის სერვერმა არ მიიღო ის, რომელიც MailCraft-ს ჰქონდა."
 
 #, fuzzy
 #~ msgid "Add a Microsoft account to read your mail here."

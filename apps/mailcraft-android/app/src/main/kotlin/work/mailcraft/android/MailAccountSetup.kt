@@ -26,6 +26,9 @@ internal class MailAccountSetup(
     private var job: Job? = null
     private var passwordJob: Job? = null
 
+    /** The set-up that was called off while its servers were asked: it may have been too late. */
+    private var calledOff: AddAccountState.Mail? = null
+
     fun start() = ui.update { it.copy(add = AddAccountState.Mail()) }
 
     /** The page before this one, or null when Add Account is left altogether. */
@@ -44,9 +47,29 @@ internal class MailAccountSetup(
 
     /** Calls off what is under way; the page stays with what was typed. */
     fun stop() {
+        val add = ui.value.add as? AddAccountState.Mail
+        if (add?.busy == true && add.setup != null) calledOff = add
         job?.cancel()
         job = null
         change { it.copy(busy = false) }
+    }
+
+    /**
+     * The accounts as they are now: one whose adding was called off just too late is among them.
+     * It is in, and the screen says so instead of offering a form that can only answer that it is
+     * there already.
+     */
+    fun accountsShown(accounts: List<AccountItem>) {
+        val form = calledOff ?: return
+        val email = form.email.trim()
+        val added = accounts.find { it.passwordSignIn && it.email.equals(email, ignoreCase = true) } ?: return
+        calledOff = null
+        ui.update { state ->
+            val add = state.add
+            val shown = add is AddAccountState.Mail && add.email == form.email
+            if (shown) state.copy(add = AddAccountState.Done(added.id)) else state
+        }
+        scope.launch { ready(added.id, form.keep, true) }
     }
 
     fun change(changed: (AddAccountState.Mail) -> AddAccountState.Mail) = ui.update { state ->
@@ -62,24 +85,14 @@ internal class MailAccountSetup(
     fun next() {
         val form = ui.value.add as? AddAccountState.Mail ?: return
         if (form.busy) return
-        val problem = problemOf(form)
+        val problem = problemOf(form, texts)
         if (problem != null) {
             change { it.copy(notice = problem) }
             return
         }
+        calledOff = null
         change { it.copy(busy = true, notice = null) }
         job = scope.launch { if (form.setup == null) find(form) else add(form) }
-    }
-
-    private fun problemOf(form: AddAccountState.Mail): String? {
-        val setup = form.setup
-        return when {
-            setup == null -> null
-            form.password.text.isEmpty() -> texts.t("Type the password.")
-            listOf(setup.incoming, setup.outgoing).any { portOf(it.port) == null } ->
-                texts.t("A port is a number from 1 to 65535")
-            else -> null
-        }
     }
 
     private suspend fun find(form: AddAccountState.Mail) {
@@ -146,5 +159,17 @@ internal class MailAccountSetup(
 
     private fun passwordForm(changed: (PasswordForm) -> PasswordForm) = ui.update { state ->
         state.password?.let { state.copy(password = changed(it)) } ?: state
+    }
+}
+
+/** What is missing in [form] before its servers can be asked, or null. */
+internal fun problemOf(form: AddAccountState.Mail, texts: Texts): String? {
+    val setup = form.setup
+    return when {
+        setup == null -> null
+        form.password.text.isEmpty() -> texts.t("Type the password.")
+        listOf(setup.incoming, setup.outgoing).any { portOf(it.port) == null } ->
+            texts.t("A port is a number from 1 to 65535")
+        else -> null
     }
 }

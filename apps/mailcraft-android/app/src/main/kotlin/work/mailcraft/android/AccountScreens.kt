@@ -133,7 +133,7 @@ internal fun NoticeCard(text: String) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
         Text(
             text,
-            modifier = Modifier.padding(Gutter),
+            modifier = Modifier.padding(Gutter).spoken(),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onErrorContainer,
         )
@@ -203,6 +203,9 @@ internal fun NoAccount(texts: Texts, onAdd: () -> Unit, modifier: Modifier = Mod
 @Composable
 internal fun AccountsPage(texts: Texts, accounts: List<AccountItem>, ui: AccountsUi, actions: AccountActions, onAdd: () -> Unit) {
     LaunchedEffect(accounts) { actions.onShown(accounts) }
+    ui.syncProblems.forEach { problem ->
+        Box(modifier = Modifier.padding(horizontal = Gutter, vertical = Gap / 2)) { NoticeCard(problem) }
+    }
     accounts.forEach { account ->
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = Gap)) {
             Text(account.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -275,7 +278,7 @@ internal fun WithAppNotices(
                     TextButton(onClick = actions.onRetrySave) { Text(texts.t("Retry")) }
                 }
                 if (refused != null) {
-                    NoticeCard(texts.t("The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had.").replace("{address}", refused.email))
+                    NoticeCard(texts.t("MailCraft needs the password of {address}. Nothing is sent or received until you type it.").replace("{address}", refused.email))
                     TextButton(onClick = { actions.mail.onAskPassword(refused) }) { Text(texts.t("Type the password")) }
                 }
                 if (ui.interrupted != null) {

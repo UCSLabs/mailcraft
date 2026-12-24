@@ -16,6 +16,8 @@ internal data class FolderItem(
     val kind: String,
     val unread: UInt,
     val depth: Int = 0,
+    /** The mail server has more mail in it than the phone keeps. */
+    val moreOnServer: Boolean = false,
 )
 
 /** An account and its folders, top folders first and each folder's own just after it. */
@@ -88,7 +90,7 @@ internal suspend fun loadOutline(
         val list = core.folders(0uL)
         val accounts = list.accounts.filter { it.kind == "microsoft" || it.kind == "imap" }.map { account ->
             val own = list.folders.filter { it.account == account.id }.map {
-                FolderItem(it.id, it.parent, it.name, it.kind, it.unread)
+                FolderItem(it.id, it.parent, it.name, it.kind, it.unread, moreOnServer = it.moreOnServer)
             }
             val name = account.displayName.ifBlank { account.name }.ifBlank { account.email }
             AccountItem(

@@ -9581,12 +9581,6 @@ msgstr "De e-mail ervan wordt bijgehouden via Microsoft Graph, zonder e-mailserv
 msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
 msgstr "De e-mail van het account op deze telefoon en de aanmelding worden verwijderd. Er wordt niets van de mailserver verwijderd en u kunt het account later opnieuw toevoegen."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
-#, fuzzy
-msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
-msgstr "De mailserver heeft het wachtwoord niet geaccepteerd. Er wordt niets verzonden of ontvangen totdat u het opnieuw typt."
-
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -10882,6 +10876,12 @@ msgstr "MailCraft bewaart de regels van dit account op deze computer: de regel w
 #: crates/model/src/mailbox.rs crates/model/src/mailbox_bulk.rs
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
 msgstr "MailCraft verplaatst e-mail van een JMAP-account alleen tussen de mappen die de server ervan heeft: de volgende Verzenden/ontvangen zou die terugbrengen"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
+msgstr "MailCraft heeft het wachtwoord van {address} nodig. Tot u het typt, wordt er niets verzonden of ontvangen."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -12966,13 +12966,13 @@ msgid "No messages in this folder."
 msgstr "Geen berichten in deze map."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages match."
 msgstr "Geen berichten gevonden."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages."
 msgstr "Geen berichten."
@@ -22023,12 +22023,6 @@ msgstr "De af te drukken pagina's zijn geen lijst met paginanummers."
 msgid "The passphrase or PIN you typed was wrong."
 msgstr "De wachtwoordzin of pincode die u typte was onjuist."
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
-msgstr "Het wachtwoord van {address} moet opnieuw worden getypt: de mailserver heeft het wachtwoord dat MailCraft had niet geaccepteerd."
-
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -24351,6 +24345,12 @@ msgstr "Deze persoon kon niet worden gelezen."
 #, fuzzy
 msgid "This phone"
 msgstr "Deze telefoon"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
+#, fuzzy
+msgid "This phone keeps the newest mail. There is more on the mail server."
+msgstr "Deze telefoon bewaart de nieuwste e-mail. Op de mailserver staat meer."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
@@ -33907,6 +33907,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Regels"
+
+#, fuzzy
+#~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
+#~ msgstr "De mailserver heeft het wachtwoord niet geaccepteerd. Er wordt niets verzonden of ontvangen totdat u het opnieuw typt."
+
+#, fuzzy
+#~ msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
+#~ msgstr "Het wachtwoord van {address} moet opnieuw worden getypt: de mailserver heeft het wachtwoord dat MailCraft had niet geaccepteerd."
 
 #, fuzzy
 #~ msgid "Add a Microsoft account to read your mail here."
