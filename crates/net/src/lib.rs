@@ -93,9 +93,11 @@ mod xml_text;
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]
 mod custom_oauth_sync_tests;
-#[cfg(test)]
+/// The fake IMAP and SMTP servers of the tests, on this machine alone; never in a build that isn't a test's.
+#[cfg(any(test, feature = "stand-in"))]
 #[cfg(not(target_arch = "wasm32"))]
-mod fake;
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
+pub mod fake;
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]
 mod tests;
@@ -105,12 +107,12 @@ pub use native::*;
 
 /// A Google mail access token is for Google's IMAP/SMTP servers alone. Never send it to
 /// servers copied from a mailbox file or chosen by a plugin/agent. Loopback is only permitted
-/// inside this crate's synthetic protocol tests.
+/// inside synthetic protocol tests, as for a Microsoft sign-in.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn google_destination(account: &mailcraft_model::Account, host: &str, expected: &str) -> Result<(), NetError> {
     if account.oauth.as_ref().is_some_and(|oauth| oauth.provider == mailcraft_model::OAuthProvider::Google) {
         let name = host.trim().trim_end_matches('.');
-        if !(name.eq_ignore_ascii_case(expected) || (cfg!(test) && name.eq_ignore_ascii_case("127.0.0.1"))) {
+        if !(name.eq_ignore_ascii_case(expected) || (crate::sync::microsoft_loopback_allowed() && name.eq_ignore_ascii_case("127.0.0.1"))) {
             return Err(NetError::Config(mailcraft_i18n::said!(
                 "Google OAuth access tokens may only be sent to Google's Gmail IMAP and SMTP servers"
             )));

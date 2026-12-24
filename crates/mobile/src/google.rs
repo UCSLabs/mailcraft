@@ -126,6 +126,7 @@ impl Core {
                 let grant = sync.refresh_for(s, account);
                 s.run("account.remove", &json!({"id": account})).map_err(CoreError::from)?;
                 sync.cancel_fetches(Some(account));
+                sync.forget_account(s, account);
                 Ok((grant, signin::forget_for(platform.as_ref(), &gone).is_ok()))
             })
             .await?;

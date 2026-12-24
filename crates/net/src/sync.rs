@@ -637,10 +637,10 @@ fn own_provider_destination(account: &Account, host: &str) -> Result<(), NetErro
     Ok(())
 }
 
-/// Whether a fake server on this computer may stand in for Microsoft's mail servers: in this
+/// Whether a fake server on this computer may stand in for a provider's mail servers: in this
 /// crate's own tests, and in the tests of the crates on it that ask for it on their thread
 /// (`graph::standin::allow_loopback_tokens`, built with the `stand-in` feature alone).
-fn microsoft_loopback_allowed() -> bool {
+pub(crate) fn microsoft_loopback_allowed() -> bool {
     #[cfg(any(test, feature = "stand-in"))]
     if crate::graph::standin::loopback_tokens_allowed() {
         return true;

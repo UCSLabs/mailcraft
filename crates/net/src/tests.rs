@@ -35,11 +35,11 @@ fn eml(subject: &str) -> Vec<u8> {
 }
 
 fn message(uid: u32, flags: &str, subject: &str) -> FakeMessage {
-    FakeMessage { uid, flags: flags.into(), internal_date: " 1-Jul-2003 09:52:37 +0000".into(), body: eml(subject), claimed_size: None }
+    FakeMessage::new(uid, flags, eml(subject))
 }
 
 fn mailbox(raw: &str, flags: &str, uid_validity: u32, messages: Vec<FakeMessage>) -> FakeMailbox {
-    FakeMailbox { raw: raw.into(), flags: flags.into(), uid_validity, messages, refuse_open: false, next_uid: 0 }
+    FakeMailbox::new(raw, flags, uid_validity, messages)
 }
 
 /// A small account: an Inbox with a message on its way out, flagged and plainly named folders,

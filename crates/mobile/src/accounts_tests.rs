@@ -13,6 +13,8 @@ use std::sync::{Arc, Mutex, Weak};
 
 use mailcraft_charset::base64::URL_SAFE_NO_PAD;
 use mailcraft_engine::Session;
+use mailcraft_host::imap::ImapAnswer;
+use mailcraft_host::sync::SendReceive;
 
 use crate::fake_tests::{FakeSecrets, block_on, now};
 use crate::{
@@ -202,7 +204,9 @@ impl Rig {
             on_page: Mutex::new(Box::new(|_, _| {})),
             pages: Mutex::new(Vec::new()),
         });
-        let core = Core::start(phone.clone(), Session::empty).unwrap();
+        // (A round over IMAP asks no server: a Google account's are at Gmail.)
+        let quiet = SendReceive::new().with_imap_runner(|job| ImapAnswer { account: job.request.account.id, ..Default::default() });
+        let core = Core::start_with(phone.clone(), Session::empty, quiet).unwrap();
         *phone.core.lock().unwrap() = Arc::downgrade(&core);
         *core.signins.server.lock().unwrap() =
             Some((format!("http://127.0.0.1:{0}/authorize", server.port), format!("http://127.0.0.1:{0}/token", server.port)));

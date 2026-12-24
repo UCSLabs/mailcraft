@@ -18,7 +18,7 @@ use mailcraft_model::{
     Account, AccountKind, ClientAuth, Directory, EwsServer, FlagStatus, Folder, FolderKind, Id, JmapServer, MailIdentity, Mailbox, Message, OAuth,
     OAuthProvider, Pending, Queued, Rgb, SaslChoice, Security, Server, ZimbraServer, clean_name,
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::sync_progress::{self, Piece};
 use super::{bad, fail};
@@ -379,6 +379,34 @@ fn directory_of(v: &Value) -> Result<Option<Directory>, CmdError> {
         None | Some(Value::Null) => Ok(None),
         Some(_) => Ok(Some(p::str(v, "directory").and_then(Directory::parse).ok_or_else(|| bad("`directory` is organisation or personal"))?)),
     }
+}
+
+/// What `account.preset` is asked for `email` with what a host found out about its domain (whose
+/// servers its mail exchangers are, and the servers in the domain's own records): the names cut to
+/// a length that can be one. The window's Add Account and the phone's ask the same.
+pub fn preset_request(email: &str, found: Option<&mailcraft_model::provider::Discovered>) -> Map<String, Value> {
+    let line = |text: &str, max: usize| text.chars().map(|c| if c.is_control() { ' ' } else { c }).take(max).collect::<String>().trim().to_string();
+    let mut m = Map::new();
+    m.insert("email".into(), json!(email));
+    let Some(found) = found else { return m };
+    m.insert("mx".into(), json!(found.exchangers.iter().take(20).map(|host| line(host, 255)).collect::<Vec<_>>()));
+    let server = |server: &mailcraft_model::provider::FoundServer| json!({"host": line(&server.server.host, 253), "port": server.server.port, "security": server.server.security.code(), "via": server.via.code()});
+    let mut records = Map::new();
+    if let Some(incoming) = &found.incoming {
+        records.insert("incoming".into(), server(incoming));
+    }
+    if let Some(outgoing) = &found.outgoing {
+        records.insert("outgoing".into(), server(outgoing));
+    }
+    if !records.is_empty() {
+        records.insert("username".into(), json!(line(&found.username, 254)));
+        if !found.oauth_issuer.is_empty() {
+            // (Whole, up to the longest address taken: a cut one would name another.)
+            records.insert("oauthIssuer".into(), json!(line(&found.oauth_issuer, mailcraft_model::oauth::MAX_ENDPOINT)));
+        }
+        m.insert("found".into(), Value::Object(records));
+    }
+    m
 }
 
 /// The servers and sign-in an address usually takes. Nothing is looked up here: the answer comes
