@@ -101,7 +101,8 @@ pub enum StoreTrouble {
 
 /// The name of a Microsoft account's secret of this kind (`password` or `refresh`): such an
 /// account is kept in step through Graph, which goes to Microsoft alone, so its name holds the
-/// address and nothing about servers.
+/// address and nothing about servers. (A Microsoft-kind account that signs in with another
+/// provider is not named so: [`secret_key`] binds that provider's settings in.)
 pub fn microsoft_secret_key(kind: &str, address: &str) -> String {
     format!("{kind}:{}|graph", address.trim().to_ascii_lowercase())
 }
@@ -162,7 +163,15 @@ pub fn secret_key(kind: &str, a: &mailcraft_model::Account) -> String {
         None => "none".to_string(),
     };
     if a.kind == mailcraft_model::AccountKind::Microsoft {
-        microsoft_secret_key(kind, &address)
+        // (By its address alone only while it signs in with Microsoft. One that names another
+        // provider, as a mailbox file may, is bound to that provider's settings as an IMAP
+        // account's is: it never finds the owner's remembered Microsoft sign-in, which removing it
+        // would otherwise hand to the revocation address the file gives.)
+        let base = microsoft_secret_key(kind, &address);
+        match a.oauth.as_ref().filter(|o| o.provider != mailcraft_model::OAuthProvider::Microsoft) {
+            Some(oauth) => format!("{base}|oauth={}", oauth.binding()),
+            None => base,
+        }
     } else if a.kind == mailcraft_model::AccountKind::Jmap {
         // (Its whole session address: another one, on the same server or not, is another server;
         // and a bearer token is no password.)

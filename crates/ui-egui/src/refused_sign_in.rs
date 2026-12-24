@@ -25,8 +25,14 @@ pub(crate) struct RunSignIn {
 /// A refused sign-in the store is asked to forget.
 pub(crate) struct Forgetting {
     refused: RunSignIn,
-    /// Whether the entry was removed, once that is known; `None` when it is.
-    answer: Option<mpsc::Receiver<bool>>,
+    /// That the store has it no longer, or an error where that can't be told (it is locked, or
+    /// couldn't remove it), while it is asked; `None` once it has answered.
+    answer: Option<mpsc::Receiver<Result<(), ()>>>,
+    /// It may still be there: a read of the store is not to bring it back this session.
+    stays: bool,
+    /// Accounts whose password a server accepted while the store was asked, with that password:
+    /// written once it has answered, or it could go with the refused one.
+    accepted: Vec<(Id, Secret)>,
 }
 
 #[cfg(test)]
@@ -90,18 +96,23 @@ impl MailApp {
         if self.refused_sign_ins.iter().any(|f| f.answer.is_some() && f.refused == refused) {
             return;
         }
+        self.refused_sign_ins.retain(|f| f.answer.is_some() || f.refused != refused);
         let (send, receive) = mpsc::channel();
         let asked = refused.clone();
         let job = std::thread::Builder::new().name("password-forget".into()).spawn(move || {
-            let held = store.get(&asked.key).is_some_and(|held| held == asked.password.as_str());
-            if held {
-                store.delete(&asked.key);
-            }
-            let _ = send.send(held);
+            let forgotten = match store.read(&asked.key) {
+                Ok(Some(held)) if held == asked.password.as_str() => store.remove(&asked.key),
+                Ok(_) => Ok(()),
+                Err(e) => Err(e),
+            };
+            let _ = send.send(forgotten.map_err(|_| ()));
         });
         match job {
-            Ok(_) => self.refused_sign_ins.push(Forgetting { refused, answer: Some(receive) }),
-            Err(e) => log::warn!("couldn't start forgetting a refused password: {e}"),
+            Ok(_) => self.refused_sign_ins.push(Forgetting { refused, answer: Some(receive), stays: false, accepted: Vec::new() }),
+            Err(e) => {
+                log::warn!("couldn't start forgetting a refused password: {e}");
+                self.refused_sign_ins.push(Forgetting { refused, answer: None, stays: true, accepted: Vec::new() });
+            }
         }
     }
 
@@ -111,36 +122,46 @@ impl MailApp {
         self.refused_sign_ins.iter().any(|f| f.refused.key == key && f.refused.password.as_str() == secret)
     }
 
-    /// Once a frame, before what a read of the store brought is taken in: what the store answered.
-    pub(crate) fn poll_refused_sign_ins(&mut self) {
-        for mut forgetting in std::mem::take(&mut self.refused_sign_ins) {
-            match forgetting.answer.as_ref().map(mpsc::Receiver::try_recv) {
-                Some(Err(mpsc::TryRecvError::Empty)) => {
-                    self.refused_sign_ins.push(forgetting);
-                    continue;
-                }
-                Some(Ok(true)) => self.remember_what_was_accepted_since(&forgetting.refused.key),
-                _ => {}
-            }
-            forgetting.answer = None;
-            // (A read under way may still bring it.)
-            if self.secret_read.is_some() {
-                self.refused_sign_ins.push(forgetting);
-            }
-        }
+    /// A server accepted `sent`, the password of `account` kept under `key`. Whether it is to be
+    /// written later: the store is being asked to forget a refused one of that name.
+    pub(crate) fn hold_accepted_password(&mut self, account: Id, key: &str, sent: &str) -> bool {
+        // (An answer that is in counts: what is written late could go over what another window wrote.)
+        self.poll_refused_sign_ins();
+        // (The very one that was refused is good again: a read may bring it.)
+        self.refused_sign_ins.retain(|f| f.answer.is_some() || f.refused.key != key || f.refused.password.as_str() != sent);
+        let Some(asked) = self.refused_sign_ins.iter_mut().find(|f| f.answer.is_some() && f.refused.key == key) else { return false };
+        asked.accepted.retain(|(held, _)| *held != account);
+        asked.accepted.push((account, Secret::new(sent)));
+        true
     }
 
-    /// The entry under `key` was removed. A password a server accepted while the store was asked
-    /// was written there and may have gone with it: it is written again.
-    fn remember_what_was_accepted_since(&mut self, key: &str) {
-        // (As [`Self::remember`] has it: nothing is written once everything is to be forgotten.)
-        if !self.ui.remember_sign_in || self.data_removed || self.unconfirmed {
-            return;
+    /// Once a frame, before what a read of the store brought is taken in: what the store answered.
+    pub(crate) fn poll_refused_sign_ins(&mut self) {
+        let mut accepted = Vec::new();
+        for mut asked in std::mem::take(&mut self.refused_sign_ins) {
+            match asked.answer.as_ref().map(mpsc::Receiver::try_recv) {
+                Some(Err(mpsc::TryRecvError::Empty)) => {
+                    self.refused_sign_ins.push(asked);
+                    continue;
+                }
+                Some(Ok(Ok(()))) | None => {}
+                Some(Ok(Err(())) | Err(mpsc::TryRecvError::Disconnected)) => {
+                    log::warn!("couldn't make sure that the operating system's credential store forgot a refused password");
+                    asked.stays = true;
+                }
+            }
+            asked.answer = None;
+            // (Only where the account still has the server and the user name it was accepted for.)
+            asked.accepted.retain(|(account, _)| self.ews_password_name(*account).as_ref() == Some(&asked.refused.key));
+            accepted.append(&mut asked.accepted);
+            // (A read under way may still bring it.)
+            if asked.stays || self.secret_read.is_some() {
+                self.refused_sign_ins.push(asked);
+            }
         }
-        let (Some(store), Some(accepted)) = (&self.services.secrets, self.secret_cache.get(key)) else { return };
-        if store.set(key, accepted).is_err() {
-            log::warn!("couldn't keep a sign-in in the operating system's credential store");
-            self.secret_cache.remove(key);
+        // (With every check made anew: the password may have changed since, or not be wanted any more.)
+        for (account, sent) in accepted {
+            self.keep_password_sent(account, &sent);
         }
     }
 }

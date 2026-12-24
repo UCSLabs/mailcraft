@@ -147,6 +147,7 @@ impl MailApp {
         self.sync_run = Some((account, None, false, quiet));
         self.sync_stopped = false;
         self.graph_rx = Some((account, quiet, false, opening, rx));
+        self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
         self.session.sync_status = tl!("Sending and receiving…").to_string();
         Ok(json!({"started": true, "account": account, "graph": true, "shared": true}))
     }
