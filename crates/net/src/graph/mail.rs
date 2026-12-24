@@ -103,6 +103,12 @@ pub fn sync_folders(token: &str, request: &GraphMailRequest) -> GraphMailResult 
     sync_folders_with(&graph_base(), token, request, Gate::for_mailbox(&request.email), Retry::STANDARD)
 }
 
+/// [`sync_folders`], with `smtp` for what a personal account sends over SMTP (#2856), as
+/// [`sync_mail_routed`] has it: without it, what such an account has to send waits.
+pub fn sync_folders_routed(token: &str, smtp: Option<&SmtpRoute>, request: &GraphMailRequest) -> GraphMailResult {
+    folders_with(&graph_base(), token, &Bearer::new(token, None), smtp, request, Gate::for_mailbox(&request.email), Retry::STANDARD)
+}
+
 /// A whole run for a Microsoft account (R3.1, R3.2): the folders as [`sync_folders`] has them,
 /// then every folder's mail ([`down`]). It comes in pieces through `emit`, each to be taken in as
 /// it comes (the folders first, then a page at a time); the last has [`GraphMailResult::partial`]

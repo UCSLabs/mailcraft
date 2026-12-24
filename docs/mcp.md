@@ -258,7 +258,8 @@ like the text above.
 
 A headless session works on the mailbox file only. It does not connect to mail servers: sending
 from an account with a server puts the message in its Outbox, and `mailcraft-cli sync` (or the
-app's Send/Receive) delivers it.
+app's Send/Receive) delivers it. (An Outlook.com account's goes with a sign-in only: with a token in
+`MAILCRAFT_ACCESS_TOKEN`, which is for Microsoft Graph, it waits in the Outbox.)
 
 ## Tools
 

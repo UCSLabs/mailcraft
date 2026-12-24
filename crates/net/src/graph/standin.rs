@@ -126,6 +126,7 @@ const MAX_OCCURRENCES: usize = 2_000;
 thread_local! {
     static ROUTE: RefCell<Option<String>> = const { RefCell::new(None) };
     static LOOPBACK_TOKENS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static SMTP_ROUTE: std::cell::Cell<Option<u16>> = const { std::cell::Cell::new(None) };
 }
 
 /// Whether a test on this thread let a Microsoft sign-in go to a fake mail server on this
@@ -198,6 +199,29 @@ impl Drop for Routed {
     fn drop(&mut self) {
         let before = self.0.take();
         ROUTE.with(|route| *route.borrow_mut() = before);
+    }
+}
+
+/// Where this thread's mail for Microsoft's SMTP server goes instead, when a test has said so
+/// ([`route_smtp`]).
+pub(crate) fn routed_smtp() -> Option<u16> {
+    SMTP_ROUTE.with(std::cell::Cell::get)
+}
+
+/// This thread's mail for Microsoft's SMTP server goes to a test's own for as long as this lives.
+pub struct RoutedSmtp(Option<u16>);
+
+/// Have what this thread sends through Microsoft's SMTP server for personal accounts go to a fake
+/// one on this machine's `port` until the guard is dropped. (Its token goes there only under
+/// [`allow_loopback_tokens`] as well.)
+pub fn route_smtp(port: u16) -> RoutedSmtp {
+    RoutedSmtp(SMTP_ROUTE.with(|route| route.replace(Some(port))))
+}
+
+impl Drop for RoutedSmtp {
+    fn drop(&mut self) {
+        let before = self.0;
+        SMTP_ROUTE.with(|route| route.set(before));
     }
 }
 
