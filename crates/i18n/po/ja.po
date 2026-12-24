@@ -14599,7 +14599,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "このアカウントの署名方法は、ウィンドウ内でご自身だけが選択できます"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "開く"
@@ -14625,6 +14625,12 @@ msgstr "開く/エクスポート"
 #, fuzzy
 msgid "Open Attachment"
 msgstr "添付ファイルを開く"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Open Attachment With…"
+msgstr "添付ファイルをプログラムから開く…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14692,6 +14698,12 @@ msgstr "メールボックス ファイルを開く"
 msgid "Open Microsoft's page"
 msgstr "Microsoft のページを開く"
 
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Open Picture"
+msgstr "画像を開く"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -14721,6 +14733,12 @@ msgstr "共有予定表を開く"
 #, fuzzy
 msgid "Open Shared Calendar…"
 msgstr "共有予定表を開く…"
+
+#. interface
+#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open With…"
+msgstr "プログラムから開く…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -16110,7 +16128,7 @@ msgstr ""
 "ウィンドウ"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reading Pane"
 msgstr "閲覧ウィンドウ"
@@ -24754,6 +24772,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "この画像をダウンロードできませんでした: {why}。"
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "この画像は暗号化されたメッセージの中にあります。開くために、MailCraft は復号したコピーをこのコンピューターの、開いたファイル用のフォルダーに、削除できるようになるまで (通常は MailCraft の終了時まで) 残します。それでも開きますか?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -24854,6 +24878,12 @@ msgstr "この同期には約{needed}が必要です。このスマートフォ�
 #, fuzzy
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
 msgstr "このシステムには、秘密鍵付きの S/MIME 証明書について MailCraft が把握している保存場所がありません。"
+
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This system has no window to pick the program a file opens with."
+msgstr "このシステムには、ファイルを開くプログラムを選ぶウィンドウがありません。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

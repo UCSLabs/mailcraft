@@ -866,6 +866,11 @@ pub struct Quote {
     /// say what it answers: then its pictures go rather than are lost).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub forward: bool,
+    /// The original was an Encrypted message as it is stored: its pictures here are decrypted, and
+    /// opening one leaves a decrypted copy on disk, so the owner is asked first. Kept with the
+    /// quote, so it holds after the original is deleted, whatever is in view then (#288).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub encrypted: bool,
 }
 
 /// What Edit Original and Remove Original took out of the message being written (#1006): the
@@ -4195,6 +4200,7 @@ impl Session {
     /// naming it on disk at the next one taken in or brought in, so that a long download holds
     /// about the budget and the batch just taken, not everything it brought.
     pub(crate) fn took_whole(&mut self, ids: &[Id]) {
+        self.forget_signatures(ids);
         #[cfg(not(target_arch = "wasm32"))]
         {
             // One look over the line for its highest id: a message past it (just made, as most of a
@@ -4217,8 +4223,6 @@ impl Session {
                 }
             }
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = ids;
     }
 
     /// Let go of content brought into messages, the longest unused first, until what is kept is
