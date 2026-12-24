@@ -103,6 +103,10 @@ fn both_open_beside_mail() {
     assert!(rect(&h, 0, "contact", contact).is_none());
     let listed: Vec<Id> = h.state_mut().session.rows().iter().map(|row| row.id).collect();
     assert!(listed.iter().any(|id| rect(&h, 0, "message", *id).is_some()));
+    // Its title names the module alone, so it is the same with names and subjects left out of titles.
+    h.state_mut().ui.private_titles = true;
+    h.run_steps(2);
+    assert_eq!(says(&mut h, calendar)["title"], "Calendar - MailCraft");
 }
 
 /// A right-click on Calendar or People where the modules are, down the edge or at the foot of the

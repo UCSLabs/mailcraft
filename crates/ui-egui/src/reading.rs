@@ -84,7 +84,7 @@ use mailcraft_model::{FlagStatus, Importance, Message, format_list_capped};
 use serde_json::json;
 
 pub(crate) use invitation::{options as invitation_options, question as invitation_question, row_marks};
-pub use remote::{Access, PATIENCE_MS as PICTURE_PATIENCE_MS, RemotePictures};
+pub use remote::{Access, NO_HTTPS, PATIENCE_MS as PICTURE_PATIENCE_MS, RemotePictures};
 pub use select::Selections;
 pub(crate) use select::{inspect as selection_inspect, scroll_of, select_all_params};
 pub(crate) use signature::row_seal as signature_seal;
@@ -1104,6 +1104,10 @@ pub(super) fn attachment_menu(ui: &mut Ui, app: &mut MailApp, id: u64, index: us
         ui.close();
     }
     crate::widgets::mi(ui, app, "Open", "mail.openAttachment", json!({"id": id, "index": index}));
+    // (Only where the system has a window to pick the program in, #288.)
+    if app.services.open_file_with.is_some() {
+        crate::widgets::mi(ui, app, "Open With…", "mail.openAttachmentWith", json!({"id": id, "index": index}));
+    }
     crate::widgets::mi(ui, app, "Save As…", "mail.saveAttachment", json!({"id": id, "index": index}));
     crate::widgets::mi(ui, app, "Save All Attachments…", "mail.saveAllAttachments", json!({"id": id}));
     crate::widgets::mi(ui, app, "Remove Attachment", "mail.removeAttachment", json!({"id": id, "index": index}));

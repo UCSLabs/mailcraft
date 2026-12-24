@@ -852,3 +852,17 @@ fn two_calendar_passwords_that_fail_dont_keep_the_others() {
     assert_eq!(store.names(), names[..2]);
     assert_eq!(a.ui.remembered_keys, names[..2]);
 }
+
+/// The settings' parts that name more sign-ins are sealed with a key in the same store: one that is
+/// shut is asked to open once, not again for that key, and the owner hears that names are unknown.
+#[test]
+fn a_shut_store_is_asked_once_for_the_sealed_names_too() {
+    let store = Store::default();
+    store.0.lock().unwrap().tells = true;
+    store.breaks(Some(StoreTrouble::Locked));
+    let keys = NOTED.map(String::from).to_vec();
+    let entries = crate::data_removal::forget_in_store(Some(&store), Vec::new(), keys, &["00".into()], Default::default());
+    assert!(entries.unread);
+    let inner = store.0.lock().unwrap();
+    assert_eq!((inner.searches, inner.prompts.as_slice()), (1, &[crate::private_settings::STORE_KEY.to_string()][..]));
+}

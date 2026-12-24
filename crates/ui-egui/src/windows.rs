@@ -1272,6 +1272,14 @@ fn title(app: &MailApp, what: &What) -> String {
         let text: String = text.chars().filter(|c| !c.is_control()).take(120).collect();
         if text.trim().is_empty() { fallback.to_string() } else { text }
     };
+    // Nothing of what is in it, when the owner asked for that ([`crate::UiState::private_titles`]).
+    if app.ui.private_titles {
+        return match what {
+            What::Message { .. } | What::File { .. } | What::Compose { .. } => tl!("Message").to_string(),
+            What::Event { form, .. } => form.title(),
+            What::Module(m) => crate::window_title(tl!(m.module.label())),
+        };
+    }
     match what {
         What::Message { seen, .. } => named(&seen.subject, tl!("(no subject)")),
         What::File { message, .. } => named(&message.subject, tl!("(no subject)")),
