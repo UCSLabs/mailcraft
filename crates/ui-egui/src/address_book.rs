@@ -649,7 +649,7 @@ impl MailApp {
         };
         let cancel = Arc::new(AtomicBool::new(false));
         let used = secret.clone();
-        let rx = resolve(EwsResolveJob { request, secret, cancel: cancel.clone() });
+        let rx = resolve(EwsResolveJob { request, secret: secret.into(), cancel: cancel.clone() });
         Ok(Pending { query: query.to_string(), rx, cancel, used, asked: false, quiet: false })
     }
 }

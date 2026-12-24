@@ -95,6 +95,10 @@ pub struct ItemsPage {
     pub state: String,
     /// The page reaches the last change the server has (`IncludesLastItemInRange`).
     pub last: bool,
+    /// The page brings changes and doesn't say whether it is the last. `last` is true then, and what
+    /// may follow comes in the next run; but it is no proof that the folder was read to its end
+    /// (AU3-H7, #3141).
+    pub unsaid: bool,
     /// Messages created or updated, whole as a list shows them (the folder is not said: the caller
     /// knows it).
     pub messages: Vec<GraphMessage>,
@@ -175,15 +179,30 @@ impl SyncFolderItems {
     /// else an item lacks (its read state, importance, categories, preview, times) is read as
     /// nothing said, as a message without it. A `ReadFlagChange` that doesn't say which state it
     /// is carries nothing to lose, and is passed over. A kind of change this program doesn't know
-    /// is passed over too (E7).
+    /// is passed over too (E7). An empty page that isn't the last and has the state it was asked from
+    /// is [`Error::Unexpected`].
     pub fn answer(&self, reply: &Reply) -> Result<ItemsPage, Error> {
         let messages = reply.messages("SyncFolderItems")?;
         let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
         let node = message.ok()?;
         let state = node.child_in(MESSAGES, "SyncState").map(|n| n.text.trim().to_owned()).filter(|s| !s.is_empty()).ok_or(Error::Unexpected)?;
-        let last = node.child_in(MESSAGES, "IncludesLastItemInRange").is_none_or(|n| n.text.trim() != "false");
+        // (Read as the folder list's flag is, `SyncFolderHierarchy::answer`: only `true` or `1` says it
+        // is the last page. `0` was taken for that too, and the check before a folder is deleted for good
+        // missed the mail on the pages after it, #3141. One read on stops at its caller's most pages.)
+        let last = node.child_in(MESSAGES, "IncludesLastItemInRange").is_none_or(|n| {
+            let flag = n.text.trim();
+            flag == "1" || flag.eq_ignore_ascii_case("true")
+        });
+        let changes = node.child_in(MESSAGES, "Changes");
+        // (An empty page that isn't the last, with the state it was asked from, can't be read on from:
+        // the next would be the same. A server that writes `0` on every page would be asked for it
+        // until its caller's most pages.)
+        if !last && state == self.state && changes.is_none_or(|changes| changes.children.is_empty()) {
+            return Err(Error::Unexpected);
+        }
         let mut page = ItemsPage { state, last, ..ItemsPage::default() };
-        let Some(changes) = node.child_in(MESSAGES, "Changes") else { return Ok(page) };
+        let Some(changes) = changes else { return Ok(page) };
+        page.unsaid = node.child_in(MESSAGES, "IncludesLastItemInRange").is_none() && !changes.children.is_empty();
         // (What the model takes in of one page: more than that is a page that can't be taken in.)
         if changes.children.len() > MAX_PAGE {
             return Err(Error::Unreadable);

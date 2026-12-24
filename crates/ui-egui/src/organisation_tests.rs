@@ -306,7 +306,7 @@ fn a_read_by_itself_turned_down_keeps_the_password_and_asks_nothing() {
     let (mut app, account, asked, _) = window_answering(|_, request| Some(refused(request.account)));
     poll(&mut app);
     assert_eq!(asked.lock().unwrap().len(), 1);
-    assert_eq!(app.passwords.get(&account).map(String::as_str), Some("an invented password"));
+    assert_eq!(app.passwords.get(&account).map(mailcraft_model::secret::Secret::as_str), Some("an invented password"));
     assert!(!app.jmap_refused.contains(&account) && !app.ews_refused.contains(&account), "no sign-in asked for");
     assert_eq!(super::organisation_errors(&app), ["Couldn't download the organisation's address book: the server turned the password down"]);
     // (Tried two minutes ago.)
