@@ -2299,13 +2299,16 @@ fn an_undo_that_overfills_the_table_first_drops_what_the_server_removed() {
 /// An appointment not sent yet on a calendar the server removed since the snapshot is kept on this
 /// computer when an undo needs the calendar's place, for a subscription that came since or for a
 /// public folder's calendar read since: the clock moved, so the undo doesn't take the copy the
-/// download had kept. With no calendar here to keep it in, the calendar stays instead. Either way
-/// the deletion of the original it was moved from still waits (CodeRabbit on #3243).
+/// download had kept. With no calendar here to keep it in, or only one under a public calendar's
+/// number, the calendar stays instead. Either way the deletion of the original it was moved from
+/// still waits (CodeRabbit on #3243 and #3184).
 #[test]
 fn an_undo_that_takes_a_removed_calendars_place_keeps_what_was_not_sent_from_it() {
     use mailcraft_model::Event;
     use mailcraft_model::remote::{EventChange, EventChangeKind};
-    for (subscribed, home) in [(true, true), (false, true), (true, false), (false, false)] {
+    for (subscribed, here) in [(true, 1), (false, 1), (true, 0), (false, 0), (true, 2), (false, 2)] {
+        // (The rows under the number of the one calendar here: with a second, a public folder's.)
+        let home = here == 1;
         let (mut s, account) = session();
         s.mailbox.calendars.clear();
         s.mailbox.account_mut(account).unwrap().opened_public = listing();
@@ -2318,8 +2321,11 @@ fn an_undo_that_takes_a_removed_calendars_place_keeps_what_was_not_sent_from_it(
         let mut then = s.mailbox.clone();
         then.zone = "Europe/Berlin".into();
         then.calendars.push(remote(4_000, "gone"));
-        if home {
+        if here > 0 {
             then.calendars.push(Calendar { id: 4_001, name: "Here".into(), ..Default::default() });
+        }
+        if here > 1 {
+            then.calendars.push(Calendar { group: mailcraft_model::PUBLIC_GROUP.into(), ..remote(4_001, "pf-other") });
         }
         while then.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
             let id = 1_000 + then.calendars.len() as u64;
@@ -2342,7 +2348,7 @@ fn an_undo_that_takes_a_removed_calendars_place_keeps_what_was_not_sent_from_it(
             Calendar { group: mailcraft_model::PUBLIC_GROUP.into(), ..remote(6_000, "pf-holidays") }
         });
         let (back, _) = crate::undo::keep_in_step(then, &crate::undo::Touched::default(), &now, mailcraft_i18n::Lang::English);
-        let case = format!("subscribed {subscribed}, home {home}");
+        let case = format!("subscribed {subscribed}, {here} under the number");
         let kept = back.event(900).unwrap_or_else(|| panic!("the appointment is gone: {case}"));
         assert_eq!(kept.calendar, if home { 4_001 } else { 4_000 }, "{case}");
         assert!(back.calendars.iter().any(|c| c.id == kept.calendar), "it is in a calendar that is here: {case}");

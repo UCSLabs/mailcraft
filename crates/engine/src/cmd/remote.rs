@@ -1485,9 +1485,10 @@ fn unsent_in(mailbox: &Mailbox, calendar: Id) -> impl Iterator<Item = Id> + '_ {
 }
 
 /// Whether `calendar` can go without taking what wasn't sent yet with it: there is none, or a
-/// calendar of the mailbox's own is here to take it ([`give_up_calendar`]).
+/// calendar of the mailbox's own is here to take it ([`give_up_calendar`]), so that none is made and
+/// the place is really free.
 pub(crate) fn can_give_up(mailbox: &Mailbox, calendar: Id) -> bool {
-    let own = |c: &Calendar| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed();
+    let own = |c: &Calendar| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed() && !super::public_folders::is_mirror(mailbox, c.id);
     unsent_in(mailbox, calendar).next().is_none() || mailbox.calendars.iter().any(own)
 }
 
