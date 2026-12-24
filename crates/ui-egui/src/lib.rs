@@ -7869,10 +7869,14 @@ impl MailApp {
         if self.streamer_hides {
             // What runs on without the window stays in reach: Undo Send's wait (its bar names no
             // message), and agents' questions that time out, which leave the queue as they would.
+            // Nothing laid out of the mailbox, so nothing for `ui.inspect` or a click to find.
+            self.hit.clear();
             send_later::undo_bar(self, ui);
             agent_gate::expire(self, now_ms());
+            // Set here, not by `run`: that refuses everything while the mailbox opens, and the
+            // grey canvas hides the opening screen's password and recovery key fields.
             if streamer::show(ui, streamer::Button::TurnOff) {
-                let _ = self.run("ui.streamerScreen", json!({"value": ""}));
+                self.ui.streamer_screen.clear();
             }
             // This grey frame is drawn before the move starts.
             if self.streamer_drag == streamer::Drag::Asked {

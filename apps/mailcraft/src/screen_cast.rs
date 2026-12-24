@@ -22,11 +22,18 @@ static STATE: AtomicU8 = AtomicU8::new(UNKNOWN);
 static ANSWERED: AtomicU64 = AtomicU64::new(0);
 static SINCE: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 static STARTED: std::sync::Once = std::sync::Once::new();
-/// When [`casting`] was last asked, in ms since [`SINCE`]: the watch runs `pw-cli` only while it is.
-static ASKED: AtomicU64 = AtomicU64::new(0);
+/// Streamer mode is on ([`casting`] was asked, [`off`] not since): the watch runs `pw-cli` only
+/// while it is, whether or not the window draws frames (a grey one asks for none).
+static ON: AtomicBool = AtomicBool::new(false);
 /// `pw-cli` has answered once ([`works`]), so streamer mode can tell a shared screen.
 static WORKS: AtomicBool = AtomicBool::new(false);
-static PROBED: std::sync::Once = std::sync::Once::new();
+/// A [`works`] probe is under way.
+static PROBING: AtomicBool = AtomicBool::new(false);
+/// When [`works`] last asked `pw-cli`, in ms since [`SINCE`] plus one (0: never).
+static PROBED_AT: AtomicU64 = AtomicU64::new(0);
+/// How often [`works`] asks again while `pw-cli` hasn't answered: PipeWire can start after
+/// MailCraft at login.
+const PROBE_AGAIN_MS: u64 = 5000;
 /// How long "no screen is shared" holds: a `pw-cli` that hangs as sharing starts never says
 /// otherwise, so an answer older than this hides as an unknown one does. (It answers twice a second.)
 pub const FRESH_MS: u64 = 2000;
@@ -50,8 +57,8 @@ pub fn casting(ctx: &egui::Context) -> bool {
             log::warn!("couldn't start watching for a shared screen: {e}");
         }
     });
+    ON.store(true, Ordering::Relaxed);
     let now = now_ms();
-    ASKED.store(now, Ordering::Relaxed);
     let age = now.saturating_sub(ANSWERED.load(Ordering::Relaxed));
     if !shows_mail(STATE.load(Ordering::Relaxed), age) {
         return true;
@@ -61,20 +68,39 @@ pub fn casting(ctx: &egui::Context) -> bool {
     false
 }
 
+/// Streamer mode went Off: the watch stops asking `pw-cli`, and its last answer is forgotten, so
+/// that turning it on again hides until a new one comes (a share may have started meanwhile).
+pub fn off() {
+    if ON.swap(false, Ordering::Relaxed) {
+        STATE.store(UNKNOWN, Ordering::Relaxed);
+    }
+}
+
 /// Whether `pw-cli` has answered once, so that streamer mode can be offered: where it can't run
-/// (not installed, no PipeWire) the option would only ever hide. Asks it once, on a thread.
-pub fn works() -> bool {
-    PROBED.call_once(|| {
-        let spawned = std::thread::Builder::new().name("screen cast probe".into()).spawn(|| {
+/// (not installed, no PipeWire) the option would only ever hide. Asks it on a thread, again every
+/// [`PROBE_AGAIN_MS`] until it answers, and asks for a frame when it does.
+pub fn works(ctx: &egui::Context) -> bool {
+    if WORKS.load(Ordering::Relaxed) {
+        return true;
+    }
+    let now = now_ms();
+    let last = PROBED_AT.load(Ordering::Relaxed);
+    if (last == 0 || now.saturating_sub(last - 1) >= PROBE_AGAIN_MS) && !PROBING.swap(true, Ordering::Relaxed) {
+        PROBED_AT.store(now + 1, Ordering::Relaxed);
+        let ctx = ctx.clone();
+        let spawned = std::thread::Builder::new().name("screen cast probe".into()).spawn(move || {
             if list_nodes().is_ok_and(|out| out.status.success()) {
                 WORKS.store(true, Ordering::Relaxed);
+                ctx.request_repaint();
             }
+            PROBING.store(false, Ordering::Relaxed);
         });
         if let Err(e) = spawned {
+            PROBING.store(false, Ordering::Relaxed);
             log::warn!("couldn't ask pw-cli whether it runs: {e}");
         }
-    });
-    WORKS.load(Ordering::Relaxed)
+    }
+    false
 }
 
 fn list_nodes() -> std::io::Result<std::process::Output> {
@@ -84,8 +110,8 @@ fn list_nodes() -> std::io::Result<std::process::Output> {
 fn watch(ctx: &egui::Context) {
     let mut warned = false;
     loop {
-        // Streamer mode went Off (nobody asked for a second): no pw-cli until it is on again.
-        if now_ms().saturating_sub(ASKED.load(Ordering::Relaxed)) > 1000 {
+        // Streamer mode is Off: no pw-cli until it is on again.
+        if !ON.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(500));
             continue;
         }
@@ -105,8 +131,10 @@ fn watch(ctx: &egui::Context) {
                 UNKNOWN
             }
         };
-        ANSWERED.store(now_ms(), Ordering::Relaxed);
-        if STATE.swap(now, Ordering::Relaxed) != now {
+        let at = now_ms();
+        // A changed answer, or one after a stale one (which hid), is drawn at once.
+        let stale = at.saturating_sub(ANSWERED.swap(at, Ordering::Relaxed)) > FRESH_MS;
+        if STATE.swap(now, Ordering::Relaxed) != now || stale {
             ctx.request_repaint();
         }
         std::thread::sleep(Duration::from_millis(500));

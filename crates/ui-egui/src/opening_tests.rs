@@ -1428,3 +1428,17 @@ fn going_on_without_the_key_keeps_the_empty_mailbox_nowhere() {
     h.run_steps(4);
     assert_eq!(*built.borrow(), Some((0, None, false)));
 }
+
+/// Streamer mode (#2918): the grey canvas's Off button works while the mailbox is still opening,
+/// when every command is refused and the canvas hides the password and recovery key fields.
+#[test]
+fn streamer_modes_off_button_works_while_the_mailbox_opens() {
+    let (mut app, _tx, _progress, _built, _control) = waiting();
+    app.ui.streamer_screen = "DP-1".into();
+    app.streamer_hides = true;
+    assert!(app.run("ui.streamerScreen", json!({"value": ""})).is_err(), "commands wait for the mailbox");
+    let mut h = harness(app);
+    h.get_by_label("Turn off streamer mode").click();
+    h.run_steps(2);
+    assert!(h.state().ui.streamer_screen.is_empty());
+}

@@ -78,12 +78,16 @@ fn hiding_shows_no_account_and_a_bare_title() {
     h.run_steps(4);
     assert!(h.state().sent_title.ends_with(" - MailCraft"));
     assert!(h.query_by_label("Streamer mode is on").is_none());
+    let ctx = h.ctx.clone();
+    assert!(crate::control::inspect(h.state_mut(), &ctx)["items"].as_array().is_some_and(|i| !i.is_empty()));
     h.state_mut().streamer_hides = true;
     h.run_steps(3);
     assert_eq!(h.state().sent_title, "MailCraft");
     h.get_by_label("Streamer mode is on");
     assert_eq!(h.query_all_by_label_contains(&account).count(), 0);
     assert!(h.query_by_label("Inbox").is_none());
+    // Nothing behind the canvas for `ui.inspect` or a click to find.
+    assert_eq!(crate::control::inspect(h.state_mut(), &ctx)["items"], serde_json::json!([]));
     // And back when it ends.
     h.state_mut().streamer_hides = false;
     h.run_steps(3);

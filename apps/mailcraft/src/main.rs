@@ -252,9 +252,10 @@ impl eframe::App for App {
         {
             self.0.in_tray = self.6.hidden();
         }
-        self.0.logic(ctx);
+        // Before `logic`, so that alerts planned in the frame a share starts already count only.
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         streamer(ctx, frame, &mut self.0);
+        self.0.logic(ctx);
         // Another mailbox file opened in the window (or File › New): the lock follows it (#517).
         if let Some(guard) = &self.4
             && !self.0.is_opening()
@@ -714,12 +715,18 @@ fn connected_monitors(frame: &eframe::Frame) -> (Vec<egui::Rect>, Option<egui::V
 /// Streamer mode (`mailcraft_ui_egui::streamer`): the monitors to choose from, and whether the
 /// window is on the chosen one while a screen is shared. Offered only in a Wayland session once
 /// `pw-cli` has answered: X11 places a window on one monitor only, and what shares a screen there
-/// mostly doesn't go through PipeWire; where `pw-cli` can't run it would only ever hide. The watch
-/// for a shared screen runs only while a monitor is chosen.
+/// mostly doesn't go through PipeWire; where `pw-cli` can't run it would only ever hide. A monitor
+/// already chosen is kept to even before then (`pw-cli` failing counts as sharing): PipeWire can
+/// start after MailCraft. The watch for a shared screen runs only while a monitor is chosen.
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn streamer(ctx: &egui::Context, frame: &eframe::Frame, app: &mut MailApp) {
     let Some(window) = frame.winit_window() else { return };
-    if clipboard::wayland_display(window).is_none() || !screen_cast::works() {
+    let screen = app.ui.streamer_screen.clone();
+    if screen.is_empty() {
+        screen_cast::off();
+    }
+    // (On Wayland only, `works` keeps asking until `pw-cli` answers.)
+    if clipboard::wayland_display(window).is_none() || (!screen_cast::works(ctx) && screen.is_empty()) {
         app.streamer_screens = None;
         (app.streamer_casting, app.streamer_hides) = (false, false);
         return;
@@ -727,7 +734,6 @@ fn streamer(ctx: &egui::Context, frame: &eframe::Frame, app: &mut MailApp) {
     let connected: Vec<String> = window.available_monitors().filter_map(|m| m.name()).take(16).collect();
     use mailcraft_ui_egui::streamer::{Drag, hides};
     use winit::platform::wayland::WindowExtWayland as _;
-    let screen = app.ui.streamer_screen.clone();
     let casting = !screen.is_empty() && screen_cast::casting(ctx);
     // Every monitor the window is on, not only the first: half on the streamed one is on it.
     let on: Vec<Option<String>> = window.current_monitors().into_iter().map(|m| m.name()).collect();

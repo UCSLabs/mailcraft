@@ -853,10 +853,20 @@ fn names_and_subjects_can_be_left_out_of_alerts_and_titles() {
     assert_ne!(app.title_stem(), title);
     assert_eq!(app.title_stem(), "Mail");
     // Several at once are counted as before.
-    let many = Planned { kind: AlertKind::Mail, title: "New mail".into(), body: "9 new messages".into(), opens: Opens::Folder { folder: inbox } };
+    let many = Planned {
+        kind: AlertKind::Mail,
+        title: "New mail".into(),
+        body: "9 new messages".into(),
+        opens: Opens::Folder { folder: inbox },
+        counts: true,
+    };
     assert_eq!(without_names(many.clone()), many);
     let many = plan_reminders(&vec![reminder("x", "y"); AT_ONCE + 1], true, false).remove(0);
     assert_eq!(without_names(many.clone()), many);
+    // One appointment that is itself called "Reminders" is no count: its time and place go.
+    let one = plan_reminders(&[reminder("Reminders", "Ward 7")], true, false).remove(0);
+    assert_eq!(one.title, "Reminders");
+    assert_eq!(without_names(one).body, "1 reminder is due");
     assert!(app.execute("ui.privateTitles", json!({"value": "yes"})).is_err());
     assert_eq!(app.execute("ui.privateTitles", json!({"value": false})).unwrap(), json!({"value": false}));
     assert_eq!(app.title_stem(), title);
