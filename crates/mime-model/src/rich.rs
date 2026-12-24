@@ -1043,8 +1043,10 @@ impl Reader {
         let at = self.out.len().saturating_sub(self.out.iter().rev().take_while(|p| (later || deeper.is_some()) && between(p)).count());
         // The first item of a list in another goes on in that one, when that one is still open; below
         // a numbered item as deep as it is, with no list around both, it starts a list of its own.
+        // (Only a line makes a difference, so without one the list above is not gone through.)
+        let near = self.out.iter().skip(at.saturating_sub(1)).any(ruled);
         let goes_on = later
-            || deeper.is_some_and(|(marker, depth)| {
+            || deeper.filter(|_| near).is_some_and(|(marker, depth)| {
                 let (list, level) = list_of(marker, depth.min(MAX_LEVEL));
                 let mut above = self.out.iter().take(at).rev().take_while(|p| p.list != ListKind::None);
                 list != ListKind::Numbered
