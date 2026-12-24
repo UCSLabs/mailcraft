@@ -25,8 +25,9 @@ use std::time::{Duration, Instant};
 use mailcraft_engine::Session;
 use mailcraft_engine::arrivals::{self, Arrival, InboxMark};
 use mailcraft_engine::sync_driver::{ClientIds, server_accounts};
-use mailcraft_host::sync::{Adopted, Context, Left, SendReceive, Step, Taken};
+use mailcraft_host::sync::{Adopted, Context, Left, PasswordKept, SendReceive, Step, Taken};
 use mailcraft_host::{Host, NetworkState, SecretStore as HostSecretStore, secrets::secret_key};
+use mailcraft_model::secret::Secret;
 use mailcraft_model::sync::Tokens;
 use mailcraft_model::{AccountKind, Id};
 use mailcraft_time::Zone;
@@ -300,13 +301,19 @@ fn mail_pending(session: &Session, running: Option<u64>, account: u64) -> bool {
     !session.prefs.offline && (running == Some(account) || session.driver.round.is_queued(account))
 }
 
+/// The names `a`'s sign-in may be kept under in the credential store: its refresh token's, its
+/// password's and its outgoing server's own.
+pub(crate) fn secret_names(a: &mailcraft_model::Account) -> [String; 3] {
+    ["refresh", "password", "smtp"].map(|kind| secret_key(kind, a))
+}
+
 /// The account a pull for `only` brings: that account; a shared mailbox's owner (the phone reads
 /// no shared mailbox of its own); every account (`None`) for one that is gone or of a kind the
 /// phone doesn't run, as a pull did before it could bring one account alone.
 fn pull_scope(session: &Session, only: Option<u64>) -> Option<u64> {
     let account = session.mailbox.account(only?)?;
     let own = session.mailbox.account(account.shared_of.unwrap_or(account.id))?;
-    (own.kind == AccountKind::Microsoft && !own.is_shared()).then_some(own.id)
+    (matches!(own.kind, AccountKind::Microsoft | AccountKind::Imap) && !own.is_shared()).then_some(own.id)
 }
 
 /// The device's log line for a pull to refresh whose mail is in: the time since the owner asked.
@@ -502,6 +509,42 @@ impl SyncHost {
         adopted
     }
 
+    /// The password of an IMAP account that its servers took (#2804), for the session and, when the
+    /// owner lets it be, the credential store. The account no longer waits for one.
+    pub(crate) fn adopt_password(&self, session: &mut Session, account: u64, password: Secret) -> PasswordKept {
+        let mut inner = self.lock();
+        let secrets = self.host.platform().secrets();
+        let ctx = self.context(session, secrets.as_deref());
+        let kept = inner.sr.adopt_password(session, &ctx, account, password, None);
+        if kept == PasswordKept::Kept {
+            inner.needs_sign_in.remove(&account);
+        }
+        self.note_keys(&mut inner);
+        drop(inner);
+        self.pacer.poke();
+        kept
+    }
+
+    /// A server refused the password `used` to fetch `account`'s mail: forgotten, as one a round
+    /// was refused is, unless the owner typed another meanwhile.
+    pub(crate) fn password_refused(&self, inner: &mut Inner, session: &Session, account: u64, used: &Secret) {
+        let secrets = self.host.platform().secrets();
+        let ctx = self.context(session, secrets.as_deref());
+        if inner.sr.password_refused(session, &ctx, account, used) && inner.needs_sign_in.insert(account) {
+            self.sink.push(Event::SignInNeeded { account });
+        }
+    }
+
+    /// `account` was removed: its sign-in is forgotten and its run, if it has one, let go of.
+    pub(crate) fn forget_account(&self, session: &mut Session, account: u64) {
+        let mut inner = self.lock();
+        if inner.sr.running_account() == Some(account) {
+            session.sync_progress.end(account, true);
+        }
+        inner.sr.forget_account(account);
+        inner.needs_sign_in.remove(&account);
+    }
+
     /// The refresh token a sign-in for a permission brought, taken in as the account's newest
     /// (only the refresh token: the access token it came with is not the mail's).
     pub(crate) fn adopt_refresh(&self, session: &Session, account: u64, tokens: &Tokens) -> Adopted {
@@ -630,7 +673,7 @@ impl SyncHost {
                 let mut fresh: BTreeSet<String> = std::mem::take(&mut inner.unindexed).into_iter().take(MOST_KEYS).collect();
                 for a in &session.mailbox.accounts {
                     if fresh.len() < MOST_KEYS {
-                        fresh.insert(secret_key("refresh", a));
+                        fresh.extend(secret_names(a));
                     }
                 }
                 let kept = serde_json::to_string(&fresh.iter().collect::<Vec<_>>()).is_ok_and(|json| store.set(INDEX_KEY, &json).is_ok());
@@ -644,9 +687,7 @@ impl SyncHost {
         let index_read = indexed.is_some();
         let mut names: BTreeSet<String> = indexed.unwrap_or_default();
         names.extend(inner.unindexed.iter().cloned());
-        for a in &session.mailbox.accounts {
-            names.insert(secret_key("refresh", a));
-        }
+        names.extend(session.mailbox.accounts.iter().flat_map(secret_names));
         inner.sr.forget();
         // Nor is anything the calendar's and the to-dos' jobs bring: their tokens are let go of with them.
         inner.jobs = crate::jobs::Jobs::default();

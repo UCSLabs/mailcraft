@@ -12,9 +12,13 @@ pub struct AccountRecord {
     pub name: String,
     pub email: String,
     pub display_name: String,
-    /// `microsoft`, `imap`, `local`, `jmap`, `exchange` or `other`. The phone app v1 shows
-    /// `microsoft` accounts only.
+    /// `microsoft`, `imap`, `local`, `jmap`, `exchange` or `other`. The phone app shows
+    /// `microsoft` and `imap` accounts.
     pub kind: String,
+    /// It signs in with a password the owner typed (`Core::enter_password` takes another), not on
+    /// a provider's page.
+    #[uniffi(default = false)]
+    pub password_sign_in: bool,
     /// The account stripe and drawer dot, as on desktop. None means no colour.
     #[uniffi(default = None)]
     pub color: Option<u32>,

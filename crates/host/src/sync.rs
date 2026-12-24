@@ -519,6 +519,22 @@ impl SendReceive {
         PasswordKept::Kept
     }
 
+    /// A server refused `used`, the password a job of `account` signed in with
+    /// ([`imap_access`](Self::imap_access)): it is forgotten, here and in the credential store,
+    /// unless the owner typed another meanwhile. Whether it was.
+    pub fn password_refused(&mut self, session: &Session, ctx: &Context, account: Id, used: &Secret) -> bool {
+        let Some(a) = session.mailbox.account(account).filter(|a| over_imap(a) && a.oauth.is_none()) else { return false };
+        if self.password_for(ctx, a, "password").as_ref() != Some(used) {
+            return false;
+        }
+        self.passwords.remove(&account);
+        self.refused.insert(account);
+        if let Some(store) = ctx.secrets {
+            store.delete(&secret_key("password", a));
+        }
+        true
+    }
+
     /// A password of `a`'s (`kind`: `password`, or `smtp` for the outgoing server's own): this
     /// session's, else the credential store's (only when the owner lets it be remembered).
     fn password_for(&self, ctx: &Context, a: &Account, kind: &str) -> Option<Secret> {
@@ -1050,15 +1066,10 @@ impl SendReceive {
             return Taken::Done { account, errors };
         }
         // The owner may have typed another while the run was under way: that one stays.
-        if self.passwords.contains_key(&account) && !same(self.passwords.get(&account), leg.incoming.as_ref()) {
-            return Taken::Done { account, errors };
+        match leg.incoming {
+            Some(used) if self.password_refused(session, ctx, account, &used) => Taken::PasswordRefused { account, errors },
+            _ => Taken::Done { account, errors },
         }
-        self.passwords.remove(&account);
-        self.refused.insert(account);
-        if let Some(store) = ctx.secrets {
-            store.delete(&secret_key("password", &a));
-        }
-        Taken::PasswordRefused { account, errors }
     }
 
     /// The run's answer is in: tokens, what was sent, what was held, and the end of the run.

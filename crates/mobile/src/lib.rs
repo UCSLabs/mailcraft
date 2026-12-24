@@ -40,6 +40,7 @@ mod keep;
 mod limits;
 mod links;
 mod list;
+mod mail_accounts;
 mod message;
 mod people_tasks;
 mod pictures;
@@ -89,6 +90,8 @@ mod links_tests;
 mod list_tests;
 #[cfg(test)]
 mod long_text_tests;
+#[cfg(test)]
+mod mail_accounts_tests;
 #[cfg(test)]
 mod people_tasks_tests;
 #[cfg(test)]

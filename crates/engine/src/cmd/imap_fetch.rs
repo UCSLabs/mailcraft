@@ -58,7 +58,7 @@ pub fn imap_fetch_request(s: &Session, account: Id, message: Option<Id>, most: u
         }
         None => fetch_queue(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable),
     };
-    Ok(ImapFetchRequest { account: a.clone(), ids, background: message.is_none() })
+    Ok(ImapFetchRequest { account: a.clone(), ids, background: message.is_none(), ..Default::default() })
 }
 
 /// The next `most` messages of `account` that are only their headers and preview here and within

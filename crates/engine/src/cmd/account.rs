@@ -1706,7 +1706,12 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
         })
         .collect();
     // Mail older than its mail to keep offline comes down as its headers and a preview (#653).
-    let keep_since = s.mailbox.keep_offline_of(account).since(s.now());
+    // (On a device that can't hold a whole mailbox all of it does: what is recent is fetched whole
+    // afterwards, on a connection that isn't paid by the byte, #2804.)
+    let keep_since = match s.mailbox.device_limits {
+        Some(_) => Some(mailcraft_time::Timestamp::MAX),
+        None => s.mailbox.keep_offline_of(account).since(s.now()),
+    };
     let gmail_moves = gmail_moves(s, account);
     Ok(SyncRequest {
         account: a.clone(),
@@ -1886,7 +1891,7 @@ pub fn originals_waiting(s: &Session, account: Id) -> usize {
 
 /// The flags of `m` that are not as the server has them (`base`), with what they are here; `None`
 /// when all are.
-fn flag_changes(m: &Message, base: RemoteFlags) -> Option<[Option<bool>; 3]> {
+pub(super) fn flag_changes(m: &Message, base: RemoteFlags) -> Option<[Option<bool>; 3]> {
     let here = RemoteFlags::of(m, base.uid);
     let changed = |here: bool, there: bool| (here != there).then_some(here);
     let changes = [changed(here.read, base.read), changed(here.flagged, base.flagged), changed(here.answered, base.answered)];
