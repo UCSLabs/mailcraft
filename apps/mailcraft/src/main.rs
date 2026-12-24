@@ -85,6 +85,7 @@ mod recent_attachments;
 #[cfg(target_os = "linux")]
 mod gnome_accounts;
 // OpenPGP keys kept in GnuPG, through gpg-agent (#30): signing and decrypting (parts 5 and 6) use it.
+mod assistant_host;
 mod encrypting;
 #[cfg(test)]
 mod encrypting_tests;
@@ -1698,6 +1699,7 @@ fn services(
         attachment_preview,
         // File › Print (#32): the system's printers, and a PDF sent to one.
         print: opened_files().and_then(printers::host),
+        assistant: Some(assistant_host::host(&encryption_ctx)),
         secrets: secrets::store(),
         // File › Info › Encryption: the key of an encrypted mailbox, and the mailbox written in its
         // other form. Not for a run that keeps nothing.

@@ -1081,6 +1081,18 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.question(10.0, 9.75, 0.6, a);
         }
         // Report a Problem: a speech bubble with an exclamation mark in it.
+        // The assistant: a four-pointed spark, and a small one beside it.
+        "assistant" => {
+            pen.rounded(&[(8.5, 3.0), (10.2, 8.8), (16.0, 10.5), (10.2, 12.2), (8.5, 18.0), (6.8, 12.2), (1.0, 10.5), (6.8, 8.8)], true, 0.6, c);
+            pen.line_c(&[(16.0, 2.0), (16.0, 7.0)], a);
+            pen.line_c(&[(13.5, 4.5), (18.5, 4.5)], a);
+        }
+        "microphone" => {
+            pen.rounded(&[(7.0, 2.5), (13.0, 2.5), (13.0, 11.5), (7.0, 11.5)], true, 3.0, a);
+            pen.rounded(&[(4.0, 9.0), (4.0, 14.5), (16.0, 14.5), (16.0, 9.0)], false, 4.0, c);
+            pen.line_c(&[(10.0, 14.5), (10.0, 17.5)], c);
+            pen.line_c(&[(7.0, 17.5), (13.0, 17.5)], c);
+        }
         "report" | "reportProblem" => {
             pen.rounded(&[(2.5, 3.5), (17.5, 3.5), (17.5, 13.5), (9.0, 13.5), (5.5, 17.0), (5.5, 13.5), (2.5, 13.5)], true, 1.0, c);
             pen.line_c(&[(10.0, 6.0), (10.0, 9.5)], a);
@@ -1513,6 +1525,8 @@ pub const NAMES: &[&str] = &[
     "info",
     "about",
     "help",
+    "assistant",
+    "microphone",
     "report",
     "reportProblem",
     "print",

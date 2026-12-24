@@ -80,6 +80,8 @@ pub const TABLE: &[(&str, Class)] = &[
     ("net", Class::Layer(3)),
     ("engine", Class::Layer(4)),
     ("mcp", Class::Layer(5)),
+    // The assistant (a language model with the agent tools): requests and answers, no I/O.
+    ("assistant", Class::Layer(5)),
     // Host services (credential store, platform entries) below the window, over engine and net.
     ("host", Class::Layer(5)),
     ("ui-egui", Class::Layer(6)),
@@ -102,9 +104,17 @@ pub const TABLE: &[(&str, Class)] = &[
 /// files (`pst`), the socket transport (`net`) runs the calendar server requests that `dav`
 /// builds without any (#209), the mailbox (`model`) asks the HTML reader (`html`) which of a
 /// message's bodies the reading pane shows, the text everything else reads of it, and the Zimbra
-/// protocol crate (`zimbra`) shares the web-service transport (`ews`).
-pub const INTRA_LAYER_ORDER: &[&[&str]] =
-    &[&["proto", "net"], &["dav", "net"], &["names", "link"], &["pst", "tnef", "mime", "mime-model"], &["html", "model"], &["ews", "zimbra"]];
+/// protocol crate (`zimbra`) shares the web-service transport (`ews`). The assistant
+/// (`assistant`) calls the agent tools of the MCP server (`mcp`).
+pub const INTRA_LAYER_ORDER: &[&[&str]] = &[
+    &["proto", "net"],
+    &["dav", "net"],
+    &["names", "link"],
+    &["pst", "tnef", "mime", "mime-model"],
+    &["html", "model"],
+    &["ews", "zimbra"],
+    &["mcp", "assistant"],
+];
 
 fn intra_layer_allowed(from: &str, to: &str) -> bool {
     let (from, to) = (short_name(from), short_name(to));

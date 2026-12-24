@@ -468,6 +468,7 @@ const KEEPERS: &[(&str, &str, &str)] = &[
     ("account_setup.rs", "add_confirmed_signed_in", "the account was made with this sign-in just now"),
     ("account_setup.rs", "convert_existing_google", "the account is compared with what the window opened on, and the edit is made with this sign-in"),
     ("account_setup.rs", "reconnect_existing_google", "the account is compared with what the window opened on"),
+    ("assistant.rs", "save", "no sign-in token: the key of the assistant's provider, under its server's name"),
     ("auto_replies.rs", "poll_auto_replies", "job_sign_in_held"),
     ("calendar_sync.rs", "keep_graph_tokens", "its callers: poll_calendar and poll_calendar_check (#2328), finish_search_renewal (search_identity)"),
     ("calendar_sync.rs", "seed_graph_token", "tests alone call it"),

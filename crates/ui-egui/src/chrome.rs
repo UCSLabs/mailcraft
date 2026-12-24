@@ -404,6 +404,11 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
                         let _ = app.run("ui.backstage", json!({"value": true, "page": "info"}));
                     }
                     ui.add_space(8.0);
+                    if app.services.assistant.is_some() {
+                        let tip = tl!("Ask for something in your own words, typed or spoken (Ctrl+J)");
+                        pill(ui, app, avatar_h.min(PILL), "assistant", tl!("Assistant"), tip, "ui.assistant");
+                        ui.add_space(4.0);
+                    }
                     diagnostics_pill(ui, app, avatar_h.min(PILL));
                     ui.add_space(4.0);
                     report_pill(ui, app, avatar_h.min(PILL));

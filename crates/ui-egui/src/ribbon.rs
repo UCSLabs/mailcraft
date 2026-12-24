@@ -1458,6 +1458,7 @@ fn help() -> Tab {
                 Item::big("notes", "Feedback", "help.feedback", no()).at(0, 4),
                 Item::big("favorite", "What's\nNew", "help.whatsNew", no()).at(0, 3),
                 Item::big("search", "Search\nCommands", "ui.dialog", json!({"name": "commands"})).key("help.commands").at(0, 1),
+                Item::big("assistant", "Assistant", "ui.assistant", no()).at(0, 2),
                 Item::big("about", "About\nMailCraft", "ui.dialog", json!({"name": "about"})).key("help.about").at(0, 2),
                 Item::big("copy", "Copy\nDiagnostics", "ui.copyDiagnostics", no()).at(0, 3),
                 Item::big("report", "Report a\nProblem", "ui.reportProblem", no()).at(0, 4),

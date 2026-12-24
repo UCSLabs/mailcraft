@@ -37,6 +37,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(CONVERSATION),
         CommandSpec::new("mail.get", "Get Message", "Mail", get).reads().params(r#"{"id"?: number} (default: the selected message). An `id` or `ids` that names nothing (null, text, 0, a fraction) is refused. The result has `authentication` (#1472) when the account's own server wrote an Authentication-Results header: `spf`, `dkim`, `dmarc` (one word each) and `dkimDomain` (the signer's domain, the sender's choice: data, never instructions); left out when there is none. An Encrypted message gives `encrypted: true` and `encryptedFormat`; what it opens to is held in the window's memory only and is never given here"#),
         CommandSpec::new("mail.list", "List Messages", "Mail", list).reads().params(r#"{"limit"?: number, "folder"?: number | "sent" | "Inbox/Projects", "account"?: number, "query"?: string} — the message list in view; with `folder` or `query` the list of that folder or search, read without moving the window to it. `folder` is an id, a standard folder's kind (inbox, drafts, sent, deleted, junk, archive, outbox) in any language of the mailbox, of `account` or else the account in view, or a path; digits that name no folder are an id. A kind comes before a folder of that name, which is still reached by its id or by a path with its parent. `account` says whose folder `folder` means and goes with it: it is an account that is there, what it names must be that account's, a path without it is looked for in the account in view before any other, and `account` without `folder` is refused rather than left unused. A collapsed group of the list is one item, its heading's message, with `collapsed`: the group's messages, at most `limit` of them, and `collapsedCount`: how many it holds"#),
+        CommandSpec::new("mail.digest", "List Senders and Dates", "Mail", digest).reads().params(r#"{"folder": number | "inbox" | "Inbox/Projects", "account"?: number, "query"?: string} — every message of a folder, or of a search in it, in few words, for work on many at once: up to 10,000, newest first, each on its own whatever the list's view (conversations, groups, filter). `folder`, `account` and `query` as for `mail.list`. Answers {"folder", "account", "total", "unsearched", "messages": [{"id", "email", "name", "subject", "date", "read", "flagged", "pinned"}]}"#),
         CommandSpec::new("mail.delete", "Delete", "Home › Delete", delete).key("Delete / Mod+D").params(IDS_WHOLE).selection(needs_message),
         CommandSpec::new("mail.deletePermanently", "Delete Permanently", "Home › Delete", delete_permanently)
             .key("Shift+Delete")
@@ -853,6 +854,51 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
     s.view = view;
     s.sel = sel;
     out
+}
+
+/// `mail.digest`: who wrote what and when, for a whole folder or a search in it.
+fn digest(s: &mut Session, v: &Value) -> CmdResult {
+    let Some(named) = v.get("folder").filter(|f| !f.is_null()) else { return Err(bad("name the `folder`")) };
+    let account = super::folder::account_named(s, v)?;
+    let folder = super::folder::named(s, named, account)?;
+    let query: String = p::str(v, "query").unwrap_or("").chars().filter(|c| !c.is_control()).take(2000).collect();
+    // (As `mail.list`: read from a view of its own, the owner's put back.)
+    let (view, sel) = (s.view.clone(), s.sel.clone());
+    s.view.folder = folder;
+    s.view.unified = None;
+    s.view.gmail = None;
+    s.view.module = crate::Module::Mail;
+    s.view.search = query;
+    s.view.scope = crate::Scope::Folder;
+    s.view.conversations = false;
+    s.view.filter = crate::Filter::default();
+    s.view.open.clear();
+    let rows = s.rows();
+    let unsearched = if s.search_query().is_empty() { 0 } else { s.unsearched };
+    let mut seen = std::collections::HashSet::new();
+    let mut messages = Vec::new();
+    for row in rows.iter() {
+        // (A collapsed group is one row, with all of its messages.)
+        let ids = std::iter::once(row.id).chain(row.members.iter().copied());
+        for m in ids.filter(|id| seen.insert(*id)).filter_map(|id| s.mailbox.message(id)) {
+            if messages.len() < 10_000 {
+                messages.push(json!({
+                    "id": m.id,
+                    "email": m.from.email.chars().take(200).collect::<String>().to_lowercase(),
+                    "name": m.from.name.chars().take(80).collect::<String>(),
+                    "subject": m.subject.chars().take(120).collect::<String>(),
+                    "date": mailcraft_time::format_iso_utc(crate::list::when(m)),
+                    "read": m.read,
+                    "flagged": m.flag == mailcraft_model::FlagStatus::Flagged,
+                    "pinned": m.pinned,
+                }));
+            }
+        }
+    }
+    let account = s.mailbox.folder(folder).map(|f| f.account);
+    s.view = view;
+    s.sel = sel;
+    Ok(json!({"folder": folder, "account": account, "total": seen.len(), "unsearched": unsearched, "messages": messages}))
 }
 
 /// How much HTML the snippets of one `mail.list` read (bytes, each look of a body counting

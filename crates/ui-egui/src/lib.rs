@@ -82,6 +82,7 @@ mod rtl_dialogs_tests;
 #[cfg(test)]
 mod rtl_tests;
 pub use attachment_open::{no_kind_teller_text, sandbox_kind_text};
+pub mod assistant;
 pub mod attachment_preview;
 pub mod auto_replies;
 #[cfg(test)]
@@ -495,6 +496,9 @@ pub use unconfirmed::ConfirmedMailbox;
 /// Platform services injected by the host (file dialogs, downloads, servers, storage).
 #[derive(Default)]
 pub struct Services {
+    /// Desktop: the assistant's way to its provider and to the microphone. Absent in the browser
+    /// and the tests: there is no assistant.
+    pub assistant: Option<assistant::Host>,
     /// Local system dictionaries for the message composer, when the host provides them.
     pub spelling: Option<spelling::Host>,
     /// The Windows host reads the local Recent Items folder on a worker, only when asked by the owner.
@@ -1440,6 +1444,8 @@ pub struct UiState {
     /// it lists, up to a limit), as the owner dragged them (#145).
     pub sync_panel_width: f32,
     pub sync_panel_height: f32,
+    /// The assistant: whether it is on, and its provider (never the key).
+    pub assistant: mailcraft_assistant::Config,
     /// Folders shown collapsed in the folder pane.
     pub collapsed_folders: Vec<Id>,
     /// Mailbox files opened lately, most recent first.
@@ -1598,6 +1604,7 @@ impl Default for UiState {
             list_height: 0.0,
             sync_panel_width: sync_panel::WIDTH,
             sync_panel_height: 0.0,
+            assistant: Default::default(),
             collapsed_folders: Vec::new(),
             recent: Vec::new(),
             microsoft_client_id: String::new(),
@@ -2194,6 +2201,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Select All Text in Message",
         "Message",
         r#"{"pane": true} | {"window": number} (default: where the keys go) — the whole body of the message being read"#,
+    ),
+    (
+        "ui.assistant",
+        "Assistant",
+        "Help",
+        r#"{"value"?: bool (default: toggle)} | {"prompt": string} | {"stop": true} — the assistant's panel: open or close it, ask it something as if typed there, or stop it. What it runs is an agent's, whoever asked: sending and the like wait for the owner's click. Answers {"open", "enabled", "busy", "lines"}"#,
     ),
     (
         "ui.copyDiagnostics",
@@ -2809,6 +2822,8 @@ pub struct MailApp {
     logged_problems: problem_log::ProblemLog,
     /// Send/Receive Progress, when it is open ([`sync_panel`]).
     pub(crate) sync_panel: Option<sync_panel::Panel>,
+    /// The assistant's panel and conversation ([`assistant`]).
+    pub(crate) assistant: assistant::State,
     /// What runs now was asked for by the owner's own hand: a frame of the window that a press, a
     /// release or a key started, or a file let go over it (#152). Never so for the control
     /// channel, an agent or the background.
@@ -3085,6 +3100,7 @@ impl MailApp {
             refused_docs: RefusedReport::default(),
             logged_problems: Default::default(),
             sync_panel: None,
+            assistant: Default::default(),
             by_hand: false,
             last_error: None,
             refused: None,
@@ -3307,6 +3323,7 @@ impl MailApp {
             None if matches!(id, "ui.encryptMailbox" | "ui.decryptMailbox" | "ui.encryptionLeftovers" | "ui.showRecoveryKey") => {
                 mailbox_encryption::enabled(self)
             }
+            None if id == "ui.assistant" => self.services.assistant.is_some(),
             None if id == "ui.openDataFolder" => self.services.data_folder.is_some() && !self.data_removed,
             None if id == "ui.replaceStoredMailbox" => opening::replace_refused(self).is_none(),
             None if id == "ui.downloadStoredMailbox" => opening::download_refused(self).is_none(),
@@ -4239,6 +4256,7 @@ impl MailApp {
                 }
                 Ok(json!({}))
             }
+            "ui.assistant" => assistant::command(self, p),
             "ui.copyDiagnostics" => {
                 let text = report_problem::diagnostics(self);
                 if let Some(ctx) = &self.ctx {
@@ -7284,6 +7302,7 @@ impl MailApp {
         // Before anything can start or end a Send/Receive in this frame ([`alerts`]).
         alerts::tick(self, ctx);
         self.drain_control(ctx);
+        assistant::poll(self, ctx);
         // What is kept to show things again quickly goes once the window has been out of sight a while.
         out_of_sight::tick(self, ctx);
         // A window given back by the system while the main window is minimized.
@@ -7865,6 +7884,7 @@ impl MailApp {
         // anything reads them (#406). The agent's question is on top of everything.
         keys::gate_main(self, &ctx);
         agent_gate::keys(self, &ctx);
+        assistant::keys(self, &ctx);
         // What Command Search handed over for the Calendar, once the Calendar is in front again.
         calendar_view::after_search(self, &ctx);
         // Windows of their own (a message, an appointment), before the shortcuts: their keys are
@@ -7898,6 +7918,7 @@ impl MailApp {
             send_later::undo_bar(self, ui);
             nav::module_bar(self, ui);
             ribbon::show(self, ui);
+            assistant::show(self, ui);
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| match self.session.view.module {
                 mailcraft_engine::Module::Mail => mail_view::show(self, ui),
                 mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
@@ -8063,6 +8084,12 @@ impl MailApp {
 
     fn drain_control(&mut self, ctx: &egui::Context) {
         let Some(rx) = self.control_rx.take() else { return };
+        self.answer_requests(ctx, &rx);
+        self.control_rx = Some(rx);
+    }
+
+    /// Carry out the requests that wait in `rx`, the control channel's or the assistant's.
+    pub(crate) fn answer_requests(&mut self, ctx: &egui::Context, rx: &Receiver<ControlRequest>) {
         while let Ok(req) = rx.try_recv() {
             let reply = req.reply.clone();
             match control::handle(self, ctx, &req) {
@@ -8087,7 +8114,6 @@ impl MailApp {
                 control::Outcome::Pending => {}
             }
         }
-        self.control_rx = Some(rx);
     }
 
     fn issue_screenshots(&mut self, ctx: &egui::Context) {
