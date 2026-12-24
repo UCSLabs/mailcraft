@@ -29,14 +29,14 @@ so.
 
 ## Short description (80 characters at most)
 
-Mail, calendar, people and tasks for Microsoft accounts. Private, no tracking.
+Mail for Microsoft and Google accounts. Private, open source, no tracking.
 
 ## Full description
 
-MailCraft is mail, calendar, people and tasks for your Microsoft accounts, on your phone and
-tablet, free and open source.
+MailCraft is mail for your Microsoft and Google accounts, and calendar, people and tasks for
+Microsoft ones, on your phone and tablet, free and open source.
 
-Sign in on Microsoft's own page. MailCraft never sees your password. Add several accounts and
+Sign in on Microsoft's or Google's own page. MailCraft never sees your password. Add several accounts and
 read the mail of shared mailboxes you have been given access to.
 
 **Mail.** Folders, a fast message list with filters and swipe actions you choose, conversations,
@@ -71,6 +71,8 @@ specifications. The source and the privacy statement are at github.com/UCSLabs/m
   are left out of the full description until they are.
 - Check the merged manifest's permissions against the privacy statement's list: the release is
   planned to add notifications, exact alarms and what WorkManager brings.
+- The words about Google accounts hold only for a build with the phone's Google client id
+  (`docs/google-accounts.md`). Leave them out of the listing until a released build has it.
 - The privacy policy address is the owner's choice (the repository's `PRIVACY.md`, or a page on
   `mailcraft.work`).
 

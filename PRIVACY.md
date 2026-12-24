@@ -321,7 +321,16 @@ not in a release yet are marked "when the app is released".
   link, to the letter, before it believes it. What is asked of your account, and why, is
   [Permissions asked of a Microsoft account](#permissions-asked-of-a-microsoft-account), except that
   the phone's page doesn't ask to change your To Do lists or your mailbox settings: the phone apps
-  don't keep your tasks, rules, automatic replies or categories in step. The phone
+  don't keep your tasks, rules, automatic replies or categories in step.
+  In a version that offers Google, you can also sign in on Google's page, the same way. The phone
+  asks Google for mail and your address only, as in
+  [Permissions asked of a Google account](#permissions-asked-of-a-google-account), and its requests
+  to Google are the ones in the table above, with two differences: the page sends you back to the
+  app's own link instead of an address on your computer, and no client secret is sent, since the
+  phone's registration has none. Your mail then travels between the phone and Google's own mail
+  servers. When you remove a Google account from the phone, MailCraft asks Google to end the
+  sign-in; Google then ends MailCraft's access on your other devices too, and the app says so before
+  you confirm. The phone
   apps do not use your phone's own calendar or contacts and ask for no permission to them.
 - **Secrets.** A sign-in token is sealed with a key held in the Android Keystore (on iPhone,
   when that app is released, the Keychain), which the system keeps outside the app's own files, and the
