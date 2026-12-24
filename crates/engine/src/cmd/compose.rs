@@ -683,8 +683,10 @@ fn shown_html(m: &Message) -> Option<&str> {
     envs.iter().any(shows).then_some(html)
 }
 
+/// The pictures of `m` that `html`, its quote in a reply, refers to. (The quote has left out those
+/// the original hides; every one it kept goes with it.)
 fn shown_pictures(m: &Message, html: &str) -> Vec<Attachment> {
-    let ids = mailcraft_model::shown::shown_ids(html);
+    let ids = mailcraft_model::shown::asked_ids(html);
     m.attachments.iter().filter(|a| mailcraft_model::shown::shown_in_place(&ids, a)).cloned().collect()
 }
 

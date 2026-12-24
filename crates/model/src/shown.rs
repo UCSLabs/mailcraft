@@ -195,10 +195,18 @@ pub fn shown_ids(html: &str) -> ShownIds {
     ids
 }
 
-/// [`shown_ids`], worked out: `sources` are the addresses `html` asks for.
-fn ids_of(html: &str, mut sources: mailcraft_html::CidSources<'_>) -> ShownIds {
-    // The addresses as written, for the layout to find; and the ids they name, which are capped:
-    // however many ways one id is written, it is one.
+/// The content ids the `<img>` elements of `html` ask for, whether or not a look of it has a place
+/// for them, with the caps of [`shown_ids`]: for the quote of a reply, which keeps only the
+/// pictures the original shows and in which each one kept needs its part, though the quote's own
+/// header lines may push it past what the pane lays out.
+pub fn asked_ids(html: &str) -> ShownIds {
+    let (_, ids, cut) = asked(mailcraft_html::cid_sources(html, MAX_TOKENS));
+    ShownIds { shown: Arc::new(ids), unsettled: Arc::default(), cut }
+}
+
+/// The addresses `sources` gives, as written, for the layout to find; the ids they name, which are
+/// capped (however many ways one id is written, it is one); and whether a cap was met.
+fn asked(mut sources: mailcraft_html::CidSources<'_>) -> (HashSet<String>, HashSet<String>, bool) {
     let (mut asked, mut ids) = (HashSet::new(), HashSet::new());
     for src in sources.by_ref() {
         if ids.len() >= MAX_SHOWN_IDS {
@@ -208,10 +216,17 @@ fn ids_of(html: &str, mut sources: mailcraft_html::CidSources<'_>) -> ShownIds {
         ids.extend(names);
         asked.insert(src);
     }
+    let cut = sources.cut() || ids.len() >= MAX_SHOWN_IDS;
+    (asked, ids, cut)
+}
+
+/// [`shown_ids`], worked out: `sources` are the addresses `html` asks for.
+fn ids_of(html: &str, sources: mailcraft_html::CidSources<'_>) -> ShownIds {
+    let (asked, ids, cut) = asked(sources);
     let (found, every) = mailcraft_html::cids_shown(html, &asked);
     let shown: HashSet<String> = found.iter().filter_map(|src| names(src)).flatten().collect();
     let unsettled = if every { HashSet::new() } else { ids.difference(&shown).cloned().collect() };
-    ShownIds { shown: Arc::new(shown), unsettled: Arc::new(unsettled), cut: sources.cut() || ids.len() >= MAX_SHOWN_IDS }
+    ShownIds { shown: Arc::new(shown), unsettled: Arc::new(unsettled), cut }
 }
 
 /// The id a picture's address `src` names, as written and with `%xx` decoded, in lower case.

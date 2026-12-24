@@ -90,6 +90,19 @@ fn a_picture_an_img_asks_for_is_shown_in_place_and_goes_with_a_reply() {
     assert!(listed(&m));
 }
 
+/// A picture the pane has just room for (its last block) stays in the quote of a reply, whose
+/// header lines come before it: its file goes with it.
+#[test]
+fn a_picture_at_the_last_place_the_pane_has_goes_with_a_reply() {
+    let html = |lines: usize| format!("{}<img src=\"cid:z9@a.example\">", "<p>a</p>".repeat(lines));
+    let read = |lines: usize| mailcraft_mime_model::parse(&raw(&html(lines), "image/png", PNG_B64));
+    let last = (19_900..=20_000).rev().find(|lines| !listed(&read(*lines))).unwrap();
+    assert!(listed(&read(last + 1)));
+    let mut s = session();
+    let (pictures, sent) = reply_carries(&mut s, read(last));
+    assert_eq!((pictures.len(), sent.len()), (1, 1), "{last}");
+}
+
 fn pst_item(subject: &str, html: &str, name: &str, mime: &str, data: &[u8], hidden: bool) -> MessageSpec {
     let mut props = vec![
         (0x3705, w::int32(1)),
