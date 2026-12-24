@@ -1430,15 +1430,43 @@ fn going_on_without_the_key_keeps_the_empty_mailbox_nowhere() {
 }
 
 /// Streamer mode (#2918): the grey canvas's Off button works while the mailbox is still opening,
-/// when every command is refused and the canvas hides the password and recovery key fields.
+/// when every command is refused and the canvas hides the password and recovery key fields; and
+/// it stays off in the window the mailbox arrives in, which the host builds with the saved monitor.
 #[test]
 fn streamer_modes_off_button_works_while_the_mailbox_opens() {
-    let (mut app, _tx, _progress, _built, _control) = waiting();
+    let (mut app, tx, _progress, _built, _control) = waiting();
     app.ui.streamer_screen = "DP-1".into();
     app.streamer_hides = true;
+    let opening = app.opening.as_mut().unwrap();
+    let build = opening.build.take().unwrap();
+    opening.build = Some(Box::new(move |arrival| {
+        let mut app = build(arrival);
+        app.ui.streamer_screen = "DP-1".into();
+        app
+    }));
     assert!(app.run("ui.streamerScreen", json!({"value": ""})).is_err(), "commands wait for the mailbox");
     let mut h = harness(app);
     h.get_by_label("Turn off streamer mode").click();
     h.run_steps(2);
     assert!(h.state().ui.streamer_screen.is_empty());
+    tx.send(Arrival::opened(mailbox(1), None)).unwrap();
+    h.run_steps(2);
+    assert!(!h.state().is_opening());
+    assert!(h.state().ui.streamer_screen.is_empty());
+}
+
+/// Streamer mode (#2918): a mailbox that arrives while a screen is shared stays behind the grey
+/// canvas in the frame it arrives in, which is drawn before the host looks at the share again.
+#[test]
+fn a_mailbox_that_opens_during_a_share_stays_behind_the_grey_canvas() {
+    let (mut app, tx, _progress, _built, _control) = waiting();
+    app.ui.streamer_screen = "DP-1".into();
+    (app.streamer_hides, app.streamer_casting) = (true, true);
+    let mut h = harness(app);
+    tx.send(Arrival::opened(mailbox(3), None)).unwrap();
+    h.run_steps(1);
+    assert!(!h.state().is_opening());
+    assert!(h.state().streamer_hides && h.state().streamer_casting);
+    h.get_by_label("Turn off streamer mode");
+    assert!(h.query_by_label_contains("Note 0").is_none());
 }

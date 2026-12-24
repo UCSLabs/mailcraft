@@ -8,7 +8,8 @@
 //! streamer mode is on; nothing is sent anywhere. PipeWire doesn't say which monitor a stream
 //! shows, so the owner names it in Options.
 
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 pub const NONE: u8 = 0;
@@ -17,9 +18,41 @@ pub const CASTING: u8 = 1;
 /// hides rather than shows.
 const UNKNOWN: u8 = 2;
 
-static STATE: AtomicU8 = AtomicU8::new(UNKNOWN);
-/// When `pw-cli` last answered, in ms since [`SINCE`].
-static ANSWERED: AtomicU64 = AtomicU64::new(0);
+/// The watch's last answer, under one lock: read with its time, and one asked before streamer mode
+/// went Off can't land after the Off forgot the last.
+pub struct Answer {
+    pub state: u8,
+    /// When `pw-cli` gave it, in ms since [`SINCE`].
+    pub at: u64,
+    /// How many times streamer mode has gone Off.
+    pub offs: u64,
+}
+
+impl Answer {
+    pub const fn new() -> Answer {
+        Answer { state: UNKNOWN, at: 0, offs: 0 }
+    }
+
+    /// Streamer mode went Off: the answer is forgotten, and one being asked now will be dropped.
+    pub fn forget(&mut self) {
+        self.state = UNKNOWN;
+        self.offs += 1;
+    }
+
+    /// Takes the answer `state` given at `at`, asked when there had been `offs` Offs: `None` if
+    /// there has been one since (it's dropped: a share may have started after it was asked), else
+    /// whether to draw at once (a changed answer, or one after a stale one, which hid).
+    pub fn take(&mut self, offs: u64, state: u8, at: u64) -> Option<bool> {
+        if self.offs != offs {
+            return None;
+        }
+        let redraw = self.state != state || at.saturating_sub(self.at) > FRESH_MS;
+        (self.state, self.at) = (state, at);
+        Some(redraw)
+    }
+}
+
+static ANSWER: Mutex<Answer> = Mutex::new(Answer::new());
 static SINCE: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 static STARTED: std::sync::Once = std::sync::Once::new();
 /// Streamer mode is on ([`casting`] was asked, [`off`] not since): the watch runs `pw-cli` only
@@ -37,6 +70,10 @@ const PROBE_AGAIN_MS: u64 = 5000;
 /// How long "no screen is shared" holds: a `pw-cli` that hangs as sharing starts never says
 /// otherwise, so an answer older than this hides as an unknown one does. (It answers twice a second.)
 pub const FRESH_MS: u64 = 2000;
+
+fn answer() -> MutexGuard<'static, Answer> {
+    ANSWER.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn now_ms() -> u64 {
     u64::try_from(SINCE.get_or_init(Instant::now).elapsed().as_millis()).unwrap_or(u64::MAX)
@@ -58,9 +95,12 @@ pub fn casting(ctx: &egui::Context) -> bool {
         }
     });
     ON.store(true, Ordering::Relaxed);
-    let now = now_ms();
-    let age = now.saturating_sub(ANSWERED.load(Ordering::Relaxed));
-    if !shows_mail(STATE.load(Ordering::Relaxed), age) {
+    let (state, at) = {
+        let last = answer();
+        (last.state, last.at)
+    };
+    let age = now_ms().saturating_sub(at);
+    if !shows_mail(state, age) {
         return true;
     }
     // A frame when the answer goes stale, in case no fresh one comes to ask for it.
@@ -72,7 +112,7 @@ pub fn casting(ctx: &egui::Context) -> bool {
 /// that turning it on again hides until a new one comes (a share may have started meanwhile).
 pub fn off() {
     if ON.swap(false, Ordering::Relaxed) {
-        STATE.store(UNKNOWN, Ordering::Relaxed);
+        answer().forget();
     }
 }
 
@@ -110,6 +150,8 @@ fn list_nodes() -> std::io::Result<std::process::Output> {
 fn watch(ctx: &egui::Context) {
     let mut warned = false;
     loop {
+        // Before `ON`: an Off after this drops the answer (`Answer::take`).
+        let offs = answer().offs;
         // Streamer mode is Off: no pw-cli until it is on again.
         if !ON.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(500));
@@ -131,10 +173,11 @@ fn watch(ctx: &egui::Context) {
                 UNKNOWN
             }
         };
-        let at = now_ms();
-        // A changed answer, or one after a stale one (which hid), is drawn at once.
-        let stale = at.saturating_sub(ANSWERED.swap(at, Ordering::Relaxed)) > FRESH_MS;
-        if STATE.swap(now, Ordering::Relaxed) != now || stale {
+        let Some(redraw) = answer().take(offs, now, now_ms()) else {
+            // Turned Off while pw-cli ran: asked again as soon as streamer mode is back on.
+            continue;
+        };
+        if redraw {
             ctx.request_repaint();
         }
         std::thread::sleep(Duration::from_millis(500));

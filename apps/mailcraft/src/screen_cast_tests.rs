@@ -36,3 +36,19 @@ fn no_share_holds_only_while_the_answer_is_fresh() {
     assert!(!shows_mail(NONE, FRESH_MS + 1));
     assert!(!shows_mail(CASTING, 0));
 }
+
+/// Streamer mode turned Off and on again while `pw-cli` was asked (#2918): its answer is dropped,
+/// as a share may have started meanwhile, and the window hides until one asked since comes.
+#[test]
+fn an_answer_asked_before_an_off_is_dropped() {
+    use crate::screen_cast::{Answer, NONE, shows_mail};
+    let mut last = Answer::new();
+    assert_eq!(last.take(last.offs, NONE, 1000), Some(true));
+    assert_eq!(last.take(last.offs, NONE, 1500), Some(false), "the same answer, still fresh");
+    let asked = last.offs;
+    last.forget();
+    assert_eq!(last.take(asked, NONE, 2000), None);
+    assert!(!shows_mail(last.state, 0));
+    assert_eq!(last.take(last.offs, NONE, 2500), Some(true));
+    assert!(shows_mail(last.state, 0));
+}
