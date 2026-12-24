@@ -725,6 +725,47 @@ fn a_new_one_is_at_the_first_of_the_two_and_whole_days_are_at_neither() {
     }
 }
 
+/// Whole days stay the same days when the calendar is shown by another clock while the question is
+/// up, or right after the yes. So the yes to a single whole-day appointment saves it, also where
+/// midnight comes twice by one of the two clocks (the Azores on 2026-10-25), at the start of the
+/// first day or the end of the last.
+#[test]
+fn whole_days_are_the_ones_named_by_whichever_clock_they_are_shown() {
+    let (azores, utc) = ("Atlantic/Azores", "UTC");
+    let mut lost = Vec::new();
+    for (was, now) in [(azores, utc), (utc, azores)] {
+        for (first, last) in [("2026-10-25", "2026-10-25"), ("2026-10-23", "2026-10-24"), ("2026-10-16", "2026-10-16")] {
+            for (new, after_the_yes) in [(false, false), (false, true), (true, false), (true, true)] {
+                let mut w = in_zone(Zone::named(was).unwrap());
+                let mut params = json!({"title": "Planning", "start": first, "end": last, "allDay": true});
+                if new {
+                    params["new"] = json!("appointment");
+                } else {
+                    params = json!({"event": planning(&mut w, params)});
+                }
+                opened(&mut w, params);
+                w.run_steps(4);
+                testing::text(&mut w, " A");
+                let (what, rx) = asked(&mut w, json!({"do": "save"}));
+                if after_the_yes {
+                    answer(w.state_mut(), true);
+                }
+                unasked(&mut w, "view.timeZone", json!({"zone": now}));
+                if !after_the_yes {
+                    assert_eq!(asked(&mut w, json!({"do": "save"})).0, what, "the question reads the same");
+                    answer(w.state_mut(), true);
+                }
+                let said = rx.try_recv().unwrap();
+                w.run_steps(4);
+                if said["ok"] != true || starts(&w, "Planning A") != [format!("{first}T00:00:00")] {
+                    lost.push(format!("{first} to {last}, {was} to {now}, new: {new}, after the yes: {after_the_yes}: {}", said["error"]));
+                }
+            }
+        }
+    }
+    assert!(lost.is_empty(), "{} of 24 not saved on the yes:\n{}", lost.len(), lost.join("\n"));
+}
+
 /// A series is said by its first day and one of it by its own, so by the clocks of that day; by
 /// another zone's clock that one can be in the second of the two.
 #[test]
@@ -1095,4 +1136,69 @@ fn a_field_that_is_tidied_in_the_frame_that_saves_is_saved() {
     testing::key(&mut w, egui::Key::Tab);
     w.run_steps(4);
     assert_eq!(event(&w, id).end.iso(), "2026-10-16T14:00:00");
+}
+
+/// What `ui.eventWindow` without `do` answers an agent of the window `window`.
+fn looked(w: &mut Window, window: Id) -> Value {
+    allowed(w, "ui.eventWindow", json!({"window": window}), Vec::new()).0.unwrap()
+}
+
+/// An agent is answered before the window saves or sends, at the yes or, allowed to send in
+/// advance, at once. The answer says that it is still to be done (`pending`), as the window's state
+/// does until the window is drawn. What came of it can then be seen, also when nothing did: one
+/// without a title isn't saved.
+#[test]
+fn an_agent_is_told_that_the_window_has_still_to_do_it_and_can_see_what_came_of_it() {
+    for action in ["save", "saveAndClose", "send"] {
+        for (title, in_advance) in [("Planning", false), ("Planning", true), ("", false), ("", true)] {
+            let case = format!("{action} \u{201c}{title}\u{201d}, allowed in advance: {in_advance}");
+            let mut w = testing::window("view.calendar");
+            let window = opened(&mut w, json!({"new": "appointment", "title": title, "start": "2026-10-16T09:00", "end": "2026-10-16T10:00"}));
+            let params = json!({"window": window, "do": action});
+            let told = if in_advance {
+                allowed(&mut w, "ui.eventWindow", params, vec![Class::Send]).0.unwrap()
+            } else {
+                let (_, rx) = asked(&mut w, params);
+                answer(w.state_mut(), true);
+                rx.try_recv().unwrap()
+            };
+            assert_eq!((&told["ok"], &told["result"]["pending"]), (&json!(true), &json!(action)), "{case}: {told}");
+            let before = looked(&mut w, window);
+            assert_eq!((&before["result"]["pending"], &before["result"]["event"]), (&json!(action), &Value::Null), "{case}: {before}");
+            let count = w.state().session.mailbox.events.len();
+            w.run_steps(4);
+            let after = looked(&mut w, window);
+            let day = unasked(&mut w, "calendar.list", json!({"from": "2026-10-16", "to": "2026-10-16"})).to_string();
+            let made = w.state().session.mailbox.events.len() - count;
+            if title.is_empty() {
+                assert_eq!((&after["ok"], &after["result"]["event"], made), (&json!(true), &Value::Null, 0), "{case}: {after}");
+            } else {
+                assert!(made == 1 && day.contains("\"Planning\""), "{case}: {day}");
+                assert_eq!((after["ok"] == true, after["result"]["event"].is_u64()), (action == "save", action == "save"), "{case}: {after}");
+            }
+            assert_eq!(after["result"]["pending"], Value::Null, "{case}: {after}");
+        }
+    }
+}
+
+/// The same when something changes between the yes and the save: the agent, answered by then, finds
+/// what the owner is told in the status bar's line.
+#[test]
+fn an_agent_can_see_that_a_change_after_the_yes_stopped_the_save() {
+    let mut w = testing::window("view.calendar");
+    let id = planning(&mut w, json!({}));
+    let window = opened(&mut w, json!({"event": id}));
+    w.run_steps(4);
+    testing::text(&mut w, " A");
+    let (_, rx) = asked(&mut w, json!({"window": window, "do": "saveAndClose"}));
+    answer(w.state_mut(), true);
+    assert_eq!(rx.try_recv().unwrap()["result"]["pending"], "saveAndClose");
+    unasked(&mut w, "calendar.edit", json!({"id": id, "location": "Room 2"}));
+    w.run_steps(4);
+    let after = looked(&mut w, window)["result"].clone();
+    assert_eq!((&after["pending"], &after["dirty"]), (&Value::Null, &json!(true)), "still open, and not saved: {after}");
+    let ctx = w.ctx.clone();
+    let status = crate::control::inspect(w.state_mut(), &ctx)["status"].clone();
+    assert_eq!(status, "Nothing was done: what the agent asked about changed after you were asked.");
+    assert_eq!(starts(&w, "Planning A").len(), 0);
 }

@@ -193,6 +193,18 @@ window gives the people.) The window saves or sends a moment after the yes, when
 if anything has changed by then, or the owner changes it in that very moment, it doesn't, and the
 status bar says so (#2233).
 
+The agent is answered before that: at the yes, or at once when `send` is allowed in advance. `ok`
+says that the window was told to save or send, not that it has, and `"pending"` beside it (`save`,
+`saveAndClose` or `send`) says that this is still to be done. It can come to nothing: something
+changed, as above, the title is missing, or the owner says no to what the window asks them first
+(about mail to the people invited, say). The agent isn't told, but it can look. `ui.eventWindow` with
+the window's number and without `do` has `pending` until the window is done with it, `confirm` while
+it asks the owner. After that, `calendar.list` (`list_events`) has what was saved, when it is asked
+for those days and, if that calendar isn't shown, for the calendar by its id (`calendars`). The
+window of a new appointment that was saved has its `event`, and one that was to close or send has
+closed (it also closes when its appointment is deleted, so look in the calendar). `ui_inspect` has
+the last thing the status bar said, under `status`; that can be about something earlier (#2233).
+
 **Whom the gate binds.** An agent that reaches MailCraft only through MCP. The control channel
 takes a request without the bridge's `agent` marking for the owner's own script, and runs it
 without asking. An agent that can run a shell or read files as the same user is outside the gate:

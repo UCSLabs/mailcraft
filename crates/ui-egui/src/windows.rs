@@ -741,6 +741,17 @@ fn event_state(window: &Open) -> Value {
         "recurrence": form.is_some_and(|f| f.modal()),
         "asking": window.asking,
     });
+    // What it was told to do and hasn't done yet, and may still not do: until it is next drawn, and
+    // then until the owner answers, when it has to ask them something first (`confirm`).
+    let still = match window.ask {
+        Some(Ask::Save) => Some("save"),
+        Some(Ask::SaveAndClose) => Some("saveAndClose"),
+        Some(Ask::Send) => Some("send"),
+        None => window.what.form().is_some_and(Form::waiting).then_some("confirm"),
+    };
+    if let Some(still) = still {
+        state["pending"] = json!(still);
+    }
     // How much it matters, whether it is (to be) a Teams meeting, and the link to join it by.
     if let Some((importance, online, link)) = form.map(|f| f.meeting_state()) {
         state["importance"] = json!(importance);
@@ -2833,9 +2844,12 @@ mod tests {
             let said = harness.state_mut().execute("ui.eventWindow", json!({"window": w, "do": told}));
             assert!(said.as_ref().is_err_and(|e| e.to_string().contains("which the owner was asked about")), "{told}: {said:?}");
         }
+        let state = |harness: &mut Harness| run(harness, "ui.eventWindow", json!({"window": w}))["pending"].clone();
+        assert_eq!(state(&mut harness), "confirm", "it isn't done with it until the owner answers");
         // No: the window is still there with what was typed, and nothing went anywhere.
         press(&mut harness, Key::Escape);
         harness.run_steps(8);
+        assert_eq!(state(&mut harness), Value::Null);
         assert!(harness.state().dialog.is_none() && harness.state().windows.len() == 1 && windows(&mut harness)[0]["dirty"] == true);
         assert!(event_named(&harness, "Retro").is_none() && mail(&harness).len() == 1);
         // Yes: it is made, the invitation goes, and the window closes.

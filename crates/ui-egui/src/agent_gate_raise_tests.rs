@@ -571,7 +571,7 @@ fn a_meetings_window_told_to_send_keeps_the_send_until_it_is_drawn() {
     for said in refused {
         assert!(said["error"].as_str().unwrap_or_default().contains("still has a save or a send to do"), "{said}");
     }
-    assert_eq!(shown["result"]["window"], window, "{shown}");
+    assert_eq!((&shown["result"]["window"], &shown["result"]["pending"]), (&json!(window), &json!("send")), "{shown}");
 }
 
 /// The same with a question up and the main window on screen: the meeting's window, which waited
