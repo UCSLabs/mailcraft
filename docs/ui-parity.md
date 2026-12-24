@@ -139,12 +139,33 @@ people use Outlook's to be told of some mail alone, and for a Gmail account set 
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-19 | patch | #2937: on macOS the menu bar's items act on the window of its own that has the keyboard, or are greyed there, instead of acting on the main window's selection |
+| 2026-12-19 | patch | #2932: Folder pane: the totals of Drafts, the Outbox and Junk Email are drawn in square brackets |
+| 2026-12-18 | minor | #2668: after moving or deleting, the selection goes on the way the arrow keys were going by default (below after a click), or always to the row below or always to the row above, as File › Options › Mail says |
+| 2026-12-17 | minor | #2935: Folder pane: a collapsed folder shows the unread mail under it |
+| 2026-12-17 | minor | #2904: All Inboxes and the other rows of All Accounts can be put among the Favorites from their right-click menu, kept in the mailbox alone |
+| 2026-12-17 | patch | #2873: HTML signatures follow the text without an eight-line editor minimum in new messages, replies and forwards |
+| 2026-12-17 | minor | #2776: the Reminders window's cards, mirrored in right-to-left languages |
+| 2026-12-16 | minor | #2727: Module bar and folder pane: Folders after Tasks (Ctrl+6) shows the pane as Outlook's folder list, an icon before each folder and each account's calendars, contacts folders and tasks under it, opening in their modules |
+| 2026-12-15 | minor | #2817: Message list: View › Highlight Unread Messages puts a bar in the accent down an unread row's left edge in place of the dot, with its subject and time in the accent; off unless turned on |
+| 2026-12-14 | minor | #2859: on macOS the Dock icon shows the number of unread messages the tray's dot stands for, with a switch in File › Options › General |
+| 2026-12-13 | minor | #2086: Title bar search: the words of the search in view are tinted in the list and the reading pane |
+| 2026-12-12 | minor | #2734: reading pane header: a To, Cc or Bcc line wider than the pane has an arrow at its end that opens it and folds it again |
+| 2026-12-12 | patch | #1755: On macOS the tray icon is a one-colour menu bar template image with an unread dot at its top right; other platforms keep the app icon with the red circle |
+| 2026-12-11 | patch | #2720 uses Command+T for Mark as Read on macOS and keeps Command+Q for Quit. |
+| 2026-12-09 | patch | #2561: an online archive's mail in view, Manage Rules opens on the mailbox's rules |
+| 2026-12-09 | minor | #1772: Message list: Copy to Folder on a message's right-click menu, and Ctrl+drag (Option on a Mac) onto a folder copies |
+| 2026-12-09 | minor | #1702: People: View › Arrange By First Name |
+| 2026-12-08 | patch | #775: Folder pane: People's account choices and Address Book follow the pane's order, an online archive's address list right after its account's |
+| 2026-12-08 | minor | #2484: Composer: the text being written follows View › Zoom, Ctrl and the wheel over it included, on the screen alone |
+| 2026-12-08 | minor | #2172: Composer: Write messages on a light background in the dark theme |
 | 2026-12-07 | patch | #2215: HTML signature previews, composing and reopened drafts preserve embedded raster images, explicit dimensions and supported formatting, including linked files |
 | 2026-12-07 | minor | #2342: a message's window has Archive and Move to Folder, closing after successful filing and wrapping at narrow widths |
 | 2026-12-07 | patch | #2433: right-to-left: File pages and Folder Properties named by what is mirrored |
 | 2026-12-06 | minor | #2257: Rules: Create Rule… on a message's right-click menu and in Home › Rules, offering the message's sender, subject and the address it was sent to as conditions to tick |
 | 2026-12-05 | minor | #2369: Tasks shows the To-Do List, the tasks and the flagged messages together (every account's under All accounts; a shared mailbox's are left out), or the tasks alone; a message is ticked off with Mark Complete and taken off with Clear Flag, through Mail's flag commands; Next Week among the due-date groups |
 | 2026-12-05 | minor | #775: File › Info says which account is the default one, and Set as default chooses another |
+| 2026-12-04 | minor | #2370: Folder pane: Move Items and Copy Items show the folders as a tree opened down to the folder in view, folders open and close, and a search keeps the folders above each match |
 | 2026-12-04 | minor | Send/Receive Progress: an Exchange server account's folder on screen is read by itself after the selection settles, and first after the Inbox in a Send/Receive |
 | 2026-12-04 | patch | #2340: the desktop main window remembers its size across launches at every interface scale. |
 | 2026-12-03 | patch | #2110: a reply too long for the server is refused with the reason, never cut |

@@ -90,6 +90,12 @@ pub fn specs() -> Vec<CommandSpec> {
                 r#"{"index": number, "id"?: number, "confirmed"?: bool} — opens the file with the computer's own program for it, in the MailCraft window only (never for an agent). Programs, scripts, shortcuts, installers and disk images are refused: save them instead. Office files with macros, web pages, Markdown, and keys, certificates and signatures are asked about first: the window asks, and any other caller passes `"confirmed": true` once the owner said yes. Anywhere else answers why it opened nothing"#,
             )
             .selection(needs_message),
+        CommandSpec::new("mail.openAttachmentWith", "Open Attachment With…", "Attachments › Actions", open_attachment)
+            .pure()
+            .params(
+                r#"{"index": number, "id"?: number, "confirmed"?: bool} — as `mail.openAttachment`, but the system asks the owner which program to open the file with, in a window of its own; only where the system has one (Windows). Never for an agent; anywhere else answers why it opened nothing"#,
+            )
+            .selection(needs_message),
         CommandSpec::new("mail.saveAttachment", "Save Attachment", "Attachments › Actions", save_attachment)
             .pure()
             .params(r#"{"index": number, "id"?: number, "path"?: string} — without a path, answers the bytes as base64 `data`"#)

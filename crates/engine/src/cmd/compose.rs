@@ -873,7 +873,13 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
                 shown_pictures(&m, &html)
             };
             pictures.extend(written);
-            Some(Quote { text, html, pictures, forward: mode == ComposeMode::Forward })
+            Some(Quote {
+                text,
+                html,
+                pictures,
+                forward: mode == ComposeMode::Forward,
+                encrypted: s.mailbox.message(m.id).is_some_and(|o| s.stored_encrypted(o)),
+            })
         }
         _ => None,
     };
@@ -1430,6 +1436,16 @@ fn restored_signature<'h>(m: &Message, html: &'h str, quote_at: Option<usize>) -
     Some((before, InsertedSignature { text, html: Some(cleaned), parts, ..Default::default() }, after))
 }
 
+/// Whether the original quoted in `m`, a draft opened again or a sent message to send again, was
+/// an Encrypted message (`Quote::encrypted`): `m` itself is, or the original it says it answers
+/// is, as far as that original is still here and the same message. One whose original isn't
+/// known (it doesn't say, or that is gone) counts as one, so its pictures are asked about before
+/// they are opened (#288).
+fn quoted_encrypted(s: &Session, m: &Message) -> bool {
+    let original = m.answers.as_ref().and_then(|a| s.mailbox.message(a.message).filter(|o| a.message_id.is_empty() || o.message_id == a.message_id));
+    s.stored_encrypted(m) || original.is_none_or(|o| s.stored_encrypted(o))
+}
+
 /// The message being written made again from `m` (a draft opened, a sent message to send again):
 /// its recipients, subject, text, files and the original quoted under it as they were.
 fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
@@ -1481,7 +1497,13 @@ fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
                 Some(own),
                 // (A draft of a forward says so, `answers_of`; one that says nothing, its original
                 // gone before it was saved, is taken for one: its pictures go rather than are lost.)
-                Some(Quote { text, html: quoted, pictures, forward: m.answers.as_ref().is_none_or(|a| a.forward) }),
+                Some(Quote {
+                    text,
+                    html: quoted,
+                    pictures,
+                    forward: m.answers.as_ref().is_none_or(|a| a.forward),
+                    encrypted: quoted_encrypted(s, m),
+                }),
             )
         }
         None => (m.body.html.clone(), None),
