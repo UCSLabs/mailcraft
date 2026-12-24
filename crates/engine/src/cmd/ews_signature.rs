@@ -116,7 +116,10 @@ pub(crate) fn take(mb: &mut Mailbox, account: Id, found: &EwsSignature) -> Optio
     // descriptions, as `signature.html` does.
     let body = match rich {
         None => RichText::from_plain(text),
-        Some(rich) if !rich.has_words() => RichText::from_plain(if text.is_empty() { mailcraft_html::to_text(html) } else { text.to_owned() }.trim()),
+        Some(rich) if !rich.has_words() && text.chars().any(char::is_alphanumeric) => RichText::from_plain(text),
+        Some(rich) if !mailcraft_mime_model::rich::stands_for(&rich, html) => {
+            RichText::from_plain(if text.is_empty() { mailcraft_html::to_text(html) } else { text.to_owned() }.trim())
+        }
         Some(rich) => rich,
     };
     let at = mb.signatures.iter().position(|x| x.name.eq_ignore_ascii_case(&name));

@@ -272,7 +272,11 @@ pub(crate) fn load(path: &Path) -> Result<Signature, String> {
             }
             // As `signature.html` does: HTML with no words (a logo alone) shows its pictures' descriptions.
             let rich = mailcraft_engine::mime::rich::from_html(text);
-            let rich = if !rich.has_words() { mailcraft_model::rich::RichText::from_plain(mailcraft_html::to_text(text).trim()) } else { rich };
+            let rich = if !mailcraft_engine::mime::rich::stands_for(&rich, text) {
+                mailcraft_model::rich::RichText::from_plain(mailcraft_html::to_text(text).trim())
+            } else {
+                rich
+            };
             signature.set_body(rich).map_err(|e| e.to_string())?;
             signature.set_html(Some(text.to_string())).map_err(|e| e.to_string())?;
         } else {

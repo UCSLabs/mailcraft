@@ -400,7 +400,7 @@ pub(crate) fn picture_places(text: &RichText, id: u32) -> Vec<usize> {
 /// An HTML signature's editable copy, or its pictures' descriptions when it has no words.
 pub(super) fn html_stand_in(html: &str) -> RichText {
     let rich = mailcraft_mime_model::rich::from_html(html);
-    if rich.has_words() { rich } else { RichText::from_plain(mailcraft_html::to_text(html).trim()) }
+    if mailcraft_mime_model::rich::stands_for(&rich, html) { rich } else { RichText::from_plain(mailcraft_html::to_text(html).trim()) }
 }
 
 fn html(s: &mut Session, v: &Value) -> CmdResult {

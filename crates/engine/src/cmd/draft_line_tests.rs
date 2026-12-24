@@ -93,12 +93,16 @@ fn a_line_pasted_into_a_plain_text_message_is_dashes() {
     run(&mut s, "compose.formatPlain", json!({}));
     run(&mut s, "edit.paste", json!({"html": "<div>A</div><hr><div>B</div>"}));
     assert!(compose(&s).body.text().text().contains("A\n----------\nB"), "{:?}", compose(&s).body.text().text());
+    run(&mut s, "edit.paste", json!({"html": "<ul><li>C<hr><hr>D</li></ul>"}));
+    assert!(compose(&s).body.text().text().contains("C\n----------\n----------\nD"), "{:?}", compose(&s).body.text().text());
 }
 
 #[test]
 fn an_html_signature_of_a_logo_and_a_line_still_says_what_the_logo_shows() {
     let text = super::signature::html_stand_in("<hr><img src=\"https://lumen.example/logo.png\" alt=\"Lumen logo\">");
     assert!(text.to_plain().contains("Lumen logo"), "{}", text.to_plain());
+    // Of a line alone, it is the line.
+    assert!(super::signature::html_stand_in("<div><hr></div>").has_rules());
 }
 
 #[test]

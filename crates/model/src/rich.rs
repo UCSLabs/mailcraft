@@ -1279,7 +1279,7 @@ impl RichText {
             }
             for (n, run) in p.runs.iter().enumerate() {
                 // (A horizontal line has a line of its own.)
-                if n > 0 && (run.rule || p.runs.get(n - 1).is_some_and(|r| r.rule)) {
+                if n > 0 && !out.ends_with('\n') && (run.rule || p.runs.get(n - 1).is_some_and(|r| r.rule)) {
                     out.push('\n');
                 }
                 if let Some(table) = &run.table {

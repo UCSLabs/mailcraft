@@ -884,6 +884,9 @@ fn a_line_at_the_start_of_an_item_is_that_items() {
     // With text on both sides the item stays one, with the blank line it has.
     assert_eq!(items("<ol><li>Intro<hr>Two<hr>End</li><li>Three</li></ol>"), of(&[(n, "Intro-Two-End"), (n, "Three")]));
     assert_eq!(items("<ol><li><hr><br>Two</li><li>Three</li></ol>"), of(&[(n, "-\u{2028}Two"), (n, "Three")]));
+    // A blank line below it at the end of an item is the item's.
+    assert_eq!(from_html("<ol><li>One<hr><br></li><li>Two</li><li><hr><br></li><li><hr>Four</li></ol>").to_plain().matches(". ").count(), 4);
+    assert!(from_html("<ol><li>One<hr><br><ul><li>In</li></ul></li><li>Two</li></ol>").to_plain().contains("2. Two"));
     // The blank lines before a line stay too.
     let blank = to_html(&from_html_with_pictures("<ol><li>One<br><br><hr>Two</li><li><hr><br><hr>x</li></ol>", &mut |_| None));
     assert!(blank.contains("One<br><br><hr>Two") && blank.contains("<hr><br><hr>x"), "{blank}");
@@ -892,7 +895,16 @@ fn a_line_at_the_start_of_an_item_is_that_items() {
     let several = items("<ol><li>a<br>b<hr>c<br>d</li><li>e</li></ol>");
     assert_eq!(several, of(&[(n, "a"), (n, "b-c"), (n, "d"), (n, "e")]));
     // A line isn't put in the item before its own, and one after an inner list keeps the outer numbers going.
-    assert_eq!(items("<ol><li>One</li><li><div style='background:#ffc'><hr>Two</div></li></ol>")[0], of(&[(n, "One")])[0]);
+    // In a box the item starts with, it brings the item's number, once.
+    let boxed = |inner: &str| items(&format!("<ol><li>One</li><li><div style='background:#ffc'>{inner}</li><li>Three</li></ol>"));
+    assert_eq!(boxed("<hr></div>"), of(&[(n, "One"), (n, "-"), (n, "Three")]));
+    assert_eq!(boxed("<hr>Two</div>"), of(&[(n, "One"), (n, "-Two"), (n, "Three")]));
+    assert_eq!(boxed("<hr></div>Two"), of(&[(n, "One"), (n, "-Two"), (n, "Three")]));
+    let nested = "<ol><li>One</li><li><div style='background:#ffc'><div style='background:#cff'><hr>a</div></div>b</li><li>Three</li></ol>";
+    assert_eq!(from_html(nested).to_plain(), "1. One\n2. ----------\na\nb\n3. Three");
+    // A list inside the box has markers of its own.
+    let inner = boxed("<ul><li>In<hr></li></ul></div>");
+    assert!(inner.contains(&(b, "In-".to_string())), "{inner:?}");
     let outer = from_html("<ol><li>One<ul><li>In</li></ul><hr></li><li>Two</li></ol>").to_plain();
     assert!(outer.contains("2. Two"), "{outer}");
     // Text of the outer item after an inner list isn't the inner one's.
@@ -920,4 +932,30 @@ fn a_line_counts_when_an_original_is_near_the_size_limit() {
         paragraphs_fit(&[Paragraph::new(vec![text, Run::rule()], ListKind::None)])
     };
     assert!(fits(3) && !fits(2));
+}
+
+#[test]
+fn a_line_between_two_items_leaves_the_numbers_going() {
+    let word = |n: u32, look: &str, t: &str| {
+        format!("<p class=MsoListParagraph style='mso-list:l0 level1 lfo1{look}'><span style='mso-list:Ignore'>{n}.</span>{t}</p>")
+    };
+    for html in [
+        "<ol><li>One</li><hr><li>Two</li></ol>".to_string(),
+        "<ol><li>One</li><hr><hr><li>Two</li></ol>".to_string(),
+        "<ol><li>One</li><ul><li>a</li></ul><hr><ul><li>b</li></ul><li>Two</li></ol>".to_string(),
+        "<ol><li>One</li><div style='background:#ffc'><hr><br><hr></div><li>Two</li></ol>".to_string(),
+        format!("{}<hr>{}", word(1, "", "One"), word(2, "", "Two")),
+        format!("{}{}", word(1, ";border-bottom:solid windowtext 1.0pt", "One"), word(2, "", "Two")),
+    ] {
+        let t = from_html(&html);
+        assert!(t.has_rules() && t.to_plain().contains("2. Two"), "{html}: {:?}", t.to_plain());
+        let pictures = |html: &str| from_html_with_pictures(html, &mut |_| None);
+        assert_eq!(pictures(&to_html(&t)), t, "{html}");
+    }
+    // Between two lists it is a paragraph of its own.
+    let apart = from_html("<ol><li>One</li></ol><hr><ol><li>Two</li></ol>").to_plain();
+    assert!(apart.contains("1. Two"), "{apart}");
+    // The plain part has the blank lines the HTML has.
+    let spaced = from_html_with_pictures("<ol><li>One<br><br><hr><br>Two</li></ol>", &mut |_| None);
+    assert_eq!(spaced.to_plain(), "1. One\n\n----------\n\nTwo");
 }

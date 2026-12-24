@@ -900,7 +900,7 @@ impl Reader {
                         }
                         item.runs.push(Run::rule());
                     } else {
-                        self.gap(b.space);
+                        self.gap_before(leads.map(|(marker, depth)| (marker, *depth)), b.space);
                         let (list, level) = leads.map_or((ListKind::None, 0), |(marker, depth)| list_of(marker, *depth));
                         if leads.is_some() {
                             *open = Some((b.item, self.out.len()));
@@ -924,10 +924,12 @@ impl Reader {
                         mailcraft_html::Align::Center => Align::Center,
                         mailcraft_html::Align::Right => Align::Right,
                     };
-                    // The text after a line in an item goes on in it, a blank line before it too.
-                    let goes_on = here && self.out.last().and_then(|p| p.runs.last()).is_some_and(|r| r.rule);
+                    // The text after a line in an item goes on in it, a blank line before it too. So
+                    // does text with the item's marker, when a line in a box brought that before it.
+                    let after_line = self.out.last().and_then(|p| p.runs.last()).is_some_and(|r| r.rule);
+                    let goes_on = here && (after_line || list != ListKind::None);
                     if !goes_on {
-                        self.gap(b.space);
+                        self.gap_before(if let BlockKind::ListItem { marker, depth } = kind { Some((marker, *depth)) } else { None }, b.space);
                     }
                     // (What splits off it is of its kind, as the lines of any item are.)
                     let (list, level) = self.out.last().filter(|_| goes_on).map_or((list, level), |item| (item.list, item.level));
@@ -936,9 +938,10 @@ impl Reader {
                     if goes_on && at < self.out.len() {
                         let text = self.out.remove(at);
                         if let Some(item) = at.checked_sub(1).and_then(|i| self.out.get_mut(i)) {
-                            if b.space > 0 {
-                                item.runs.push(Run::plain(LINE_BREAK.to_string().repeat(usize::from(b.space))));
-                                self.lines = self.lines.saturating_add(usize::from(b.space));
+                            let breaks = usize::from(b.space).saturating_add(usize::from(!after_line));
+                            if breaks > 0 {
+                                item.runs.push(Run::plain(LINE_BREAK.to_string().repeat(breaks)));
+                                self.lines = self.lines.saturating_add(breaks);
                             }
                             item.runs.extend(text.runs);
                         }
@@ -1008,6 +1011,34 @@ impl Reader {
         self.copies = copies;
         self.short |= short;
         Some(table)
+    }
+
+    /// What stands between a list item (its marker and depth) and the item before it: lines, and
+    /// `space` blank lines below one. They are that item's when the list goes on: paragraphs of
+    /// their own would end it, and its numbers start again.
+    fn gap_before(&mut self, item: Option<(&Marker, u8)>, space: u8) {
+        // (A first item that is in no other list may be the first of another list.)
+        let goes_on = item.is_some_and(|(marker, depth)| depth > 0 || matches!(marker, Marker::Number(n) if *n > 1));
+        let ruled = |p: &Paragraph| p.runs.last().is_some_and(|r| r.rule);
+        let between = |p: &Paragraph| p.list == ListKind::None && p.runs.iter().all(|r| r.rule);
+        let at = self.out.len().saturating_sub(self.out.iter().rev().take_while(|p| goes_on && between(p)).count());
+        if at > 0 && self.out.get(at).is_some_and(ruled) {
+            let lines = self.out.split_off(at);
+            if let Some(item) = self.out.last_mut().filter(|p| p.list != ListKind::None) {
+                for p in lines {
+                    item.runs.extend(if p.runs.is_empty() { vec![Run::plain(LINE_BREAK.to_string())] } else { p.runs });
+                }
+            } else {
+                self.out.extend(lines);
+            }
+        }
+        match self.out.last_mut().filter(|p| goes_on && space > 0 && p.list != ListKind::None && ruled(p)) {
+            Some(item) => {
+                item.runs.push(Run::plain(LINE_BREAK.to_string().repeat(usize::from(space))));
+                self.lines = self.lines.saturating_add(usize::from(space));
+            }
+            None => self.gap(space),
+        }
     }
 
     /// The blank lines above a block, as empty paragraphs (none above the first).
@@ -1143,6 +1174,12 @@ fn push_text(cur: &mut Vec<Run>, text: &str, style: &Style) {
     } else {
         cur.push(Run::new(text, style.clone()));
     }
+}
+
+/// Whether `rich`, read from `html`, can stand for it where it is edited: it has words, or a
+/// horizontal line and nothing else. A logo alone is better told by its description.
+pub fn stands_for(rich: &RichText, html: &str) -> bool {
+    rich.has_words() || (rich.has_rules() && mailcraft_html::to_text(html).chars().all(|c| c == '-' || c.is_whitespace()))
 }
 
 /// The kind and the level a list item with `marker` has here.

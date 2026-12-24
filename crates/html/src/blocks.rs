@@ -1801,7 +1801,7 @@ impl Builder {
         }
         self.flush();
         self.settle();
-        let leads = match &self.item {
+        let leads = match self.pending_item() {
             Some(BlockKind::ListItem { marker, depth }) => Some((marker.clone(), *depth)),
             _ => None,
         };
@@ -2087,6 +2087,22 @@ impl Builder {
     /// Whether a list item is open, however far inside it: in a table or a box of its own too.
     fn inside_item(&self) -> bool {
         self.which_item() != 0
+    }
+
+    /// The marker of the innermost list item, while none of its text has been read: with what
+    /// stands around the cell or the box being read, when the item was opened outside it.
+    fn pending_item(&self) -> Option<&BlockKind> {
+        let mut out = 0usize;
+        for node in self.nodes.iter().rev() {
+            match &node.kind {
+                Kind::Item(..) if out > 0 => return self.frames.get(self.frames.len().checked_sub(out)?)?.outer.item.as_ref(),
+                Kind::Item(..) => break,
+                Kind::Cell(_) | Kind::InlineBox(..) => out = out.saturating_add(1),
+                Kind::Block(block) if block.boxed.is_some() => out = out.saturating_add(1),
+                _ => {}
+            }
+        }
+        self.item.as_ref()
     }
 
     /// Which list item is open, the innermost one; 0 for none ([`Block::item`]).

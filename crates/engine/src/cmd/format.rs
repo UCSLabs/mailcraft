@@ -614,6 +614,25 @@ fn autolink_rich(text: RichText) -> RichText {
     RichText::from_paragraphs(paragraphs)
 }
 
+/// `text` with each horizontal line, an object character in it, as dashes on a line of their own.
+fn lines_as_dashes(text: &str) -> String {
+    let breaks = ['\n', mailcraft_model::rich::LINE_BREAK];
+    let mut out = String::new();
+    for (i, part) in text.split(mailcraft_model::rich::OBJECT).enumerate() {
+        if i > 0 {
+            if !out.is_empty() && !out.ends_with(breaks) {
+                out.push('\n');
+            }
+            out.push_str("----------");
+            if !part.is_empty() && !part.starts_with(breaks) {
+                out.push('\n');
+            }
+        }
+        out.push_str(part);
+    }
+    out
+}
+
 /// `runs`, unlinked text side by side, onto `out` with the addresses their joined text spells
 /// made into links: a run an address starts, ends or falls in is cut where the address does.
 fn autolink_runs(runs: &[Run], out: &mut Vec<Run>) {
@@ -687,8 +706,7 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
                 mailcraft_mime_model::rich::from_html(html)
             };
             // (The only object this HTML gives a plain message is a horizontal line.)
-            Some(if plain { RichText::from_plain(&rich.text().replace(mailcraft_model::rich::OBJECT, "----------")) } else { rich })
-                .filter(|rich| !rich.is_empty())
+            Some(if plain { RichText::from_plain(&lines_as_dashes(&rich.text())) } else { rich }).filter(|rich| !rich.is_empty())
         }
         None => None,
     };
