@@ -299,16 +299,11 @@ pub(crate) struct Pictures<'a> {
     pub dark: bool,
 }
 
-/// Records for `blocks`, at most [`MAX_NODES`] of them in all.
-#[cfg(test)]
+/// Records for `blocks`, at most [`MAX_NODES`] of them in all. The parts of a span that links cut
+/// ([`Span::cut`], which [`mailcraft_html::link_addresses`] bounds) count as the one it was, so
+/// what is shown ends where it would without the links.
 pub(crate) fn views(blocks: &[Block], pictures: &Pictures<'_>) -> Vec<BlockView> {
-    views_with_room(blocks, pictures, 0)
-}
-
-/// Records for `blocks`, at most [`MAX_NODES`] of them in all and `added` besides: the spans that
-/// cutting links out of the text made ([`mailcraft_html::link_addresses`], which bounds them).
-pub(crate) fn views_with_room(blocks: &[Block], pictures: &Pictures<'_>, added: usize) -> Vec<BlockView> {
-    let mut budget = Budget { nodes: MAX_NODES.saturating_add(added), data: 0 };
+    let mut budget = Budget { nodes: MAX_NODES, data: 0 };
     blocks_of(blocks, pictures, &mut budget, 0)
 }
 
@@ -605,7 +600,7 @@ fn blocks_of(blocks: &[Block], pictures: &Pictures<'_>, budget: &mut Budget, dep
 fn block(b: &Block, pictures: &Pictures<'_>, budget: &mut Budget, depth: usize) -> BlockView {
     let mut spans = Vec::new();
     for s in &b.spans {
-        if !budget.take() {
+        if !s.cut && !budget.take() {
             break;
         }
         spans.push(span(s));

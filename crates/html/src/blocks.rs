@@ -617,6 +617,7 @@ impl Style {
             link: self.link.clone(),
             bare: self.bare && self.link.is_some(),
             found: false,
+            cut: false,
             color: self.color,
             background: self.background,
             size: self.size,

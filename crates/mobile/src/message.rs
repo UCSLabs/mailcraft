@@ -95,9 +95,11 @@ impl Core {
             let parts = mailcraft_model::shown::PartIndex::new(&m.attachments);
             let has_part = |src: &str| parts.find(src).is_some();
             // The addresses its HTML has as ordinary text are links (#3259), as they are in its
-            // text part. The spans that adds take none of the room of what the message says.
-            let added = if from_text { 0 } else { mailcraft_html::link_addresses(&mut blocks) };
-            let views = blocks::views_with_room(&blocks, &Pictures { has_part: &has_part, width, dark }, added);
+            // text part.
+            if !from_text {
+                mailcraft_html::link_addresses(&mut blocks);
+            }
+            let views = blocks::views(&blocks, &Pictures { has_part: &has_part, width, dark });
             let remote_pictures = mailcraft_html::images(&blocks)
                 .into_iter()
                 .filter(|b| matches!(&b.kind, mailcraft_html::BlockKind::Image { src, .. } if !mailcraft_html::is_embedded(src)))

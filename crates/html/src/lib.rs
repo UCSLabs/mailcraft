@@ -278,6 +278,10 @@ pub struct Span {
     /// ([`link_addresses`]): it leads where its text says, and the sender made no link there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub found: bool,
+    /// The span goes on the one before it, which [`link_addresses`] cut where an address starts or
+    /// ends: the two were one span of the message.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cut: bool,
     /// The text colour the message asks for. A UI checks it against the background it really
     /// paints on before using it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

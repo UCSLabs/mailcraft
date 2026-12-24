@@ -158,7 +158,8 @@ fn turns(c: char) -> bool {
 }
 
 /// `spans` with the addresses `found` in their joined text made into links: a span an address
-/// starts, ends or falls in is cut where the address does, and each part keeps its look.
+/// starts, ends or falls in is cut where the address does, and each part keeps its look (every
+/// part but the first is [`Span::cut`]).
 fn linked(spans: Vec<Span>, found: &[Found]) -> Vec<Span> {
     let mut out = Vec::with_capacity(spans.len().saturating_add(found.len().saturating_mul(2)));
     let mut found = found.iter().peekable();
@@ -171,10 +172,12 @@ fn linked(spans: Vec<Span>, found: &[Found]) -> Vec<Span> {
             continue;
         }
         let text = std::mem::take(&mut span.text);
+        let whole = out.len();
         let mut piece = |from: usize, to: usize, link: Option<&Arc<str>>| {
             if let Some(words) = text.get(from.saturating_sub(start)..to.saturating_sub(start)).filter(|words| !words.is_empty()) {
                 let link = link.cloned();
-                out.push(Span { text: words.to_string(), found: link.is_some(), link, ..span.clone() });
+                let goes_on = span.cut || out.len() > whole;
+                out.push(Span { text: words.to_string(), found: link.is_some(), cut: goes_on, link, ..span.clone() });
             }
         };
         let mut cut = start;

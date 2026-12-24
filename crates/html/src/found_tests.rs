@@ -290,6 +290,7 @@ fn undone(blocks: &[Block]) -> Vec<Block> {
                 if span.found {
                     (span.link, span.found) = (None, false);
                 }
+                span.cut = false;
                 match spans.last_mut().filter(|last| Span { text: String::new(), ..(**last).clone() } == Span { text: String::new(), ..span.clone() })
                 {
                     Some(last) => last.text.push_str(&span.text),
@@ -314,6 +315,15 @@ proptest::proptest! {
         let added = link_addresses(&mut after);
         proptest::prop_assert_eq!(undone(&after), undone(&before));
         proptest::prop_assert_eq!(spans(&after).len(), spans(&before).len() + added);
+        // The parts of a span that was cut, joined, are the spans there were.
+        let mut whole: Vec<String> = Vec::new();
+        for span in spans(&after) {
+            match whole.last_mut().filter(|_| span.cut) {
+                Some(last) => last.push_str(&span.text),
+                None => whole.push(span.text.clone()),
+            }
+        }
+        proptest::prop_assert_eq!(whole, spans(&before).iter().map(|s| s.text.clone()).collect::<Vec<_>>());
         for span in spans(&after) {
             proptest::prop_assert!(!span.text.is_empty());
             proptest::prop_assert!(!span.found || span.link.as_deref().is_some_and(is_safe_url));
@@ -334,7 +344,7 @@ proptest::proptest! {
     fn plain_words_link_as_plain_text_does(s in "[a-c@.:/hw (),é-]{0,60}") {
         let mut blocks = vec![Block::new(BlockKind::Paragraph, vec![Span::plain(s.clone())])];
         link_addresses(&mut blocks);
-        let ours: Vec<Span> = blocks[0].spans.iter().map(|s| Span { found: false, ..s.clone() }).filter(|s| !s.text.is_empty()).collect();
+        let ours: Vec<Span> = blocks[0].spans.iter().map(|s| Span { found: false, cut: false, ..s.clone() }).filter(|s| !s.text.is_empty()).collect();
         proptest::prop_assert_eq!(ours, autolink(&s));
     }
 }
