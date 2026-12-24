@@ -319,6 +319,7 @@ fn turning_remembering_off_keeps_the_addresses_already_read_for_the_session() {
     answers.lock().unwrap().push_back(changed(""));
     let id = subscribe(&mut app);
     looks(&mut app);
+    crate::secret_write::tests::settle(&mut app);
     let saved = serde_json::to_string(&app.session.mailbox).unwrap();
     let mailbox: mailcraft_model::Mailbox = serde_json::from_str(&saved).unwrap();
     // A restart: the address is the store's, read in the background.

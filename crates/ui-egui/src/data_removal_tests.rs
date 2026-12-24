@@ -34,7 +34,7 @@ impl SecretStore for Store {
 /// A host that removes nothing and says what it was asked, and answers what it is told.
 #[derive(Clone, Default)]
 pub(crate) struct Host {
-    pub(super) asked: Arc<Mutex<Vec<Option<PathBuf>>>>,
+    pub(crate) asked: Arc<Mutex<Vec<Option<PathBuf>>>>,
     pub(super) answer: Arc<Mutex<WipeReport>>,
 }
 

@@ -18,7 +18,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 #[cfg(not(target_arch = "wasm32"))]
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use mailcraft_model::secret::Secret;
 
@@ -88,7 +88,8 @@ impl Shared {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Wait until nothing is left to do.
+    /// Wait until no thread is at work: nothing is left to do then, unless a store panicked or no thread
+    /// is to be had.
     pub(crate) fn wait(&self) {
         drop(self.idle.wait_while(self.state(), |state| state.running).unwrap_or_else(PoisonError::into_inner));
     }
@@ -213,6 +214,9 @@ pub(crate) struct SecretWrites {
     shared: Arc<Shared>,
     latest: HashMap<String, Latest>,
     number: u64,
+    /// No thread is to be had.
+    #[cfg(test)]
+    threadless: bool,
 }
 
 impl SecretWrites {
@@ -235,19 +239,31 @@ impl SecretWrites {
         number
     }
 
-    /// See to it that a thread is at work while anything is waiting.
-    fn start(&self) {
+    /// See to it that a thread is at work while anything is waiting; whether one is. When none is to be
+    /// had, what waits goes on waiting, and is tried again with the next frame: the window never does
+    /// it itself, as the store may be waiting for its owner.
+    fn start(&self) -> bool {
         let mut state = self.shared.state();
         if state.waiting.is_empty() || std::mem::replace(&mut state.running, true) {
-            return;
+            return state.running;
         }
         drop(state);
         let shared = self.shared.clone();
-        if let Err(e) = std::thread::Builder::new().name("secret-write".into()).spawn(move || shared.work()) {
-            log::warn!("couldn't start a thread for the credential store: {e}");
-            // (Then here, as a write that is lost would be worse than a window that waits.)
-            self.shared.work();
+        if let Err(e) = self.spawn(move || shared.work()) {
+            log::debug!("couldn't start a thread for the credential store: {e}");
+            self.shared.state().running = false;
+            self.shared.idle.notify_all();
+            return false;
         }
+        true
+    }
+
+    fn spawn(&self, work: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
+        #[cfg(test)]
+        if self.threadless {
+            return Err(std::io::Error::other("no thread is to be had"));
+        }
+        std::thread::Builder::new().name("secret-write".into()).spawn(work).map(drop)
     }
 
     /// Have `store` forget `secret`, if that is still what it holds under `key`; answers when it has.
@@ -388,7 +404,7 @@ impl MailApp {
 
     /// Once a frame: how the writes ended.
     pub(crate) fn poll_secret_writes(&mut self) {
-        // (After a store that panicked.)
+        // (After a store that panicked, or while no thread was to be had.)
         self.secret_writes.start();
         let ended = std::mem::take(&mut self.secret_writes.shared.state().ended);
         for (number, key, ended) in ended {
@@ -429,18 +445,21 @@ impl MailApp {
     }
 
     /// The window is going away: wait a moment for what is still to be written to the credential
-    /// store. A sign-in that isn't by then is asked for again at the next start, and a refused one that
-    /// is still to be removed is tried once more then. Gives whether the names noted in the settings
+    /// store. A sign-in that isn't written by then is asked for again at the next start; a refused one
+    /// that isn't removed by then stays in the store, and the next start uses it as any other. Gives whether the names noted in the settings
     /// changed over it, so that they are to be saved again.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn finish_secret_writes(&mut self) -> bool {
         if self.data_removed {
             return false;
         }
-        if !self.secret_writes.shared.wait_up_to(AT_EXIT) {
-            log::warn!(
-                "closing without waiting any longer for the operating system's credential store: it may lack a sign-in, or keep a refused one"
-            );
+        let begun = Instant::now();
+        while !self.secret_writes.shared.wait_up_to(AT_EXIT.saturating_sub(begun.elapsed())) {
+            // (A store that panicked leaves the rest to a new thread, for what is left of the time.)
+            if begun.elapsed() >= AT_EXIT || !self.secret_writes.start() {
+                log::warn!("closing without waiting any longer for the credential store: it may lack a sign-in, or keep a refused one");
+                break;
+            }
         }
         let noted = self.ui.remembered_keys.clone();
         self.poll_secret_writes();

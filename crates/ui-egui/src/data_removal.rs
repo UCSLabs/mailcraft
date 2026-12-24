@@ -470,16 +470,18 @@ impl MailApp {
     /// [`MailApp::start_data_removal`] does the same on a thread of its own.
     pub(crate) fn remove_all_data(&mut self) -> Result<Value, String> {
         let mailbox = self.stop_writing()?;
-        let Some(host) = self.services.data_wipe.as_ref() else { return Err(String::new()) };
         let sealed = sealed_keys(mailbox.as_deref());
-        let report = host.erase(mailbox.as_deref());
-        // Only now the sign-ins the system remembers: every entry MailCraft noted putting there,
-        // whichever mailbox it was for, and those of the accounts here. What stays is listed.
+        // The sign-ins the system remembers: every entry MailCraft noted putting there, whichever
+        // mailbox it was for, and those of the accounts here. What stays is listed.
         // (The private keys imported in File › Options › Security too, #30.)
         let (imported, keys, parts) = self.entries_to_forget();
-        let mailbox_keys = sort_sealed_keys(mailbox.as_deref(), sealed);
-        // (What the store was busy with would come back after it.)
+        // (What the store is busy with would come back after it. Waited for while the settings, which
+        // name the entries, are still there: it may take until the owner has answered a prompt.)
         self.secret_writes.shared().wait();
+        let Some(host) = self.services.data_wipe.as_ref() else { return Err(String::new()) };
+        let report = host.erase(mailbox.as_deref());
+        // Only now the entries go, after the files.
+        let mailbox_keys = sort_sealed_keys(mailbox.as_deref(), sealed);
         let entries = forget_in_store(self.services.secrets.as_deref(), imported, keys, &parts, mailbox_keys);
         Ok(self.report_entries(report, entries, false))
     }
@@ -503,10 +505,11 @@ impl MailApp {
         let (kept_imported, kept_keys, kept_parts) = (imported.clone(), keys.clone(), parts.clone());
         let done = parked.start(move || {
             let sealed = sealed_keys(mailbox.as_deref());
+            // (As in [`MailApp::remove_all_data`]: before the settings go, which name the entries.)
+            writes.wait();
             let report = host.erase_reporting(mailbox.as_deref(), &shared);
             shared.enter(Area::SignIns);
             let mailbox_keys = sort_sealed_keys(mailbox.as_deref(), sealed);
-            writes.wait();
             let entries = forget_in_store(store.as_deref(), imported, keys, &parts, mailbox_keys);
             // (The window may be asleep, minimised or behind another. This asks before the answer
             // is sent, so the frame it brings may find nothing yet: `poll_data_removal` asks again.)

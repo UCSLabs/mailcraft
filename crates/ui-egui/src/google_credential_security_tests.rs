@@ -537,11 +537,12 @@ fn google_security_store_failure_keeps_tokens_only_in_memory_without_diagnostic_
     a.services.secrets = Some(Arc::new(RejectStore));
     let given = tokens("one@example.org", "rejected-secret");
     a.adopt_tokens(id, given.clone());
+    crate::secret_write::tests::settle(&mut a);
     // Copy Diagnostics replaces this status, so check the store failure before that command.
-    if let Some((status, _)) = &a.status_msg {
-        assert!(!status.contains(given.access.as_str()));
-        assert!(!status.contains(given.refresh.as_str()));
-    }
+    let (status, _) = a.status_msg.as_ref().unwrap();
+    assert!(status.contains("could not be saved"), "{status}");
+    assert!(!status.contains(given.access.as_str()));
+    assert!(!status.contains(given.refresh.as_str()));
     assert_eq!(a.tokens.get(&id).map(|t| t.access.as_str()), Some(given.access.as_str()));
     assert_eq!(a.tokens.get(&id).map(|t| t.refresh.as_str()), Some(given.refresh.as_str()));
     let report = a.execute("ui.copyDiagnostics", json!({})).unwrap();

@@ -77,15 +77,15 @@ impl SecretStore for Store {
     fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
         let mut inside = self.0.0.lock().unwrap();
         inside.asked.push((std::thread::current().id(), format!("set {key} {secret}")));
-        if std::mem::take(&mut inside.breaks) {
-            drop(inside);
-            panic!("a store that breaks");
-        }
         inside.waits = inside.prompt;
         self.0.1.notify_all();
         // (A bound, so that a window that waits fails instead of hanging.)
         let (mut inside, _) = self.0.1.wait_timeout_while(inside, Duration::from_secs(10), |i| i.prompt).unwrap();
         inside.waits = false;
+        if std::mem::take(&mut inside.breaks) {
+            drop(inside);
+            panic!("a store that breaks");
+        }
         if inside.refuses {
             return Err(SecretError::Refused);
         }
@@ -388,7 +388,8 @@ fn removing_all_data_waits_for_the_write_in_hand() {
     for by_hand in [true, false] {
         let store = Store::default();
         let (mut a, microsoft, _, refresh, _) = window(&store);
-        a.services.data_wipe = Some(Box::new(crate::data_removal::tests::Host::default()));
+        let host = crate::data_removal::tests::Host::default();
+        a.services.data_wipe = Some(Box::new(host.clone()));
         store.change(|i| i.prompt = true);
         a.remember("refresh", microsoft, "renewed");
         store.at_prompt();
@@ -400,12 +401,15 @@ fn removing_all_data_waits_for_the_write_in_hand() {
                 std::thread::sleep(Duration::from_millis(5));
             }
             assert!(a.data_removal.is_some(), "it didn't wait for the write");
+            assert!(host.asked.lock().unwrap().is_empty(), "the settings, which name the entries, went before the wait was over");
             store.answer(true);
             crate::data_removal::tests::finish(&mut a);
         } else {
             let owner = store.clone();
+            let asked = host.asked.clone();
             let answers = std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_millis(200));
+                assert!(asked.lock().unwrap().is_empty(), "the settings, which name the entries, went before the wait was over");
                 owner.answer(true);
             });
             a.execute("ui.removeAllData", json!({})).unwrap();
@@ -486,6 +490,41 @@ fn closing_says_when_the_names_noted_changed() {
     assert!(a.secret_writes.shared().wait_up_to(Duration::from_secs(20)));
     assert!(a.finish_secret_writes(), "the store didn't remove it again");
     assert_eq!(a.ui.remembered_keys, [refresh]);
+}
+
+/// No thread is to be had for a while: the window doesn't do the write itself, which could wait for the
+/// owner, and it isn't lost.
+#[test]
+fn without_a_thread_a_write_waits_for_one() {
+    let store = Store::default();
+    let (mut a, microsoft, _, refresh, _) = window(&store);
+    a.secret_writes.threadless = true;
+    a.remember("refresh", microsoft, "renewed");
+    a.poll_secret_writes();
+    assert!(store.asked().is_empty(), "{:?}", store.asked());
+    assert_eq!(a.remembered("refresh", microsoft).as_deref(), Some("renewed"));
+    let begun = Instant::now();
+    a.finish_secret_writes();
+    assert!(begun.elapsed() < Duration::from_millis(900), "waited for nobody");
+    a.secret_writes.threadless = false;
+    a.poll_secret_writes();
+    settle(&mut a);
+    assert_eq!(store.kept(&refresh).as_deref(), Some("renewed"));
+}
+
+/// The store panics while MailCraft closes: what waited behind that write is still written.
+#[test]
+fn closing_goes_on_after_a_store_that_panics() {
+    let store = Store::default();
+    store.change(|i| (i.breaks, i.prompt) = (true, true));
+    let (mut a, microsoft, imap, _, password) = window(&store);
+    // (Held at the prompt until both are asked for, then it breaks.)
+    a.remember("refresh", microsoft, "renewed");
+    store.at_prompt();
+    a.remember("password", imap, "typed");
+    store.answer(true);
+    a.finish_secret_writes();
+    assert_eq!(store.kept(&password).as_deref(), Some("typed"));
 }
 
 /// A store that panics loses its write, not the ones after it, and nothing waits for it for ever.

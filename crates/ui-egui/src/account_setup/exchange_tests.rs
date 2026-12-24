@@ -609,6 +609,7 @@ fn the_password_is_remembered_with_the_system_when_the_owner_lets_it_be_and_read
     // In the system's store under the name that holds the server and the user name ...
     let key = MailApp::secret_key("password", &account(&h));
     assert_eq!(key, format!("password:{ME}|ews={URL}|user=corp\\ada"));
+    crate::secret_write::tests::settle(h.state_mut());
     assert_eq!(store.get(&key).as_deref(), Some(TYPED));
     // ... and used by the first Send/Receive, which is under way.
     assert_eq!(secrets.lock().unwrap().as_slice(), [TYPED]);
@@ -833,6 +834,7 @@ fn removing_the_account_deletes_its_entry_in_the_store_and_a_new_server_forgets_
     h.run_steps(5);
     let acct = account(&h);
     let key = MailApp::secret_key("password", &acct);
+    crate::secret_write::tests::settle(h.state_mut());
     assert_eq!(store.get(&key).as_deref(), Some(TYPED));
     // A new server address: the password kept for the old one is gone.
     let moved = "https://exch02.example.org/EWS/Exchange.asmx";
