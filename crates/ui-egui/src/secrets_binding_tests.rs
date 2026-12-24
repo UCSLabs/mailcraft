@@ -202,6 +202,7 @@ fn every_kind_of_account_reads_and_writes_its_own_secret_only() {
         assert_eq!(a.remembered(kind, 7001).as_deref(), Some(SECRET), "{kind} {mine:?}");
         assert_eq!(a.remembered(kind, 7002), None, "{kind} {theirs:?}");
         assert_ne!(MailApp::secret_key(kind, &mine), MailApp::secret_key(kind, &theirs));
+        crate::secret_write::tests::settle(&mut a);
         assert_eq!(store.keys(), vec![MailApp::secret_key(kind, &mine)]);
     }
 }
@@ -298,6 +299,7 @@ fn removing_a_pinned_account_forgets_its_password_under_every_name_it_had() {
         a.index_secret_key(key);
     }
     a.execute("account.remove", json!({"id": 7001})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.keys().is_empty(), "{:?}", store.keys());
     assert!(a.ui.remembered_keys.is_empty(), "{:?}", a.ui.remembered_keys);
 }
@@ -373,6 +375,7 @@ fn a_secret_filed_under_a_jmap_account_s_name_is_removed() {
     assert_eq!(a.remembered("password", 7001), None);
     assert_eq!(a.remembered("password", 7002).as_deref(), Some("kept"), "another account's is left alone");
     let jmap_key = MailApp::secret_key("password", a.session.mailbox.account(7001).unwrap());
+    crate::secret_write::tests::settle(&mut a);
     assert!(!store.keys().contains(&jmap_key), "{:?}", store.keys());
 }
 
@@ -398,6 +401,7 @@ fn a_typed_jmap_secret_is_never_written_to_the_store() {
     let _ = a.execute("ui.sync", json!({"account": 7001, "password": SECRET}));
     assert_eq!(a.jmap_secret(7001).as_deref(), Some(SECRET), "held for the session");
     a.remember("password", 7001, SECRET);
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.keys().is_empty(), "{:?}", store.keys());
     assert!(a.ui.remembered_keys.is_empty(), "{:?}", a.ui.remembered_keys);
 }
@@ -457,8 +461,9 @@ fn the_secret_cache_and_the_old_names_are_used_only_where_they_are_listed() {
         // address, the origin, the user name and the pin (`dav_password`, #209): one read.
         ("dav_job.rs", "secret_cache.get(", 1),
         // Whether that password is still to be read from the store by the DAV job, where it is
-        // used (`dav_names_to_read`, #209): one look, never a read of the value.
-        ("dav_secret_read.rs", "secret_cache.contains_key(", 1),
+        // used (`dav_names_to_read`, #209), and whether a newer one came while it was read
+        // (`take_in_dav_secrets`, #3285): two looks, never a read of the value.
+        ("dav_secret_read.rs", "secret_cache.contains_key(", 2),
         // Whether the store holds the password a server just took already, before it is written
         // (`remember_dav_password`): one look.
         ("dav_secret_read.rs", "secret_cache.get(", 1),

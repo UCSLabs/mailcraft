@@ -33,7 +33,7 @@ impl SecretStore for Store {
 
 /// A host that removes nothing and says what it was asked, and answers what it is told.
 #[derive(Clone, Default)]
-pub(super) struct Host {
+pub(crate) struct Host {
     pub(super) asked: Arc<Mutex<Vec<Option<PathBuf>>>>,
     pub(super) answer: Arc<Mutex<WipeReport>>,
 }
@@ -46,7 +46,7 @@ impl DataWipe for Host {
 }
 
 /// Frames until the files are gone (by hand they go on a thread of their own).
-pub(super) fn finish(a: &mut MailApp) {
+pub(crate) fn finish(a: &mut MailApp) {
     let waited = std::time::Instant::now();
     while a.data_removal.is_some() {
         assert!(waited.elapsed() < std::time::Duration::from_secs(10), "the removal never finished");
@@ -155,6 +155,7 @@ fn the_remembered_sign_ins_of_every_account_go_and_nothing_is_remembered_again()
     assert!(a.passwords.is_empty() && a.tokens.is_empty());
     // A Send/Receive that was still under way can't put one back.
     a.remember("password", a.account_at("avery@mail.example").map_or(0, |x| x.id), "late");
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get("password:avery@mail.example|imap=imap.mail.example:0|smtp=none").is_none());
     // And nothing is written on the way out.
     assert_eq!(a.save_on_exit(), Ok(()));
@@ -234,6 +235,7 @@ fn removing_an_account_forgets_its_sign_in_and_cannot_be_undone_into_its_mail() 
     store.set("password:avery@mail.example|imap=imap.mail.example:0|smtp=none", "pw").unwrap();
     store.set("refresh:avery@mail.example|imap=imap.mail.example:0|smtp=none", "ref").unwrap();
     a.execute("account.remove", json!({"id": id})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().is_empty());
     assert!(!a.session.can_undo() && !a.session.can_redo());
     assert!(a.session.mailbox.account(id).is_none());
@@ -249,6 +251,7 @@ fn removing_the_only_account_forgets_its_sign_in_and_leaves_an_empty_mailbox() {
     store.set("password:avery@mail.example", "pw").unwrap();
     store.set("refresh:avery@mail.example", "ref").unwrap();
     a.execute("account.remove", json!({"id": id})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().is_empty());
     assert!(matches!(a.session.mailbox.accounts.as_slice(), [fresh] if fresh.email.is_empty() && fresh.id != id));
     assert!(!a.session.can_undo() && !a.session.can_redo());
@@ -366,6 +369,7 @@ fn what_was_remembered_for_a_mailbox_that_is_no_longer_open_goes_too() {
     a.ui.remember_sign_in = true;
     a.execute("account.add", json!({"email": "avery@mail.example", "auth": "oauth2", "incoming": {"host": "imap.mail.example"}})).unwrap();
     a.remember("refresh", a.account_at("avery@mail.example").map_or(0, |x| x.id), "invented-refresh-token");
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.0.lock().unwrap().len(), 1);
     // Another mailbox takes its place; the entry is still in the store.
     a.session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""), None);
@@ -374,6 +378,7 @@ fn what_was_remembered_for_a_mailbox_that_is_no_longer_open_goes_too() {
     assert!(saved.contains("avery@mail.example") && !saved.contains("invented-refresh-token"));
 
     a.execute("ui.removeAllData", json!({})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().is_empty(), "{:?}", store.0.lock().unwrap().keys());
 }
 
@@ -385,7 +390,9 @@ fn turning_remembering_off_forgets_the_entries_of_other_mailboxes_too() {
     a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap();
     a.remember("password", a.account_at("avery@mail.example").map_or(0, |x| x.id), "invented");
     a.session.replace_mailbox(mailcraft_model::Mailbox::with_local_account("", ""), None);
+    crate::secret_write::tests::settle(&mut a);
     a.execute("ui.rememberSignIn", json!({"value": false})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().is_empty());
     assert!(a.ui.remembered_keys.is_empty());
 }
@@ -411,6 +418,7 @@ fn an_entry_that_cannot_be_removed_is_in_the_report() {
     a.ui.remember_sign_in = true;
     a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap();
     a.remember("password", a.account_at("avery@mail.example").map_or(0, |x| x.id), "invented");
+    crate::secret_write::tests::settle(&mut a);
     let said = a.execute("ui.removeAllData", json!({})).unwrap();
     assert!(said["failed"].as_array().is_some_and(|f| f.iter().any(|l| l.as_str().is_some_and(|l| l.contains("avery@mail.example")))), "{said}");
 }
@@ -432,6 +440,7 @@ fn removing_an_account_takes_its_entry_names_off_the_settings() {
     assert_eq!(a.ui.remembered_keys.len(), 2);
 
     a.execute("account.remove", json!({"id": id})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     let saved = serde_json::to_string(&a.ui).unwrap();
     assert!(!saved.contains("avery@mail.example"), "{saved}");
     assert!(matches!(a.ui.remembered_keys.as_slice(), [kit] if kit.contains("kit@mail.example")), "{:?}", a.ui.remembered_keys);
@@ -447,6 +456,7 @@ fn a_name_whose_entry_stays_stays_too() {
     let id =
         a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
     a.remember("password", a.account_at("avery@mail.example").map_or(0, |x| x.id), "invented");
+    crate::secret_write::tests::settle(&mut a);
     let names = a.ui.remembered_keys.clone();
     assert_eq!(names.len(), 1);
     a.services.secrets = Some(std::sync::Arc::new(Stuck(store.clone())));
@@ -466,6 +476,7 @@ fn a_store_that_cannot_be_used_keeps_every_name() {
     let id =
         a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
     a.remember("password", a.account_at("avery@mail.example").map_or(0, |x| x.id), "invented");
+    crate::secret_write::tests::settle(&mut a);
     let names = a.ui.remembered_keys.clone();
     assert_eq!(names.len(), 1);
     a.services.secrets = Some(std::sync::Arc::new(Locked));

@@ -22667,7 +22667,7 @@ msgid "The redirect port is a number from 1 to 65535, or empty for any free one"
 msgstr "יציאת ההפניה היא מספר בין 1 ל-65535, או ריקה לכל יציאה פנויה"
 
 #. interface
-#: crates/ui-egui/src/server_search.rs
+#: crates/ui-egui/src/secret_write.rs
 #, fuzzy
 msgid "The renewed sign-in could not be saved. It is kept for this session only."
 msgstr "לא ניתן היה לשמור את פרטי הכניסה המחודשים. הם נשמרים להפעלה זו בלבד."

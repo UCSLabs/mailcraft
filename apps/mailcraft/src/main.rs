@@ -322,6 +322,10 @@ impl eframe::App for App {
                 log::error!("saving the mailbox on exit failed: {e}");
             }
         }
+        // A sign-in the system's credential store is still to keep (a locked one isn't waited for long).
+        if self.0.finish_secret_writes() && !self.0.is_opening() {
+            save_prefs(&self.0);
+        }
         // The attachments opened in this run (#126).
         if let Some(opened) = OPENED.get() {
             opened.clear();

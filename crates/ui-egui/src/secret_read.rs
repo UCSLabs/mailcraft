@@ -137,12 +137,17 @@ impl MailApp {
             .filter_map(|c| c.subscription.as_ref().map(|sub| (c.id, sub)))
             .take(mailcraft_model::subscription::MAX_SUBSCRIBED);
         asks.extend(subscribed.map(|(id, sub)| Ask { key: sub.secret_name(id), old: None }));
+        let asked: std::collections::HashSet<String> = asks.iter().map(|ask| ask.key.clone()).collect();
+        let overtaken = self.overtaken_before_read(&asked);
         let (send, receive) = mpsc::channel();
         let job = std::thread::Builder::new().name("secret-read".into()).spawn(move || {
             let _ = send.send(read(&*store, asks, forget, migrate));
         });
         match job {
-            Ok(_) => self.secret_read = Some((self.session.openings(), receive)),
+            Ok(_) => {
+                self.secret_read = Some((self.session.openings(), receive));
+                self.read_forgotten.extend(overtaken);
+            }
             Err(e) => log::warn!("couldn't start reading the credential store: {e}"),
         }
     }
@@ -150,6 +155,7 @@ impl MailApp {
     /// Once a frame: take in what the read brought, and start the read for a mailbox that has
     /// not had one (and again when remembering is switched on).
     pub(crate) fn secrets_tick(&mut self) {
+        self.poll_secret_writes();
         self.poll_dav_forgetting();
         self.poll_refused_sign_ins();
         self.poll_secret_read();

@@ -22666,7 +22666,7 @@ msgid "The redirect port is a number from 1 to 65535, or empty for any free one"
 msgstr "A porta de redirecionamento é um número de 1 a 65535, ou vazia para qualquer uma livre"
 
 #. interface
-#: crates/ui-egui/src/server_search.rs
+#: crates/ui-egui/src/secret_write.rs
 #, fuzzy
 msgid "The renewed sign-in could not be saved. It is kept for this session only."
 msgstr "Não foi possível guardar o início de sessão renovado. É mantido apenas nesta sessão."

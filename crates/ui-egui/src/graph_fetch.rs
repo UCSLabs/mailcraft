@@ -491,10 +491,7 @@ impl MailApp {
         let key = Self::secret_key("password", a);
         self.jmap_refused.insert(account);
         self.passwords.remove(&account);
-        if let Some(store) = &self.services.secrets {
-            store.delete(&key);
-        }
-        self.secret_cache.remove(&key);
+        self.remove_from_store(key);
     }
 
     /// Cancel: the background stops after the message in hand (at once where the host calls the

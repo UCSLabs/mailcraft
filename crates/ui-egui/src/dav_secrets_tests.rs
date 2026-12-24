@@ -128,6 +128,7 @@ fn a_dropped_key_leaves_the_store_and_the_note_when_the_store_answers() {
     a.execute("account.davSet", json!({"id": id, "username": "grace"})).unwrap();
     assert!(a.ui.remembered_keys.contains(&key), "noted until the store has said it is gone");
     settle(&mut a);
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get(&key).is_none() && !a.secret_cache.contains_key(&key) && !a.ui.remembered_keys.contains(&key));
 }
 
@@ -193,6 +194,7 @@ fn the_window_thread_never_reads_the_store_to_forget() {
     a.index_secret_key(key.clone());
     a.execute("account.davSet", json!({"id": id, "username": "grace"})).unwrap();
     settle(&mut a);
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.get(&key).is_none() && !a.ui.remembered_keys.contains(&key));
 }
 
@@ -223,6 +225,7 @@ fn a_change_of_mail_server_leaves_the_calendar_and_contacts_passwords() {
     assert!(store.get(&key).is_some() && a.dav_passwords.len() == 2);
     // Removing the account takes them.
     a.execute("account.remove", json!({"id": id})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get(&key).is_none());
 }
 

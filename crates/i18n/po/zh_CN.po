@@ -22616,7 +22616,7 @@ msgid "The redirect port is a number from 1 to 65535, or empty for any free one"
 msgstr "重定向端口是 1 到 65535 之间的数字，留空则使用任意空闲端口"
 
 #. interface
-#: crates/ui-egui/src/server_search.rs
+#: crates/ui-egui/src/secret_write.rs
 #, fuzzy
 msgid "The renewed sign-in could not be saved. It is kept for this session only."
 msgstr "无法保存更新后的登录信息。该信息仅在本次会话中保留。"

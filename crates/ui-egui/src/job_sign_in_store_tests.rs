@@ -127,6 +127,7 @@ fn scenario(order: Order) -> (Option<String>, Option<String>, Vec<(String, Strin
     let key_now = mailcraft_host::secrets::secret_key("refresh", app.session.mailbox.account(id).unwrap());
     // The next Send/Receive.
     let _ = app.execute("ui.sync", json!({"account": id}));
+    crate::secret_write::tests::settle(&mut app);
     let sign_ins = sign_ins.lock().unwrap().clone();
     (store.get(&key_now), store.get(&microsoft_key), sign_ins)
 }

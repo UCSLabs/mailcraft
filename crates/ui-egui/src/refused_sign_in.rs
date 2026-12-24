@@ -5,14 +5,14 @@
 //!
 //! The entry in the credential store may hold another password by then: another window, with the
 //! same account, has one a server accepted. So the entry goes only while it holds the refused one.
-//! That is looked at on a thread of its own, since the store may be locked and wait for the owner
-//! ([`crate::secret_read`]).
+//! That is looked at in the background, in turn with what is written to the store
+//! ([`crate::secret_write`]): a password accepted since is written after it, and stays.
 
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::mpsc;
 
 use mailcraft_model::secret::Secret;
 
-use super::{Id, MailApp, SecretStore};
+use super::{Id, MailApp};
 
 /// What a run signed in with: the password, and the name it is kept under, which tells the server
 /// and the user name it is for. A refusal is of this alone.
@@ -30,24 +30,6 @@ pub(crate) struct Forgetting {
     answer: Option<mpsc::Receiver<Result<(), ()>>>,
     /// It may still be there: a read of the store is not to bring it back this session.
     stays: bool,
-    /// Whether it is still to go. Held while the store is asked, and while a password a server
-    /// accepted is written under that name: neither comes between the other's steps.
-    wanted: Arc<Mutex<bool>>,
-}
-
-/// Have `store` forget `refused`, if it still holds that one and `wanted` says so; an error where
-/// it can't be told that it has it no longer. It may wait for the owner to unlock the store.
-fn forget(store: &dyn SecretStore, refused: &RunSignIn, wanted: &Mutex<bool>) -> Result<(), ()> {
-    let wanted = wanted.lock().unwrap_or_else(PoisonError::into_inner);
-    if !*wanted {
-        return Ok(());
-    }
-    match store.read(&refused.key) {
-        Ok(Some(held)) if held == refused.password.as_str() => store.remove(&refused.key),
-        Ok(_) => Ok(()),
-        Err(e) => Err(e),
-    }
-    .map_err(|_| ())
 }
 
 #[cfg(test)]
@@ -112,20 +94,8 @@ impl MailApp {
             return;
         }
         self.refused_sign_ins.retain(|f| f.answer.is_some() || f.refused != refused);
-        let (send, receive) = mpsc::channel();
-        let wanted = Arc::new(Mutex::new(true));
-        let (asked, still) = (refused.clone(), wanted.clone());
-        let job = std::thread::Builder::new().name("password-forget".into()).spawn(move || {
-            let _ = send.send(forget(&*store, &asked, &still));
-        });
-        let answer = match job {
-            Ok(_) => Some(receive),
-            Err(e) => {
-                log::warn!("couldn't start forgetting a refused password: {e}");
-                None
-            }
-        };
-        self.refused_sign_ins.push(Forgetting { refused, stays: answer.is_none(), answer, wanted });
+        let answer = self.secret_writes.remove_if(store, refused.key.clone(), refused.password.clone());
+        self.refused_sign_ins.push(Forgetting { refused, answer: Some(answer), stays: false });
     }
 
     /// Whether `secret`, read from the store under `key`, is one it was asked to forget: the read
@@ -134,28 +104,15 @@ impl MailApp {
         self.refused_sign_ins.iter().any(|f| f.refused.key == key && f.refused.password.as_str() == secret)
     }
 
-    /// A server accepted `sent`, the password of `account` kept under `key`: it is remembered. The
-    /// store may be asked to forget a refused one of that name just now; this waits for it then
-    /// (as a write to a locked store does), so that the new one doesn't go with it.
+    /// A server accepted `sent`, the password of `account` kept under `key`: it is remembered. A
+    /// refused one of that name the store is still to forget goes first.
     pub(crate) fn remember_accepted_password(&mut self, account: Id, key: &str, sent: &str) {
-        // (Nothing is waited for where [`Self::remember`] writes nothing.)
         if !self.ui.remember_sign_in || self.data_removed || self.unconfirmed || self.services.secrets.is_none() {
             return;
         }
-        let asked: Vec<_> =
-            self.refused_sign_ins.iter().filter(|f| f.refused.key == key).map(|f| (f.wanted.clone(), f.refused.password.as_str() == sent)).collect();
-        let held: Vec<_> = asked
-            .iter()
-            .map(|(wanted, same)| {
-                let mut wanted = wanted.lock().unwrap_or_else(PoisonError::into_inner);
-                // (The very one that was refused is good again.)
-                *wanted &= !same;
-                wanted
-            })
-            .collect();
+        // (The very one that was refused is good again.)
         self.refused_sign_ins.retain(|f| f.refused.key != key || f.refused.password.as_str() != sent);
         self.remember("password", account, sent);
-        drop(held);
     }
 
     /// Once a frame, before what a read of the store brought is taken in: what the store answered.

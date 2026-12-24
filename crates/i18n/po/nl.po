@@ -22072,7 +22072,7 @@ msgid "The redirect port is a number from 1 to 65535, or empty for any free one"
 msgstr "De omleidingspoort is een getal van 1 tot 65535, of leeg voor een willekeurige vrije poort"
 
 #. interface
-#: crates/ui-egui/src/server_search.rs
+#: crates/ui-egui/src/secret_write.rs
 #, fuzzy
 msgid "The renewed sign-in could not be saved. It is kept for this session only."
 msgstr "De vernieuwde aanmelding kon niet worden opgeslagen. Deze blijft alleen voor deze sessie behouden."

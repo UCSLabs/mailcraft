@@ -22666,7 +22666,7 @@ msgid "The redirect port is a number from 1 to 65535, or empty for any free one"
 msgstr "გადამისამართების პორტი არის რიცხვი 1-დან 65535-მდე, ან ცარიელი ნებისმიერი თავისუფალი პორტისთვის"
 
 #. interface
-#: crates/ui-egui/src/server_search.rs
+#: crates/ui-egui/src/secret_write.rs
 #, fuzzy
 msgid "The renewed sign-in could not be saved. It is kept for this session only."
 msgstr "განახლებული შესვლის მონაცემების შენახვა ვერ მოხერხდა. ისინი მხოლოდ ამ სესიისთვის ინახება."

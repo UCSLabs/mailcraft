@@ -22746,7 +22746,7 @@ msgid "The redirect port is a number from 1 to 65535, or empty for any free one"
 msgstr "Vrata preusmeritve so število od 1 do 65535 ali prazno za katera koli prosta"
 
 #. interface
-#: crates/ui-egui/src/server_search.rs
+#: crates/ui-egui/src/secret_write.rs
 #, fuzzy
 msgid "The renewed sign-in could not be saved. It is kept for this session only."
 msgstr "Obnovljene prijave ni bilo mogoče shraniti. Ohranjena je le za to sejo."

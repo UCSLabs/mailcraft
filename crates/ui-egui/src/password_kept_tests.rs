@@ -94,14 +94,17 @@ fn an_imap_password_is_kept_once_the_server_lets_the_run_in_whatever_comes_after
     // Sending through the outgoing server, and connecting to the incoming one, prove nothing yet.
     send(&mut a, &pipe, piece(id, SyncStage::Sending, &[]));
     send(&mut a, &pipe, piece(id, SyncStage::Connecting, &[]));
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(kept(&a, &store, id), None);
     // The server listed its folders: it took the password.
     send(&mut a, &pipe, piece(id, SyncStage::Listed, &[]));
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(kept(&a, &store, id).as_deref(), Some(TYPED));
     assert!(a.syncing(), "while the run still goes on");
     // Once a run: the pieces after it don't ask the system again.
     send(&mut a, &pipe, piece(id, SyncStage::Checking, &[]));
     send(&mut a, &pipe, piece(id, SyncStage::Reading, &["Couldn't open \"Archive\": the server said no"]));
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.writes(), 1);
     // A folder with a problem ends the run with it: the password stays, and the problem is said.
     send(&mut a, &pipe, SyncResult { account: id, ..Default::default() });
@@ -112,6 +115,7 @@ fn an_imap_password_is_kept_once_the_server_lets_the_run_in_whatever_comes_after
         a.execute("ui.sync", json!({"account": id, "password": typed})).unwrap();
         send(&mut a, &pipe, piece(id, SyncStage::Listed, &[]));
         send(&mut a, &pipe, SyncResult { account: id, ..Default::default() });
+        crate::secret_write::tests::settle(&mut a);
         assert_eq!((kept(&a, &store, id).as_deref(), store.writes()), (Some(typed), writes));
     }
 
@@ -121,6 +125,7 @@ fn an_imap_password_is_kept_once_the_server_lets_the_run_in_whatever_comes_after
     send(&mut a, &pipe, piece(id, SyncStage::Listed, &[]));
     send(&mut a, &pipe, piece(id, SyncStage::Reading, &[]));
     let mailbox = a.session.mailbox.clone();
+    a.finish_secret_writes();
     drop(a);
     let mut b = MailApp::new(Session::at(mailbox, NOW, 0), Services::default());
     b.services.secrets = Some(Arc::new(store.clone()));
@@ -138,20 +143,24 @@ fn an_imap_password_the_run_had_refused_is_not_kept_and_a_refusal_later_forgets_
     store.set(&key, "an older one").unwrap();
     send(&mut a, &pipe, piece(id, SyncStage::Connecting, &["Couldn't send mail: the server refused the sign-in"]));
     send(&mut a, &pipe, piece(id, SyncStage::Listed, &[]));
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!((store.get(&key).as_deref(), store.writes()), (Some("an older one"), 1));
     send(&mut a, &pipe, SyncResult { account: id, ..Default::default() });
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&key), None);
 
     // Kept once the run was let in; a sign-in refused later in the same run still forgets it.
     let store = Store::default();
     let (mut a, id, pipe) = imap_run(&store);
     send(&mut a, &pipe, piece(id, SyncStage::Listed, &[]));
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(kept(&a, &store, id).as_deref(), Some(TYPED));
     send(
         &mut a,
         &pipe,
         SyncResult { account: id, errors: vec!["Couldn't open \"Inbox\": the server refused the sign-in".into()], ..Default::default() },
     );
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(kept(&a, &store, id), None);
     assert!(!a.passwords.contains_key(&id), "the next Send/Receive asks");
 }
@@ -163,6 +172,7 @@ fn an_imap_password_is_kept_only_when_the_owner_lets_it_be() {
     a.execute("ui.rememberSignIn", json!({"value": false})).unwrap();
     send(&mut a, &pipe, piece(id, SyncStage::Listed, &[]));
     send(&mut a, &pipe, SyncResult { account: id, ..Default::default() });
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.kept.lock().unwrap().is_empty());
     assert_eq!(a.passwords.get(&id).map(|s| s.as_str()), Some(TYPED), "kept in memory for the session");
 
@@ -170,8 +180,10 @@ fn an_imap_password_is_kept_only_when_the_owner_lets_it_be() {
     a.execute("ui.sync", json!({"account": id, "password": TYPED})).unwrap();
     send(&mut a, &pipe, piece(id, SyncStage::Listed, &[]));
     a.execute("ui.rememberSignIn", json!({"value": true})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.kept.lock().unwrap().is_empty());
     send(&mut a, &pipe, piece(id, SyncStage::Reading, &[]));
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(kept(&a, &store, id).as_deref(), Some(TYPED));
 }
 
@@ -184,6 +196,7 @@ fn only_the_password_the_run_went_with_is_kept() {
     a.adopt_password(id, "typed in settings".into());
     send(&mut a, &pipe, piece(id, SyncStage::Listed, &[]));
     send(&mut a, &pipe, SyncResult { account: id, ..Default::default() });
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(kept(&a, &store, id), None);
     assert_eq!(a.passwords.get(&id).map(|s| s.as_str()), Some("typed in settings"));
 
@@ -194,6 +207,7 @@ fn only_the_password_the_run_went_with_is_kept() {
     a.adopt_password(id, "typed in settings".into());
     send(&mut a, &pipe, piece(id, SyncStage::Reading, &[]));
     send(&mut a, &pipe, SyncResult { account: id, ..Default::default() });
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!((kept(&a, &store, id).as_deref(), store.writes()), (Some(TYPED), 1));
 }
 
@@ -220,6 +234,7 @@ fn a_refusal_from_a_run_that_ended_unexpectedly_is_not_the_next_runs() {
     assert_eq!(a.execute("ui.sync", json!({"account": id, "password": TYPED})).unwrap()["started"], true);
     send(&mut a, &pipe, piece(id, SyncStage::Listed, &[]));
     send(&mut a, &pipe, SyncResult { account: id, ..Default::default() });
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(kept(&a, &store, id).as_deref(), Some(TYPED));
 }
 
@@ -249,9 +264,11 @@ fn an_exchange_password_is_kept_once_the_server_answers_with_its_folders() {
     let (mut a, id, pipe) = ews_run(&store);
     // What went up with nothing taken, and how the server offers to sign in, prove nothing yet.
     send(&mut a, &pipe, EwsMailResult { signed_in_with: "ntlm".into(), ..ews_piece(id) });
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(kept(&a, &store, id), None);
     // The server listed its folders: it took the password.
     send(&mut a, &pipe, EwsMailResult { folders: Some(EwsFolderDeltas::default()), ..ews_piece(id) });
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(kept(&a, &store, id).as_deref(), Some(TYPED));
     assert!(a.syncing(), "while the run still goes on");
     // A run that ends with a folder it couldn't read keeps it, and asked the system once.
@@ -264,12 +281,14 @@ fn an_exchange_password_is_kept_once_the_server_answers_with_its_folders() {
     let (mut a, id, pipe) = ews_run(&store);
     let page = EwsMessagePage { folder: "inbox".into(), last: true, afresh: true, state: "s1".into(), ..Default::default() };
     send(&mut a, &pipe, EwsMailResult { pages: vec![page], ..ews_piece(id) });
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(kept(&a, &store, id).as_deref(), Some(TYPED));
 
     // A password the server turned down in the run is forgotten at its end, as before.
     let store = Store::default();
     let (mut a, id, pipe) = ews_run(&store);
     send(&mut a, &pipe, EwsMailResult { folders: Some(EwsFolderDeltas::default()), ..ews_piece(id) });
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(kept(&a, &store, id).as_deref(), Some(TYPED));
     send(&mut a, &pipe, EwsMailResult { partial: false, auth_refused: true, ..ews_piece(id) });
     // (The store is looked at on a thread of its own before the entry goes.)
@@ -284,6 +303,7 @@ fn typed_imap_auth_verdict_preserves_service_failures_and_forgets_persistent_ref
         let store = Store::default();
         let (mut app, id, pipe) = imap_run(&store);
         send(&mut app, &pipe, piece(id, SyncStage::Listed, &[]));
+        crate::secret_write::tests::settle(&mut app);
         assert_eq!(kept(&app, &store, id).as_deref(), Some(TYPED));
         send(
             &mut app,
@@ -295,6 +315,7 @@ fn typed_imap_auth_verdict_preserves_service_failures_and_forgets_persistent_ref
                 ..Default::default()
             },
         );
+        crate::secret_write::tests::settle(&mut app);
         assert_eq!(kept(&app, &store, id).is_none(), refused);
         assert_eq!(app.passwords.contains_key(&id), !refused);
         assert!(app.has_sync_problems());
@@ -314,6 +335,7 @@ fn a_refusal_before_an_unsuccessful_retry_prevents_a_later_round_from_using_the_
         &pipe,
         SyncResult { account: id, auth_refused: Some(true), errors: vec!["server refused the password".into()], ..Default::default() },
     );
+    crate::secret_write::tests::settle(&mut app);
     assert_eq!(store.get(&key), None);
     assert!(!app.passwords.contains_key(&id));
     assert!(!app.syncing());
@@ -345,6 +367,7 @@ fn typed_smtp_refusal_is_not_cleared_by_later_imap_success() {
     accepted.auth_refused = Some(false);
     send(&mut app, &pipe, accepted);
     send(&mut app, &pipe, SyncResult { account: id, auth_refused: Some(false), ..Default::default() });
+    crate::secret_write::tests::settle(&mut app);
     assert_eq!(store.get(&key), None);
     assert!(!app.passwords.contains_key(&id));
 }
@@ -407,6 +430,7 @@ fn an_outgoing_password_the_server_took_is_kept_when_the_run_is_called_off_later
     let store = Store::default();
     let (mut a, id, pipe) = own_outgoing_run(&store);
     send(&mut a, &pipe, SyncResult { account: id, smtp_signed_in: Some(true), stopped: true, auth_refused: Some(false), ..Default::default() });
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(smtp_kept(&a, &store, id).as_deref(), Some("relay-secret"));
 }
 

@@ -117,11 +117,13 @@ fn opening_saving_or_cancelling_existing_app_password_settings_preserves_mail_an
     assert!(w.act(&mut a, Action::Back));
     assert_eq!(mail_before(&a), original);
     assert_eq!(serde_json::to_value(a.session.mailbox.account(id).unwrap()).unwrap(), before);
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&key).as_deref(), Some("saved-old-app-password"));
     let mut w = AccountSetup::open(&a, &json!({"id":id})).unwrap();
     assert!(w.act(&mut a, Action::Go));
     assert_eq!(mail_before(&a), original);
     assert_eq!(serde_json::to_value(a.session.mailbox.account(id).unwrap()).unwrap(), before);
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&key).as_deref(), Some("saved-old-app-password"));
     assert_eq!(a.passwords.get(&id).map(|s| s.as_str()), Some("memory-old-app-password"));
 }
@@ -170,7 +172,9 @@ fn same_identity_conversion_changes_only_auth_and_preserves_messages_folders_and
     assert_eq!(after.oauth.as_ref().map(|o| o.provider), Some(OAuthProvider::Google));
     assert_eq!(mail_before(&a), original);
     assert!(!a.passwords.contains_key(&id));
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get(&password_key).is_none());
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&refresh_key).as_deref(), Some("synthetic-refresh-token"));
     assert_eq!(store.get(&other_key).as_deref(), Some("unrelated-refresh"));
 }
@@ -190,6 +194,7 @@ fn wrong_google_identity_cannot_replace_existing_account_or_credentials() {
     assert!(w.error.contains("was not changed"));
     assert_eq!(serde_json::to_value(a.session.mailbox.account(id).unwrap()).unwrap(), before);
     assert_eq!(mail_before(&a), original_mail);
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&key).as_deref(), Some("saved-old-app-password"));
     assert_eq!(a.passwords.get(&id).map(|s| s.as_str()), Some("memory-old-app-password"));
     assert!(!a.tokens.contains_key(&id));
@@ -221,6 +226,7 @@ fn cancellation_and_denied_consent_preserve_existing_mail_and_passwords() {
         assert!(w.oauth.is_none());
         assert_eq!(serde_json::to_value(a.session.mailbox.account(id).unwrap()).unwrap(), before);
         assert_eq!(mail_before(&a), original_mail);
+        crate::secret_write::tests::settle(&mut a);
         assert_eq!(store.get(&key).as_deref(), Some("saved-old-app-password"));
         assert_eq!(a.passwords.get(&id).map(|s| s.as_str()), Some("memory-old-app-password"));
     }
@@ -239,6 +245,7 @@ fn conversion_rejects_unsaved_edits_missing_registration_and_different_saved_ser
     assert!(w.error.contains("Save or discard"));
     assert!(requested.lock().unwrap().is_empty());
     assert!(a.session.mailbox.account(id).unwrap().oauth.is_none());
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&key).as_deref(), Some("saved-old-app-password"));
 
     w.name = "Original Name".into();
@@ -256,6 +263,7 @@ fn conversion_rejects_unsaved_edits_missing_registration_and_different_saved_ser
     assert!(!w.act(&mut a, Action::ConvertToGoogle));
     assert!(w.error.contains("Save or discard"));
     assert!(requested.lock().unwrap().is_empty());
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&key).as_deref(), Some("saved-old-app-password"));
 
     // And a saved non-Google SMTP relay is not eligible for token conversion.
@@ -299,6 +307,7 @@ fn existing_google_oauth_account_can_edit_display_name_without_a_client_override
     let mail = mail_before(&a);
     a.adopt_tokens(id, tokens("owner@example.org"));
     let refresh_key = MailApp::secret_key("refresh", &saved);
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&refresh_key).as_deref(), Some("synthetic-refresh-token"));
 
     let mut w = AccountSetup::open(&a, &json!({"id":id})).unwrap();
@@ -331,6 +340,7 @@ fn gmail_account_with_alternate_imap_username_must_be_fixed_before_conversion() 
     assert!(w.error.contains("matching email user name"));
     assert!(requested.lock().unwrap().is_empty());
     assert_eq!(serde_json::to_value(a.session.mailbox.account(id).unwrap()).unwrap(), before);
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&key).as_deref(), Some("saved-old-app-password"));
 }
 
@@ -353,6 +363,7 @@ fn existing_gmail_account_settings_show_explicit_switch_and_cancel_retains_mail(
     assert_eq!(page(&h), Some(Page::Settings));
     assert!(h.state().session.mailbox.account(id).unwrap().oauth.is_none());
     assert_eq!(mail_before(h.state()), before);
+    crate::secret_write::tests::settle(h.state_mut());
     assert_eq!(store.get(&key).as_deref(), Some("saved-old-app-password"));
 }
 

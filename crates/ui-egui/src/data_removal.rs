@@ -478,6 +478,8 @@ impl MailApp {
         // (The private keys imported in File › Options › Security too, #30.)
         let (imported, keys, parts) = self.entries_to_forget();
         let mailbox_keys = sort_sealed_keys(mailbox.as_deref(), sealed);
+        // (What the store was busy with would come back after it.)
+        self.secret_writes.shared().wait();
         let entries = forget_in_store(self.services.secrets.as_deref(), imported, keys, &parts, mailbox_keys);
         Ok(self.report_entries(report, entries, false))
     }
@@ -494,7 +496,7 @@ impl MailApp {
         // What the window keeps about the entries is settled here; the store itself is asked on
         // the thread, after the files.
         let (imported, keys, parts) = self.entries_to_forget();
-        let store = self.services.secrets.clone();
+        let (store, writes) = (self.services.secrets.clone(), self.secret_writes.shared());
         let ctx = self.ctx.clone();
         let progress = std::sync::Arc::new(WipeProgress::default());
         let shared = progress.clone();
@@ -504,6 +506,7 @@ impl MailApp {
             let report = host.erase_reporting(mailbox.as_deref(), &shared);
             shared.enter(Area::SignIns);
             let mailbox_keys = sort_sealed_keys(mailbox.as_deref(), sealed);
+            writes.wait();
             let entries = forget_in_store(store.as_deref(), imported, keys, &parts, mailbox_keys);
             // (The window may be asleep, minimised or behind another. This asks before the answer
             // is sent, so the frame it brings may find nothing yet: `poll_data_removal` asks again.)
@@ -650,6 +653,7 @@ impl MailApp {
             Err(TryRecvError::Disconnected) => {
                 let Some(removal) = self.data_removal.take() else { return };
                 let (parked, store) = (Parked::spawn("data removal recovery"), self.services.secrets.clone());
+                let writes = self.secret_writes.shared();
                 let (imported, keys, parts) = (removal.imported.clone(), removal.keys.clone(), removal.sealed.clone());
                 if removal.recovering {
                     // (Dead again: what was to go is listed as still there.)
@@ -661,6 +665,7 @@ impl MailApp {
                 }
                 let Some(parked) = parked else {
                     // No thread to be had: the window takes them out itself, the last resort.
+                    writes.wait();
                     let entries = forget_in_store(store.as_deref(), imported, keys, &parts, MailboxKeys::default());
                     self.finish_removal(Finished { report: died(), host: None, entries });
                     return;
@@ -668,6 +673,7 @@ impl MailApp {
                 let (ctx, shared) = (self.ctx.clone(), removal.progress.clone());
                 let done = parked.start(move || {
                     shared.enter(Area::SignIns);
+                    writes.wait();
                     let entries = forget_in_store(store.as_deref(), imported, keys, &parts, MailboxKeys::default());
                     if let Some(ctx) = &ctx {
                         ctx.request_repaint();
@@ -883,7 +889,7 @@ pub(crate) fn section(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
 
 #[cfg(test)]
 #[path = "data_removal_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 #[path = "data_removal_thread_tests.rs"]

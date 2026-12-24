@@ -120,7 +120,9 @@ impl MailApp {
             return false;
         }
         let Some(store) = self.services.secrets.clone() else { return false };
-        let names = self.dav_names_to_read();
+        let mut names = self.dav_names_to_read();
+        let unwritten = self.take_unwritten(&names.iter().cloned().collect());
+        names.retain(|name| !unwritten.contains(name));
         if names.is_empty() {
             return false;
         }
@@ -150,7 +152,8 @@ impl MailApp {
         let now = self.dav_own_secret_keys();
         let forgotten = std::mem::take(&mut self.dav.secrets.forgotten);
         for (key, secret) in answers {
-            if !now.contains(&key) || self.dav_forget_pending(&key) || forgotten.contains(&key) {
+            // (One at hand by now is newer: the store is asked only for what isn't.)
+            if !now.contains(&key) || self.dav_forget_pending(&key) || forgotten.contains(&key) || self.secret_cache.contains_key(&key) {
                 continue;
             }
             if let Some(secret) = secret {
@@ -171,19 +174,6 @@ impl MailApp {
         if self.dav_forget_pending(&key) || self.secret_cache.get(&key).is_some_and(|kept| kept == password) {
             return;
         }
-        let Some(store) = self.services.secrets.clone() else { return };
-        match store.set(&key, password) {
-            Ok(()) => {
-                self.secret_cache.insert(key.clone(), password.into());
-                self.index_secret_key(key);
-            }
-            Err(_) => {
-                // A store error can echo its input; never put it in diagnostics. A partial write
-                // must not leave a password that seems kept.
-                log::warn!("couldn't keep a calendar server's password in the operating system's credential store");
-                store.delete(&key);
-                self.secret_cache.remove(&key);
-            }
-        }
+        self.keep_in_store(key, password, None);
     }
 }

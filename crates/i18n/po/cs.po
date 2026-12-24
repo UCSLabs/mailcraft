@@ -22703,7 +22703,7 @@ msgid "The redirect port is a number from 1 to 65535, or empty for any free one"
 msgstr "Port přesměrování je číslo od 1 do 65535, nebo prázdné pro libovolný volný port"
 
 #. interface
-#: crates/ui-egui/src/server_search.rs
+#: crates/ui-egui/src/secret_write.rs
 #, fuzzy
 msgid "The renewed sign-in could not be saved. It is kept for this session only."
 msgstr "Obnovené přihlášení se nepodařilo uložit. Zůstává zachováno pouze pro tuto relaci."

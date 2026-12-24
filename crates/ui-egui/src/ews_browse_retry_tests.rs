@@ -739,6 +739,7 @@ fn a_reload_drops_a_refused_run_still_carrying_its_browse() {
         assert!(listing.failed && !listing.asked, "beside {beside}: the refused run's browse failed: {listing:?}");
         assert!(a.session.driver.round.round().is_empty(), "beside {beside}: nothing goes back in line: {:?}", a.session.driver.round.round());
         settle(&mut a);
+        crate::secret_write::tests::settle(&mut a);
         assert!(store.0.lock().unwrap().is_empty(), "beside {beside}: the refused password is forgotten");
         drop(tx);
     }

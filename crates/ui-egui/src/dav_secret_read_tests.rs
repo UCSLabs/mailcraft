@@ -142,6 +142,7 @@ fn nothing_is_asked_while_remembering_is_off_or_for_a_mailbox_nobody_confirmed()
             a.unconfirmed = true;
         }
         until_a_job(&mut a, &sent);
+        crate::secret_write::tests::settle(&mut a);
         assert_eq!(store.asked.load(Ordering::SeqCst), 0);
         assert!(sent.lock().unwrap().iter().all(|passwords| passwords.is_empty()));
     }
@@ -155,6 +156,7 @@ fn a_name_with_a_forget_pending_is_not_asked() {
     store.set(&k, "own").unwrap();
     a.dav_forget_queue.push(k.clone());
     until_a_job(&mut a, &sent);
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.asked.load(Ordering::SeqCst), 0);
     assert!(!a.secret_cache.contains_key(&k));
 }
@@ -165,6 +167,7 @@ fn servers_that_share_the_mail_password_need_nothing_read() {
     let (mut a, id, sent) = app(&store, false);
     a.passwords.insert(id, "mail".into());
     until_a_job(&mut a, &sent);
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.asked.load(Ordering::SeqCst), 0);
     assert_eq!(sent.lock().unwrap()[0].get(HOME).map(String::as_str), Some("mail"));
 }
@@ -237,6 +240,7 @@ fn a_password_the_server_took_is_remembered_when_the_owner_lets_it_be() {
     a.dav_passwords.insert((id, HOME.into()), "typed".into());
     until_a_job(&mut a, &sent);
     let k = key(&a, id);
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.held.lock().unwrap().get(&k).map(String::as_str), Some("typed"));
     assert!(a.ui.remembered_keys.contains(&k), "noted for Remove all data");
     // A new window finds it there: the next session reads it back.
@@ -254,6 +258,7 @@ fn nothing_is_written_while_remembering_is_off_or_for_a_refused_password() {
         a.ui.remember_sign_in = remember;
         a.dav_passwords.insert((id, HOME.into()), "typed".into());
         until_a_job(&mut a, &sent);
+        crate::secret_write::tests::settle(&mut a);
         assert!(store.held.lock().unwrap().is_empty(), "remember {remember}, took {took}");
     }
 }
@@ -275,9 +280,11 @@ fn a_password_is_not_written_while_a_forget_is_pending_for_its_name() {
     let k = key(&a, id);
     a.dav_forget_queue.push(k.clone());
     a.remember_dav_password(id, HOME, "typed");
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.held.lock().unwrap().is_empty());
     a.dav_forget_queue.clear();
     a.remember_dav_password(id, HOME, "typed");
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.held.lock().unwrap().get(&k).map(String::as_str), Some("typed"));
 }
 
@@ -387,6 +394,7 @@ fn a_read_under_way_when_the_account_is_removed_brings_nothing_back() {
     // is removed), and it comes back (Undo).
     let account = a.session.mailbox.account(id).cloned().unwrap();
     a.forget_secrets(&account, true);
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.held.lock().unwrap().get(&k).is_none(), "the store has forgotten it");
     go.send(()).unwrap();
     for _ in 0..2_000 {
@@ -422,6 +430,7 @@ fn a_read_that_was_under_way_when_its_name_was_forgotten_brings_nothing_back() {
         }
         std::thread::sleep(Duration::from_millis(1));
     }
+    crate::secret_write::tests::settle(&mut a);
     assert!(!a.dav_forget_pending(&k) && store.held.lock().unwrap().get(&k).is_none(), "the forget is done");
     // Only now does the read answer, with what it had.
     go.send(()).unwrap();
@@ -449,6 +458,7 @@ fn a_read_under_way_when_remembering_is_switched_off_brings_nothing_back() {
     // The read has the old password in hand. Meanwhile the owner switches remembering off, and
     // what was kept goes.
     a.execute("ui.rememberSignIn", json!({"value": false})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.held.lock().unwrap().get(&k).is_none(), "the store has forgotten it");
     go.send(()).unwrap();
     for _ in 0..2_000 {

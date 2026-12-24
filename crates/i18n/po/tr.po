@@ -22670,7 +22670,7 @@ msgid "The redirect port is a number from 1 to 65535, or empty for any free one"
 msgstr "Yönlendirme bağlantı noktası 1 ile 65535 arasında bir sayıdır; boş bırakılırsa boştaki herhangi biri kullanılır"
 
 #. interface
-#: crates/ui-egui/src/server_search.rs
+#: crates/ui-egui/src/secret_write.rs
 #, fuzzy
 msgid "The renewed sign-in could not be saved. It is kept for this session only."
 msgstr "Yenilenen oturum açma bilgileri kaydedilemedi. Yalnızca bu oturum için saklanıyor."

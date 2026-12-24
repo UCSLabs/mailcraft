@@ -900,14 +900,17 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
 
     // A password is remembered once it has worked, not when it is typed.
     a.execute("ui.sync", json!({"account": plain, "password": "pw-one"})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none"), None);
     a.poll_sync();
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none").as_deref(), Some("pw-one"));
     // A sign-in is remembered as its refresh token; the access token is not kept anywhere.
     a.execute("ui.sync", json!({"account": signed})).unwrap();
     crate::secret_read_tests::settle(&mut a);
     a.poll_sign_in();
     a.poll_sync();
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(kept("refresh:quinn@mail.example|imap=imap.mail.example:0|smtp=none").as_deref(), Some("ref-kept"));
     assert!(!store.0.lock().unwrap().values().any(|v| v == "tok"));
     // Neither reaches the settings or the mailbox.
@@ -933,6 +936,7 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
     b.execute("ui.sync", json!({"account": plain})).unwrap();
     b.poll_sync();
     refuse.store(false, Ordering::Relaxed);
+    crate::secret_write::tests::settle(&mut b);
     assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none"), None);
     assert_eq!(b.execute("ui.sync", json!({"account": plain})).unwrap()["pending"], "secrets");
     crate::secret_read_tests::settle(&mut b);
@@ -942,19 +946,23 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
     // Switched off: what was kept goes, and nothing new is kept.
     b.execute("ui.sync", json!({"account": plain, "password": "pw-two"})).unwrap();
     b.poll_sync();
+    crate::secret_write::tests::settle(&mut b);
     assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none").as_deref(), Some("pw-two"));
     assert_eq!(b.execute("ui.rememberSignIn", json!({"value": false})).unwrap()["value"], false);
     assert!(store.0.lock().unwrap().is_empty());
     b.execute("ui.sync", json!({"account": plain})).unwrap();
     b.poll_sync();
+    crate::secret_write::tests::settle(&mut b);
     assert!(store.0.lock().unwrap().is_empty());
 
     // An account that is removed takes what was remembered for it along.
     b.execute("ui.rememberSignIn", json!({"value": true})).unwrap();
     b.execute("ui.sync", json!({"account": plain})).unwrap();
     b.poll_sync();
+    crate::secret_write::tests::settle(&mut b);
     assert!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none").is_some());
     b.execute("account.remove", json!({"id": plain})).unwrap();
+    crate::secret_write::tests::settle(&mut b);
     assert_eq!(kept("password:avery@mail.example|imap=imap.mail.example:0|smtp=none"), None);
 }
 
@@ -1018,12 +1026,14 @@ fn a_sign_in_as_somebody_else_is_never_taken_for_an_account_that_exists() {
     a.execute("ui.sync", json!({"account": id})).unwrap();
     crate::secret_read_tests::settle(&mut a);
     a.poll_sign_in();
+    crate::secret_write::tests::settle(&mut a);
     assert!(nothing_kept(&a) && synced.lock().unwrap().is_empty() && !a.syncing());
     assert_eq!(a.status_msg.as_ref().map(|(m, _)| m.as_str()), Some(said));
     // "Connect calendar and contacts" signs in for Graph: the same.
     a.status_msg = None;
     a.execute("ui.connectMicrosoft", json!({"account": id})).unwrap();
     a.poll_sign_in();
+    crate::secret_write::tests::settle(&mut a);
     assert!(nothing_kept(&a));
     assert_eq!(a.status_msg.as_ref().map(|(m, _)| m.as_str()), Some(said));
     // Tokens a background job renewed for it are looked at the same way.
@@ -1031,6 +1041,7 @@ fn a_sign_in_as_somebody_else_is_never_taken_for_an_account_that_exists() {
         id,
         Tokens { access: "tok-other".into(), refresh: "ref-other".into(), email: "admin@mail.example".into(), ..Default::default() },
     );
+    crate::secret_write::tests::settle(&mut a);
     assert!(nothing_kept(&a));
 
     // The account's own address, whatever its case: used and remembered as before.
@@ -1039,6 +1050,7 @@ fn a_sign_in_as_somebody_else_is_never_taken_for_an_account_that_exists() {
     crate::secret_read_tests::settle(&mut a);
     a.poll_sign_in();
     assert_eq!(a.tokens.get(&id).map(|t| t.access.as_str()), Some("tok-other"));
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(
         store.0.lock().unwrap().get("refresh:quinn@mail.example|imap=outlook.office365.com:0|smtp=none").map(String::as_str),
         Some("ref-other")
@@ -1047,6 +1059,7 @@ fn a_sign_in_as_somebody_else_is_never_taken_for_an_account_that_exists() {
     a.poll_sync();
     // A sign-in that names nobody: the account's, as it always was.
     a.tokens.clear();
+    crate::secret_write::tests::settle(&mut a);
     store.0.lock().unwrap().clear();
     who.lock().unwrap().clear();
     a.execute("ui.sync", json!({"account": id})).unwrap();
@@ -1121,6 +1134,7 @@ fn a_store_that_cant_be_used_is_said_once_and_the_next_start_asks() {
     // The password works; keeping it fails, and the owner hears why.
     a.execute("ui.sync", json!({"account": plain, "password": "pw-one"})).unwrap();
     a.poll_sync();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.1.load(Ordering::Relaxed) > 0, "the store was asked");
     a.check_secret_store();
     assert_eq!(a.secrets_trouble, Some(StoreTrouble::Unavailable));

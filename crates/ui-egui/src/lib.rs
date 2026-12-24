@@ -354,6 +354,7 @@ mod secret_read;
 #[cfg(test)]
 #[path = "secret_read_tests.rs"]
 mod secret_read_tests;
+mod secret_write;
 #[cfg(test)]
 #[path = "secrets_binding_tests.rs"]
 mod secrets_binding_tests;
@@ -1084,6 +1085,8 @@ pub(crate) enum Overtaken {
     Stayed,
     /// Gone, or given up by the owner: it stays so, whatever a later removal can't do.
     Gone,
+    /// Another secret was given for it since.
+    Written,
 }
 
 /// Deleting entries from the credential store, whose state is asked once for all of them (#3186).
@@ -2409,6 +2412,8 @@ pub struct MailApp {
     /// What the credential store gave back for each key this session, read in the background
     /// ([`secret_read`]); only what was found. The window asks this, never the store.
     secret_cache: std::collections::HashMap<String, mailcraft_model::secret::Secret>,
+    /// What is still to be written to the store, or removed from it, in the background.
+    secret_writes: secret_write::SecretWrites,
     /// The client secrets typed this session for accounts that sign in with an own identity
     /// provider (0: the account being set up), each with the settings it was typed for
     /// ([`mailcraft_model::OAuth::binding`]): used only with those, never with a provider's
@@ -2938,6 +2943,7 @@ impl MailApp {
             ews_certificate: Default::default(),
             secrets_opening: 0,
             secret_cache: Default::default(),
+            secret_writes: Default::default(),
             client_secrets: Default::default(),
             secret_read: None,
             secrets_asked: None,
@@ -4664,6 +4670,7 @@ impl MailApp {
             if keys.is_empty() {
                 continue;
             }
+            self.take_back_writes(Some(&keys));
             let (send, receive) = std::sync::mpsc::channel();
             let store = store.clone();
             let started = keys.clone();
@@ -4812,28 +4819,8 @@ impl MailApp {
         if account.kind == mailcraft_model::AccountKind::Jmap {
             return;
         }
-        let id = account.id;
-        let key = Self::secret_key(kind, account);
-        let Some(store) = &self.services.secrets else { return };
-        match store.set(&key, secret) {
-            Ok(()) => {
-                self.secret_cache.insert(key.clone(), secret.into());
-                self.index_secret_key(key);
-            }
-            Err(_) => {
-                // A store error can echo its input; never put it in diagnostics. A partial
-                // store write must not leave a credential that appears successfully saved.
-                log::warn!("couldn't keep a sign-in in the operating system's credential store");
-                store.delete(&key);
-                self.secret_cache.remove(&key);
-                // The sign-in is still good for this session: kept in memory, as it is when the
-                // owner doesn't let MailCraft remember it, so Send/Receive goes on by itself
-                // (#2328). The new refresh token, not the one the store had: that may be spent.
-                if kind == "refresh" {
-                    self.tokens.entry(id).or_default().refresh = secret.into();
-                }
-            }
-        }
+        let (id, key) = (account.id, Self::secret_key(kind, account));
+        self.keep_in_store(key, secret, (kind == "refresh").then_some(id));
     }
 
     /// Note the name of an entry put in the credential store (the name alone, in `ui.json`).
@@ -4885,6 +4872,7 @@ impl MailApp {
     /// The names [`Self::forget_every_secret`] deletes, with what the window keeps about them
     /// taken (the work on the store itself is [`delete_and_check`], which may go on another thread).
     pub(crate) fn secret_keys_to_forget(&mut self) -> Vec<String> {
+        self.take_back_writes(None);
         let mut keys: Vec<String> = std::mem::take(&mut self.ui.remembered_keys);
         self.secrets_noted = keys.clone();
         for a in &self.session.mailbox.accounts {
@@ -4924,7 +4912,7 @@ impl MailApp {
 
     /// What `became` of `keys` in a forget: a read of the store under way brings them from before
     /// it ([`Self::poll_secret_read`]).
-    fn read_overtaken<'k>(&mut self, keys: impl IntoIterator<Item = &'k String>, became: Overtaken) {
+    pub(crate) fn read_overtaken<'k>(&mut self, keys: impl IntoIterator<Item = &'k String>, became: Overtaken) {
         if self.secret_read.is_some() {
             for key in keys {
                 let known = self.read_forgotten.entry(key.clone()).or_insert(became);
@@ -5009,6 +4997,7 @@ impl MailApp {
     /// told when a noted one may have stayed.
     pub(crate) fn forget_entries(&mut self, mut keys: Vec<String>) {
         let Some(store) = self.services.secrets.clone() else { return };
+        self.take_back_writes(Some(&keys));
         // (The noted ones first: a store that is shut is asked about one alone.)
         keys.sort_by_key(|key| !self.ui.remembered_keys.contains(key));
         let (left, trouble) = Forgetting::start(&*store, keys.first()).forget(keys.clone());
@@ -5115,13 +5104,8 @@ impl MailApp {
             self.client_secrets.remove(&account);
             if let Some(a) = self.session.mailbox.account(account).cloned() {
                 let keys = self.secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, &a);
-                for key in &keys {
-                    self.secret_cache.remove(key);
-                }
-                if let Some(store) = &self.services.secrets {
-                    for key in keys {
-                        store.delete(&key);
-                    }
+                for key in keys {
+                    self.remove_from_store(key);
                 }
             }
             return;
@@ -5144,13 +5128,8 @@ impl MailApp {
         let now = self.session.mailbox.account(before.id).map(|a| self.secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, a)).unwrap_or_default();
         let stale: Vec<String> =
             self.secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, before).into_iter().filter(|k| !now.contains(k)).collect();
-        for key in &stale {
-            self.secret_cache.remove(key);
-        }
-        if let Some(store) = &self.services.secrets {
-            for key in stale {
-                store.delete(&key);
-            }
+        for key in stale {
+            self.remove_from_store(key);
         }
     }
 
@@ -5819,6 +5798,7 @@ impl MailApp {
             self.sync_password = None;
             self.sync_outgoing_password = None;
             self.secret_cache.clear();
+            self.secret_writes.mailbox_replaced();
             self.secret_read = None;
             self.read_forgotten.clear();
             self.secrets_asked = None;
@@ -7033,9 +7013,8 @@ impl MailApp {
                 });
                 if same {
                     self.outgoing_passwords.remove(&account);
-                    if let (Some(store), Some(key)) = (&self.services.secrets, &smtp_key) {
-                        store.delete(key);
-                        self.secret_cache.remove(key);
+                    if let Some(key) = &smtp_key {
+                        self.remove_from_store(key.clone());
                     }
                 }
             }
@@ -7049,10 +7028,8 @@ impl MailApp {
                 // next try renews it (the refresh token stays for that).
                 if !outgoing || own_outgoing {
                     self.passwords.remove(&account);
-                    if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
-                        let key = Self::secret_key("password", a);
-                        store.delete(&key);
-                        self.secret_cache.remove(&key);
+                    if let Some(key) = self.session.mailbox.account(account).map(|a| Self::secret_key("password", a)) {
+                        self.remove_from_store(key);
                     }
                     // (Kept for a run called off to go on after this Send/Receive's one renewal: the
                     // run that goes on uses it rather than renewing a second time, #1844 review.)

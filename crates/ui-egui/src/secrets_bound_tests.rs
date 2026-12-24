@@ -158,6 +158,7 @@ fn either_servers_host_or_port_invalidates_every_cached_sign_in() {
         a.execute("account.edit", edit).unwrap();
 
         for kind in ["password", "refresh"] {
+            crate::secret_write::tests::settle(&mut a);
             assert!(store.get(&MailApp::secret_key(kind, &before)).is_none());
             assert!(store.get(&MailApp::legacy_secret_key(kind, &before.email)).is_none());
         }
@@ -296,6 +297,7 @@ fn removing_an_account_forgets_both_names() {
     store.set(OLD, "pw").unwrap();
     store.set("password:avery@mail.example", "old").unwrap();
     a.execute("account.remove", json!({"id": id})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get(OLD).is_none() && store.get("password:avery@mail.example").is_none());
 }
 
@@ -312,6 +314,7 @@ fn google_reconnect_does_not_accept_a_different_address_hidden_in_username() {
     app.adopt_tokens(id, stranger);
     assert!(!app.tokens.contains_key(&id));
     let key = MailApp::secret_key("refresh", app.session.mailbox.account(id).unwrap());
+    crate::secret_write::tests::settle(&mut app);
     assert!(store.get(&key).is_none());
 }
 
@@ -329,6 +332,7 @@ fn converting_an_app_password_account_discards_old_password_and_refresh_credenti
     store.set(&refresh_key, "old-refresh").unwrap();
     app.passwords.insert(id, "old-app-password".into());
     app.execute("account.edit", json!({"id": id, "auth": "oauth2", "provider": "google"})).unwrap();
+    crate::secret_write::tests::settle(&mut app);
     assert!(store.get(&password_key).is_none() && store.get(&refresh_key).is_none());
     assert!(!app.passwords.contains_key(&id) && !app.tokens.contains_key(&id));
     assert_eq!(app.session.mailbox.account(id).unwrap().oauth.as_ref().map(|o| o.provider), Some(mailcraft_model::OAuthProvider::Google));
@@ -370,6 +374,7 @@ fn google_accounts_keep_refresh_tokens_independently_and_remove_only_their_own()
     assert_ne!(first_key, second_key);
     a.adopt_tokens(first, google_tokens("one@example.org", "access-first-private", "refresh-first-private"));
     a.adopt_tokens(second, google_tokens("two@example.org", "access-second-private", "refresh-second-private"));
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&first_key).as_deref(), Some("refresh-first-private"));
     assert_eq!(store.get(&second_key).as_deref(), Some("refresh-second-private"));
     for saved in [serde_json::to_string(&a.session.mailbox).unwrap(), serde_json::to_string(&a.ui).unwrap()] {
@@ -379,6 +384,7 @@ fn google_accounts_keep_refresh_tokens_independently_and_remove_only_their_own()
     }
 
     a.execute("account.remove", json!({"id": first})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get(&first_key).is_none() && !a.tokens.contains_key(&first));
     assert_eq!(store.get(&second_key).as_deref(), Some("refresh-second-private"));
     assert_eq!(a.tokens.get(&second).map(|t| t.email.as_str()), Some("two@example.org"));
@@ -392,13 +398,16 @@ fn google_sign_in_without_remembering_is_memory_only_and_switching_off_forgets_i
     let key = MailApp::secret_key("refresh", a.session.mailbox.account(first).unwrap());
     a.execute("ui.rememberSignIn", json!({"value": false})).unwrap();
     a.adopt_tokens(first, google_tokens("one@example.org", "access-in-memory", "refresh-in-memory"));
+    crate::secret_write::tests::settle(&mut a);
     assert!(a.tokens.contains_key(&first) && store.get(&key).is_none());
     assert!(a.remembered("refresh", a.account_at("one@example.org").map_or(0, |x| x.id)).is_none());
 
     a.execute("ui.rememberSignIn", json!({"value": true})).unwrap();
     a.adopt_tokens(first, google_tokens("one@example.org", "access-replaced", "refresh-remembered"));
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&key).as_deref(), Some("refresh-remembered"));
     a.execute("ui.rememberSignIn", json!({"value": false})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get(&key).is_none());
     assert_eq!(a.tokens.get(&first).map(|t| t.refresh.as_str()), Some("refresh-remembered"));
 }
@@ -430,6 +439,7 @@ fn late_google_sign_in_cannot_restore_a_removed_account_or_its_credential() {
     assert!(pending.lock().unwrap().take().unwrap().send(Ok(google_tokens("one@example.org", "late-access", "late-refresh"))).is_ok());
     a.poll_revoking();
     a.poll_sign_in();
+    crate::secret_write::tests::settle(&mut a);
     assert!(!a.tokens.contains_key(&first) && store.get(&key).is_none());
 
     // Defend even when some code path removed the account directly without cancelling the
@@ -441,6 +451,7 @@ fn late_google_sign_in_cannot_restore_a_removed_account_or_its_credential() {
     pending.lock().unwrap().take().unwrap().send(Ok(google_tokens("two@example.org", "late-second-access", "late-second-refresh"))).unwrap();
     a.poll_sign_in();
     assert!(!a.tokens.contains_key(&second));
+    crate::secret_write::tests::settle(&mut a);
     assert!(!store.0.lock().unwrap().values().any(|secret| secret.contains("late-second")));
 }
 
