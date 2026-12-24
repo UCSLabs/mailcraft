@@ -120,3 +120,58 @@ fn the_command_sets_the_monitor_or_turns_it_off() {
     app.execute("ui.streamerScreen", json!({"value": ""})).unwrap();
     assert!(app.ui.streamer_screen.is_empty());
 }
+
+/// Frames as the desktop runs them, each with what the control channel injected for it, until
+/// all of it is in, and a few more (as in `security_tests`).
+fn driven_frames(w: &mut crate::people_view::testing::Window) {
+    for _ in 0..60 {
+        let last = w.state().synthetic.is_empty();
+        let mut raw = std::mem::take(w.input_mut());
+        w.state_mut().raw_input_hook(&mut raw);
+        *w.input_mut() = raw;
+        w.step();
+        if last {
+            break;
+        }
+    }
+    w.run_steps(3);
+}
+
+/// An agent allowed to click (`--allow input`), and nothing else, clicks `at`.
+fn agent_clicks(w: &mut crate::people_view::testing::Window, at: serde_json::Value) {
+    let (req, _rx) = crate::control::ControlRequest::new("ui.click", at);
+    let ctx = w.ctx.clone();
+    let _ = crate::control::handle(w.state_mut(), &ctx, &req.from_agent(vec![mailcraft_engine::agent::Class::Input]));
+    driven_frames(w);
+}
+
+/// Streamer mode is turned off or moved by the owner's hand, as the password's eye is shown: a
+/// click from an agent allowed only to click, on the grey canvas's button or in File › Options,
+/// changes nothing. Its way is `ui.streamerScreen`, which asks for Settings (review of #2919).
+#[test]
+fn an_agent_that_may_only_click_cant_turn_streamer_mode_off() {
+    use egui::accesskit::Role;
+    use serde_json::json;
+    let mut w = crate::people_view::testing::window("view.mail");
+    w.state_mut().ui.streamer_screen = "DP-1".into();
+    w.state_mut().streamer_hides = true;
+    w.run_steps(3);
+    let button = w.get_by_label("Turn off streamer mode").rect().center();
+    agent_clicks(&mut w, json!({"x": button.x, "y": button.y}));
+    assert_eq!(w.state().ui.streamer_screen, "DP-1", "a click the control channel injected is nobody's word");
+    // File › Options, in a window that isn't hidden.
+    w.state_mut().streamer_hides = false;
+    w.state_mut().streamer_screens = Some(both());
+    w.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
+    w.run_steps(3);
+    agent_clicks(&mut w, json!({"kind": "optionStreamerScreen", "id": 0}));
+    let other = w.get_by_label("DP-3").rect().center();
+    agent_clicks(&mut w, json!({"x": other.x, "y": other.y}));
+    assert_eq!(w.state().ui.streamer_screen, "DP-1");
+    // The owner's own clicks.
+    w.get_by_role_and_label(Role::ComboBox, "Streamer mode: hide MailCraft on").click();
+    w.run_steps(3);
+    w.get_by_label("DP-3").click();
+    w.run_steps(3);
+    assert_eq!(w.state().ui.streamer_screen, "DP-3");
+}

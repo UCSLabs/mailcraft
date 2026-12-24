@@ -812,12 +812,13 @@ fn streamer_row(app: &mut MailApp, ui: &mut Ui) {
         screen => screen.to_string(),
     };
     row(ui, label, |ui| {
+        // By the owner's hand only, as the password's eye: an agent asks with `ui.streamerScreen`.
         let combo = egui::ComboBox::from_id_salt("opt_streamer_screen").selected_text(&current).show_ui(ui, |ui| {
-            if ui.selectable_label(app.ui.streamer_screen.is_empty(), off).clicked() {
+            if ui.selectable_label(app.ui.streamer_screen.is_empty(), off).clicked() && !app.driven {
                 app.ui.streamer_screen.clear();
             }
             for screen in screens {
-                if ui.selectable_label(app.ui.streamer_screen == screen, &screen).clicked() {
+                if ui.selectable_label(app.ui.streamer_screen == screen, &screen).clicked() && !app.driven {
                     app.ui.streamer_screen = screen;
                 }
             }

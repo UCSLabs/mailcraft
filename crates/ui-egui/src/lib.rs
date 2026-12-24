@@ -7874,8 +7874,9 @@ impl MailApp {
             send_later::undo_bar(self, ui);
             agent_gate::expire(self, now_ms());
             // Set here, not by `run`: that refuses everything while the mailbox opens, and the
-            // grey canvas hides the opening screen's password and recovery key fields.
-            if streamer::show(ui, streamer::Button::TurnOff) {
+            // grey canvas hides the opening screen's password and recovery key fields. By the
+            // owner's hand only, as the password's eye: an agent asks with `ui.streamerScreen`.
+            if streamer::show(ui, streamer::Button::TurnOff) && !self.driven {
                 self.ui.streamer_screen.clear();
             }
             // This grey frame is drawn before the move starts.
