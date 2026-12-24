@@ -45,12 +45,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mailcraft_model::dav_down::{MAX_ACCOUNT_RESOURCES, MAX_ACCOUNT_TEXT, MAX_CHANGES, MAX_KNOWN, MAX_READ, MAX_RESOURCES};
+use mailcraft_model::dav_down::{MAX_ACCOUNT_RESOURCES, MAX_ACCOUNT_TEXT, MAX_CHANGES, MAX_DAV_TASKS, MAX_KNOWN, MAX_READ, MAX_RESOURCES};
 use mailcraft_model::remote::MAX_KEY;
 use mailcraft_model::remote::{EventChange, EventChangeKind, MAX_EVENT_CHANGES, MAX_EVENT_OPS, MAX_TRIED};
 use mailcraft_model::{
     Calendar, DavAsk, DavAskCollection, DavChange, DavCollectionState, DavCreate, DavCreated, DavDelete, DavDeleted, DavDownload, DavGone, DavKnown,
-    DavListing, DavProblem, DavPut, DavPutOver, DavRead, DavReadState, DavServer, DavUpdate, DavUpdated, Event, Id, Mailbox, Origin, Rights,
+    DavListing, DavProblem, DavPut, DavPutOver, DavRead, DavReadState, DavServer, DavUpdate, DavUpdated, Event, Id, Mailbox, Origin, Rights, Task,
     origin_of,
 };
 use serde_json::{Value, json};
@@ -124,6 +124,14 @@ fn available(s: &Session) -> Option<&'static str> {
             Some("no account has a calendar and contacts server")
         }
     })
+}
+
+fn supports_vevent(components: &[String]) -> bool {
+    components.is_empty() || components.iter().any(|c| c == "VEVENT")
+}
+
+fn supports_vtodo(components: &[String]) -> bool {
+    components.is_empty() || components.iter().any(|c| c == "VTODO")
 }
 
 /// What the server made of the events made here that the request gave it (#209 D6). Taken in only
@@ -868,6 +876,11 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
         if let Some(seen) = s.dav_seen.get_mut(&account) {
             seen.retain(|_, r| !collections.contains(&r.collection));
         }
+        if let Some(backfill) = s.dav_task_backfill.get_mut(&account) {
+            for col in collections {
+                backfill.remove(col);
+            }
+        }
         if let Ok(wanted) = s.dav_wanted.get_mut() {
             wanted.retain(|(id, href), _| *id != account || !collections.iter().any(|c| within(c, href)));
         }
@@ -930,11 +943,43 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
     }
     s.mailbox.calendars.retain(|c| !followed_set.contains(&c.id) || stays.contains(&c.id));
     let books = super::dav_contacts::forget_books(s, account, &hrefs);
-    #[cfg(not(target_arch = "wasm32"))]
-    if some_stay && let Some(file) = s.path.clone() {
-        sweep(s, account, Some(&file));
+    let gone = s.mailbox.account(account).is_none_or(|a| a.dav.is_none());
+    let at = |id: &str| gone && mailcraft_model::remote::at_address(id);
+    let keeps_graph_tasks = s.mailbox.account(account).is_some_and(|a| a.keeps_tasks());
+    let task_ids: Vec<Id> = s
+        .mailbox
+        .tasks
+        .values()
+        .filter(|t| {
+            t.origin.account == account
+                && (hrefs.contains(t.list.as_str()) || at(&t.list) || (t.origin.id.is_empty() && t.list.is_empty() && !keeps_graph_tasks))
+        })
+        .map(|t| t.id)
+        .collect();
+    let mut tasks_changed = false;
+    for id in task_ids {
+        let has_remote_id = s.mailbox.task(id).is_some_and(|t| !t.origin.id.is_empty());
+        if has_remote_id {
+            if s.mailbox.remove_task_quietly(id).is_ok() {
+                tasks_changed = true;
+            }
+        } else if let Ok(t) = s.mailbox.task_mut(id) {
+            t.origin = Origin::default();
+            t.list.clear();
+            t.synced = None;
+            tasks_changed = true;
+        }
     }
-    if !followed.is_empty() || books || !lost.is_empty() {
+    let gone_before = s.mailbox.task_gone.len();
+    s.mailbox.task_gone.retain(|g| !(g.account == account && (hrefs.contains(g.list.as_str()) || at(&g.list) || at(&g.id))));
+    if s.mailbox.task_gone.len() != gone_before {
+        tasks_changed = true;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if some_stay {
+        sweep(s, account, s.path.clone().as_deref());
+    }
+    if !followed.is_empty() || books || tasks_changed || !lost.is_empty() {
         s.dirty = true;
         s.mailbox_changed();
     }
@@ -948,6 +993,21 @@ pub(super) fn calendars_here(mailbox: &Mailbox, account: Id) -> Vec<String> {
     here.map(|c| c.origin.id.clone()).collect()
 }
 
+/// The account's CalDAV task lists here, whatever its settings say it has: an undo or stale
+/// state can leave tasks or tombstones whose list is no longer in `dav.collections`.
+pub(super) fn task_lists_here(mailbox: &Mailbox, account: Id) -> Vec<String> {
+    let mut out: Vec<String> = mailbox
+        .tasks
+        .values()
+        .filter(|t| t.origin.account == account && mailcraft_model::remote::at_address(&t.list))
+        .map(|t| t.list.clone())
+        .chain(mailbox.task_gone.iter().filter(|g| g.account == account && mailcraft_model::remote::at_address(&g.list)).map(|g| g.list.clone()))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// What the session knows of the account's calendar server goes, whatever becomes of what it gave:
 /// a read asked for before this is not taken in (even when the settings come back as they were),
 /// when it was listed, asked and what it was seen to have are forgotten, and the documents kept
@@ -958,6 +1018,7 @@ pub(super) fn forget_server(s: &mut Session, account: Id) {
         wanted.retain(|(id, _), _| *id != account);
     }
     s.dav_seen.remove(&account);
+    s.dav_task_backfill.remove(&account);
     s.dav_contacts.forget(account);
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(place) = s.mailbox_place() {
@@ -1016,8 +1077,16 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     let held: HashSet<&str> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account.id).map(|c| c.origin.id.as_str()).collect();
     let mut collections: Vec<DavAskCollection> = calendars
         .iter()
-        .filter(|state| held.contains(state.href.as_str()))
-        .map(|state| DavAskCollection { href: state.href.clone(), sync_token: state.sync_token.clone(), ctag: state.ctag.clone(), known: Vec::new() })
+        .filter(|state| held.contains(state.href.as_str()) || supports_vtodo(&state.components))
+        .map(|state| {
+            let needs_task_init = supports_vtodo(&state.components) && !state.tasks_synced;
+            DavAskCollection {
+                href: state.href.clone(),
+                sync_token: if needs_task_init { String::new() } else { state.sync_token.clone() },
+                ctag: if needs_task_init { String::new() } else { state.ctag.clone() },
+                known: Vec::new(),
+            }
+        })
         .collect();
     // (Each calendar in its turn is the first: one that uses up what a run brings, every time,
     // keeps none of the others waiting for good.)
@@ -1065,9 +1134,28 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     // is named first: a new version that gave no event (a document that can't be read) is what
     // the server has now, not the event kept of the version before, which would otherwise be
     // fetched again at every run.
+    let needs_task_init: Vec<bool> = collections
+        .iter()
+        .map(|ask| {
+            server.collections.iter().find(|c| !c.contacts && c.href == ask.href).is_some_and(|c| supports_vtodo(&c.components) && !c.tasks_synced)
+        })
+        .collect();
+    let backfill = s.dav_task_backfill.get(&account.id);
     let by_href: HashMap<String, usize> = collections.iter().enumerate().map(|(at, c)| (c.href.clone(), at)).collect();
+    let col_hrefs: Vec<String> = collections.iter().map(|c| c.href.clone()).collect();
+    let backfill_match = |at: usize, href: &str, etag: &str| {
+        col_hrefs
+            .get(at)
+            .and_then(|col_href| backfill.and_then(|b| b.get(col_href.as_str())).and_then(|m| m.get(href)))
+            .is_some_and(|seen| seen == etag)
+    };
     for (href, r) in read_in.into_iter().flatten().filter(|(_, r)| r.bare) {
         let Some(&at) = by_href.get(r.collection.as_str()) else { continue };
+        let needs_init = needs_task_init.get(at).copied().unwrap_or(false);
+        let in_backfill = needs_init && backfill_match(at, href, &r.etag);
+        if needs_init && !in_backfill {
+            continue;
+        }
         let (Some(ask), Some(seen)) = (collections.get_mut(at), seen.get_mut(at)) else { continue };
         if ask.known.len() < MAX_KNOWN && seen.insert(href.as_str()) && !due(href, &r.etag) {
             ask.known.push(DavKnown { href: href.clone(), etag: r.etag.clone() });
@@ -1075,12 +1163,34 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     }
     for event in s.mailbox.events.values().filter(|e| e.origin.account == account.id && !e.origin.id.is_empty()) {
         let (Some(&at), href) = (by_calendar.get(&event.calendar), resource_of(&event.origin.id)) else { continue };
+        let needs_init = needs_task_init.get(at).copied().unwrap_or(false);
+        let in_backfill = needs_init && backfill_match(at, href, &event.origin.change_key);
+        if needs_init && !in_backfill {
+            continue;
+        }
         let (Some(ask), Some(seen)) = (collections.get_mut(at), seen.get_mut(at)) else { continue };
         if href.is_empty() || ask.known.len() >= MAX_KNOWN || !seen.insert(href) {
             continue;
         }
         let etag = &event.origin.change_key;
         if !due(href, etag) && !wanted.contains(href) {
+            ask.known.push(DavKnown { href: href.to_string(), etag: etag.clone() });
+        }
+    }
+    for task in s.mailbox.tasks.values().filter(|t| t.origin.account == account.id && !t.origin.id.is_empty() && !t.list.is_empty()) {
+        let Some(&at) = by_href.get(task.list.as_str()) else { continue };
+        let href = resource_of(&task.origin.id);
+        let needs_init = needs_task_init.get(at).copied().unwrap_or(false);
+        let etag = &task.origin.change_key;
+        let in_backfill = needs_init && backfill_match(at, href, etag);
+        if needs_init && !in_backfill {
+            continue;
+        }
+        let (Some(ask), Some(seen)) = (collections.get_mut(at), seen.get_mut(at)) else { continue };
+        if href.is_empty() || ask.known.len() >= MAX_KNOWN || !seen.insert(href) {
+            continue;
+        }
+        if !due(href, etag) {
             ask.known.push(DavKnown { href: href.to_string(), etag: etag.clone() });
         }
     }
@@ -1130,7 +1240,23 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     // (After every other, even within one second.)
     let turn = now.max(s.dav_asked.values().map(|(at, _)| *at).max().map_or(i64::MIN, |last| last.saturating_add(1)));
     s.dav_asked.insert(ask.account, (turn, times.wrapping_add(1)));
-    let from = ask.collections.iter().map(|c| (c.href.clone(), (c.sync_token.clone(), c.ctag.clone()))).collect();
+    let from = ask
+        .collections
+        .iter()
+        .map(|c| {
+            let task_init = !wanted.iter().any(|href| within(&c.href, href))
+                && calendars.iter().find(|s| s.href == c.href).is_some_and(|s| supports_vtodo(&s.components) && !s.tasks_synced);
+            let (token, ctag) = if task_init {
+                calendars
+                    .iter()
+                    .find(|s| s.href == c.href)
+                    .map_or_else(|| (c.sync_token.clone(), c.ctag.clone()), |s| (s.sync_token.clone(), s.ctag.clone()))
+            } else {
+                (c.sync_token.clone(), c.ctag.clone())
+            };
+            (c.href.clone(), (token, ctag, task_init))
+        })
+        .collect();
     s.dav_asked_from.insert(ask.account, from);
     note_going(s, &ask);
     Ok(json!({"ask": ask}))
@@ -1459,6 +1585,12 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
         .values()
         .filter(|e| calendars.contains(&e.calendar) && e.origin.account == account && !e.origin.id.is_empty())
         .fold(Room::default(), |r, e| Room { total: r.total.saturating_add(1), text: r.text.saturating_add(text_size(e)) });
+    let mut dav_tasks = 0usize;
+    for t in s.mailbox.tasks.values().filter(|t| t.origin.account == account && !t.origin.id.is_empty() && s.mailbox.is_dav_task(t)) {
+        dav_tasks = dav_tasks.saturating_add(1);
+        room.total = room.total.saturating_add(1);
+        room.text = room.text.saturating_add(task_text_size(t));
+    }
     let pending: HashSet<Id> = s.mailbox.event_changes.iter().map(|c| c.event).collect();
     let mut reads = 0usize;
     let mut done: HashSet<&str> = HashSet::new();
@@ -1487,12 +1619,54 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
         if reads > DavServer::MAX_COLLECTIONS {
             break;
         }
-        let Some(calendar) = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == state.href).map(|c| c.id) else {
+        let calendar = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == state.href).map(|c| c.id);
+        let vtodo = supports_vtodo(&state.components);
+        if calendar.is_none() && !vtodo {
             took.skipped += 1;
             continue;
-        };
-        let to = Target { account, calendar, collection: &state.href, now, pending: &pending };
-        let read_in = take_read(s, to, read, &offset_at, &mut docs, &mut room, &mut took);
+        }
+        let mut read_in = ReadIn { changed: false, all: true };
+        let mut partly_hrefs: HashSet<String> = HashSet::new();
+        if let Some(calendar) = calendar {
+            let to = Target { account, calendar, collection: &state.href, now, pending: &pending };
+            let ev_in = take_read(s, to, read, &offset_at, &mut docs, &mut room, &mut partly_hrefs, &mut took);
+            read_in.changed |= ev_in.changed;
+            read_in.all &= ev_in.all;
+        }
+        if vtodo {
+            let needs_init = !state.tasks_synced;
+            let task_in = take_tasks_read(
+                s,
+                account,
+                &state.href,
+                now,
+                calendar.is_some(),
+                needs_init,
+                read,
+                &offset_at,
+                &mut docs,
+                &mut room,
+                &mut dav_tasks,
+                &mut partly_hrefs,
+                &mut took,
+            );
+            read_in.changed |= task_in.changed;
+            read_in.all &= task_in.all;
+        }
+        if !partly_hrefs.is_empty() {
+            for e in s.mailbox.events.values_mut().filter(|e| e.origin.account == account && partly_hrefs.contains(resource_of(&e.origin.id))) {
+                std::sync::Arc::make_mut(e).origin.change_key.clear();
+            }
+            for t in s.mailbox.tasks.values_mut().filter(|t| t.origin.account == account && partly_hrefs.contains(resource_of(&t.origin.id))) {
+                std::sync::Arc::make_mut(t).origin.change_key.clear();
+            }
+            for href in &partly_hrefs {
+                forget_seen(s, account, href);
+                if let Some(backfill) = s.dav_task_backfill.get_mut(&account).and_then(|b| b.get_mut(&state.href)) {
+                    backfill.remove(href);
+                }
+            }
+        }
         changed |= read_in.changed;
         // The state moves with what was taken in, and only when all of it was: a change that
         // found no room here is asked for again, from where the token was.
@@ -1502,21 +1676,31 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
         let token = if read.sync_token.chars().count() <= DavServer::MAX_TOKEN { read.sync_token.clone() } else { String::new() };
         let tag = if read.ctag.chars().count() <= DavServer::MAX_TOKEN { read.ctag.clone() } else { String::new() };
         if let Some(d) = s.mailbox.account_mut(account)?.dav.as_mut()
-            && let Some(c) = d.collections.iter_mut().find(|c| c.href == read.href)
+            && let Some(c) = d.collections.iter_mut().find(|c| c.href == read.href && !c.contacts)
         {
             // (What the read went on from was let go of meanwhile, by an undo or a deletion, for the
             // collection to be read whole: this read, asked before, doesn't stand for that.)
-            if asked_from.get(&read.href).is_some_and(|(token, ctag)| (token, ctag) != (&c.sync_token, &c.ctag)) {
+            if asked_from.get(&read.href).is_some_and(|(token, ctag, _)| (token, ctag) != (&c.sync_token, &c.ctag)) {
                 continue;
             }
             let new_ctag = if read.complete { tag } else { c.ctag.clone() };
             // (A read that stopped short with nothing to go on from leaves the token where it
             // was: asked again from there, the server answers as it did, and nothing is lost.)
             let token = if read.complete || !token.is_empty() { token } else { c.sync_token.clone() };
-            if c.sync_token != token || c.ctag != new_ctag {
+            let forced_task_init = asked_from.get(&read.href).map_or_else(|| c.sync_token.is_empty() && c.ctag.is_empty(), |(_, _, forced)| *forced);
+            let mark_tasks_synced = read.complete && supports_vtodo(&c.components) && !c.tasks_synced && forced_task_init;
+            if c.sync_token != token || c.ctag != new_ctag || mark_tasks_synced {
                 (c.sync_token, c.ctag) = (token, new_ctag);
+                if mark_tasks_synced {
+                    c.tasks_synced = true;
+                }
                 changed = true;
             }
+        }
+        if read.complete
+            && let Some(backfill) = s.dav_task_backfill.get_mut(&account)
+        {
+            backfill.remove(&read.href);
         }
     }
     for href in std::mem::take(&mut took.reread) {
@@ -1604,22 +1788,35 @@ fn take_listing(
     file: Option<&std::path::Path>,
 ) -> bool {
     let mut changed = false;
-    let mut whole = listing.complete && !listing.capped && listing.calendars.len() <= DavServer::MAX_COLLECTIONS;
+    let mut whole =
+        listing.complete && !listing.capped && listing.calendars.len().saturating_add(listing.task_lists.len()) <= DavServer::MAX_COLLECTIONS;
     let mut listed: Vec<&mailcraft_model::DavCalendar> = Vec::new();
+    let mut listed_tasks: Vec<&mailcraft_model::DavCalendar> = Vec::new();
     for calendar in listing.calendars.iter().take(DavServer::MAX_COLLECTIONS) {
-        let events = calendar.components.is_empty() || calendar.components.iter().any(|c| c == "VEVENT");
+        let events = supports_vevent(&calendar.components);
+        let todos = supports_vtodo(&calendar.components);
         if !ok_collection(&calendar.href) {
             // (Never to be held here: but it is a calendar, so the listing is not all there is.)
             took.skipped += 1;
             whole = false;
         } else if events && listed.iter().all(|l| l.href != calendar.href) {
             listed.push(calendar);
+        } else if !events && todos && listed.iter().all(|l| l.href != calendar.href) && listed_tasks.iter().all(|l| l.href != calendar.href) {
+            listed_tasks.push(calendar);
+        }
+    }
+    for task_list in listing.task_lists.iter().take(DavServer::MAX_COLLECTIONS) {
+        if !ok_collection(&task_list.href) {
+            took.skipped += 1;
+            whole = false;
+        } else if listed.iter().all(|l| l.href != task_list.href) && listed_tasks.iter().all(|l| l.href != task_list.href) {
+            listed_tasks.push(task_list);
         }
     }
     if whole {
         // What the server no longer lists goes (first, so that a calendar that replaces one finds
         // its room), with its events and their documents.
-        let keep: HashSet<&str> = listed.iter().map(|l| l.href.as_str()).collect();
+        let keep: HashSet<&str> = listed.iter().chain(listed_tasks.iter()).map(|l| l.href.as_str()).collect();
         let states = s.mailbox.account(account).and_then(|a| a.dav.as_ref()).into_iter().flat_map(|d| &d.collections);
         // (Also a calendar that an undo brought back without its state, for which there was no room.
         // Only one at an address under the homes' servers: no other server names its calendars so.)
@@ -1627,6 +1824,8 @@ fn take_listing(
         let states: HashSet<String> = states.filter(|c| !c.contacts).map(|c| c.href.clone()).collect();
         let gone: HashSet<String> = states.iter().chain(here.map(|c| &c.origin.id)).filter(|href| !keep.contains(href.as_str())).cloned().collect();
         for href in gone {
+            let tasks: Vec<Id> =
+                s.mailbox.tasks.values().filter(|t| t.origin.account == account && t.list == href && !t.origin.id.is_empty()).map(|t| t.id).collect();
             if !states.contains(&href) {
                 no_state_gone(s, account, &href, took);
             }
@@ -1671,6 +1870,11 @@ fn take_listing(
                 c.rights = Rights::default();
             }
             s.mailbox.calendars.retain(|c| !ids.contains(&c.id) || in_use.contains(&c.id));
+            for task in tasks {
+                if s.mailbox.remove_task_quietly(task).is_ok() {
+                    took.removed += 1;
+                }
+            }
             if let Ok(a) = s.mailbox.account_mut(account)
                 && let Some(d) = a.dav.as_mut()
             {
@@ -1678,6 +1882,14 @@ fn take_listing(
             }
             if let Some(read_in) = s.dav_seen.get_mut(&account) {
                 read_in.retain(|_, r| r.collection != href);
+            }
+            if let Some(backfill) = s.dav_task_backfill.get_mut(&account) {
+                backfill.remove(&href);
+            }
+            s.mailbox.task_gone.retain(|g| !(g.account == account && g.list == href));
+            if s.view.task_list.as_deref() == Some(href.as_str()) && s.view.task_list_account.is_none_or(|a| a == account) {
+                s.view.task_list = None;
+                s.view.task_list_account = None;
             }
             took.calendars += 1;
             changed = true;
@@ -1701,9 +1913,39 @@ fn take_listing(
         match d.collections.iter_mut().find(|c| c.href == item.href) {
             Some(c) => {
                 let components: Vec<String> = item.components.iter().take(16).cloned().collect();
+                let had_vtodo = supports_vtodo(&c.components);
+                let has_vtodo = supports_vtodo(&components);
                 if (&c.name, c.color, c.read_only, &c.components) != (&name, item.color, item.read_only, &components) {
                     (c.name, c.color, c.read_only, c.components) = (name.clone(), item.color, item.read_only, components);
+                    if had_vtodo != has_vtodo {
+                        c.tasks_synced = false;
+                    }
                     changed = true;
+                }
+                if had_vtodo && !has_vtodo {
+                    let task_ids: Vec<Id> = s
+                        .mailbox
+                        .tasks
+                        .values()
+                        .filter(|t| t.origin.account == account && t.list == item.href && !t.origin.id.is_empty())
+                        .map(|t| t.id)
+                        .collect();
+                    for id in task_ids {
+                        if s.mailbox.remove_task_quietly(id).is_ok() {
+                            took.removed += 1;
+                            changed = true;
+                        }
+                    }
+                    let had_gone = s.mailbox.task_gone.len();
+                    s.mailbox.task_gone.retain(|g| !(g.account == account && g.list == item.href));
+                    changed |= s.mailbox.task_gone.len() != had_gone;
+                    if let Some(backfill) = s.dav_task_backfill.get_mut(&account) {
+                        backfill.remove(&item.href);
+                    }
+                    if s.view.task_list.as_deref() == Some(item.href.as_str()) && s.view.task_list_account.is_none_or(|a| a == account) {
+                        s.view.task_list = None;
+                        s.view.task_list_account = None;
+                    }
                 }
             }
             None if room => {
@@ -1752,10 +1994,92 @@ fn take_listing(
             None => took.skipped += 1,
         }
     }
-    if whole {
+    let mut dropped_calendar = false;
+    let pending: HashSet<Id> = s.mailbox.event_changes.iter().map(|c| c.event).collect();
+    for item in &listed_tasks {
+        let name: String = mailcraft_names::incoming(&item.name, mailcraft_model::MAX_NAME).unwrap_or_default();
+        let name = if name.trim().is_empty() { "Tasks".to_string() } else { name.trim().to_string() };
+        let components: Vec<String> =
+            if item.components.is_empty() { vec!["VTODO".to_string()] } else { item.components.iter().take(16).cloned().collect() };
+        // If a mixed calendar became VTODO-only, drop its server Calendar and events.
+        if s.mailbox.calendars.iter().any(|c| c.origin.account == account && c.origin.id == item.href)
+            && drop_calendar_events(s, account, &item.href, &pending, took)
+        {
+            if let Some(read_in) = s.dav_seen.get_mut(&account) {
+                read_in.retain(|_, r| r.collection != item.href);
+            }
+            took.calendars += 1;
+            dropped_calendar = true;
+            changed = true;
+        }
+        let Ok(a) = s.mailbox.account_mut(account) else { return changed };
+        let Some(d) = a.dav.as_mut() else { return changed };
+        let room = d.collections.len() < DavServer::MAX_COLLECTIONS;
+        match d.collections.iter_mut().find(|c| !c.contacts && c.href == item.href) {
+            Some(c) => {
+                if (&c.name, c.color, c.read_only, &c.components) != (&name, item.color, item.read_only, &components) {
+                    (c.name, c.color, c.read_only, c.components) = (name, item.color, item.read_only, components);
+                    changed = true;
+                }
+            }
+            None if room => {
+                d.collections.push(DavCollectionState {
+                    href: item.href.clone(),
+                    name,
+                    color: item.color,
+                    read_only: item.read_only,
+                    components,
+                    ..Default::default()
+                });
+                changed = true;
+            }
+            None => took.skipped += 1,
+        }
+    }
+    if whole || dropped_calendar {
         sweep(s, account, file);
     }
     changed
+}
+
+/// Drops a server `Calendar` and its synced events when a collection transitions to VTODO-only.
+/// Returns `None` if any event in the affected calendars has a pending local change, or
+/// `Some(removed)` with the count of removed server events otherwise.
+pub(crate) fn drop_vtodo_calendar(mailbox: &mut Mailbox, account: Id, href: &str, pending: &HashSet<Id>) -> Option<usize> {
+    let ids: HashSet<Id> = mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == href).map(|c| c.id).collect();
+    if ids.is_empty() {
+        return Some(0);
+    }
+    if mailbox.events.values().any(|e| ids.contains(&e.calendar) && pending.contains(&e.id)) {
+        return None;
+    }
+    let events: Vec<Id> = mailbox
+        .events
+        .values()
+        .filter(|e| ids.contains(&e.calendar) && e.origin.account == account && !e.origin.id.is_empty())
+        .map(|e| e.id)
+        .collect();
+    let mut removed = 0;
+    for event in events {
+        if mailbox.remove_event(event).is_ok() {
+            removed += 1;
+        }
+    }
+    let in_use: HashSet<Id> = mailbox.events.values().map(|e| e.calendar).filter(|c| ids.contains(c)).collect();
+    for c in mailbox.calendars.iter_mut().filter(|c| in_use.contains(&c.id)) {
+        c.origin = Origin::default();
+        c.rights = Rights::default();
+    }
+    mailbox.calendars.retain(|c| !ids.contains(&c.id) || in_use.contains(&c.id));
+    Some(removed)
+}
+
+fn drop_calendar_events(s: &mut Session, account: Id, href: &str, pending: &HashSet<Id>, took: &mut Took) -> bool {
+    let Some(removed) = drop_vtodo_calendar(&mut s.mailbox, account, href, pending) else {
+        return false;
+    };
+    took.removed += removed;
+    true
 }
 
 /// What the account's events from its server take up here: how many, and their text in bytes
@@ -1806,6 +2130,7 @@ fn take_read(
     offset_at: &dyn Fn(i64) -> i32,
     docs: &mut Docs<'_>,
     room: &mut Room,
+    partly_hrefs: &mut HashSet<String>,
     took: &mut Took,
 ) -> ReadIn {
     let Target { account, calendar, collection, now, pending } = to;
@@ -1942,6 +2267,7 @@ fn take_read(
         if change.gone {
             forget_seen(s, account, &change.href);
         } else if partly {
+            partly_hrefs.insert(change.href.clone());
             // Not all of it is here: it isn't named as here under its ETag, so that it is fetched
             // again (and nothing of it remembered as read).
             for key in of_resource.get(change.href.as_str()).into_iter().flatten() {
@@ -2013,6 +2339,318 @@ fn take_read(
     ReadIn { changed: (took.added, took.updated, took.removed) != before, all }
 }
 
+fn record_backfill(s: &mut Session, account: Id, collection: &str, href: &str, etag: &str) {
+    if etag.len() > MAX_KEY {
+        return;
+    }
+    let map = s.dav_task_backfill.entry(account).or_default().entry(collection.to_string()).or_default();
+    if map.len() < MAX_SEEN || map.contains_key(href) {
+        map.insert(href.to_string(), etag.to_string());
+    }
+}
+
+/// Takes in what one CalDAV collection's read brought for `VTODO` tasks (read-only).
+#[allow(clippy::too_many_arguments)]
+fn take_tasks_read(
+    s: &mut Session,
+    account: Id,
+    collection: &str,
+    now: i64,
+    has_calendar: bool,
+    needs_task_init: bool,
+    read: &DavRead,
+    offset_at: &dyn Fn(i64) -> i32,
+    docs: &mut Docs<'_>,
+    room: &mut Room,
+    dav_tasks: &mut usize,
+    partly_hrefs: &mut HashSet<String>,
+    took: &mut Took,
+) -> ReadIn {
+    let mut here: HashMap<String, Id> = HashMap::new();
+    let mut of_resource: HashMap<String, Vec<String>> = HashMap::new();
+    for task in s.mailbox.tasks.values().filter(|t| t.origin.account == account && t.list == collection && !t.origin.id.is_empty()) {
+        here.insert(task.origin.id.clone(), task.id);
+        of_resource.entry(resource_of(&task.origin.id).to_string()).or_default().push(task.origin.id.clone());
+    }
+    let before = (took.added, took.updated, took.removed);
+    let mut queue_changed = false;
+    let mut all = read.changes.len() <= MAX_CHANGES;
+    let mut named: HashSet<&str> = HashSet::new();
+    for change in read.changes.iter().take(MAX_CHANGES) {
+        if !within(collection, &change.href) {
+            if !has_calendar {
+                took.skipped += 1;
+            }
+            continue;
+        }
+        named.insert(change.href.as_str());
+        let mut fresh: Vec<(String, Task)> = Vec::new();
+        let mut whole = true;
+        if !change.gone {
+            let raw = change.raw.as_deref().filter(|r| r.len() <= MAX_READ && change.etag.len() <= MAX_KEY);
+            let Some(raw) = raw.filter(|r| whole_calendar(r)) else {
+                if needs_task_init {
+                    record_backfill(s, account, collection, &change.href, &change.etag);
+                }
+                if !has_calendar {
+                    took.skipped += 1;
+                    remember(s, account, collection, change, now, true);
+                    if let Some(store) = docs.store() {
+                        store.drop_one(&change.href);
+                    }
+                } else if !s.mailbox.events.values().any(|e| e.origin.account == account && resource_of(&e.origin.id) == change.href)
+                    && let Some(store) = docs.store()
+                {
+                    store.drop_one(&change.href);
+                }
+                continue;
+            };
+            let mut tasks = mailcraft_ical::parse(raw, offset_at).tasks;
+            for task in &mut tasks {
+                tidy_task(task);
+            }
+            let parsed = tasks.len();
+            fresh = keyed_tasks(&change.href, tasks);
+            let written = raw.lines().filter(|l| l.trim().eq_ignore_ascii_case("BEGIN:VTODO")).count();
+            whole = parsed <= MAX_PER_RESOURCE && fresh.len() == parsed && parsed >= written;
+        }
+        let old: Vec<(String, Id)> =
+            of_resource.get(change.href.as_str()).into_iter().flatten().filter_map(|k| here.get(k).map(|i| (k.clone(), *i))).collect();
+        let new_keys: HashSet<String> = fresh.iter().map(|(k, _)| k.clone()).collect();
+        for (key, id) in old.iter().filter(|(k, _)| (change.gone || whole) && !new_keys.contains(k)) {
+            let old_size = s.mailbox.task(*id).map_or(0, task_text_size);
+            if s.mailbox.remove_task_quietly(*id).is_ok() {
+                room.gone(old_size);
+                *dav_tasks = dav_tasks.saturating_sub(1);
+                here.remove(key);
+                if let Some(keys) = of_resource.get_mut(change.href.as_str()) {
+                    keys.retain(|k| k != key);
+                }
+                took.removed += 1;
+            }
+        }
+        if change.gone {
+            let had = s.mailbox.task_gone.len();
+            s.mailbox.task_gone.retain(|g| !(g.account == account && g.list == collection && resource_of(&g.id) == resource_of(&change.href)));
+            queue_changed |= s.mailbox.task_gone.len() != had;
+            if let Some(backfill) = s.dav_task_backfill.get_mut(&account).and_then(|b| b.get_mut(collection)) {
+                backfill.remove(&change.href);
+            }
+            if !has_calendar {
+                forget_seen(s, account, &change.href);
+            }
+            let event_or_change = s.mailbox.events.values().any(|e| e.origin.account == account && resource_of(&e.origin.id) == change.href)
+                || s.mailbox.event_changes.iter().any(|c| c.account == account && resource_of(&c.remote) == change.href);
+            if (!has_calendar || !event_or_change)
+                && let Some(store) = docs.store()
+            {
+                store.drop_one(&change.href);
+            }
+            continue;
+        }
+        if whole {
+            let fresh_uids: HashSet<&str> = fresh.iter().map(|(_, t)| t.uid.as_str()).collect();
+            let had = s.mailbox.task_gone.len();
+            s.mailbox.task_gone.retain(|g| {
+                !(g.account == account
+                    && g.list == collection
+                    && resource_of(&g.id) == resource_of(&change.href)
+                    && !g.uid.is_empty()
+                    && !fresh_uids.contains(g.uid.as_str()))
+            });
+            queue_changed |= s.mailbox.task_gone.len() != had;
+        }
+        if fresh.is_empty() {
+            if needs_task_init {
+                record_backfill(s, account, collection, &change.href, &change.etag);
+            }
+            if !has_calendar {
+                remember(s, account, collection, change, now, true);
+            }
+            let event_or_change = s.mailbox.events.values().any(|e| e.origin.account == account && resource_of(&e.origin.id) == change.href)
+                || s.mailbox.event_changes.iter().any(|c| c.account == account && resource_of(&c.remote) == change.href);
+            if (!has_calendar || !event_or_change)
+                && let Some(store) = docs.store()
+            {
+                store.drop_one(&change.href);
+            }
+            continue;
+        }
+        let mut partly = false;
+        let mut kept = 0usize;
+        for (key, mut task) in fresh {
+            if s.mailbox.task_gone.iter().any(|g| {
+                g.account == account
+                    && g.list == collection
+                    && resource_of(&g.id) == resource_of(&change.href)
+                    && if g.uid.is_empty() { g.id == key } else { g.uid == task.uid }
+            }) {
+                continue;
+            }
+            kept += 1;
+            task.origin = Origin { account, id: key.clone(), change_key: change.etag.clone(), ..Default::default() };
+            task.list = collection.to_string();
+            task.synced = None;
+            let size = task_text_size(&task);
+            let existing = here.get(&key).copied();
+            let replace_new_uid =
+                existing.is_some_and(|id| s.mailbox.task(id).is_some_and(|old| !old.uid.is_empty() && !task.uid.is_empty() && old.uid != task.uid));
+            let mut shrank_or_same = false;
+            if replace_new_uid && let Some(id) = existing {
+                let old_size = s.mailbox.task(id).map_or(0, task_text_size);
+                let fits = *dav_tasks <= MAX_DAV_TASKS
+                    && room.total <= MAX_ACCOUNT_RESOURCES
+                    && (size <= old_size || room.text.saturating_sub(old_size).saturating_add(size) <= MAX_ACCOUNT_TEXT);
+                if !fits {
+                    took.skipped += 1;
+                    took.full = true;
+                    all = false;
+                    partly = true;
+                    continue;
+                }
+                shrank_or_same = size <= old_size;
+                if s.mailbox.remove_task_quietly(id).is_ok() {
+                    room.gone(old_size);
+                    *dav_tasks = dav_tasks.saturating_sub(1);
+                    here.remove(&key);
+                    if let Some(keys) = of_resource.get_mut(change.href.as_str()) {
+                        keys.retain(|k| k != &key);
+                    }
+                    took.removed += 1;
+                }
+            }
+            match here.get(&key).copied() {
+                Some(id) => {
+                    if let Some(old) = s.mailbox.task(id).cloned() {
+                        task.id = old.id;
+                        task.message = old.message;
+                        task.imported.clone_from(&old.imported);
+                        task.local_only = old.local_only;
+                        task.kept_here = old.kept_here;
+                        let old_size = task_text_size(&old);
+                        if old == task {
+                        } else if size > old_size && room.text.saturating_sub(old_size).saturating_add(size) > MAX_ACCOUNT_TEXT {
+                            took.skipped += 1;
+                            took.full = true;
+                            all = false;
+                            partly = true;
+                        } else if let Ok(slot) = s.mailbox.task_mut(id) {
+                            *slot = task;
+                            room.text = room.text.saturating_sub(old_size).saturating_add(size);
+                            took.updated += 1;
+                        }
+                    }
+                }
+                None if *dav_tasks < MAX_DAV_TASKS
+                    && room.total < MAX_ACCOUNT_RESOURCES
+                    && (shrank_or_same || room.text.saturating_add(size) <= MAX_ACCOUNT_TEXT) =>
+                {
+                    let id = s.mailbox.add_task(task);
+                    of_resource.entry(change.href.clone()).or_default().push(key.clone());
+                    here.insert(key, id);
+                    *dav_tasks = dav_tasks.saturating_add(1);
+                    room.total = room.total.saturating_add(1);
+                    room.text = room.text.saturating_add(size);
+                    took.added += 1;
+                }
+                None => {
+                    took.skipped += 1;
+                    took.full = true;
+                    all = false;
+                    partly = true;
+                }
+            }
+        }
+        if partly {
+            partly_hrefs.insert(change.href.clone());
+            for key in of_resource.get(change.href.as_str()).into_iter().flatten() {
+                if let Some(id) = here.get(key)
+                    && let Ok(task) = s.mailbox.task_mut(*id)
+                {
+                    task.origin.change_key.clear();
+                }
+            }
+            forget_seen(s, account, &change.href);
+            if let Some(backfill) = s.dav_task_backfill.get_mut(&account).and_then(|b| b.get_mut(collection)) {
+                backfill.remove(&change.href);
+            }
+        } else if kept == 0 {
+            if !has_calendar {
+                remember(s, account, collection, change, now, true);
+            }
+            if needs_task_init {
+                record_backfill(s, account, collection, &change.href, &change.etag);
+            }
+            let event_or_change = s.mailbox.events.values().any(|e| e.origin.account == account && resource_of(&e.origin.id) == change.href)
+                || s.mailbox.event_changes.iter().any(|c| c.account == account && resource_of(&c.remote) == change.href);
+            if (!has_calendar || !event_or_change)
+                && let Some(store) = docs.store()
+            {
+                store.drop_one(&change.href);
+            }
+            continue;
+        } else {
+            remember(s, account, collection, change, now, false);
+            if needs_task_init {
+                record_backfill(s, account, collection, &change.href, &change.etag);
+            }
+        }
+        let event_or_change = s.mailbox.events.values().any(|e| e.origin.account == account && resource_of(&e.origin.id) == change.href)
+            || s.mailbox.event_changes.iter().any(|c| c.account == account && resource_of(&c.remote) == change.href);
+        if (!has_calendar || !event_or_change)
+            && let Some(store) = docs.store()
+        {
+            store.drop_one(&change.href);
+            if let Some(doc) = change.raw.as_deref() {
+                store.keep(&change.href, &change.etag, doc, i64::MIN, &|| ends_of(s, account, offset_at));
+            }
+        }
+    }
+    if read.members.as_ref().is_some_and(|m| m.len() > MAX_RESOURCES) {
+        all = false;
+    }
+    if let Some(members) = read.members.as_ref().filter(|m| m.len() <= MAX_RESOURCES) {
+        let present: HashSet<&str> = members.iter().map(String::as_str).chain(named.iter().copied()).collect();
+        let held: usize = of_resource.values().map(Vec::len).sum();
+        let mut swept = 0usize;
+        let gone: Vec<String> = of_resource
+            .iter()
+            .filter(|(resource, keys)| !present.contains(resource.as_str()) && !keys.is_empty())
+            .map(|(resource, _)| resource.clone())
+            .collect();
+        for resource in gone {
+            for key in of_resource.get(&resource).into_iter().flatten() {
+                let Some(id) = here.get(key) else { continue };
+                let old_size = s.mailbox.task(*id).map_or(0, task_text_size);
+                if s.mailbox.remove_task_quietly(*id).is_ok() {
+                    room.gone(old_size);
+                    *dav_tasks = dav_tasks.saturating_sub(1);
+                    took.removed += 1;
+                    swept += 1;
+                }
+            }
+            if (!has_calendar || !s.mailbox.events.values().any(|e| e.origin.account == account && resource_of(&e.origin.id) == resource))
+                && let Some(store) = docs.store()
+            {
+                store.drop_one(&resource);
+            }
+        }
+        if held > 0 && swept == held {
+            all = false;
+        }
+        if !has_calendar && let Some(read_in) = s.dav_seen.get_mut(&account) {
+            read_in.retain(|href, r| r.collection != collection || present.contains(href.as_str()));
+        }
+        if let Some(backfill) = s.dav_task_backfill.get_mut(&account).and_then(|b| b.get_mut(collection)) {
+            backfill.retain(|href, _| present.contains(href.as_str()));
+        }
+        let had = s.mailbox.task_gone.len();
+        s.mailbox.task_gone.retain(|g| !(g.account == account && g.list == collection && !present.contains(resource_of(&g.id))));
+        queue_changed |= s.mailbox.task_gone.len() != had;
+    }
+    ReadIn { changed: queue_changed || (took.added, took.updated, took.removed) != before, all }
+}
+
 /// Remembers a resource read in that no event here can be told by: one without an ETag (so that
 /// it is read again after a day) or one that gave no event (so that it is not fetched again until
 /// it changes). Anything else is forgotten.
@@ -2045,11 +2683,14 @@ fn ends_of(s: &Session, account: Id, offset_at: &dyn Fn(i64) -> i32) -> HashMap<
         let slot = ends.entry(raw::name_of(resource_of(&e.origin.id))).or_insert(i64::MIN);
         *slot = (*slot).max(end);
     }
+    for t in s.mailbox.tasks.values().filter(|t| t.origin.account == account && !t.origin.id.is_empty()) {
+        ends.entry(raw::name_of(resource_of(&t.origin.id))).or_insert(i64::MIN);
+    }
     ends
 }
 
-/// Lets go of the documents no event names any more, nor a deletion that waits (undone, its event
-/// is put again, into its document).
+/// Lets go of the documents no event or task names any more, nor a deletion that waits (undone,
+/// its event is put again, into its document).
 fn sweep(s: &Session, account: Id, file: Option<&std::path::Path>) {
     let Some(file) = file else { return };
     let named: HashSet<String> = s
@@ -2058,10 +2699,75 @@ fn sweep(s: &Session, account: Id, file: Option<&std::path::Path>) {
         .values()
         .filter(|e| e.origin.account == account && !e.origin.id.is_empty())
         .map(|e| resource_of(&e.origin.id))
+        .chain(s.mailbox.tasks.values().filter(|t| t.origin.account == account && !t.origin.id.is_empty()).map(|t| resource_of(&t.origin.id)))
         .chain(s.mailbox.event_changes.iter().filter(|c| c.account == account && !c.remote.is_empty()).map(|c| resource_of(&c.remote)))
         .map(str::to_string)
         .collect();
     raw::sweep(file, account, &named);
+}
+
+fn task_text_size(t: &Task) -> usize {
+    let categories = t.categories.iter().fold(0usize, |n, c| n.saturating_add(c.len()));
+    let synced = t.synced.as_ref().map_or(0, |s| {
+        s.title.len().saturating_add(s.notes.len()).saturating_add(s.categories.iter().fold(0usize, |n, c| n.saturating_add(c.len())))
+    });
+    [t.title.len(), t.notes.len(), t.uid.len(), t.list.len(), t.origin.id.len(), t.origin.change_key.len(), categories, synced]
+        .into_iter()
+        .fold(0usize, usize::saturating_add)
+}
+
+fn truncate_bytes(s: &str, max_bytes: usize) -> &str {
+    let mut end = 0;
+    for (idx, ch) in s.char_indices() {
+        if idx + ch.len_utf8() > max_bytes {
+            break;
+        }
+        end = idx + ch.len_utf8();
+    }
+    &s[..end]
+}
+
+pub(super) fn keyed_tasks(href: &str, tasks: Vec<Task>) -> Vec<(String, Task)> {
+    let uids: HashSet<String> = tasks.iter().map(|t| t.uid.clone()).collect();
+    let (mut main, mut others): (Vec<Task>, Vec<Task>) = tasks.into_iter().take(MAX_PER_RESOURCE).partition(|t| {
+        !t.uid.rsplit_once('#').is_some_and(|(base, suffix)| {
+            uids.contains(base) || (base.len() + 1 + suffix.len() >= MAX_KEY.saturating_sub(3) && uids.iter().any(|u| u.starts_with(base)))
+        })
+    });
+    main.append(&mut others);
+    let mut out: Vec<(String, Task)> = Vec::new();
+    let mut keys: HashSet<String> = HashSet::new();
+    for (n, task) in main.into_iter().enumerate() {
+        let key = if n == 0 { href.to_string() } else { format!("{href}#{}", if task.uid.is_empty() { n.to_string() } else { task.uid.clone() }) };
+        if key.len() <= MAX_KEY && keys.insert(key.clone()) {
+            out.push((key, task));
+        }
+    }
+    out
+}
+
+pub(super) fn tidy_task(task: &mut Task) {
+    let line = |text: &str| mailcraft_names::incoming(text, MAX_LINE).unwrap_or_default();
+    let plain =
+        |text: &str, max: usize| -> String { text.chars().filter(|c| !c.is_control() && !mailcraft_names::is_format(*c)).take(max).collect() };
+    task.title = line(&task.title);
+    task.notes =
+        task.notes.chars().filter(|c| matches!(c, '\n' | '\t') || !(c.is_control() || mailcraft_names::is_format(*c))).take(MAX_NOTE).collect();
+    let tidy_uid = plain(&task.uid, usize::MAX);
+    task.uid = if tidy_uid.len() <= MAX_KEY {
+        tidy_uid
+    } else if let Some((base, suffix)) = tidy_uid.rsplit_once('#') {
+        if suffix.len() + 1 < MAX_KEY {
+            let keep_base = MAX_KEY - suffix.len() - 1;
+            format!("{}#{suffix}", truncate_bytes(base, keep_base))
+        } else {
+            truncate_bytes(&tidy_uid, MAX_KEY).to_string()
+        }
+    } else {
+        truncate_bytes(&tidy_uid, MAX_KEY).to_string()
+    };
+    task.categories.truncate(MAX_CATEGORIES);
+    task.categories = task.categories.iter().filter_map(|c| mailcraft_names::incoming(c, MAX_LINE)).collect();
 }
 
 /// The events of one resource under the keys they are kept by: the first that is not a changed

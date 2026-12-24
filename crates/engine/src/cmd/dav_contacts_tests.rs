@@ -52,7 +52,7 @@ fn gone(name: &str) -> DavChange {
 
 fn listing_of(books: &[&str], complete: bool) -> DavListing {
     let calendars = books.iter().map(|b| DavCalendar { href: (*b).into(), name: "People".into(), read_only: false, ..Default::default() }).collect();
-    DavListing { calendars, complete, capped: false }
+    DavListing { calendars, complete, capped: false, ..Default::default() }
 }
 
 /// A read: with `listed`, of a whole listing of the address book; else of changes alone.

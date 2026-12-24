@@ -464,6 +464,12 @@ pub struct ViewState {
     pub task_sort: TaskSort,
     /// Whose tasks Tasks shows.
     pub task_account: AccountChoice,
+    /// The DAV VTODO task list href Tasks filters by (`view.taskList`); none: all lists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_list: Option<String>,
+    /// The account whose `task_list` is shown (`view.taskList`); none: unset or legacy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_list_account: Option<Id>,
     /// Tasks shows the tasks alone, not the To-Do List of the tasks and the flagged messages
     /// (`view.todoList`, #2369).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -530,6 +536,8 @@ impl Default for ViewState {
             task_filter: TaskFilter::Active,
             task_sort: TaskSort::DueDate,
             task_account: AccountChoice::All,
+            task_list: None,
+            task_list_account: None,
             tasks_only: false,
             people_account: AccountChoice::All,
             people_folder: None,
@@ -1965,6 +1973,9 @@ pub struct Session {
     /// fetched again until it changes ([`crate::cmd::dav_sync`]). Never saved: after a restart
     /// each is read once.
     pub dav_seen: std::collections::HashMap<Id, std::collections::HashMap<String, crate::cmd::dav_sync::Seen>>,
+    /// Resources already read during an ongoing `tasks_synced` backfill on a mixed calendar,
+    /// by account, collection href, and resource href -> ETag. Never saved.
+    pub dav_task_backfill: std::collections::HashMap<Id, std::collections::HashMap<String, std::collections::HashMap<String, String>>>,
     /// The same of each account's contacts server ([`crate::cmd::dav_contacts`]). Never saved.
     pub dav_contacts: crate::cmd::dav_contacts::Memory,
     /// How many times each account's calendar server settings were put away or changed: a read
@@ -1980,7 +1991,7 @@ pub struct Session {
     pub dav_again: std::collections::HashSet<Id>,
     /// For each account, the sync token and change tag each collection was last asked from (#209
     /// D6), until the answer comes. Never saved.
-    pub dav_asked_from: std::collections::HashMap<Id, std::collections::HashMap<String, (String, String)>>,
+    pub dav_asked_from: std::collections::HashMap<Id, std::collections::HashMap<String, (String, String, bool)>>,
     /// The width and theme each message was last read at in each place (the reading pane, a window
     /// of its own), whether its text part was shown instead of its HTML, and when it was last said
     /// ([`Session::read_at`]): a reply or forward quotes it as it was read where it was asked for,
@@ -2247,6 +2258,7 @@ impl Session {
             dav_listed: Default::default(),
             dav_asked: Default::default(),
             dav_seen: Default::default(),
+            dav_task_backfill: Default::default(),
             dav_contacts: Default::default(),
             dav_generation: Default::default(),
             dav_sent: Default::default(),
@@ -5089,6 +5101,7 @@ impl Session {
         self.dav_listed.clear();
         self.dav_asked.clear();
         self.dav_seen.clear();
+        self.dav_task_backfill.clear();
         self.dav_sent.clear();
         self.dav_again.clear();
         self.dav_asked_from.clear();
@@ -5115,6 +5128,8 @@ impl Session {
         self.view.open.clear();
         // An account's id means another account there, or none.
         self.view.task_account = AccountChoice::All;
+        self.view.task_list = None;
+        self.view.task_list_account = None;
         self.view.people_account = AccountChoice::All;
         self.view.people_folder = None;
         self.dirty = false;
@@ -5384,6 +5399,30 @@ impl Session {
                 self.dav_listed.remove(&c.origin.account);
             }
         }
+        for a in now.accounts.iter().filter(|a| a.dav.is_some()) {
+            let have: std::collections::HashSet<&str> = self
+                .mailbox
+                .account(a.id)
+                .and_then(|b| b.dav.as_ref())
+                .into_iter()
+                .flat_map(|d| d.collections.iter().filter(|c| crate::cmd::tasks::is_vtodo_col(c)).map(|c| c.href.as_str()))
+                .collect();
+            if a.dav.iter().flat_map(|d| d.collections.iter()).any(|c| crate::cmd::tasks::is_vtodo_col(c) && !have.contains(c.href.as_str())) {
+                self.dav_listed.remove(&a.id);
+            }
+        }
+        if let Some(href) = self.view.task_list.as_deref() {
+            let acct = self.view.task_list_account;
+            let exists = self.mailbox.accounts.iter().any(|a| {
+                acct.is_none_or(|id| a.id == id)
+                    && a.may_have_dav()
+                    && a.dav.as_ref().is_some_and(|d| d.collections.iter().any(|c| crate::cmd::tasks::is_vtodo_col(c) && c.href == href))
+            });
+            if !exists {
+                self.view.task_list = None;
+                self.view.task_list_account = None;
+            }
+        }
         self.recount(&now);
         // The counts of the mailbox as it was, brought in step with what this puts back, under
         // the revision after (rather than counted again over every message).
@@ -5411,7 +5450,7 @@ impl Session {
             self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &gone.to_string())]));
         }
         // (A read that is out was asked before this: what it brings is taken in, and asked again.)
-        for (token, _) in self.dav_asked_from.values_mut().flat_map(|from| from.values_mut()) {
+        for (token, _, _) in self.dav_asked_from.values_mut().flat_map(|from| from.values_mut()) {
             token.push('\n');
         }
         // The contacts it puts back go to their servers as such (#1917): undone after a change
@@ -5512,7 +5551,7 @@ impl Session {
         // step's snapshot may hold fewer, or other, than there are now, since a download.)
         let event = uid(now).is_some() && uid(&step.mailbox) != uid(now) && crate::undo::event_as_then(&step.mailbox, &step.touched, now, item);
         let there = |m: &Mailbox| m.event(item).is_some() || m.task(item).is_some();
-        let other = now.task(item).is_some() && !there(&step.mailbox);
+        let other = now.task(item).is_some_and(|t| !there(&step.mailbox) && !crate::undo::dav_task_stays(&step.mailbox, now, t));
         let contact = now.contact(item).is_some() && step.mailbox.contact(item).is_none() && step.touched.changed_contact(item);
         event || other || contact
     }

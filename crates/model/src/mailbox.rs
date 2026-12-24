@@ -5189,6 +5189,18 @@ impl Mailbox {
         self.tasks.get(&id).map(Arc::as_ref)
     }
 
+    /// Whether `t` belongs to a CalDAV `VTODO` list (read-only).
+    pub fn is_dav_task(&self, t: &Task) -> bool {
+        t.origin.is_remote()
+            && !t.list.is_empty()
+            && (t.list.starts_with("https://")
+                || t.list.starts_with("http://")
+                || self
+                    .account(t.origin.account)
+                    .and_then(|a| a.dav.as_ref())
+                    .is_some_and(|d| d.collections.iter().any(|c| !c.contacts && c.href == t.list)))
+    }
+
     /// Whether the to-do is in a server's list that is shared with other people.
     pub fn in_shared_task_list(&self, task: &Task) -> bool {
         task.origin.is_remote() && self.shared_task_lists.get(&task.origin.account).is_some_and(|lists| lists.contains(task.list.as_str()))
@@ -5202,7 +5214,12 @@ impl Mailbox {
     pub fn remove_task(&mut self, id: Id) -> Result<(), ModelError> {
         let task = self.tasks.remove(&id).ok_or(not_found("task", id))?;
         if task.origin.is_remote() && !task.origin.id.is_empty() && self.task_gone.len() < crate::task::MAX_TASK_GONE {
-            self.task_gone.push(crate::TaskGone { account: task.origin.account, id: task.origin.id.clone(), list: task.list.clone() });
+            self.task_gone.push(crate::TaskGone {
+                account: task.origin.account,
+                id: task.origin.id.clone(),
+                list: task.list.clone(),
+                uid: task.uid.clone(),
+            });
         }
         Ok(())
     }
@@ -5560,7 +5577,9 @@ impl Mailbox {
         for e in self.events.values_mut().filter(|e| !e.categories.is_empty() && uses_calendar(e.calendar)) {
             f(&mut Arc::make_mut(e).categories);
         }
-        for t in self.tasks.values_mut().filter(|t| !t.categories.is_empty() && uses(t.origin.account)) {
+        let dav_tasks: HashSet<Id> =
+            self.tasks.values().filter(|t| !t.categories.is_empty() && uses(t.origin.account) && self.is_dav_task(t)).map(|t| t.id).collect();
+        for t in self.tasks.values_mut().filter(|t| !t.categories.is_empty() && uses(t.origin.account) && !dav_tasks.contains(&t.id)) {
             f(&mut Arc::make_mut(t).categories);
         }
         // Notes and journal entries (#1051) are this computer's own: they use the list the
@@ -6463,6 +6482,10 @@ impl Mailbox {
         let gone = self.account(account).is_none_or(|a| a.dav.is_none());
         let at = |id: &str| gone && crate::remote::at_address(id);
         self.event_changes.retain(|c| !(c.account == account && (events.contains(&c.event) || at(&c.remote) || at(&c.series))));
+        // CalDAV tasks are read-only; once the account leaves DAV they cannot be edited or
+        // deleted as CalDAV tasks, so drop them and their tombstones with the server's lists.
+        self.tasks.retain(|_, t| !(t.origin.account == account && t.origin.is_remote() && (collections.contains(t.list.as_str()) || at(&t.list))));
+        self.task_gone.retain(|g| !(g.account == account && (collections.contains(g.list.as_str()) || at(&g.list) || at(&g.id))));
     }
 
     /// Make a mailbox read from a file consistent, whatever the file held: ids are unique and
@@ -6750,6 +6773,9 @@ impl Mailbox {
                 // (And its address books likewise; Microsoft's own contacts folders are at no address.)
                 let books = self.contact_folders.iter().filter(|f| f.account == a.id && crate::remote::at_address(&f.remote));
                 collections.extend(books.map(|f| f.remote.clone()));
+                // (And any CalDAV VTODO lists whose tasks remain.)
+                let tasks = self.tasks.values().filter(|t| t.origin.account == a.id && t.origin.is_remote() && crate::remote::at_address(&t.list));
+                collections.extend(tasks.map(|t| t.list.clone()));
                 dropped.push((a.id, collections));
                 fixed.push("calendar and contacts servers of an account that can't have any dropped".into());
             }

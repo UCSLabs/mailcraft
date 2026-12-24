@@ -758,7 +758,7 @@ fn module_delete(app: &MailApp) -> Option<&'static str> {
     match app.session.view.module {
         Module::Calendar if app.session.sel.event.is_some() || !app.session.sel.events.is_empty() => Some("calendar.delete"),
         Module::People if app.session.sel.contact.is_some() => Some("people.delete"),
-        Module::Tasks if app.session.sel.task.is_some() => Some("tasks.delete"),
+        Module::Tasks if app.session.sel.task.is_some() && app.enabled("tasks.delete") => Some("tasks.delete"),
         _ => None,
     }
 }

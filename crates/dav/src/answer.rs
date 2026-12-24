@@ -134,6 +134,11 @@ impl Entry {
     pub fn holds_events(&self) -> bool {
         self.is_calendar && self.components.as_ref().is_none_or(|c| c.iter().any(|n| n == "VEVENT"))
     }
+    /// Whether a collection holds tasks: `VTODO` is in its component set, or the set was not
+    /// given (RFC 4791 §5.2.3: absent means every kind).
+    pub fn holds_tasks(&self) -> bool {
+        self.is_calendar && self.components.as_ref().is_none_or(|c| c.iter().any(|n| n == "VTODO"))
+    }
     /// Whether the server offers `sync-collection` (RFC 6578) on it.
     pub fn supports_sync(&self) -> bool {
         self.reports.iter().any(|r| r == "sync-collection")
@@ -369,18 +374,20 @@ pub fn color(text: &str) -> Option<[u8; 3]> {
     Some([byte(0)?, byte(2)?, byte(4)?])
 }
 
-/// The collections of a Depth 1 listing of a home: events' calendars and address books, at most
-/// [`MAX_COLLECTIONS`] of them. Plain resources in the home (a `personal.ics` a server keeps there)
-/// and collections of other kinds are passed over, never a failure.
+/// The collections of a Depth 1 listing of a home: events' calendars, task lists and address books,
+/// at most [`MAX_COLLECTIONS`] of them. Plain resources in the home (a `personal.ics` a server keeps
+/// there) and collections of other kinds are passed over, never a failure.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Collections {
     /// Calendars that hold events.
     pub calendars: Vec<Entry>,
+    /// Task-only calendars (`VTODO` without `VEVENT`).
+    pub task_lists: Vec<Entry>,
     /// Address books.
     pub address_books: Vec<Entry>,
     /// More collections than the cap came; the rest were left out.
     pub capped: bool,
-    /// Entries passed over (plain resources, task or journal calendars, the home itself).
+    /// Entries passed over (plain resources, journal-only calendars, the home itself).
     pub passed_over: usize,
     /// Addresses dropped (off the origin and the like).
     pub skipped: usize,
@@ -393,17 +400,25 @@ impl Collections {
         self.passed_over = self.passed_over.saturating_add(other.passed_over);
         self.skipped = self.skipped.saturating_add(other.skipped);
         self.capped |= other.capped;
-        for (entries, books) in [(other.calendars, false), (other.address_books, true)] {
+        #[derive(Clone, Copy)]
+        enum Kind {
+            Calendar,
+            TaskList,
+            AddressBook,
+        }
+        for (entries, kind) in [(other.calendars, Kind::Calendar), (other.task_lists, Kind::TaskList), (other.address_books, Kind::AddressBook)] {
             for entry in entries {
-                let held = self.calendars.iter().chain(self.address_books.iter()).any(|have| have.href == entry.href);
+                let held = self.calendars.iter().chain(self.task_lists.iter()).chain(self.address_books.iter()).any(|have| have.href == entry.href);
                 if held {
                     self.passed_over = self.passed_over.saturating_add(1);
-                } else if self.calendars.len() + self.address_books.len() >= MAX_COLLECTIONS {
+                } else if self.calendars.len() + self.task_lists.len() + self.address_books.len() >= MAX_COLLECTIONS {
                     self.capped = true;
-                } else if books {
-                    self.address_books.push(entry);
                 } else {
-                    self.calendars.push(entry);
+                    match kind {
+                        Kind::Calendar => self.calendars.push(entry),
+                        Kind::TaskList => self.task_lists.push(entry),
+                        Kind::AddressBook => self.address_books.push(entry),
+                    }
                 }
             }
         }
@@ -414,16 +429,20 @@ impl Collections {
         let mut out = Self { skipped: listing.skipped, ..Self::default() };
         for entry in listing.entries {
             let book = entry.is_addressbook && entry.is_collection;
+            let events = entry.holds_events();
+            let tasks = !events && entry.holds_tasks();
             // (A home that is itself a calendar or an address book lists itself: it is kept.)
-            let usable = !entry.is_gone() && entry.is_collection && (book || entry.holds_events());
+            let usable = !entry.is_gone() && entry.is_collection && (events || tasks || book);
             if !usable {
                 out.passed_over += 1;
-            } else if out.calendars.len() + out.address_books.len() >= MAX_COLLECTIONS {
+            } else if out.calendars.len() + out.task_lists.len() + out.address_books.len() >= MAX_COLLECTIONS {
                 out.capped = true;
-            } else if book {
-                out.address_books.push(entry);
-            } else {
+            } else if events {
                 out.calendars.push(entry);
+            } else if tasks {
+                out.task_lists.push(entry);
+            } else {
+                out.address_books.push(entry);
             }
         }
         out

@@ -79,6 +79,7 @@ fn a_job_is_started_with_the_homes_passwords_and_its_answer_is_taken_in_once() {
             server: job.ask.server.clone(),
             listing: Some(DavListing {
                 calendars: vec![DavCalendar { href: collection.clone(), name: "Work".into(), ..Default::default() }],
+                task_lists: Vec::new(),
                 complete: true,
                 capped: false,
             }),
@@ -561,7 +562,12 @@ fn a_calendar_servers_calendar_that_takes_new_events_shows_no_lock() {
         account: id,
         email: "ada@example.org".into(),
         server: a.execute("sync.davRequest", json!({"account": id})).unwrap()["ask"]["server"].as_str().unwrap().to_string(),
-        listing: Some(DavListing { calendars: vec![calendar("work", false), calendar("shared", true)], complete: true, capped: false }),
+        listing: Some(DavListing {
+            calendars: vec![calendar("work", false), calendar("shared", true)],
+            complete: true,
+            capped: false,
+            ..Default::default()
+        }),
         signed_in: vec![HOME.into()],
         ..Default::default()
     };

@@ -357,6 +357,10 @@ pub fn switch(s: &mut Session, account: Id) -> Result<Switched, CmdError> {
     a.graph_switch = GraphSwitch::NotAsked;
     mb.keep_dav_as_own(account, &dav_collections);
     super::dav_sync::forget_server(s, account);
+    if s.view.task_list_account.is_none_or(|a| a == account) {
+        s.view.task_list = None;
+        s.view.task_list_account = None;
+    }
     // What the session kept of the messages that went.
     let mb = &s.mailbox;
     s.sel.messages.retain(|id| mb.messages.contains_key(id));

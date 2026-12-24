@@ -856,3 +856,65 @@ fn contacts_kept_as_the_mailboxs_own_bring_their_categories() {
     assert_eq!(mb.contact(contact).unwrap().folder, 0);
     assert!(mb.categories.iter().any(|c| c.name == "Rowing") && !mb.categories.iter().any(|c| c.name == "Unused"));
 }
+
+#[test]
+fn caldav_tasks_and_task_gone_dropped_when_keeping_dav_as_own() {
+    let mut mb = Mailbox::default();
+    let id = mb.add_account(account("ada@example.org", AccountKind::Microsoft));
+    let dav_list = "https://dav.example.org/u/tasks/".to_string();
+    let dav_task = mb.add_task(crate::Task {
+        title: "Read-only DAV".into(),
+        list: dav_list.clone(),
+        origin: crate::Origin { account: id, id: "https://dav.example.org/u/tasks/t1.ics#u1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let ms_task = mb.add_task(crate::Task {
+        title: "Microsoft To Do".into(),
+        list: "AQMk-ms-list".into(),
+        origin: crate::Origin { account: id, id: "ms-task-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let local_task = mb.add_task(crate::Task { title: "Local".into(), ..Default::default() });
+    mb.task_gone.push(crate::TaskGone {
+        account: id,
+        id: "https://dav.example.org/u/tasks/t2.ics#u2".into(),
+        list: dav_list.clone(),
+        uid: "u2".into(),
+    });
+    mb.task_gone.push(crate::TaskGone { account: id, id: "ms-task-2".into(), list: "AQMk-ms-list".into(), uid: String::new() });
+
+    mb.keep_dav_as_own(id, &[dav_list]);
+
+    assert!(mb.task(dav_task).is_none());
+    assert!(mb.task(ms_task).is_some());
+    assert!(mb.task(local_task).is_some());
+    assert_eq!(mb.task_gone.len(), 1);
+    assert_eq!(mb.task_gone[0].id, "ms-task-2");
+}
+
+#[test]
+fn caldav_tasks_purged_when_keep_dav_as_own_called_with_empty_collections_and_no_dav() {
+    let mut mb = Mailbox::default();
+    let id = mb.add_account(account("ada@example.org", AccountKind::Microsoft));
+    let dav_task = mb.add_task(crate::Task {
+        title: "Orphan CalDAV".into(),
+        list: "https://dav.example.org/u/tasks/".into(),
+        origin: crate::Origin { account: id, id: "https://dav.example.org/u/tasks/t1.ics#u1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let ms_task = mb.add_task(crate::Task {
+        title: "Microsoft To Do".into(),
+        list: "AQMk-ms-list".into(),
+        origin: crate::Origin { account: id, id: "ms-task-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    mb.task_gone.push(crate::TaskGone { account: id, id: "https://dav.example.org/u/tasks/t2.ics#u2".into(), list: String::new(), uid: "u2".into() });
+    mb.task_gone.push(crate::TaskGone { account: id, id: "ms-task-2".into(), list: "AQMk-ms-list".into(), uid: String::new() });
+
+    mb.keep_dav_as_own(id, &[]);
+
+    assert!(mb.task(dav_task).is_none());
+    assert!(mb.task(ms_task).is_some());
+    assert_eq!(mb.task_gone.len(), 1);
+    assert_eq!(mb.task_gone[0].id, "ms-task-2");
+}

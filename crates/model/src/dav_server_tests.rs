@@ -596,3 +596,19 @@ fn a_repair_keeps_the_calendars_of_dropped_settings_as_the_mailboxes_own() {
         assert!(calendar.origin.is_local() && calendar.can_edit(), "{name}: {calendar:?}");
     }
 }
+
+#[test]
+fn collection_state_tasks_synced_defaults_false_and_roundtrips() {
+    let default_state = DavCollectionState::default();
+    assert!(!default_state.tasks_synced);
+    let default_json = serde_json::to_string(&default_state).unwrap();
+    assert!(!default_json.contains("tasksSynced"), "{default_json}");
+    let back_default: DavCollectionState = serde_json::from_str("{}").unwrap();
+    assert!(!back_default.tasks_synced);
+
+    let synced = DavCollectionState { href: "https://dav.example.org/cal/".into(), tasks_synced: true, ..Default::default() };
+    let synced_json = serde_json::to_string(&synced).unwrap();
+    assert!(synced_json.contains(r#""tasksSynced":true"#), "{synced_json}");
+    let back_synced: DavCollectionState = serde_json::from_str(&synced_json).unwrap();
+    assert_eq!(back_synced, synced);
+}

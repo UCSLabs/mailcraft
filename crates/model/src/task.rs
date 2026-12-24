@@ -187,6 +187,9 @@ pub struct TaskGone {
     pub id: String,
     /// And the list it is in.
     pub list: String,
+    /// The iCalendar UID when known, so a new to-do at the same resource URL isn't mistaken for the deleted one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub uid: String,
 }
 
 /// The lists of each account's to-dos that its server shares with other people (To Do's

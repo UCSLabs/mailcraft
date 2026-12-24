@@ -47,6 +47,7 @@ fn app(contacts: &str, problem: DavProblem) -> (MailApp, Id, Jobs) {
                 let card = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Grace Example\r\nEND:VCARD\r\n";
                 download.listing = Some(DavListing {
                     calendars: vec![DavCalendar { href: book.clone(), name: "People".into(), ..Default::default() }],
+                    task_lists: Vec::new(),
                     complete: true,
                     capped: false,
                 });
@@ -525,7 +526,7 @@ fn a_changed_contact_goes_up_between_what_still_arrives() {
         if job.ask.contacts && job.ask.writes.is_empty() {
             let book = format!("{}people/", job.ask.homes[0]);
             let calendars = vec![DavCalendar { href: book.clone(), name: "People".into(), ..Default::default() }];
-            download.listing = Some(DavListing { calendars, complete: true, capped: false });
+            download.listing = Some(DavListing { calendars, task_lists: Vec::new(), complete: true, capped: false });
             if job.ask.account == first {
                 let change = DavChange { href: format!("{book}a.vcf"), gone: true, ..Default::default() };
                 download.problem = DavProblem::Limits;

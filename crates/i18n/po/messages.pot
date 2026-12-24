@@ -1024,6 +1024,11 @@ msgid "Account name"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/widgets.rs
+msgid "Account {id}"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup/senders.rs
 msgid "Account's signature"
 msgstr ""
@@ -2809,6 +2814,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/senders.rs
 msgid "By mail"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/tasks.rs
+msgid "CalDAV tasks are read-only"
 msgstr ""
 
 #. android, command label, interface, name, ribbon, ribbon location, what a command says
@@ -6082,6 +6092,11 @@ msgstr ""
 #. command label, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 msgid "Filter Tasks"
+msgstr ""
+
+#. command label
+#: crates/engine/src/cmd/view.rs
+msgid "Filter by Task List"
 msgstr ""
 
 #. command label, interface, ribbon, ribbon location
@@ -17052,6 +17067,11 @@ msgstr ""
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReminderScheduler.kt crates/engine/src/cmd/tasks.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 msgid "Task"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/tasks_view.rs
+msgid "Task Lists"
 msgstr ""
 
 #. what a command says

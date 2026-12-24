@@ -568,10 +568,11 @@ impl Run<'_> {
         self.put_creates(ask, out);
         self.deletes(ask, out);
         self.updates(ask, out);
-        // The calendars of the homes, when they are to be listed.
+        // The calendars and task lists of the homes, when they are to be listed.
         let mut found: Vec<Found> = Vec::new();
+        let mut found_tasks: Vec<Found> = Vec::new();
         let mut stopped = None;
-        // Homes at which there is no calendar, as far as their addresses go.
+        // Homes at which there is no calendar or task list, as far as their addresses go.
         let mut without = 0usize;
         if ask.list_homes {
             let mut listing = DavListing { complete: !left_out, ..Default::default() };
@@ -579,16 +580,13 @@ impl Run<'_> {
                 match self.list_home(home) {
                     Ok(listed) => {
                         listing.complete &= listed.whole;
-                        without += usize::from(listed.no_home || (listed.whole && listed.found.is_empty()));
+                        listing.capped |= listed.capped;
+                        without += usize::from(listed.no_home || (listed.whole && listed.found.is_empty() && listed.task_lists.is_empty()));
                         self.errors |= listed.no_home;
-                        for item in listed.found {
-                            if found.iter().all(|have| have.calendar.href != item.calendar.href) {
-                                if found.len() >= DavServer::MAX_COLLECTIONS {
-                                    listing.capped = true;
-                                } else {
-                                    found.push(item);
-                                }
-                            }
+                        let mut total = found.len() + found_tasks.len();
+                        collect_found(&mut found, listed.found, &found_tasks, &mut total, &mut listing.capped);
+                        if !ask.contacts {
+                            collect_found(&mut found_tasks, listed.task_lists, &found, &mut total, &mut listing.capped);
                         }
                     }
                     Err(Fail::Stop(problem)) => {
@@ -604,6 +602,9 @@ impl Run<'_> {
             }
             listing.complete &= !listing.capped;
             listing.calendars = found.iter().map(|f| f.calendar.clone()).collect();
+            if !ask.contacts {
+                listing.task_lists = found_tasks.iter().map(|f| f.calendar.clone()).collect();
+            }
             out.listing = Some(listing);
         }
         if let Some(problem) = stopped {
@@ -620,13 +621,18 @@ impl Run<'_> {
         // (Those it found in the order they are asked in, which gives each its turn at being the
         // first: one may use up the run. One that isn't known yet comes before them.)
         let turn: HashMap<&str, usize> = ask.collections.iter().enumerate().map(|(n, c)| (c.href.as_str(), n)).collect();
-        found.sort_by_key(|f| turn.get(f.calendar.href.as_str()).copied());
         let targets: Vec<(DavAskCollection, Option<&Found>)> = if ask.list_homes {
-            found
+            let mut eligible: Vec<&Found> = found
                 .iter()
                 // (A calendar the engine has no room for is not read: it would be read whole at
                 // every run, and none of it kept.)
                 .filter(|f| !ask.no_room || known.contains_key(f.calendar.href.as_str()))
+                .chain(found_tasks.iter())
+                .collect();
+            eligible.sort_by_key(|f| turn.get(f.calendar.href.as_str()).copied());
+            eligible.truncate(DavServer::MAX_COLLECTIONS);
+            eligible
+                .into_iter()
                 .map(|f| {
                     let ask = known
                         .get(f.calendar.href.as_str())
@@ -817,7 +823,7 @@ impl Run<'_> {
         // (What a server says of an address that is no collection: iCloud's root answers 400, others
         // 404 or 405.)
         if matches!(response.status(), 400 | 404 | 405 | 410) {
-            return Ok(Listed { found: Vec::new(), whole: false, no_home: true });
+            return Ok(Listed { found: Vec::new(), task_lists: Vec::new(), whole: false, capped: false, no_home: true });
         }
         let mut ms = self.multistatus(site, &response, home)?;
         // (The server may spell the home itself otherwise than it was typed, `%40` for `@`: what is
@@ -851,7 +857,8 @@ impl Run<'_> {
         let listed = Collections::from_listing(ms);
         whole &= !listed.capped && listed.skipped == 0;
         let found = if self.kind == Kind::AddressBook { &listed.address_books } else { &listed.calendars };
-        Ok(Listed { found: found.iter().map(found_of).collect(), whole, no_home: false })
+        let task_lists = if self.kind == Kind::Calendar { listed.task_lists.iter().map(found_of).collect() } else { Vec::new() };
+        Ok(Listed { found: found.iter().map(found_of).collect(), task_lists, whole, capped: listed.capped, no_home: false })
     }
 
     // ---- one collection -------------------------------------------------------------------
@@ -1229,10 +1236,25 @@ fn usable(etag: Option<&str>) -> String {
 
 struct Listed {
     found: Vec<Found>,
+    task_lists: Vec<Found>,
     /// Every child of the home was understood, and none was left out.
     whole: bool,
+    capped: bool,
     /// The server has no collection at the home's address.
     no_home: bool,
+}
+
+fn collect_found(target: &mut Vec<Found>, items: Vec<Found>, other: &[Found], total: &mut usize, capped: &mut bool) {
+    for item in items {
+        if target.iter().all(|have| have.calendar.href != item.calendar.href) && other.iter().all(|have| have.calendar.href != item.calendar.href) {
+            if *total >= DavServer::MAX_COLLECTIONS {
+                *capped = true;
+            } else {
+                target.push(item);
+                *total += 1;
+            }
+        }
+    }
 }
 
 /// The vCard versions among an address book's `supported-address-data`, each once.

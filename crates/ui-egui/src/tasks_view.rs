@@ -185,7 +185,7 @@ fn filter_icon(filter: TaskFilter) -> &'static str {
 /// What the panes show, kept between frames with what it was made from.
 #[derive(Clone)]
 struct Lists {
-    key: (u64, usize, i64, (Zone, i32), TaskFilter, Weekday, TaskSort, AccountChoice, bool),
+    key: (u64, usize, i64, (Zone, i32), TaskFilter, Weekday, TaskSort, AccountChoice, bool, Option<String>, Option<Id>),
     /// How many tasks each filter shows, in `TaskFilter::ALL` order.
     counts: [usize; 5],
     /// The list for the filter in view.
@@ -228,9 +228,23 @@ fn lists(app: &MailApp, ctx: &egui::Context) -> Lists {
     let sort = app.session.view.task_sort;
     let account = tasks::shown_account(&app.session);
     let with_mail = todo::shows_mail(&app.session);
+    let task_list = app.session.view.task_list.clone();
+    let task_list_account = app.session.view.task_list_account;
     // The zone, and its offset now, for a clock that has no zone's name but the system's offset.
     let zone = (app.session.zone(), app.session.offset_at(app.session.now()));
-    let key = (app.session.rev(), app.session.mailbox.tasks.len(), today.to_days(), zone, filter, week_start, sort, account, with_mail);
+    let key = (
+        app.session.rev(),
+        app.session.mailbox.tasks.len(),
+        today.to_days(),
+        zone,
+        filter,
+        week_start,
+        sort,
+        account,
+        with_mail,
+        task_list,
+        task_list_account,
+    );
     if let Some(cached) = ctx.data(|d| d.get_temp::<Lists>(slot)).filter(|c| c.key == key) {
         return cached;
     }
@@ -300,12 +314,12 @@ fn keyboard(app: &mut MailApp, ui: &Ui, lists: &Lists) {
             let _ = app.run("tasks.select", json!({"id": id}));
         }
     }
-    if space && app.session.sel.task.is_some() {
+    if space && app.session.sel.task.is_some() && app.enabled("tasks.complete") {
         let _ = app.run("tasks.complete", json!({}));
     }
     // Only a new press that is the main window's: not the repeats of an Enter that closed a dialog
     // (#406).
-    if app.session.sel.task.is_some() && crate::keys::take_enter_alone(ui.ctx(), ui.layer_id()) {
+    if app.session.sel.task.is_some() && app.enabled("tasks.edit") && crate::keys::take_enter_alone(ui.ctx(), ui.layer_id()) {
         let _ = app.run("tasks.edit", json!({}));
     }
 }
@@ -362,41 +376,146 @@ fn open_message(app: &mut MailApp, id: Id) {
 
 // ---- the filter pane ----
 
+fn dav_host(a: &mailcraft_model::Account) -> String {
+    a.dav
+        .as_ref()
+        .and_then(|d| d.home_origins().into_iter().next())
+        .filter(|o| !o.trim().is_empty())
+        .map(|o| crate::dav_settings::host_shown(&o))
+        .or_else(|| a.incoming.as_ref().map(|s| s.host.trim()).filter(|h| !h.is_empty()).map(crate::dav_settings::host_shown))
+        .unwrap_or_default()
+}
+
+fn dav_connection_name_in(mailbox: Option<&mailcraft_model::Mailbox>, a: &mailcraft_model::Account) -> String {
+    let name = one_line(&a.name, 200);
+    let email = one_line(&a.email, 200);
+    if !name.is_empty() {
+        let same_name: Vec<&mailcraft_model::Account> = mailbox
+            .map(|m| m.accounts.iter().filter(|other| other.id != a.id && other.may_have_dav() && one_line(&other.name, 200) == name).collect())
+            .unwrap_or_default();
+        if !same_name.is_empty() {
+            let email_unique = !email.is_empty() && email != name && same_name.iter().all(|other| one_line(&other.email, 200) != email);
+            let detail = if email_unique {
+                email
+            } else {
+                let host = dav_host(a);
+                if !host.is_empty() && host != name { host } else { email }
+            };
+            if !detail.is_empty() && detail != name {
+                return format!("{name} · {detail}");
+            }
+        }
+        return name;
+    }
+    if !email.is_empty() {
+        return email;
+    }
+    dav_host(a)
+}
+
+#[cfg(test)]
+fn dav_connection_name(a: &mailcraft_model::Account) -> String {
+    dav_connection_name_in(None, a)
+}
+
+fn dav_list_label(mailbox: &mailcraft_model::Mailbox, a: &mailcraft_model::Account, col: &mailcraft_model::DavCollectionState) -> String {
+    let list_name = one_line(&col.name, 200);
+    let list_name = if list_name.is_empty() { one_line(&col.href, 200) } else { list_name };
+    let conn = dav_connection_name_in(Some(mailbox), a);
+    if conn.is_empty() { list_name } else { format!("{list_name} ({conn})") }
+}
+
+fn visible_vtodo_list_entries(mailbox: &mailcraft_model::Mailbox, dav_enabled: bool, shown: AccountChoice) -> Vec<(Id, String, String)> {
+    if !dav_enabled {
+        return Vec::new();
+    }
+    let mut lists = Vec::new();
+    for a in mailbox.accounts_in_order() {
+        let show = match shown {
+            AccountChoice::All => true,
+            AccountChoice::Account(id) => a.id == id,
+            AccountChoice::Here => false,
+        };
+        if !show || !a.may_have_dav() {
+            continue;
+        }
+        if let Some(d) = a.dav.as_ref() {
+            for col in d.collections.iter().filter(|c| tasks::is_vtodo_col(c)) {
+                lists.push((a.id, col.href.clone(), dav_list_label(mailbox, a, col)));
+            }
+        }
+    }
+    lists
+}
+
+#[cfg(test)]
+fn visible_vtodo_lists(mailbox: &mailcraft_model::Mailbox, dav_enabled: bool, shown: AccountChoice) -> Vec<(String, String)> {
+    visible_vtodo_list_entries(mailbox, dav_enabled, shown).into_iter().map(|(_, href, label)| (href, label)).collect()
+}
+
+fn task_place_label(mailbox: &mailcraft_model::Mailbox, task: &Task) -> String {
+    if !task.list.is_empty()
+        && let Some(a) = mailbox.account(task.origin.account).filter(|a| a.may_have_dav())
+        && let Some(col) = a.dav.as_ref().and_then(|d| d.collections.iter().find(|c| tasks::is_vtodo_col(c) && c.href == task.list))
+    {
+        return dav_list_label(mailbox, a, col);
+    }
+    widgets::place_name(mailbox, task.origin.account)
+}
+
 fn filter_pane(app: &mut MailApp, ui: &mut Ui, counts: &[usize; 5]) {
     let t = Tokens::get(ui.ctx());
     let frame = egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border));
     egui::Panel::left("task_filters").default_size(200.0).size_range(160.0..=320.0).resizable(true).frame(frame).show(ui, |ui| {
         crate::nav::module_foot(app, ui);
-        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-        ui.add_space(6.0);
-        widgets::pane_heading(ui, tl!("My Tasks"));
-        // As in Outlook: the To-Do List (the tasks and the flagged messages), or the tasks alone.
-        let with_mail = todo::shows_mail(&app.session);
-        for (label, icon, value) in [(tl_later!("To-Do List"), "flag", true), (tl_later!("Tasks"), "tasks", false)] {
-            if pane_row(ui, &t, icon, tl!(label), with_mail == value, "", false).clicked() {
-                let _ = app.run("view.todoList", json!({"value": value}));
-            }
-        }
-        ui.add_space(6.0);
-        let accounts = tasks_remote::task_accounts(&app.session.mailbox);
-        if !accounts.is_empty() {
-            ui.add_space(2.0);
-            let shown = tasks::shown_account(&app.session);
-            if let Some(choice) = widgets::account_choice(ui, &app.session.mailbox, &accounts, shown) {
-                let _ = app.run("view.taskAccount", json!({"value": choice.code()}));
+        egui::ScrollArea::vertical().id_salt("task_filters_scroll").auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            ui.add_space(6.0);
+            widgets::pane_heading(ui, tl!("My Tasks"));
+            // As in Outlook: the To-Do List (the tasks and the flagged messages), or the tasks alone.
+            let with_mail = todo::shows_mail(&app.session);
+            for (label, icon, value) in [(tl_later!("To-Do List"), "flag", true), (tl_later!("Tasks"), "tasks", false)] {
+                if pane_row(ui, &t, icon, tl!(label), with_mail == value, "", false).clicked() {
+                    let _ = app.run("view.todoList", json!({"value": value}));
+                }
             }
             ui.add_space(6.0);
-        }
-        widgets::pane_heading(ui, tl!("Current View"));
-        for (filter, count) in TaskFilter::ALL.into_iter().zip(counts.iter().copied()) {
-            let current = app.session.view.task_filter == filter;
-            // What is late is worth a second look.
-            let warn = filter == TaskFilter::Overdue && count > 0;
-            let number = if count > 0 { count.to_string() } else { String::new() };
-            if pane_row(ui, &t, filter_icon(filter), tl!(filter.label()), current, &number, warn).clicked() {
-                let _ = app.run("view.taskFilter", json!({"value": filter}));
+            let accounts = tasks_remote::visible_task_accounts(&app.session.mailbox, app.session.dav_enabled);
+            let shown = tasks::shown_account(&app.session);
+            if !accounts.is_empty() {
+                ui.add_space(2.0);
+                if let Some(choice) = widgets::account_choice(ui, &app.session.mailbox, &accounts, shown) {
+                    let _ = app.run("view.taskAccount", json!({"value": choice.code()}));
+                }
+                ui.add_space(6.0);
             }
-        }
+            widgets::pane_heading(ui, tl!("Current View"));
+            for (filter, count) in TaskFilter::ALL.into_iter().zip(counts.iter().copied()) {
+                let current = app.session.view.task_filter == filter;
+                // What is late is worth a second look.
+                let warn = filter == TaskFilter::Overdue && count > 0;
+                let number = if count > 0 { count.to_string() } else { String::new() };
+                if pane_row(ui, &t, filter_icon(filter), tl!(filter.label()), current, &number, warn).clicked() {
+                    let _ = app.run("view.taskFilter", json!({"value": filter}));
+                }
+            }
+            let vtodo_lists = visible_vtodo_list_entries(&app.session.mailbox, app.session.dav_enabled, shown);
+            if !vtodo_lists.is_empty() {
+                ui.add_space(6.0);
+                widgets::pane_heading(ui, tl!("Task Lists"));
+                let active_list = app.session.view.task_list.clone();
+                let active_account = app.session.view.task_list_account;
+                for (acct_id, href, label) in &vtodo_lists {
+                    let current = active_list.as_deref() == Some(href.as_str())
+                        && shown == AccountChoice::Account(*acct_id)
+                        && active_account.is_none_or(|id| id == *acct_id);
+                    if pane_row(ui, &t, "list", label, current, "", false).clicked() {
+                        let params = if current { json!({"value": serde_json::Value::Null}) } else { json!({"value": href, "account": acct_id}) };
+                        let _ = app.run("view.taskList", params);
+                    }
+                }
+            }
+        });
     });
 }
 
@@ -453,7 +572,8 @@ fn list(app: &mut MailApp, ui: &mut Ui, lists: &Lists) {
     let reveal = selection_changed(ui, "task_list_seen", at).then_some(at).flatten();
     let today = app.session.today();
     // Every account's tasks in one list: each says where it is.
-    let labelled = tasks::shown_account(&app.session) == AccountChoice::All && !tasks_remote::task_accounts(&app.session.mailbox).is_empty();
+    let labelled = tasks::shown_account(&app.session) == AccountChoice::All
+        && !tasks_remote::visible_task_accounts(&app.session.mailbox, app.session.dav_enabled).is_empty();
     let names = lists.names.clone();
     let label = move |h: Heading| match h {
         Heading::Due(bucket) => tl!(bucket.label()).to_string(),
@@ -541,7 +661,14 @@ fn quick_add(app: &mut MailApp, ui: &mut Ui) {
 fn add_hint(app: &MailApp, today: bool) -> String {
     let s = &app.session;
     if tasks_remote::task_accounts(&s.mailbox).is_empty() {
-        return if today { tl!("Add a task due today") } else { tl!("Add a task") }.to_string();
+        return if tasks_remote::visible_task_accounts(&s.mailbox, s.dav_enabled).is_empty() {
+            if today { tl!("Add a task due today") } else { tl!("Add a task") }
+        } else if today {
+            tl!("Add a task due today on this computer")
+        } else {
+            tl!("Add a task on this computer")
+        }
+        .to_string();
     }
     let Some(place) = tasks::new_task_place(s) else {
         // Nobody has said: it can still be offered to an account.
@@ -602,26 +729,28 @@ fn task_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, today
     let t = Tokens::get(ui.ctx());
     // The shared pointer, not a copy of the task.
     let Some(task) = app.session.mailbox.tasks.get(&id).cloned() else { return };
+    let is_dav = mailcraft_engine::cmd::tasks_remote::is_dav_task(&app.session.mailbox, &task);
     // A task listed under two categories is two rows, each with ids of its own.
     let resp = ui.interact(rect, ui.scope_id().with(("task", id, copy)), Sense::click());
     app.hit.add("task", id, rect);
-    // The check box has its own click target, on top of the row's.
+    // The check box has its own click target, on top of the row's (not when read-only, so row hover stays intact).
     let check = check_rect(rect);
-    let check_resp = ui.interact(check, ui.scope_id().with(("task_check", id, copy)), Sense::click());
+    let check_resp = (!is_dav).then(|| ui.interact(check, ui.scope_id().with(("task_check", id, copy)), Sense::click()));
     // The selection is on one of a task's rows: the one clicked or stepped to.
     let selected = row_selected(ui.ctx(), TASK_ROW, app.session.sel.task, (id, copy));
     if resp.clicked() || resp.secondary_clicked() {
         choose_copy(ui.ctx(), TASK_ROW, id, copy);
     }
     let done = task.is_complete();
+    let check_hovered = check_resp.as_ref().is_some_and(|r| r.hovered());
     let p = ui.painter();
     if selected {
         p.rect_filled(rect, 0.0, t.selection);
-    } else if resp.hovered() || check_resp.hovered() {
+    } else if resp.hovered() || check_hovered {
         p.rect_filled(rect, 0.0, t.hover_subtle);
     }
     p.line_segment([pos2(rect.min.x + TITLE_X, rect.max.y), pos2(rect.max.x, rect.max.y)], Stroke::new(1.0, t.border.linear_multiply(0.7)));
-    paint_check(p, check.center(), done, check_resp.hovered(), &t);
+    paint_check(p, check.center(), done, check_hovered, &t);
 
     // From the right: when it is due, then the markers, then where it is.
     let y = rect.center().y;
@@ -653,7 +782,7 @@ fn task_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, today
     }
     let left = rect.min.x + TITLE_X;
     if labelled {
-        let place = widgets::place_name(&app.session.mailbox, task.origin.account);
+        let place = task_place_label(&app.session.mailbox, &task);
         let width = p.layout_no_wrap(place.clone(), regular(11.5), t.text_dim).size().x.min(PLACE_W).min((x - left) * 0.5);
         x -= paint_clipped(p, pos2(x - width, y), width, &place, regular(11.5), t.text_dim) + 8.0;
     }
@@ -666,58 +795,63 @@ fn task_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, today
     };
     paint_title(p, pos2(left, y), (x - left - 8.0).max(0.0), &shown_title(&task), font, color, done);
 
-    if check_resp.clicked() {
+    if check_resp.as_ref().is_some_and(|r| r.clicked()) {
         let _ = app.run("tasks.complete", json!({"id": id}));
     } else if resp.clicked() {
         let _ = app.run("tasks.select", json!({"id": id}));
     }
-    if resp.double_clicked() {
+    if !is_dav && resp.double_clicked() {
         let _ = app.execute("tasks.select", json!({"id": id}));
         let _ = app.run("tasks.edit", json!({}));
     }
     // A right click acts on the row under the pointer.
-    if (resp.secondary_clicked() || check_resp.secondary_clicked()) && !selected {
+    if (resp.secondary_clicked() || check_resp.as_ref().is_some_and(|r| r.secondary_clicked())) && !selected {
         let _ = app.execute("tasks.select", json!({"id": id}));
     }
     let importance = task.importance;
     resp.context_menu(|ui| task_menu(app, ui, id, done, importance, today));
-    check_resp.context_menu(|ui| task_menu(app, ui, id, done, importance, today));
+    if let Some(check_resp) = check_resp {
+        check_resp.context_menu(|ui| task_menu(app, ui, id, done, importance, today));
+    }
 }
 
 fn task_menu(app: &mut MailApp, ui: &mut Ui, id: Id, done: bool, importance: Importance, today: Date) {
     use widgets::{mi, mi_check};
+    let is_dav = app.session.mailbox.task(id).is_some_and(|t| mailcraft_engine::cmd::tasks_remote::is_dav_task(&app.session.mailbox, t));
     ui.set_min_width(200.0);
-    mi(ui, app, if done { "Mark Incomplete" } else { "Mark Complete" }, "tasks.complete", json!({"id": id}));
-    mi(ui, app, "Edit", "tasks.edit", json!({}));
-    ui.separator();
-    ui.menu_button(tl!("Due"), |ui| {
-        for (label, due) in due_choices(today) {
-            mi(ui, app, label, "tasks.edit", json!({"id": id, "due": due.map(Date::iso)}));
+    ui.add_enabled_ui(!is_dav, |ui| {
+        mi(ui, app, if done { "Mark Incomplete" } else { "Mark Complete" }, "tasks.complete", json!({"id": id}));
+        mi(ui, app, "Edit", "tasks.edit", json!({}));
+        ui.separator();
+        ui.menu_button(tl!("Due"), |ui| {
+            for (label, due) in due_choices(today) {
+                mi(ui, app, label, "tasks.edit", json!({"id": id, "due": due.map(Date::iso)}));
+            }
+        });
+        ui.menu_button(tl!("Categorize"), |ui| {
+            let task = app.session.mailbox.task(id);
+            let (account, carried) = (task.map(|t| t.origin.account), task.map(|t| t.categories.clone()).unwrap_or_default());
+            crate::ribbon::category_menu(
+                ui,
+                app,
+                account.as_slice(),
+                &carried,
+                "tasks.categorize",
+                |app, name| app.session.mailbox.task(id).is_some_and(|x| x.categories.iter().any(|c| mailcraft_model::sync::same_category(c, name))),
+                None,
+            );
+        });
+        ui.separator();
+        for (label, value) in [
+            (tl_later!("High Importance"), Importance::High),
+            (tl_later!("Normal Importance"), Importance::Normal),
+            (tl_later!("Low Importance"), Importance::Low),
+        ] {
+            mi_check(ui, app, label, importance == value, "tasks.edit", json!({"id": id, "importance": value.code()}));
         }
+        ui.separator();
+        mi(ui, app, "Delete", "tasks.delete", json!({"id": id}));
     });
-    ui.menu_button(tl!("Categorize"), |ui| {
-        let task = app.session.mailbox.task(id);
-        let (account, carried) = (task.map(|t| t.origin.account), task.map(|t| t.categories.clone()).unwrap_or_default());
-        crate::ribbon::category_menu(
-            ui,
-            app,
-            account.as_slice(),
-            &carried,
-            "tasks.categorize",
-            |app, name| app.session.mailbox.task(id).is_some_and(|x| x.categories.iter().any(|c| mailcraft_model::sync::same_category(c, name))),
-            None,
-        );
-    });
-    ui.separator();
-    for (label, value) in [
-        (tl_later!("High Importance"), Importance::High),
-        (tl_later!("Normal Importance"), Importance::Normal),
-        (tl_later!("Low Importance"), Importance::Low),
-    ] {
-        mi_check(ui, app, label, importance == value, "tasks.edit", json!({"id": id, "importance": value.code()}));
-    }
-    ui.separator();
-    mi(ui, app, "Delete", "tasks.delete", json!({"id": id}));
 }
 
 // ---- a flagged message's row ----
@@ -868,16 +1002,17 @@ fn details(app: &mut MailApp, ui: &mut Ui, task: &Task) {
                 ui.label(RichText::new(status).font(regular(12.0)).color(if warn { t.red } else { t.text_dim }));
             });
             ui.add_space(8.0);
+            let is_dav = mailcraft_engine::cmd::tasks_remote::is_dav_task(&app.session.mailbox, task);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                if widgets::primary_button(ui, if done { tl!("Mark Incomplete") } else { tl!("Mark Complete") }, true).clicked() {
+                if widgets::primary_button(ui, if done { tl!("Mark Incomplete") } else { tl!("Mark Complete") }, !is_dav).clicked() {
                     let _ = app.run("tasks.complete", json!({"id": id}));
                 }
                 // The pane shows the selected task, so Edit opens its form.
-                if widgets::icon_text_button(ui, "edit", tl!("Edit"), true).clicked() {
+                if widgets::icon_text_button(ui, "edit", tl!("Edit"), !is_dav).clicked() {
                     let _ = app.run("tasks.edit", json!({}));
                 }
-                if widgets::icon_text_button(ui, "delete", tl!("Delete"), true).clicked() {
+                if widgets::icon_text_button(ui, "delete", tl!("Delete"), !is_dav).clicked() {
                     let _ = app.run("tasks.delete", json!({"id": id}));
                 }
             });
@@ -888,8 +1023,8 @@ fn details(app: &mut MailApp, ui: &mut Ui, task: &Task) {
                 .map(|label| ui.painter().layout_no_wrap(label.to_owned(), regular(12.0), t.text_dim).size().x + 30.0)
                 .fold(LABEL_W, f32::max)
                 .min((ui.available_width() * 0.4).max(LABEL_W));
-            if task.origin.is_remote() || !tasks_remote::task_accounts(&app.session.mailbox).is_empty() {
-                detail(ui, label_w, "account", tl!("Account"), &widgets::place_name(&app.session.mailbox, task.origin.account), t.text);
+            if task.origin.is_remote() || !tasks_remote::visible_task_accounts(&app.session.mailbox, app.session.dav_enabled).is_empty() {
+                detail(ui, label_w, "account", tl!("Account"), &task_place_label(&app.session.mailbox, task), t.text);
             }
             let none = tl!("None");
             let date = |day: Option<Date>| day.map(Date::medium);

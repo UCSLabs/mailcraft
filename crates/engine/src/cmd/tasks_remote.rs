@@ -86,9 +86,34 @@ pub fn task_accounts(mailbox: &Mailbox) -> Vec<Id> {
     mailbox.accounts_in_order().into_iter().map(|a| a.id).filter(|id| keeps_tasks(mailbox, *id)).collect()
 }
 
+/// The accounts whose to-dos can be shown (Microsoft To Do or CalDAV VTODO), in the order the
+/// owner put the accounts in.
+pub fn visible_task_accounts(mailbox: &Mailbox, dav_enabled: bool) -> Vec<Id> {
+    mailbox
+        .accounts_in_order()
+        .into_iter()
+        .filter(|a| {
+            keeps_tasks(mailbox, a.id)
+                || (dav_enabled && a.may_have_dav() && a.dav.as_ref().is_some_and(|d| d.collections.iter().any(super::tasks::is_vtodo_col)))
+        })
+        .map(|a| a.id)
+        .collect()
+}
+
 /// How many changes wait to be told to `account`'s server.
 pub fn tasks_waiting(mailbox: &Mailbox, account: Id) -> usize {
     task_upload_of(mailbox, account).map_or(0, |ops| ops.len())
+}
+
+pub fn is_dav_task(mailbox: &Mailbox, t: &Task) -> bool {
+    mailbox.is_dav_task(t)
+}
+
+fn is_dav_task_list(mailbox: &Mailbox, account: Id, list: &str) -> bool {
+    !list.is_empty()
+        && (list.starts_with("https://")
+            || list.starts_with("http://")
+            || mailbox.account(account).and_then(|a| a.dav.as_ref()).is_some_and(|d| d.collections.iter().any(|c| !c.contacts && c.href == list)))
 }
 
 fn task_upload_of(mailbox: &Mailbox, account: Id) -> Result<Vec<TaskOp>, CmdError> {
@@ -96,15 +121,24 @@ fn task_upload_of(mailbox: &Mailbox, account: Id) -> Result<Vec<TaskOp>, CmdErro
         return Err(bad("that account doesn't keep its to-dos with Microsoft"));
     }
     let mut ops: Vec<TaskOp> = Vec::new();
-    for gone in mailbox.task_gone.iter().filter(|gone| gone.account == account) {
+    for gone in mailbox.task_gone.iter().filter(|gone| {
+        gone.account == account
+            && !is_dav_task_list(mailbox, account, &gone.list)
+            && !gone.id.starts_with("https://")
+            && !gone.id.starts_with("http://")
+    }) {
         ops.push(TaskOp { kind: TaskOpKind::Delete, task: 0, id: gone.id.clone(), list: gone.list.clone(), patch: Default::default() });
     }
-    for task in mailbox.tasks.values().filter(|t| t.origin.account == account && !t.origin.id.is_empty() && !t.local_only) {
+    for task in mailbox
+        .tasks
+        .values()
+        .filter(|t| t.origin.account == account && !t.origin.id.is_empty() && !t.local_only && !is_dav_task_list(mailbox, account, &t.list))
+    {
         if let Some(patch) = task.patch() {
             ops.push(TaskOp { kind: TaskOpKind::Update, task: task.id, id: task.origin.id.clone(), list: task.list.clone(), patch });
         }
     }
-    let waiting = |t: &&std::sync::Arc<Task>| !t.local_only && t.origin.id.is_empty() && t.origin.account == account;
+    let waiting = |t: &&std::sync::Arc<Task>| !t.local_only && t.origin.id.is_empty() && t.origin.account == account && t.list.is_empty();
     for task in mailbox.tasks.values().filter(waiting).take(MAX_TASK_CREATES) {
         ops.push(TaskOp { kind: TaskOpKind::Create, task: task.id, id: String::new(), list: String::new(), patch: task.fields().whole() });
     }
@@ -151,10 +185,19 @@ pub fn merge_tasks(mailbox: &mut Mailbox, download: &TasksDownload) -> Result<Me
     note_shared_lists(mailbox, account, download);
     let mut merged = Merged::default();
     let mut known: HashMap<String, Id> = HashMap::new();
-    for task in mailbox.tasks.values().filter(|t| t.origin.account == account && !t.origin.id.is_empty()) {
+    for task in
+        mailbox.tasks.values().filter(|t| t.origin.account == account && !t.origin.id.is_empty() && !is_dav_task_list(mailbox, account, &t.list))
+    {
         known.entry(task.origin.id.clone()).or_insert(task.id);
     }
-    let told: HashSet<&str> = mailbox.task_gone.iter().filter(|g| g.account == account).map(|g| g.id.as_str()).collect();
+    let told: HashSet<&str> = mailbox
+        .task_gone
+        .iter()
+        .filter(|g| {
+            g.account == account && !is_dav_task_list(mailbox, account, &g.list) && !g.id.starts_with("https://") && !g.id.starts_with("http://")
+        })
+        .map(|g| g.id.as_str())
+        .collect();
     let told: HashSet<String> = told.into_iter().map(str::to_string).collect();
     let mut seen: HashSet<String> = HashSet::new();
     for remote in download.tasks.iter().take(MAX_TASKS) {
@@ -189,7 +232,7 @@ pub fn merge_tasks(mailbox: &mut Mailbox, download: &TasksDownload) -> Result<Me
                 let twin = mailbox
                     .tasks
                     .values()
-                    .find(|t| t.origin.id.is_empty() && t.origin.account == account && same_todo(&t.fields(), &there))
+                    .find(|t| t.origin.id.is_empty() && t.origin.account == account && t.list.is_empty() && same_todo(&t.fields(), &there))
                     .map(|t| t.id);
                 if let Some(twin) = twin
                     && let Ok(task) = mailbox.task_mut(twin)
@@ -297,7 +340,12 @@ pub fn apply_task_outcomes(mailbox: &mut Mailbox, uploaded: &TasksUploaded) -> R
                     merged.added += 1;
                 } else if mailbox.task_gone.len() < mailcraft_model::MAX_TASK_GONE {
                     // Deleted here while it was being made: the server is told to delete it.
-                    mailbox.task_gone.push(mailcraft_model::TaskGone { account, id: outcome.id.clone(), list: outcome.list.clone() });
+                    mailbox.task_gone.push(mailcraft_model::TaskGone {
+                        account,
+                        id: outcome.id.clone(),
+                        list: outcome.list.clone(),
+                        ..Default::default()
+                    });
                 }
             }
             (TaskOpKind::Update, TaskResult::Done) => {

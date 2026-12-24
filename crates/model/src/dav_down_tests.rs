@@ -66,3 +66,25 @@ fn a_download_reads_back_from_json_and_junk_reads_as_nothing() {
     assert_eq!(junk.problem, DavProblem::WrongPassword);
     assert!(serde_json::from_str::<DavDownload>(r#"{"problem": "nonsense"}"#).is_err());
 }
+
+#[test]
+fn vtodo_listing_roundtrip_and_omit_defaults() {
+    let default_listing = DavListing::default();
+    let default_listing_json = serde_json::to_string(&default_listing).unwrap();
+    assert!(!default_listing_json.contains("taskLists"), "{default_listing_json}");
+
+    let listing = DavListing {
+        task_lists: vec![DavCalendar {
+            href: "https://dav.example.org/tasks/".into(),
+            name: "Tasks".into(),
+            components: vec!["VTODO".into()],
+            ..Default::default()
+        }],
+        complete: true,
+        ..Default::default()
+    };
+    let listing_json = serde_json::to_string(&listing).unwrap();
+    assert!(listing_json.contains(r#""taskLists""#), "{listing_json}");
+    let back_listing: DavListing = serde_json::from_str(&listing_json).unwrap();
+    assert_eq!(back_listing, listing);
+}

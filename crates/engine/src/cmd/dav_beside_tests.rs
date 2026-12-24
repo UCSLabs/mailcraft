@@ -364,7 +364,7 @@ fn books(s: &mut Session, id: Id, n: usize) {
         server: a.dav.as_ref().unwrap().identity(&a.email),
         generation: s.dav_generation.get(&id).copied().unwrap_or(0),
         contacts: true,
-        listing: Some(mailcraft_model::DavListing { calendars, complete: true, capped: false }),
+        listing: Some(mailcraft_model::DavListing { calendars, complete: true, capped: false, ..Default::default() }),
         ..Default::default()
     };
     s.run("sync.applyDav", &json!({"result": download})).unwrap();

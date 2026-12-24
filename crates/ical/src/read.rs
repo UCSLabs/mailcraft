@@ -737,6 +737,7 @@ struct TodoBuilder {
     /// Whether any property a task is made of was seen.
     seen: bool,
     uid: Option<String>,
+    instance: Option<String>,
     title: Option<String>,
     notes: Option<String>,
     start: Option<When>,
@@ -759,6 +760,12 @@ impl TodoBuilder {
         let when = |line: &ContentLine| stamp_of(line, &line.value, zones, &mut Vec::new()).map(|at| at.when);
         match line.name.as_str() {
             "UID" => once(&mut self.uid, line),
+            "RECURRENCE-ID" => {
+                if self.instance.is_none() && stamp_of(line, &line.value, zones, &mut Vec::new()).is_some() {
+                    self.instance = Some(prefix(line.value.trim(), MAX_KEYWORD).to_string());
+                }
+                seen = false;
+            }
             "SUMMARY" => once(&mut self.title, line),
             "DESCRIPTION" => once(&mut self.notes, line),
             "DTSTART" => self.start = self.start.or_else(|| when(line)),
@@ -804,6 +811,11 @@ impl TodoBuilder {
                 from.map(|from| from.timestamp(offset_at).saturating_add(seconds))
             }
         });
+        let uid = self.uid.unwrap_or_default().trim().to_string();
+        let uid = match &self.instance {
+            Some(written) => format!("{uid}#{written}"),
+            None => uid,
+        };
         Some(Task {
             id: 0,
             title: self.title.unwrap_or_default(),
@@ -815,7 +827,7 @@ impl TodoBuilder {
             categories: self.categories,
             reminder,
             message: None,
-            uid: self.uid.unwrap_or_default().trim().to_string(),
+            uid,
             ..Default::default()
         })
     }
@@ -1353,3 +1365,7 @@ END:VCALENDAR\r\n";
         assert!(e.all_day);
     }
 }
+
+#[cfg(test)]
+#[path = "read_vtodo_tests.rs"]
+mod read_vtodo_tests;

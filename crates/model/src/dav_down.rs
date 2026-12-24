@@ -40,6 +40,9 @@ pub const MAX_KNOWN: usize = MAX_RESOURCES;
 /// calendars from its server hold here, all together: what is over is not taken in, and said.
 pub const MAX_ACCOUNT_TEXT: usize = 64 * 1024 * 1024;
 
+/// At most this many CalDAV tasks (`VTODO`) an account holds here.
+pub const MAX_DAV_TASKS: usize = 10_000;
+
 /// Which collection to ask what, as the engine says it: the state kept at the last complete read,
 /// and what is here already (so that a read, or a read that goes on after one that stopped short,
 /// fetches only what is new or changed).
@@ -380,6 +383,9 @@ pub struct DavCalendar {
 #[serde(default, rename_all = "camelCase")]
 pub struct DavListing {
     pub calendars: Vec<DavCalendar>,
+    /// Task-only calendars (`VTODO`) found in the calendar homes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub task_lists: Vec<DavCalendar>,
     /// Every home was listed to its end. Only then does a calendar that isn't listed go.
     pub complete: bool,
     /// More collections came than are kept.

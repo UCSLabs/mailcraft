@@ -1321,6 +1321,10 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(collections) = dav_dropped {
         super::dav_sync::forget_server(s, id);
         s.mailbox.keep_dav_as_own(id, &collections);
+        if s.mailbox.account(id).is_none_or(|a| a.dav.is_none()) && s.view.task_list_account.is_none_or(|a| a == id) {
+            s.view.task_list = None;
+            s.view.task_list_account = None;
+        }
     }
     let messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
     // Its online archive goes by its address, name and colour (#1834 review).

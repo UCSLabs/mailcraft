@@ -202,6 +202,7 @@ impl Menu {
             Menu::FontColor => Some("format.color"),
             Menu::Highlight => Some("format.highlight"),
             Menu::RecentAttachments => Some("ui.attach"),
+            Menu::CategorizeTask => Some("tasks.categorize"),
             _ => None,
         }
     }

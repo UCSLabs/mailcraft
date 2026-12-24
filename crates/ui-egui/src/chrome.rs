@@ -537,8 +537,7 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                             st(ui, &tln!(shown, "{n} contact", "{n} contacts"), t.text_dim);
                         }
                         Module::Tasks => {
-                            let shown = mailcraft_engine::cmd::tasks::shown_account(&app.session);
-                            let open = app.session.mailbox.tasks.values().filter(|x| !x.is_complete() && shown.shows(&x.origin)).count();
+                            let open = mailcraft_engine::cmd::tasks::open_count(&app.session);
                             st(ui, &tln!(open, "{n} open task", "{n} open tasks"), t.text_dim);
                         }
                     }
@@ -806,6 +805,10 @@ mod search_box_tests;
 #[cfg(test)]
 #[path = "title_bar_tests.rs"]
 mod title_bar_tests;
+
+#[cfg(test)]
+#[path = "chrome_tests.rs"]
+mod chrome_tests;
 
 #[cfg(test)]
 mod tests {

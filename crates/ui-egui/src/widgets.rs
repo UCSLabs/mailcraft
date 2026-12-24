@@ -432,7 +432,31 @@ pub fn paint_label_tag(p: &egui::Painter, left_center: egui::Pos2, text: std::sy
 /// name), 0 this computer.
 pub fn place_name(mailbox: &mailcraft_model::Mailbox, account: mailcraft_model::Id) -> String {
     match mailbox.account(account) {
-        Some(a) => crate::people_view::one_line(&a.email, 200),
+        Some(a) => {
+            let email = crate::people_view::one_line(&a.email, 200);
+            if !email.is_empty() {
+                return email;
+            }
+            let name = crate::people_view::one_line(&a.name, 200);
+            if !name.is_empty() {
+                return name;
+            }
+            if let Some(dav) = a.dav.as_ref() {
+                for origin in dav.home_origins() {
+                    let host = crate::people_view::one_line(&crate::dav_settings::host_shown(&origin), 200);
+                    if !host.is_empty() {
+                        return host;
+                    }
+                }
+                for home in dav.calendar_homes.iter().chain(dav.contact_homes.iter()) {
+                    let host = crate::people_view::one_line(&crate::dav_settings::host_shown(home), 200);
+                    if !host.is_empty() {
+                        return host;
+                    }
+                }
+            }
+            crate::i18n::fmt(tl!("Account {id}"), &[("id", &account.to_string())])
+        }
         None => tl!("On this computer").to_string(),
     }
 }

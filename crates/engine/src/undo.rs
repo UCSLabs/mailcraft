@@ -597,6 +597,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     dav_books_stay(&mut out, now);
     dav_stay(&mut out, touched, now);
     events_stay(&mut out, touched, now);
+    dav_tasks_stay(&mut out, now);
     subscribed_stay(&mut out, now);
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
     // and redo leave it as it is now, or its mark would be lost and it could be sent twice (#950).
@@ -991,6 +992,95 @@ fn dav_books_stay(out: &mut Mailbox, now: &Mailbox) {
         was.collections.sort_by_key(|c| !dav.collections.iter().any(|now| !now.contacts && now.href == c.href));
         was.collections.truncate(DavServer::MAX_COLLECTIONS.saturating_sub(books.len()));
         was.collections.extend(books);
+    }
+}
+
+/// Whether a DAV task in `now` is retained by [`dav_tasks_stay`] across an undo to `then`.
+pub(crate) fn dav_task_stays(then: &Mailbox, now: &Mailbox, task: &mailcraft_model::Task) -> bool {
+    if !now.is_dav_task(task) {
+        return false;
+    }
+    let Some(now_acc) = now.account(task.origin.account) else { return false };
+    let Some(now_dav) = now_acc.dav.as_ref() else { return false };
+    let Some(then_acc) = then.account(task.origin.account) else { return false };
+    then_acc.dav.as_ref().is_some_and(|was| !was.is_another_place(&then_acc.email, now_dav, &now_acc.email))
+}
+
+/// CalDAV `VTODO`-only lists, their tasks, and their `task_gone` tombstones stay in step with
+/// `now` across an undo (or redo) for accounts that keep the same DAV server, since CalDAV tasks
+/// are read-only and never modified by local undoable actions.
+fn dav_tasks_stay(out: &mut Mailbox, now: &Mailbox) {
+    let mut kept_dav_accounts: HashSet<Id> = HashSet::new();
+    let mut dav_lists: HashSet<(Id, String)> = HashSet::new();
+    let pending: HashSet<Id> = out.event_changes.iter().map(|c| c.event).collect();
+    for account in &now.accounts {
+        let Some(dav) = account.dav.as_ref() else { continue };
+        let can_reconcile = out
+            .account(account.id)
+            .and_then(|back| back.dav.as_ref().filter(|was| !was.is_another_place(&back.email, dav, &account.email)))
+            .is_some();
+        if !can_reconcile {
+            continue;
+        }
+        for col in
+            dav.collections.iter().filter(|c| !c.contacts && c.components.iter().any(|k| k == "VTODO") && !c.components.iter().any(|k| k == "VEVENT"))
+        {
+            let _ = crate::cmd::dav_sync::drop_vtodo_calendar(out, account.id, &col.href, &pending);
+        }
+        let calendar_hrefs: HashSet<String> = out.calendars.iter().filter(|c| c.origin.account == account.id).map(|c| c.origin.id.clone()).collect();
+        let Ok(back) = out.account_mut(account.id) else { continue };
+        let Some(was) = back.dav.as_mut() else { continue };
+        kept_dav_accounts.insert(account.id);
+        for c in was.collections.iter().chain(dav.collections.iter()).filter(|c| !c.contacts) {
+            dav_lists.insert((account.id, c.href.clone()));
+        }
+        for have in &mut was.collections {
+            if !have.contacts
+                && let Some(cur) = dav.collections.iter().find(|c| !c.contacts && c.href == have.href)
+            {
+                have.components.clone_from(&cur.components);
+                have.tasks_synced = cur.tasks_synced;
+            }
+        }
+        let vtodo_only: Vec<_> =
+            dav.collections.iter().filter(|c| crate::cmd::tasks::is_vtodo_col(c) && !calendar_hrefs.contains(&c.href)).cloned().collect();
+        was.collections.retain(|c| c.contacts || calendar_hrefs.contains(&c.href));
+        for col in vtodo_only {
+            if was.collections.len() >= DavServer::MAX_COLLECTIONS {
+                let Some(gone) =
+                    was.collections.iter().position(|c| !c.contacts && !dav.collections.iter().any(|cur| !cur.contacts && cur.href == c.href))
+                else {
+                    break;
+                };
+                was.collections.remove(gone);
+            }
+            was.collections.push(col);
+        }
+    }
+    if kept_dav_accounts.is_empty() {
+        return;
+    }
+    let drop_ids: Vec<Id> =
+        out.tasks.iter().filter(|(_, t)| kept_dav_accounts.contains(&t.origin.account) && out.is_dav_task(t)).map(|(id, _)| *id).collect();
+    for id in drop_ids {
+        out.tasks.remove(&id);
+    }
+    for (id, t) in &now.tasks {
+        if kept_dav_accounts.contains(&t.origin.account) && now.is_dav_task(t) {
+            out.tasks.insert(*id, Arc::clone(t));
+        }
+    }
+    let is_dav_gone = |g: &mailcraft_model::TaskGone| {
+        kept_dav_accounts.contains(&g.account) && (mailcraft_model::remote::at_address(&g.list) || dav_lists.contains(&(g.account, g.list.clone())))
+    };
+    out.task_gone.retain(|g| !is_dav_gone(g));
+    for g in &now.task_gone {
+        if out.task_gone.len() >= mailcraft_model::MAX_TASK_GONE {
+            break;
+        }
+        if is_dav_gone(g) {
+            out.task_gone.push(g.clone());
+        }
     }
 }
 

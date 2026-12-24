@@ -6,7 +6,7 @@ use mailcraft_model::{AccountChoice, Id, Importance, Mailbox, Message, Origin, T
 use mailcraft_time::Date;
 use serde_json::{Value, json};
 
-use super::tasks_remote::{keeps_tasks, task_accounts, tasks_home};
+use super::tasks_remote::{keeps_tasks, task_accounts, tasks_home, visible_task_accounts};
 use super::{bad, done, fail, needs_message};
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, TaskFilter, p};
 
@@ -19,11 +19,11 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("tasks.new", "New Task", "Home › New", new).key("Mod+Shift+K").params(TASK),
         CommandSpec::new("tasks.edit", "Edit Task", "Task", edit)
             .params(r#"{"id"?: number, …the fields of tasks.new but `account`: a task stays in its account}"#)
-            .selection(needs_task),
-        CommandSpec::new("tasks.delete", "Delete", "Home › Delete", delete).params(ONE).selection(needs_task),
+            .selection(needs_writable_task),
+        CommandSpec::new("tasks.delete", "Delete", "Home › Delete", delete).params(ONE).selection(needs_writable_task),
         CommandSpec::new("tasks.complete", "Mark Complete", "Home › Manage Task", complete)
             .params(r#"{"value"?: bool (default: toggle), "id"?: number}"#)
-            .selection(needs_task),
+            .selection(needs_writable_task),
         CommandSpec::new("tasks.select", "Select Task", "Tasks", select).pure().params(r#"{"id": number | null} (null selects nothing; anything else that isn't an id is refused)"#),
         CommandSpec::new("tasks.get", "Get Task", "Tasks", get).pure().params(ONE),
         CommandSpec::new("tasks.statusReport", "Send Status Report", "Home › Manage Task", status::report)
@@ -36,7 +36,7 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         CommandSpec::new("tasks.categorize", "Categorize", "Home › Tags", categorize)
             .params(r#"{"category": string, "value"?: bool, "id"?: number}"#)
-            .selection(needs_task),
+            .selection(needs_writable_task),
         CommandSpec::new("tasks.fromMessage", "Add to Tasks", "Home › Tags", from_message)
             .params(r#"{"id"?: number, "due"?: "YYYY-MM-DD"} (a message; default: the selected one) — the task goes to the message's account when it keeps to-dos, else where a new task goes; a message with a task already shows that one. The list moves to show it"#)
             .selection(needs_message),
@@ -48,6 +48,11 @@ const TASK: &str = r#"{"title": string, "notes"?: string, "due"?: "YYYY-MM-DD" |
 
 fn needs_task(s: &Session) -> Option<&'static str> {
     if s.sel.task.is_none() { Some("select a task first") } else { None }
+}
+
+fn needs_writable_task(s: &Session) -> Option<&'static str> {
+    let Some(id) = s.sel.task else { return Some("select a task first") };
+    s.mailbox.task(id).filter(|t| super::tasks_remote::is_dav_task(&s.mailbox, t)).map(|_| "CalDAV tasks are read-only")
 }
 
 fn target(s: &Session, v: &Value) -> Result<Id, CmdError> {
@@ -80,14 +85,56 @@ fn apply(s: &Session, t: &mut Task, v: &Value) -> Result<(), CmdError> {
     Ok(())
 }
 
+pub fn is_vtodo_col(c: &mailcraft_model::DavCollectionState) -> bool {
+    !c.contacts && (c.components.is_empty() || c.components.iter().any(|k| k == "VTODO"))
+}
+
+pub(crate) fn dav_has_tasks(s: &Session, account: Id) -> bool {
+    s.dav_enabled
+        && s.mailbox.account(account).is_some_and(|a| a.may_have_dav() && a.dav.as_ref().is_some_and(|d| d.collections.iter().any(is_vtodo_col)))
+}
+
+pub(super) fn active_task_list(s: &Session, account: AccountChoice) -> Option<(Option<Id>, &str)> {
+    let href = s.view.task_list.as_deref().filter(|h| !h.is_empty())?;
+    if !s.dav_enabled {
+        return None;
+    }
+    let list_account = s.view.task_list_account;
+    if let Some(id) = list_account
+        && !account.shows(&Origin { account: id, ..Default::default() })
+    {
+        return None;
+    }
+    let exists = s.mailbox.accounts.iter().any(|a| {
+        list_account.is_none_or(|id| a.id == id)
+            && account.shows(&Origin { account: a.id, ..Default::default() })
+            && a.may_have_dav()
+            && a.dav.as_ref().is_some_and(|d| d.collections.iter().any(|c| is_vtodo_col(c) && c.href == href))
+    });
+    exists.then_some((list_account, href))
+}
+
 /// Whose tasks the list shows: what the owner chose, while it means something. With no account
 /// that keeps tasks there is nothing to choose, and an account that no longer does is All accounts.
 pub fn shown_account(s: &Session) -> AccountChoice {
     match s.view.task_account {
-        AccountChoice::Account(account) if keeps_tasks(&s.mailbox, account) => s.view.task_account,
-        AccountChoice::Here if !task_accounts(&s.mailbox).is_empty() => AccountChoice::Here,
+        AccountChoice::Account(account) if keeps_tasks(&s.mailbox, account) || dav_has_tasks(s, account) => s.view.task_account,
+        AccountChoice::Here if !visible_task_accounts(&s.mailbox, s.dav_enabled).is_empty() => AccountChoice::Here,
         _ => AccountChoice::All,
     }
+}
+
+/// How many open tasks are in the currently shown account and task list.
+pub fn open_count(s: &Session) -> usize {
+    let shown = shown_account(s);
+    let list = active_task_list(s, shown);
+    s.mailbox
+        .tasks
+        .values()
+        .filter(|x| {
+            !x.is_complete() && shown.shows(&x.origin) && list.is_none_or(|(acct, href)| x.list == href && acct.is_none_or(|a| x.origin.account == a))
+        })
+        .count()
 }
 
 /// Where a new task goes when nothing else says: where the owner last put one, else the account
@@ -103,7 +150,8 @@ fn last_place(mailbox: &Mailbox) -> Option<Id> {
 /// Where a new task goes unless told otherwise: an account, or 0 for this computer.
 pub fn new_task_place(s: &Session) -> Option<Id> {
     match shown_account(s) {
-        AccountChoice::Account(account) => Some(account),
+        AccountChoice::Account(account) if keeps_tasks(&s.mailbox, account) => Some(account),
+        AccountChoice::Account(_) => last_place(&s.mailbox),
         AccountChoice::Here => Some(0),
         AccountChoice::All => last_place(&s.mailbox),
     }
@@ -114,7 +162,10 @@ fn place_of_new(s: &Session, v: &Value) -> Result<Option<Id>, CmdError> {
     let Some(account) = v.get("account") else { return Ok(new_task_place(s)) };
     let account = account.as_u64().ok_or_else(|| bad("`account` is an account's id, or 0 for this computer"))?;
     if account != 0 && !keeps_tasks(&s.mailbox, account) {
-        return Err(bad("that account doesn't keep its to-dos with Microsoft"));
+        if dav_has_tasks(s, account) {
+            return Err(bad("CalDAV tasks are read-only"));
+        }
+        return Err(bad("that account doesn't keep its to-dos"));
     }
     Ok(Some(account))
 }
@@ -149,15 +200,53 @@ fn put(t: &mut Task, place: Id) {
 }
 
 /// A task just made or picked is in view: where the list doesn't show it, the list moves to it.
-fn reveal(s: &mut Session, origin: &Origin) {
-    if !shown_account(s).shows(origin) {
-        s.view.task_account = AccountChoice::of(origin);
+fn reveal(s: &mut Session, t: &Task) {
+    if !shown_account(s).shows(&t.origin) {
+        s.view.task_account = AccountChoice::of(&t.origin);
+        s.view.task_list_account = (t.origin.account != 0).then_some(t.origin.account);
+    }
+    if t.origin.account == 0 || s.view.task_list.as_ref().is_some_and(|href| href != &t.list) {
+        s.view.task_list = None;
+        s.view.task_list_account = None;
+    } else if s.view.task_list.is_some() {
+        s.view.task_list_account = Some(t.origin.account);
     }
 }
 
 /// Where a task or a contact lives, as an answer says it.
 pub(super) fn kept_at(mailbox: &Mailbox, origin: &Origin) -> String {
-    mailbox.account(origin.account).map_or_else(|| "this computer".to_string(), |a| a.email.trim().to_string())
+    mailbox.account(origin.account).map_or_else(
+        || "this computer".to_string(),
+        |a| {
+            let clean = |s: &str| mailcraft_names::incoming(s, 200).unwrap_or_default().trim().to_string();
+            let email = clean(&a.email);
+            if !email.is_empty() {
+                return email;
+            }
+            let name = clean(&a.name);
+            if !name.is_empty() {
+                return name;
+            }
+            if let Some(dav) = a.dav.as_ref() {
+                for origin in dav.home_origins() {
+                    if let Some(host) = origin.strip_prefix("https://").or_else(|| origin.strip_prefix("http://")) {
+                        let host = host.split('/').next().unwrap_or(host);
+                        let host = clean(host);
+                        if !host.is_empty() {
+                            return host;
+                        }
+                    }
+                }
+                for home in dav.calendar_homes.iter().chain(dav.contact_homes.iter()) {
+                    let home = clean(home);
+                    if !home.is_empty() {
+                        return home;
+                    }
+                }
+            }
+            format!("account {}", origin.account)
+        },
+    )
 }
 
 fn new(s: &mut Session, v: &Value) -> CmdResult {
@@ -177,7 +266,7 @@ fn new(s: &mut Session, v: &Value) -> CmdResult {
     if p::strings(v, "categories").is_some() {
         t.categories = super::category::spelled_all(s, t.origin.account, &t.categories, &[], t.origin.account)?;
     }
-    reveal(s, &t.origin);
+    reveal(s, &t);
     let (account, kept_at) = (t.origin.account, kept_at(&s.mailbox, &t.origin));
     let id = s.mailbox.add_task(t);
     s.sel.task = Some(id);
@@ -193,6 +282,9 @@ pub(crate) fn categories_given(s: &Session, id: &str, v: &Value) -> Option<(Id, 
         "tasks.new" if p::str(v, "title").is_some_and(|t| !t.trim().is_empty()) => Some((place_of_new(s, v).ok()?.unwrap_or(0), given, Vec::new())),
         "tasks.edit" => {
             let t = s.mailbox.task(target(s, v).ok()?)?;
+            if super::tasks_remote::is_dav_task(&s.mailbox, t) {
+                return None;
+            }
             if v.get("account").is_some_and(|account| account.as_u64() != Some(t.origin.account)) {
                 return None;
             }
@@ -205,6 +297,9 @@ pub(crate) fn categories_given(s: &Session, id: &str, v: &Value) -> Option<(Id, 
 fn edit(s: &mut Session, v: &Value) -> CmdResult {
     let id = target(s, v)?;
     let mut t = s.mailbox.task(id).cloned().ok_or_else(|| fail("the task is gone"))?;
+    if super::tasks_remote::is_dav_task(&s.mailbox, &t) {
+        return Err(fail("CalDAV tasks are read-only"));
+    }
     if v.get("account").is_some_and(|account| account.as_u64() != Some(t.origin.account)) {
         return Err(bad("a task stays in its account"));
     }
@@ -224,6 +319,9 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
 
 fn delete(s: &mut Session, v: &Value) -> CmdResult {
     let id = target(s, v)?;
+    if s.mailbox.task(id).is_some_and(|t| super::tasks_remote::is_dav_task(&s.mailbox, t)) {
+        return Err(fail("CalDAV tasks are read-only"));
+    }
     if s.mailbox.task(id).is_some_and(|t| t.origin.is_remote() && !t.origin.id.is_empty())
         && s.mailbox.task_gone.len() >= mailcraft_model::MAX_TASK_GONE
     {
@@ -240,6 +338,9 @@ fn delete(s: &mut Session, v: &Value) -> CmdResult {
 
 fn complete(s: &mut Session, v: &Value) -> CmdResult {
     let id = target(s, v)?;
+    if s.mailbox.task(id).is_some_and(|t| super::tasks_remote::is_dav_task(&s.mailbox, t)) {
+        return Err(fail("CalDAV tasks are read-only"));
+    }
     let now = s.now();
     let t = s.mailbox.task_mut(id)?;
     t.local_only = t.kept_here;
@@ -282,17 +383,23 @@ fn get(s: &mut Session, v: &Value) -> CmdResult {
 /// Tasks as the list shows them: open ones by due date (undated last), then finished ones,
 /// most recently finished first.
 pub fn sorted(s: &Session, filter: TaskFilter) -> Vec<Id> {
-    sorted_of(s, filter, shown_account(s))
+    sorted_of_list(s, filter, shown_account(s), true)
 }
 
 pub(super) fn sorted_of(s: &Session, filter: TaskFilter, account: AccountChoice) -> Vec<Id> {
+    sorted_of_list(s, filter, account, true)
+}
+
+fn sorted_of_list(s: &Session, filter: TaskFilter, account: AccountChoice, use_list: bool) -> Vec<Id> {
     let today = s.today();
+    let list_filter = if use_list { active_task_list(s, account) } else { None };
     let mut v: Vec<&Task> = s
         .mailbox
         .tasks
         .values()
         .map(|t| t.as_ref())
         .filter(|t| account.shows(&t.origin))
+        .filter(|t| list_filter.is_none_or(|(list_acct, href)| t.list == href && list_acct.is_none_or(|id| t.origin.account == id)))
         .filter(|t| match filter {
             TaskFilter::Active => !t.is_complete(),
             TaskFilter::Today => !t.is_complete() && t.due.is_some_and(|d| d <= today),
@@ -323,15 +430,17 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
         Some(f) => crate::session::parse_enum::<TaskFilter>(f).ok_or_else(|| bad("`filter` is active, today, overdue, completed or all"))?,
         None => s.view.task_filter,
     };
+    let explicit_account = v.get("account").is_some();
     let account = match v.get("account") {
         Some(a) => AccountChoice::parse(a).ok_or_else(|| bad("`account` is all, here or an account's id"))?,
         None => shown_account(s),
     };
     // As `view.taskAccount`: an account with no to-dos of its own is refused, not listed as empty.
-    if matches!(account, AccountChoice::Account(id) if !keeps_tasks(&s.mailbox, id)) {
-        return Err(bad("that account doesn't keep its to-dos with Microsoft"));
+    if matches!(account, AccountChoice::Account(id) if !keeps_tasks(&s.mailbox, id) && !dav_has_tasks(s, id)) {
+        return Err(bad("that account doesn't keep to-dos"));
     }
-    let items: Vec<Value> = sorted_of(s, filter, account).into_iter().filter_map(|id| s.mailbox.task(id)).map(|t| task_json(s, t)).collect();
+    let items: Vec<Value> =
+        sorted_of_list(s, filter, account, !explicit_account).into_iter().filter_map(|id| s.mailbox.task(id)).map(|t| task_json(s, t)).collect();
     Ok(json!({"filter": filter, "account": account.code(), "tasks": items}))
 }
 
@@ -342,6 +451,9 @@ pub(crate) fn categorizing(s: &Session, v: &Value) -> Result<(Id, String, Id, bo
     let id = target(s, v)?;
     let name = mailcraft_model::remote::category_name(p::req_str(v, "category")?).ok_or_else(|| bad("`category` is empty"))?;
     let t = s.mailbox.task(id).ok_or_else(|| failed!("no task with id {id}", id))?;
+    if super::tasks_remote::is_dav_task(&s.mailbox, t) {
+        return Err(fail("CalDAV tasks are read-only"));
+    }
     let (account, has) = (t.origin.account, t.categories.iter().any(|x| mailcraft_model::sync::same_category(x, &name)));
     Ok((id, name, account, p::bool(v, "value").unwrap_or(!has)))
 }
@@ -368,7 +480,7 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
     // One to-do per message.
     if let Some(existing) = s.mailbox.tasks.values().find(|t| t.message == Some(mid)).cloned() {
         s.sel.task = Some(existing.id);
-        reveal(s, &existing.origin);
+        reveal(s, &existing);
         return Ok(json!({"id": existing.id, "existing": true}));
     }
     let place = place_of_message(s, m);
@@ -383,7 +495,7 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
     if let Some(place) = place {
         put(&mut task, place);
     }
-    reveal(s, &task.origin);
+    reveal(s, &task);
     let id = s.mailbox.add_task(task);
     let m = s.mailbox.message_mut(mid)?;
     if m.flag == mailcraft_model::FlagStatus::None {

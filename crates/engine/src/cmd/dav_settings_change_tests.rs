@@ -85,7 +85,7 @@ impl Desk {
             server,
             generation,
             contacts,
-            listing: Some(DavListing { calendars, complete: true, capped: false }),
+            listing: Some(DavListing { calendars, complete: true, capped: false, ..Default::default() }),
             collections: vec![read],
             ..Default::default()
         };
