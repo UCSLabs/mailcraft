@@ -314,7 +314,7 @@ MailCraft account and no MailCraft server that sees your mail: nothing goes thro
 the project, and notifications are raised on the phone itself. Parts of the phone apps that are
 not in a release yet are marked "when the app is released".
 
-- **Signing in.** You sign in on Microsoft's page, in a browser tab the system opens (Custom Tabs
+- **Signing in.** To a Microsoft account you sign in on Microsoft's page, in a browser tab the system opens (Custom Tabs
   on Android; on iPhone, when that app is released, the system's own sign-in session); the app never shows you a page
   of its own for your password and never sees it. The page sends you back through a link on a
   scheme only MailCraft registers (`work.mailcraft.android` on Android), and the app checks that
@@ -323,7 +323,18 @@ not in a release yet are marked "when the app is released".
   the phone's page doesn't ask to change your To Do lists or your mailbox settings: the phone apps
   don't keep your tasks, rules, automatic replies or categories in step. The phone
   apps do not use your phone's own calendar or contacts and ask for no permission to them.
-- **Secrets.** A sign-in token is sealed with a key held in the Android Keystore (on iPhone,
+- **An account with a password.** For any other mail account (IMAP) you type your address, and the
+  password on the app's own page. When you press Continue on the address, the app looks up where
+  the mail servers are, as the desktop app does when you press Connect: for a provider it knows
+  nothing is asked, and otherwise only the part of your address after the @ goes out, to the
+  places the table above names (a public DNS-over-HTTPS resolver, the domain itself, then Mozilla's
+  ISP database), never the rest of your address. You see the servers, and can change them, before
+  the password goes anywhere. The password goes only to those two servers, your incoming and your
+  outgoing one, over an encrypted connection to a server whose certificate your phone trusts; if
+  either refuses it, nothing is kept. After that Send/Receive signs in with it. A password a server
+  no longer takes is deleted from the phone, and the app asks you for it again. Removing the
+  account deletes it too.
+- **Secrets.** A sign-in token, or the password of a mail account, is sealed with a key held in the Android Keystore (on iPhone,
   when that app is released, the Keychain), which the system keeps outside the app's own files, and the
   sealed file sits in the app's own folder that is left out of backups. Nothing secret goes into
   the mailbox file, the settings, a log, a link or a command. Access tokens are never stored.
@@ -349,8 +360,10 @@ not in a release yet are marked "when the app is released".
 - **Background checks, when the app is released.** Android runs a check about every 15 minutes
   (WorkManager) when there is a network, and iPhone, when that app is released, whenever the
   system grants one (BGAppRefreshTask); the app also checks when you open it and when you pull the list down. A check
-  sends what waits in the Outbox and asks your own provider (Microsoft) for the headers of each
-  account's Inbox and for its calendar: the days around today, and about every quarter of an hour
+  sends what waits in the Outbox and asks your own provider for the headers of each
+  account's Inbox (of an account over IMAP, for the headers and the start of the text of new mail
+  in its folders) and, for a Microsoft account, for its calendar: the days around today, and about
+  every quarter of an hour
   a month back and a year ahead with your contacts, your categories and your working hours, all
   read with the sign-in the account already has, and any change you made to the calendar on the
   phone goes up first. Your To Do lists and tasks are read and changed only after you allowed it
@@ -364,7 +377,7 @@ not in a release yet are marked "when the app is released".
   and runs no foreground service, and exact alarms are used for reminders only, never to check
   mail.
 - **Opening a message, its attachments and a search.** A message whose body isn't on the phone
-  yet is fetched whole from your own provider (Microsoft) when you open it, on any connection,
+  yet is fetched whole from your own provider when you open it, on any connection,
   attachments and all, and so is one whose attachment you open; the bodies the phone fetches by
   itself, between checks, are those of recent mail up to the size you chose (1 MB unless you
   change it), only on a connection that is not metered (when the phone can't tell, it counts as metered) and not while Data Saver is on. Search on
