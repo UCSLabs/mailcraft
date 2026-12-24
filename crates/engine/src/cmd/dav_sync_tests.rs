@@ -486,7 +486,7 @@ fn each_account_with_a_server_has_its_turn() {
 
 #[test]
 fn five_thousand_changes_look_at_the_documents_folder_once() {
-    let dir = std::env::temp_dir().join(format!("mc-dav-many-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("mc-dav-five-thousand-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let (mut s, id) = session();

@@ -1163,12 +1163,15 @@ pub(crate) fn unified_name(kind: FolderKind) -> &'static str {
 
 /// A row under All Accounts (#625): every account's folder of `kind` in one list, counted as
 /// one of them would be with all of theirs, `selected` while the list shows it. A view over the
-/// accounts' folders, no folder of its own: nothing to rename, delete or drop mail on.
-fn unified_row(app: &mut MailApp, ui: &mut Ui, kind: FolderKind, count: Count, selected: bool) {
+/// accounts' folders, no folder of its own: nothing to rename, delete or drop mail on. Its menu
+/// puts it among the Favorites or takes it out (#2904), where (`favorite_row`) it is the same row
+/// again, kept in the mailbox alone.
+fn unified_row(app: &mut MailApp, ui: &mut Ui, kind: FolderKind, count: Count, selected: bool, favorite_row: bool) {
     let t = Tokens::get(ui.ctx());
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
-    let resp = ui.interact(r, ui.scope_id().with(("unified", kind.code())), Sense::click());
-    app.hit.add("unifiedFolder", mailcraft_engine::unified::KINDS.iter().position(|k| *k == kind).unwrap_or(0) as Id, r);
+    let resp = ui.interact(r, ui.scope_id().with(("unified", kind.code(), favorite_row)), Sense::click());
+    let place = mailcraft_engine::unified::KINDS.iter().position(|k| *k == kind).unwrap_or(0) as Id;
+    app.hit.add(if favorite_row { "unifiedFavorite" } else { "unifiedFolder" }, place, r);
     let row = highlight(r).shrink2(vec2(0.0, ROW_HIGHLIGHT_INSET));
     row_backdrop(ui, &t, row, selected, &resp);
     let x = r.min.x;
@@ -1185,6 +1188,28 @@ fn unified_row(app: &mut MailApp, ui: &mut Ui, kind: FolderKind, count: Count, s
     if resp.clicked() {
         let _ = app.run("view.allAccounts", json!({"kind": kind.code()}));
     }
+    let favorite = app.session.mailbox.all_accounts_favorites.contains(&kind);
+    resp.context_menu(|ui| {
+        ui.set_min_width(190.0);
+        let label = if favorite { tl!("Remove from Favorites") } else { tl!("Add to Favorites") };
+        if ui.add(egui::Button::new(label).min_size(vec2(180.0, 0.0))).clicked() {
+            let _ = app.run("folder.favorite", json!({"allAccounts": kind.code(), "value": !favorite}));
+            ui.close();
+        }
+    });
+}
+
+/// What the row of every account's folder of `kind` counts (#625): `None` when no account has one.
+fn unified_count(app: &MailApp, counts: &mailcraft_engine::counts::FolderCounts, kind: FolderKind) -> Option<Count> {
+    let folders = mailcraft_engine::unified::folders(&app.session.mailbox, kind);
+    if folders.is_empty() {
+        return None;
+    }
+    let (total, unread) = folders.iter().fold((0usize, 0usize), |(t, u), f| {
+        let held = counts.folder(*f);
+        (t.saturating_add(held.total), u.saturating_add(held.unread))
+    });
+    Some(Count::of(kind, total, unread))
 }
 
 /// A sentence under the Favorites heading that is longer than a row: wrapped to the pane, three
@@ -1384,6 +1409,8 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let favorites: Vec<Folder> =
                 mailcraft_engine::cmd::folder::favorites(&app.session).into_iter().filter_map(|id| app.session.mailbox.folder(id).cloned()).collect();
             let saved: Vec<SearchFavorite> = app.session.mailbox.search_favorites.clone();
+            // And the rows of All Accounts put among them (#2904), while All Accounts is offered.
+            let all_accounts = mailcraft_engine::unified::favorites(&app.session.mailbox);
             let view_query = app.session.view.search.clone();
             let view_scope = crate::chrome::scope_code(app.session.view.scope);
             // And what there is to say of Outlook's, in one quiet line under the heading.
@@ -1443,35 +1470,31 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             // Every account's Inbox (Drafts, Sent Items…) together, at the top, for an owner with two
             // accounts at least, a shared mailbox counting as one (#625): each kind that one of them has.
             if mailcraft_engine::unified::offered(&app.session.mailbox) {
-                let rows: Vec<(FolderKind, Count)> = mailcraft_engine::unified::KINDS
-                    .into_iter()
-                    .filter_map(|kind| {
-                        let folders = mailcraft_engine::unified::folders(&app.session.mailbox, kind);
-                        if folders.is_empty() {
-                            return None;
-                        }
-                        let (total, unread) = folders.iter().fold((0usize, 0usize), |(t, u), f| {
-                            let held = counts.folder(*f);
-                            (t.saturating_add(held.total), u.saturating_add(held.unread))
-                        });
-                        Some((kind, Count::of(kind, total, unread)))
-                    })
-                    .collect();
+                let rows: Vec<(FolderKind, Count)> =
+                    mailcraft_engine::unified::KINDS.into_iter().filter_map(|kind| Some((kind, unified_count(app, &counts, kind)?))).collect();
                 // Folded, what its rows show unread, together (#1950).
                 let unread = rows.iter().fold(0usize, |sum, (_, c)| if let Count::Unread(n) = c { sum.saturating_add(*n) } else { sum });
                 if head(app, ui, ALL_ACCOUNTS, tl!("All Accounts"), folded_count(unread)) {
                     for (kind, count) in rows {
-                        unified_row(app, ui, kind, count, unified == Some(kind));
+                        unified_row(app, ui, kind, count, unified == Some(kind), false);
                     }
                 }
             }
-            if (!favorites.is_empty() || !saved.is_empty() || note.is_some()) && head(app, ui, FAVORITES, tl!("Favorites"), Count::Nothing) {
+            if (!favorites.is_empty() || !saved.is_empty() || !all_accounts.is_empty() || note.is_some())
+                && head(app, ui, FAVORITES, tl!("Favorites"), Count::Nothing)
+            {
                 if let Some((account, note)) = &note {
                     favorites_note(app, ui, *account, note);
                 }
                 for fav in &saved {
                     let on = saved_search_on(fav, &view_query, view_scope, view_folder, exact);
                     search_favorite_row(app, ui, fav, on);
+                }
+                // The rows of All Accounts put here (#2904), each as it is there, highlighted with it.
+                for &kind in &all_accounts {
+                    if let Some(count) = unified_count(app, &counts, kind) {
+                        unified_row(app, ui, kind, count, unified == Some(kind), true);
+                    }
                 }
                 for f in &favorites {
                     folder_row(app, ui, f, 0, false, "fav", count(f), row_on(true, favorite_selected, f.id, current));

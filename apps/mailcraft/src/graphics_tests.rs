@@ -15,7 +15,7 @@ fn configured_backends(backends: Backends) -> Backends {
 }
 
 const fn adapter(device_type: DeviceType, meets_limits: bool) -> Dx12Adapter {
-    Dx12Adapter { device_type, meets_limits }
+    Dx12Adapter { device_type, meets_limits, amd: false }
 }
 
 #[test]
@@ -49,9 +49,26 @@ fn gl_when_dx12_has_no_usable_gpu() {
     // A GPU that can't create eframe's device: GL alone, so it isn't picked over the GL one.
     let weak_gpu = [adapter(DeviceType::IntegratedGpu, false), adapter(DeviceType::Cpu, true)];
     assert_eq!(choose_backends(None, &weak_gpu), Backends::GL);
+    // Unless it is AMD's, whose OpenGL driver is never loaded.
+    let weak_amd = Dx12Adapter { amd: true, ..adapter(DeviceType::IntegratedGpu, false) };
+    assert_eq!(choose_backends(None, &[weak_amd, adapter(DeviceType::Cpu, true)]), Backends::DX12);
     // Any usable GPU keeps DirectX 12 only, next to WARP or a weaker GPU.
     let mixed = [adapter(DeviceType::Cpu, true), adapter(DeviceType::IntegratedGpu, false), adapter(DeviceType::DiscreteGpu, true)];
     assert_eq!(choose_backends(None, &mixed), Backends::DX12);
+}
+
+#[test]
+fn a_fallback_never_loads_amds_opengl_driver() {
+    let gpu = adapter(DeviceType::DiscreteGpu, true);
+    let amd = Dx12Adapter { amd: true, ..gpu };
+    let both = Backends::DX12 | Backends::GL;
+    assert_eq!(choose_fallback(None, &[gpu]), both);
+    assert_eq!(choose_fallback(None, &[]), both);
+    // Also when it isn't the GPU that draws: OpenGL would load its driver all the same.
+    assert_eq!(choose_fallback(None, &[amd]), Backends::DX12);
+    assert_eq!(choose_fallback(None, &[gpu, amd]), Backends::DX12);
+    // What the owner named is all there is.
+    assert_eq!(choose_fallback(Some(Backends::GL), &[]), Backends::empty());
 }
 
 fn configured(backends: Backends, presentation: Dx12SwapchainKind) -> (Dx12SwapchainKind, Option<bool>, Backends) {
