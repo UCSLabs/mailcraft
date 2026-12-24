@@ -530,7 +530,8 @@ pub struct EwsFolderDeltas {
     /// those; everything else the list doesn't have is removed as for any read afresh.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unreadable_in: Vec<String>,
-    /// One of them lay where that couldn't be told either: a read afresh then removes nothing.
+    /// One of them lay where that couldn't be told either, or an answer of the list wasn't whole, so that
+    /// any folder may be missing in it (#3189): a read afresh then removes nothing.
     #[serde(skip_serializing_if = "is_false")]
     pub unreadable_anywhere: bool,
     /// The ids of the server's own folders (its distinguished ones: the Inbox and the other

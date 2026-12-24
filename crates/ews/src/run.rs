@@ -56,7 +56,7 @@ use crate::items::{
     GetItemConversations, GetItemListed, GetItemMime, GetItemRecipients, MAX_CONVERSATIONS, MAX_LISTED_ASKED, MAX_RECIPIENTS_ASKED, Shape,
     SyncFolderItems,
 };
-use crate::reply::Reply;
+use crate::reply::{Reach, Reply};
 use crate::soap::Element;
 use crate::userconfig::GetUserOptions;
 
@@ -505,7 +505,10 @@ impl<E: HttpExchange> Run<'_, E> {
 
     /// The folder list from `state`: all of it (a read afresh when the state is lost). A read afresh
     /// that passed over a mail folder it couldn't read says where that folder lies, so that the
-    /// folder (and the mail kept of it) isn't taken away for not being in it (#1108).
+    /// folder (and the mail kept of it) isn't taken away for not being in it (#1108). One with an
+    /// answer that isn't whole ([`Reach::Unread`]) says that any folder may be missing in it: nothing is
+    /// taken away for that, and the list goes on from where it ended, as past an unreadable folder whose
+    /// place it doesn't say (#3189).
     async fn folders(&mut self, state: &str, specials: &Specials) -> Result<(EwsFolderDeltas, String), Asked> {
         let (mut state, mut deltas, mut tried_afresh) =
             (state.to_owned(), EwsFolderDeltas { afresh: state.is_empty(), ..EwsFolderDeltas::default() }, false);
@@ -521,6 +524,7 @@ impl<E: HttpExchange> Run<'_, E> {
             match self.ask(&op.element(), &|reply| op.answer(reply)).await {
                 Ok(page) => {
                     skipped = skipped.saturating_add(page.skipped);
+                    deltas.unreadable_anywhere |= page.reach == Reach::Unread;
                     for parent in page.unreadable {
                         // (A delta keeps none of it, and once anywhere is said nothing more is needed.)
                         if !deltas.afresh || deltas.unreadable_anywhere {
@@ -559,7 +563,9 @@ impl<E: HttpExchange> Run<'_, E> {
                             // (A delta removes nothing for not being in it: where they lie means nothing.)
                             (deltas.unreadable_in, deltas.unreadable_anywhere) = (Vec::new(), false);
                         } else if deltas.unreadable_anywhere {
-                            log::info!("ews folders: a mail folder couldn't be read, nor where it lies; nothing is removed for not being listed");
+                            log::info!(
+                                "ews folders: the list isn't whole, or a mail folder couldn't be read, nor where it lies; nothing is removed for not being listed"
+                            );
                         } else if !deltas.unreadable_in.is_empty() {
                             log::info!(
                                 "ews folders: mail folders in {} folders couldn't be read; what lies there is kept",

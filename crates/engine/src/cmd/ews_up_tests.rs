@@ -549,18 +549,24 @@ fn a_refused_deletion_of_a_folder_that_is_gone_is_said_once_and_ends() {
     let projects = s.mailbox.folder_by_server(account, "F5").unwrap();
     s.run("folder.delete", &json!({"id": projects})).unwrap();
     s.run("folder.delete", &json!({"id": projects})).unwrap();
-    let mut asked = ews_mail_request(&s, account, false).unwrap().changes;
+    let request = ews_mail_request(&s, account, false).unwrap();
+    assert_eq!(request.hierarchy, "H");
+    let mut asked = request.changes;
     asked.retain(|c| matches!(c, FolderChange::Delete { id, .. } if id == "F5"));
     let refused = FolderChangeDone { change: asked.remove(0), outcome: ChangeOutcome::Refused { why: "it couldn't be checked".into() } };
     let said = took(&mut s, account, mailcraft_model::sync::EwsMailResult { changes: vec![refused], partial: true, ..piece(account) });
     assert_eq!(said["errors"], json!(["Couldn't delete a folder on the server: it couldn't be checked"]));
+    // (The next run reads the folder list, and from its start: a folder kept comes back only there.)
+    let request = ews_mail_request(&s, account, false).unwrap();
+    assert!(request.list_folders && request.hierarchy.is_empty(), "{:?}", request.hierarchy);
     let kinds =
         [("F1", FolderKind::Inbox), ("F2", FolderKind::Sent), ("F3", FolderKind::Drafts), ("F4", FolderKind::Deleted), ("F6", FolderKind::Junk)];
     let afresh = EwsFolderDeltas { changed: kinds.map(|(id, kind)| folder(id, id, kind)).to_vec(), afresh: true, ..Default::default() };
     let said = took(&mut s, account, mailcraft_model::sync::EwsMailResult { folders: Some(afresh), hierarchy: "H2".into(), ..piece(account) });
     assert_eq!(said["errors"], json!([]));
     assert!(s.mailbox.folder_by_server(account, "F5").is_none() && s.mailbox.queued.is_empty());
-    assert!(ews_mail_request(&s, account, false).unwrap().changes.is_empty());
+    let request = ews_mail_request(&s, account, false).unwrap();
+    assert!(request.changes.is_empty() && request.hierarchy == "H2", "{:?}", request.changes);
 }
 
 /// 0.10.0 listed the server's Outbox as a folder of its own, and mail moved into it from this

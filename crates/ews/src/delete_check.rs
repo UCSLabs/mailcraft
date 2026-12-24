@@ -11,9 +11,14 @@
 //! owner had of them when he deleted it ([`Shown`]). Anything more keeps the folder on the server,
 //! and so does a folder under it that isn't a mail folder, or can't be read: the owner isn't shown
 //! it, and it may hold mail, or a mail folder (#3141). One whose place the list doesn't say may be
-//! under it. (One whose parent the list names but doesn't have is not looked for: a server that hides a
-//! folder and lists those in it would have every deletion refused.) The folder itself is gone only when
-//! the server said that the list ended, and no entry of it is the folder, may be it, or lies in it.
+//! under it. The folder itself is gone only when the server said that the list ended, and no entry of it
+//! is the folder, may be it, or lies in it as far as the list says.
+//!
+//! A server may hide a folder and list those in it. The list then names a parent that it doesn't have, and
+//! the server is asked where that one lies (`GetFolder`, #3189). Under the folder it keeps it, as the owner
+//! isn't shown it; and so does one that the server doesn't place, as it may be there. The price: a server
+//! that hides a folder and won't say where it lies has deletions refused. An ordinary deletion asks nothing
+//! more: the one parent its list doesn't have is the top of the mail, and the folder lies in that.
 //!
 //! `DeleteFolder` takes no condition on what the folder holds: what comes into a folder after it was
 //! read here, and before that request, goes with it. In between, a busy server may ask to be waited
@@ -33,6 +38,7 @@ use std::collections::{HashMap, HashSet};
 use mailcraft_model::sync::{MAX_SHOWN_FOLDERS, MAX_SHOWN_MESSAGES, Shown};
 
 use crate::error::ResponseCode;
+use crate::folder::{FolderPlaces, MAX_FOLDERS};
 use crate::hierarchy::SyncFolderHierarchy;
 use crate::http::HttpExchange;
 use crate::items::{Shape, SyncFolderItems};
@@ -43,6 +49,8 @@ use crate::run::{Asked, MAX_HIERARCHY_PAGES, MIN_PAGE, PAGE, Run};
 const MAX_ITEM_PAGES: usize = MAX_SHOWN_MESSAGES / PAGE as usize + 1;
 /// Deepest a folder is followed.
 const MAX_DEPTH: usize = 64;
+/// Most requests for where the folders lie that the list names and doesn't have, each a level further up.
+pub(crate) const MAX_PLACE_ASKS: usize = 8;
 
 /// What the check found.
 #[derive(Debug, PartialEq, Eq)]
@@ -68,11 +76,13 @@ impl<E: HttpExchange> Run<'_, E> {
         // read comes again in a later page: by both).
         let mut under: HashMap<String, Vec<String>> = HashMap::new();
         let mut known: HashSet<String> = HashSet::new();
+        // The folder each lies in, of every folder the list has, a mail folder or not.
+        let mut above: HashMap<String, String> = HashMap::new();
         // The folders that can't be looked into, by the folder each lies in.
         let mut unchecked: HashSet<String> = HashSet::new();
         // An entry the list passed over is the folder itself, or may be (its id couldn't be read).
         let mut passed_over = false;
-        // The mail folders the list named, one named again counted again.
+        // The folders the list named, one named again counted again.
         let mut listed = 0usize;
         // The run's waits for a busy server when the first page of the list was in.
         let mut waits = None;
@@ -99,14 +109,19 @@ impl<E: HttpExchange> Run<'_, E> {
                     unchecked.insert(String::new());
                 }
                 known.insert(folder.id.clone());
+                above.insert(folder.id.clone(), folder.parent.clone());
                 under.entry(folder.parent).or_default().push(folder.id);
             }
-            passed_over |= page.skipped_ids.iter().any(|skipped| skipped.is_empty() || skipped == id);
             // Mail folders the list couldn't read (no usable id or name), and those that aren't mail
             // folders.
-            for parent in page.unreadable.into_iter().chain(page.not_mail) {
-                if unchecked.len() >= MAX_SHOWN_FOLDERS {
+            for (skipped, parent) in page.passed_over {
+                listed = listed.saturating_add(1);
+                if listed > MAX_SHOWN_FOLDERS.saturating_mul(4) || unchecked.len() >= MAX_SHOWN_FOLDERS {
                     return Ok(Found::Unknown);
+                }
+                passed_over |= skipped.is_empty() || skipped == id;
+                if !skipped.is_empty() {
+                    above.insert(skipped, parent.clone());
                 }
                 unchecked.insert(parent);
             }
@@ -126,6 +141,10 @@ impl<E: HttpExchange> Run<'_, E> {
             let named = under.contains_key(id) || unchecked.contains(id);
             let gone = reach == Reach::End && !passed_over && !named && !known.is_empty();
             return Ok(if gone { Found::Gone } else { Found::Unknown });
+        }
+        // (One whose place couldn't be read may lie in it, whatever the others do.)
+        if unchecked.contains("") || !self.place_unlisted(id, &under, &mut above, &mut unchecked).await? {
+            return Ok(Found::Unknown);
         }
         // The folder and those under it.
         let mut unshown = 0u32;
@@ -158,9 +177,9 @@ impl<E: HttpExchange> Run<'_, E> {
         if !level.is_empty() {
             return Ok(Found::Unknown);
         }
-        // A folder in it that can't be looked into (or one whose place couldn't be read): what it
-        // holds, and what lies under it, can't be told, and the deletion would take it unseen.
-        if unchecked.contains("") || walked.iter().any(|f| unchecked.contains(f)) {
+        // A folder in it that can't be looked into: what it holds, and what lies under it, can't be told,
+        // and the deletion would take it unseen.
+        if walked.iter().any(|f| unchecked.contains(f)) {
             return Ok(Found::Unknown);
         }
         // The items of each.
@@ -221,5 +240,75 @@ impl<E: HttpExchange> Run<'_, E> {
             }
         }
         Ok(Found::Unshown(unshown))
+    }
+
+    /// Asks where the folders lie that the list names as the place of another (`under`, `unchecked`) and
+    /// doesn't have (`above`), and then what those lie in, until it is known of each whether it is under
+    /// the folder `id`. Where each lies goes into `unchecked`, as the owner isn't shown it. What the folder
+    /// `id` lies in isn't under it, nor is the top of the mail, nor the root which that lies in. `false`: the
+    /// server doesn't say it of one, or gives that one another id than the list does, or some lie in each
+    /// other, or there are more than are asked for.
+    async fn place_unlisted(
+        &mut self,
+        id: &str,
+        under: &HashMap<String, Vec<String>>,
+        above: &mut HashMap<String, String>,
+        unchecked: &mut HashSet<String>,
+    ) -> Result<bool, Asked> {
+        let mut asked: HashSet<String> = HashSet::new();
+        for asks in 0..=MAX_PLACE_ASKS {
+            // The folder, and what it lies in, up to the top.
+            let mut over: HashSet<&str> = HashSet::new();
+            let mut at = id;
+            while over.insert(at) {
+                at = above.get(at).map_or("", String::as_str);
+            }
+            let named = under.keys().chain(&*unchecked).filter(|named| !above.contains_key(*named) && !over.contains(named.as_str()));
+            let mut ids: Vec<String> = named.cloned().collect();
+            ids.sort_unstable();
+            ids.dedup();
+            if ids.is_empty() {
+                // (Up from each that was asked for, through those of the list too, to the folder, one that it lies
+                // in, or the top. One that goes round and round lies nowhere that is known.)
+                for folder in &asked {
+                    let mut way: HashSet<&str> = HashSet::new();
+                    let mut at = folder.as_str();
+                    while !over.contains(at) {
+                        if !way.insert(at) {
+                            return Ok(false);
+                        }
+                        at = above.get(at).map_or("", String::as_str);
+                    }
+                    over.extend(way);
+                }
+                return Ok(true);
+            }
+            if asks == MAX_PLACE_ASKS || ids.len() >= MAX_FOLDERS {
+                break;
+            }
+            let op = FolderPlaces { store: self.store, ids: &ids };
+            let mut places = match self.ask(&op.element(), &|reply| op.answer(reply)).await {
+                Ok(places) => places.into_iter(),
+                Err(stop @ Asked::Stop(_)) => return Err(stop),
+                Err(_) => return Ok(false),
+            };
+            // (The root lies in nothing. Where the server says nothing of the top, both are empty.)
+            let (top, root) = places.next().unwrap_or_default();
+            above.entry(root.clone()).or_default();
+            above.insert(top, root);
+            for (folder, (said, parent)) in ids.into_iter().zip(places) {
+                // (The top and the root may be asked for by their ids too: the first answer placed them.)
+                if parent.is_empty() && above.contains_key(&folder) {
+                    continue;
+                }
+                if parent.is_empty() || said != folder {
+                    return Ok(false);
+                }
+                unchecked.insert(parent.clone());
+                above.insert(folder.clone(), parent);
+                asked.insert(folder);
+            }
+        }
+        Ok(false)
     }
 }

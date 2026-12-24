@@ -264,7 +264,8 @@ pub(crate) fn take_folders(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDelt
     super::graph_mail::drop_own_deletes(mb, account, &own);
     let mut folders: Vec<GraphFolder> = deltas.changed.clone();
     // What isn't in the list stays as it is: all of it after a delta, or after a read afresh past
-    // a mail folder that couldn't be read nor where it lies; after one past folders that lie in
+    // a mail folder that couldn't be read nor where it lies, or whose list wasn't whole (#3189);
+    // after one past folders that lie in
     // known places, what lies directly in those places, for it may be one of them (#1108). (A
     // place this account doesn't have is the top here, where such a folder is kept.)
     let keep_all = !deltas.afresh || deltas.unreadable_anywhere;

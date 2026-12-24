@@ -44,9 +44,10 @@ pub struct HierarchyPage {
     pub state: String,
     /// The answer reaches the last folder (`IncludesLastFolderInRange`).
     pub last: bool,
-    /// How far the answer takes the list, for the check before a folder is deleted for good. Without
-    /// the flag `last` is true, but it is no proof that the list ended: by [MS-OXWSSYNC] the flag,
-    /// where there is one, is `true`, so an answer without it may be one that more follow (#3141).
+    /// How far the answer takes the list, for the check before a folder is deleted for good, and for a
+    /// run whether the answer is whole. Without the flag `last` is true, but it is no proof that the
+    /// list ended: by [MS-OXWSSYNC] the flag, where there is one, is `true`, so an answer without it may
+    /// be one that more follow (#3141).
     pub reach: Reach,
     /// Folders created or updated, as the server says them. `kind` is `Custom` and `parent` is the
     /// server's id of the folder above (the root's, for a folder at the top): the caller knows
@@ -56,16 +57,13 @@ pub struct HierarchyPage {
     pub deleted: Vec<String>,
     /// How many folders were passed over for not being mail folders, or for not being readable.
     pub skipped: usize,
-    /// The id of each of those, empty when it couldn't be read: the server still has the folder,
-    /// so one to be deleted isn't taken for gone (AU3-H7, #3141).
-    pub skipped_ids: Vec<String>,
-    /// Where the mail folders that couldn't be read lie: the server's id of the folder above
-    /// each, empty when that couldn't be read either (AU3-H7: a folder above one isn't deleted
-    /// unseen with it).
+    /// The id of each of those and of the folder above it, each empty when it couldn't be read. The
+    /// server still has the folder, so one to be deleted isn't taken for gone; and it isn't shown here
+    /// and may hold mail, or a mail folder, so one above it isn't deleted with it (AU3-H7, #3141).
+    pub passed_over: Vec<(String, String)>,
+    /// Where those of them lie that are mail folders that couldn't be read: the server's id of the
+    /// folder above each, empty when that couldn't be read either.
     pub unreadable: Vec<String>,
-    /// Where the folders that aren't mail folders lie, said the same way: they aren't shown here,
-    /// and one may hold mail, or a mail folder (AU3-H7, #3141).
-    pub not_mail: Vec<String>,
 }
 
 impl std::fmt::Debug for HierarchyPage {
@@ -76,7 +74,6 @@ impl std::fmt::Debug for HierarchyPage {
             .field("deleted", &self.deleted.len())
             .field("skipped", &self.skipped)
             .field("unreadable", &self.unreadable.len())
-            .field("not_mail", &self.not_mail.len())
             .finish()
     }
 }
@@ -141,13 +138,12 @@ impl SyncFolderHierarchy {
                     Read::Folder(folder) => page.changed.push(folder),
                     Read::Other { id, parent } => {
                         page.skipped = page.skipped.saturating_add(1);
-                        page.skipped_ids.push(id.unwrap_or_default());
-                        page.not_mail.push(parent.unwrap_or_default());
+                        page.passed_over.push((id.unwrap_or_default(), parent.unwrap_or_default()));
                     }
                     Read::Unreadable { id, parent } => {
                         page.skipped = page.skipped.saturating_add(1);
-                        page.skipped_ids.push(id.unwrap_or_default());
-                        page.unreadable.push(parent.unwrap_or_default());
+                        page.unreadable.push(parent.clone().unwrap_or_default());
+                        page.passed_over.push((id.unwrap_or_default(), parent.unwrap_or_default()));
                     }
                 },
                 "Delete" => {
@@ -168,16 +164,16 @@ enum Read {
     /// A mail folder that can be taken in.
     Folder(GraphFolder),
     /// No folder of mail (a calendar, contacts, tasks or search folder), with its `id` and in the
-    /// folder `parent` when those could be read, or nothing at all.
+    /// folder `parent` when those could be read.
     Other { id: Option<String>, parent: Option<String> },
     /// A folder of mail that can't be taken in (no usable id or name), with its `id` and in the
-    /// folder `parent` when those could be read.
+    /// folder `parent` when those could be read. Or nothing that can be read: it may be one (#3189).
     Unreadable { id: Option<String>, parent: Option<String> },
 }
 
 /// The folder in a `Create` or `Update`, when it is a mail folder that can be taken in.
 fn read_folder(change: &Node) -> Read {
-    let Some(folder) = change.children.iter().find(|child| *child.namespace == *TYPES) else { return Read::Other { id: None, parent: None } };
+    let Some(folder) = change.children.iter().find(|child| *child.namespace == *TYPES) else { return Read::Unreadable { id: None, parent: None } };
     let id_of = |name: &str| folder.child_in(TYPES, name).and_then(|n| n.attribute("Id")).and_then(FolderId::new).map(|id| id.as_str().to_owned());
     let (id, parent) = (id_of("FolderId"), id_of("ParentFolderId"));
     // A calendar, contacts, tasks or search folder is no folder of mail, whatever class it says

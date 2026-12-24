@@ -167,7 +167,9 @@ impl<'n> Message<'n> {
 
 /// How far an answer of `SyncFolderHierarchy` or `SyncFolderItems` takes its list. The check before a
 /// folder is deleted for good goes by it (AU3-H7, #3141, #3189): it needs proof that it saw the whole
-/// list. A run's read goes by the page's `last` alone, as what that misses comes in the next run.
+/// list. A run's read ends by the page's `last` alone, as what a list cut short misses comes in the next
+/// run; of the folder list it asks here only for [`Reach::Unread`], as nothing is removed for not being in
+/// such a one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Reach {
     /// More may follow.

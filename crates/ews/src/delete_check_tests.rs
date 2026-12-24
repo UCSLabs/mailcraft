@@ -33,7 +33,7 @@ pub(crate) fn run_of<E: HttpExchange>(exchange: &E, request: &EwsMailRequest) ->
 }
 
 /// [`run_of`], where `wait` is what a busy server's wait is.
-fn run_waiting<E: HttpExchange>(exchange: &E, request: &EwsMailRequest, wait: &mut dyn FnMut(u32) -> bool) -> EwsMailResult {
+pub(crate) fn run_waiting<E: HttpExchange>(exchange: &E, request: &EwsMailRequest, wait: &mut dyn FnMut(u32) -> bool) -> EwsMailResult {
     let mut all = EwsMailResult::default();
     block_on(sync_mail(&client(), exchange, request, &AtomicBool::new(false), wait, &mut |piece| all.absorb(piece))).unwrap();
     all
@@ -91,7 +91,7 @@ pub(crate) fn on_each_server(make: impl Fn(bool) -> Made) -> Vec<(String, bool, 
 }
 
 /// Puts the folder `id` in the folder `parent`.
-fn put(s: &mut State, id: &str, parent: &str) {
+pub(crate) fn put(s: &mut State, id: &str, parent: &str) {
     s.folders.iter_mut().filter(|f| f.id == id).for_each(|f| f.parent = parent.to_owned());
 }
 

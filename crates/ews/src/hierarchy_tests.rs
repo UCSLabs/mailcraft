@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use mailcraft_model::sync::{EwsMailRequest, EwsMailResult};
 
 use super::*;
+use crate::delete_check_end_tests::{Rewritten, SUCCESS, WARNING};
+use crate::delete_check_tests::{on_each_server, request, run_of, standin_in};
 use crate::http::{HttpExchange, HttpRequest, HttpResponse, TransportError};
 use crate::standin::{AUTHORIZATION, StandIn, block_on};
 use crate::{Client, Secret, sync_mail};
@@ -210,6 +212,47 @@ fn a_folder_list_whose_first_page_says_0_is_read_to_its_end() {
         assert!(names.contains(&"Inbox") && names.contains(&"Later"), "{first:?}: {names:?}");
         // And the Inbox's mail is read.
         assert!(!all.pages.is_empty(), "{first:?}");
+    }
+}
+
+/// A folder list read afresh that isn't whole doesn't say that the server lacks what it leaves out: its
+/// class is `Warning`, or its reader passes over something in one of its pages. Nothing here is removed for
+/// not being in it (CodeRabbit on #3241): the folders it left out went, with their mail. The rest is as
+/// after a whole one: its state is kept, so the next run goes on from there, and the list isn't read afresh
+/// for that.
+#[test]
+fn a_folder_list_read_afresh_that_isnt_whole_removes_nothing() {
+    let cases = [
+        ("whole", "", "", true),
+        ("a warning", SUCCESS, WARNING, false),
+        ("a kind of change it doesn't know", "<m:Changes>", "<m:Changes><t:Restore/>", false),
+        ("a change with nothing in it", "<m:Changes>", "<m:Changes><t:Create/>", false),
+        ("a change of another namespace's", "<m:Changes>", "<m:Changes><t:Create><o:Folder xmlns:o=\"urn:example:other\"/></t:Create>", false),
+    ];
+    for (case, from, to, whole) in cases {
+        for of_page in [0, 1] {
+            for (server, archive, made) in on_each_server(standin_in) {
+                let case = format!("{server}, {case}, page {of_page}");
+                let list = Flagged::new(&made.0, &["false", "true"]);
+                // (Each read from the start, and the delta after it, is of two pages.)
+                let page = std::cell::Cell::new(0);
+                let says = |text: &str| if page.replace(page.get() + 1) % 2 == of_page { text.replacen(from, to, 1) } else { text.to_owned() };
+                let server = Rewritten(&list, "SyncFolderHierarchy", &says);
+                let read = |hierarchy: &str| {
+                    let result = run_of(&server, &EwsMailRequest { archive, list_folders: true, hierarchy: hierarchy.into(), ..request(Vec::new()) });
+                    assert!(!result.hierarchy.is_empty(), "{case}: {:?}", result.errors);
+                    let folders = result.folders.unwrap();
+                    ((folders.afresh, folders.unreadable_anywhere), result.hierarchy)
+                };
+                // From the start, and for a state the server no longer knows.
+                assert_eq!(read("").0, (true, !whole), "{case}");
+                let (lost, state) = read("S9|h|1");
+                assert_eq!(lost, (true, !whole), "{case}, for a lost state");
+                assert_eq!(list.answers(), 5, "{case}");
+                // The next goes on from there, and a delta removes nothing for not being in it anyway.
+                assert_eq!(read(&state).0, (false, false), "{case}, the next");
+            }
+        }
     }
 }
 
