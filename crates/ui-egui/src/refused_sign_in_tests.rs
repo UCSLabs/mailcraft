@@ -69,31 +69,77 @@ fn app(store: &Arc<Kept>) -> (MailApp, Id, RunSignIn) {
     (a, account, refused)
 }
 
-/// A server accepts another password just while the store removes the refused one: it is
-/// remembered all the same, but never once the owner had all data removed, nor for another server
-/// the account was given meanwhile, with the same password.
+/// A server accepts another password just while the store removes the refused one: it is written
+/// after that, before anything else is done, so closing the window doesn't lose it.
 #[test]
 fn a_password_accepted_while_the_refused_one_is_forgotten_is_remembered() {
-    for (removed, moved) in [(false, false), (true, false), (false, true)] {
-        let store = Arc::new(Kept(Mutex::default(), Some(Barrier::new(2)), false));
-        let (mut a, account, refused) = app(&store);
-        let key = refused.key.clone();
-        a.forget_refused_sign_in(refused);
-        let gate = store.1.as_ref().unwrap();
-        gate.wait();
-        a.passwords.insert(account, "new".into());
+    let store = Arc::new(Kept(Mutex::default(), Some(Barrier::new(2)), false));
+    let (mut a, account, refused) = app(&store);
+    let key = refused.key.clone();
+    a.forget_refused_sign_in(refused);
+    let gate = store.1.as_ref().unwrap();
+    // (It looked, and is about to remove.)
+    gate.wait();
+    a.passwords.insert(account, "new".into());
+    // Where nothing is remembered, nothing is waited for: this would never come back.
+    a.ui.remember_sign_in = false;
+    a.keep_password_sent(account, "new");
+    a.ui.remember_sign_in = true;
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            gate.wait();
+        });
         a.keep_password_sent(account, "new");
-        assert_eq!(store.get(&key).as_deref(), Some("old"), "nothing is written while it is asked");
-        a.data_removed = removed;
-        if moved {
-            a.session.mailbox.accounts[0].ews.as_mut().unwrap().url = "https://mail.example.org/EWS/Exchange.asmx".into();
-        }
-        gate.wait();
-        settle(&mut a);
-        assert_eq!(store.get(&key).as_deref(), (!removed && !moved).then_some("new"), "all data removed: {removed}, moved: {moved}");
-        let names = store.0.lock().unwrap().len();
-        assert_eq!(names, usize::from(!removed && !moved), "nothing under another name");
+        assert_eq!(store.get(&key).as_deref(), Some("new"), "written once the refused one is gone");
+    });
+    settle(&mut a);
+    assert_eq!(store.get(&key).as_deref(), Some("new"), "and left there");
+}
+
+/// A store that notes whether the thread that forgets could have come between while it was written.
+struct Watched(Arc<Mutex<bool>>, Mutex<Vec<bool>>);
+
+impl SecretStore for Watched {
+    fn get(&self, _: &str) -> Option<String> {
+        None
     }
+    fn set(&self, _: &str, _: &str) -> Result<(), mailcraft_host::SecretError> {
+        self.1.lock().unwrap().push(self.0.try_lock().is_ok());
+        Ok(())
+    }
+    fn delete(&self, _: &str) {}
+}
+
+/// A thread that hasn't begun to forget yet can't do so while an accepted password is written.
+#[test]
+fn nothing_is_forgotten_while_an_accepted_password_is_written() {
+    let (mut a, account, refused) = app(&Arc::new(Kept::default()));
+    let wanted = Arc::new(Mutex::new(true));
+    let store = Arc::new(Watched(wanted.clone(), Mutex::default()));
+    a.services.secrets = Some(store.clone());
+    let (_send, receive) = mpsc::channel();
+    a.refused_sign_ins.push(Forgetting { refused, answer: Some(receive), stays: false, wanted: wanted.clone() });
+    a.passwords.insert(account, "new".into());
+    a.keep_password_sent(account, "new");
+    assert_eq!(*store.1.lock().unwrap(), [false], "written once, with the lock held");
+    assert!(*wanted.lock().unwrap(), "the refused one is still to go");
+}
+
+/// The server accepts the very password it refused before the store was asked to forget it: it
+/// stays.
+#[test]
+fn a_refused_password_that_is_accepted_after_all_is_not_forgotten() {
+    let store = Arc::new(Kept::default());
+    let (mut a, account, refused) = app(&store);
+    let wanted = Arc::new(Mutex::new(true));
+    let (_send, receive) = mpsc::channel();
+    a.refused_sign_ins.push(Forgetting { refused: refused.clone(), answer: Some(receive), stays: false, wanted: wanted.clone() });
+    a.passwords.insert(account, "old".into());
+    a.keep_password_sent(account, "old");
+    assert!(a.refused_sign_ins.is_empty(), "a read may bring it");
+    assert_eq!(forget(&*store, &refused, &wanted), Ok(()));
+    assert_eq!(store.get(&refused.key).as_deref(), Some("old"));
 }
 
 /// A read of the store that was under way brings the refused password: it isn't taken in, and any
@@ -116,25 +162,6 @@ fn a_read_under_way_does_not_bring_the_refused_password_back() {
         a.poll_refused_sign_ins();
         assert!(a.refused_sign_ins.is_empty(), "{brought}: nothing more is waited for");
     }
-}
-
-/// The store has answered, and the window hasn't looked yet: a password accepted now is written at
-/// once, and never over one another window has remembered after it.
-#[test]
-fn a_password_accepted_once_the_store_has_answered_is_not_written_late() {
-    let store = Arc::new(Kept::default());
-    let (mut a, account, refused) = app(&store);
-    let key = refused.key.clone();
-    store.delete(&key);
-    let (tx, rx) = mpsc::channel();
-    tx.send(Ok(())).unwrap();
-    a.refused_sign_ins.push(Forgetting { refused, answer: Some(rx), stays: false, accepted: Vec::new() });
-    a.passwords.insert(account, "new".into());
-    a.keep_password_sent(account, "new");
-    assert_eq!(store.get(&key).as_deref(), Some("new"));
-    store.set(&key, "another window's").unwrap();
-    settle(&mut a);
-    assert_eq!(store.get(&key).as_deref(), Some("another window's"));
 }
 
 /// A store that can't remove the refused password: no read brings it back this session, unless a
