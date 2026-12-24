@@ -5036,6 +5036,18 @@ msgstr "Sunucuda '{subject}' iletisinin bir kopyası olduğu doğrulanamadı ve 
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "Sunucunun '{subject}' iletisinin bir kopyasını Gönderilen Öğeler'de tuttuğu doğrulanamadı; tuttuysa orada görünecek. Yeniden denenmeyecek."
 
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: it is too large for the server to take."
+msgstr "'{subject}' {folder} klasörüne kopyalanamadı: sunucunun kabul etmesi için çok büyük."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "'{subject}' {folder} klasörüne kopyalanamadı: sunucu birkaç denemeden sonra kullanılabilir bir yanıt vermedi."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5101,6 +5113,18 @@ msgstr "Sunucuda \"{name}\" klasörü oluşturulamadı"
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "Sunucuda \"{name}\" klasörü oluşturulamadı: bu adda başka bir klasör zaten var"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: it is too large for the server to take."
+msgstr "'{subject}' {folder} klasörüne taşınamadı: sunucunun kabul etmesi için çok büyük."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "'{subject}' {folder} klasörüne taşınamadı: sunucu birkaç denemeden sonra kullanılabilir bir yanıt vermedi."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

@@ -4886,6 +4886,18 @@ msgstr "Kon niet bevestigen dat de server een kopie van ‘{subject}’ heeft, e
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "Kon niet bevestigen dat de server een kopie van '{subject}' in Verzonden items heeft bewaard; als dat zo is, verschijnt die daar. Het wordt niet opnieuw geprobeerd."
 
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: it is too large for the server to take."
+msgstr "Kan '{subject}' niet naar {folder} kopiëren: het is te groot voor de server."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "Kan '{subject}' niet naar {folder} kopiëren: de server gaf na meerdere pogingen geen bruikbaar antwoord."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -4951,6 +4963,18 @@ msgstr "De map \"{name}\" kon niet op de server worden gemaakt"
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "De map \"{name}\" kon niet op de server worden gemaakt: die heeft al een andere map met die naam"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: it is too large for the server to take."
+msgstr "Kan '{subject}' niet naar {folder} verplaatsen: het is te groot voor de server."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "Kan '{subject}' niet naar {folder} verplaatsen: de server gaf na meerdere pogingen geen bruikbaar antwoord."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

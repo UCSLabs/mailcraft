@@ -25,11 +25,11 @@
 
 use std::collections::HashSet;
 
-use mailcraft_model::sync::{FlagUp, MAX_PLACES, MessageOutcome, PLACE_BYTES, PlaceDone, PlaceUp, ServerMessage};
+use mailcraft_model::sync::{FlagUp, MAX_PLACES, MessageOutcome, PLACE_BYTES, PLACE_TOO_LARGE, PLACE_UNANSWERED, PlaceDone, PlaceUp, ServerMessage};
 use mailcraft_model::{FlagStatus, FolderKind, Id, Mailbox, Message, Pending, Queued, RETURNED_LISTINGS};
 use mailcraft_time::{DateTime, Timestamp};
 
-use super::graph_up::{Kind, Refusals, Why, destination, folder_name};
+use super::graph_up::{Kind, Refusals, Why, destination, folder_name, shown};
 use crate::Session;
 
 /// The messages waiting to be made in `account`'s folders: at most `limit` spelled out (each
@@ -41,7 +41,7 @@ pub fn place_changes(s: &Session, account: Id, limit: usize) -> (Vec<PlaceUp>, u
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
     let (mut out, mut count, mut spent) = (Vec::new(), 0usize, 0u64);
     for queued in &mb.queued {
-        let Queued::PlaceMessage { account: a, message, marker, copy, .. } = queued else { continue };
+        let Queued::PlaceMessage { account: a, message, marker, copy, tries, .. } = queued else { continue };
         if *a != account {
             continue;
         }
@@ -64,7 +64,13 @@ pub fn place_changes(s: &Session, account: Id, limit: usize) -> (Vec<PlaceUp>, u
             Ok(None) => log::warn!("message {} waits to go to another mailbox: the bytes it came as can't be read here, and are asked for", m.id),
             Ok(Some(m)) => {
                 spent = spent.saturating_add(size);
-                out.push(PlaceUp::of(&m, to, to_folder, marker.clone(), !copy, flag_of(&m, today, now)));
+                let mut up = PlaceUp::of(&m, to, to_folder, marker.clone(), !copy, flag_of(&m, today, now));
+                // An Exchange server account is given the message as it is, not its fields.
+                if mb.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange) {
+                    up.whole = Some(Box::new(m.as_ref().clone()));
+                    up.tries = *tries;
+                }
+                out.push(up);
             }
             Err(e) => log::warn!("message {} waits to go to another mailbox: {e}", m.id),
         }
@@ -146,7 +152,7 @@ pub(crate) fn safe_here(s: &Session, m: &Message, saved: bool, read: bool) -> bo
         let _ = s.held_for_original(m);
         false
     };
-    if s.mailbox.is_graph(m.account) {
+    if s.mailbox.keeps_changes_for_server(m.account) {
         m.server.as_ref().is_some_and(|server| !server.gone && !server.id.is_empty()) && released()
     } else if s.mailbox.puts_on_server(m.account) {
         m.uid != 0 && released()
@@ -170,8 +176,20 @@ fn flag_of(m: &Message, today: Timestamp, now: Timestamp) -> Option<FlagUp> {
 }
 
 /// Take in what became of one message made in `account` from another mailbox. Whether anything
-/// changed here.
-pub fn place_done(mb: &mut Mailbox, account: Id, done: &PlaceDone, refusals: &mut Refusals) -> bool {
+/// changed here. `exchange`: of an Exchange server's run. That server makes the copy from its
+/// MIME, which has no flag it reads: the copy is known to the server as not flagged, so that the
+/// flag here goes up after as any change of it does, and isn't taken away by the next download
+/// (Graph's makes it with its flag). And its refusals for size, or after too many tries that got
+/// no answer, are said in `said` in `lang`.
+pub fn place_done(
+    mb: &mut Mailbox,
+    account: Id,
+    done: &PlaceDone,
+    exchange: bool,
+    lang: mailcraft_i18n::Lang,
+    refusals: &mut Refusals,
+    said: &mut Vec<String>,
+) -> bool {
     let change = &done.change;
     let id = change.message;
     let entry = mb.queued.iter().position(
@@ -213,7 +231,7 @@ pub fn place_done(mb: &mut Mailbox, account: Id, done: &PlaceDone, refusals: &mu
                 let _ = mb.forget_message(twin);
             }
             let Ok(m) = mb.message_mut(id) else { return true };
-            let flag = change.flag.clone().unwrap_or_default();
+            let flag = change.flag.clone().filter(|_| !exchange).unwrap_or_default();
             m.server = Some(ServerMessage {
                 id: made,
                 folder,
@@ -233,11 +251,30 @@ pub fn place_done(mb: &mut Mailbox, account: Id, done: &PlaceDone, refusals: &mu
             let why = if matches!(outcome, MessageOutcome::Refused { status: 403 }) { Why::Denied } else { Why::Invalid };
             let Some(m) = mb.message(id) else { return true };
             let subject = m.subject.clone();
-            refusals.note(if copy { Kind::Copy } else { Kind::Move }, why, &subject, to_name);
+            match outcome {
+                MessageOutcome::Refused { status } if exchange && matches!(*status, PLACE_TOO_LARGE | PLACE_UNANSWERED) => {
+                    let to = to_name.unwrap_or_else(|| mb.account(account).map(|a| a.email.clone()).unwrap_or_default());
+                    said.push(place_refused_line(lang, copy, *status == PLACE_TOO_LARGE, &subject, &to));
+                }
+                _ => refusals.note(if copy { Kind::Copy } else { Kind::Move }, why, &subject, to_name),
+            }
             put_back(mb, id, copy, from);
             true
         }
     }
+}
+
+/// What is said of a message an Exchange server's run refused for its size (`large`) or after too
+/// many tries that got no answer that could be used, into `to` (a folder's name, or the account's
+/// address).
+fn place_refused_line(lang: mailcraft_i18n::Lang, copy: bool, large: bool, subject: &str, to: &str) -> String {
+    let line = match (copy, large) {
+        (false, true) => lang.t("Couldn't move '{subject}' to {folder}: it is too large for the server to take."),
+        (true, true) => lang.t("Couldn't copy '{subject}' to {folder}: it is too large for the server to take."),
+        (false, false) => lang.t("Couldn't move '{subject}' to {folder}: the server gave no answer that could be used after several tries."),
+        (true, false) => lang.t("Couldn't copy '{subject}' to {folder}: the server gave no answer that could be used after several tries."),
+    };
+    mailcraft_i18n::fmt(line, &[("subject", &shown(subject)), ("folder", to)])
 }
 
 /// Mail moved in that a server wasn't given yet, which is about to go with its account or its
@@ -277,7 +314,7 @@ pub(crate) fn settle_moves_into(s: &mut Session, going: &HashSet<Id>) {
         m.moving_out.as_ref().is_some_and(|out| !out.left && !out.id.is_empty() && !going.contains(&out.account)) || moving.contains(&m.id)
     };
     // Safe only on a server, which keeps the copy: one on this computer goes with its account.
-    let kept = |m: &Message| mb.is_graph(m.account) || mb.puts_on_server(m.account);
+    let kept = |m: &Message| mb.puts_on_server(m.account);
     let waiting: Vec<(Id, bool)> = mb
         .messages
         .values()
@@ -308,7 +345,7 @@ pub(crate) fn put_back(mb: &mut Mailbox, id: Id, copy: bool, from: Option<Id>) {
 
 fn goes_back(mb: &mut Mailbox, id: Id, copy: bool, from: Option<Id>) {
     let Some(m) = mb.message(id) else { return };
-    let out = m.moving_out.clone().filter(|out| mb.is_graph(out.account) && !out.id.is_empty() && !out.left);
+    let out = m.moving_out.clone().filter(|out| mb.keeps_changes_for_server(out.account) && !out.id.is_empty() && !out.left);
     match out {
         Some(out) => {
             let folder = mb.folder_by_server(out.account, &out.folder).or_else(|| mb.folder_of_kind(out.account, FolderKind::Inbox));

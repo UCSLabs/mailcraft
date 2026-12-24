@@ -464,8 +464,9 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
         }
     }
     // What was made here from another mailbox of the same owner's (#70).
+    let (lang, mut placed_said) = (s.interface_language, Vec::new());
     for done in &result.placed {
-        if super::graph_place::place_done(&mut s.mailbox, account, done, &mut refusals) {
+        if super::graph_place::place_done(&mut s.mailbox, account, done, false, lang, &mut refusals, &mut placed_said) {
             match done.outcome {
                 MessageOutcome::Done { .. } => taken.pushed += 1,
                 _ => taken.updated += 1,
@@ -475,6 +476,7 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
         }
     }
     let mut refused = refusals.lines();
+    refused.extend(placed_said);
     // The drafts (R3.4.1).
     for done in &result.drafts {
         if super::graph_drafts::draft_done(&mut s.mailbox, account, done, s.interface_language, &mut refused) {

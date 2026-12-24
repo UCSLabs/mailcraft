@@ -628,6 +628,11 @@ pub struct EwsMailResult {
     /// What became of the messages put into its folders from another mailbox of the same owner's.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub placed: Vec<PlaceDone>,
+    /// The messages to put there whose make, or the look for them before it, went out and got no
+    /// answer that could be used: each such try is counted ([`PlaceUp::tries`]), and they are
+    /// looked for by their marker next run.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unsettled: Vec<PlaceUp>,
     /// What changed in the server's folders since the hierarchy's state of the request, when they
     /// could be read at all.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -865,6 +870,7 @@ impl EwsMailResult {
         self.unsigned.extend(piece.unsigned);
         self.cleared.extend(piece.cleared);
         self.placed.extend(piece.placed);
+        self.unsettled.extend(piece.unsettled);
         if let Some(more) = piece.folders {
             let folders = self.folders.get_or_insert_with(EwsFolderDeltas::default);
             folders.changed.extend(more.changed);

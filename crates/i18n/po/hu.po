@@ -5028,6 +5028,18 @@ msgstr "Nem sikerült megerősíteni, hogy a kiszolgálón van-e másolat a(z) �
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "Nem sikerült megerősíteni, hogy a kiszolgáló megőrizte-e a(z) „{subject}” másolatát az Elküldött elemek mappában; ha igen, ott meg fog jelenni. Nem próbálkozunk újra."
 
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: it is too large for the server to take."
+msgstr "Nem sikerült másolni ezt: „{subject}” ide: {folder}: túl nagy ahhoz, hogy a kiszolgáló fogadja."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "Nem sikerült másolni ezt: „{subject}” ide: {folder}: a kiszolgáló több próbálkozás után sem adott használható választ."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5093,6 +5105,18 @@ msgstr "Nem sikerült a \"{name}\" mappát a szerverre tenni"
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "Nem sikerült a \"{name}\" mappát a kiszolgálón elhelyezni: van egy másik mappája is ennek a névnek."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: it is too large for the server to take."
+msgstr "Nem sikerült áthelyezni ezt: „{subject}” ide: {folder}: túl nagy ahhoz, hogy a kiszolgáló fogadja."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "Nem sikerült áthelyezni ezt: „{subject}” ide: {folder}: a kiszolgáló több próbálkozás után sem adott használható választ."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

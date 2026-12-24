@@ -5038,6 +5038,18 @@ msgstr "Nu s-a putut confirma că serverul are o copie a „{subject}”, și nu
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "Nu s-a putut confirma că serverul a păstrat o copie a „{subject}” în Elemente trimise; dacă a păstrat-o, va apărea acolo. Nu se va mai încerca."
 
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: it is too large for the server to take."
+msgstr "Nu s-a putut copia „{subject}” în {folder}: este prea mare pentru ca serverul să îl accepte."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "Nu s-a putut copia „{subject}” în {folder}: după mai multe încercări, serverul nu a dat niciun răspuns utilizabil."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5103,6 +5115,18 @@ msgstr "Dosarul „{name}” nu a putut fi creat pe server"
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "Dosarul „{name}” nu a putut fi creat pe server: există deja alt dosar cu acest nume"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: it is too large for the server to take."
+msgstr "Nu s-a putut muta „{subject}” în {folder}: este prea mare pentru ca serverul să îl accepte."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "Nu s-a putut muta „{subject}” în {folder}: după mai multe încercări, serverul nu a dat niciun răspuns utilizabil."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

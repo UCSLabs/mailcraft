@@ -5038,6 +5038,18 @@ msgstr "Nepodařilo se ověřit, že server má kopii „{subject}“, a znovu s
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "Nepodařilo se ověřit, že server uložil kopii ‚{subject}‘ do Odeslané pošty; pokud ano, zobrazí se tam. Nebude se to zkoušet znovu."
 
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: it is too large for the server to take."
+msgstr "„{subject}“ nelze zkopírovat do {folder}: je příliš velká, aby ji server přijal."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "„{subject}“ nelze zkopírovat do {folder}: server ani po několika pokusech nedal použitelnou odpověď."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5103,6 +5115,18 @@ msgstr "Složku „{name}“ se na serveru nepodařilo vytvořit"
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "Složku „{name}“ se na serveru nepodařilo vytvořit: už tam je jiná složka s tímto názvem"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: it is too large for the server to take."
+msgstr "„{subject}“ nelze přesunout do {folder}: je příliš velká, aby ji server přijal."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "„{subject}“ nelze přesunout do {folder}: server ani po několika pokusech nedal použitelnou odpověď."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

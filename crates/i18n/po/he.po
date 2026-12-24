@@ -5033,6 +5033,18 @@ msgstr "לא ניתן היה לאשר שבשרת יש עותק של '{subject}',
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "לא ניתן היה לאשר שהשרת שמר עותק של '{subject}' ב'פריטים שנשלחו'; אם כן, הוא יופיע שם. לא יתבצע ניסיון נוסף."
 
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: it is too large for the server to take."
+msgstr "לא ניתן היה להעתיק את '{subject}' אל {folder}: ההודעה גדולה מכדי שהשרת יקבל אותה."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "לא ניתן היה להעתיק את '{subject}' אל {folder}: לאחר כמה ניסיונות השרת לא נתן תשובה שאפשר להשתמש בה."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5098,6 +5110,18 @@ msgstr "לא ניתן היה ליצור את התיקייה \"{name}\" בשרת"
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "לא ניתן היה ליצור את התיקייה \"{name}\" בשרת: כבר קיימת בו תיקייה אחרת בשם זה"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: it is too large for the server to take."
+msgstr "לא ניתן היה להעביר את '{subject}' אל {folder}: ההודעה גדולה מכדי שהשרת יקבל אותה."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "לא ניתן היה להעביר את '{subject}' אל {folder}: לאחר כמה ניסיונות השרת לא נתן תשובה שאפשר להשתמש בה."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

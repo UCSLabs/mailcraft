@@ -89,7 +89,9 @@ impl Client {
         let request = |version| self.request_in(version, operation).map(|r| if once { r.once() } else { r });
         // A batch of changes is answered item by item: a busy item beside items that were done is
         // its own ([`Reply::busy_with_nothing_done`]).
-        let batch = matches!(operation.name(), "m:MoveItem" | "m:CopyItem" | "m:DeleteItem");
+        // (`CreateItem` too: a busy item among items that were made is not the whole reply's, or the
+        // whole batch would be asked again, and what was made in it made a second time.)
+        let batch = matches!(operation.name(), "m:MoveItem" | "m:CopyItem" | "m:DeleteItem" | "m:CreateItem");
         match self.send(exchange, request(asked)?, batch).await {
             Err(Error::Server(ResponseCode::InvalidServerVersion)) if asked > Version::FALLBACK => {
                 // (Another request of the same client may have lowered it already: either way it is the fallback.)

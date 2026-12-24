@@ -31,6 +31,17 @@ pub const MAX_PLACES: usize = 200;
 /// at once. A message bigger than this goes by itself.
 pub const PLACE_BYTES: u64 = 64 * 1024 * 1024;
 
+/// Runs an Exchange server's make of one message may go with and get no answer that can be used
+/// ([`PlaceUp::tries`]): after that many, one its server is not found to have is refused, and
+/// goes back to where it was, said (#451).
+pub const MAX_PLACE_TRIES: u8 = 3;
+
+/// The status ([`MessageOutcome::Refused`]) of a message an Exchange server's run refuses for
+/// being bigger than one request to the server can carry, and of one refused after
+/// [`MAX_PLACE_TRIES`] runs got no answer that could be used: each is said so.
+pub const PLACE_TOO_LARGE: u16 = 413;
+pub const PLACE_UNANSWERED: u16 = 504;
+
 /// A message to make in a folder of the run's mailbox, from elsewhere.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -78,6 +89,18 @@ pub struct PlaceUp {
     pub categories: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<AttachmentUp>,
+    /// The whole message, for a server that is given the message as it is (an Exchange server
+    /// account: its MIME, headers and files as they came) and not its fields.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub whole: Option<Box<Message>>,
+    /// Runs its make went with and got no answer that could be used (an Exchange server's,
+    /// [`MAX_PLACE_TRIES`]).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub tries: u8,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 fn is_false(b: &bool) -> bool {
@@ -109,12 +132,15 @@ impl PlaceUp {
             delivery_receipt: m.delivery_receipt,
             categories: m.categories.clone(),
             attachments: m.attachments.iter().map(AttachmentUp::of).collect(),
+            whole: None,
+            tries: 0,
         }
     }
 
     /// The same without its body's text and its attachments' data, for an answer.
     pub fn without_data(&self) -> PlaceUp {
         let mut out = self.clone();
+        out.whole = None;
         out.body.content.clear();
         for a in &mut out.attachments {
             a.data = Arc::new(Vec::new());

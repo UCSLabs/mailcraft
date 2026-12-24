@@ -5027,6 +5027,18 @@ msgstr "サーバーに「{subject}」のコピーがあることを確認でき
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "サーバーが「{subject}」のコピーを送信済みアイテムに保存したことを確認できませんでした。保存されていれば、そこに表示されます。再試行はしません。"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: it is too large for the server to take."
+msgstr "「{subject}」を {folder} にコピーできませんでした: サーバーが受け付けるには大きすぎます。"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "「{subject}」を {folder} にコピーできませんでした: 何度か試しましたが、サーバーから使える応答がありませんでした。"
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5092,6 +5104,18 @@ msgstr "サーバーにフォルダー「{name}」を作成できませんでし
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "サーバーにフォルダー「{name}」を作成できませんでした: 同じ名前のフォルダーが既にあります"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: it is too large for the server to take."
+msgstr "「{subject}」を {folder} に移動できませんでした: サーバーが受け付けるには大きすぎます。"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "「{subject}」を {folder} に移動できませんでした: 何度か試しましたが、サーバーから使える応答がありませんでした。"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

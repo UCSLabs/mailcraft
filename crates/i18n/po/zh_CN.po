@@ -5024,6 +5024,18 @@ msgstr "无法确认服务器上有“{subject}”的副本，且不会再次尝
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "无法确认服务器是否在“已发送邮件”中保留了“{subject}”的副本；如果保留了，它会显示在那里。不会再次尝试。"
 
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: it is too large for the server to take."
+msgstr "无法将“{subject}”复制到 {folder}：邮件太大，服务器无法接收。"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "无法将“{subject}”复制到 {folder}：多次尝试后服务器仍未给出可用的响应。"
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5089,6 +5101,18 @@ msgstr "无法在服务器上创建文件夹“{name}”"
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "无法在服务器上创建文件夹“{name}”：已存在同名文件夹"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: it is too large for the server to take."
+msgstr "无法将“{subject}”移动到 {folder}：邮件太大，服务器无法接收。"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "无法将“{subject}”移动到 {folder}：多次尝试后服务器仍未给出可用的响应。"
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

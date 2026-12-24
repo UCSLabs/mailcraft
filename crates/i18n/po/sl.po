@@ -5048,6 +5048,18 @@ msgstr "Ni bilo mogoče potrditi, da ima strežnik kopijo »{subject}«, in ne b
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr "Ni bilo mogoče potrditi, da je strežnik shranil kopijo „{subject}“ v mapo Poslano; če jo je, bo prikazana tam. Ne bo poskušeno znova."
 
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: it is too large for the server to take."
+msgstr "»{subject}« ni bilo mogoče kopirati v {folder}: sporočilo je preveliko, da bi ga strežnik sprejel."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't copy '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "»{subject}« ni bilo mogoče kopirati v {folder}: strežnik po več poskusih ni dal uporabnega odgovora."
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
@@ -5113,6 +5125,18 @@ msgstr "Mape „{name}“ na strežniku ni bilo mogoče ustvariti"
 #, fuzzy
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
 msgstr "Mape „{name}“ na strežniku ni bilo mogoče ustvariti: obstaja že druga mapa s tem imenom"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: it is too large for the server to take."
+msgstr "»{subject}« ni bilo mogoče premakniti v {folder}: sporočilo je preveliko, da bi ga strežnik sprejel."
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+#, fuzzy
+msgid "Couldn't move '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr "»{subject}« ni bilo mogoče premakniti v {folder}: strežnik po več poskusih ni dal uporabnega odgovora."
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs

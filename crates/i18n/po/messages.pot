@@ -4181,6 +4181,16 @@ msgstr ""
 msgid "Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again."
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+msgid "Couldn't copy '{subject}' to {folder}: it is too large for the server to take."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+msgid "Couldn't copy '{subject}' to {folder}: the server gave no answer that could be used after several tries."
+msgstr ""
+
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 msgid "Couldn't delete messages from \"{name}\""
@@ -4234,6 +4244,16 @@ msgstr ""
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 msgid "Couldn't make the folder \"{name}\" on the server: it has another folder of that name"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+msgid "Couldn't move '{subject}' to {folder}: it is too large for the server to take."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/graph_place.rs
+msgid "Couldn't move '{subject}' to {folder}: the server gave no answer that could be used after several tries."
 msgstr ""
 
 #. why a mail server couldn't be used
