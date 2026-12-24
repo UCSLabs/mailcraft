@@ -44,7 +44,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use mailcraft_model::FolderKind;
 use mailcraft_model::sync::{
     ArchiveSeen, EwsFetchRequest, EwsFolderDeltas, EwsMailRequest, EwsMailResult, EwsMessagePage, EwsScope, EwsSignature, FolderChange,
-    GraphFetchResult, GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_EWS_MESSAGE, MAX_THREAD_ASKS, ThreadOf, ews_whole_answer,
+    GraphFetchResult, GraphFetched, GraphFolder, GraphMessage, GraphProgress, MAX_EWS_MESSAGE, MAX_LISTED_FOLDERS, MAX_THREAD_ASKS, ThreadOf,
+    ews_whole_answer,
 };
 
 use crate::client::Client;
@@ -207,6 +208,9 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) page: u32,
     /// The pages were shrunk this run: said once, with no folder named.
     pub(crate) page_said: bool,
+    /// How many times a request was made again after a busy server's wait: what was read before one
+    /// may be minutes old (the check before a folder is deleted for good, #3141).
+    pub(crate) waits: u32,
 }
 
 /// No host saying which folder is on screen: the request's word stands.
@@ -234,6 +238,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             on_screen: &no_folder,
             page: PAGE,
             page_said: false,
+            waits: 0,
         }
     }
 }
@@ -241,26 +246,35 @@ impl<'a, E: HttpExchange> Run<'a, E> {
 impl<E: HttpExchange> Run<'_, E> {
     /// Sends `operation` and reads the answer with `read`, again after a busy server's wait.
     pub(crate) async fn ask<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>) -> Result<T, Asked> {
-        self.ask_with(operation, read, false, None).await
+        self.ask_with(operation, read, false, BUSY_TRIES, None).await
+    }
+
+    /// [`Run::ask`] for a request that rests on what was read just before it: a busy server isn't
+    /// waited for here but is [`Stop::Busy`] at once, so that the caller waits and reads that again.
+    pub(crate) async fn ask_now<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>) -> Result<T, Asked> {
+        self.ask_with(operation, read, false, 0, None).await
     }
 
     /// [`Run::ask`] for an operation whose answer carries a whole message ([`Client::call_whole`]),
     /// of at most `most` bytes: one past that is [`Asked::TooLarge`], the message's own trouble.
     pub(crate) async fn ask_whole<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>, most: usize) -> Result<T, Asked> {
-        self.ask_with(operation, read, false, Some(most)).await
+        self.ask_with(operation, read, false, BUSY_TRIES, Some(most)).await
     }
 
     /// [`Run::ask`] for an operation that makes or sends something: never sent twice, and an answer
     /// that was lost, or that is none the service gives, is [`Asked::Lost`].
     pub(crate) async fn ask_once<T>(&mut self, operation: &Element, read: &dyn Fn(&Reply) -> Result<T, Error>) -> Result<T, Asked> {
-        self.ask_with(operation, read, true, None).await
+        self.ask_with(operation, read, true, BUSY_TRIES, None).await
     }
 
+    /// `waits`: how many times a busy server is waited for before the request is given up.
+    /// `whole`: the most a whole message's answer may be, for an operation whose answer carries one.
     async fn ask_with<T>(
         &mut self,
         operation: &Element,
         read: &dyn Fn(&Reply) -> Result<T, Error>,
         once: bool,
+        waits: u32,
         whole: Option<usize>,
     ) -> Result<T, Asked> {
         let mut tries = 0u32;
@@ -292,9 +306,10 @@ impl<E: HttpExchange> Run<'_, E> {
             match error {
                 Error::Busy { back_off_ms } => {
                     tries = tries.saturating_add(1);
-                    if tries > BUSY_TRIES {
+                    if tries > waits {
                         return Err(Asked::Stop(Stop::Busy(back_off_ms.div_ceil(1000).max(1))));
                     }
+                    self.waits = self.waits.saturating_add(1);
                     if !(self.wait)(back_off_ms) {
                         return Err(Asked::Stop(Stop::Cancelled));
                     }
@@ -574,6 +589,10 @@ impl<E: HttpExchange> Run<'_, E> {
                         deltas.changed.push(folder);
                     }
                     deltas.deleted.extend(page.deleted);
+                    // (More than is ever taken in, `EwsMailResult::check`: no more of it is read and held.)
+                    if deltas.changed.len() > MAX_LISTED_FOLDERS || deltas.deleted.len() > MAX_LISTED_FOLDERS {
+                        return Err(Asked::Bad);
+                    }
                     state = page.state;
                     if page.last {
                         if skipped > 0 {

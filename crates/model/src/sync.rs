@@ -146,14 +146,14 @@ pub struct SyncRequest {
     pub account: Account,
     /// Never written to disk or logs.
     #[serde(skip)]
-    pub password: String,
+    pub password: crate::secret::Secret,
     /// The OAuth access token of an account that signs in that way ([`Account::oauth`]), in place
     /// of a password. Never written to disk or logs.
     #[serde(skip)]
-    pub access_token: String,
+    pub access_token: crate::secret::Secret,
     /// GOA may expose separate incoming and outgoing passwords/user names. Worker memory only.
     #[serde(skip)]
-    pub smtp_password: Option<String>,
+    pub smtp_password: Option<crate::secret::Secret>,
     #[serde(skip)]
     pub smtp_username: Option<String>,
     pub folders: Vec<FolderState>,
@@ -289,9 +289,9 @@ pub enum IdleEnd {
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Tokens {
     /// Shown to the mail servers; good for about an hour.
-    pub access: String,
+    pub access: crate::secret::Secret,
     /// Trades for a new access token without asking the owner again; may be empty.
-    pub refresh: String,
+    pub refresh: crate::secret::Secret,
     /// When the access token stops working (Unix seconds).
     pub expires_at: i64,
     /// When it was handed out (Unix seconds); 0 when that isn't known. With [`Tokens::expires_at`]
