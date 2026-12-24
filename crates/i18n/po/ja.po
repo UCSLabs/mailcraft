@@ -651,6 +651,12 @@ msgid "A certificate or key to sign with is chosen"
 msgstr "署名に使う証明書または鍵が選択されています"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A change of this mailbox's encryption left these files and folders beside it:"
+msgstr "このメールボックスの暗号化の変更で、次のファイルとフォルダーが隣に残りました:"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
@@ -1070,6 +1076,12 @@ msgstr "独自のタイム ゾーン"
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
 msgstr "Web アドレス、メール アドレス、電話番号 (tel:)、または ms-settings:network-vpn のようなその他のアドレス。何も選択していない場合、アドレスはそのまま挿入されます。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A whole part of the mailbox's content isn't here: its folder, or a file that holds the headers of many messages. Most often a disk or share isn't connected, or the folder is still being copied. Nothing was changed yet."
+msgstr "メールボックスの内容のまとまった部分がありません (そのフォルダー、または多数のメッセージのヘッダーを収めたファイル)。多くの場合、ディスクや共有が接続されていないか、フォルダーがまだコピー中です。まだ何も変更されていません。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -1696,6 +1708,12 @@ msgstr "予定一覧"
 msgid "Agree to the addresses outside your identity provider's domain, or enter others"
 msgstr "ID プロバイダーのドメイン外のアドレスに同意するか、別のアドレスを入力してください"
 
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
+msgstr "通知には、メールが届いたこと、またはアラームの時刻になったことだけが表示されます。画面を共有する場合や、コンピューターのロック中に通知が表示される場合に使用します。"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -2081,6 +2099,12 @@ msgid "An authority on the way to a trusted one doesn't allow the certificate to
 msgstr "信頼された認証局までの途中にある認証局が、この証明書をこの用途で使うことを許可していません。"
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "An encrypted mailbox was kept here, and the file in its place isn't encrypted, or is gone."
+msgstr "ここには暗号化されたメールボックスが保管されていましたが、その場所にあるファイルは暗号化されていないか、なくなっています。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "An https:// or webcal:// address. Nothing is read until you press Subscribe. The calendar is listed under Other Calendars, read-only, and brought up to date from the web every hour and when you press Send/Receive; you can choose another time in File › Info. Its address is asked for over an encrypted connection, with nothing that says who you are. A private address holds a secret: it is kept like a password, in your system's credential store when you let MailCraft remember sign-ins, and otherwise until you quit."
@@ -2147,6 +2171,12 @@ msgstr "アニメーション"
 #, fuzzy
 msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that isn't known yet: the other mailbox isn't saved here. Once this tab may, only Replace the Stored Mailbox writes it over the stored one, for good."
 msgstr "このブラウザーに保存されたメールボックスは別の MailCraft タブが管理しているか、まだ分かりません。もう一方のメールボックスはここに保存されません。このタブで可能になったときも、保存されたメールボックスを完全に上書きするのは「保存されたメールボックスを置き換え」だけです。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
+msgstr "その間に別のメールボックスが開かれたため、何も変更されませんでした。対象のメールボックスでもう一度やり直してください。"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -2603,6 +2633,12 @@ msgid "Ask once more for the pictures that couldn't be downloaded."
 msgstr "ダウンロードできなかった画像を、もう一度要求します。"
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Ask the Credential Store Again"
+msgstr "資格情報ストアにもう一度問い合わせる"
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Ask the account's server for the calendar round this meeting now."
@@ -2667,6 +2703,12 @@ msgstr "全員の空き時間をサーバーに問い合わせています…"
 #, fuzzy
 msgid "Asking the server…"
 msgstr "サーバーに問い合わせています…"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Asking the system's credential store…"
+msgstr "システムの資格情報ストアに問い合わせています…"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -3544,7 +3586,7 @@ msgid "Can't sign"
 msgstr "署名できません"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "キャンセル"
@@ -3606,6 +3648,12 @@ msgstr "サインインのキャンセル"
 #, fuzzy
 msgid "Cancel This Meeting?"
 msgstr "この会議をキャンセルしますか?"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Cancel, bring it back and try again. Only if you know that it is gone for good, go on: you are asked once more."
+msgstr "キャンセルし、元に戻してからもう一度お試しください。完全に失われたとわかっている場合にのみ続行してください。もう一度確認します。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -4396,7 +4444,7 @@ msgid "Clock"
 msgstr "時刻の表示"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Close"
 msgstr "閉じる"
@@ -4718,10 +4766,16 @@ msgid "Contacts that stay where they were, because they weren't moved to the ser
 msgstr "まだサーバーに移動されていなかったため、元の場所に残る連絡先: {n}。"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Continue"
 msgstr "続行"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Continue Without It"
+msgstr "これを使わずに続行"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -4778,7 +4832,7 @@ msgid "Copies a short message with the address of Microsoft's page where an admi
 msgstr "組織の管理者が MailCraft を全員分まとめて承認する Microsoft のページのアドレスを含む、短いメッセージをコピーします。何も送信されません。メールやチャットに自分で貼り付けてください。"
 
 #. command label, interface, name, ribbon
-#: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/view_source.rs
+#: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Copy"
 msgstr "コピー"
@@ -5326,6 +5380,12 @@ msgstr "ダーク テーマ"
 #, fuzzy
 msgid "Data Saver is on, so the pictures wait until you ask for them."
 msgstr "データ セーバーがオンのため、画像は要求するまで読み込まれません。"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Data in this browser"
+msgstr "このブラウザーのデータ"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -6068,6 +6128,12 @@ msgstr "メッセージ全体をダウンロード"
 msgid "Download Pictures"
 msgstr "画像をダウンロード"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Download Pictures Without Encryption"
+msgstr "暗号化せずに画像をダウンロード"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -6091,6 +6157,12 @@ msgstr "メールの画像を自動的にダウンロード"
 #, fuzzy
 msgid "Download Pictures in Mail from Contacts"
 msgstr "連絡先からのメールの画像をダウンロード"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Download Without Encryption"
+msgstr "暗号化せずにダウンロード"
 
 #. command label
 #: crates/engine/src/cmd/zimbra_mail.rs
@@ -6175,6 +6247,18 @@ msgstr "このメッセージが届いたときのバイトをもう一度ダウ
 #, fuzzy
 msgid "Download the bytes this message came as again, to check its Digital signature"
 msgstr "このメッセージの元のデータを再ダウンロードして、デジタル署名を確認します"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Download without encryption"
+msgstr "暗号化せずにダウンロード"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Download without encryption…"
+msgstr "暗号化せずにダウンロード…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
@@ -6614,10 +6698,22 @@ msgid "Enable Rule"
 msgstr "ルールを有効にする"
 
 #. command label, interface, ribbon, ribbon location
-#: crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/signing.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/signing.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Encrypt"
 msgstr "暗号化"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Encrypt This Mailbox"
+msgstr "このメールボックスを暗号化"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Encrypt This Mailbox…"
+msgstr "このメールボックスを暗号化…"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -6644,8 +6740,14 @@ msgid "Encrypted at Send to {n} recipient and you"
 msgid_plural "Encrypted at Send to {n} recipients and you"
 msgstr[0] "送信時に受信者 {n} 人とあなた宛てに暗号化"
 
-#. command label
-#: crates/engine/src/cmd/encrypting.rs
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Encrypting the mailbox…"
+msgstr "メールボックスを暗号化しています…"
+
+#. command label, interface
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "暗号化"
@@ -6868,6 +6970,12 @@ msgid "Everything else is gone. MailCraft quits when you close this."
 msgstr "その他はすべてなくなりました。これを閉じると MailCraft は終了します。"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Everything else is gone. MailCraft starts again when you close this."
+msgstr "それ以外はすべて削除されました。これを閉じると、MailCraft が再起動します。"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Everything here in one .mailcraft file"
@@ -6878,6 +6986,12 @@ msgstr "ここにあるすべてを 1 つの .mailcraft ファイルに"
 #, fuzzy
 msgid "Everything in \"{folder}\" will be permanently deleted."
 msgstr "「{folder}」内のすべてが完全に削除されます。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Everything is written again and read back before the mailbox is switched to it. If the computer stops meanwhile, the mailbox stays whole."
+msgstr "すべてを書き込み直し、読み戻して確認してから、メールボックスを新しいものに切り替えます。途中でコンピューターが停止しても、メールボックスは完全な状態のまま保たれます。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -7121,6 +7235,36 @@ msgstr "ファイルから読み込んだ署名"
 msgid "File:"
 msgstr "ファイル:"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Files Left by a Change of Encryption"
+msgstr "暗号化の変更で残ったファイル"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. They may hold the only copy of some mail:"
+msgstr "暗号化の変更で作られたファイルがまだメールボックスの隣にあり、現在のメールボックス ファイルと合いません。ファイルが置き換えられたか、別のコンピューターで変更された可能性があります。一部のメールの唯一のコピーが含まれている可能性があります:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted:"
+msgstr "暗号化の変更で作られたファイルがまだメールボックスの隣にあり、暗号化されていないメールが含まれている可能性があります:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it:"
+msgstr "暗号化の変更で作られたファイルがまだメールボックスの隣にあります:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of the mailbox's encryption are still beside it: see File › Info."
+msgstr "暗号化の変更で作られたファイルがまだメールボックスの隣にあります。ファイル › 情報をご覧ください。"
+
 #. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
@@ -7132,6 +7276,12 @@ msgstr "暗号化されたメッセージ内のファイルは、まだ開いた
 #, fuzzy
 msgid "Files like this can carry macros, which run as programs do. Open it only if you know who sent it and expect it."
 msgstr "この種のファイルにはマクロが含まれることがあり、プログラムと同じように実行されます。差出人がわかっていて、受信を予期している場合にのみ開いてください。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
+msgstr "変更のために書き込んだファイルを削除できませんでした。暗号化されていないメールが含まれている可能性があります。それらを使用している可能性のあるもの (バックアップ、ウイルス対策ソフト) を閉じてから、ファイル › 情報で削除してください。"
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -8101,6 +8251,12 @@ msgstr "移動"
 msgid "Go Back to the Previous Version"
 msgstr "前のバージョンに戻す"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Go On Without Them"
+msgstr "これらなしで続行"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8112,6 +8268,12 @@ msgstr "移動"
 #, fuzzy
 msgid "Go back to version {version}"
 msgstr "バージョン {version}に戻す"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Go on the way I was going"
+msgstr "同じ方向に進む"
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -8324,6 +8486,12 @@ msgid "Group"
 msgstr "グループ"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Group of the recovery key"
+msgstr "回復キーのグループ"
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "Group {n} of {total}"
@@ -8479,6 +8647,12 @@ msgstr "詳細を非表示"
 msgid "Hide MailCraft"
 msgstr "MailCraft を非表示"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Hide Names and Subjects in Titles and Alerts"
+msgstr "タイトルと通知で名前と件名を非表示にする"
+
 #. command label, interface
 #: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
 #, fuzzy
@@ -8496,6 +8670,12 @@ msgstr "このコピーを非表示にする"
 #, fuzzy
 msgid "Hide details"
 msgstr "詳細を非表示"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Hide names and subjects in desktop alerts and window titles"
+msgstr "デスクトップ通知とウィンドウのタイトルで名前と件名を非表示にする"
 
 #. interface
 #: crates/ui-egui/src/secret_field.rs
@@ -8670,6 +8850,12 @@ msgid "I Have the Copy: Replace It"
 msgstr "コピーを確保しました: 置き換える"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "I have kept it"
+msgstr "保管しました"
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "I trust these addresses"
@@ -8718,6 +8904,12 @@ msgid "If Google's page says the setting isn't available, either 2-Step Verifica
 msgstr "Google のページにこの設定は使用できないと表示される場合は、2 段階認証プロセスがオフになっているか、アプリ パスワードを使えないアカウントです (一部の職場や学校のアカウント、高度な保護機能プログラムを使っているアカウント、2 段階認証プロセスにセキュリティ キーだけを使っているアカウント)。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
+msgstr "別のコンピューターがこのフォルダーを共有している場合は、先にその処理を終わらせ、フォルダーが最新になるのを待ってください。バックアップからファイルを戻した場合や、よくわからない場合は、別名で取り置いてください。その場で名前が変わるだけで、何も失われません。"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "If no browser opened, check that this computer has a default browser (on Windows: Settings, Apps, Default apps), then press Open the page again."
@@ -8752,6 +8944,12 @@ msgstr "そのページに管理者の承認が必要と表示された場合"
 #, fuzzy
 msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
 msgstr "このオプションが表示されない場合、{service} はそのアカウントにアプリ パスワードを提供していません。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If they may still come back (from a backup, a cloud drive or another disk), cancel, bring them back and try again. If you go on, everything else is converted, and what is damaged stays where it is."
+msgstr "(バックアップ、クラウド ドライブ、別のディスクなどから) まだ取り戻せる可能性がある場合は、キャンセルし、元に戻してからもう一度お試しください。続行すると、それ以外はすべて変換され、破損しているものは今の場所にそのまま残ります。"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8806,6 +9004,18 @@ msgstr "自分の管理者アカウントがある場合は、最初の選択肢
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "お持ちの場合は、アプリケーション (クライアント) ID をここに貼り付けてください。これは Microsoft Entra アプリの登録から取得します。リダイレクト URI を http://localhost にしたパブリック クライアントで、任意のディレクトリのアカウントと個人用アカウントに対応します。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If you remove them, what only they hold is gone for good."
+msgstr "削除すると、それらにしか含まれていないものは完全に失われます。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. Encrypted content beside it is left where it is."
+msgstr "今あるものを使うと、これ以降 MailCraft がここに保管するメールは暗号化されません。隣にある暗号化された内容は元の場所に残ります。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -9401,6 +9611,12 @@ msgstr "発行者:"
 msgid "Issued to"
 msgstr "発行先"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It Is Gone for Good"
+msgstr "完全に失われた"
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -9418,6 +9634,12 @@ msgstr "暗号化できませんでした: {why}。送信されていません�
 #, fuzzy
 msgid "It couldn't be opened: the key doesn't open it, or it was damaged."
 msgstr "開けませんでした。鍵では開けないか、破損していました。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It doesn't protect the mailbox while you are signed in to this computer. Messages you export or save, attachments you open and MailCraft's settings aren't encrypted. An older MailCraft can't open the mailbox. Search builds its index anew at each start."
+msgstr "このコンピューターにサインインしている間は、メールボックスは保護されません。エクスポートまたは保存したメッセージ、開いた添付ファイル、MailCraft の設定は暗号化されません。古いバージョンの MailCraft ではこのメールボックスを開けません。検索の索引は起動のたびに作り直されます。"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -10363,7 +10585,7 @@ msgid "Logs"
 msgstr "ログ"
 
 #. interface
-#: crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/opening.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Look Again"
 msgstr "再確認"
@@ -11107,6 +11329,12 @@ msgstr "MailCraft による鍵の検索が、応答のないまま停止しま�
 msgid "Mailbox"
 msgstr "メールボックス"
 
+#. command label, interface
+#: crates/engine/src/cmd/file.rs crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Mailbox Encryption"
+msgstr "メールボックスの暗号化"
+
 #. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -11391,7 +11619,7 @@ msgid "Merged PRs"
 msgstr "マージされた PR"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Message"
 msgstr "メッセージ"
@@ -11604,6 +11832,18 @@ msgstr "個人用アカウント (Outlook.com) では、Microsoft から他の�
 msgid "Microsoft has no mailbox at this address"
 msgstr "このアドレスに対応する Microsoft のメールボックスはありません"
 
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Microsoft is being asked already: finish on its page in the browser"
+msgstr "Microsoft にはすでに要求中です。ブラウザーの Microsoft のページで完了してください"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Microsoft is signing {address} out everywhere. It can take a few minutes."
+msgstr "Microsoft が {address} をすべての場所からサインアウトしています。数分かかることがあります。"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/People.kt
 #, fuzzy
@@ -11753,6 +11993,12 @@ msgstr "Microsoft のページから戻りましたが、承認は得られま�
 #, fuzzy
 msgid "Microsoft's page opens in your browser to ask for your permission, once."
 msgstr "ブラウザーで Microsoft のページが開き、一度だけ許可を求められます。"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Microsoft's page opens to ask for that permission. Microsoft lets only an administrator of your organisation allow it, once for everybody in it."
+msgstr "その許可を求めるために Microsoft のページが開きます。Microsoft では、これを許可できるのは組織の管理者だけで、組織の全員に対して一度で許可します。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -11973,6 +12219,12 @@ msgstr "定期的なアイテムの移動"
 #, fuzzy
 msgid "Move Rule"
 msgstr "ルールの移動"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Move Them Aside"
+msgstr "別名で取り置く"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -13614,6 +13866,12 @@ msgid "Nothing else is on your calendar at that time."
 msgstr "その時間帯に、予定表にほかの予定はありません。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing had to be moved. The mailbox's encryption can be changed again."
+msgstr "移動するものはありませんでした。メールボックスの暗号化は再び変更できます。"
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Nothing has been sent or received yet."
@@ -13770,6 +14028,12 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "何も実行されませんでした: 確認を求めた内容がその後に変更されました。もう一度確認してください。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing was removed. The folders are beside the mailbox under these names. Delete them yourself once you are sure you don't need them:"
+msgstr "何も削除されていません。フォルダーは次の名前でメールボックスの隣にあります。不要だと確信できたら、ご自身で削除してください:"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -13882,6 +14146,12 @@ msgstr "10月"
 #, fuzzy
 msgid "October"
 msgstr "10月"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Of these, the following keep their messages' text and attachments in the mailbox's own folder: moved elsewhere alone, they lose them. To keep them whole, copy the whole folder the mailbox is in to another place first:"
+msgstr "このうち次のものは、メッセージの本文と添付ファイルをメールボックス自身のフォルダーに置いています。単独で移動すると、それらが失われます。完全な形で残しておくには、先にメールボックスのあるフォルダー全体を別の場所へコピーしてください:"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
@@ -14251,6 +14521,12 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "会議の時間を変更できるのは、開催者のみです。"
 
 #. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Only the owner can sign out of Microsoft everywhere, in the window"
+msgstr "Microsoft のすべての場所からサインアウトできるのは、ウィンドウで操作する所有者だけです"
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Only the topmost lines come from your own server: the sender can write the others."
@@ -14305,6 +14581,12 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "MailCraft が最前面のウィンドウでないときのみ、自分のアカウントの受信トレイが対象です。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Only you can do this, with a click in File › Info: it is never done for a script or an agent"
+msgstr "これを実行できるのは、ファイル › 情報 でクリックするご自身だけです。スクリプトやエージェントのために実行されることはありません"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Only you can stop tracking sign-ins, in the window"
@@ -14317,7 +14599,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "このアカウントの署名方法は、ウィンドウ内でご自身だけが選択できます"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "開く"
@@ -14343,6 +14625,12 @@ msgstr "開く/エクスポート"
 #, fuzzy
 msgid "Open Attachment"
 msgstr "添付ファイルを開く"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Open Attachment With…"
+msgstr "添付ファイルをプログラムから開く…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14410,6 +14698,12 @@ msgstr "メールボックス ファイルを開く"
 msgid "Open Microsoft's page"
 msgstr "Microsoft のページを開く"
 
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Open Picture"
+msgstr "画像を開く"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -14441,6 +14735,12 @@ msgid "Open Shared Calendar…"
 msgstr "共有予定表を開く…"
 
 #. interface
+#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open With…"
+msgstr "プログラムから開く…"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Open a mailbox of your organisation that you were given Full Access to, such as a team's, under this account"
@@ -14451,6 +14751,12 @@ msgstr "フル アクセス権を付与された組織のメールボックス (
 #, fuzzy
 msgid "Open a message you sent as a new one"
 msgstr "送信したメッセージを新規メッセージとして開く"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Open an Encrypted Mailbox"
+msgstr "暗号化されたメールボックスを開く"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
@@ -14589,6 +14895,12 @@ msgstr "この予定表を開く"
 #, fuzzy
 msgid "Open this message with your keys"
 msgstr "鍵を使ってこのメッセージを開く"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Open with the Recovery Key"
+msgstr "回復キーで開く"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
@@ -15021,6 +15333,12 @@ msgstr "段落"
 #, fuzzy
 msgid "Part of the mailbox file is damaged and was left out, so some recent changes may be missing. The file as it was is kept beside it the next time the mailbox is saved."
 msgstr "メールボックス ファイルの一部が破損していたため除外しました。最近の変更の一部が失われている可能性があります。次回メールボックスを保存するときに、元のファイルが隣に残されます。"
+
+#. interface
+#: crates/ui-egui/src/private_settings.rs
+#, fuzzy
+msgid "Part of the settings can't be read yet, so sign-ins remembered for other mailboxes may still be in the credential store. MailCraft removes them once it can read which they are."
+msgstr "設定の一部をまだ読み取れないため、ほかのメールボックス用に記憶されたサインイン情報が資格情報ストアに残っている可能性があります。どれであるかを読み取れるようになったら、MailCraft が削除します。"
 
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
@@ -15810,7 +16128,7 @@ msgstr ""
 "ウィンドウ"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reading Pane"
 msgstr "閲覧ウィンドウ"
@@ -15980,6 +16298,18 @@ msgstr "Google で再接続"
 #, fuzzy
 msgid "Reconnect with Google if your sign-in expired or was revoked. Your downloaded mail and account settings stay in place."
 msgstr "サインインの有効期限が切れた場合や取り消された場合は、Google で再接続してください。ダウンロード済みのメールとアカウント設定はそのまま残ります。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Recovery Key"
+msgstr "回復キー"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Recovery key"
+msgstr "回復キー"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16194,6 +16524,12 @@ msgstr "このコンピューター上の MailCraft のデータの削除"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
+msgid "Remove MailCraft's data from this browser…"
+msgstr "このブラウザーから MailCraft のデータを削除…"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "Remove MailCraft's data from this computer…"
 msgstr "このコンピューター上の MailCraft のデータの削除…"
 
@@ -16256,6 +16592,12 @@ msgstr "共有メールボックスの削除"
 #, fuzzy
 msgid "Remove Sign-ins"
 msgstr "サインインを削除"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove Them"
+msgstr "削除する"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -16338,6 +16680,12 @@ msgstr "リンクの削除"
 #, fuzzy
 msgid "Remove local data"
 msgstr "ローカル データを削除"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove or Move Them Aside…"
+msgstr "削除または別名で取り置く…"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -17608,6 +17956,12 @@ msgstr "第 2 タイム ゾーン"
 msgid "Security"
 msgstr "セキュリティ"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Seeing to the files beside the mailbox…"
+msgstr "メールボックスの隣のファイルを処理しています…"
+
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
 #, fuzzy
@@ -18657,6 +19011,18 @@ msgstr "進行状況の表示"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Show Recovery Key"
+msgstr "回復キーを表示"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Show Recovery Key…"
+msgstr "回復キーを表示…"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Show Ribbon Tab"
 msgstr "リボン タブの表示"
 
@@ -19010,6 +19376,18 @@ msgstr "再サインイン"
 msgid "Sign In Again for Automatic Replies"
 msgstr "自動応答のために再サインイン"
 
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Sign Out Everywhere"
+msgstr "すべての場所からサインアウト"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Sign Out of Microsoft Everywhere"
+msgstr "Microsoft のすべての場所からサインアウト"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -19057,6 +19435,12 @@ msgstr "管理者が承認したら再サインイン"
 #, fuzzy
 msgid "Sign in again: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
 msgstr "再サインイン: Microsoft のページがブラウザーで開きます。その間も、メールと予定表はそのまま使えます。"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Sign in on Microsoft's page in the browser to sign out everywhere"
+msgstr "すべての場所からサインアウトするには、ブラウザーの Microsoft のページでサインインしてください"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19159,6 +19543,18 @@ msgstr "他の人の空き時間を確認するには、送受信でサインイ
 #, fuzzy
 msgid "Sign in with your identity provider (OAuth 2.0) instead"
 msgstr "代わりに ID プロバイダー (OAuth 2.0) でサインイン"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Sign out everywhere"
+msgstr "すべての場所からサインアウト"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Sign out everywhere…"
+msgstr "すべての場所からサインアウト…"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -19484,6 +19880,12 @@ msgstr "一部のメッセージをドラッグで書き出せませんでした
 msgid "Some of it is still there, as listed above. MailCraft quits when you close this."
 msgstr "一部は上記のとおりまだ残っています。これを閉じると MailCraft が終了します。"
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Some of it is still there, as listed above. MailCraft starts again when you close this."
+msgstr "上に示したとおり、一部がまだ残っています。これを閉じると、MailCraft が再起動します。"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -19507,6 +19909,18 @@ msgstr "これらの一部は時刻を選んだ場所に表示されている予
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "これらの一部は出席者を新しい会議に招待し、一部は変更を通知します: それぞれについて個別に確認が出るよう、1 件ずつ切り取ってください。変更は行われていません。"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Some of this message's pictures couldn't be downloaded over an encrypted connection. Without one, anyone on the network between you and the sender's server can see which pictures you download, and can change them."
+msgstr "このメッセージの画像の一部は、暗号化された接続ではダウンロードできませんでした。暗号化された接続を使わないと、あなたと差出人のサーバーの間のネットワーク上にいる誰もが、どの画像をダウンロードしたかを見ることができ、画像を改変することもできます。"
+
+#. interface
+#: crates/ui-egui/src/private_settings.rs
+#, fuzzy
+msgid "Some of your settings (such as remembered senders and recent files) can't be read: their key isn't in this computer's credential store. MailCraft keeps them, and they come back when the key does."
+msgstr "設定の一部 (記憶した差出人や最近使ったファイルなど) を読み取れません。その鍵がこのコンピューターの資格情報ストアにないためです。MailCraft は設定を保持しており、鍵が戻れば設定も元に戻ります。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19735,6 +20149,24 @@ msgstr "インデックス作成中: 古いメールの一部は検索に時間�
 #, fuzzy
 msgid "Stop"
 msgstr "停止"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Stop Encrypting"
+msgstr "暗号化を解除"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Stop Encrypting This Mailbox"
+msgstr "このメールボックスの暗号化を解除"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Stop Encrypting This Mailbox…"
+msgstr "このメールボックスの暗号化を解除…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
@@ -20101,6 +20533,12 @@ msgstr "タグ"
 #, fuzzy
 msgid "Take back that you verified it"
 msgstr "検証済みの記録を取り消す"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Take everything MailCraft keeps here with you when you are done with a shared computer."
+msgstr "共有のコンピューターを使い終わったら、MailCraft がここに保存しているものをすべて削除して、何も残さないようにしてください。"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -20475,6 +20913,12 @@ msgid "That isn't a GitHub username: letters, digits and single hyphens, 39 at m
 msgstr "GitHub のユーザー名ではありません。英字、数字、単独のハイフンのみで、39文字までです。お持ちでない場合は空欄のままにしてください。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "That isn't it. Look at the key you kept; Cancel starts over with another key."
+msgstr "一致しません。保管した回復キーを確認してください。キャンセルすると、別の回復キーで最初からやり直せます。"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "That isn't the password of this file."
@@ -20749,6 +21193,12 @@ msgstr "添付ファイルのプレビューがタイムアウトしました。
 #, fuzzy
 msgid "The browser can't read files by path"
 msgstr "ブラウザーはパスでファイルを読み取れません"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption_none.rs
+#, fuzzy
+msgid "The browser keeps no mailbox file to encrypt"
+msgstr "ブラウザーには、暗号化するメールボックス ファイルがありません"
 
 #. interface
 #: crates/ui-egui/src/opened_message.rs
@@ -21368,6 +21818,18 @@ msgid "The file's passphrase:"
 msgstr "ファイルのパスフレーズ:"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The files in the clear are removed afterwards. A solid-state drive, a snapshot or a backup may still hold what was in them."
+msgstr "暗号化されていないファイルは、その後削除されます。ソリッド ステート ドライブ、スナップショット、バックアップには、その内容がまだ残っている可能性があります。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The files the change of the mailbox's encryption left are gone."
+msgstr "メールボックスの暗号化の変更で残ったファイルはなくなりました。"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The folder \"{folder}\" and everything in it will be deleted."
@@ -21459,6 +21921,12 @@ msgid "The kept contact is always merged"
 msgstr "残す連絡先は常に統合されます"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The key couldn't be kept in the system's credential store: the recovery key is asked for again next time."
+msgstr "鍵をシステムの資格情報ストアに保管できませんでした。次回も回復キーの入力が必要です。"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "The key couldn't be removed from the system's credential store."
@@ -21477,6 +21945,12 @@ msgid "The key is not marked as verified."
 msgstr "鍵は検証済みとしてマークされていません。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The key isn't in the system's credential store. The recovery key you wrote down is the only copy."
+msgstr "鍵はシステムの資格情報ストアにありません。書き留めた回復キーが唯一の控えです。"
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "The key that made it isn't one that may sign."
@@ -21487,6 +21961,12 @@ msgstr "署名した鍵は、署名が許可された鍵ではありません。
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "鍵をこのコンピューターから削除しました。"
+
+#. ribbon location
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The line above the status bar after a Microsoft work or school account is removed"
+msgstr "Microsoft の職場または学校アカウントを削除した後に、ステータス バーの上に表示される行"
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -21561,6 +22041,12 @@ msgid "The mail of this account is then downloaded again from Microsoft. The new
 msgstr "この後、このアカウントのメールが Microsoft からもう一度ダウンロードされます。最新のメッセージは数分で表示され、残りはバックグラウンドで続きます。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mail, attachments, calendars and contacts MailCraft keeps on this computer are encrypted, with a key kept in the system's credential store. Whoever gets at the disk or a copy of the files can't read them without it."
+msgstr "MailCraft がこのコンピューターに保存しているメール、添付ファイル、予定表、連絡先は、システムの資格情報ストアに保管された鍵で暗号化されます。ディスクやファイルのコピーを手に入れた人も、その鍵がなければ読み取れません。"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The mail, contacts, calendar, tasks and notes of a .pst file, onto this computer"
@@ -21589,6 +22075,42 @@ msgstr "メールボックスを読み取れませんでした。"
 #, fuzzy
 msgid "The mailbox holds as much from this server as it may."
 msgstr "メールボックスは、このサーバーから許される限りの内容を保持します。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox is encrypted on this computer now."
+msgstr "このコンピューター上のメールボックスが暗号化されました。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox is encrypted on this computer. Its key is in the system's credential store."
+msgstr "このコンピューター上のメールボックスは暗号化されています。鍵はシステムの資格情報ストアにあります。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox is no longer encrypted on this computer."
+msgstr "このコンピューター上のメールボックスの暗号化は解除されました。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox is written to this computer's disk in the clear again: whoever gets at the disk or a copy of the files can read it."
+msgstr "メールボックスは、再び暗号化されない状態でこのコンピューターのディスクに書き込まれます。ディスクやファイルのコピーを手に入れた人は誰でも読み取れます。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox isn't encrypted on this computer: whoever can read its files can read your mail."
+msgstr "このコンピューター上のメールボックスは暗号化されていません。ファイルを読み取れる人は誰でも、あなたのメールを読めます。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox kept here was encrypted, but the mailbox file isn't, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "ここに保管されていたメールボックスは暗号化されていましたが、メールボックス ファイルは暗号化されていないか、存在しません。コンピューターが停止したときやフォルダーがコピーされたときに暗号化の変更が終わっていなかったか、クラウド ドライブがまだファイルをここに用意していないか、誰かが置き換えた可能性があります。"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -21621,6 +22143,30 @@ msgid "The mailbox kept in this browser is replaced by the other one as soon as 
 msgstr "このブラウザーに保存されたメールボックスは、もう一方が保存されるとすぐに完全に置き換えられます。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption can't be changed here: it isn't kept in a file of this computer"
+msgstr "ここではメールボックスの暗号化を変更できません。このコンピューターのファイルに保存されていないためです"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption can't be changed while they are there."
+msgstr "これらがある間は、メールボックスの暗号化を変更できません。"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The mailbox's encryption is being changed"
+msgstr "メールボックスの暗号化を変更しています"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption wasn't changed."
+msgstr "メールボックスの暗号化は変更されませんでした。"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "The meeting these proposals are for isn't on your calendar."
@@ -21637,6 +22183,12 @@ msgstr "統合後の連絡先の証明書と鍵が、連絡先に保存できる
 #, fuzzy
 msgid "The merged contact's {field} would be too large ({now}, at most {max}), so the contacts aren't merged. Choose one contact's {field} for it, or shorten them first."
 msgstr "統合後の連絡先の {field}が大きすぎる ({now}、最大 {max}) ため、連絡先は統合されません。どちらか一方の連絡先の {field}を選ぶか、先に短くしてください。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message above after Up, below after Down; below after a click"
+msgstr "上キーの後は上のメッセージ、下キーの後は下のメッセージ、クリックの後は下のメッセージ"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
@@ -22005,6 +22557,18 @@ msgid "The recipients changed while you were asked: it wasn't sent. Press Send a
 msgstr "確認中に宛先が変わったため、送信されませんでした。もう一度［送信］を押してください。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The recovery key is on the clipboard: paste it into your password manager, then copy something else."
+msgstr "回復キーをクリップボードにコピーしました。パスワード マネージャーに貼り付けてから、別のものをコピーしてください。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The recovery key is shown here. Copy puts it on the clipboard."
+msgstr "回復キーはここに表示されています。「コピー」でクリップボードにコピーします。"
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "The redirect port is a number from 1 to 65535, or empty for any free one"
@@ -22214,6 +22778,12 @@ msgstr "差出人の名前は{brand}ですが、このメッセージの送信�
 #, fuzzy
 msgid "The sender's name shows {shown}, but the message came from {real}."
 msgstr "差出人の名前には{shown}と表示されていますが、メッセージの送信元は {real}です。"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "The sender's server doesn't seem to offer these pictures over an encrypted connection. It asks first."
+msgstr "差出人のサーバーは、これらの画像を暗号化された接続では提供していないようです。先に確認が表示されます。"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -22804,6 +23374,12 @@ msgid "The system's credential store"
 msgstr "システムの資格情報ストア"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The system's credential store couldn't keep the key and give it back, so the mailbox wasn't encrypted: without it MailCraft couldn't open the mailbox at the next start."
+msgstr "システムの資格情報ストアが鍵を保管して返すことができなかったため、メールボックスは暗号化されませんでした。鍵がないと、MailCraft は次回の起動時にメールボックスを開けなくなります。"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
@@ -22966,6 +23542,12 @@ msgid "There is no picture on the clipboard."
 msgstr "クリップボードに画像がありません。"
 
 #. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "There is no removed Microsoft account to sign out"
+msgstr "サインアウトする、削除済みの Microsoft アカウントはありません"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "There is no stored mailbox to download"
@@ -23039,6 +23621,24 @@ msgid "These are meetings somebody else organizes; you are invited to them. Dele
 msgstr "これらは他のユーザーが開催する会議で、自分は招待されています。削除すると自分の予定表からのみ削除され、出席しないことは開催者に通知されません。辞退すると、選択に応じて開催者に通知されます。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
+msgstr "次のものがまだ残っています。使用中か、読み取れないものや暗号化されたコピーに必要なものが含まれているためです。フォルダーはファイル › 情報で別名で取り置けます:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:"
+msgstr "次のものがまだ残っています。削除できなかったか、読み取れないものや MailCraft のものではないものが含まれているためです。不要になったら、ご自身で削除してください:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These are still there: they couldn't be removed, hold something that couldn't be read or isn't MailCraft's, or may belong to another mailbox. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+msgstr "次のものがまだ残っています。削除できなかったか、読み取れないものや MailCraft のものではないものが含まれているか、別のメールボックスのものである可能性があります。暗号化されていないメールが含まれている可能性があります。不要になったら、ご自身で削除してください:"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "These are the answers this computer has been told of."
@@ -23057,16 +23657,40 @@ msgid "These contacts can't be merged here: fewer than two of them can be change
 msgstr "これらの連絡先はここでは統合できません。変更できるものが2 件未満です。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These copies, kept when the mailbox file was damaged or changed, stay encrypted, and so does the folder with what they hold. Keep the recovery key for as long as you keep them:"
+msgstr "メールボックス ファイルが破損または変更されたときに残された次のコピーは、暗号化されたままです。その内容が入ったフォルダーも同様です。これらを残しておく間は、回復キーを保管してください:"
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "These could not be removed. Remove them yourself:"
 msgstr "これらを削除できませんでした。手動で削除してください:"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These files and folders beside it aren't encrypted, and may hold your mail. Remove them yourself once you don't need them:"
+msgstr "メールボックスの隣にある次のファイルとフォルダーは暗号化されておらず、メールが含まれている可能性があります。不要になったら、ご自身で削除してください:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These folders of the mailbox were moved aside. If mail is missing its text or attachments, close MailCraft and give the folder its old name again, without “.aside-” and what follows it. Delete them yourself once nothing is missing:"
+msgstr "メールボックスのこれらのフォルダーは別の場所によけられました。メールの本文や添付ファイルが欠けている場合は、MailCraft を閉じ、「.aside-」とそれに続く部分を除いた元の名前にフォルダーを戻してください。何も欠けていないことを確認したら、ご自身で削除してください:"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
 msgstr "これらの受信者は公開鍵を持っていないため、メッセージを暗号化できません:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These reports of imports don't say which mailbox they belong to, and there is another one in the folder. They stay as they are, not encrypted, and name messages and folders:"
+msgstr "次のインポートのレポートには、どのメールボックスのものかが書かれておらず、フォルダーには別のメールボックスもあります。暗号化されないままそのまま残り、メッセージやフォルダーの名前が含まれています:"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -23127,6 +23751,12 @@ msgstr "これらはメール サーバーからも削除されます。"
 #, fuzzy
 msgid "They are saved to a file you choose, which you attach to the issue on GitHub. They are never put in the link."
 msgstr "選択したファイルに保存されます。これを GitHub の問題に添付してください。リンクには含まれません。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "現在のメールボックス ファイルと一致しないか、一度一致しなかったことがあり、一部のメールの唯一のコピーを含んでいる可能性があるため、よけておくことしかできません。"
 
 #. interface
 #: crates/ui-egui/src/merge_contacts.rs
@@ -23604,6 +24234,13 @@ msgid "This event is kept by the server of {who}. It can be moved to another cal
 msgstr "このイベントは {who}のサーバーに保存されています。同じアカウントの別の予定表には移動できますが、アカウント外への移動はできません。移動するとサーバー上で削除されてしまうためです。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "This file (an older copy of the mailbox, or the report of an import) isn't encrypted, and is deleted too. Move it elsewhere first to keep it:"
+msgid_plural "These files (older copies of the mailbox and reports of imports) aren't encrypted, and are deleted too. Move them elsewhere first to keep them:"
+msgstr[0] "次のファイル (メールボックスの古いコピーやインポートのレポート) は暗号化されておらず、これらも削除されます。残しておくには、先に別の場所へ移動してください:"
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "This file can't be imported: {why}"
@@ -23764,6 +24401,12 @@ msgstr "この鍵では電子署名を作成できません。署名が許可さ
 #, fuzzy
 msgid "This key has no passphrase, so MailCraft doesn't keep it. Add one in GnuPG (gpg --edit-key <key>, then passwd) and import it again."
 msgstr "この鍵にはパスフレーズがないため、MailCraft は保存しません。GnuPG で追加し (gpg --edit-key <key> を実行して passwd)、もう一度インポートしてください。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "This key opens the mailbox when the system's credential store can't. Keep it somewhere other than this computer."
+msgstr "この回復キーを使うと、システムの資格情報ストアで開けないときにメールボックスを開けます。このコンピューター以外の場所に保管してください。"
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
@@ -24079,6 +24722,12 @@ msgid "This message's Digital signature can't be checked."
 msgstr "このメッセージの電子署名を確認できません。"
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This message's pictures are downloaded over an encrypted connection only"
+msgstr "このメッセージの画像は、暗号化された接続でのみダウンロードされます"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
@@ -24123,6 +24772,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "この画像をダウンロードできませんでした: {why}。"
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "この画像は暗号化されたメッセージの中にあります。開くために、MailCraft は復号したコピーをこのコンピューターの、開いたファイル用のフォルダーに、削除できるようになるまで (通常は MailCraft の終了時まで) 残します。それでも開きますか?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -24151,6 +24806,12 @@ msgstr "この画像は Web 上にあります。このビルドは画像をダ�
 #, fuzzy
 msgid "This picture was downloaded, but can't be shown."
 msgstr "この画像はダウンロードされましたが、表示できません。"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "This removes everything MailCraft keeps in this browser: the mailbox with its mail, contacts, calendar and tasks, and the settings. Changes that aren't saved are lost, and MailCraft starts again with nothing."
+msgstr "MailCraft がこのブラウザーに保存しているものをすべて削除します。メール、連絡先、予定表、タスクを含むメールボックスと、設定が対象です。保存されていない変更は失われ、MailCraft は何もない状態で再起動します。"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -24200,6 +24861,12 @@ msgstr "この共有メールボックスのアカウントは存在しません
 msgid "This signature has a picture or its own layout. Change it on the computer."
 msgstr "この署名には画像または独自のレイアウトがあります。コンピューターで変更してください。"
 
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "This signs {address} out of Microsoft everywhere: every program, phone and browser that uses this account, not only MailCraft, has to sign in again. Microsoft has no way to end MailCraft's sign-in alone."
+msgstr "{address} を Microsoft のすべての場所からサインアウトします。MailCraft だけでなく、このアカウントを使用するすべてのプログラム、電話、ブラウザーで、もう一度サインインが必要になります。Microsoft には、MailCraft のサインインだけを終了する方法がありません。"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -24211,6 +24878,12 @@ msgstr "この同期には約{needed}が必要です。このスマートフォ�
 #, fuzzy
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
 msgstr "このシステムには、秘密鍵付きの S/MIME 証明書について MailCraft が把握している保存場所がありません。"
+
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This system has no window to pick the program a file opens with."
+msgstr "このシステムには、ファイルを開くプログラムを選ぶウィンドウがありません。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt
@@ -24743,6 +25416,12 @@ msgid "Type a name in the search box to search the organisation's address list"
 msgstr "検索ボックスに名前を入力すると、組織のアドレス一覧を検索できます"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Type group {n} of the recovery key, from where you kept it, to show that you have it."
+msgstr "回復キーを保管していることを確認するため、保管した場所を見て、回復キーのグループ {n} を入力してください。"
+
+#. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Type the account's password with Send/Receive first, then change your automatic replies."
@@ -25075,6 +25754,12 @@ msgid "Use Google sign-in instead"
 msgstr "代わりに Google サインインを使用"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Use It without Encryption"
+msgstr "暗号化なしで使う"
+
+#. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Use Send/Receive to sign in to {address}"
@@ -25313,6 +25998,12 @@ msgstr "送信前に待機"
 #, fuzzy
 msgid "Wait before sending"
 msgstr "送信前に待機"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Wait for the import to finish first"
+msgstr "先にインポートが完了するまでお待ちください"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -25737,6 +26428,12 @@ msgid "With this off, nothing about pictures from the web is written to this com
 msgstr "オフにすると、Web の画像はこのコンピューターのディスクに一切書き込まれません。MailCraft の実行中だけメモリに保持され、ウィンドウが非表示になるか画像を消去すると破棄されます。その後、画像は次に必要になったときに再ダウンロードされるため、そのサーバーにはより多くの開封が見える場合があります。すでに保存された画像は、消去するまで残ります。"
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Without it MailCraft starts with an empty mailbox that is kept nowhere, and leaves the encrypted one as it is."
+msgstr "鍵がない場合、MailCraft はどこにも保存されない空のメールボックスで起動し、暗号化されたメールボックスはそのまま残します。"
+
+#. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
 msgid "Without this, the calendar uses the working hours your Microsoft 365 mailbox has, once MailCraft may read them. The ones above are used until then."
@@ -25888,6 +26585,12 @@ msgstr "ほかのアカウントを表示していないとき、新しいメー
 msgid "Write on a Light Background"
 msgstr "明るい背景で作成"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Write this key down, or keep it in a password manager, somewhere other than this computer. It opens the mailbox when the system's credential store can't."
+msgstr "この回復キーを書き留めるか、パスワード マネージャーに保存して、このコンピューター以外の場所に保管してください。システムの資格情報ストアで開けないときに、メールボックスを開けます。"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -25911,6 +26614,12 @@ msgstr "メッセージを作成"
 #, fuzzy
 msgid "Write your signature"
 msgstr "署名を作成"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Writing the mailbox in the clear…"
+msgstr "メールボックスを暗号化せずに書き込んでいます…"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -26039,6 +26748,12 @@ msgid "You forwarded this message."
 msgstr "このメッセージを転送しました。"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "You get a recovery key to write down. If the credential store loses the key and you have no recovery key, nobody can open the mailbox again: only mail that is still on a server comes back."
+msgstr "書き留めておくための回復キーが表示されます。資格情報ストアから鍵が失われ、回復キーもない場合は、誰も二度とメールボックスを開けません。戻ってくるのは、サーバーにまだ残っているメールだけです。"
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "You haven't answered this invitation yet."
@@ -26165,6 +26880,12 @@ msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't nam
 msgstr "ドメインの DNS では autodiscover の名前が{host}を指していますが、Exchange の自動セットアップ用のレコードには指定されていません。組織のメール サーバーではなく、Web ホストの可能性があります。"
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Your encrypted mailbox's file isn't here"
+msgstr "暗号化されたメールボックスのファイルがここにありません"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Your identity provider's page came back without signing you in"
@@ -26235,6 +26956,12 @@ msgstr "メールボックスを開けませんでした"
 #, fuzzy
 msgid "Your mailbox has: {days} · {from} – {to}"
 msgstr "メールボックスの内容: {days} · {from} – {to}"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Your mailbox is encrypted"
+msgstr "メールボックスは暗号化されています"
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -26530,7 +27257,7 @@ msgid "`notice` is installsItself or didntStart"
 msgstr "`notice` は installsItself または didntStart です"
 
 #. interface
-#: crates/ui-egui/src/updates.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "`value` is true or false"
 msgstr "`value` は true または false です"
@@ -26595,6 +27322,18 @@ msgstr "「{name}」という名前の予定表は既に存在します"
 msgid "a category needs a name"
 msgstr "分類項目には名前が必要です"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+msgstr "MailCraft がメールボックスの隣に保管していたコピーを、クラウド ドライブが退避しました。何も変更されていません。メールボックスの隣にあるファイルをクラウド ドライブにダウンロードさせてから、もう一度お試しください"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put part of the mailbox's content away; nothing was changed: have the drive download the mailbox's folder, and try again"
+msgstr "メールボックスの内容の一部を、クラウド ドライブが退避しました。何も変更されていません。メールボックスのフォルダーをクラウド ドライブにダウンロードさせてから、もう一度お試しください"
+
 #. what a command says
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -26619,6 +27358,12 @@ msgstr "自宅"
 #, fuzzy
 msgid "a contact's card keeps at most 32 keys"
 msgstr "連絡先カードに保存できる鍵は最大 32 個です"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a copy of the mailbox, or the report of an import, that you weren't shown turned up beside it; nothing was changed: start again to see it"
+msgstr "お見せしていないメールボックスのコピーまたはインポートのレポートが、メールボックスの隣に見つかりました。何も変更されていません。もう一度やり直すと確認できます"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -27022,6 +27767,12 @@ msgstr "アカウントを自分自身の前に置くことはできません"
 msgid "an account has {max} sender addresses at most"
 msgstr "1 つのアカウントに設定できる差出人アドレスは最大 {max} 件です"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "an encrypted mailbox was kept here, but the mailbox file isn't encrypted, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "ここには暗号化されたメールボックスが保管されていましたが、メールボックス ファイルは暗号化されていないか、存在しません。置き換えられたか、暗号化の変更が終わっていない可能性があります。MailCraft のウィンドウで開いて、どうするかを指定してください"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -27047,7 +27798,7 @@ msgid "and"
 msgstr "かつ"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -27255,6 +28006,11 @@ msgid "delete it"
 msgstr "削除する"
 
 #. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "discard"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "due"
@@ -27301,6 +28057,12 @@ msgstr "@{domain}の全員"
 #, fuzzy
 msgid "expected and replacement must be on one line"
 msgstr "期待する内容と置換後の内容は、それぞれ 1 行にしてください"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
+msgstr "以前の暗号化の変更で作られたファイルがまだメールボックスの隣にあります。何も変更されていません。ファイル › 情報に一覧があり、削除または別名で取り置くことができます"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -27701,6 +28463,18 @@ msgid "it sets more than one importance"
 msgstr "複数の重要度を設定します"
 
 #. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "it stopped before it was done"
+msgstr "完了する前に停止しました"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "it stopped before it was done; the mailbox is whole, as it was or as it was to be"
+msgstr "完了する前に停止しました。メールボックスは、変更前または変更後のどちらかの完全な状態です"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "it stopped unexpectedly"
@@ -27717,6 +28491,18 @@ msgstr "所有者が作成中のメッセージからウィンドウを外しま
 #, fuzzy
 msgid "it took too long"
 msgstr "時間がかかりすぎました"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
+msgstr "メールボックスの暗号化されたコピーを開くために必要なので、残されました"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because the mailbox, which is still there, can't be opened without it"
+msgstr "まだ残っているメールボックスを開くために必要なため、保持されました"
 
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
@@ -28552,6 +29338,11 @@ msgstr "失効"
 msgid "safe"
 msgstr "安全"
 
+#. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "save"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -28605,6 +29396,11 @@ msgstr "先にタスクを選択してください"
 #, fuzzy
 msgid "select an appointment first"
 msgstr "先に予定を選択してください"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+msgid "send"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28751,8 +29547,8 @@ msgstr "someone@example.org または @example.org"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
-msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
-msgstr "MailCraft が保存したものがまだ残っている可能性があります。ロックされている場合は解除し、MailCraft という名前の項目を探して削除してください"
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "MailCraft が保存したものがまだ残っている可能性があります。ロックされている場合は解除し、MailCraft という名前の項目を探して削除してください。ただし、名前に「mailbox-key」を含むものは、削除できなかったとこの一覧に示されていない限り残してください。メールボックスがまだ必要としている可能性があります"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28808,6 +29604,12 @@ msgstr "1 通のメッセージに貼り付けるには多すぎます"
 msgid "that is too soon: pick a time at least a minute from now (or send it now)"
 msgstr "時刻が近すぎます。現在から 1 分以上先の時刻を選ぶか、今すぐ送信してください"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "that isn't a recovery key as MailCraft writes them: look for a mistyped letter or digit"
+msgstr "MailCraft が作成する回復キーの形式ではありません。文字や数字の入力ミスがないか確認してください"
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -28819,6 +29621,12 @@ msgstr "メール アドレスではありません"
 #, fuzzy
 msgid "that isn't on the list"
 msgstr "一覧にありません"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "that isn't the key of this mailbox (or the beginning of its file is damaged)"
+msgstr "このメールボックスの鍵ではありません (またはファイルの先頭が破損しています)"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -29276,6 +30084,12 @@ msgstr "ファイルが空です"
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "ファイルが公開鍵ファイルとして扱える大きさ (1 MB) を超えています"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the files from the earlier change don't fit the mailbox file there is now, and may hold the only copy of some mail; nothing was removed: move them aside instead"
+msgstr "以前の変更で作られたファイルは現在のメールボックス ファイルと合わず、一部のメールの唯一のコピーが含まれている可能性があります。何も削除されていません。代わりに別名で取り置いてください"
+
 #. why a command can't run
 #: crates/engine/src/cmd/folder.rs
 #, fuzzy
@@ -29546,11 +30360,29 @@ msgstr "メール サーバーの名前をサインインと一緒に送信で�
 msgid "the mailbox couldn't be saved first, so it stays open ({e})"
 msgstr "先にメールボックスを保存できなかったため、開いたままにしています ({e})"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file was replaced by another one meanwhile (a cloud drive or a backup may have put an earlier one back), so the files beside it that weren't gone yet were kept. Close MailCraft, make sure that the mailbox file you want is in place, and start again: File › Info lists what is left"
+msgstr "その間にメールボックス ファイルが別のものに置き換えられたため (クラウド ドライブやバックアップが以前のものを戻した可能性があります)、まだ削除されていなかった隣のファイルは残されました。MailCraft を閉じ、使いたいメールボックス ファイルが正しい場所にあることを確認してから、もう一度起動してください。残っているものは [ファイル] › [情報] に表示されます"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file's name has characters that aren't text, so it can't be encrypted; nothing was changed: rename the file and its folders, and try again"
+msgstr "メールボックス ファイルの名前にテキストではない文字が含まれているため、暗号化できません。何も変更されていません。ファイルとそのフォルダーの名前を変更してから、もう一度お試しください"
+
 #. what a command says
 #: crates/engine/src/io.rs
 #, fuzzy
 msgid "the mailbox has no folders"
 msgstr "メールボックスにフォルダーがありません"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox is open in another MailCraft: close it there, and try again"
+msgstr "メールボックスは別の MailCraft で開かれています。そちらで閉じてから、もう一度お試しください"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -29653,6 +30485,12 @@ msgstr "転送するメッセージの合計が{mb} MB を超えています"
 #, fuzzy
 msgid "the name couldn't be looked up"
 msgstr "名前を検索できませんでした"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "そこに保管されている一部のサインイン情報と秘密鍵の名前を読み取れなかったため、まだ残っている可能性があります。MailCraft という名前の項目を探してください。ただし、名前に「mailbox-key」を含むものは、削除できなかったとこの一覧に示されていない限り残してください。メールボックスがまだ必要としている可能性があります"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -30698,6 +31536,12 @@ msgstr "このメールボックスには Microsoft Graph 経由で接続でき�
 msgid "this mailbox has no room left for another Encrypted message"
 msgstr "このメールボックスには、暗号化されたメッセージをこれ以上入れる空きがありません"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "this mailbox is encrypted, and its key isn't available; enter its recovery key to open it"
+msgstr "このメールボックスは暗号化されており、鍵を利用できません。開くには回復キーを入力してください"
+
 #. what a command says
 #: crates/engine/src/cmd/file.rs
 #, fuzzy
@@ -31240,6 +32084,12 @@ msgid "{address} looks like {like}, which you write to, but isn't the same addre
 msgstr "{address}は宛先にしたことのある {like}に似ていますが、同じアドレスではありません。"
 
 #. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "{address} wasn't signed out everywhere"
+msgstr "{address} はすべての場所からサインアウトされませんでした"
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "{address}: {error}. It will try again at the next Send/Receive."
@@ -31666,6 +32516,12 @@ msgstr "{name}を添付しました。本文には挿入できません ({why})"
 msgid "{name} is being sent and received now. Use Stop."
 msgstr "{name}は現在送受信中です。停止するには「停止」を使用してください。"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "{name} is encrypted, and this computer's credential store doesn't have its key. Type its recovery key to open it."
+msgstr "{name} は暗号化されており、このコンピューターの資格情報ストアにその鍵がありません。開くには回復キーを入力してください。"
+
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
@@ -31975,6 +32831,20 @@ msgstr[0] "出席者 {n} 人"
 msgid "{n} body or attachment is missing from the mailbox's content folder, or damaged."
 msgid_plural "{n} bodies or attachments are missing from the mailbox's content folder, or damaged."
 msgstr[0] "メールボックスのコンテンツ フォルダーから、本文または添付ファイルが{n} 件見つからないか、破損しています。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "{n} body, attachment or header of your mail is missing from this computer or damaged. Nothing was changed yet."
+msgid_plural "{n} bodies, attachments or headers of your mail are missing from this computer or damaged. Nothing was changed yet."
+msgstr[0] "メールの本文、添付ファイル、またはヘッダー {n} 件が、このコンピューターにないか破損しています。まだ何も変更されていません。"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "{n} body, attachment or header was missing or damaged already, and still is."
+msgid_plural "{n} bodies, attachments or headers were missing or damaged already, and still are."
+msgstr[0] "本文、添付ファイル、またはヘッダー {n} 件は、以前からないか破損しており、現在もそのままです。"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -33293,6 +34163,42 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+#~ msgstr "ここには暗号化されたメールボックスが保管されており、暗号化された内容はまだ隣にあります。しかし、そのファイルがないか、暗号化されていない別のファイルに置き換わっています。クラウド ドライブがまだここに届けていないか、誰かが置き換えた可能性があります。"
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
+#~ msgstr "暗号化の変更で作られたファイルがまだメールボックスの隣にあり、現在のメールボックス ファイルと合いません。ファイルが置き換えられたか、別のコンピューターで変更された可能性があります。一部のメールの唯一のコピーが含まれている可能性があるため、MailCraft はそのまま残します。"
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "暗号化の変更時のファイルがまだメールボックスの隣に残っており、暗号化されていないメールが含まれている可能性があります。次回メールボックスを開くときに、MailCraft がもう一度削除を試みます。"
+
+#, fuzzy
+#~ msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+#~ msgstr "変更のために書き込んだファイルを削除できませんでした。暗号化されていないメールが含まれている可能性があります。使用している可能性のあるもの (バックアップ、ウイルス対策ソフト) を終了してください。次回メールボックスを開くときに、MailCraft がもう一度試みます。"
+
+#, fuzzy
+#~ msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+#~ msgstr "ここには暗号化されたメールボックスが保管されていましたが、その場所にあるファイルは暗号化されていません。暗号化された内容はまだ隣にあります。MailCraft のウィンドウで開いて、どうするかを選んでください"
+
+#, fuzzy
+#~ msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
+#~ msgstr "以前の暗号化の変更で作られたファイルがメールボックスの隣にあり、現在のメールボックス ファイルと合いません。何も変更されておらず、そのまま残されます"
+
+#, fuzzy
+#~ msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+#~ msgstr "次のものがまだ残っています。削除できなかったか、読み取れないものや MailCraft のものではないものが含まれているためです。暗号化されていないメールが含まれている可能性があります。不要になったら、ご自身で削除してください:"
+
+#, fuzzy
+#~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "暗号化を変更する前のファイルが、まだ隣に残っています。次回メールボックスを開くときに、MailCraft がもう一度削除を試みます。"
+
+#, fuzzy
+#~ msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+#~ msgstr "メールボックスの内容の一部が、現在このコンピューターにありません (クラウド ドライブが退避した、ディスクや共有が接続されていない、またはフォルダーがまだコピー中です)。何も変更されていません。元に戻してから、もう一度お試しください"
 
 #, fuzzy
 #~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
