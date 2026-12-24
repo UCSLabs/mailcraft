@@ -127,8 +127,9 @@ const GOOGLE_SCOPE: &str = mailcraft_model::oauth::GOOGLE_SCOPE;
 /// Where Google revokes a refresh token (RFC 7009): the one address a revocation goes to.
 const GOOGLE_REVOKE: &str = mailcraft_model::oauth::GOOGLE_REVOKE;
 const GOOGLE_DESKTOP_SECRET: &str = match option_env!("MAILCRAFT_GOOGLE_CLIENT_SECRET") {
-    Some(secret) => secret,
-    None => "",
+    // (The desktop's registration is never in a phone's build, whatever the builder's environment holds.)
+    Some(secret) if !cfg!(target_os = "android") => secret,
+    _ => "",
 };
 /// IMAP and SMTP, a refresh token to go with the access token, and who it is that signed in.
 const MICROSOFT_SCOPE: &str = mailcraft_model::oauth::MICROSOFT_MAIL_SCOPE;
@@ -2461,7 +2462,7 @@ pub fn sign_in_explained_via(
 }
 
 mod google;
-pub use google::{refresh_google_at, revoke_google, sign_in_google_at};
+pub use google::{refresh_google_at, refresh_google_phone_at, revoke_google, sign_in_google_at, sign_in_google_phone_via};
 mod custom;
 pub use custom::{refresh_custom, revoke_custom, sign_in_custom, sign_in_custom_explained};
 
@@ -2483,6 +2484,8 @@ pub mod discovery;
 mod custom_tests;
 #[cfg(test)]
 mod discovery_tests;
+#[cfg(test)]
+mod google_phone_tests;
 #[cfg(test)]
 mod google_tests;
 #[cfg(test)]
