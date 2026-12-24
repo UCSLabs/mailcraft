@@ -972,6 +972,11 @@ impl Paragraph {
         self.runs.iter().all(|r| r.text.is_empty())
     }
 
+    /// An empty paragraph of the same kind.
+    fn same_kind(&self) -> Paragraph {
+        Paragraph { runs: Vec::new(), list: self.list, level: self.level, align: self.align, signature: self.signature }
+    }
+
     /// Drop empty runs and join neighbours that look the same.
     fn normalize(&mut self) {
         let mut out: Vec<Run> = Vec::with_capacity(self.runs.len());
@@ -1798,9 +1803,7 @@ impl RichText {
         // there were nothing says which one went, so none of them stays.
         let objects = |chars: &[char], r: &Range<usize>| -> Vec<usize> { r.clone().filter(|i| chars.get(*i) == Some(&OBJECT)).collect() };
         let (stood, stand) = (objects(&old, &was), objects(&new, &now));
-        // shortcut: each edit goes over the whole text, so with more than 2,000 objects between the
-        // changes none stays either; rebuild the text in one pass if that is ever too few.
-        let kept = if stand.len() < stood.len() || stood.len() > 2_000 { 0 } else { stood.len() };
+        let kept = if stand.len() < stood.len() { 0 } else { stood.len() };
         let mut edits = Vec::with_capacity(kept + 1);
         let (mut a, mut b) = (was.start, now.start);
         for (o, n) in stood.iter().zip(&stand).take(kept) {
@@ -1808,26 +1811,72 @@ impl RichText {
             (a, b) = (o + 1, n + 1);
         }
         edits.push(changed(a..was.end, b..now.end));
-        let mut next = self.clone();
-        // (All that goes, from the end, so that the positions before it still hold; then what is
-        // new, so that only the text as it ends up has to fit.)
-        for (was, _) in edits.iter().rev() {
-            next.delete(was.start, was.end)?;
-        }
-        let (mut gone, mut added) = (0, 0);
-        for (was, now) in edits {
-            if !now.is_empty() {
-                let typed: String = new.get(now).map(|s| s.iter().collect()).unwrap_or_default();
-                let mut style = self.style_at(was.start);
-                style.link = None;
-                let (at, before) = ((was.start + added).saturating_sub(gone), next.len());
-                next.insert(at, &typed, &style)?;
-                added += next.len().saturating_sub(before);
-            }
-            gone += was.len();
-        }
+        let next = self.edited(&old, &new, &edits)?;
         *self = next;
         Ok(())
+    }
+
+    /// The text with the characters of `new` in place of those of `old` (its own), for each pair of
+    /// ranges, in order. Built in one pass, however many there are. A paragraph break that goes
+    /// joins the paragraphs on either side, and one that is new starts a paragraph of the same kind.
+    fn edited(&self, old: &[char], new: &[char], edits: &[(Range<usize>, Range<usize>)]) -> Result<RichText, ModelError> {
+        // The run each character is of; `None` for a paragraph break.
+        let mut source: Vec<Option<&Run>> = Vec::with_capacity(old.len());
+        for (i, p) in self.paragraphs.iter().enumerate() {
+            if i > 0 {
+                source.push(None);
+            }
+            for run in &p.runs {
+                source.extend(std::iter::repeat_n(Some(run), run.chars()));
+            }
+        }
+        let run_at = |i: usize| source.get(i).copied().flatten();
+        let mut kinds = self.paragraphs.iter().map(Paragraph::same_kind);
+        let mut cur = kinds.next().unwrap_or_default();
+        let mut out = Vec::with_capacity(self.paragraphs.len());
+        let (mut at, mut typed) = (0, false);
+        for (was, now) in edits.iter().cloned().chain([(old.len()..old.len(), 0..0)]) {
+            let mut last: Option<&Run> = None;
+            for i in at..was.start {
+                let Some(run) = run_at(i) else {
+                    out.push(std::mem::replace(&mut cur, kinds.next().unwrap_or_default()));
+                    last = None;
+                    continue;
+                };
+                match (cur.runs.last_mut(), old.get(i)) {
+                    (Some(end), Some(c)) if !run.is_object() && last.is_some_and(|l| std::ptr::eq(l, run)) => end.text.push(*c),
+                    (_, Some(c)) if !run.is_object() => cur.runs.push(Run::new(*c, run.style.clone())),
+                    _ => cur.runs.push(run.clone()),
+                }
+                last = Some(run);
+            }
+            if let Some(text) = new.get(now).filter(|t| !t.is_empty()) {
+                // (As [`RichText::style_at`]: of the character before it, or of its paragraph's first.)
+                let mut style = was.start.checked_sub(1).and_then(run_at).or_else(|| run_at(was.start)).map(|r| r.style.clone()).unwrap_or_default();
+                style.link = None;
+                // (What alone is over the caps is cut to them.)
+                let text = Paragraph::new(vec![Run::new(text.iter().collect::<String>(), style)], ListKind::None);
+                for (n, line) in RichText::from_paragraphs(vec![text]).paragraphs.into_iter().enumerate() {
+                    if n > 0 {
+                        let next = Paragraph { signature: false, ..cur.same_kind() };
+                        out.push(std::mem::replace(&mut cur, next));
+                    }
+                    cur.runs.extend(line.runs);
+                }
+                typed = true;
+            }
+            for _ in was.clone().filter(|i| run_at(*i).is_none()) {
+                kinds.next();
+            }
+            at = was.end;
+        }
+        out.push(cur);
+        out.iter_mut().for_each(Paragraph::normalize);
+        let next = RichText { paragraphs: out };
+        if typed && (next.storage_len() > MAX_CHARS || next.paragraphs.len() > MAX_PARAGRAPHS) {
+            return Err(ModelError::Invalid("the message can't hold that much text".into()));
+        }
+        Ok(next)
     }
 }
 

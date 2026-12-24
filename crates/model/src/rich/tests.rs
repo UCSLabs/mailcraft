@@ -1309,4 +1309,23 @@ fn a_text_near_the_size_limit_can_shrink_before_a_line_and_grow_after_it() {
     let new = format!("x{OBJECT}{}", "y".repeat(5000));
     t.set_text(&new).unwrap();
     assert!(t.has_rules() && t.text() == new);
+    // A text over the limit is cut when it is all there is, and refused beside another.
+    let mut t = RichText::new();
+    t.set_text(&"y".repeat(MAX_CHARS + 5)).unwrap();
+    assert_eq!(t.len(), MAX_CHARS);
+    assert!(t.set_text(&format!("{}\nz", t.text())).is_err());
+    assert_eq!(t.len(), MAX_CHARS);
+}
+
+#[test]
+fn any_number_of_lines_stays_when_the_text_on_both_sides_of_them_changes() {
+    let of = |a: &str, b: &str| {
+        let mut runs = vec![Run::plain(a)];
+        runs.extend((0..100_000).map(|_| Run::rule()));
+        runs.push(Run::plain(b));
+        RichText::from_paragraphs(vec![Paragraph::new(runs, ListKind::None)])
+    };
+    let mut t = of("A", "B");
+    t.set_text(&of("C", "D").text()).unwrap();
+    assert_eq!(t, of("C", "D"));
 }

@@ -943,7 +943,12 @@ fn a_line_between_two_items_leaves_the_numbers_going() {
         "<ol><li>One</li><hr><li>Two</li></ol>".to_string(),
         "<ol><li>One</li><hr><hr><li>Two</li></ol>".to_string(),
         "<ol><li>One</li><ul><li>a</li></ul><hr><ul><li>b</li></ul><li>Two</li></ol>".to_string(),
+        "<ol><li>One</li><ol><li>a</li></ol><hr><ol><li>b</li></ol><li>Two</li></ol>".to_string(),
         "<ol><li>One</li><div style='background:#ffc'><hr><br><hr></div><li>Two</li></ol>".to_string(),
+        "<ol type=a><li>One</li><hr><li>Two</li></ol>".to_string(),
+        "<ol type=I><li>One</li><hr><li>Two</li></ol>".to_string(),
+        "<ol><li>One</li><br><hr><li>Two</li></ol>".to_string(),
+        "<ol><li>One</li><br><hr><br><hr><br><li>Two</li></ol>".to_string(),
         format!("{}<hr>{}", word(1, "", "One"), word(2, "", "Two")),
         format!("{}{}", word(1, ";border-bottom:solid windowtext 1.0pt", "One"), word(2, "", "Two")),
     ] {
@@ -953,8 +958,25 @@ fn a_line_between_two_items_leaves_the_numbers_going() {
         assert_eq!(pictures(&to_html(&t)), t, "{html}");
     }
     // Between two lists it is a paragraph of its own.
-    let apart = from_html("<ol><li>One</li></ol><hr><ol><li>Two</li></ol>").to_plain();
-    assert!(apart.contains("1. Two"), "{apart}");
+    for kind in ["1", "a", "I"] {
+        let apart = from_html(&format!("<ol type={kind}><li>One</li></ol><hr><ol type={kind}><li>Two</li></ol>")).to_plain();
+        assert!(apart.contains("1. Two"), "{apart}");
+    }
+    // So it is with markers of other alphabets, and with lists that are indented.
+    let other = "<p style='mso-list:l0 level1 lfo1'><span style='mso-list:Ignore'>\u{430})</span>One</p><hr>";
+    let indented = "<ol><ol><li>One</li></ol></ol><div><br></div><hr><div><br></div>";
+    for html in [other, indented] {
+        let apart = from_html(&html.repeat(2)).to_plain();
+        assert!(!apart.contains("2. One"), "{apart}");
+    }
+    // `i.` after `h.` is the ninth letter, and the first of a list below another.
+    let letters = "<li>x</li>".repeat(8);
+    let below = from_html(&format!("<ol type=a>{letters}</ol><p>x</p><ol><li>One</li></ol><hr><ol type=i><li>Two</li></ol>")).to_plain();
+    assert!(below.contains("1. Two"), "{below}");
+    let ninth = from_html(&format!("<ol type=a>{}<hr><li>Nine</li></ol>", "<li>x</li>".repeat(8))).to_plain();
+    assert!(ninth.contains("9. Nine"), "{ninth}");
+    let blank = from_html_with_pictures("<ol><li>One</li><br><hr><li>Two</li></ol>", &mut |_| None);
+    assert_eq!(blank.to_plain(), "1. One\n\n----------\n2. Two");
     // The plain part has the blank lines the HTML has.
     let spaced = from_html_with_pictures("<ol><li>One<br><br><hr><br>Two</li></ol>", &mut |_| None);
     assert_eq!(spaced.to_plain(), "1. One\n\n----------\n\nTwo");

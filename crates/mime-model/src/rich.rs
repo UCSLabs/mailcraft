@@ -707,7 +707,7 @@ fn read_in(html: &str, claimed: Claimed, tables: bool, own_links: bool, keep_bre
     let capped = report && blocks_hit_cap(&blocks);
     let read = html.len().min(mailcraft_html::MAX_INPUT_WITH_PICTURES);
     let copies = read.saturating_mul(COPY_ALLOWANCE).saturating_add(COPY_FLOOR);
-    let mut reader = Reader { out: Vec::new(), claimed, copies, tables, short: false, keep_breaks, lines: 0, in_cell: false };
+    let mut reader = Reader { out: Vec::new(), claimed, copies, tables, short: false, keep_breaks, lines: 0, in_cell: false, after_h: false };
     reader.blocks(&blocks);
     let short = reader.short;
     let (lead, trail) = edge_blank_lines(html);
@@ -853,6 +853,8 @@ struct Reader {
     /// document: each paragraph may keep [`MAX_PARAGRAPHS`] lines, and the document may keep
     /// that many in total. Past it, a later line is not made into a run.
     lines: usize,
+    /// The last item of an outermost list was `h.`.
+    after_h: bool,
     /// The cells of a table that is kept are read: they hold text alone, so a line in one is left out.
     in_cell: bool,
 }
@@ -980,6 +982,7 @@ impl Reader {
                     short: false,
                     keep_breaks: false,
                     lines: 0,
+                    after_h: false,
                     in_cell: true,
                 };
                 reader.blocks(&cell.blocks);
@@ -1017,19 +1020,50 @@ impl Reader {
     /// `space` blank lines below one. They are that item's when the list goes on: paragraphs of
     /// their own would end it, and its numbers start again.
     fn gap_before(&mut self, item: Option<(&Marker, u8)>, space: u8) {
-        // (A first item that is in no other list may be the first of another list.)
-        let goes_on = item.is_some_and(|(marker, depth)| depth > 0 || matches!(marker, Marker::Number(n) if *n > 1));
+        // Whether it is an item after the first of its list, as far as its marker says.
+        let later = match item {
+            Some((Marker::Label(label), depth)) => {
+                let label = label.trim_end_matches(['.', ')']).to_ascii_lowercase();
+                // (`i.` is the first of a Roman list, or what follows `h.`.)
+                let letter = label != "a" && (label != "i" || self.after_h) && label.bytes().all(|b| b.is_ascii_lowercase());
+                if depth == 0 {
+                    self.after_h = label == "h";
+                }
+                label.parse::<u32>().map_or(letter, |n| n > 1)
+            }
+            Some((marker @ (Marker::Number(_) | Marker::Bullet), depth)) => {
+                self.after_h &= depth > 0;
+                matches!(marker, Marker::Number(n) if *n > 1)
+            }
+            _ => false,
+        };
         let ruled = |p: &Paragraph| p.runs.last().is_some_and(|r| r.rule);
         let between = |p: &Paragraph| p.list == ListKind::None && p.runs.iter().all(|r| r.rule);
-        let at = self.out.len().saturating_sub(self.out.iter().rev().take_while(|p| goes_on && between(p)).count());
-        if at > 0 && self.out.get(at).is_some_and(ruled) {
+        let deeper = item.filter(|(_, depth)| *depth > 0);
+        let at = self.out.len().saturating_sub(self.out.iter().rev().take_while(|p| (later || deeper.is_some()) && between(p)).count());
+        // The first item of a list in another goes on in that one, when that one is still open; below
+        // a numbered item as deep as it is, with no list around both, it starts a list of its own.
+        let goes_on = later
+            || deeper.is_some_and(|(marker, depth)| {
+                let (list, level) = list_of(marker, depth.min(MAX_LEVEL));
+                let mut above = self.out.iter().take(at).rev().take_while(|p| p.list != ListKind::None);
+                list != ListKind::Numbered
+                    || above.clone().next().is_none_or(|p| (p.list, p.level) != (list, level))
+                    || above.any(|p| p.level < level)
+            });
+        let of_list = at.checked_sub(1).and_then(|i| self.out.get(i)).is_some_and(|p| p.list != ListKind::None);
+        if goes_on && of_list && self.out.iter().skip(at).any(ruled) {
             let lines = self.out.split_off(at);
-            if let Some(item) = self.out.last_mut().filter(|p| p.list != ListKind::None) {
+            if let Some(item) = self.out.last_mut() {
                 for p in lines {
-                    item.runs.extend(if p.runs.is_empty() { vec![Run::plain(LINE_BREAK.to_string())] } else { p.runs });
+                    if p.runs.is_empty() {
+                        // (A line of text is ended by a break of its own.)
+                        let breaks = 1 + usize::from(item.runs.last().is_some_and(|r| !r.rule && !r.text.ends_with(LINE_BREAK)));
+                        item.runs.push(Run::plain(LINE_BREAK.to_string().repeat(breaks)));
+                        self.lines = self.lines.saturating_add(1);
+                    }
+                    item.runs.extend(p.runs);
                 }
-            } else {
-                self.out.extend(lines);
             }
         }
         match self.out.last_mut().filter(|p| goes_on && space > 0 && p.list != ListKind::None && ruled(p)) {
