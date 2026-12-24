@@ -3498,7 +3498,8 @@ fn tally(rows: &mut HashMap<String, Tally>, full: &mut bool, a: &Address, date: 
 impl SendCounts {
     /// Whether they still say what a count made at `now` would.
     fn stand(&self, now: i64) -> bool {
-        !self.ahead || now.abs_diff(self.at) < RECOUNT_AHEAD
+        // (A clock put back may leave any of the mail ahead of it.)
+        now >= self.at && (!self.ahead || now.abs_diff(self.at) < RECOUNT_AHEAD)
     }
 
     /// How many addresses are counted.

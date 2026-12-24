@@ -167,6 +167,16 @@ fn a_report_dated_ahead_counts_once_the_clock_is_near() {
     assert!(!offered(&s, REX));
 }
 
+/// A clock put back is one the counts were not made by: they are made again, with nothing changed in
+/// the mailbox.
+#[test]
+fn a_clock_put_back_has_the_reports_looked_at_again() {
+    let mut s = bounced();
+    assert!(!offered(&s, REX));
+    s.clock.now = Some(now() - 48 * HOUR);
+    assert!(offered(&s, REX), "the report is from too far ahead now");
+}
+
 /// However many reports answer nothing the owner sent, and however often one is repeated, the
 /// one that does answer counts.
 #[test]
