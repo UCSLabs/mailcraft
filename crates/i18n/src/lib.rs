@@ -47,6 +47,8 @@ mod portuguese_tests;
 #[cfg(test)]
 mod rtl_tests;
 #[cfg(test)]
+mod russian_tests;
+#[cfg(test)]
 mod said_tests;
 #[cfg(test)]
 mod slovenian_tests;
