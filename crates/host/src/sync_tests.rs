@@ -173,9 +173,9 @@ fn a_refused_sign_in_asks_the_owner_again_and_an_account_of_another_kind_is_the_
     assert!(matches!(sr.what_to_run(&h, &mut s, &c), Step::Started { .. }));
     assert_eq!(until_over(&mut sr, &mut s, &c), Taken::SignInAgain { account: id, consent: false, errors: Vec::new() });
 
-    let (mut imap, _) = session(AccountKind::Imap);
+    let (mut imap, _) = session(AccountKind::Jmap);
     let mut sr = SendReceive::new();
-    assert!(matches!(sr.what_to_run(&h, &mut imap, &c), Step::Unsupported { kind: AccountKind::Imap, .. }));
+    assert!(matches!(sr.what_to_run(&h, &mut imap, &c), Step::Unsupported { kind: AccountKind::Jmap, .. }));
 }
 
 #[test]
@@ -359,7 +359,7 @@ fn a_busy_calendar_job_makes_the_account_wait_and_another_kind_is_the_front_ends
     assert!(matches!(sr.what_to_run(&h, &mut s, &c), Step::Started { account } if account == id));
 
     // An account of another kind is handed back and not left out: the front end runs it.
-    let (mut imap, other) = session(AccountKind::Imap);
+    let (mut imap, other) = session(AccountKind::Jmap);
     let mut sr = SendReceive::new();
     let c = ctx(&store, 10_000.0);
     assert!(matches!(sr.what_to_run(&h, &mut imap, &c), Step::Unsupported { account, .. } if account == other));
@@ -482,7 +482,7 @@ fn an_account_held_back_is_in_no_round_until_let_go() {
     let mut s = Session::at(mailcraft_model::Mailbox::with_local_account("", ""), 1_791_993_600, 0);
     let added = s.run("account.add", &serde_json::json!({"email": "ada@example.org", "kind": "microsoft"})).unwrap();
     let a = added["id"].as_u64().unwrap();
-    for mut sr in [SendReceive::default(), SendReceive::default().graph_only()] {
+    for mut sr in [SendReceive::default(), SendReceive::default().own_kinds_only()] {
         assert!(sr.eligible(&s, a));
         sr.hold(a, true);
         assert!(sr.held(a) && !sr.eligible(&s, a));

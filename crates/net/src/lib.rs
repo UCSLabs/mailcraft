@@ -93,9 +93,11 @@ mod xml_text;
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]
 mod custom_oauth_sync_tests;
-#[cfg(test)]
+/// The fake IMAP and SMTP servers of the tests, on this machine alone; never in a build that isn't a test's.
+#[cfg(any(test, feature = "stand-in"))]
 #[cfg(not(target_arch = "wasm32"))]
-mod fake;
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
+pub mod fake;
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]
 mod tests;

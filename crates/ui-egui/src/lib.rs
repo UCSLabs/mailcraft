@@ -6831,15 +6831,7 @@ impl MailApp {
             let last = pieces.last().is_some_and(|piece| !piece.partial);
             let downloading = pieces.iter().any(|piece| !piece.folders.is_empty());
             let signed_in = pieces.iter().any(|piece| piece.step.as_ref().is_some_and(|step| step.stage.signed_in()));
-            let refused = pieces.iter().any(|piece| {
-                piece.auth_refused.unwrap_or_else(|| {
-                    piece.errors.iter().any(|e| {
-                        let e = e.to_lowercase();
-                        // Microsoft's word for a token that ran out during the run.
-                        e.contains("sign-in") || e.contains("sign in") || e.contains("accesstokenexpired")
-                    })
-                })
-            });
+            let refused = pieces.iter().any(mailcraft_host::imap::sign_in_refused);
             self.sync_refused |= refused;
             if signed_in {
                 self.keep_accepted_password(account);
@@ -6893,13 +6885,15 @@ impl MailApp {
             // the same Send/Receive, and a second refusal there waits for the next one.)
             let retried = if called_off { self.token_retried.contains(&account) } else { self.token_retried.remove(&account) };
             let totals = std::mem::take(&mut self.sync_totals);
+            let own_outgoing = self.session.mailbox.account(account).is_some_and(|a| a.outgoing_own_sign_in);
+            let refused = std::mem::take(&mut self.sync_refused);
+            let verdict = mailcraft_host::imap::Verdict::of(refused, &totals, own_outgoing);
             // The outgoing password is kept once that server took it (#1089), even when the run
             // was called off later: a run whose SMTP sign-in never happened proves nothing,
             // whatever the incoming server did. Only for the sign-in the run used: one whose name
             // changed while it was under way is another's (`smtp_key`).
             let smtp_key = self.session.mailbox.account(account).map(|a| Self::secret_key("smtp", a));
-            if totals.smtp_signed_in == Some(true)
-                && totals.smtp_auth_refused != Some(true)
+            if verdict.keep_outgoing
                 && self.ui.remember_sign_in
                 && let Some((key, sent)) = self.sync_outgoing_password.take()
                 && smtp_key.as_ref() == Some(&key)
@@ -6909,8 +6903,7 @@ impl MailApp {
             // A refusal of the outgoing server's own password forgets that one (#1089): only the
             // password that run used, for the sign-in it used; one saved in Account Settings while
             // it was under way is newer and is kept.
-            let outgoing = totals.smtp_auth_refused == Some(true);
-            if outgoing {
+            if verdict.forget_outgoing {
                 let same = self.sync_outgoing_password.as_ref().is_some_and(|(key, used)| {
                     smtp_key.as_ref() == Some(key) && self.outgoing_passwords.get(&account).is_some_and(|held| **held == **used)
                 });
@@ -6922,15 +6915,10 @@ impl MailApp {
                     }
                 }
             }
-            // With an outgoing sign-in of its own the run's refusal is the incoming server's
-            // alone (the outgoing one's is `smtp_auth_refused`), so both are forgotten when both
-            // refused; otherwise an outgoing refusal never forgets the account's password.
-            let own_outgoing = self.session.mailbox.account(account).is_some_and(|a| a.outgoing_own_sign_in);
-            let refused = std::mem::take(&mut self.sync_refused);
             if refused {
                 // Forget the password so the next try asks again, and the access token so the
                 // next try renews it (the refresh token stays for that).
-                if !outgoing || own_outgoing {
+                if verdict.forget {
                     self.passwords.remove(&account);
                     if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
                         let key = Self::secret_key("password", a);
@@ -6946,9 +6934,8 @@ impl MailApp {
                     }
                 }
             } else if totals.errors.is_empty() {
-                // It went through: this password is worth remembering, if no piece said so before
-                // (a run called off may have been before it signed in, and proves nothing).
-                if !totals.stopped {
+                // It went through: this password is worth remembering, if no piece said so before.
+                if verdict.keep {
                     self.keep_accepted_password(account);
                 }
                 // And nothing is left of the last run's problems.
