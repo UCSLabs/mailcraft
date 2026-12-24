@@ -19,6 +19,7 @@ fn server() -> DavServer {
             ctag: "CTAG-1".into(),
             ..Default::default()
         }],
+        documents_by_etag: true,
         other: Default::default(),
     }
 }
@@ -483,6 +484,29 @@ fn a_home_written_another_way_is_the_same_home() {
         ] {
             assert_eq!(was(a).left_by(&now(other)), [book], "{a} {other}");
         }
+    }
+}
+
+/// A home typed with `@` holds what its server lists under `%40`, and the other way round (#2956).
+#[test]
+fn a_home_spelled_otherwise_than_its_collections_keeps_them() {
+    let team = "https://dav.example.org/team/";
+    for (home, held) in [("o@example.org", "o%40example.org"), ("o%40example.org", "o@example.org"), ("a+b@example.org", "a%2bb%40example.org")] {
+        let work = format!("https://dav.example.org/{held}/work/");
+        let was = DavServer {
+            calendar_homes: vec![format!("https://dav.example.org/{home}/"), team.into()],
+            collections: vec![crate::DavCollectionState { href: work.clone(), ..Default::default() }],
+            ..Default::default()
+        };
+        let now = |homes: &[&str]| DavServer {
+            calendar_homes: homes.iter().map(|h| format!("https://dav.example.org/{h}/")).collect(),
+            ..Default::default()
+        };
+        assert!(was.left_by(&now(&[home])).is_empty(), "{home}: another home taken away");
+        assert!(was.left_by(&now(&[held])).is_empty(), "{home}: written the other way");
+        assert!(was.left_by(&now(&[&format!("{home}/work")])).is_empty(), "{home}: narrowed to it");
+        assert_eq!(was.left_by(&now(&["team"])), [work.as_str()]);
+        assert_eq!(was.left_by(&now(&["o%2540example.org"])), [work.as_str()], "an escaped percent sign is another name");
     }
 }
 
