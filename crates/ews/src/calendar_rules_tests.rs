@@ -915,8 +915,8 @@ fn an_answer_with_two_lists_of_folders_is_no_whole_view() {
     }
 }
 
-/// A page that doesn't say what it holds, or that ends before the count it gives, leaves the list of
-/// calendars unfinished, wherever it comes among the pages, and so does one of Deleted Items:
+/// A page that doesn't say what it holds, or that ends before or past the count it or a page before
+/// it gives, leaves the list of calendars unfinished, wherever it comes, and so does one of Deleted Items:
 /// nothing here goes for not being in such a list (CodeRabbit on #3243).
 #[test]
 fn a_page_that_holds_something_back_leaves_the_calendar_list_unfinished() {
@@ -946,12 +946,16 @@ fn a_page_that_holds_something_back_leaves_the_calendar_list_unfinished() {
     for (case, deleted, first, second, whole) in [
         ("clean", none(), one("c-1"), one("c-2"), true),
         ("clean, with counts", (none().0, r#" TotalItemsInView="0""#), (list("c-1"), count), (list("c-2"), count), true),
-        ("a count smaller than what came", none(), one("c-1"), (list("c-2"), few), true),
+        ("a count smaller than what came", none(), one("c-1"), (list("c-2"), few), false),
         ("two lists on the first page", none(), two("c-1"), one("c-2"), false),
         ("two lists on the last page", none(), one("c-1"), two("c-2"), false),
         ("two lists in Deleted Items", ("<t:Folders/><t:Folders/>".to_owned(), ""), one("c-1"), one("c-2"), false),
         ("nothing said in Deleted Items", (String::new(), ""), one("c-1"), one("c-2"), false),
         ("an end before the count", none(), one("c-1"), (list("c-2"), more), false),
+        ("an end before the count of the page before", none(), (list("c-1"), more), one("c-2"), false),
+        ("the count of the page before", none(), (list("c-1"), count), one("c-2"), true),
+        ("a last page that corrects the count", none(), (list("c-1"), more), (list("c-2"), count), true),
+        ("an end past the count in Deleted Items", (list("d-1"), r#" TotalItemsInView="0""#), one("c-1"), one("c-2"), false),
         ("an end before the count in Deleted Items", (none().0, few), one("c-1"), one("c-2"), false),
         ("a count that is none", none(), (list("c-1"), not_one), one("c-2"), false),
     ] {

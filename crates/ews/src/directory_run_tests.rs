@@ -535,6 +535,13 @@ fn a_run_counts_full_dictionaries_against_its_budget() {
     assert!(held <= 32 * 1024 * 1024, "{held}");
 }
 
+/// A stand-in's answer whose view counts `more` than it did, for what a test puts in beside.
+fn counting_more(answer: &str, more: u32) -> String {
+    let (before, after) = answer.split_once("TotalItemsInView=\"").unwrap();
+    let (count, after) = after.split_once('"').unwrap();
+    format!("{before}TotalItemsInView=\"{}\"{after}", count.parse::<u32>().unwrap() + more)
+}
+
 /// A run that listed the address books whole carries the whole set along — a book whose
 /// contacts couldn't be read is still listed — so the merge can tell what the server dropped;
 /// a listing that didn't come whole says nothing.
@@ -555,6 +562,7 @@ fn a_run_carries_the_whole_set_of_address_books() {
                 let text = text.replace("<t:Folders/>", "<t:Folders></t:Folders>");
                 if let Some(at) = text.find("</t:Folders>") {
                     let mut text = format!("{}{extra}{}", &text[..at], &text[at..]);
+                    text = counting_more(&text, 1);
                     if self.last == "false" {
                         text = text.replace("IncludesLastItemInRange=\"true\"", "IncludesLastItemInRange=\"false\"");
                     }
@@ -748,7 +756,7 @@ fn a_run_reads_no_more_calendar_notes_than_one_run_may_hold_and_deletes_nothing(
                     .iter()
                     .map(|id| format!(r#"<t:CalendarFolder><t:FolderId Id="{id}" ChangeKey="k"/><t:DisplayName>{id}</t:DisplayName><t:FolderClass>IPF.Appointment</t:FolderClass></t:CalendarFolder>"#))
                     .collect();
-                let text = text.replacen("</t:Folders>", &format!("{extra}</t:Folders>"), 1);
+                let text = counting_more(&text.replacen("</t:Folders>", &format!("{extra}</t:Folders>"), 1), 2);
                 return Ok(crate::http::HttpResponse::new(200, text.into_bytes()));
             }
             if body.contains("<m:GetItem") {

@@ -629,6 +629,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut complete = false;
         let mut whole_so_far = deleted_told;
         let mut offset = 0u32;
+        let mut counted = None;
         for _ in 0..MAX_PAGES {
             let mut find = FindFolder::new(DistinguishedFolder::MessageRoot, true, offset, 512);
             if let Some(address) = mailbox {
@@ -649,7 +650,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let before = page.listed;
             // (One the server listed that couldn't be read, or a page that doesn't say what it
             // holds: the list isn't whole, whatever the pages after it say.)
-            let unread = page.holds_back(offset);
+            let unread = page.holds_back(offset, &mut counted);
             all.extend(page.folders.into_iter().filter(|folder| folder.class.eq_ignore_ascii_case(class) && !deleted.contains(&folder.id)));
             if all.len() > MAX_FOLDERS_LISTED {
                 // (A mailbox with more calendars than are kept: what was listed is not the whole.)
@@ -676,6 +677,7 @@ impl<E: HttpExchange> Run<'_, E> {
     async fn deleted_of(&mut self, class: &str, mailbox: Option<&str>) -> Result<(HashSet<FolderId>, bool), Asked> {
         let mut deleted = HashSet::new();
         let mut offset = 0u32;
+        let mut counted = None;
         for _ in 0..MAX_PAGES {
             let mut find = FindFolder::new(DistinguishedFolder::DeletedItems, true, offset, 512);
             if let Some(address) = mailbox {
@@ -690,7 +692,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             };
             // (One listed that couldn't be read may be one of them.)
-            let whole = !page.holds_back(offset);
+            let whole = !page.holds_back(offset, &mut counted);
             for folder in page.folders.into_iter().filter(|folder| folder.class.eq_ignore_ascii_case(class)) {
                 if deleted.len() >= MAX_FOLDERS_LISTED {
                     return Ok((deleted, false));
