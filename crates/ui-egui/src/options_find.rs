@@ -22,12 +22,30 @@ fn slot() -> egui::Id {
     egui::Id::unique("options_find")
 }
 
+/// `text` as it is compared: the words the mail search reads in it, where case and accents don't
+/// count (Turkish `İkinci` is `ikinci`), with a space between two that something stands between.
+/// What is typed is found anywhere in it, not only at the start of a word.
+fn folded(text: &str) -> String {
+    let mut out = String::new();
+    let mut end = 0;
+    mailcraft_model::words::each_at(text, |word, at| {
+        if !out.is_empty() && at.start != end {
+            out.push(' ');
+        }
+        out.push_str(word);
+        end = at.end;
+        false
+    });
+    out
+}
+
 /// Which settings the page shows. Every setting asks [`Finder::shows`] before it is drawn.
 #[derive(Default)]
 pub(crate) struct Finder {
     /// What is typed, as it is typed.
     query: String,
-    /// Its words in lower case: a setting has to have them all.
+    /// Its words, [`folded`]: a setting has to have them all. (One of nothing but punctuation
+    /// asks for nothing.)
     words: Vec<String>,
     /// The section being drawn.
     section: String,
@@ -40,7 +58,11 @@ pub(crate) struct Finder {
 
 impl Finder {
     pub(crate) fn new(query: &str) -> Self {
-        Self { query: query.trim().to_string(), words: query.split_whitespace().map(str::to_lowercase).collect(), ..Self::default() }
+        Self {
+            query: query.trim().to_string(),
+            words: query.split_whitespace().map(folded).filter(|word| !word.is_empty()).collect(),
+            ..Self::default()
+        }
     }
 
     /// The box itself, with the keyboard in it when the page opens. `whole` empties it first, for
@@ -89,14 +111,14 @@ impl Finder {
 
     /// Whether the words typed are all among `texts` (a setting's label, what it says on hover,
     /// other words for it) or in its section's name.
-    fn matches(&self, texts: &[&str]) -> bool {
+    pub(crate) fn matches(&self, texts: &[&str]) -> bool {
         if self.words.is_empty() {
             return true;
         }
-        let mut hay = self.section.to_lowercase();
+        let mut hay = folded(&self.section);
         for text in texts {
             hay.push('\n');
-            hay.push_str(&text.to_lowercase());
+            hay.push_str(&folded(text));
         }
         self.words.iter().all(|word| hay.contains(word.as_str()))
     }

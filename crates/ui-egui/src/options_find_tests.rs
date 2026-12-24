@@ -8,11 +8,54 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use mailcraft_engine::Session;
 use serde_json::json;
 
+use crate::options_find::Finder;
 use crate::{MailApp, Services};
+
+/// A computer that shows desktop alerts.
+struct Alerts;
+
+impl crate::alerts::AlertHost for Alerts {
+    fn show(&self, _: &crate::alerts::DesktopAlert) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// A computer with one spelling dictionary.
+struct Speller;
+
+impl mailcraft_spell::HostChecker for Speller {
+    fn locales(&self) -> Vec<String> {
+        vec!["it-IT".into()]
+    }
+
+    fn check(&self, _: &str, _: &str) -> Option<Vec<std::ops::Range<usize>>> {
+        None
+    }
+
+    fn suggest(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// Stand-ins for what the computer may have: a setting is on the page only where its service is,
+/// so without them it would never be looked for here (malard on #3237).
+fn services() -> Services {
+    Services {
+        alert: Some(Box::new(Alerts)),
+        spelling: Some(Box::new(Speller)),
+        attachment_preview: Some(crate::attachment_preview::Host { pdf: true, images: true, render: Box::new(|_| std::sync::mpsc::channel().1) }),
+        ..Services::default()
+    }
+}
 
 fn options() -> Harness<'static, MailApp> {
     let now = 1_791_993_600;
-    let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(now, 0), now, 0), Services::default());
+    let mut session = Session::at(mailcraft_engine::sample::mailbox(now, 0), now, 0);
+    // (A Microsoft account, for the settings only one has.)
+    if let Some(account) = session.mailbox.accounts.first_mut() {
+        account.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Microsoft, ..Default::default() });
+    }
+    let mut app = MailApp::new(session, services());
     app.autosave = false;
     app.session.driver.set_auto_sync(false);
     let mut w = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
@@ -78,6 +121,36 @@ fn every_setting_is_found_by_its_own_label() {
         assert!(settings(&w).contains(&name), "{name}");
         clear(&mut w);
     }
+}
+
+/// malard on #3237: the settings that are there only with their service are on the page here, so
+/// that the test above looks for them too.
+#[test]
+fn the_settings_that_wait_for_a_service_are_looked_for_too() {
+    let names = settings(&options());
+    for name in [
+        "Hide names and subjects in desktop alerts and window titles",
+        "Default spelling language",
+        "Preview attachments with local PdfCraft and PhotoCraft",
+        "Show the Favorites from Outlook in the folder pane",
+    ] {
+        assert!(names.iter().any(|n| n == name), "{name}: {names:?}");
+    }
+}
+
+/// malard on #3237: Turkish `İkinci` is two characters in lower case, and wasn't found by `ikinci`.
+#[test]
+fn case_and_accents_dont_count_and_a_word_is_found_by_any_part_of_it() {
+    let found = |typed: &str, label: &str| Finder::new(typed).matches(&[label]);
+    assert!(found("ikinci", "İkinci saat dilimi"));
+    assert!(found("İKİNCİ", "İkinci saat dilimi"));
+    assert!(found("menu epingle", "Menu épinglé"));
+    assert!(found("mail", "S/MIME, Webmail"));
+    assert!(found("s/mime", "An S/MIME certificate"));
+    assert!(found("会議", "明日の会議"));
+    assert!(!found("議会", "明日の会議"));
+    assert!(!found("ikinci saatler", "İkinci saat dilimi"));
+    assert!(found("…", "anything"), "nothing but punctuation asks for nothing");
 }
 
 /// A setting drawn without asking the search stays on the page here.
