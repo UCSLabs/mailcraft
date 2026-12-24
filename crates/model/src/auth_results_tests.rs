@@ -1290,5 +1290,7 @@ fn a_verdict_in_the_servers_second_header_above_its_intake_vouches() {
     let spoof = mail(vec![h(r, unsigned), h(r, failed), h("Received", intake)]);
     assert!(!vouched(Some(&mail_de), &spoof));
     assert_eq!(failed_check(Some(&mail_de), &spoof), Some(Failed::Dmarc));
-    assert!(!vouches(vec![h(r, verdict), h(r, failed), h("Received", intake)]), "two that don't agree");
+    let split = mail(vec![h(r, verdict), h(r, failed), h("Received", intake)]);
+    assert!(!vouched(Some(&mail_de), &split), "two that don't agree");
+    assert_eq!(summary(Some(&mail_de), &split).unwrap().dmarc.as_deref(), Some("fail"), "what is told of it says so too");
 }

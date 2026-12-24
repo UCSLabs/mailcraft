@@ -712,7 +712,11 @@ pub fn summary(account: Option<&Account>, m: &Message) -> Option<Summary> {
         // A signature that passed is the news, whatever order the server listed them in.
         dkim: if signed.is_some() { Some("pass".into()) } else { first_of("dkim") },
         dkim_domain: signed.filter(|d| d.len() <= MAX_SUMMARY_DOMAIN),
-        dmarc: first_of("dmarc"),
+        // As [`failed_check`] tells it: of two the server's headers don't agree on, the failure.
+        dmarc: match failed_check(account, m) {
+            Some(Failed::Dmarc | Failed::DmarcPolicyNone) => Some("fail".into()),
+            _ => first_of("dmarc"),
+        },
     };
     (found.spf.is_some() || found.dkim.is_some() || found.dmarc.is_some()).then_some(found)
 }
