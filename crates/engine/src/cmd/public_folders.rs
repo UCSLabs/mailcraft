@@ -249,7 +249,7 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
 /// Whether an appointment on a mirror of `account` was made here and is on no server: it names no
 /// account, or this one with no name of the server's (it waited to go up, #3184 review), where no
 /// ordinary calendar of the account under the same number could be the one it is in.
-fn made_here(mb: &Mailbox, account: Id) -> impl Fn(&mailcraft_model::Event) -> bool + use<> {
+pub(crate) fn made_here(mb: &Mailbox, account: Id) -> impl Fn(&mailcraft_model::Event) -> bool + use<> {
     let ordinary: std::collections::HashSet<Id> =
         mb.calendars.iter().filter(|c| c.origin.account == account && c.group != mailcraft_model::PUBLIC_GROUP).map(|c| c.id).collect();
     move |e| {
@@ -661,13 +661,15 @@ pub fn is_mirror(mb: &Mailbox, id: Id) -> bool {
 /// Whether the appointment sits on a public folder's mirror. The number alone says only that a
 /// mirror stands under it: a repair can leave an ordinary calendar under the same number, and an
 /// appointment whose account names exactly one ordinary row belongs to that row, not to the
-/// mirror (#1270 review round 40). An appointment that names no account, or whose account names
-/// no single ordinary row, can't be told from the mirror's and waits out the refusal.
+/// mirror (#1270 review round 40). So does one made on this computer, which no server ever named,
+/// beside the mailbox's own row (CodeRabbit on #3243). An appointment with a server's name but no
+/// account, or whose account names no single ordinary row, can't be told from the mirror's and
+/// waits out the refusal.
 pub fn holds_on_mirror(mb: &Mailbox, e: &mailcraft_model::Event) -> bool {
     if !is_mirror(mb, e.calendar) {
         return false;
     }
-    if e.origin.account == 0 {
+    if e.origin.account == 0 && !(e.origin.id.is_empty() && e.origin.series.is_empty()) {
         return true;
     }
     let ordinary = mb

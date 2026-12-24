@@ -692,6 +692,9 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     // gives up its cached calendar — the pick stays on the account, so a later read brings the
     // calendar back into whatever room there is then, and the owner hears why it isn't here
     // (#1270 review).)
+    // (Mirrors that hold an appointment made here which no other calendar can take: they stay, and
+    // the table is over its limit until there is room, rather than the appointment gone.)
+    let mut holding: HashSet<(Id, String)> = HashSet::new();
     while out.calendars.len() > crate::cmd::remote::MAX_CALENDARS {
         // (A server's calendar a sync removed since the snapshot gives up its place before a
         // public mirror does: the server no longer has it, and the pick is the owner's. Never
@@ -712,6 +715,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
             .filter(|c| {
                 c.group == mailcraft_model::PUBLIC_GROUP
                     && out.account(c.origin.account).is_some_and(|a| a.opened_public.iter().any(|o| o.id == c.origin.id))
+                    && !holding.contains(&(c.origin.account, c.origin.id.clone()))
             })
             // (One whose number no other row shares gives up its place first: sweeping by the
             // number alone would take a sharing ordinary calendar and its queued edits with the
@@ -719,8 +723,19 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
             .min_by_key(|c| usize::from(out.calendars.iter().filter(|o| o.id == c.id).count() > 1))
             .map(|c| (c.id, c.origin.account, c.origin.id.clone(), c.name.clone()));
         let Some((id, account, origin, name)) = victim else { break };
-        waiting.push(name);
         let exclusive = out.calendars.iter().filter(|c| c.id == id).count() == 1;
+        // (An appointment made here that the undo put back on the mirror goes to a calendar of the
+        // mailbox's own first, as when the folder is closed: no read brings it back. Under a shared
+        // number only those naming the mirror's account leave with it, CodeRabbit on #3243.)
+        let unsent = crate::cmd::public_folders::made_here(&out, account);
+        let here = |e: &Event| e.calendar == id && unsent(e) && (exclusive || e.origin.account == account);
+        let made_here: Vec<Id> = out.events.values().filter(|e| here(e)).map(|e| e.id).collect();
+        if !made_here.iter().all(|event| crate::cmd::remote::keep_on_this_computer(&mut out, *event)) {
+            holding.insert((account, origin));
+            continue;
+        }
+        out.event_changes.retain(|c| c.kind != mailcraft_model::remote::EventChangeKind::Create || !made_here.contains(&c.event));
+        waiting.push(name);
         if exclusive {
             crate::cmd::remote::forget_calendars(&mut out, &[id]);
         } else {

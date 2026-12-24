@@ -3484,3 +3484,27 @@ fn a_listed_series_nobody_asked_about_that_changed_its_kind_is_told() {
         assert!(!read.gone.iter().any(|id| id == "a"), "{:?}", read.gone);
     }
 }
+
+/// A series asked about by name twice in one batch: the first row fails, the second answers a single
+/// outside the stretch, and the ask of its own for the first then answers the series. That answer
+/// came last, so the series stands (CodeRabbit on #3243).
+#[test]
+fn a_rows_own_ask_is_newer_than_the_batch_it_failed_in() {
+    let row = |key: &str, kind: &str, day: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="s-1" ChangeKey="{key}"/><t:UID>uid-1</t:UID><t:Start>{day}T09:00:00Z</t:Start><t:End>{day}T10:00:00Z</t:End><t:CalendarItemType>{kind}</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let series = |key: &str| row(key, "RecurringMaster", "2026-10-14");
+    let server = Script::new(&[view(""), whole(&[None, Some(row("k2", "Single", "2036-01-02"))]), whole(&[Some(series("k3"))]), view("")]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let mut room = crate::directory_run::EventsRoom::for_tests(8, 1 << 20);
+    let known = ["s-1".to_owned(), "s-1".to_owned()];
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&calendar_folder(), "", 0, 2_000_000_000, false, &known, &mut room)) else {
+        panic!("not read")
+    };
+    assert!(read.gone.is_empty(), "the older row takes nothing away: {:?}", read.gone);
+    let kept: Vec<(&str, &str)> = read.events.iter().map(|e| (e.id.as_str(), e.change_key.as_str())).collect();
+    assert_eq!(kept, [("s-1", "k3")], "the series rides as its own ask answered it");
+}

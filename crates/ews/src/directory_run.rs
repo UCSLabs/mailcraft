@@ -1531,7 +1531,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 continue;
             }
             match self.ask(&get.element(), &|reply| get.answer(reply).map(|items| (items, get.carries_extra(reply)))).await {
-                Ok((mut items, extra)) => {
+                Ok((items, extra)) => {
                     if extra {
                         // (The answer carried an item nobody asked for: the by-name retries
                         // below can settle every asked id on their own, and the stranger's
@@ -1580,9 +1580,14 @@ impl<E: HttpExchange> Run<'_, E> {
                     // the confirmation's own "not found" says the removal, as an out-of-order
                     // answer once did through its whole batch; the rest stay unread and keep
                     // the read from claiming to be whole (#1270 review, round 21).)
+                    // (Such an answer is newer than every row of the batch, so they are taken in after
+                    // it: were an id asked for twice in one batch, its other row would be the older
+                    // word, CodeRabbit on #3243.)
+                    let mut later: Vec<(String, directory::Got)> = Vec::new();
+                    let mut settled: HashSet<usize> = HashSet::new();
                     let mut asked_one = false;
                     if get.ids().len() > 1 {
-                        for (id, item) in get.ids().iter().zip(items.iter_mut()) {
+                        for (at, (id, item)) in get.ids().iter().zip(items.iter()).enumerate() {
                             if !matches!(item, directory::Got::Failed) || !by_name.contains(id) {
                                 continue;
                             }
@@ -1630,7 +1635,8 @@ impl<E: HttpExchange> Run<'_, E> {
                                             answered.remove(id);
                                             said_gone.insert(id.clone());
                                         }
-                                        *item = got;
+                                        settled.insert(at);
+                                        later.push((id.clone(), got));
                                     }
                                 }
                                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
@@ -1638,7 +1644,11 @@ impl<E: HttpExchange> Run<'_, E> {
                             }
                         }
                     }
-                    whole &= took(get.ids(), items, &mut out, &mut gone, answered, said_gone, changed_kind, room, by_name, expected, wanted)
+                    let rows = get.ids().iter().cloned().zip(items).enumerate().filter(|(at, _)| !settled.contains(at));
+                    let batch: (Vec<String>, Vec<directory::Got>) = rows.map(|(_, row)| row).unzip();
+                    for (ids, items) in [batch, later.into_iter().unzip()] {
+                        whole &= took(&ids, items, &mut out, &mut gone, answered, said_gone, changed_kind, room, by_name, expected, wanted);
+                    }
                 }
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 // An answer that can't be used (too big, too many parts, one item the reader

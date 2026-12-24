@@ -7812,7 +7812,8 @@ impl Mailbox {
                 .map(|c| (c.id, c.origin.account))
                 .collect();
             // (Nor can one of another account be the mirror's: it is that account's, and closing
-            // the pick would take it away. One whose account can't be told stays where it is.)
+            // the pick would take it away. One whose account can't be told may be anybody's: it
+            // stays, on this computer, as closing would take it too (CodeRabbit on #3243).)
             let stays_here = self.stays_here();
             let homeless: Vec<(Id, bool)> = self
                 .events
@@ -7821,10 +7822,10 @@ impl Mailbox {
                     alone.get(&e.calendar).is_some_and(|mirror| match split_meant(e) {
                         Some(0) => e.origin.id.is_empty(),
                         Some(owner) => owner != *mirror,
-                        None => false,
+                        None => true,
                     })
                 })
-                .map(|e| (e.id, stays_here(e)))
+                .map(|e| (e.id, stays_here(e) || split_meant(e).is_none()))
                 .collect();
             // (Where the mailbox has a calendar of its own, that is the home — the same one the
             // orphan pass would have chosen; only when none stands does one get made. What no

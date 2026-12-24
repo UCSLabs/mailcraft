@@ -1978,3 +1978,34 @@ fn an_answer_finds_an_appointment_that_can_not_be_told_from_a_mirrors() {
     crate::cmd::remote::apply_event_outcomes(&mut s, &uploaded).unwrap();
     assert_eq!(s.mailbox.event(event).unwrap().origin.change_key, "ck-new");
 }
+
+/// A cut into another account's calendar is judged by that calendar, not by a read-only mirror of
+/// the account the appointment comes from that has the same number (CodeRabbit on #3243).
+#[test]
+fn a_cut_is_judged_by_the_calendar_it_goes_to() {
+    let (mut s, account) = session();
+    s.clock.now = Some(NOW);
+    let (_, event) = own_calendar_with_an_appointment(&mut s, account);
+    let ben = s
+        .run(
+            "account.add",
+            &json!({"email": "ben@example.org", "kind": "exchange", "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let target = 9_000;
+    s.mailbox.calendars.push(mailcraft_model::Calendar {
+        id: target,
+        name: "Bens".into(),
+        rights: Rights::Edit,
+        origin: mailcraft_model::Origin { account: ben, id: "bens-work".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let at = s.mailbox.calendars.len();
+    mirror_row(&mut s, at, target, account, "pf-h");
+    let start = s.mailbox.event(event).unwrap().start.iso();
+    s.run("calendar.paste", &json!({"items": [{"id": event}], "start": start, "calendar": target, "cut": true})).unwrap();
+    let moved = s.mailbox.event(event).unwrap();
+    assert_eq!((moved.calendar, moved.origin.account), (target, ben));
+}

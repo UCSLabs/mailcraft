@@ -1483,7 +1483,7 @@ fn says_nothing(mailbox: &Mailbox, change: &EventChange) -> bool {
 /// Whether it is kept so. One whose number a public folder's calendar has too (a damaged file) is
 /// taken only when no other can be made: the event would be held for the public folder's (#3184
 /// review).
-pub(super) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
+pub(crate) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
     if mailbox.event(id).is_none() {
         return false;
     }

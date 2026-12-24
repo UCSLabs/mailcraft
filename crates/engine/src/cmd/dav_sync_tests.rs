@@ -4153,3 +4153,18 @@ fn a_created_appointment_is_taken_in_once_beside_a_public_mirror() {
         }
     }
 }
+
+/// Such an appointment can be forwarded, as any made here; the mirror's own still can't
+/// (CodeRabbit on #3243).
+#[test]
+fn an_appointment_made_here_beside_a_public_mirror_is_forwarded() {
+    for first in [false, true] {
+        let (mut s, _) = session();
+        let own = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).unwrap().id;
+        let (_, theirs) = mirror_under(&mut s, own, first);
+        let mine = s.mailbox.add_event(mailcraft_model::Event { calendar: own, title: "Mine".into(), ..Default::default() }).unwrap();
+        let mut forward = |id: Id| s.run("calendar.forward", &json!({"id": id, "to": "dana@example.org", "send": true}));
+        assert!(forward(theirs).unwrap_err().to_string().contains("public folder"), "first: {first}");
+        forward(mine).unwrap();
+    }
+}

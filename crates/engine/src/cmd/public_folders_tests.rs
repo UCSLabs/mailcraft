@@ -6537,3 +6537,48 @@ fn an_appointment_kept_from_a_closing_folder_keeps_off_another_folders_number() 
     assert!(s.mailbox.calendar(kept.calendar).is_some_and(|c| c.origin.is_local()));
     assert!(!super::holds_on_mirror(&s.mailbox, kept), "in calendar {}", kept.calendar);
 }
+
+/// An undo that puts an appointment made here back on a mirror, and then has no room for the
+/// mirror, keeps the appointment in a calendar of the mailbox's own; with no such calendar and no
+/// room for one, the mirror stays (CodeRabbit on #3243).
+#[test]
+fn the_trim_keeps_an_appointment_made_here() {
+    use mailcraft_model::Event;
+    for own in [true, false] {
+        let (mut s, account) = session();
+        s.mailbox.account_mut(account).unwrap().opened_public = listing();
+        let mut then = s.mailbox.clone();
+        then.calendars.clear();
+        if own {
+            then.calendars.push(Calendar { id: 900, name: "Mine".into(), ..Default::default() });
+        }
+        then.calendars.push(Calendar {
+            id: 5_010,
+            group: mailcraft_model::PUBLIC_GROUP.into(),
+            rights: Rights::Read,
+            origin: Origin { account, id: "pf-holidays".into(), ..Default::default() },
+            ..Default::default()
+        });
+        then.calendars.push(Calendar { id: 4_000, origin: Origin { account, id: "own-other".into(), ..Default::default() }, ..Default::default() });
+        let origin = Origin { account, id: "pf-ev".into(), ..Default::default() };
+        let mine = then.add_event(Event { calendar: 5_010, title: "Dentist".into(), ..Default::default() }).unwrap();
+        let theirs = then.add_event(Event { calendar: 5_010, title: "Fair".into(), origin, ..Default::default() }).unwrap();
+        while then.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
+            let id = 10_000 + then.calendars.len() as u64;
+            then.calendars.push(Calendar { id, origin: Origin { account, id: format!("fill-{id}"), ..Default::default() }, ..Default::default() });
+        }
+        let mut now = then.clone();
+        now.calendars.retain(|c| c.origin.id != "own-other");
+        now.calendars.push(Calendar {
+            id: 6_000,
+            subscription: Some(mailcraft_model::subscription::Subscription { host: "cal.example.org".into(), ..Default::default() }),
+            ..Default::default()
+        });
+        let touched = crate::undo::Touched::with_calendars(&[(account, "own-other")]);
+        let (back, _) = crate::undo::keep_in_step(then, &touched, &now, mailcraft_i18n::Lang::English);
+        let kept = back.event(mine).expect("the appointment made here stands");
+        assert_eq!(kept.calendar, if own { 900 } else { 5_010 }, "own: {own}");
+        assert_eq!(back.calendars.iter().any(|c| c.id == 5_010), !own, "own: {own}");
+        assert_eq!(back.event(theirs).is_some(), !own, "the folder's own copy goes with the mirror, own: {own}");
+    }
+}
