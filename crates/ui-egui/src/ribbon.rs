@@ -212,12 +212,13 @@ impl Menu {
 pub(crate) fn usable(app: &MailApp, ctx: &egui::Context, item: &Item) -> bool {
     match (&item.command, item.menu) {
         (Some((command, params)), _) => {
-            let explicit_attachment =
-                matches!(*command, "mail.openAttachment" | "mail.removeAttachment" | "mail.saveAttachment" | "mail.saveAllAttachments")
-                    && params
-                        .get("id")
-                        .and_then(Value::as_u64)
-                        .is_some_and(|id| crate::attachment_preview::target(app, app.hit.window(), id).is_some());
+            let explicit_attachment = matches!(
+                *command,
+                "mail.openAttachment" | "mail.openAttachmentWith" | "mail.removeAttachment" | "mail.saveAttachment" | "mail.saveAllAttachments"
+            ) && params
+                .get("id")
+                .and_then(Value::as_u64)
+                .is_some_and(|id| crate::attachment_preview::target(app, app.hit.window(), id).is_some());
             explicit_attachment || crate::text_menu::compose_clipboard_enabled(app, ctx, command).unwrap_or_else(|| app.enabled(command))
         }
         (None, Some(menu)) => menu_usable(app, menu),
@@ -744,9 +745,12 @@ fn home_calendar(app: &MailApp) -> Tab {
             ];
             // Another time can be proposed for a meeting that an account's server keeps, when
             // its organizer takes proposals (never from a calendar that can only be read here).
-            let kept = mailcraft_engine::cmd::remote::keeper(&app.session.mailbox, &event.origin).is_some()
-                && !mailcraft_engine::cmd::calendar::only_read(&app.session, event.calendar);
-            if kept && event.origin.guest && event.response_options.allow_proposals {
+            let kept = mailcraft_engine::cmd::remote::keeper(&app.session.mailbox, &event.origin).is_some();
+            if kept
+                && event.origin.guest
+                && event.response_options.allow_proposals
+                && mailcraft_engine::cmd::calendar::may_alter(&app.session, event).is_ok()
+            {
                 answers.push(Item::small("proposeTime", "Propose New Time", "Propose New Time", "calendar.propose", no()).at(4, 5));
             }
             answers.push(Item::small("reply", "Reply by Email", "Write to the organizer without answering", "calendar.respondEmail", no()).at(4, 6));
@@ -1399,6 +1403,7 @@ fn view(app: &MailApp) -> Tab {
 fn view_of_any(app: &MailApp) -> Tab {
     let v = &app.session.view;
     let (tight, shade) = (app.session.prefs.tight_spacing, app.session.prefs.shade_rows);
+    let highlight_unread = app.session.prefs.highlight_unread;
     let mut layout = vec![
         Item::big("folderPane", "Folder\nPane", "view.folderPane", no()).checked(v.folder_pane || v.folder_list).at(0, 1),
         Item::big_menu("readingPane", "readingPane", "Reading\nPane", "Reading Pane", Menu::ReadingPane).at(0, 2),
@@ -1419,6 +1424,7 @@ fn view_of_any(app: &MailApp) -> Tab {
                 Item::big_menu("preview", "previewLines", "Message\nPreview", "Message Preview", Menu::Preview).at(1, 3),
                 Item::big("density", "Tighter\nSpacing", "view.density", no()).checked(tight).at(1, 4),
                 Item::big("shadeRows", "Shade\nRows", "view.shadeRows", no()).checked(shade).at(1, 4),
+                Item::big("highlightUnread", "Highlight\nUnread", "view.highlightUnread", no()).checked(highlight_unread).at(1, 4),
             ],
         ),
         g(
@@ -1482,6 +1488,7 @@ struct FolderSearch {
 
 /// A folder as Move to Folder, Copy to Folder and the Move Items and Copy Items dialogs list it.
 /// Built in one pass over the mailbox when the list opens, not on every frame (#1176).
+#[derive(Clone)]
 pub(crate) struct FolderRow {
     pub(crate) id: Id,
     /// Its name, shown indented under its account's heading.
@@ -1493,7 +1500,8 @@ pub(crate) struct FolderRow {
     pub(crate) fold: String,
     /// The account it is in, as a search's match names it (`Name (address)`).
     pub(crate) account: String,
-    /// The account's name, on the first of its folders: the heading above its tree.
+    /// The account's name, and its address when that differs (`Name (address)`), on the first of
+    /// its folders: the heading above its tree.
     pub(crate) heading: Option<String>,
 }
 
@@ -1597,7 +1605,7 @@ pub(crate) fn folder_rows(app: &MailApp, scope: FolderScope) -> (Vec<FolderRow>,
 fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (Vec<FolderRow>, bool) {
     let mb = &app.session.mailbox;
     let in_view = message.and_then(|id| mb.message(id).map(|m| m.account)).or_else(|| account_in_view(app));
-    let mut accounts: Vec<&Account> = match scope {
+    let accounts: Vec<&Account> = match scope {
         FolderScope::ThisAccount => in_view.and_then(|id| mb.account(id)).into_iter().collect(),
         FolderScope::RulesOwner(message) => {
             let whose = message.and_then(|id| mb.message(id)).or_else(|| app.session.focused_message()).map(|m| m.account).or(in_view);
@@ -1621,6 +1629,13 @@ fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (V
             all
         }
     };
+    account_folder_rows(mb, accounts)
+}
+
+/// The folders of `accounts`, in that order, each account's as a tree: as [`folder_rows`] lists
+/// them, for a list of accounts of its own (the accounts a rule's move may go to, #566). `bool`
+/// is whether more than one mailbox is listed.
+pub(crate) fn account_folder_rows(mb: &mailcraft_model::Mailbox, mut accounts: Vec<&Account>) -> (Vec<FolderRow>, bool) {
     let many = accounts.len() > 1;
     // (Each account's folders under their parent, sorted as `Mailbox::children` sorts them.)
     let rank = |f: &Folder| FolderKind::STANDARD.iter().position(|k| *k == f.kind).unwrap_or(usize::MAX);
@@ -1638,9 +1653,10 @@ fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (V
     for a in accounts.drain(..) {
         let first = out.len();
         walk_folders(&under, a, None, "", 0, &mut out);
-        // (The account's name above the first of its folders, none for an account that has none.)
+        // (The account's name above the first of its folders, none for an account that has none;
+        // with its address when that differs, since two accounts may share a name, #2376 review.)
         if many && let Some(row) = out.get_mut(first) {
-            row.heading = Some(crate::nav::account_label(a));
+            row.heading = Some(crate::nav::account_name(a));
         }
     }
     (out, many)

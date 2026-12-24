@@ -7,7 +7,9 @@
 #   CLAUDE.md): a crate offered under "X OR GPL" is taken under X. The two non-OSI licences the
 #   tree needs are allowed for exactly the crate that needs them.
 # - bans: two versions of one crate warn (the GUI stack brings some).
-# - sources: crates.io, and our fork of winit from its git repository alone.
+# - sources: crates.io, and our forks of winit and wgpu from their git repositories alone.
+#   An advisory is never matched to a crate from git: xtask/forks has the same versions from
+#   crates.io, checked in the forks' place.
 
 [graph]
 all-features = true
@@ -148,4 +150,4 @@ deny = [
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = ["https://github.com/UCSLabs/winit"]
+allow-git = ["https://github.com/UCSLabs/winit", "https://github.com/UCSLabs/wgpu"]
