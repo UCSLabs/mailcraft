@@ -31,12 +31,15 @@ internal object Redirect {
     fun accepted(address: String?): String? {
         if (address == null || address.length > MAX_ADDRESS) return null
         val google = "$SCHEME:$PATH"
-        if (address.startsWith(google)) return address.takeIf { ends(it.getOrNull(google.length)) }
-        val head = "$SCHEME://$HOST"
-        if (!address.startsWith(head)) return null
-        // Entra sends a registration with no path back with one `/` after the host.
-        val at = if (address.getOrNull(head.length) == '/') head.length + 1 else head.length
-        return if (ends(address.getOrNull(at))) address else null
+        val microsoft = "$SCHEME://$HOST"
+        val at = when {
+            address.startsWith(google) -> google.length
+            // Entra sends a registration with no path back with one `/` after the host.
+            address.startsWith("$microsoft/") -> microsoft.length + 1
+            address.startsWith(microsoft) -> microsoft.length
+            else -> return null
+        }
+        return address.takeIf { ends(it.getOrNull(at)) }
     }
 
     /** Whether the registered address ends before [next]. */

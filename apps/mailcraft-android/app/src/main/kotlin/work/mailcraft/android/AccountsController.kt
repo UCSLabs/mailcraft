@@ -68,7 +68,11 @@ internal class AccountsController(
      */
     fun signInInterrupted(record: String) = ui.update { state ->
         val (provider, email) = SignInProvider.ofRecord(record)
-        if (state.add is AddAccountState.Waiting) state else state.copy(interrupted = email.take(MAX_EMAIL), interruptedOn = provider)
+        if (state.add is AddAccountState.Waiting) {
+            state
+        } else {
+            state.copy(interrupted = email.take(MAX_EMAIL), interruptedOn = provider)
+        }
     }
 
     /** Google didn't confirm that a removed account's sign-in is over: the owner is told where to end it. */
@@ -76,7 +80,11 @@ internal class AccountsController(
 
     private fun chooseProvider(provider: SignInProvider) = ui.update { state ->
         val add = state.add
-        if (add is AddAccountState.Form && add.again == null) state.copy(add = add.copy(provider = provider, notice = null)) else state
+        if (add is AddAccountState.Form && add.again == null) {
+            state.copy(add = add.copy(provider = provider, notice = null))
+        } else {
+            state
+        }
     }
 
     private fun dismissInterrupted() = ui.update { it.copy(interrupted = null) }
@@ -88,9 +96,10 @@ internal class AccountsController(
             state.copy(interrupted = null)
         } else {
             // (An account the owner has signs in again as itself; a new one starts from the form.)
-            val again = accounts().find { it.provider == SignInProvider.Google && it.email.equals(email, ignoreCase = true) }
-                .takeIf { state.interruptedOn == SignInProvider.Google }
-            state.copy(add = AddAccountState.Form(email, provider = state.interruptedOn, again = again), interrupted = null)
+            val on = state.interruptedOn
+            val again = accounts().filter { it.provider == SignInProvider.Google && on == SignInProvider.Google }
+                .find { it.email.equals(email, ignoreCase = true) }
+            state.copy(add = AddAccountState.Form(email, provider = on, again = again), interrupted = null)
         }
     }
 
@@ -217,7 +226,11 @@ internal class AccountsController(
     /** The form for an account the owner has, its address as the hint; a sign-in that waits is left as it is. */
     private fun signInAgain(account: AccountItem) = ui.update { state ->
         val again = account.takeIf { it.provider == SignInProvider.Google }
-        if (state.add is AddAccountState.Waiting) state else state.copy(add = AddAccountState.Form(account.email, provider = account.provider, again = again))
+        if (state.add is AddAccountState.Waiting) {
+            state
+        } else {
+            state.copy(add = AddAccountState.Form(account.email, provider = account.provider, again = again))
+        }
     }
 
     /** Puts the question for a permission to the owner (an event from the core, or the owner's own tap). */

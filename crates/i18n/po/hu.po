@@ -4273,7 +4273,7 @@ msgid "Choose the kind of account"
 msgstr "Válassza ki a fiók típusát"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Choose this address on Google's page. Your mail on this phone stays."
 msgstr "Válassza ezt a címet a Google oldalán. A levelei megmaradnak ezen a telefonon."
@@ -6651,7 +6651,7 @@ msgid "Email address"
 msgstr "e-mail cím"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Email address (optional)"
 msgstr "E-mail-cím (nem kötelező)"
@@ -8201,7 +8201,7 @@ msgid "Gmail and Google Workspace"
 msgstr "Gmail és Google Munkaterület"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Gmail and Google Workspace. You sign in on Google's own page in your browser, so MailCraft never sees your password."
 msgstr "Gmail és Google Workspace. A böngészőben a Google saját oldalán jelentkezik be, így a MailCraft soha nem látja a jelszavát."
@@ -8355,7 +8355,7 @@ msgid "Gold"
 msgstr "Arany"
 
 #. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Google"
 msgstr "Google"
@@ -8385,7 +8385,7 @@ msgid "Google OAuth access tokens may only be sent to Google's Gmail IMAP and SM
 msgstr "A Google OAuth hozzáférési tokens csak a Google Gmail IMAP és SMTP szervereire küldhető"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Google account"
 msgstr "Google-fiók"
@@ -11808,7 +11808,7 @@ msgid "Messages to download per folder"
 msgstr "Letöltendő üzenetek száma mappánként"
 
 #. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/model/src/mailbox.rs
 #, fuzzy
 msgid "Microsoft"
 msgstr "Microsoft"
@@ -14620,7 +14620,7 @@ msgid "Only to mention you if we make the report public on GitHub."
 msgstr "Csak hogy megemlítsem, ha nyilvánosságra hozzuk a jelentést GitHubról."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Only used to fill in Google's page for you."
 msgstr "Csak a Google oldalának az Ön helyetti kitöltésére szolgál."
@@ -19567,7 +19567,7 @@ msgid "Sign in to {owner} first (Send/Receive), then add the shared mailbox."
 msgstr "Előbb jelentkezzen be ebbe a fiókba a Küldés/fogadás paranccsal: {owner}. Ezután adja hozzá a megosztott postafiókot."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Sign in with Google"
 msgstr "Jelentkezz be a Google-lal"

@@ -4276,7 +4276,7 @@ msgid "Choose the kind of account"
 msgstr "აირჩიეთ ანგარიშის სახეობა"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Choose this address on Google's page. Your mail on this phone stays."
 msgstr "აირჩიეთ ეს მისამართი Google-ის გვერდზე. თქვენი ფოსტა ამ ტელეფონზე დარჩება."
@@ -6660,7 +6660,7 @@ msgid "Email address"
 msgstr "ელფოსტის მისამართი"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Email address (optional)"
 msgstr "ელფოსტის მისამართი (არასავალდებულო)"
@@ -8220,7 +8220,7 @@ msgid "Gmail and Google Workspace"
 msgstr "Gmail და Google Workspace"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Gmail and Google Workspace. You sign in on Google's own page in your browser, so MailCraft never sees your password."
 msgstr "Gmail და Google Workspace. ბრაუზერში შედიხართ Google-ის საკუთარ გვერდზე, ამიტომ MailCraft თქვენს პაროლს ვერასოდეს ხედავს."
@@ -8374,7 +8374,7 @@ msgid "Gold"
 msgstr "ოქროსფერი"
 
 #. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Google"
 msgstr "Google"
@@ -8404,7 +8404,7 @@ msgid "Google OAuth access tokens may only be sent to Google's Gmail IMAP and SM
 msgstr "Google OAuth-ის წვდომის ტოკენების გაგზავნა შეიძლება მხოლოდ Google-ის Gmail IMAP და SMTP სერვერებზე"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Google account"
 msgstr "Google-ის ანგარიში"
@@ -11827,7 +11827,7 @@ msgid "Messages to download per folder"
 msgstr "ჩამოსატვირთი წერილები თითო საქაღალდეზე"
 
 #. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/model/src/mailbox.rs
 #, fuzzy
 msgid "Microsoft"
 msgstr "Microsoft"
@@ -14643,7 +14643,7 @@ msgid "Only to mention you if we make the report public on GitHub."
 msgstr "მხოლოდ თქვენს მოსახსენიებლად, თუ მოხსენებას GitHub-ზე საჯაროს გავხდით."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Only used to fill in Google's page for you."
 msgstr "გამოიყენება მხოლოდ Google-ის გვერდის თქვენ მაგივრად შესავსებად."
@@ -19600,7 +19600,7 @@ msgid "Sign in to {owner} first (Send/Receive), then add the shared mailbox."
 msgstr "ჯერ შედით ანგარიშში {owner} (გაგზავნა/მიღება), შემდეგ დაამატეთ საერთო საფოსტო ყუთი."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Sign in with Google"
 msgstr "შესვლა Google-ით"

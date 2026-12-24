@@ -50,7 +50,7 @@ import androidx.compose.ui.window.Dialog
 private val Gutter = 16.dp
 private val Gap = 12.dp
 private val Spinner = 28.dp
-private val ChipGap = 8.dp
+internal val ChipGap = 8.dp
 
 /** Add Account: Microsoft first, Google beside it in a build that can. Its three faces are the form, the wait, and what to do when an administrator has to approve. */
 @Composable
@@ -106,46 +106,9 @@ private fun AddAccountForm(texts: Texts, state: AddAccountState.Form, actions: A
     }
 }
 
-/** Whose account it is. Words only: no provider's mark is shown. */
-@Composable
-private fun ProviderChoice(texts: Texts, chosen: SignInProvider, onChoose: (SignInProvider) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(ChipGap)) {
-        FilterChip(selected = chosen == SignInProvider.Microsoft, onClick = { onChoose(SignInProvider.Microsoft) }, label = { Text(texts.t("Microsoft")) })
-        FilterChip(selected = chosen == SignInProvider.Google, onClick = { onChoose(SignInProvider.Google) }, label = { Text(texts.t("Google")) })
-    }
-}
-
-/** A Google account: a new one, or one the owner has that signs in again as itself. */
-@Composable
-private fun GoogleForm(texts: Texts, state: AddAccountState.Form, actions: AccountActions) {
-    Text(texts.t("Google account"), style = MaterialTheme.typography.titleMedium)
-    Text(
-        texts.t("Gmail and Google Workspace. You sign in on Google's own page in your browser, so MailCraft never sees your password."),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    if (state.again != null) {
-        Text(state.again.email, style = MaterialTheme.typography.bodyLarge)
-        Text(texts.t("Choose this address on Google's page. Your mail on this phone stays."), style = MaterialTheme.typography.bodyMedium)
-    } else {
-        OutlinedTextField(
-            value = state.email,
-            onValueChange = actions.onEmail,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(texts.t("Email address (optional)")) },
-            supportingText = { Text(texts.t("Only used to fill in Google's page for you.")) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-        )
-        KeepOnPhone(texts, state.keep, actions)
-    }
-    state.notice?.let { NoticeCard(it.text(texts, SignInProvider.Google)) }
-    Button(onClick = actions.onSignIn, modifier = Modifier.fillMaxWidth()) { Text(texts.t("Sign in with Google")) }
-}
-
 /** What the phone keeps of the new account's mail: the defaults chosen, so the owner can just go on. */
 @Composable
-private fun KeepOnPhone(texts: Texts, keep: KeepChoice, actions: AccountActions) {
+internal fun KeepOnPhone(texts: Texts, keep: KeepChoice, actions: AccountActions) {
     Text(texts.t("Mail on this phone"), style = MaterialTheme.typography.titleSmall)
     Text(
         texts.t("Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."),

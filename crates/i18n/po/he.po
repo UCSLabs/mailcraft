@@ -4276,7 +4276,7 @@ msgid "Choose the kind of account"
 msgstr "בחירת סוג החשבון"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Choose this address on Google's page. Your mail on this phone stays."
 msgstr "יש לבחור בכתובת זו בדף של Google. הדואר שלך בטלפון זה נשאר."
@@ -6660,7 +6660,7 @@ msgid "Email address"
 msgstr "כתובת דוא״ל"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Email address (optional)"
 msgstr "כתובת דוא\"ל (אופציונלי)"
@@ -8220,7 +8220,7 @@ msgid "Gmail and Google Workspace"
 msgstr "Gmail ו־Google Workspace"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Gmail and Google Workspace. You sign in on Google's own page in your browser, so MailCraft never sees your password."
 msgstr "Gmail ו־Google Workspace. הכניסה מתבצעת בדף של Google בדפדפן, כך ש־MailCraft לעולם אינו רואה את הסיסמה."
@@ -8374,7 +8374,7 @@ msgid "Gold"
 msgstr "זהב"
 
 #. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Google"
 msgstr "Google"
@@ -8404,7 +8404,7 @@ msgid "Google OAuth access tokens may only be sent to Google's Gmail IMAP and SM
 msgstr "מותר לשלוח אסימוני גישה של Google OAuth אך ורק אל שרתי ה־IMAP וה־SMTP של Gmail מבית Google"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Google account"
 msgstr "חשבון Google"
@@ -11827,7 +11827,7 @@ msgid "Messages to download per folder"
 msgstr "מספר הודעות להורדה בכל תיקייה"
 
 #. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/model/src/mailbox.rs
 #, fuzzy
 msgid "Microsoft"
 msgstr "Microsoft"
@@ -14643,7 +14643,7 @@ msgid "Only to mention you if we make the report public on GitHub."
 msgstr "רק לצורך אזכור אם הדיווח יפורסם בפומבי ב־GitHub."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Only used to fill in Google's page for you."
 msgstr "משמש רק למילוי אוטומטי של הדף של Google."
@@ -19601,7 +19601,7 @@ msgid "Sign in to {owner} first (Send/Receive), then add the shared mailbox."
 msgstr "יש להיכנס תחילה לחשבון {owner} באמצעות ״שליחה/קבלה״, ולאחר מכן להוסיף את תיבת הדואר המשותפת."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Sign in with Google"
 msgstr "כניסה באמצעות Google"

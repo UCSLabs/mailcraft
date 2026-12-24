@@ -4091,7 +4091,7 @@ msgid "Choose the kind of account"
 msgstr "Kontotyp wählen"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Choose this address on Google's page. Your mail on this phone stays."
 msgstr "Wählen Sie diese Adresse auf der Google-Seite. Ihre E-Mails auf diesem Smartphone bleiben erhalten."
@@ -6368,7 +6368,7 @@ msgid "Email address"
 msgstr "E-Mail-Adresse"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 msgid "Email address (optional)"
 msgstr "E-Mail-Adresse (optional)"
 
@@ -7834,7 +7834,7 @@ msgid "Gmail and Google Workspace"
 msgstr "Gmail und Google Workspace"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Gmail and Google Workspace. You sign in on Google's own page in your browser, so MailCraft never sees your password."
 msgstr "Gmail und Google Workspace. Sie melden sich auf der eigenen Google-Seite in Ihrem Browser an, sodass MailCraft Ihr Passwort niemals zu sehen bekommt."
@@ -7980,7 +7980,7 @@ msgid "Gold"
 msgstr "Gold"
 
 #. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/model/src/mailbox.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Google"
 msgstr "Google"
@@ -8008,7 +8008,7 @@ msgid "Google OAuth access tokens may only be sent to Google's Gmail IMAP and SM
 msgstr "Zugriffstoken für Google OAuth dürfen nur an die IMAP- und SMTP-Server von Gmail gesendet werden"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Google account"
 msgstr "Google-Konto"
@@ -11236,7 +11236,7 @@ msgid "Messages to download per folder"
 msgstr "Herunterzuladende Nachrichten pro Ordner"
 
 #. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/model/src/mailbox.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/model/src/mailbox.rs
 #, fuzzy
 msgid "Microsoft"
 msgstr "Microsoft"
@@ -13921,7 +13921,7 @@ msgid "Only to mention you if we make the report public on GitHub."
 msgstr "Nur um Sie zu erwähnen, falls wir den Bericht auf GitHub öffentlich machen."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
 msgid "Only used to fill in Google's page for you."
 msgstr "Wird nur verwendet, um die Google-Seite für Sie auszufüllen."
@@ -18646,7 +18646,7 @@ msgid "Sign in to {owner} first (Send/Receive), then add the shared mailbox."
 msgstr "Melden Sie sich zuerst bei {owner} an (Senden/Empfangen) und fügen Sie dann das freigegebene Postfach hinzu."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/ui-egui/src/account_setup.rs
 msgid "Sign in with Google"
 msgstr "Mit Google anmelden"
 

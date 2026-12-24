@@ -308,7 +308,8 @@ private fun ShellScreen(
     snackbar: SnackbarHostState,
 ) {
     if (nav.adding) {
-        AddAccountScreen(texts, data.accountsUi.add, actions.accounts, data.accountsUi.googleOffered, onBack = onLeaveAdd)
+        val ui = data.accountsUi
+        AddAccountScreen(texts, ui.add, actions.accounts, ui.googleOffered, onBack = onLeaveAdd)
     } else if (nav.settings) {
         SettingsScreen(
             texts = texts,
