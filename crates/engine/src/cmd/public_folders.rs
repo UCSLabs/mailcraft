@@ -523,34 +523,51 @@ pub(crate) fn target(s: &Session, command: &str, v: &Value) -> Option<(Id, Publi
 pub(crate) fn described(s: &Session, command: &str, v: &Value) -> String {
     match target(s, command, v) {
         Some((account, folder)) => {
-            let clean = |text: &str| -> String { text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect() };
             let kind = match folder.kind {
                 PublicFolderKind::Calendar => "the calendar",
                 PublicFolderKind::Contacts => "the address book",
             };
-            let who = s.mailbox.account(account).map(|a| clean(&a.email)).unwrap_or_default();
+            let account = s.mailbox.account(account);
+            let who = account.map(|a| clean(&a.email)).unwrap_or_default();
             // (Two Exchange accounts of one mailbox can carry the same address and folders of
-            // one name: the question must say which account it asks about. The account's own
-            // label tells them, and where labels match too, the server's host does
-            // (#1365 review).)
-            let extra = match s.mailbox.account(account) {
-                Some(a) if s.mailbox.accounts.iter().any(|o| o.id != a.id && o.email.eq_ignore_ascii_case(&a.email)) => {
-                    let label = clean(&a.name);
-                    let host_for = |a: &Account| a.ews.as_ref().map(|server| host_of(&server.url)).unwrap_or_default();
-                    let host = host_for(a);
-                    // (Where label and host are the same too, only the account's number tells.)
-                    let alike = s.mailbox.accounts.iter().any(|o| {
-                        o.id != a.id && o.email.eq_ignore_ascii_case(&a.email) && clean(&o.name) == label && host_for(o).eq_ignore_ascii_case(&host)
-                    });
-                    let number = if alike { format!(", number {}", a.id) } else { String::new() };
+            // one name: the question must say which account it asks about (#1365 review).)
+            let extra = match account.and_then(|a| told_apart(s, a)) {
+                Some(Apart { label, host, number }) => {
+                    let number = number.map(|n| format!(", number {n}")).unwrap_or_default();
                     if host.is_empty() { format!(" (account \"{label}\"{number})") } else { format!(" (account \"{label}\" at {host}{number})") }
                 }
-                _ => String::new(),
+                None => String::new(),
             };
             format!("{kind} \"{}\" of {}{extra}", shown_name(&clean(&folder.name)).trim(), who.trim())
         }
         None => "a folder".to_owned(),
     }
+}
+
+/// `text` on one line, as a question or a list shows it.
+fn clean(text: &str) -> String {
+    text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
+}
+
+/// What tells an account from another one with the same address.
+#[derive(Debug, PartialEq)]
+pub struct Apart {
+    /// The account's own label.
+    pub label: String,
+    /// The host of its server; empty when it names none.
+    pub host: String,
+    /// The account's number, where label and host are the same too.
+    pub number: Option<Id>,
+}
+
+/// What tells `account` from the others with its address; `None` when no other has it.
+pub fn told_apart(s: &Session, account: &Account) -> Option<Apart> {
+    let host_for = |a: &Account| a.ews.as_ref().map(|server| clean(&host_of(&server.url))).unwrap_or_default();
+    let mut others = s.mailbox.accounts.iter().filter(|o| o.id != account.id && o.email.eq_ignore_ascii_case(&account.email)).peekable();
+    others.peek()?;
+    let (label, host) = (clean(&account.name), host_for(account));
+    let alike = others.any(|o| clean(&o.name) == label && host_for(o).eq_ignore_ascii_case(&host));
+    Some(Apart { label, host, number: alike.then_some(account.id) })
 }
 
 /// The host a server url names, for the question that has to tell two accounts of one address

@@ -41,13 +41,26 @@ fn rows(list: Option<&Value>) -> Vec<Row> {
     rows
 }
 
+/// `account` as the choice of accounts names it: its address, and what tells it from another one with
+/// the same address (#3287 review).
+fn named(app: &MailApp, account: &mailcraft_model::Account) -> String {
+    let Some(apart) = mailcraft_engine::cmd::public_folders::told_apart(&app.session, account) else { return account.email.clone() };
+    let number = apart.number.map(|n| n.to_string()).unwrap_or_default();
+    let said: Vec<&str> = [apart.label.trim(), apart.host.as_str(), number.as_str()].into_iter().filter(|part| !part.is_empty()).collect();
+    format!("{} ({})", account.email, said.join(", "))
+}
+
+#[cfg(test)]
+#[path = "public_folders_tests.rs"]
+mod tests;
+
 /// The dialog's content for `account`, which the owner can switch when more than one account can
 /// show public folders; `error` is what went wrong last. Answers whether it is to close.
 pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut String, t: &Tokens) -> bool {
     // (Several Exchange server accounts can each have public folders: the dialog says whose it
     // lists, ticks and removes.)
     let eligible: Vec<(Id, String)> =
-        app.session.mailbox.accounts.iter().filter(|a| mailcraft_engine::cmd::public_folders::eligible(a)).map(|a| (a.id, a.email.clone())).collect();
+        app.session.mailbox.accounts.iter().filter(|a| mailcraft_engine::cmd::public_folders::eligible(a)).map(|a| (a.id, named(app, a))).collect();
     // (The shown account can go while the dialog is open — `account.remove`: the choice moves to
     // a remaining one, and the dialog closes when no account can show public folders (#1365 review).)
     if !eligible.iter().any(|(id, _)| id == account) {
