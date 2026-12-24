@@ -2610,9 +2610,8 @@ pub struct MailApp {
     /// The password the run in flight went with, until the system is asked to remember it: once
     /// a run (#802).
     sync_password: Option<mailcraft_model::secret::Secret>,
-    /// The password the Exchange server run in flight went with, until it ends: the one a refusal
-    /// is of.
-    ews_run_password: Option<mailcraft_model::secret::Secret>,
+    /// What the Exchange server run in flight signed in with, until it ends: what a refusal is of.
+    ews_run_password: Option<ews_mail::RunSignIn>,
     /// The outgoing server's own password that run went with, kept like [`Self::sync_password`],
     /// with the credential key it was for (#1089): its verdict is for that sign-in only.
     sync_outgoing_password: Option<(String, mailcraft_model::secret::Secret)>,

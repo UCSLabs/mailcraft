@@ -115,6 +115,14 @@ impl EwsFrame {
     }
 }
 
+/// What a run signed in with: the password, and the name it is kept under, which tells the server
+/// and the user name it is for. A refusal is of this alone.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct RunSignIn {
+    key: String,
+    password: Secret,
+}
+
 impl MailApp {
     /// The password a job of the Exchange server account `account` goes with, when one is at hand:
     /// the one typed this session, or else the one the operating system was asked to remember (what
@@ -267,10 +275,16 @@ impl MailApp {
         self.passwords.remove(&account);
         self.jmap_refused.insert(account);
         self.ews_refused.insert(account);
-        if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
-            let key = Self::secret_key("password", a);
-            store.delete(&key);
-            self.secret_cache.remove(&key);
+        if let Some(key) = self.session.mailbox.account(account).map(|a| Self::secret_key("password", a)) {
+            self.forget_remembered_password(&key);
+        }
+    }
+
+    /// Have the system forget the password it remembers under `key`.
+    fn forget_remembered_password(&mut self, key: &str) {
+        if let Some(store) = &self.services.secrets {
+            store.delete(key);
+            self.secret_cache.remove(key);
         }
     }
 
@@ -283,10 +297,26 @@ impl MailApp {
         }
     }
 
-    /// The same for a run of `account`, which went with `used`; whether the password was forgotten.
-    pub(crate) fn ews_run_refused(&mut self, account: Id, used: Option<&Secret>) -> bool {
-        // (Another password at hand came from the owner meanwhile: it hasn't been tried.)
-        if used.zip(self.ews_secret(account)).is_some_and(|(used, now)| used.as_str() != now) {
+    /// What a run of `account` signs in with: `password`, for the sign-in the settings name now.
+    pub(crate) fn ews_run_sign_in(&self, account: Id, password: &str) -> Option<RunSignIn> {
+        let holder = self.session.mailbox.account(self.ews_credential_account(account))?;
+        Some(RunSignIn { key: Self::secret_key("password", holder), password: Secret::new(password) })
+    }
+
+    /// The same as [`Self::ews_password_refused`] for a run of `account`, which went with `used`;
+    /// whether the account's password was forgotten.
+    pub(crate) fn ews_run_refused(&mut self, account: Id, used: Option<&RunSignIn>) -> bool {
+        // (The owner gave another password meanwhile, or another server or user name for it: that
+        // sign-in hasn't been tried. Only what the system remembers of the refused one goes, or
+        // the next start would go with it, CodeRabbit on #1270.)
+        let another = |used: &RunSignIn| match self.ews_secret(account) {
+            Some(now) => self.ews_run_sign_in(account, &now).as_ref() != Some(used),
+            None => self.ews_run_sign_in(account, "").is_none_or(|now| now.key != used.key),
+        };
+        if let Some(used) = used.filter(|used| another(used)) {
+            if self.secret_cache.get(&used.key) == Some(&used.password) {
+                self.forget_remembered_password(&used.key);
+            }
             return false;
         }
         self.ews_password_refused(account);
@@ -364,7 +394,7 @@ impl MailApp {
         // called off, and the run reads the calendar itself (#1274).
         self.ews_calendar_stop();
         let sent = Some(secret.as_str().into());
-        let used = Some(Secret::new(secret.as_str()));
+        let used = self.ews_run_sign_in(account, secret.as_str());
         // (Only a run of every folder reads the folder on screen next, `crate::ews_folder_look`.)
         let follows = request.scope == EwsScope::All && !request.inbox_pass && !request.push_only;
         // (The public calendars picked now: what this run's calendar read covers, whatever is
