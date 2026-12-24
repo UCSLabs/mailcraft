@@ -58,6 +58,7 @@ mod report_tests;
 pub mod rich;
 mod rule;
 pub mod search;
+pub mod secret;
 pub mod send_warnings;
 pub mod sender_warnings;
 pub mod senders;

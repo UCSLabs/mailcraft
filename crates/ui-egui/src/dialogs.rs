@@ -122,7 +122,7 @@ pub enum Dialog {
     /// The password for a Send/Receive. Kept in memory only.
     Password {
         account: Id,
-        password: String,
+        password: mailcraft_model::secret::Secret,
         /// The owner clicked its eye: shown until the next click or the dialog's end (#438).
         shown: bool,
         /// The outgoing (SMTP) server's own password, not the account's (#1089).
@@ -504,7 +504,7 @@ impl Dialog {
             }
             "password" => Dialog::Password {
                 account: id("account")?,
-                password: String::new(),
+                password: Default::default(),
                 shown: false,
                 outgoing: params.get("outgoing").and_then(Value::as_bool).unwrap_or(false),
             },
@@ -620,13 +620,21 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
     let question = |title: &str, text: String, action: &str| Some(Question::new(title, text, action, Value::Null));
     match id {
         // Everything MailCraft keeps on this computer (#177).
-        "ui.removeAllData" if app.services.data_wipe.is_some() && !app.data_removed => Some(crate::data_removal::question()),
+        "ui.removeAllData" if !app.data_removed => app.services.data_wipe.as_ref().map(|host| crate::data_removal::question(host.in_browser())),
         // The mailbox kept in the browser, written over for good: a copy offered first.
         "ui.replaceStoredMailbox" => crate::opening::replace_question(app),
         // In the browser, another mailbox where the one kept there is: a copy offered first.
         "file.new" | "file.open" if crate::opening::replaces_kept(app, id, params) => Some(crate::opening::replace_kept_question(app)),
         // A mailbox from a file: where its accounts connect to.
         "ui.confirmServers" if app.unconfirmed => Some(app.confirm_servers_question()),
+        // Every sign-in of a removed Microsoft account: what else stops.
+        "ui.endMicrosoftSessions" => crate::microsoft_removed::question(app),
+        // Pictures that https didn't bring, by plain http: who can see it.
+        "ui.downloadPicturesUnencrypted" => question(
+            tl!("Download Without Encryption"),
+            tl!("Some of this message's pictures couldn't be downloaded over an encrypted connection. Without one, anyone on the network between you and the sender's server can see which pictures you download, and can change them.").to_string(),
+            tl!("Download without encryption"),
+        ),
         // Pictures in all mail, switched on from the bar above a message or File › Options (#910):
         // what it tells every sender. Turning it off asks nothing.
         "ui.downloadPicturesAutomatically" if !app.ui.download_pictures && params.get("value").and_then(Value::as_bool) != Some(false) => {
@@ -657,11 +665,11 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         "ui.unsubscribe" => crate::reading::unsubscribe::question(app, params),
         // (Several messages' question asks the engine what goes: `MailApp::run` asks it.)
         // An Office file with macros, or a web page, from a message (#126).
-        "mail.openAttachment" => {
-            let (title, text, action) = crate::attachment_open::question(app, params)?;
-            question(&title, text, &action)
-        }
+        // The yes is bound to the file asked about: one removed before it meanwhile opens nothing.
+        "mail.openAttachment" | "mail.openAttachmentWith" => crate::attachment_open::question(app, params),
         crate::attachment_open::OPEN_DRAFT => crate::attachment_open::draft_question(app, params),
+        // A picture of an Encrypted message: opening it leaves a decrypted copy on disk (#288).
+        crate::attachment_open::OPEN_PICTURE => crate::attachment_open::picture_question(app, params),
         "mail.delete" | "mail.deletePermanently" => {
             // What the selection stands for: a conversation's row, every message of it the list
             // shows (#503); a collapsed group's row, nothing (#929). As the command takes it.
@@ -1130,6 +1138,11 @@ pub(crate) fn pin_targets(app: &MailApp, id: &str, mut params: Value) -> Value {
         // (#1207); `null` reads as the selection there too.
         // (Never a collapsed group's row, which stands for no message, #929.)
         "ui.unsubscribe" if params.get("message").is_none_or(Value::is_null) => app.session.reading().map(|m| ("message", json!(m))),
+        // The message whose file the question was about, not whatever is selected when the owner
+        // says yes.
+        "mail.openAttachment" | "mail.openAttachmentWith" | crate::attachment_open::OPEN_PICTURE if !named("id") && !named("ids") => {
+            app.session.reading().map(|m| ("id", json!(m)))
+        }
         "ui.unsubscribeMany" if params.get("ids").is_none_or(Value::is_null) => Some(("ids", json!(app.session.selected_alone_now()))),
         _ => counted_set,
     };
@@ -3053,7 +3066,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 ui.label(crate::i18n::fmt(asked, &[("account", &who)]));
                 // (The room round its text that a field has by default.)
                 let room = egui::Margin::from(ui.spacing().button_padding);
-                let resp = crate::secret_field::field(ui, password, shown, watch, room, |edit| edit);
+                let resp = crate::secret_field::field(ui, password.text_mut(), shown, watch, room, |edit| edit);
                 crate::text_menu::hold(&resp);
                 ui.label(
                     egui::RichText::new(tl!("MailCraft keeps it in memory until you close the app. It is never written to disk."))
@@ -3066,8 +3079,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             });
             close |= !open;
             if submit {
-                let params =
-                    if *outgoing { json!({"account": account, "smtpPassword": password}) } else { json!({"account": account, "password": password}) };
+                let params = if *outgoing {
+                    json!({"account": account, "smtpPassword": password.as_str()})
+                } else {
+                    json!({"account": account, "password": password.as_str()})
+                };
                 let r = app.execute("ui.sync", params);
                 // The typed password doesn't linger in the dialog's memory.
                 password.clear();
