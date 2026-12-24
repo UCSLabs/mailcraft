@@ -333,9 +333,12 @@ not in a release yet are marked "when the app is released".
   outgoing one, over an encrypted connection to a server whose certificate your phone trusts; if
   either refuses it, or you cancel before both have taken it, it is sent no further and nothing is
   kept. After that Send/Receive signs in with it. A password a server says is wrong is deleted from the phone, and
-  the app asks you for it again. When a server turns the sign-in away for another reason, or gives
-  none (it is busy, say), the password is kept, the app says what the server answered, and it waits
-  longer each time before it tries again by itself. Removing the account deletes the password too.
+  the app asks you for it again. When a server turns the sign-in away for another reason (it is
+  busy, say), or gives none, the password is kept, the app says what the server answered, and it waits
+  longer each time, up to four hours, before it tries again by itself. If the password may be the
+  reason, the app also offers to take it again. What the server answered and when is kept with
+  your mail on the phone, without the password, until a sign-in works. Removing the account deletes
+  both.
   If you use a password manager on your phone, Android may offer to fill the password in from it or
   to save it there; that is between you and the password manager.
 - **Secrets.** A sign-in token, or the password of a mail account, is sealed with a key held in the Android Keystore (on iPhone,
