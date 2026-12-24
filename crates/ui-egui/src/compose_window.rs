@@ -377,7 +377,8 @@ pub(crate) fn discarding(app: &MailApp, closing: &[u64]) -> Vec<Value> {
 /// said, at the first that can't be: the owner is asked then, as before.
 pub(crate) fn save_all_for_quit(app: &mut MailApp) -> bool {
     let s = &app.session;
-    let unsaved: Vec<u64> = s.all_composing().filter(|c| c.dirty || mailcraft_engine::cmd::compose::draft_gone(s, c)).map(|c| c.id).collect();
+    let unsaved: Vec<u64> =
+        s.all_composing().filter(|c| c.dirty || mailcraft_engine::cmd::compose::draft_gone(s, c) || app.begun_and_unsaved(c)).map(|c| c.id).collect();
     unsaved.into_iter().all(|compose| match app.execute("compose.saveDraft", json!({"compose": compose})) {
         Ok(_) => true,
         Err(e) => {

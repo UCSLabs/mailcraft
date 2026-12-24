@@ -39,6 +39,8 @@ mod clipboard_mime;
 #[cfg(test)]
 mod control_challenge_flow;
 mod control_server;
+#[cfg(test)]
+mod control_unanswered_tests;
 mod dav_find;
 #[cfg(test)]
 mod dav_find_flow;

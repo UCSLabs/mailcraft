@@ -112,6 +112,9 @@ pub mod compose;
 #[cfg(test)]
 mod confirm_ids_tests;
 pub mod control;
+mod control_leaving;
+#[cfg(test)]
+mod control_leaving_tests;
 #[cfg(test)]
 mod copy_to_folder_tests;
 pub mod credits;
@@ -2771,6 +2774,9 @@ pub struct MailApp {
     /// The signature open in File › Signatures couldn't be kept when the window was closed: the
     /// window stayed open on that page saying why, and the next close leaves it as it is (#1746).
     signature_held: bool,
+    /// The messages the control channel began with something written in them, by their ids: kept
+    /// in Drafts when MailCraft closes ([`MailApp::note_written`]).
+    written_for: std::collections::BTreeSet<u64>,
     /// File › New or File › Open, asked for while the saver had the open mailbox to write: it
     /// runs once the saver is done with the file ([`MailApp::through_saver`]).
     pub(crate) after_save: Option<(String, Value)>,
@@ -3071,6 +3077,7 @@ impl MailApp {
             close_ready: false,
             close_anyway: false,
             signature_held: false,
+            written_for: Default::default(),
             after_save: None,
             after_search: None,
             copy_hint: calendar_view::CopyHint::default(),
@@ -8028,6 +8035,7 @@ impl MailApp {
     /// already, [`MailApp::close_requested`]: what is left is what changed since, a short one).
     /// `Err` says why the mailbox couldn't be saved.
     pub fn save_on_exit(&mut self) -> Result<(), String> {
+        self.answer_before_leaving();
         // Its data was removed from this computer: writing now would bring some of it back.
         // And a window that was still opening its mailbox has nothing to write.
         if self.data_removed || self.opening.is_some() {
@@ -8064,9 +8072,15 @@ impl MailApp {
     fn drain_control(&mut self, ctx: &egui::Context) {
         let Some(rx) = self.control_rx.take() else { return };
         while let Ok(req) = rx.try_recv() {
+            // Its caller stopped waiting, and was told that it wasn't carried out.
+            if !req.ticket().take() {
+                log::info!("control: a request whose caller stopped waiting is left alone");
+                continue;
+            }
             let reply = req.reply.clone();
             match control::handle(self, ctx, &req) {
                 control::Outcome::Done(v) => {
+                    self.note_written(&req, &v);
                     let _ = reply.send(v);
                 }
                 control::Outcome::Screenshot { path, inline } => {

@@ -62,6 +62,20 @@ any other host it sends no key, says so, and the app refuses its requests: to dr
 another machine, forward its port to `127.0.0.1` (for example `ssh -L 7991:127.0.0.1:7991 host`)
 and set `MAILCRAFT_CONTROL_KEY` to that app's key.
 
+## Requests the window doesn't answer
+
+The control channel waits 60 s for the window's answer. After that the reply is `{"ok": false,
+"error": "timeout: ..."}`, which says which of two things holds:
+
+- the window hadn't taken the request in (it was busy, say): it was not carried out, and never
+  will be, so it can be asked again;
+- the window took it in and hasn't answered: it may have been carried out, or still be. Look before
+  you ask again.
+
+When MailCraft closes, a request it hadn't taken in is answered that it was not carried out, and so
+is one the owner was still being asked about. A message that was being written is in Drafts, and one
+that was to be sent and hasn't gone is in the Outbox.
+
 ## Agents
 
 `mailcraft-cli mcp --connect` sets a top-level `"agent": {"allow": [...]}` on every request it
@@ -73,8 +87,11 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
 - a command not for agents, or a param that names a file, is refused;
 - a command that needs the owner and isn't allowed is asked about over the window (Don't is the
   default); the reply comes when the owner answers (`{"ok": false, "error": "the owner said no
-  …"}` for no, or after 50 s without an answer); a `mail.delete`, `mail.deletePermanently` or
-  `mail.move` that names a message not in the mailbox is refused, never asked about (#503);
+  …"}` for no, or after 50 s without an answer; the control channel waits 60 s for the window's
+  answer, then answers an error that starts with `timeout`
+  ([Requests the window doesn't answer](#requests-the-window-doesnt-answer))); a `mail.delete`,
+  `mail.deletePermanently` or `mail.move` that names a message not in the mailbox is refused,
+  never asked about (#503);
 - closing, replacing or discarding a message the owner has typed in (until it is closed, saved
   or not), or an appointment, a contact or a task with changes of theirs that aren't saved (in
   the dialog, or an appointment's window of its own), is asked about every time, whatever `allow`

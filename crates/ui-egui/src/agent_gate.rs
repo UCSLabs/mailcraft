@@ -65,6 +65,13 @@ pub struct Asking {
     windows: crate::windows::Seen,
 }
 
+impl Asking {
+    /// The agent's answer.
+    pub(crate) fn answer(&self, v: Value) {
+        let _ = self.reply.send(v);
+    }
+}
+
 /// The owner's answer to an agent's question.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answer {
