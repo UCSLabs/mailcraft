@@ -915,6 +915,55 @@ fn an_answer_with_two_lists_of_folders_is_no_whole_view() {
     }
 }
 
+/// A page that doesn't say what it holds, or that ends before the count it gives, leaves the list of
+/// calendars unfinished, wherever it comes among the pages, and so does one of Deleted Items:
+/// nothing here goes for not being in such a list (CodeRabbit on #3243).
+#[test]
+fn a_page_that_holds_something_back_leaves_the_calendar_list_unfinished() {
+    let page = |last: bool, (lists, count): &(String, &str)| {
+        response(
+            "FindFolder",
+            &format!(
+                r#"<m:FindFolderResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:RootFolder IncludesLastItemInRange="{last}"{count}>{lists}</m:RootFolder></m:FindFolderResponseMessage>"#
+            ),
+        )
+    };
+    let list = |id: &str| {
+        format!(
+            r#"<t:Folders><t:CalendarFolder><t:FolderId Id="{id}" ChangeKey="k"/><t:FolderClass>IPF.Appointment</t:FolderClass><t:DisplayName>{id}</t:DisplayName></t:CalendarFolder></t:Folders>"#
+        )
+    };
+    let none = || ("<t:Folders/>".to_owned(), "");
+    let one = |id: &str| (list(id), "");
+    let two = |id: &str| (format!("{}<t:Folders/>", list(id)), "");
+    let (count, few, more, not_one) =
+        (r#" TotalItemsInView="2""#, r#" TotalItemsInView="1""#, r#" TotalItemsInView="3""#, r#" TotalItemsInView="two""#);
+    let no_default = response(
+        "GetFolder",
+        r#"<m:GetFolderResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorFolderNotFound</m:ResponseCode><m:Folders/></m:GetFolderResponseMessage>"#,
+    );
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    for (case, deleted, first, second, whole) in [
+        ("clean", none(), one("c-1"), one("c-2"), true),
+        ("clean, with counts", (none().0, r#" TotalItemsInView="0""#), (list("c-1"), count), (list("c-2"), count), true),
+        ("a count smaller than what came", none(), one("c-1"), (list("c-2"), few), true),
+        ("two lists on the first page", none(), two("c-1"), one("c-2"), false),
+        ("two lists on the last page", none(), one("c-1"), two("c-2"), false),
+        ("two lists in Deleted Items", ("<t:Folders/><t:Folders/>".to_owned(), ""), one("c-1"), one("c-2"), false),
+        ("nothing said in Deleted Items", (String::new(), ""), one("c-1"), one("c-2"), false),
+        ("an end before the count", none(), one("c-1"), (list("c-2"), more), false),
+        ("an end before the count in Deleted Items", (none().0, few), one("c-1"), one("c-2"), false),
+        ("a count that is none", none(), (list("c-1"), not_one), one("c-2"), false),
+    ] {
+        let server = Script::new(&[no_default.clone(), page(true, &deleted), page(false, &first), page(true, &second)]);
+        let mut run = test_run(&client, &server);
+        let read = run.folders_of(crate::folder::DistinguishedFolder::Calendar, crate::directory::CALENDAR_CLASS, None);
+        let Some(Ok((_, folders, complete))) = crate::standin::block_on(read) else { panic!("not read: {case}") };
+        assert_eq!(folders.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2"], "{case}");
+        assert_eq!(complete, whole, "{case}");
+    }
+}
+
 /// A batch the server's answer to can't be used (too big, too many parts) is read again an item
 /// at a time: only the item that can't be read fails (#962 review).
 #[test]

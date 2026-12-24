@@ -647,8 +647,9 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(other) => return Err(other),
             };
             let before = page.listed;
-            // (One the server listed that couldn't be read: the list isn't whole.)
-            let unread = page.folders.len() < page.listed;
+            // (One the server listed that couldn't be read, or a page that doesn't say what it
+            // holds: the list isn't whole, whatever the pages after it say.)
+            let unread = page.holds_back(offset);
             all.extend(page.folders.into_iter().filter(|folder| folder.class.eq_ignore_ascii_case(class) && !deleted.contains(&folder.id)));
             if all.len() > MAX_FOLDERS_LISTED {
                 // (A mailbox with more calendars than are kept: what was listed is not the whole.)
@@ -689,7 +690,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             };
             // (One listed that couldn't be read may be one of them.)
-            let whole = page.folders.len() >= page.listed;
+            let whole = !page.holds_back(offset);
             for folder in page.folders.into_iter().filter(|folder| folder.class.eq_ignore_ascii_case(class)) {
                 if deleted.len() >= MAX_FOLDERS_LISTED {
                     return Ok((deleted, false));
