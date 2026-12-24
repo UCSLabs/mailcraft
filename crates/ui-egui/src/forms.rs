@@ -1220,6 +1220,8 @@ mod event {
         /// The host a copy of a Teams invitation's join line in the description goes to, when
         /// that isn't Teams ([`mailcraft_model::teams::false_join`], #3038).
         pub(super) not_teams: Option<String>,
+        /// What of a long description that look didn't read ([`mailcraft_model::teams::unchecked`]).
+        pub(super) unchecked: Option<mailcraft_model::teams::Unchecked>,
     }
 
     impl Held {
@@ -1228,6 +1230,7 @@ mod event {
                 links: links_in(location, description),
                 teams: mailcraft_model::teams::join_link_in(description),
                 not_teams: mailcraft_model::teams::false_join(description),
+                unchecked: mailcraft_model::teams::unchecked(description),
             }
         }
 
@@ -3184,9 +3187,13 @@ mod event {
             // said first, in the words the reading pane has for it. There is no joining by it, and
             // no copying it (#3038 review).
             let false_link = self.false_server_link();
-            if let Some(host) = false_link.as_ref().or(held.not_teams.as_ref()) {
-                let (lead, rest) = crate::reading::not_teams_said(host);
-                crate::reading::remote::notice(t.red, &t).show(ui, |ui| {
+            let warned = false_link.as_ref().or(held.not_teams.as_ref()).map(|host| (t.red, crate::reading::not_teams_said(host)));
+            // Or that a long description wasn't looked through whole for one: a notice, which
+            // switches nothing off.
+            let is_link = |left| left == mailcraft_model::teams::Unchecked::Link;
+            let noticed = || held.unchecked.map(|left| (t.orange, crate::reading::teams_unchecked_said(is_link(left), true)));
+            if let Some((hue, (lead, rest))) = warned.or_else(noticed) {
+                crate::reading::remote::notice(hue, &t).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal_wrapped(|ui| {
                         ui.label(egui::RichText::new(lead).font(semibold(12.0)).color(t.text));

@@ -772,6 +772,12 @@ msgstr "Egy link új üzenetet kért, de amit írsz, azt nem menthette meg elős
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
+msgid "A link far down wasn't checked."
+msgstr "Egy messze lent lévő hivatkozás nem lett ellenőrizve."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "A link goes somewhere else."
 msgstr "Egy link máshová megy."
 
@@ -13312,6 +13318,12 @@ msgid "Not a date"
 msgstr "Érvénytelen dátum"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not all of it was checked."
+msgstr "Nem minden lett ellenőrizve."
+
+#. interface
 #: crates/ui-egui/src
 #, fuzzy
 msgid "Not allowed by your organisation"
@@ -22847,6 +22859,18 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "Futtatás a(z) „{folder}” mappában lévő üzeneteken is"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."
+msgstr "Az értekezlet leírásában messze lent van egy hivatkozás, azon a részen túl, amelyet a MailCraft hamis Teams-meghívó után kutatva ellenőrzött."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this message, past what MailCraft checked for a false Teams invitation."
+msgstr "Ebben az üzenetben messze lent van egy hivatkozás, azon a részen túl, amelyet a MailCraft hamis Teams-meghívó után kutatva ellenőrzött."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "There is no data folder to open here"
@@ -23834,6 +23858,12 @@ msgstr "A találkozó naptára ezen a számítógépen van, ami nem tudja megmon
 msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
 msgstr "Az értekezlet leírásában több Teams-értekezlet hivatkozása is szerepel, így nem egyértelmű, melyikhez kell csatlakozni. Válassza ki a megfelelőt a leírásból."
 
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "Az értekezlet leírása túl hosszú ahhoz, hogy a MailCraft az egészet ellenőrizze, nincs-e benne hamis Teams-meghívó."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
@@ -23949,6 +23979,12 @@ msgstr "Ez a levél olyan módon van titkosítva, amelyet a MailCraft még nem t
 #, fuzzy
 msgid "This message is in Junk E-mail: delete it rather than unsubscribing."
 msgstr "Ez az üzenet a Levélszemét mappában van: leiratkozás helyett törölje."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This message is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "Ez az üzenet túl hosszú ahhoz, hogy a MailCraft az egészet ellenőrizze, nincs-e benne hamis Teams-meghívó."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs

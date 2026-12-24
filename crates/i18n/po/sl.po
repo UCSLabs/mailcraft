@@ -775,6 +775,12 @@ msgstr "Povezava je zahtevala novo sporočilo, toda sporočila, ki ga pišete, n
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
+msgid "A link far down wasn't checked."
+msgstr "Povezava daleč spodaj ni bila preverjena."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "A link goes somewhere else."
 msgstr "Povezava vodi drugam."
 
@@ -13388,6 +13394,12 @@ msgid "Not a date"
 msgstr "Ni datum"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not all of it was checked."
+msgstr "Ni bilo preverjeno vse."
+
+#. interface
 #: crates/ui-egui/src
 #, fuzzy
 msgid "Not allowed by your organisation"
@@ -22974,6 +22986,18 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "Nato ga zaženite na pošti, ki je že v {folder}"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."
+msgstr "Daleč spodaj v opisu tega srečanja je povezava, za delom, ki ga je MailCraft preveril glede lažnega vabila Teams."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this message, past what MailCraft checked for a false Teams invitation."
+msgstr "Daleč spodaj v tem sporočilu je povezava, za delom, ki ga je MailCraft preveril glede lažnega vabila Teams."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "There is no data folder to open here"
@@ -23977,6 +24001,12 @@ msgstr "Koledar tega srečanja je shranjen v tem računalniku, ki ne ve, kdaj so
 msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
 msgstr "Opis tega srečanja vsebuje povezave do več kot enega srečanja v Teams, zato ni jasno, kateremu se pridružiti. Pravo izberite v opisu."
 
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "Opis tega srečanja je predolg, da bi ga MailCraft v celoti preveril glede lažnega vabila Teams."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
@@ -24094,6 +24124,12 @@ msgstr "To sporočilo je šifrirano na način, ki ga MailCraft še ne more odpre
 #, fuzzy
 msgid "This message is in Junk E-mail: delete it rather than unsubscribing."
 msgstr "To sporočilo je v mapi Neželena pošta: izbrišite ga, namesto da se odjavite."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This message is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "To sporočilo je predolgo, da bi ga MailCraft v celoti preveril glede lažnega vabila Teams."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs

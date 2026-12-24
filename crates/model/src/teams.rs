@@ -39,6 +39,10 @@ const PATHS: [&str; 2] = [LONG, "/meet/"];
 /// How much of a text is looked through for a link to join by.
 const MAX_SCAN: usize = 256 * 1024;
 
+/// How much of what is left of a text after that is looked through for a web link
+/// ([`unchecked`]): more than any message a person writes.
+const MAX_REST: usize = 16 * 1024 * 1024;
+
 /// How many web addresses of a text are looked at: of those that may join a meeting
 /// ([`may_join`]), where only they matter.
 const MAX_ADDRESSES: usize = 200;
@@ -373,6 +377,71 @@ pub fn false_join(text: &str) -> Option<String> {
             let bare = bare_address(said).and_then(|address| goes_elsewhere(&address));
             bare.or_else(|| addresses(said).find_map(goes_elsewhere))
         })
+    })
+}
+
+/// What of a text [`false_join`] could not look at ([`unchecked`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Unchecked {
+    /// Some of it, in which no web link was found.
+    Text,
+    /// Some of it, with a web link in it.
+    Link,
+}
+
+/// What of `text` [`false_join`] could not look at, when that is worth a word: it is longer than
+/// is looked through ([`looked_through`]), and what is left of it holds a web link, or what was
+/// looked at names Microsoft Teams. A line to join by with more addresses than are looked at
+/// ([`MAX_ADDRESSES`]) leaves links too. `None` for a text looked at whole, and for a long one
+/// with neither. Of what is left, [`MAX_REST`] bytes are looked through for a link, once each; of
+/// one longer still it can't be said that it holds none, so it counts as [`Unchecked::Text`].
+pub fn unchecked(text: &str) -> Option<Unchecked> {
+    let read = looked_through(text);
+    let rest = text.get(read.len()..).unwrap_or("").trim_start();
+    let names_teams = says(read, NAMES_TEAMS);
+    let crowded = |line: &str| (says(line, JOIN_LINE) || after_join(line).is_some()) && !addresses_that(line, |_| true).1;
+    if names_teams && read.lines().any(crowded) {
+        return Some(Unchecked::Link);
+    }
+    if rest.is_empty() {
+        return None;
+    }
+    let mut end = rest.len().min(MAX_REST);
+    while !rest.is_char_boundary(end) {
+        end -= 1;
+    }
+    if rest.get(..end).is_some_and(holds_web_link) {
+        return Some(Unchecked::Link);
+    }
+    (end < rest.len() || names_teams).then_some(Unchecked::Text)
+}
+
+/// The start of `text` that [`false_join`] looks through: its first [`MAX_LINES`] lines of what
+/// [`scanned`] leaves of it.
+pub fn looked_through(text: &str) -> &str {
+    let read = scanned(text);
+    let lines: usize = read.split_inclusive('\n').take(MAX_LINES).map(str::len).sum();
+    read.get(..lines).unwrap_or(read)
+}
+
+/// Whether `text` holds a web address, one the window makes a link of (`http://`, `https://` or
+/// `www.` and a letter or a digit after it, in any letter case). Each byte is gone through once.
+fn holds_web_link(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let ends_with = |at: usize, word: &str| {
+        let from = at.checked_sub(word.len())?;
+        let is_word = bytes.get(from..at).is_some_and(|w| w.eq_ignore_ascii_case(word.as_bytes()));
+        (is_word && from.checked_sub(1).and_then(|before| bytes.get(before)).is_none_or(|b| !b.is_ascii_alphanumeric())).then_some(())
+    };
+    let starts_host = |at: usize| bytes.get(at).is_some_and(|b| b.is_ascii_alphanumeric() || !b.is_ascii());
+    bytes.iter().enumerate().any(|(at, byte)| match byte {
+        b':' => {
+            bytes.get(at..at.saturating_add(3)).is_some_and(|mark| mark == b"://")
+                && ends_with(at, "https").or_else(|| ends_with(at, "http")).is_some()
+                && (starts_host(at.saturating_add(3)) || bytes.get(at.saturating_add(3)) == Some(&b'['))
+        }
+        b'.' => ends_with(at, "www").is_some() && starts_host(at.saturating_add(1)),
+        _ => false,
     })
 }
 

@@ -110,6 +110,10 @@ pub enum Warning {
     /// The message names Microsoft Teams, and its link that joins the meeting goes to `host`,
     /// which isn't Teams ([`crate::teams::false_join`], #3038).
     NotTeams { host: String },
+    /// The message is longer than the look for a false Teams invitation reads
+    /// ([`crate::teams::unchecked`]): there is a link in what it didn't read (`link`), or what it
+    /// read names Teams. A notice of what wasn't checked, nothing against the message.
+    TeamsUnchecked { link: bool },
 }
 
 impl Warning {
@@ -127,6 +131,7 @@ impl Warning {
             Warning::DomainInName { .. } => "domainInName",
             Warning::MadeUpDomain { .. } => "madeUpDomain",
             Warning::NotTeams { .. } => "notTeams",
+            Warning::TeamsUnchecked { .. } => "teamsUnchecked",
         }
     }
 
@@ -137,6 +142,7 @@ impl Warning {
             Warning::LookalikeSender { .. }
             | Warning::LinkMismatch { .. }
             | Warning::LinksUnchecked
+            | Warning::TeamsUnchecked { .. }
             | Warning::BrandLookalike { .. }
             | Warning::DomainInName { .. }
             | Warning::MadeUpDomain { .. } => Level::Caution,
@@ -164,6 +170,7 @@ impl Warning {
             Warning::DomainInName { shown, domain } => json!({"shown": shown, "domain": domain}),
             Warning::MadeUpDomain { domain } => json!({"domain": domain}),
             Warning::NotTeams { host } => json!({"host": host}),
+            Warning::TeamsUnchecked { link } => json!({"link": link}),
         };
         if let (Some(o), Value::Object(more)) = (v.as_object_mut(), detail) {
             o.extend(more);

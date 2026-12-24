@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Teams meetings known by their links (#3038). Every body here is invented.
 
-use crate::teams::{false_join, false_join_link, goes_to_join_link, is_join_link, join_link_in, names_teams};
+use crate::teams::{Unchecked, false_join, false_join_link, goes_to_join_link, is_join_link, join_link_in, names_teams, unchecked};
 use crate::{Event, OnlineMeeting, OnlineProvider};
 
 const JOIN: &str = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZXhhbXBsZQ%40thread.v2/0?context=%7b%22Tid%22%3a%220000%22%7d";
@@ -501,4 +501,43 @@ fn a_link_that_claims_to_be_teams_and_is_not_joins_nothing() {
         assert_eq!(false_join(&block(real)), None, "{real}");
     }
     assert_eq!(join_link_in(&block("https://gov.teams.microsoft.us/l/meetup-join/1")), None, "only the two hosts are joined from a description");
+}
+
+/// A text too long to be looked through whole for a false invitation says so when what is left of
+/// it holds a web link, or what was read names Teams; not for a long text with neither, nor for
+/// one read to its end.
+#[test]
+fn a_text_not_looked_through_whole_says_what_was_left() {
+    let filler = "The figures of the quarter, line after line of them.\r\n".repeat(6_000);
+    assert!(filler.len() > 300_000);
+    let fake = block("https://login.evil.example/join");
+    for (name, text, left) in [
+        ("a fake after filler", format!("{filler}{fake}"), Some(Unchecked::Link)),
+        ("a real one after filler", format!("{filler}{}", block(JOIN)), Some(Unchecked::Link)),
+        ("a link far down", format!("{filler}See https://www.example.org/report for the rest."), Some(Unchecked::Link)),
+        ("a link without its scheme", format!("{filler}See WWW.example.org for the rest."), Some(Unchecked::Link)),
+        ("a long report", filler.clone(), None),
+        ("Teams named early", format!("We meet on Microsoft Teams.\r\n{filler}"), Some(Unchecked::Text)),
+        ("Teams named far down only", format!("{filler}We meet on Microsoft Teams."), None),
+        ("a link early", format!("See https://www.example.org/report\r\n{filler}"), None),
+        ("no link, though it looks like one", format!("{filler}http:// xhttps://a awww.b www. ://c mailto:rae@example.org"), None),
+        ("read whole", block(JOIN), None),
+        ("a short report", "See https://www.example.org/report".to_string(), None),
+        ("nothing", String::new(), None),
+        // As much as is looked through, and blank lines after it.
+        ("blank below", format!("{}Microsoft Teams{}", "x ".repeat(120_000), " \r\n".repeat(40_000)), None),
+        // More lines than are looked at, though few bytes.
+        ("many lines", format!("{}https://www.example.org/", "a\r\n".repeat(25_000)), Some(Unchecked::Link)),
+        ("a crowded join line", format!("Microsoft Teams meeting\r\nJoin: {}", format!("{JOIN} ").repeat(201)), Some(Unchecked::Link)),
+    ] {
+        assert_eq!(unchecked(&text), left, "{name}");
+    }
+    // Past what is looked through for a link, there may be one: it is said that not all was read.
+    let endless = "x ".repeat(9 * 1024 * 1024);
+    assert_eq!(unchecked(&endless), Some(Unchecked::Text));
+    assert_eq!(unchecked(&format!("{filler}https://www.example.org/ {endless}")), Some(Unchecked::Link));
+    // An address cut by the end of what is read counts as left, and text of any kind is taken.
+    let cut = format!("{}https://www.example.org/{}", "x ".repeat(131_060), "y".repeat(200));
+    assert_eq!(unchecked(&cut), Some(Unchecked::Link));
+    assert_eq!(unchecked(&"\u{1f600}".repeat(5 * 1024 * 1024)), Some(Unchecked::Text));
 }

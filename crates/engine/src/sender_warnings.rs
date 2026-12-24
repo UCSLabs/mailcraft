@@ -16,6 +16,7 @@ use std::sync::{Arc, Weak};
 use mailcraft_html::{Block, BlockKind};
 use mailcraft_model::messages::Chunk;
 use mailcraft_model::sender_warnings::{self, Facts, FactsBuilder, Warning};
+use mailcraft_model::teams::Unchecked;
 use mailcraft_model::{Account, Contact, FolderKind, Id, Message};
 
 use crate::Session;
@@ -190,19 +191,62 @@ fn not_teams<'a>(m: &Message, links: Option<impl IntoIterator<Item = (&'a str, &
     from_text.or_else(from_html).map(|host| Warning::NotTeams { host })
 }
 
-/// [`not_teams`] for one look of the HTML of `m` (`env`), which reads to `blocks` and has `links`:
+/// [`not_teams`] for one look of the HTML of `m` (`env`), which reads to `text` and has `links`:
 /// both what names Teams and the link that joins are what that look shows, so that an invitation
 /// that names Teams only in a wide pane is judged there, though not every look says so (#3038
 /// review).
-fn not_teams_in(m: &Message, env: &mailcraft_html::Env, blocks: &[Block], links: &[(String, String)]) -> Option<String> {
+fn not_teams_in(m: &Message, env: &mailcraft_html::Env, text: &str, links: &[(String, String)]) -> Option<String> {
     use mailcraft_model::teams::{false_join, false_join_link, names_teams};
     // (Most messages name no Teams at all: what the pane shows is worked out only for one that may.)
-    if !names_teams(&mailcraft_html::blocks_to_text(blocks)) {
+    if !names_teams(text) {
         return None;
     }
     let shown = m.html_shown_in(env)?;
     let pairs = links.iter().map(|(text, href)| (text.as_str(), href.as_str()));
     false_join(&shown).or_else(|| false_join_link(names_teams(&shown), pairs))
+}
+
+/// What of a look of a message's HTML, which reads to `blocks` and shows the text `text`, the look
+/// for a false Teams invitation didn't read ([`mailcraft_model::teams::unchecked`]). A link that is
+/// shown as its bare address ("example.org/page") has none in the text: it is found where it stands.
+fn teams_unchecked_in(text: &str, blocks: &[Block]) -> Option<Unchecked> {
+    use mailcraft_model::teams::{looked_through, unchecked};
+    let read = looked_through(text).len();
+    if read >= text.trim_end().len() {
+        return None;
+    }
+    let left = unchecked(text);
+    if left == Some(Unchecked::Link) || !web_link_past(blocks, read, &mut 0, 0) { left } else { Some(Unchecked::Link) }
+}
+
+/// Whether a web link stands in `blocks` more than `read` bytes into the text they make
+/// ([`mailcraft_html::blocks_to_text`]); `at` counts those bytes, or a few fewer (the marks of
+/// quotes and lists are left out). Each piece of text is gone through once.
+fn web_link_past(blocks: &[Block], read: usize, at: &mut usize, depth: usize) -> bool {
+    if depth > 16 {
+        return false;
+    }
+    for block in blocks {
+        if let BlockKind::Table(table) = &block.kind {
+            if table.rows.iter().flat_map(|r| &r.cells).any(|cell| web_link_past(&cell.blocks, read, at, depth + 1)) {
+                return true;
+            }
+            continue;
+        }
+        for span in &block.spans {
+            // (A no-break space is written as a plain one.)
+            *at = at.saturating_add(span.text.len().saturating_sub(span.text.matches('\u{a0}').count()));
+            let Some(url) = span.link.as_deref() else { continue };
+            if *at > read && ["http://", "https://"].iter().any(|web| url.get(..web.len()).is_some_and(|s| s.eq_ignore_ascii_case(web))) {
+                return true;
+            }
+            if !mailcraft_html::says_where(&span.text, url) {
+                *at = at.saturating_add(url.len()).saturating_add(" <>".len());
+            }
+        }
+        *at = at.saturating_add(1);
+    }
+    false
 }
 
 /// A fingerprint of the HTML of `m`, whose links the warnings read, and whose text the Teams
@@ -418,9 +462,13 @@ impl Session {
         let facts = checks.facts();
         let kind = self.mailbox.folder(m.folder).map(|f| f.kind);
         let mut in_a_look: Option<String> = None;
+        let mut unchecked: Option<Unchecked> = None;
         let mut see = |env: &mailcraft_html::Env, blocks: &[Block], links: &[(String, String)]| {
             if in_a_look.is_none() {
-                in_a_look = not_teams_in(m, env, blocks, links);
+                let text = mailcraft_html::blocks_to_text(blocks);
+                in_a_look = not_teams_in(m, env, &text, links);
+                let left = if in_a_look.is_none() && unchecked != Some(Unchecked::Link) { teams_unchecked_in(&text, blocks) } else { None };
+                unchecked = unchecked.max(left.filter(|_| m.html_shown_in(env).is_some()));
             }
         };
         let body = links.then(|| m.body.html.as_deref().map(|html| every_look(html, &mut see))).flatten();
@@ -429,21 +477,21 @@ impl Session {
         // A copy of a Teams invitation whose join link goes elsewhere (#3038): a warning, said
         // after the other warnings and before the cautions, where the sender is judged at all.
         let pairs = body.as_ref().map(|(pairs, _)| pairs.iter().map(|(text, href)| (text.as_str(), href.as_str())));
-        if !matches!(kind, Some(FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox))
-            && !facts.is_own(&m.from.email)
-            && let Some(warning) = not_teams(m, pairs).or(in_a_look.map(|host| Warning::NotTeams { host }))
-        {
+        let judged = !matches!(kind, Some(FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox)) && !facts.is_own(&m.from.email);
+        let false_teams = judged.then(|| not_teams(m, pairs).or(in_a_look.map(|host| Warning::NotTeams { host }))).flatten();
+        // What it couldn't look at of a long message is said when nothing was found in the rest.
+        let left = (judged && false_teams.is_none()).then(|| unchecked.max(mailcraft_model::teams::unchecked(&m.shown_text()))).flatten();
+        if let Some(warning) = false_teams {
             let at = warnings.iter().position(|w| w.level() < sender_warnings::Level::Warning).unwrap_or(warnings.len());
             warnings.insert(at, warning);
         }
         // A look not checked may hold a link that goes somewhere else (AU3-14): said, before the
         // External tag, where the links are judged at all.
-        if body.as_ref().is_some_and(|(_, every)| !every)
-            && !matches!(kind, Some(FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox))
-            && !facts.is_own(&m.from.email)
-        {
+        let looks = (judged && body.as_ref().is_some_and(|(_, every)| !every)).then_some(Warning::LinksUnchecked);
+        let long = left.map(|left| Warning::TeamsUnchecked { link: left == Unchecked::Link });
+        for notice in [looks, long].into_iter().flatten() {
             let at = warnings.iter().position(|w| matches!(w, Warning::External { .. })).unwrap_or(warnings.len());
-            warnings.insert(at, Warning::LinksUnchecked);
+            warnings.insert(at, notice);
         }
         let warnings = Arc::new(warnings);
         if checks.kept.len() >= MAX_KEPT {

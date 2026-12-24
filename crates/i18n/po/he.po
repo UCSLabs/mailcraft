@@ -768,6 +768,12 @@ msgstr "קישור ביקש לפתוח הודעה חדשה, אך לא ניתן �
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
+msgid "A link far down wasn't checked."
+msgstr "קישור שנמצא הרחק למטה לא נבדק."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "A link goes somewhere else."
 msgstr "הקישור מוביל לכתובת אחרת."
 
@@ -13335,6 +13341,12 @@ msgid "Not a date"
 msgstr "אינו תאריך תקין"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not all of it was checked."
+msgstr "לא הכול נבדק."
+
+#. interface
 #: crates/ui-egui/src
 #, fuzzy
 msgid "Not allowed by your organisation"
@@ -22881,6 +22893,18 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "ולאחר מכן להפעיל אותו על הדואר שכבר נמצא ב־{folder}"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."
+msgstr "יש קישור הרחק למטה בתיאור של פגישה זו, מעבר לחלק שנבדק ב־MailCraft לאיתור הזמנת Teams מזויפת."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this message, past what MailCraft checked for a false Teams invitation."
+msgstr "יש קישור הרחק למטה בהודעה זו, מעבר לחלק שנבדק ב־MailCraft לאיתור הזמנת Teams מזויפת."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "There is no data folder to open here"
@@ -23868,6 +23892,12 @@ msgstr "לוח השנה של פגישה זו שמור במחשב זה, שאינ�
 msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
 msgstr "בתיאור של פגישה זו יש קישורים ליותר מפגישת Teams אחת, ולכן אין פגישה יחידה להצטרף אליה. יש לבחור את הנכונה מתוך התיאור."
 
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "התיאור של פגישה זו ארוך מכדי ש־MailCraft יבדוק את כולו לאיתור הזמנת Teams מזויפת."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
@@ -23983,6 +24013,12 @@ msgstr "הודעה זו מוצפנת באופן ש-MailCraft עדיין לא י�
 #, fuzzy
 msgid "This message is in Junk E-mail: delete it rather than unsubscribing."
 msgstr "הודעה זו נמצאת בתיקיית ״דואר זבל״: יש למחוק אותה במקום לבטל את ההרשמה."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This message is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "הודעה זו ארוכה מכדי ש־MailCraft יבדוק את כולה לאיתור הזמנת Teams מזויפת."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs

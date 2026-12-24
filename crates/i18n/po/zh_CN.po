@@ -766,6 +766,12 @@ msgstr "链接请求创建新邮件，但无法先保存正在撰写的邮件：
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
+msgid "A link far down wasn't checked."
+msgstr "很靠下的一个链接未经检查。"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "A link goes somewhere else."
 msgstr "链接会转到其他地方。"
 
@@ -13304,6 +13310,12 @@ msgid "Not a date"
 msgstr "日期无效"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not all of it was checked."
+msgstr "并非全部内容都经过检查。"
+
+#. interface
 #: crates/ui-egui/src
 #, fuzzy
 msgid "Not allowed by your organisation"
@@ -22823,6 +22835,18 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "然后对 {folder} 中已有的邮件运行该规则"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."
+msgstr "此会议的说明中很靠下的位置有一个链接，超出了 MailCraft 检查虚假 Teams 邀请的范围。"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this message, past what MailCraft checked for a false Teams invitation."
+msgstr "此邮件很靠下的位置有一个链接，超出了 MailCraft 检查虚假 Teams 邀请的范围。"
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "There is no data folder to open here"
@@ -23802,6 +23826,12 @@ msgstr "此会议的日历保存在本机，无法查询其他人的忙闲状态
 msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
 msgstr "此会议的说明中有多个 Teams 会议的链接，因此无法确定要加入哪一个。请从说明中选择正确的会议。"
 
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "此会议的说明过长，MailCraft 无法检查其全部内容是否含有虚假的 Teams 邀请。"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
@@ -23916,6 +23946,12 @@ msgstr "此邮件的加密方式 MailCraft 暂时还无法打开。"
 #, fuzzy
 msgid "This message is in Junk E-mail: delete it rather than unsubscribing."
 msgstr "此邮件位于垃圾邮件中：请删除它，而不是退订。"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This message is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "此邮件过长，MailCraft 无法检查其全部内容是否含有虚假的 Teams 邀请。"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs

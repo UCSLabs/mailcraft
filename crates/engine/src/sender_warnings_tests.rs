@@ -409,6 +409,52 @@ fn a_copy_of_todays_teams_invitation_whose_join_line_goes_elsewhere_is_warned_of
     }
 }
 
+/// A message too long to be looked through whole for a false Teams invitation says so (a caution)
+/// when a link sits in what wasn't read, or what was read names Teams: in text and in HTML, where
+/// a link shown as its bare address counts too. A long report with neither, and a message read
+/// whole, say nothing; a fake found in what was read is the warning alone. Nothing else is
+/// switched off by it: such a message can still be reacted to.
+#[test]
+fn a_message_not_looked_through_whole_for_a_false_teams_invitation_says_so() {
+    let line = "The figures of the quarter, line after line of them.";
+    let (text, html) = (format!("{line}\r\n").repeat(6_000), format!("<p>{line}</p>").repeat(6_000));
+    let fake = "Microsoft Teams meeting\r\nClick here to join the meeting<https://login.evil.example/join>\r\n";
+    let fake_html = "<p>Microsoft Teams meeting</p><p><a href=\"https://login.evil.example/join\">Join the meeting now</a></p>";
+    let bare = "<p>The rest is at <a href=\"https://www2.example.org/report\">www2.example.org/report</a>.</p>";
+    let of_text = |text: String| Body { text, html: None };
+    let of_html = |html: String| Body { text: String::new(), html: Some(html) };
+    let looks = "<style>.n{display:none} @media (max-width: 480px) {.n{display:block} .w{display:none}}</style>";
+    let cases: Vec<(&str, Body, Option<bool>)> = vec![
+        ("text fake below", of_text(format!("{text}{fake}")), Some(true)),
+        ("text link below", of_text(format!("{text}See https://www.example.org/report")), Some(true)),
+        ("text report", of_text(text.clone()), None),
+        ("text names teams", of_text(format!("We meet on Microsoft Teams.\r\n{text}")), Some(false)),
+        ("text whole", of_text("We meet on Microsoft Teams: https://www.example.org/".into()), None),
+        ("html fake below", of_html(format!("{html}{fake_html}")), Some(true)),
+        ("html bare link below", of_html(format!("{html}{bare}")), Some(true)),
+        ("html table", of_html(format!("<table><tr><td>{html}{bare}</td></tr></table>")), Some(true)),
+        ("html link above", of_html(format!("{bare}{html}")), None),
+        ("html report", of_html(html.clone()), None),
+        ("html names teams", of_html(format!("<p>We meet on Microsoft Teams.</p>{html}")), Some(false)),
+        ("html whole", of_html(format!("<p>We meet on Microsoft Teams.</p>{bare}")), None),
+        // Only one look of it has the link below, or is long at all.
+        ("html narrow", of_html(format!("{looks}{html}<div class=\"n\">{bare}</div>")), Some(true)),
+        ("html narrow long", of_html(format!("{looks}<p>Short.</p><div class=\"n\">{html}{bare}</div>")), Some(true)),
+    ];
+    let messages = cases.iter().map(|(subject, body, _)| Message { body: body.clone(), ..mail("Rae Ito", "rae@lumen.example", subject) }).collect();
+    let (mut s, _) = imap(messages);
+    for (subject, _, link) in &cases {
+        let expected = link.map(|link| json!({"kind": "teamsUnchecked", "level": "caution", "link": link}));
+        let got = s.run("mail.get", &json!({"id": id_of(&s, subject)})).unwrap();
+        assert_eq!(got["warnings"].as_array().unwrap(), &expected.into_iter().collect::<Vec<_>>(), "{subject}");
+        let m = s.mailbox.message(id_of(&s, subject)).unwrap().clone();
+        assert_ne!(crate::cmd::react::refusal(&mut s, &m), Some(crate::cmd::react::Why::Warned), "{subject}");
+    }
+    let found = Message { body: of_text(format!("{fake}{text}See https://www.example.org/")), ..mail("Rae Ito", "rae@lumen.example", "found") };
+    let (mut s, _) = imap(vec![found]);
+    assert_eq!(kinds(&mut s, "found"), ["notTeams"]);
+}
+
 /// A copy of a Teams invitation that names Teams, or shows its join link, only in some panes is
 /// judged in each look by what that look shows: warned about when one shows both, and not when
 /// none does, nor for a Teams name no look shows (#3038 review).

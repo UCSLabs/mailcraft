@@ -1022,6 +1022,60 @@ fn what_a_description_holds_of_a_teams_meeting() {
     assert_eq!(Held::of("", "Lunch.").not_teams, None);
 }
 
+/// A description too long to be looked through whole for a false Teams invitation: the window says
+/// so above the title when a link sits in what wasn't read, or what was read names Teams, and
+/// switches nothing off that the description didn't already (#3038).
+#[test]
+fn a_long_description_says_what_was_not_checked() {
+    use egui_kittest::kittest::Queryable as _;
+    use mailcraft_model::teams::Unchecked;
+    let filler = "The figures of the quarter, line after line of them.\n".repeat(6_000);
+    let far = format!("{filler}{}", teams_block("https://login.evil.example/join"));
+    let named = format!("We meet on Microsoft Teams.\n{filler}");
+    let of = |text: &str| Held::of("", text).unchecked;
+    assert_eq!((of(&far), of(&named), of(&filler), of(&teams_block(TEAMS_JOIN))), (Some(Unchecked::Link), Some(Unchecked::Text), None, None));
+    let server = mailcraft_model::OnlineMeeting { join_url: TEAMS_JOIN.into(), ..Default::default() };
+    for (kind, online, description, lead, rest) in [
+        ("link", None, far.clone(), "A link far down wasn't checked.", "There is a link far down in this meeting's description"),
+        ("named", None, named, "Not all of it was checked.", "This meeting's description is too long"),
+        ("server", Some(server), far, "A link far down wasn't checked.", "There is a link far down in this meeting's description"),
+    ] {
+        let joins = online.is_some();
+        let mut app = crate::MailApp::new(session(), crate::Services::default());
+        app.autosave = false;
+        let id = app.session.mailbox.events.values().next().unwrap().id;
+        let event = app.session.mailbox.event_mut(id).unwrap();
+        (event.online, event.location, event.description) = (online, String::new(), description);
+        let mut harness = egui_kittest::Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size(egui::vec2(1280.0, 800.0))
+            .with_step_dt(1.0 / 60.0)
+            .build_ui_state(
+                |ui, app: &mut crate::MailApp| {
+                    let ctx = ui.ctx().clone();
+                    app.logic(&ctx);
+                    app.ui(ui);
+                },
+                app,
+            );
+        harness.run_steps(8);
+        let _ = harness.state_mut().execute("ui.dismissReminder", json!({"all": true}));
+        harness.state_mut().execute("ui.openWindow", json!({"event": id})).unwrap();
+        harness.run_steps(5);
+        assert!(harness.query_by_label(lead).is_some() && harness.query_by_label_contains(rest).is_some(), "{kind}");
+        assert!(harness.query_by_label("Not a Teams link.").is_none(), "{kind}");
+        assert_eq!(harness.query_by_label("Copy Link").is_some(), joins, "{kind}: the server's link still joins");
+        if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+            for theme in ["light", "dark"] {
+                harness.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+                harness.run_steps(3);
+                harness.render().unwrap().save(std::path::Path::new(&dir).join(format!("unchecked-event-{kind}-{theme}.png"))).unwrap();
+            }
+        }
+    }
+}
+
 /// Links leaves out only a Teams meeting's link, and only while the Teams meeting row shows it:
 /// a server's link that goes elsewhere stays listed, and so does the Teams link once Teams is
 /// switched off (#3038 review).

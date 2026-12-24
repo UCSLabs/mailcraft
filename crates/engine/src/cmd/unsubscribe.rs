@@ -9,8 +9,9 @@
 //! Junk E-mail and it has no sender warning. Nothing is fetched here: one click and a web page are the window's
 //! (`ui.unsubscribe`), which has a host to reach the web with.
 
+use mailcraft_model::sender_warnings::{Level, Warning};
 use mailcraft_model::unsubscribe::{Way, way};
-use mailcraft_model::{Address, Body, FolderKind, Id, Message, auth_results, sender_warnings};
+use mailcraft_model::{Address, Body, FolderKind, Id, Message, auth_results};
 use serde_json::{Value, json};
 
 use super::{fail, needs_message};
@@ -91,7 +92,7 @@ fn senders(s: &mut Session, v: &Value) -> CmdResult {
             Err(why) => {
                 row["why"] = json!(why.to_string());
                 if let Some(m) = s.mailbox.message(seen.newest).cloned() {
-                    row["warning"] = json!(sender_warnings::banner_level(&s.sender_warnings(&m, true)).is_some());
+                    row["warning"] = json!(warned_of(s, &m));
                 }
             }
         }
@@ -142,6 +143,13 @@ fn target(s: &Session, v: &Value) -> Result<Id, CmdError> {
     p::id_strict(v, "id")?.or_else(|| s.reading()).ok_or_else(|| fail("select a message first"))
 }
 
+/// Whether `m` has a warning, with its links looked at as the reading pane's banner is (#508).
+/// That a long message wasn't looked through whole is nothing against its sender.
+fn warned_of(s: &mut Session, m: &Message) -> bool {
+    let against = |w: &Warning| w.level() > Level::Tag && !matches!(w, Warning::TeamsUnchecked { .. });
+    s.sender_warnings(m, true).iter().any(against)
+}
+
 /// How `id` can be unsubscribed from, when its headers are to be believed: an error says why not.
 pub(crate) fn offered(s: &mut Session, id: Id) -> Result<Way, CmdError> {
     let m = s.mailbox.message(id).cloned().ok_or_else(|| fail("that message isn't here"))?;
@@ -154,8 +162,7 @@ pub(crate) fn offered(s: &mut Session, id: Id) -> Result<Way, CmdError> {
     if !auth_results::vouched(account, &m) {
         return Err(fail("Your mail server doesn't vouch that this message came from its sender, so its unsubscribe link isn't used."));
     }
-    // With its links looked at, as the reading pane's banner is (#508).
-    if sender_warnings::banner_level(&s.sender_warnings(&m, true)).is_some() {
+    if warned_of(s, &m) {
         return Err(fail("This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."));
     }
     Ok(way)
