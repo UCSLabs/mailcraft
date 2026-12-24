@@ -308,21 +308,23 @@ pub(crate) fn review(ui: &mut Ui, app: &mut MailApp) {
     let mut languages = host.locales();
     languages.sort_unstable();
     languages.dedup();
-    ui.menu_button(tl!("Spelling language"), |ui| {
+    crate::rtl::menu_button(ui, tl!("Spelling language"), |ui| {
         egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-            let choices = [(String::new(), tl!("Automatic").to_string()), (OFF.to_string(), tl!("Off").to_string())];
-            for (tag, name) in choices.into_iter().chain(languages.into_iter().map(|tag| (tag.clone(), locale_name(&tag)))) {
-                if ui.selectable_label(if is_off { tag == OFF } else { tag == selected }, name).clicked() {
-                    let id = editor::id(app).with("spelling-language");
-                    ui.ctx().data_mut(|d| {
-                        d.insert_temp(off_id, tag == OFF);
-                        if tag != OFF {
-                            d.insert_temp(id, tag);
-                        }
-                    });
-                    ui.close();
+            crate::rtl::menu_body(ui, |ui| {
+                let choices = [(String::new(), tl!("Automatic").to_string()), (OFF.to_string(), tl!("Off").to_string())];
+                for (tag, name) in choices.into_iter().chain(languages.into_iter().map(|tag| (tag.clone(), locale_name(&tag)))) {
+                    if ui.selectable_label(if is_off { tag == OFF } else { tag == selected }, name).clicked() {
+                        let id = editor::id(app).with("spelling-language");
+                        ui.ctx().data_mut(|d| {
+                            d.insert_temp(off_id, tag == OFF);
+                            if tag != OFF {
+                                d.insert_temp(id, tag);
+                            }
+                        });
+                        ui.close();
+                    }
                 }
-            }
+            });
         });
     });
     if let Some(locale) = locale(app, ui.ctx()) {
@@ -331,7 +333,7 @@ pub(crate) fn review(ui: &mut Ui, app: &mut MailApp) {
             ui.close();
         }
         if let Some((issue, start)) = editor::selected_spelling(app, ui.ctx(), &locale) {
-            ui.menu_button(tl!("Spelling suggestions"), |ui| {
+            crate::rtl::menu_button(ui, tl!("Spelling suggestions"), |ui| {
                 let Some(host) = app.services.spelling.as_deref() else { return };
                 let key = editor::id(app).with("review-suggestions");
                 let now = ui.input(|input| input.time);

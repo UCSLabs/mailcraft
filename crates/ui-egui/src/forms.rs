@@ -599,20 +599,22 @@ pub(crate) mod kit {
             let opening = !egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&button));
             let current = parse_clock(text).map(|(h, m)| u32::from(h) * 60 + u32::from(m));
             let mut picked = None;
-            egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            crate::rtl::popup_menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                 egui::ScrollArea::vertical().max_height(232.0).show(ui, |ui| {
-                    ui.set_min_width(if after.is_some() { 168.0 } else { 92.0 });
-                    for (minutes, label) in slots(after, self.twelve) {
-                        let item = ui.selectable_label(current == Some(minutes), label);
-                        // The menu opens at the time the field shows.
-                        if opening && current.is_some_and(|c| c / 30 * 30 == minutes) {
-                            item.scroll_to_me_animation(Some(Align::Center), egui::style::ScrollAnimation::none());
+                    crate::rtl::menu_body(ui, |ui| {
+                        ui.set_min_width(if after.is_some() { 168.0 } else { 92.0 });
+                        for (minutes, label) in slots(after, self.twelve) {
+                            let item = ui.selectable_label(current == Some(minutes), label);
+                            // The menu opens at the time the field shows.
+                            if opening && current.is_some_and(|c| c / 30 * 30 == minutes) {
+                                item.scroll_to_me_animation(Some(Align::Center), egui::style::ScrollAnimation::none());
+                            }
+                            if item.clicked() {
+                                picked = Some(minutes);
+                                ui.close();
+                            }
                         }
-                        if item.clicked() {
-                            picked = Some(minutes);
-                            ui.close();
-                        }
-                    }
+                    });
                 });
             });
             if let Some(m) = picked {
@@ -1115,7 +1117,7 @@ pub(crate) mod kit {
                 };
                 if item.menu {
                     drop_mark(ui, pos2(rect.max.x - DROP_W / 2.0, rect.center().y), ink);
-                    egui::Popup::menu(&resp).show(|ui| {
+                    crate::rtl::popup_menu(&resp).show(|ui| {
                         ui.set_min_width(200.0);
                         menu(ui, item.key);
                     });
@@ -1133,7 +1135,7 @@ pub(crate) mod kit {
                 bg(ui, rect, &resp, false, &t);
                 icons::paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(ICON, ICON)), "more", t.icon, t.accent);
                 let resp = resp.on_hover_text(tl!("More commands"));
-                egui::Popup::menu(&resp).show(|ui| {
+                crate::rtl::popup_menu(&resp).show(|ui| {
                     ui.set_min_width(200.0);
                     let mut before: Option<u8> = None;
                     for item in more.iter().filter_map(|i| items.get(*i)) {
@@ -1142,7 +1144,7 @@ pub(crate) mod kit {
                         }
                         before = Some(item.section);
                         if item.menu {
-                            ui.menu_button(item.tip.as_str(), |ui| menu(ui, item.key));
+                            crate::rtl::menu_button(ui, item.tip.as_str(), |ui| menu(ui, item.key));
                         } else if ui
                             .add_enabled(item.on, egui::Button::new(item.tip.as_str()).selected(item.checked).min_size(vec2(190.0, 0.0)))
                             .clicked()
@@ -1594,10 +1596,7 @@ mod event {
 
     /// A menu entry with a mark when it is the current choice. `true` when it was chosen.
     fn check_item(ui: &mut Ui, label: &str, checked: bool) -> bool {
-        // An invisible mark keeps the unchecked labels aligned with the checked one.
-        let mark = egui::RichText::new("✓");
-        let mark = if checked { mark } else { mark.color(egui::Color32::TRANSPARENT) };
-        let chosen = ui.add(egui::Button::new((mark, label)).selected(checked).min_size(vec2(190.0, 0.0))).clicked();
+        let chosen = ui.add(crate::rtl::check_button(label, checked).min_size(vec2(190.0, 0.0))).clicked();
         if chosen {
             ui.close();
         }
@@ -5635,7 +5634,7 @@ pub(crate) mod rules {
                 several => {
                     let tip = tl!("Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail");
                     let resp = icon_button(ui, "server", tip, 14.0, true);
-                    egui::Popup::menu(&resp).show(|ui| {
+                    crate::rtl::popup_menu(&resp).show(|ui| {
                         for (id, address) in several {
                             let label = crate::i18n::fmt(tl!("Keep on the server of {address}"), &[("address", &shown(address, 80))]);
                             if ui.button(label).clicked() {

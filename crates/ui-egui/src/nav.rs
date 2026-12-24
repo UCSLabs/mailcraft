@@ -530,7 +530,7 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
     // An account's heading (not the Favorites', All Accounts' nor the Folders view's of what is kept
     // on this computer).
     if id != FAVORITES && id != ALL_ACCOUNTS && id != ON_THIS_COMPUTER {
-        resp.context_menu(|ui| {
+        crate::rtl::context_menu(&resp, |ui| {
             ui.set_min_width(190.0);
             // The keyboard's and the menu's way of a drag (#702), for the accounts that drag.
             if movable {
@@ -879,7 +879,7 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     // folder either: #756.)
     let (id, custom, favorite, kind) = (f.id, f.kind == FolderKind::Custom && !f.server_owned(), f.favorite, f.kind);
     let takes_folders = !(f.kind == FolderKind::Custom && f.server_owned());
-    resp.context_menu(|ui| {
+    crate::rtl::context_menu(&resp, |ui| {
         ui.set_min_width(190.0);
         let item = |ui: &mut Ui, app: &mut MailApp, label: &str, cmd: &str, params: serde_json::Value, enabled: bool| {
             if ui.add_enabled(enabled, egui::Button::new(tl!(label)).min_size(vec2(180.0, 0.0))).clicked() {
@@ -1076,7 +1076,7 @@ fn search_favorite_row(app: &mut MailApp, ui: &mut Ui, fav: &SearchFavorite, sel
         }
     }
     let id = fav.id;
-    resp.context_menu(|ui| {
+    crate::rtl::context_menu(&resp, |ui| {
         ui.set_min_width(190.0);
         if ui.add(egui::Button::new(tl!("Remove from Favorites")).min_size(vec2(180.0, 0.0))).clicked() {
             let _ = app.run("search.unfavorite", json!({"id": id}));

@@ -75,7 +75,7 @@ pub(super) fn header(app: &mut MailApp, ui: &mut Ui, room: f32, lane: f32) {
     let t = Tokens::get(ui.ctx());
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER), Sense::click());
     ui.painter().rect_filled(rect, 0.0, t.panel);
-    response.context_menu(|ui| heading_menu(app, ui));
+    crate::rtl::context_menu(&response, |ui| heading_menu(app, ui));
     let config = app.session.prefs.columns.clone();
     let outgoing = outgoing(app);
     let cells = cells(&config, rect);
@@ -127,7 +127,7 @@ pub(super) fn header(app: &mut MailApp, ui: &mut Ui, room: f32, lane: f32) {
             );
         }
         ui.painter().line_segment([cell.right_top(), cell.right_bottom()], Stroke::new(1.0, t.border));
-        response.context_menu(|ui| heading_menu(app, ui));
+        crate::rtl::context_menu(&response, |ui| heading_menu(app, ui));
         if response.clicked()
             && let Some(sort) = column.sort()
         {

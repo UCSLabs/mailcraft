@@ -92,6 +92,16 @@ pub(crate) fn packed_rows(group: &Group) -> impl Iterator<Item = Vec<&Item>> {
     group.classic_rows.iter().map(|row| row.iter().filter_map(|key| group.items.iter().find(|item| item.key == *key)).collect())
 }
 
+/// Width of the widest row in a packed-row group (e.g. Basic Text in Message).
+pub(crate) fn packed_width(group: &Group, stage: Stage) -> f32 {
+    packed_rows(group)
+        .map(|row| {
+            row.iter().map(|item| picker(item, stage).map_or_else(|| packed_icon_width(item, stage), |(_, w)| w)).sum::<f32>()
+                + CELL_GAP * row.len().saturating_sub(1) as f32
+        })
+        .fold(0.0, f32::max)
+}
+
 pub(crate) fn show_label(stage: Stage) -> bool {
     stage != Stage::Icons
 }
@@ -109,13 +119,7 @@ pub(crate) fn group_widths(group: &Group, text: &dyn Fn(&str, f32) -> f32) -> [f
             continue;
         }
         if !group.classic_rows.is_empty() {
-            let width = packed_rows(group)
-                .map(|row| {
-                    row.iter().map(|item| picker(item, stage).map_or_else(|| packed_icon_width(item, stage), |(_, w)| w)).sum::<f32>()
-                        + CELL_GAP * row.len().saturating_sub(1) as f32
-                })
-                .fold(0.0, f32::max);
-            *slot = width.max(title_w + 10.0) + GROUP_TAIL;
+            *slot = packed_width(group, stage).max(title_w + 10.0) + GROUP_TAIL;
             continue;
         }
         let cells = cells(&items, stage);

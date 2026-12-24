@@ -665,7 +665,7 @@ fn contact_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, la
     }
     let (favorite, has_email) = (c.favorite, c.address().is_some());
     let several = picked && app.people_picked.len() >= 2;
-    resp.context_menu(|ui| {
+    crate::rtl::context_menu(&resp, |ui| {
         ui.set_min_width(200.0);
         use widgets::mi;
         if several {
@@ -688,7 +688,7 @@ fn contact_row(app: &mut MailApp, ui: &mut Ui, id: Id, copy: u16, rect: Rect, la
         // (Off with Edit and Delete for a contact of a folder that can only be read.)
         let categorize = app.enabled("people.categorize");
         ui.add_enabled_ui(categorize, |ui| {
-            ui.menu_button(tl!("Categorize"), |ui| {
+            crate::rtl::menu_button(ui, tl!("Categorize"), |ui| {
                 let contact = app.session.mailbox.contact(id);
                 let (account, carried) = (contact.map(|c| c.origin.account), contact.map(|c| c.categories.clone()).unwrap_or_default());
                 crate::ribbon::category_menu(

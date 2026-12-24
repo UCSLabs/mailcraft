@@ -1875,14 +1875,19 @@ fn calendar_menu(ui: &mut Ui, app: &mut MailApp, row: &CalendarRow, several: boo
         mi_check(ui, app, "Overlay", row.overlaid, "view.overlay", json!({"calendar": row.id}));
     }
     ui.separator();
-    ui.menu_button(tl!("Colour"), |ui| {
+    crate::rtl::menu_button(ui, tl!("Colour"), |ui| {
         // Whatever the calendar's own colour is (its server's, for a calendar a server keeps).
         mi_check(ui, app, "Automatic", row.own_color.is_none(), "calendar.color", json!({"id": row.id, "color": null}));
         ui.separator();
         for (name, rgb) in calendar_settings::CALENDAR_COLORS {
-            let label = format!("       {}", tl!(name));
-            let resp = ui.add(egui::Button::new(label).selected(row.own_color == Some(rgb)).min_size(vec2(170.0, 0.0)));
-            let swatch = Rect::from_center_size(pos2(resp.rect.min.x + 15.0, resp.rect.center().y), vec2(12.0, 12.0));
+            // (Room for the swatch; in Hebrew an empty atom, so it stays out of the accessible name.)
+            let button = if crate::rtl::is_rtl() {
+                egui::Button::new(crate::rtl::label_after_room(tl!(name), crate::rtl::spaces_width(ui, 7)))
+            } else {
+                egui::Button::new(format!("       {}", tl!(name)))
+            };
+            let resp = ui.add(button.selected(row.own_color == Some(rgb)).min_size(vec2(170.0, 0.0)));
+            let swatch = Rect::from_center_size(pos2(crate::rtl::x_at(resp.rect, 15.0), resp.rect.center().y), vec2(12.0, 12.0));
             ui.painter().rect_filled(swatch, 3.0, c32(rgb));
             if resp.clicked() {
                 let _ = app.run("calendar.color", json!({"id": row.id, "color": rgb.hex()}));
@@ -2028,7 +2033,7 @@ fn calendar_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, row: &CalendarRow, c
         }
         // Its menu, from the box or from the name.
         for part in [&resp, &named] {
-            part.context_menu(|ui| calendar_menu(ui, app, row, several));
+            crate::rtl::context_menu(part, |ui| calendar_menu(ui, app, row, several));
         }
         let cant = tl!("This calendar can only be read: new items can't go to it");
         let tip = if row.read_only { cant } else { tl!("New items go to the calendar that is picked here") };
@@ -2629,13 +2634,14 @@ fn event_input(app: &mut MailApp, resp: Response, item: &Item, items: &[Item], t
     let online = item.ev.online.as_ref().map(|online| online.provider.label());
     // Somebody else's meeting can be answered from here; what the owner answered so far is ticked.
     let (invited, answered) = invitation(app, &item.ev);
-    resp.context_menu(|ui| {
+    crate::rtl::context_menu(&resp, |ui| {
         ui.set_min_width(200.0);
         use crate::widgets::{mi, mi_check};
         // Open is about the item the menu was opened over, as a double click on it is: that item
         // alone is selected, and opened in a window of its own or in the form here.
-        let open = egui::Button::new(tl!("Open")).shortcut_text(crate::widgets::shortcut_text(app, "calendar.edit")).min_size(vec2(190.0, 0.0));
-        if ui.add_enabled(app.enabled("calendar.edit"), open).clicked() {
+        let open_resp =
+            crate::widgets::menu_button(ui, app.enabled("calendar.edit"), tl!("Open"), &crate::widgets::shortcut_text(app, "calendar.edit"), None);
+        if open_resp.clicked() {
             select_one(app, item);
             if app.run_or_else("ui.openWindow", json!({"event": id})).is_err() {
                 let _ = app.run("calendar.edit", json!({}));
@@ -2695,20 +2701,20 @@ fn event_input(app: &mut MailApp, resp: Response, item: &Item, items: &[Item], t
             }
         }
         if !others.is_empty() {
-            ui.menu_button(tl!("Move to Calendar"), |ui| {
+            crate::rtl::menu_button(ui, tl!("Move to Calendar"), |ui| {
                 for (calendar, label) in &others {
                     mi(ui, app, label, "calendar.edit", json!({"id": id, "calendar": calendar}));
                 }
             });
         }
         ui.separator();
-        ui.menu_button(tl!("Show As"), |ui| {
+        crate::rtl::menu_button(ui, tl!("Show As"), |ui| {
             for s in ShowAs::ALL {
                 mi_check(ui, app, s.label(), s == show_as, "calendar.showAs", json!({"id": id, "value": s.code()}));
             }
         });
         mi_check(ui, app, "Private", private, "calendar.private", json!({"id": id}));
-        ui.menu_button(tl!("Importance"), |ui| {
+        crate::rtl::menu_button(ui, tl!("Importance"), |ui| {
             for (label, value) in [("High", Importance::High), ("Normal", Importance::Normal), ("Low", Importance::Low)] {
                 mi_check(ui, app, label, importance == value, "calendar.importance", json!({"id": id, "value": value.code()}));
             }
@@ -2747,7 +2753,7 @@ fn empty_input(app: &mut MailApp, resp: &Response, slot: &mut Option<Slot>, pick
         }
     }
     if let Some(picked) = slot.as_ref().filter(|s| s.text.is_none()).cloned() {
-        resp.context_menu(|ui| {
+        crate::rtl::context_menu(resp, |ui| {
             ui.set_min_width(200.0);
             use crate::widgets::mi;
             let form = aimed(app, picked.form_for(Kind::Appointment));
@@ -4641,7 +4647,7 @@ fn hour_grid(app: &mut MailApp, ui: &mut Ui, g: &Grid, frame: &mut Frame, segs: 
         if bar.is_positive() {
             let resp = ui.interact(bar, ui.scope_id().with("time_bar"), Sense::click());
             app.hit.add("timeBar", 0, bar);
-            resp.context_menu(|ui| {
+            crate::rtl::context_menu(&resp, |ui| {
                 ui.set_min_width(200.0);
                 time_scale_menu(ui, app);
             });
@@ -5021,24 +5027,29 @@ fn drop_menu(app: &mut MailApp, ui: &Ui, zones: &Zones, items: &[Item]) {
     paint_ghost(ui, zones, item, ask.span, false, app.session.prefs.twelve_hour, ask.drag.over);
     // `Some(copy)` for Move and Copy, `None` for Cancel.
     let mut answer: Option<Option<bool>> = None;
-    egui::Popup::new(id, ctx.clone(), egui::PopupAnchor::Position(ask.pos), ui.layer_id()).kind(egui::PopupKind::Menu).open_memory(None).show(|ui| {
-        ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
-        for (n, (label, deed)) in [("Move", Some(false)), ("Copy", Some(true)), ("Cancel", None)].into_iter().enumerate() {
-            if deed.is_none() {
-                ui.separator();
+    egui::Popup::new(id, ctx.clone(), egui::PopupAnchor::Position(ask.pos), ui.layer_id())
+        .kind(egui::PopupKind::Menu)
+        .align(crate::rtl::menu_align())
+        .layout(crate::rtl::menu_layout())
+        .open_memory(None)
+        .show(|ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
+            for (n, (label, deed)) in [("Move", Some(false)), ("Copy", Some(true)), ("Cancel", None)].into_iter().enumerate() {
+                if deed.is_none() {
+                    ui.separator();
+                }
+                let (r, resp) = ui.allocate_exact_size(vec2(150.0, 26.0), Sense::click());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MenuItem, true, tl!(label)));
+                app.hit.add("dropMenu", n as u64, r);
+                if resp.hovered() || resp.has_focus() {
+                    ui.painter().rect_filled(r, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
+                }
+                ui.painter().text(pos2(crate::rtl::x_at(r, 10.0), r.center().y), crate::rtl::anchor(), tl!(label), regular(12.5), t.text);
+                if resp.clicked() {
+                    answer = Some(deed);
+                }
             }
-            let (r, resp) = ui.allocate_exact_size(vec2(150.0, 26.0), Sense::click());
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MenuItem, true, tl!(label)));
-            app.hit.add("dropMenu", n as u64, r);
-            if resp.hovered() || resp.has_focus() {
-                ui.painter().rect_filled(r, 4.0, if resp.is_pointer_button_down_on() { t.pressed } else { t.hover });
-            }
-            ui.painter().text(pos2(r.min.x + 10.0, r.center().y), Align2::LEFT_CENTER, tl!(label), regular(12.5), t.text);
-            if resp.clicked() {
-                answer = Some(deed);
-            }
-        }
-    });
+        });
     if answer.is_none() && !egui::Popup::is_id_open(&ctx, id) {
         answer = Some(None);
     }

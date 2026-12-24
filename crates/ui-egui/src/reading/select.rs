@@ -1232,7 +1232,7 @@ pub(super) fn header(app: &mut MailApp, ui: &Ui, place: Place, mut fields: Field
         if field.response.hovered() || dragging {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
         }
-        field.response.context_menu(|ui| {
+        crate::rtl::context_menu(&field.response, |ui| {
             if let Some(chosen) = menu(ui, selected.is_some(), false, None, None) {
                 action = Some(chosen);
             }

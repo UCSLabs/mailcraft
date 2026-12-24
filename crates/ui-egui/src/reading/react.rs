@@ -61,13 +61,13 @@ pub(super) fn button(app: &mut MailApp, ui: &mut Ui, m: &Message) {
     let id = m.id;
     // The words for the emoji of REACTIONS, in their order.
     let names = [tl!("Like"), tl!("Love"), tl!("Celebrate"), tl!("Laugh"), tl!("Surprised"), tl!("Sad")];
-    egui::Popup::menu(&resp).show(|ui| {
+    crate::rtl::popup_menu(&resp).show(|ui| {
         // Whom it goes to: a reaction is sent at one click, so the address is shown first.
         if let Some(to) = &to {
             let label = ui.label(crate::i18n::fmt(tl!("to {recipient}"), &[("recipient", to)]));
             app.hit.add("reaction-to", id, label.rect);
         }
-        ui.horizontal(|ui| {
+        crate::rtl::line(ui, |ui| {
             for (index, ((emoji, _), name)) in REACTIONS.iter().zip(names).enumerate() {
                 let r = ui.add(Button::new(egui::RichText::new(drawn(emoji)).font(regular(22.0))).frame(false).min_size(vec2(36.0, 34.0)));
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
