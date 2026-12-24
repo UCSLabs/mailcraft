@@ -2664,6 +2664,30 @@ fn a_change_taken_back_after_a_lost_answer_is_taken_back_on_the_server() {
     }
 }
 
+/// Undone past the read that brought another event at its address, after a lost answer: what is
+/// here then is never written into that one.
+#[test]
+fn what_an_undo_puts_back_is_never_written_into_another_event_at_its_address() {
+    let (mut s, id, e, dir) = theirs_kept("undo-another");
+    s.run("calendar.edit", &json!({"id": e, "title": "Meins"})).unwrap();
+    s.run("calendar.edit", &json!({"id": e, "title": "Vom Server"})).unwrap();
+    assert!(s.mailbox.event_changes.is_empty());
+    apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &event("another", 23, "Fremd"))], false, true, "t2")]);
+    s.run("calendar.edit", &json!({"id": e, "title": "Fremd, anders"})).unwrap();
+    assert_eq!(updates(&mut s, id).len(), 1);
+    update_answer(&mut s, id, mailcraft_model::DavPutOver::NotNow);
+    assert!(s.undo() && s.undo());
+    assert_eq!((titles(&s), s.mailbox.event(e).unwrap().uid.as_str()), (vec!["Meins".to_string()], "a"));
+    let up = updates(&mut s, id);
+    assert!(up.is_empty(), "{up:?}");
+    // It is given up, the owner is told, and the next read brings what is there.
+    let said = apply(&mut s, id, None, vec![]);
+    assert_eq!((said["kept"].clone(), s.mailbox.event_changes.len()), (json!(["Fremd"]), 0));
+    apply(&mut s, id, None, vec![read(vec![change("a.ics", "\"8\"", &event("another", 23, "Fremd"))], false, true, "t3")]);
+    assert_eq!(titles(&s), ["Fremd"]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// An undone change that is done again after its lost answer is known on the server as it went.
 #[test]
 fn a_change_undone_and_done_again_after_a_lost_answer_is_settled_by_the_read() {

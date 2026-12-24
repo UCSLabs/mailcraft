@@ -411,6 +411,10 @@ fn updates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<Da
 fn body_of(s: &Session, raw: &str, change: &EventChange) -> Option<String> {
     let event = s.mailbox.event(change.event).filter(|e| e.origin.id == change.remote)?;
     let base = change.base.as_deref();
+    // (An undo may have put back the event that was at this address before another one.)
+    if base.is_some_and(|b| !same_uid(b, event)) {
+        return None;
+    }
     let names = properties_changed(base, event);
     if !super::remote::shown_whole(raw, base.unwrap_or(event)) || (names.contains(&"RRULE") && !mailcraft_ical::rule_held(raw)) {
         return None;
@@ -2166,9 +2170,14 @@ fn tidied(event: &Event) -> Event {
 /// Whether what the server has now is `ours` as it was: the same event, by its `UID` (another
 /// program may have put another one at its address), that says the same.
 fn is_still(ours: &Event, theirs: &Event, offset_at: &dyn Fn(i64) -> i32) -> bool {
-    let ours = tidied(ours);
-    let named = !ours.uid.trim().is_empty() || !theirs.uid.trim().is_empty();
-    (!named || sent_uid(&ours) == sent_uid(theirs)) && !super::remote::dav_differs(&ours, theirs, offset_at)
+    same_uid(ours, theirs) && !super::remote::dav_differs(&tidied(ours), theirs, offset_at)
+}
+
+/// Whether two events are one by the `UID` they have on the server, as [`tidy`] leaves it. (Two
+/// without any can't be told apart by it.)
+fn same_uid(a: &Event, b: &Event) -> bool {
+    let uid = |e: &Event| sent_uid(&tidied(e));
+    a.uid.trim().is_empty() && b.uid.trim().is_empty() || uid(a) == uid(b)
 }
 
 /// The bytes of text an event of the server's takes up here, counted against [`MAX_ACCOUNT_TEXT`]
