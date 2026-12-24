@@ -11197,6 +11197,12 @@ msgstr "MailCraft bu anahtarı artık izlemiyor. Hâlâ sistemin kimlik bilgisi 
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
 msgstr "MailCraft artık güncellemelerini kendisi yüklüyor. Bunu Dosya › Hakkında bölümünden kapatabilirsiniz."
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "MailCraft offers at most {n} of the addresses the server lists; any after them are left out."
+msgstr "MailCraft, sunucunun listelediği adreslerden en fazla {n} tanesini sunar; sonrakiler dışarıda bırakılır."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -21206,6 +21212,12 @@ msgid "The address of the calendar"
 msgstr "Takvimin adresi"
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
+msgstr "JMAP sunucunuzun bu hesabın gönderim yapmasına izin verdiği adresler. Gönder/Al ile sunucudan gelir ve orada değiştirilir."
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "The approval didn't go through."
@@ -22958,6 +22970,12 @@ msgstr "sunucuda {total} klasör var: bir işlemde ilk {max} klasör okunur, \"{
 #, fuzzy
 msgid "The server is busy. Try again in a few minutes."
 msgstr "Sunucu meşgul. Birkaç dakika sonra yeniden deneyin."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The server lists no other address."
+msgstr "Sunucu başka bir adres listelemiyor."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -27354,6 +27372,12 @@ msgstr "bir .pst dosyası yalnızca bu bilgisayardaki size ait bir takvime içe 
 #, fuzzy
 msgid "a .pst file is imported into a folder on this computer only, never an account on a server or an Outbox"
 msgstr "bir .pst dosyası yalnızca bu bilgisayardaki bir klasöre içe aktarılır; hiçbir zaman bir sunucudaki hesaba veya Giden Kutusuna aktarılmaz"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a JMAP account sends from the addresses its server lists, which come with Send/Receive"
+msgstr "bir JMAP hesabı, sunucusunun listelediği ve Gönder/Al ile gelen adreslerden gönderir"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32146,6 +32170,12 @@ msgstr "{address} kuruldu"
 #, fuzzy
 msgid "{address} isn't a shared mailbox open here."
 msgstr "{address} burada açık olan bir paylaşılan posta kutusu değil."
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "{address} isn't one of the addresses this account's server lets it send from"
+msgstr "{address}, sunucunun bu hesabın gönderim yapmasına izin verdiği adreslerden biri değil"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

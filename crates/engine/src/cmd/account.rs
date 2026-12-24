@@ -1233,6 +1233,12 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
             return Err(fail("a JMAP account's server and address can't be changed once its mail is here: remove it and add the other one"));
         }
     }
+    // The state the server's identities were read at is that address's at that session (#2377):
+    // with either changed, the next run reads the whole list again.
+    let session = |x: &Account| x.jmap.as_ref().map(|server| server.session.trim().to_string());
+    if !a.email.trim().eq_ignore_ascii_case(before.email.trim()) || session(&a) != session(&before) {
+        a.sender_state.clear();
+    }
     let had_books = before.contacts_in_dav();
     // A shared mailbox is its address, read with its owner's sign-in (#70): another address
     // would be another mailbox under the same folders' ids.

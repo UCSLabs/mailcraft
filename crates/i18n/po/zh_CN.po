@@ -11168,6 +11168,12 @@ msgstr "MailCraft 不再跟踪此密钥。它可能仍在系统的凭证存储�
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
 msgstr "MailCraft 现在会自行安装更新。可在“文件 › 关于”中关闭此功能。"
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "MailCraft offers at most {n} of the addresses the server lists; any after them are left out."
+msgstr "MailCraft 最多提供服务器所列地址中的 {n} 个；其余的将被略去。"
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -21158,6 +21164,12 @@ msgid "The address of the calendar"
 msgstr "日历的地址"
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
+msgstr "您的 JMAP 服务器允许此帐户用于发送的地址。它们在发送/接收时从服务器获取，并在服务器上更改。"
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "The approval didn't go through."
@@ -22903,6 +22915,12 @@ msgstr "服务器有 {total} 个文件夹：一次同步读取前 {max} 个，�
 #, fuzzy
 msgid "The server is busy. Try again in a few minutes."
 msgstr "服务器繁忙。请几分钟后重试。"
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The server lists no other address."
+msgstr "服务器未列出其他地址。"
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -27279,6 +27297,12 @@ msgstr ".pst 文件只会导入到此计算机上您自己的日历中，绝不�
 #, fuzzy
 msgid "a .pst file is imported into a folder on this computer only, never an account on a server or an Outbox"
 msgstr ".pst 文件只能导入到此计算机上的文件夹，不能导入服务器账户或发件箱"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a JMAP account sends from the addresses its server lists, which come with Send/Receive"
+msgstr "JMAP 帐户从其服务器所列的地址发送，这些地址随发送/接收获取"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32065,6 +32089,12 @@ msgstr "{address} 已设置"
 #, fuzzy
 msgid "{address} isn't a shared mailbox open here."
 msgstr "{address} 不是此处打开的共享邮箱。"
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "{address} isn't one of the addresses this account's server lets it send from"
+msgstr "{address} 不是服务器允许此帐户用于发送的地址之一"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

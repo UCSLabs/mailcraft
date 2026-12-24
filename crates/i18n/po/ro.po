@@ -11213,6 +11213,12 @@ msgstr "MailCraft nu mai urmărește această cheie. Ea poate fi încă în depo
 msgid "MailCraft now installs its updates itself. Turn this off in File › About."
 msgstr "MailCraft își instalează acum singur actualizările. Opriți asta din Fișier › Despre."
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "MailCraft offers at most {n} of the addresses the server lists; any after them are left out."
+msgstr "MailCraft oferă cel mult {n} dintre adresele pe care le indică serverul; celelalte sunt omise."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -21231,6 +21237,12 @@ msgid "The address of the calendar"
 msgstr "Adresa calendarului"
 
 #. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The addresses your JMAP server lets this account send from. They come from the server with Send/Receive and are changed there."
+msgstr "Adresele de pe care serverul JMAP permite acestui cont să trimită. Vin de la server la Trimitere/primire și se modifică acolo."
+
+#. interface
 #: crates/ui-egui/src/approval.rs
 #, fuzzy
 msgid "The approval didn't go through."
@@ -22990,6 +23002,12 @@ msgstr "Serverul are {total} dosare: o rulare citește primele {max} și omite c
 #, fuzzy
 msgid "The server is busy. Try again in a few minutes."
 msgstr "Serverul este ocupat. Încercați din nou peste câteva minute."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "The server lists no other address."
+msgstr "Serverul nu indică nicio altă adresă."
 
 #. what a command says
 #: crates/engine/src/cmd/ews_mail.rs
@@ -27410,6 +27428,12 @@ msgstr "Un fișier .pst se importă doar într-un calendar propriu de pe acest c
 #, fuzzy
 msgid "a .pst file is imported into a folder on this computer only, never an account on a server or an Outbox"
 msgstr "un fișier .pst se importă doar într-un dosar de pe acest computer, niciodată într-un cont de pe un server sau în Mesaje de trimis"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a JMAP account sends from the addresses its server lists, which come with Send/Receive"
+msgstr "un cont JMAP trimite de pe adresele pe care le indică serverul său, care vin la Trimitere/primire"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -32208,6 +32232,12 @@ msgstr "{address} este configurat"
 #, fuzzy
 msgid "{address} isn't a shared mailbox open here."
 msgstr "{address} nu este o cutie poștală partajată deschisă aici."
+
+#. what a command says
+#: crates/engine/src/cmd/compose.rs
+#, fuzzy
+msgid "{address} isn't one of the addresses this account's server lets it send from"
+msgstr "{address} nu este una dintre adresele de pe care serverul permite acestui cont să trimită"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

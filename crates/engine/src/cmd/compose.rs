@@ -333,9 +333,15 @@ fn sender_of(s: &Session, account: Id, from: Option<&str>) -> Result<String, Cmd
     if from.eq_ignore_ascii_case(a.email.trim()) {
         return Ok(String::new());
     }
-    a.sender_address(from)
-        .map(|x| x.email.clone())
-        .ok_or_else(|| failed!("{address} isn't one of this account's sender addresses (add it in Account Settings)", address = shown_address(from)))
+    if let Some(x) = a.sender_address(from) {
+        return Ok(x.email.clone());
+    }
+    // A JMAP account's list is its server's (#2377): nothing is added to it here.
+    Err(if a.sender_addresses_from_server() {
+        failed!("{address} isn't one of the addresses this account's server lets it send from", address = shown_address(from))
+    } else {
+        failed!("{address} isn't one of this account's sender addresses (add it in Account Settings)", address = shown_address(from))
+    })
 }
 
 fn is_response(mode: ComposeMode) -> bool {
