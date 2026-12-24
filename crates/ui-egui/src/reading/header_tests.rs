@@ -189,7 +189,7 @@ fn drag_and_copy(h: &mut Window, line: Rect) -> String {
         .iter()
         .rev()
         .find_map(|c| match c {
-            egui::OutputCommand::CopyText(text) => Some(text.clone()),
+            egui::OutputCommand::CopyText(text) => Some(text.replace("\r\n", "\n")),
             _ => None,
         })
         .unwrap_or_default()
@@ -369,8 +369,14 @@ fn an_open_line_over_the_cap_keeps_how_many_more_there_are() {
 /// A line of more than [`super::RECIPIENTS_OPEN_BYTES`], opened, with a Bcc line under it, and
 /// all of its names as it has them folded.
 fn opened_long_line() -> (Window, String) {
+    opened_line_from("y".repeat(200))
+}
+
+/// The same, its first name being `first`.
+fn opened_line_from(first: String) -> (Window, String) {
     let mut m = web_message(0, "sender@example.org", "Planning", &[]);
     m.cc = (0..60).map(|n| Address::new("y".repeat(200), format!("p{n}@example.org"))).collect();
+    m.cc[0].name = first;
     m.bcc = people(1);
     let (names, _) = mailcraft_model::format_list_capped(&m.cc, super::SHOWN_NAMES);
     let (app, ids) = app_with(vec![m]);
@@ -379,6 +385,16 @@ fn opened_long_line() -> (Window, String) {
     h.run_steps(3);
     press(&mut h, ids[0]);
     (h, format!("Cc: {names}; and 10 more"))
+}
+
+#[test]
+fn an_opened_line_says_where_its_names_are_cut() {
+    for names in ["y".repeat(9_000), "é".repeat(9_000), "…".repeat(9_000), format!("a{}", "é".repeat(9_000))] {
+        let (text, cut) = super::opened("Cc: {names}", &names, "; and 2 more");
+        let start: String = text.chars().take(cut).collect();
+        assert_eq!(text.strip_prefix(&start), Some("…; and 2 more"));
+        assert!(format!("Cc: {names}").starts_with(&start) && start.len() > super::RECIPIENTS_OPEN_BYTES);
+    }
 }
 
 /// Drag over the whole of the Cc line, into the line under it: what was copied of the Cc line.
@@ -436,8 +452,18 @@ fn a_drag_from_past_the_start_of_an_opened_line_copies_the_rest_of_its_names() {
 
 #[test]
 fn a_drag_within_how_many_more_there_are_copies_only_that() {
+    // The second one's first name is cut just before the same words, and goes on after them.
+    for first in ["y".repeat(200), format!("{}…; and 10 moreZ", "y".repeat(super::RECIPIENTS_OPEN_BYTES - 1))] {
+        drag_within_how_many_more(first);
+    }
+}
+
+fn drag_within_how_many_more(first: String) {
     use egui_kittest::kittest::Queryable as _;
-    let (mut h, _) = opened_long_line();
+    let (mut h, whole) = opened_line_from(first.clone());
+    if first.ends_with('Z') {
+        assert!(whole.starts_with(&cc_shown(&h)), "the name goes on as the line ends");
+    }
     h.event(egui::Event::PointerMoved(cc_line(&h).min + vec2(30.0, 30.0)));
     h.event(egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Point,

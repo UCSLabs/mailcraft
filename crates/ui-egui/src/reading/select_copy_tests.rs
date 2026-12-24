@@ -9,18 +9,22 @@ use super::{HeaderField, Surface};
 
 const SHOWN: &str = "Cc: Ada; Bo…; and 2 more";
 const WHOLE: &str = "Cc: Ada; Bob; Cy; and 2 more";
-/// Where the "…" is: as far as the two are the same.
+/// Where the "…" is.
 const CUT: usize = 11;
 
 fn written(part: std::ops::Range<usize>) -> String {
+    written_of(SHOWN, WHOLE, CUT, part)
+}
+
+fn written_of(shown: &str, whole: &str, cut: usize, part: std::ops::Range<usize>) -> String {
     let ctx = egui::Context::default();
     let mut galley = None;
     let mut frame = ctx.run_ui(egui::RawInput::default(), |ui| {
-        galley = Some(ui.painter().layout_no_wrap(SHOWN.to_string(), egui::FontId::default(), egui::Color32::WHITE));
+        galley = Some(ui.painter().layout_no_wrap(shown.to_string(), egui::FontId::default(), egui::Color32::WHITE));
     });
     // Nothing is painted here.
     frame.textures_delta.clear();
-    let field = HeaderField { galley: galley.expect("laid out"), written: None, join: "\n", whole: Some(Arc::new(WHOLE.to_string())) };
+    let field = HeaderField { galley: galley.expect("laid out"), written: None, join: "\n", whole: Some((Arc::new(whole.to_string()), cut)) };
     let mut out = String::new();
     [field].write(&mut out, 0, part, true);
     out
@@ -40,4 +44,14 @@ fn a_selection_from_the_cut_on_or_short_of_the_end_takes_what_is_shown() {
     assert_eq!(written(CUT..end), "…; and 2 more");
     assert_eq!(written(CUT + 3..end), "and 2 more");
     assert_eq!(written(4..end - 1), "Ada; Bo…; and 2 mor");
+}
+
+#[test]
+fn a_name_that_goes_on_like_the_end_of_the_line_is_not_taken_for_it() {
+    // (The first name is cut just before a "…" of its own.)
+    let (shown, whole) = ("Cc: Bo…; and 2 more", "Cc: Bo…; and 2 moreZ; Cy; and 2 more");
+    let end = shown.chars().count();
+    assert_eq!(written_of(shown, whole, 6, end - 4..end), "more");
+    assert_eq!(written_of(shown, whole, 6, 6..end), "…; and 2 more");
+    assert_eq!(written_of(shown, whole, 6, 5..end), "o…; and 2 moreZ; Cy; and 2 more");
 }
