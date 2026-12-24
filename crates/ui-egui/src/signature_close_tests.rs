@@ -187,3 +187,17 @@ fn details_given_since_are_held_too() {
     assert!(!w.state_mut().close_requested(), "there is more to lose now");
     assert!(w.state_mut().close_requested());
 }
+
+/// A close that already waited for the mailbox to be written doesn't come by itself once it is,
+/// taken for the owner closing again.
+#[test]
+fn a_held_close_ends_the_wait_of_an_earlier_one() {
+    let mut w = with_a_picture_from_a_file();
+    w.state_mut().closing_after_save = Some(w.state().session.rev());
+    assert!(!w.state_mut().close_requested());
+    assert!(note(&w).contains("Close again"), "{}", note(&w));
+    w.run_steps(5);
+    assert!(w.state().closing_after_save.is_none() && !w.state().quit_requested, "only the owner closes it now");
+    assert!(w.state().session.signature_edit.as_ref().is_some_and(|e| e.dirty));
+    assert!(w.state_mut().close_requested());
+}
