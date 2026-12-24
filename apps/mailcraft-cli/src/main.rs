@@ -11,7 +11,7 @@ use mailcraft_engine::Session;
 use mailcraft_engine::store::seal::{MailboxId, MailboxKey, MailboxKeys};
 use mailcraft_model::Mailbox;
 use mailcraft_model::secret::Secret;
-use mailcraft_model::sync::GraphMailRequest;
+use mailcraft_model::sync::{GraphMailRequest, SendDone, SendOutcome};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -492,6 +492,18 @@ fn graph_sign_in(s: &mut Session, account: mailcraft_model::Id, request: &GraphM
     Ok(GraphTokens { mail: signed.access, contacts, contacts_consent, smtp })
 }
 
+/// What `sync` says when the run left mail held in the Outbox: refused, or perhaps sent. (How many,
+/// and nothing of the messages: which and why is in the answer, under `errors`.)
+fn held_line(sent: &[SendDone]) -> Option<String> {
+    let held = sent.iter().filter(|done| matches!(done.outcome, SendOutcome::Held { .. })).count();
+    let said = match held {
+        0 => return None,
+        1 => "1 message wasn't sent, or may have been, and is".to_string(),
+        n => format!("{n} messages weren't sent, or may have been, and are"),
+    };
+    Some(format!("{said} held in the Outbox; the answer's \"errors\" say why"))
+}
+
 /// The run itself, with its tokens: what waits here goes up, what came of it is taken in, and the
 /// mailbox is saved.
 fn run_graph(s: &mut Session, account: mailcraft_model::Id, path: &str, mut request: GraphMailRequest, tokens: GraphTokens) -> Result<(), Failure> {
@@ -513,6 +525,11 @@ fn run_graph(s: &mut Session, account: mailcraft_model::Id, path: &str, mut requ
     failed |= !result.errors.is_empty();
     for e in &result.errors {
         eprintln!("sync: {e}");
+    }
+    // (A message refused for good is no error of the run's own, but it didn't go: #3268 review.)
+    if let Some(held) = held_line(&result.sent) {
+        eprintln!("sync: {held}");
+        failed = true;
     }
     let applied = mailcraft_engine::cmd::graph_mail::apply_graph_mail(s, result)?;
     s.send_run_answered(account);

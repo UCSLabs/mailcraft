@@ -14,7 +14,7 @@ use std::cell::{Cell, RefCell};
 use fake::{Fake, FakeSmtp, SmtpWorld};
 use mailcraft_engine::Session;
 use mailcraft_model::secret::Secret;
-use mailcraft_model::sync::Tokens;
+use mailcraft_model::sync::{SendDone, SendOutcome, Tokens};
 use mailcraft_model::{Account, Directory, FolderKind, Id, Mailbox, Message, OAuth, OAuthProvider};
 use mailcraft_net::NetError;
 use mailcraft_net::graph::standin::{StandIn, TOKEN, allow_loopback_tokens, route_smtp};
@@ -22,7 +22,7 @@ use mailcraft_net::oauth::SmtpTokens;
 use serde_json::json;
 
 use super::smtp_sending::{GIVEN_TOKEN, route};
-use super::{Failure, GraphTokens, given_token, hold_before_sync, open, run_graph};
+use super::{Failure, GraphTokens, given_token, held_line, hold_before_sync, open, run_graph};
 
 const OWNER: &str = "ada@example.org";
 const SMTP_TOKEN: &str = "smtp-tok.en_1";
@@ -177,10 +177,29 @@ fn a_server_that_says_later_leaves_it_waiting_and_a_refusal_holds_it() {
     let outbox = rig.outbox();
     assert!(outbox.len() == 1 && outbox[0].held.is_empty() && !outbox[0].sending, "{outbox:?}");
     rig.smtp.world().after_data = "550 5.7.501 Service unavailable".into();
-    let _ = rig.sync(|s, r| rig.signed_in(s, r));
+    assert!(rig.sync(|s, r| rig.signed_in(s, r)).is_err(), "a refusal is no success");
     let outbox = rig.outbox();
     assert!(outbox.len() == 1 && outbox[0].held.contains("5.7.501") && !outbox[0].sending, "{outbox:?}");
     assert_eq!(rig.sent_through_graph(), 0);
+}
+
+/// The same for what Graph refuses of a work account's.
+#[test]
+fn a_refusal_through_graph_fails_the_run_too() {
+    let rig = Rig::new("refused", Directory::Organisation, SmtpWorld::default());
+    rig.graph.state().fail_next.push(("POST /v1.0/me/sendMail".into(), 400, "ErrorInvalidRequest".into()));
+    assert!(rig.sync(|s, r| rig.signed_in(s, r)).is_err());
+    let outbox = rig.outbox();
+    assert!(outbox.len() == 1 && outbox[0].held.starts_with("It wasn't sent"), "{outbox:?}");
+}
+
+#[test]
+fn mail_left_held_is_counted_and_what_waits_or_went_isnt() {
+    let done = |outcome| SendDone { message: 1, outcome, draft: None, draft_left: String::new(), blind_sent: Vec::new() };
+    let held = |lost| done(SendOutcome::Held { lost, why: "550 no".into() });
+    assert_eq!(held_line(&[done(SendOutcome::Sent), done(SendOutcome::Waits)]), None);
+    assert!(held_line(&[done(SendOutcome::Sent), held(false)]).unwrap().starts_with("1 message wasn't sent"));
+    assert!(held_line(&[held(true), held(false)]).unwrap().starts_with("2 messages weren't sent"));
 }
 
 fn account() -> Account {
