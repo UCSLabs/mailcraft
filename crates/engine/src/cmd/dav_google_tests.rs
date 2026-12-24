@@ -154,3 +154,44 @@ fn a_collection_off_googles_service_is_never_taken_in_under_googles_settings() {
     }
     assert!(s.mailbox.events.is_empty());
 }
+
+/// Google Calendar on, with its one calendar and event read in.
+fn read_in(s: &mut Session, id: Id) {
+    s.run("account.googleCalendar", &json!({"id": id, "on": true})).unwrap();
+    for _ in 0..2 {
+        let d = download(s, id, DEKRA);
+        s.run("sync.applyDav", &json!({"result": d})).unwrap();
+    }
+    assert!(s.mailbox.events.values().any(|e| e.origin.account == id));
+}
+
+#[test]
+fn turning_google_calendar_off_says_which_changes_were_lost() {
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    let (mut s, id) = session(Some(OAuthProvider::Google));
+    read_in(&mut s, id);
+    let event = s.mailbox.events.values().find(|e| e.origin.account == id).unwrap().id;
+    let remote = format!("{DEKRA}a1.ics");
+    s.mailbox.event_changes.push(EventChange { account: id, kind: EventChangeKind::Update, event, remote, ..Default::default() });
+    let off = s.run("account.googleCalendar", &json!({"id": id, "on": false})).unwrap();
+    assert_eq!(off["lost"], json!(["Audit"]), "{off}");
+    assert!(off["messages"].is_array());
+    assert!(s.mailbox.event_changes.iter().all(|c| c.account != id));
+}
+
+#[test]
+fn a_new_address_reads_its_own_google_calendar_in_place_of_the_old_ones() {
+    let (mut s, id) = session(Some(OAuthProvider::Google));
+    read_in(&mut s, id);
+    // (Undo may bring back a calendar whose state the settings no longer list: it goes too.)
+    s.mailbox.account_mut(id).unwrap().dav.as_mut().unwrap().collections.clear();
+    s.mailbox.account_mut(id).unwrap().email = "ada@example.net".into();
+    let on = s.run("account.googleCalendar", &json!({"id": id, "on": true})).unwrap();
+    assert_eq!(on["changedServer"], true, "{on}");
+    let server = s.mailbox.account(id).unwrap().dav.clone().unwrap();
+    assert_eq!(server.calendar_homes, vec!["https://apidata.googleusercontent.com/caldav/v2/ada%40example.net/".to_string()]);
+    assert!(!s.mailbox.calendars.iter().any(|c| c.origin.account == id && c.origin.id == DEKRA), "the old address's calendar went");
+    assert!(!s.mailbox.events.values().any(|e| e.origin.account == id));
+    // And at the same address again, nothing changes.
+    assert_eq!(s.run("account.googleCalendar", &json!({"id": id, "on": true})).unwrap()["changedServer"], false);
+}

@@ -98,9 +98,12 @@ fn turn_on_with_a_sign_in_that_allows_the_calendar_asks_nothing() {
 fn a_mail_sign_in_never_asks_for_the_calendar_alone() {
     let (mut a, id) = app();
     let asked = signing_ins(&mut a);
+    a.services.sync = Some(Box::new(|_| channel().1));
     a.execute("account.googleCalendar", json!({"id": id, "on": true})).unwrap();
-    let _ = a.start_sync(&json!({"account": id}));
-    assert!(asked.lock().unwrap().iter().all(|r| !r.calendar_only));
+    a.start_sync(&json!({"account": id})).unwrap();
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 1, "Send/Receive asked for a sign-in");
+    assert!(!asked[0].calendar_only);
 }
 
 fn shown(mut draw: impl FnMut(&mut egui::Ui)) -> Vec<String> {
@@ -171,4 +174,83 @@ fn a_renewal_brought_back_under_settings_changed_since_is_not_held() {
     a.tokens.remove(&id);
     a.dav_tick();
     assert!(!a.tokens.contains_key(&id), "the old address's renewal isn't the account's now");
+}
+
+#[test]
+fn a_calendar_set_up_but_not_allowed_can_still_be_turned_off_from_info() {
+    let (mut a, id) = app();
+    a.execute("account.googleCalendar", json!({"id": id, "on": true})).unwrap();
+    a.tokens.insert(id, tokens(MAIL));
+    let texts = info(&mut a, id);
+    assert!(texts.iter().any(|t| t == "Turn On") && texts.iter().any(|t| t == "Turn Off"), "{texts:?}");
+    crate::dav_settings::turn_google_calendar(&mut a, id, false, true, false);
+    assert!(!a.session.mailbox.account(id).unwrap().google_calendar());
+}
+
+#[test]
+fn a_google_account_without_a_server_keeps_its_way_to_set_one_up() {
+    let (mut a, id) = app();
+    let texts = info(&mut a, id);
+    assert!(texts.iter().any(|t| t == "Google Calendar: off"), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "Set Up…"), "{texts:?}");
+}
+
+/// A Google Calendar job that renews the sign-in, and how many went out.
+fn renewing(a: &mut MailApp) -> Arc<Mutex<u32>> {
+    let renewed = Tokens { access: Secret::new("test-only-renewed"), ..tokens(&format!("{MAIL} {GOOGLE_CALENDAR_SCOPE}")) };
+    let started = Arc::new(Mutex::new(0));
+    let count = started.clone();
+    a.services.dav = Some(Box::new(move |job: DavJob| {
+        *count.lock().unwrap() += 1;
+        let (send, receive) = channel();
+        let download = DavDownload {
+            account: job.ask.account,
+            email: job.ask.email.clone(),
+            server: job.ask.server.clone(),
+            generation: job.ask.generation,
+            ..Default::default()
+        };
+        send.send(DavDone { download, renewed: Some(renewed.clone()) }).unwrap();
+        receive
+    }));
+    started
+}
+
+#[test]
+fn a_renewal_is_held_only_under_the_client_the_job_started_with() {
+    // As it was: the renewal is the account's.
+    let (mut a, id) = app();
+    a.execute("account.googleCalendar", json!({"id": id, "on": true})).unwrap();
+    a.tokens.insert(id, tokens(&format!("{MAIL} {GOOGLE_CALENDAR_SCOPE}")));
+    let started = renewing(&mut a);
+    a.dav_tick();
+    a.dav_tick();
+    assert_eq!(*started.lock().unwrap(), 1);
+    assert_eq!(a.tokens.get(&id).map(|t| t.access.as_str().to_string()).as_deref(), Some("test-only-renewed"));
+
+    // Another Google client chosen while it was out: its sign-in went, and the renewal goes too.
+    let (mut a, id) = app();
+    a.execute("account.googleCalendar", json!({"id": id, "on": true})).unwrap();
+    a.tokens.insert(id, tokens(&format!("{MAIL} {GOOGLE_CALENDAR_SCOPE}")));
+    let started = renewing(&mut a);
+    a.dav_tick();
+    assert_eq!(*started.lock().unwrap(), 1);
+    a.ui.google_client_id = "another-test-client".into();
+    a.tokens.remove(&id);
+    a.dav_tick();
+    assert!(!a.tokens.contains_key(&id), "a renewal under the old client isn't held");
+}
+
+#[test]
+fn a_google_job_that_couldnt_start_is_counted_as_trouble() {
+    let (mut a, id) = app();
+    a.execute("account.googleCalendar", json!({"id": id, "on": true})).unwrap();
+    a.tokens.insert(id, tokens(&format!("{MAIL} {GOOGLE_CALENDAR_SCOPE}")));
+    // (Settings changed before, as when it was turned off and on again.)
+    a.session.dav_generation.insert(id, 3);
+    // (Its thread is gone before it answers.)
+    a.services.dav = Some(Box::new(|_: DavJob| channel().1));
+    a.dav_tick();
+    a.dav_tick();
+    assert_eq!(a.dav_trouble(id), Some(mailcraft_model::DavProblem::Unreachable));
 }

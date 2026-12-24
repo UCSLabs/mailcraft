@@ -859,6 +859,13 @@ fn google_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) {
         if ui.link(link).on_hover_text(hover).clicked() {
             turn_google_calendar(app, a.id, !on, set, allowed);
         }
+        // (Set up, but not allowed: it can still be put away without asking Google first.)
+        if set
+            && !on
+            && ui.link(tl!("Turn Off")).on_hover_text(tl!("Stop reading this account's Google Calendar. Nothing is removed from Google.")).clicked()
+        {
+            turn_google_calendar(app, a.id, false, set, allowed);
+        }
         if wants_sign_in
             && ui.link(tl!("Allow the Calendar…")).on_hover_text(tl!("Sign in with Google for the calendar alone")).clicked()
             && let Err(e) = app.google_calendar_sign_in(a.id)
@@ -880,8 +887,11 @@ fn google_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) {
 pub(crate) fn turn_google_calendar(app: &mut MailApp, account: Id, on: bool, set: bool, allowed: bool) {
     if !(on && set) {
         match app.execute("account.googleCalendar", json!({"id": account, "on": on})) {
-            // (Read right away, rather than at the job's next turn.)
-            Ok(_) => app.dav.next = 0.0,
+            // (Read right away, rather than at the job's next turn; what was lost is said.)
+            Ok(said) => {
+                app.dav.next = 0.0;
+                say_lost(app, &said);
+            }
             Err(e) => return app.status(e),
         }
     }
@@ -913,10 +923,12 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
         return;
     }
     // (A Google account whose calendars the owner set up on another server keeps that server's
-    // line, with its way to change it.)
+    // line, with its way to change it; one with none set up keeps its way to set one up.)
     if signs_in_with_google(a) && a.dav.as_ref().is_none_or(|d| d.google) {
         google_row(app, ui, t, a);
-        return;
+        if a.dav.is_some() {
+            return;
+        }
     }
     let status = status(app, a);
     ui.horizontal(|ui| {

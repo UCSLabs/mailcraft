@@ -148,21 +148,34 @@ fn google(s: &mut Session, v: &Value) -> CmdResult {
         if !before.as_ref().is_some_and(|d| d.google) {
             return Ok(json!({"id": id, "on": false, "changedServer": false}));
         }
-        off(s, &json!({"id": id}))?;
-        return Ok(json!({"id": id, "on": false, "changedServer": true}));
-    }
-    if before.as_ref().is_some_and(|d| d.google) {
-        return Ok(json!({"id": id, "on": true, "changedServer": false}));
+        // (What still waited to go up is lost, and the owner is told: `lost` and `messages`.)
+        let said = off(s, &json!({"id": id}))?;
+        return Ok(json!({"id": id, "on": false, "changedServer": true, "lost": said["lost"], "messages": said["messages"]}));
     }
     let server = DavServer::google_for(&account.email).ok_or_else(|| fail("the account's address isn't one Google Calendar can be found at"))?;
-    // Another server than one the owner typed: what was kept of that one goes.
-    let old_collections: Vec<String> = before.iter().flat_map(|was| was.collections.iter().map(|c| c.href.clone())).collect();
+    // (On already, at the account's address as it is now: another address, given since, is
+    // another Google Calendar, and the old one's goes.)
+    if before.as_ref().is_some_and(|d| d.google && d.calendar_homes == server.calendar_homes) {
+        return Ok(json!({"id": id, "on": true, "changedServer": false}));
+    }
+    // Another server than one the owner typed, or the old address's: what was kept of that one
+    // goes, with the calendars and address books kept here for it (Undo may have brought one back
+    // that its settings no longer list), and the owner is told what still waited to go up.
+    let (mut lost, mut messages) = (Vec::new(), Vec::new());
+    let old_collections: Vec<String> = before
+        .iter()
+        .flat_map(|was| was.collections.iter().map(|c| c.href.clone()))
+        .chain(super::dav_contacts::books_here(&s.mailbox, id))
+        .chain(super::dav_sync::calendars_here(&s.mailbox, id))
+        .collect();
+    let unsent = super::dav_contacts::unsent(&s.mailbox, id, &old_collections);
     s.mailbox.account_mut(id)?.dav = Some(server);
     if before.is_some() {
-        super::dav_sync::forget_account(s, id, &old_collections);
+        lost = super::dav_sync::forget_account(s, id, &old_collections);
+        messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
     }
     s.dirty = true;
-    Ok(json!({"id": id, "on": true, "changedServer": before.is_some()}))
+    Ok(json!({"id": id, "on": true, "changedServer": before.is_some(), "lost": lost, "messages": messages}))
 }
 
 fn off(s: &mut Session, v: &Value) -> CmdResult {

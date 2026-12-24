@@ -142,6 +142,9 @@ pub(crate) struct DavSync {
     /// Whether the account's servers had a password of their own when the job in flight was
     /// asked: one that comes back under the other rule says nothing of what to hold.
     sent_own: bool,
+    /// The sign-in a Google Calendar job in flight was started under (the client it renews with
+    /// and who signs in): a renewal is held only while that is still the account's.
+    sent_sign_in: String,
     /// The generation of the account's settings the job in flight was asked under: a job whose
     /// thread died answers with it.
     sent_generation: u64,
@@ -389,7 +392,9 @@ impl MailApp {
             let Some(start) = &self.services.dav else { return };
             self.dav.sent = HashMap::new();
             self.dav.sent_under = ask.server.clone();
+            self.dav.sent_generation = ask.generation;
             self.dav.sent_own = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
+            self.dav.sent_sign_in = self.google_sign_in_of(account);
             self.dav.google_waiting.remove(&account);
             log::info!("calendar server: Google Calendar is read (sign-in {})", if sign.access.is_empty() { "renewed first" } else { "at hand" });
             let receive = start(DavJob { ask, passwords: HashMap::new(), google: Some(sign) });
@@ -463,6 +468,15 @@ impl MailApp {
         GoogleToken::Sign(Box::new(GoogleSign { access: Secret::new(String::new()), refresh, oauth, client_secret }))
     }
 
+    /// The account's Google sign-in as it would be renewed now: the client and who signs in.
+    /// Empty when it has none.
+    fn google_sign_in_of(&self, account: Id) -> String {
+        let Some(a) = self.session.mailbox.account(account) else { return String::new() };
+        let Some(oauth) = a.oauth.clone() else { return String::new() };
+        let oauth = self.effective_oauth(oauth);
+        format!("{}\n{}\n{}\n{}\n{}", oauth.provider.code(), oauth.client_id, oauth.tenant, a.email, a.login())
+    }
+
     /// What each origin of the account's homes would be given now, and whether it is the mail password.
     pub(crate) fn dav_passwords_of(&self, account: Id) -> HashMap<String, (String, bool)> {
         let mut passwords = HashMap::new();
@@ -497,6 +511,7 @@ impl MailApp {
         let generation = self.session.dav_generation.get(&account).copied().unwrap_or(0);
         let own_now = self.session.mailbox.account(account).is_some_and(|a| a.dav_own_password());
         let sent_own = std::mem::take(&mut self.dav.sent_own);
+        let sent_sign_in = std::mem::take(&mut self.dav.sent_sign_in);
         if sent_under != self.dav_identity(account) || download.generation != generation || sent_own != own_now {
             // (It read nothing here: the contacts are due as they were before it.)
             if contacts {
@@ -506,8 +521,11 @@ impl MailApp {
         }
         // A sign-in the host renewed for Google Calendar's is held as any renewal is, when it is
         // still the account's own: only once the job is known to be of the settings the account has
-        // now (an address changed meanwhile drops the old sign-in, and its renewal with it).
+        // now (an address changed meanwhile drops the old sign-in, and its renewal with it), and
+        // under the sign-in it was started with (another client chosen meanwhile drops it too).
         if let Some(renewed) = renewed
+            && !sent_sign_in.is_empty()
+            && sent_sign_in == self.google_sign_in_of(download.account)
             && let Some(a) = self.session.mailbox.account(download.account)
             && a.google_calendar()
             && !renewed.someone_else(&a.email, a.login())

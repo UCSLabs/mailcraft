@@ -5327,18 +5327,26 @@ impl MailApp {
         // Google's page asked for the calendar with the mail, and the owner left it ticked: the
         // account's Google Calendar is read from now on. Unticked, the mail goes on without it
         // and File › Info shows the calendar as off.
+        // (So is one whose Google Calendar is of an address the account has been given another
+        // for since: the new address's is read in its place.)
         let calendar = mailcraft_model::dav_google::calendar_named(&tokens.granted_scope);
         self.tokens.insert(account, tokens);
+        let unread = |a: &mailcraft_model::Account| match a.dav.as_ref() {
+            None => true,
+            Some(d) => d.google && mailcraft_model::DavServer::google_for(&a.email).is_some_and(|g| g.calendar_homes != d.calendar_homes),
+        };
         if calendar
             && self.session.dav_enabled
             && self
                 .session
                 .mailbox
                 .account(account)
-                .is_some_and(|a| a.dav.is_none() && a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Google))
-            && self.execute("account.googleCalendar", json!({"id": account, "on": true})).is_err()
+                .is_some_and(|a| unread(a) && a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Google))
         {
-            log::info!("account setup: Google Calendar wasn't turned on");
+            match self.execute("account.googleCalendar", json!({"id": account, "on": true})) {
+                Ok(said) => crate::dav_settings::say_lost(self, &said),
+                Err(_) => log::info!("account setup: Google Calendar wasn't turned on"),
+            }
         }
         // The application its setup sign-in went through (#2633); without one seen, the one it
         // signs in through now.
