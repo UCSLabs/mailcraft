@@ -31,10 +31,17 @@ pub fn hides(screen: &str, casting: bool, on: &[Option<String>], connected: &[St
             || on.iter().any(|monitor| monitor.as_deref().is_none_or(|m| m == screen)))
 }
 
+/// The button under the grey canvas's words, if any.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    None,
+    /// One that turns streamer mode off: on one monitor, Options is out of reach while it hides.
+    TurnOff,
+}
+
 /// The window's whole content while it hides, or all of it under what was laid out before (Undo
-/// Send's bar): nothing of the mailbox. With `turn_off`, a button under the words that turns
-/// streamer mode off (`true` when pressed): on one monitor, Options is out of reach while it hides.
-pub fn show(ui: &mut egui::Ui, turn_off: bool) -> bool {
+/// Send's bar): nothing of the mailbox, and the `button` under the words (`true` when pressed).
+pub fn show(ui: &mut egui::Ui, button: Button) -> bool {
     let rect = ui.available_rect_before_wrap();
     ui.painter().rect_filled(rect, 0.0, egui::Color32::from_gray(48));
     let mut pressed = false;
@@ -42,7 +49,7 @@ pub fn show(ui: &mut egui::Ui, turn_off: bool) -> bool {
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Center)), |ui| {
         ui.add_space((rect.height() / 2.0 - 30.0).max(0.0));
         ui.label(egui::RichText::new(tl!("Streamer mode is on")).size(20.0).color(egui::Color32::from_gray(190)));
-        if turn_off {
+        if button == Button::TurnOff {
             ui.add_space(12.0);
             pressed = ui.button(tl!("Turn off streamer mode")).clicked();
         }

@@ -7871,7 +7871,7 @@ impl MailApp {
             // message), and agents' questions that time out, which leave the queue as they would.
             send_later::undo_bar(self, ui);
             agent_gate::expire(self, now_ms());
-            if streamer::show(ui, true) {
+            if streamer::show(ui, streamer::Button::TurnOff) {
                 let _ = self.run("ui.streamerScreen", json!({"value": ""}));
             }
             // This grey frame is drawn before the move starts.

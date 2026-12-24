@@ -492,7 +492,7 @@ fn paint(ui: &mut egui::Ui, class: egui::ViewportClass, shared: &Mutex<Shared>) 
         let closing = !done.is_empty();
         s.actions.extend(done);
         drop(s);
-        crate::streamer::show(ui, false);
+        crate::streamer::show(ui, crate::streamer::Button::None);
         if closing {
             ctx.request_repaint_of(egui::ViewportId::ROOT);
         }

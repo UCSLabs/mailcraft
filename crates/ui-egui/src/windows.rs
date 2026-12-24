@@ -1376,7 +1376,7 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
         // places), so while a screen is shared it hides wherever it is. (Inside the main window, it
         // hides with that one.)
         if app.streamer_casting && class != egui::ViewportClass::EmbeddedWindow {
-            crate::streamer::show(ui, false);
+            crate::streamer::show(ui, crate::streamer::Button::None);
             // Its close button still works: one with nothing to save closes; one with changes
             // asks once the share ends, as the question names what is in it.
             if ui.ctx().input(|i| i.viewport().close_requested()) {
