@@ -508,7 +508,8 @@ impl<E: HttpExchange> Run<'_, E> {
     /// folder (and the mail kept of it) isn't taken away for not being in it (#1108). One with an
     /// answer that isn't whole ([`Reach::Unread`]) says that any folder may be missing in it: nothing is
     /// taken away for that, and the list goes on from where it ended, as past an unreadable folder whose
-    /// place it doesn't say (#3189). And it says which folders it has only as the place of another.
+    /// place it doesn't say (#3189). And it says which folders it names and doesn't have as a mail folder that
+    /// can be read ([`EwsFolderDeltas::named_only`]).
     async fn folders(&mut self, state: &str, specials: &Specials) -> Result<(EwsFolderDeltas, String), Asked> {
         let (mut state, mut deltas, mut tried_afresh) =
             (state.to_owned(), EwsFolderDeltas { afresh: state.is_empty(), ..EwsFolderDeltas::default() }, false);
@@ -578,11 +579,17 @@ impl<E: HttpExchange> Run<'_, E> {
                         if deltas.afresh {
                             deltas.changed.retain(|f| lies_in.get(&f.id).is_some_and(|(_, mail)| *mail));
                             deltas.deleted.retain(|id| !lies_in.contains_key(id));
+                            // What else the list names is on the server too, and stays here (#3189): a mail folder that
+                            // couldn't be read, and the places, also the one that a folder that couldn't be read again is
+                            // given in (of two given, the engine takes the last). But not what it has as another kind, nor
+                            // the top of the mail.
+                            let root = specials.root.as_deref().unwrap_or_default();
+                            let given: HashMap<&str, &str> = deltas.changed.iter().map(|f| (f.id.as_str(), f.parent.as_str())).collect();
+                            let named = lies_in.iter().flat_map(|(id, (parent, _))| [id, parent]).map(String::as_str);
+                            deltas.named_only.extend(named.chain(given.values().copied()).map(str::to_owned));
+                            let left_out = |at: &str| !given.contains_key(at) && lies_in.get(at).is_none_or(|(_, mail)| *mail);
+                            deltas.named_only.retain(|at| !at.is_empty() && at != root && left_out(at));
                         }
-                        // The places that the list doesn't have itself, but for the top of the mail (#3189).
-                        let root = specials.root.as_deref().unwrap_or_default();
-                        deltas.named_only.extend(lies_in.values().map(|(parent, _)| parent.clone()));
-                        deltas.named_only.retain(|at| !at.is_empty() && at != root && !lies_in.contains_key(at));
                         deltas.named_only.sort_unstable();
                         deltas.named_only.dedup();
                         // (More than the engine takes: which they are doesn't matter when nothing is removed.)

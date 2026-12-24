@@ -270,21 +270,22 @@ fn made(kind: &str, id: &str, place: &str) -> String {
     )
 }
 
-/// A folder list read afresh says which folders it has only as the place of another, a mail folder or not: the
-/// server has those, so they aren't removed here for not being in it (CodeRabbit on #3241; `ews_mail_tests.rs`
-/// in the engine). One that the list has as no mail folder isn't left out. An ordinary list has none, and a
-/// delta says none.
+/// A folder list read afresh says which folders it has only as the place of another, a mail folder or not, or as
+/// a mail folder that can't be read: the server has those, so they aren't removed here for not being in it
+/// (CodeRabbit on #3241; `ews_mail_tests.rs` in the engine). One that the list has as no mail folder isn't left
+/// out. An ordinary list has none, and a delta says none.
 #[test]
 fn a_folder_list_read_afresh_says_which_folders_it_names_and_doesnt_have() {
     use crate::standin::{error_message, response};
     let (mail, calendar) = (|id: &str, place: &str| made("Folder", id, place), |id: &str, place: &str| made("CalendarFolder", id, place));
-    let unnamed = mail("A", "P").replace("Plans", "");
+    let unnamed = |id: &str, place: &str| mail(id, place).replace("Plans", "");
     let lost = response("SyncFolderHierarchy", &error_message("SyncFolderHierarchy", "ErrorInvalidSyncStateData"));
     // What the first page has more, and the second: that, or another answer.
-    let cases: [(&str, String, String, &[&str]); 11] = [
+    let cases: [(&str, String, String, &[&str]); 12] = [
         ("an ordinary list", String::new(), String::new(), &[]),
         ("a mail folder in it", mail("A", "P"), String::new(), &["P"]),
-        ("a mail folder in it that can't be read", unnamed, String::new(), &["P"]),
+        ("a mail folder in it that can't be read", unnamed("A", "P"), String::new(), &["A", "P"]),
+        ("a mail folder in it, and it can't be read", mail("A", "P"), unnamed("P", "Q"), &["P", "Q"]),
         ("a calendar in it", String::new(), calendar("C", "P"), &["P"]),
         ("some with no id, in two", calendar("", "Q") + &calendar("", "P") + &calendar("", "P"), String::new(), &["P", "Q"]),
         ("one in the other, both left out but one", mail("A", "P") + &mail("B", "A"), String::new(), &["P"]),
@@ -329,7 +330,8 @@ fn a_folder_list_read_afresh_says_which_folders_it_names_and_doesnt_have() {
 /// counts, on one page as on two, and in a list that isn't whole too (CodeRabbit on #3241). One that was a mail
 /// folder and then a calendar counted as in its first place when one page had both, and one that was deleted
 /// and then back went here. (Of two in `changed` the engine takes the last; `ews_mail_tests.rs`.) One that can't
-/// be read the second time stays as it was read. A delta gives all as it came.
+/// be read the second time stays as it was read, so the folder that it was read in is named too: that one went
+/// here, with its mail. A delta gives all as it came.
 #[test]
 fn of_a_folder_that_a_list_read_afresh_names_again_the_last_counts() {
     let (mail, calendar) = (|place: &str| made("Folder", "A", place), |place: &str| made("CalendarFolder", "A", place));
@@ -337,11 +339,12 @@ fn of_a_folder_that_a_list_read_afresh_names_again_the_last_counts() {
     let gone = || "<t:Delete><t:FolderId Id=\"A\"/></t:Delete>".to_owned();
     // What the list says of it, one after the other; then where it is as a mail folder, whether it is deleted, and
     // which folder is named only.
-    let cases: [(Vec<String>, Option<&str>, bool, &[&str]); 9] = [
+    let cases: [(Vec<String>, Option<&str>, bool, &[&str]); 10] = [
         (vec![mail("P"), mail("Q")], Some("Q"), false, &["Q"]),
         (vec![mail("P"), calendar("Q")], None, false, &["Q"]),
         (vec![calendar("P"), mail("Q")], Some("Q"), false, &["Q"]),
-        (vec![mail("P"), unnamed("Q")], Some("P"), false, &["Q"]),
+        (vec![mail("P"), unnamed("Q")], Some("P"), false, &["P", "Q"]),
+        (vec![mail("P"), gone(), unnamed("Q")], Some("P"), false, &["P", "Q"]),
         (vec![mail("P"), gone()], None, true, &[]),
         (vec![gone(), mail("P")], Some("P"), false, &["P"]),
         (vec![gone(), calendar("P")], None, false, &["P"]),

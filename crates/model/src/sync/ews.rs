@@ -538,7 +538,8 @@ pub struct EwsFolderDeltas {
     #[serde(skip_serializing_if = "is_false")]
     pub unreadable_anywhere: bool,
     /// Read afresh: the server ids of the folders that the list has only as the place of another, a mail
-    /// folder or not (#3189). The server has them then, so those that are here aren't removed.
+    /// folder or not, or as a mail folder that couldn't be read (#3189). The server has them then, so those that
+    /// are here aren't removed. The place of a folder in `changed` is among them when the list doesn't have it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub named_only: Vec<String>,
     /// The ids of the server's own folders (its distinguished ones: the Inbox and the other

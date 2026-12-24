@@ -277,8 +277,8 @@ pub(crate) fn take_folders(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDelt
     let keep_all = !deltas.afresh || deltas.unreadable_anywhere;
     let places: HashSet<&str> =
         deltas.unreadable_in.iter().map(|p| if mb.folder_by_server(account, p).is_some() { p.as_str() } else { "" }).collect();
-    // So does one that the list leaves out but names as the place of another, for the server has it then, and
-    // so do those that it lies in here (#3189).
+    // So does one that the list leaves out but names as the place of another, or has as a mail folder that
+    // couldn't be read, for the server has it then, and so do those that it lies in here (#3189).
     let above: HashMap<&str, &str> =
         mb.folders.iter().filter(|f| f.account == account).filter_map(|f| f.server.as_ref()).map(|s| (s.id.as_str(), s.parent.as_str())).collect();
     let mut held: HashSet<&str> = HashSet::new();
