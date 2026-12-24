@@ -6547,9 +6547,10 @@ pub(crate) fn is_readable_calendar_part(a: &Attachment) -> bool {
 
 /// Whether an `<img>` of the HTML whose ids are `ids` asks for `a` (`cid:`,
 /// [`mailcraft_model::shown`]): a part to bring in with the body. Whether it is a picture is told
-/// by its bytes once they are here.
+/// by its bytes once they are here. When the ids are not whole, any part with a `Content-ID` may
+/// be asked for.
 fn shown_in(ids: &ShownIds, a: &Attachment) -> bool {
-    ids.shows(&a.content_id)
+    ids.may_show(&a.content_id)
 }
 
 /// Bring the body of `m` and the attachments `pick` chooses into it, through `fetch`. Stops at

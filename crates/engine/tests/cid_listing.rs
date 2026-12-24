@@ -229,6 +229,32 @@ fn a_file_labelled_attachment_is_listed_when_its_img_is_never_drawn() {
     }
 }
 
+/// #2806: the same of a picture its sender labelled inline, however the HTML hides it; a reply
+/// doesn't carry it, a forward does.
+#[test]
+fn a_picture_labelled_inline_is_listed_when_no_look_draws_it() {
+    let img = "<img src=\"cid:image001.png@01DB0000.0000AAAA\">";
+    for html in [
+        format!("<p>Hi</p><template>{img}</template>"),
+        format!("<p>Hi</p><div hidden>{img}</div>"),
+        format!("<p>Hi</p><div style=\"display:none\">{img}</div>"),
+        format!("<style>.h {{ display: none }}</style><p>Hi</p><p class=h>{img}</p>"),
+    ] {
+        let mut m = mailcraft_mime_model::parse(&mixed(&html, &[SIG]));
+        m.attachments[0].inline = true;
+        assert!(listed(&m), "{html}");
+        let (pictures, sent) = reply_carries(&mut session(), m.clone());
+        assert!(pictures.is_empty() && sent.is_empty(), "{html}: {pictures:?} {sent:?}");
+        assert_eq!(forward_sends(m).len(), 1, "{html}");
+    }
+    // Drawn by the narrow look alone, it is shown in place.
+    let narrow =
+        format!("<style>.n {{ display: none }} @media (max-width: 600px) {{ .n {{ display: block }} }}</style><p>Hi</p><p class=n>{img}</p>");
+    let mut m = mailcraft_mime_model::parse(&mixed(&narrow, &[SIG]));
+    m.attachments[0].inline = true;
+    assert!(!listed(&m));
+}
+
 #[test]
 fn of_two_parts_with_one_content_id_only_the_one_drawn_is_shown_in_place() {
     let m = mailcraft_mime_model::parse(&mixed("<p>Hi <img src=\"cid:image001.png@01DB0000.0000AAAA\"></p>", &[SIG, SIG]));

@@ -118,6 +118,18 @@ pub(crate) fn counted(html: &str, env: &Env) -> Vec<Block> {
     build_with(html, false, env, false, None, ComposeTables::Off, Record::Seen).blocks
 }
 
+/// The `cid:` addresses of the pictures a pane `env` has a place for: those it draws, and the
+/// spacers it leaves out for their size alone ([`Seen::spacers`]). Never one hidden, in a
+/// `<template>` or past the caps.
+pub(crate) fn cid_pictures(html: &str, env: &Env) -> Vec<String> {
+    let built = build_with(html, false, env, false, None, ComposeTables::Off, Record::Seen);
+    let drawn = crate::images(&built.blocks).into_iter().filter_map(|b| match &b.kind {
+        BlockKind::Image { src, .. } if crate::is_cid(src) => Some(src.clone()),
+        _ => None,
+    });
+    drawn.chain(built.seen.unwrap_or_default().spacers).collect()
+}
+
 /// What [`build`] made.
 pub(crate) struct Built {
     pub blocks: Vec<Block>,
@@ -166,6 +178,9 @@ pub(crate) struct Seen {
     /// cell hidden in place, text too small to read, a token not shown but blank text linked to
     /// nothing), or a row of no cells no cell spans into.
     pub unshown_cell: bool,
+    /// The addresses of the `<img>` pictures of the message's own parts (`cid:`) left out for
+    /// their size alone ([`is_speck`]), in nothing hidden: spacers.
+    pub spacers: Vec<String>,
 }
 
 /// A picture the pane drew ([`Seen::drawn`]).
@@ -222,7 +237,7 @@ pub(crate) fn seen_everywhere(html: &str, envs: &[Env], decode: bool) -> Option<
         let drawn = drawn_in_both(short.drawn, &long.drawn);
         let stopped = short.stopped || long.stopped;
         // (Only the composer's table read compares them.)
-        out = Seen { shown, cut, after, drawn, put, stopped, links: Vec::new(), looks: Vec::new(), unshown_cell: false };
+        out = Seen { shown, cut, after, drawn, put, stopped, ..Seen::default() };
     }
     Some(out)
 }
@@ -1865,6 +1880,12 @@ impl Builder {
         }
         let css = css_of(tag);
         if left_out(tag, &css) {
+            if let Some(seen) = self.seen.as_mut()
+                && !hides(tag, &css)
+                && let Some(src) = tag.attr("src").filter(|src| crate::is_cid(src)).and_then(|src| picture_url(Some(src)))
+            {
+                seen.spacers.push(src);
+            }
             return;
         }
         self.took = self.took.saturating_add(1);
@@ -3727,12 +3748,16 @@ pub(crate) fn has_box_look(css: &Css) -> bool {
 /// attribute, or a picture of two pixels or less in either direction (a tracker, not something to
 /// show). The one test of it, for the blocks and for a message's design for dark windows.
 pub(crate) fn left_out(tag: &Tag<'_>, css: &Css) -> bool {
-    if css.hidden || tag.has("hidden") {
-        return true;
-    }
-    if tag.name != "img" {
-        return false;
-    }
+    hides(tag, css) || (tag.name == "img" && is_speck(tag, css))
+}
+
+/// Whether the element is hidden, by its style or its `hidden` attribute.
+fn hides(tag: &Tag<'_>, css: &Css) -> bool {
+    css.hidden || tag.has("hidden")
+}
+
+/// Whether a picture is of two pixels or less in either direction.
+fn is_speck(tag: &Tag<'_>, css: &Css) -> bool {
     let px = |name: &str| tag.attr(name).and_then(|v| style::attr_px(&v));
     let tiny = |v: Option<f32>| v.is_some_and(|v| v <= 2.0);
     tiny(px("width")) || tiny(px("height")) || tiny(css.width) || tiny(css.height)
