@@ -15,6 +15,9 @@ pub mod auth_results;
 pub mod auto_replies;
 pub mod brands;
 mod calendar;
+pub mod chunk_follower;
+#[cfg(test)]
+mod chunk_follower_tests;
 pub mod confusables;
 mod contact;
 pub mod contact_sync;
