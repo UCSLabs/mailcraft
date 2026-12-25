@@ -816,13 +816,13 @@ pub(crate) fn token_mechanism(choice: SaslChoice, bearer: bool, xoauth2: bool) -
     match (choice, bearer, xoauth2) {
         (SaslChoice::OAuthBearer | SaslChoice::Auto, true, _) => Ok(SaslChoice::OAuthBearer),
         (SaslChoice::XOAuth2 | SaslChoice::Auto, _, true) => Ok(SaslChoice::XOAuth2),
-        (SaslChoice::OAuthBearer, false, _) => Err(NetError::Proto(ProtoError::Auth(said!(
+        (SaslChoice::OAuthBearer, false, _) => Err(NetError::Proto(ProtoError::Unsent(said!(
             "the server doesn't take a token with OAUTHBEARER, which this account's OAuth settings ask for"
         )))),
-        (SaslChoice::XOAuth2, _, false) => {
-            Err(NetError::Proto(ProtoError::Auth(said!("the server doesn't take a token with XOAUTH2, which this account's OAuth settings ask for"))))
-        }
-        (SaslChoice::Auto, false, false) => Err(NetError::Proto(ProtoError::Auth(said!(
+        (SaslChoice::XOAuth2, _, false) => Err(NetError::Proto(ProtoError::Unsent(said!(
+            "the server doesn't take a token with XOAUTH2, which this account's OAuth settings ask for"
+        )))),
+        (SaslChoice::Auto, false, false) => Err(NetError::Proto(ProtoError::Unsent(said!(
             "the server offers no way to sign in with an access token (neither OAUTHBEARER nor XOAUTH2)"
         )))),
     }

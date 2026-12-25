@@ -45,7 +45,7 @@ fn what_would_break_out_of_the_message_is_refused() {
         ("alice", "mail.example.org", "tok,en"),
         ("alice", "mail.example.org", ""),
     ] {
-        assert!(matches!(oauthbearer(user, host, 993, token), Err(ProtoError::Auth(_))), "{user:?} {host:?} {token:?}");
+        assert!(matches!(oauthbearer(user, host, 993, token), Err(ProtoError::Unsent(_))), "{user:?} {host:?} {token:?}");
     }
     assert!(oauthbearer("alice", &"h".repeat(300), 993, TOKEN).is_err());
     assert!(oauthbearer("alice", "mail.example.org", 993, &"t".repeat(40_000)).is_err());
