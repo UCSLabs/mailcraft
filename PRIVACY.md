@@ -329,9 +329,9 @@ not in a release yet are marked "when the app is released".
   app's own link instead of an address on your computer, and no client secret is sent, since the
   phone's registration has none. Your mail then travels between the phone and Google's own mail
   servers. When Google says the sign-in is over (you took it back there, for one), the phone deletes
-  it and asks you to sign in again. When you remove a Google account from the phone, MailCraft asks Google to end the
-  sign-in; Google then ends MailCraft's access on your other devices too, and the app says so before
-  you confirm. The phone
+  it and asks you to sign in again. When you remove a Google account from the phone, MailCraft asks
+  Google to end the sign-in; Google then ends MailCraft's access on your other devices too, and the
+  app says so before you confirm. The phone
   apps do not use your phone's own calendar or contacts and ask for no permission to them.
 - **An account with a password.** For any other mail account (IMAP) you type your address, and the
   password on the app's own page. When you press Continue on the address, the app looks up where

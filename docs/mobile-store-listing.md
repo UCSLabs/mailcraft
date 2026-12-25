@@ -21,7 +21,7 @@ same pull request.
 | Can the owner ask for data to be deleted? | Yes for data on the device; no for a sent report | Mail, settings and sign-ins are kept only on the phone, and uninstalling the app removes them. A report already sent is kept as an issue, and the privacy statement names no way to ask for it to be deleted yet: the owner decides whether to add one (an issue or contact link) before the form is filled in. |
 | Is the data processed ephemerally? | No | Play asks this of collected data, which is the problem report: it is kept as an issue, not discarded. The mailbox stays on the device and is not collected. |
 | Does the app follow the families policy or target children? | No | It is a mail program for adults. |
-| Account creation | None | There is no MailCraft account. Sign-in to a Microsoft account is on Microsoft's own page. For any other mail account (IMAP) the owner types the password in the app: it goes only to that account's own mail servers, over TLS, and is kept only in the phone's secure key store. |
+| Account creation | None | There is no MailCraft account. Sign-in to a Microsoft or Google account is on Microsoft's or Google's own page. For any other mail account (IMAP) the owner types the password in the app: it goes only to that account's own mail servers, over TLS, and is kept only in the phone's secure key store. |
 | Privacy policy link | `PRIVACY.md` in the project's repository | The address to give is decided by the owner. |
 
 Not claimed: that nothing is collected at all. The problem report is collected, so the form says
