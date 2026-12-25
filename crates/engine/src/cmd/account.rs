@@ -2395,7 +2395,18 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     // Only what is really new counts as new: not the server's copy of a message that was here.
     let mut counts = Counts::default();
     for moved in &result.moved {
+        // The server could only copy it: what waits of the move is the original's deletion.
+        let source = (moved.from.as_str(), moved.uid);
+        let left = moved.original_left && mb.pending.iter().any(|p| p.account() == account && p.source() == source);
         move_finished(mb, account, &mut on_server, moved, &mut counts);
+        if left {
+            let (from, uid) = (moved.from.clone(), moved.uid);
+            mb.pending.push(Pending::Delete { account, from, uid, message_id: String::new(), seen: None });
+        }
+    }
+    if !result.originals_gone.is_empty() {
+        let gone: HashSet<(&str, u32)> = result.originals_gone.iter().map(|d| (d.from.as_str(), d.uid)).collect();
+        mb.pending.retain(|p| !(matches!(p, Pending::Delete { .. }) && p.account() == account && gone.contains(&p.source())));
     }
     deletes_finished(mb, account, &mut on_server, &result.deleted);
     let moved_now = gmail_moved(mb, account, &result.gmail_moved);

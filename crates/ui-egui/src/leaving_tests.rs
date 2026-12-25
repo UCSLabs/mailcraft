@@ -120,7 +120,7 @@ fn all_moved(request: &SyncRequest) -> Vec<Moved> {
                 to_folder: *to_folder,
                 new_uid: uid + 100,
                 uid_validity: 7,
-                gone: false,
+                ..Default::default()
             }),
             _ => None,
         })

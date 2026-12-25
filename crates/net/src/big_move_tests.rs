@@ -27,7 +27,7 @@ fn all_of_it(imap: &FakeImap) -> SyncRequest {
 
 #[test]
 fn what_one_command_moved_is_handed_over_before_the_next() {
-    for (can_move, command) in [(true, "UID MOVE"), (false, "UID EXPUNGE")] {
+    for (can_move, command) in [(true, "UID MOVE"), (false, "UID COPY")] {
         let imap = full_inbox(can_move);
         let request = all_of_it(&imap);
         let cancel = AtomicBool::new(false);
@@ -35,8 +35,9 @@ fn what_one_command_moved_is_handed_over_before_the_next() {
         sync_as(&request, Limits::in_pieces(), Host::default(), &cancel, &mut |piece| {
             assert_eq!(piece.errors, Vec::<String>::new());
             if told.is_empty() && !piece.moved.is_empty() {
-                // (The first of them, and the server was asked for no other yet.)
-                assert_eq!((piece.moved.len(), sent(&imap, command)), (500, 1));
+                // (The first of them, and the server was asked for no other yet, nor to delete
+                // the originals of what it copied.)
+                assert_eq!((piece.moved.len(), sent(&imap, command), sent(&imap, "UID STORE")), (500, 1, 0));
                 cancel.store(true, Ordering::Relaxed);
             }
             told.extend(piece.moved.iter().map(|m| (m.uid, m.new_uid)));

@@ -1558,7 +1558,7 @@ fn deleting(from: &str, uid: u32) -> RemoteOp {
 }
 
 fn moved(message: Id, from: &str, uid: u32, to_folder: Id, new_uid: u32, uid_validity: u32) -> Moved {
-    Moved { message, from: from.into(), uid, to_folder, new_uid, uid_validity, gone: false }
+    Moved { message, from: from.into(), uid, to_folder, new_uid, uid_validity, ..Default::default() }
 }
 
 fn deleted(from: &str, uid: u32) -> Deleted {
@@ -1821,13 +1821,31 @@ fn a_moved_message_comes_down_to_be_matched_when_the_server_does_not_say_where_i
 }
 
 #[test]
+fn a_copied_original_the_server_wont_delete_is_said_to_be_left() {
+    let imap = two_way(false, true);
+    imap.world().refuse = vec!["UID STORE".into()];
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+    assert_eq!(result.moved, [Moved { original_left: true, ..moved(901, "INBOX", 1, PROJECTS, 2, 31) }]);
+    assert_eq!(result.originals_gone, Vec::<Deleted>::new());
+    // The next run is asked to delete it, and does; the message was copied once.
+    imap.world().refuse.clear();
+    let again = sync(&pushing(&imap, &applied(&folders, &result), vec![deleting("INBOX", 1)]));
+    assert_eq!((again.errors.len(), again.deleted), (0, vec![deleted("INBOX", 1)]));
+    assert_eq!((sent(&imap, "UID COPY"), server_uids(&imap, "Projects")), (1, vec![1, 2]));
+    assert!(!server_uids(&imap, "INBOX").contains(&1));
+}
+
+#[test]
 fn without_move_a_message_is_copied_and_the_original_marked() {
     // Neither MOVE nor UIDPLUS: the original can only be marked as deleted.
     let imap = two_way(false, false);
     let folders = without(synced_folders(&imap), "INBOX", &[1]);
     let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
     assert_eq!(result.errors, Vec::<String>::new());
-    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 0, 0)]);
+    assert_eq!(result.moved, [Moved { original_left: true, ..moved(901, "INBOX", 1, PROJECTS, 0, 0) }]);
+    assert_eq!(result.originals_gone, [deleted("INBOX", 1)]);
     assert_eq!(changes(&imap), ["UID COPY 1 \"Projects\"", "UID STORE 1 +FLAGS.SILENT (\\Deleted)"]);
     assert!(never_swept(&imap));
     let marked = |imap: &FakeImap| on_server(imap, "INBOX").iter().map(|(uid, flags)| (*uid, flags.contains("\\Deleted"))).collect::<Vec<_>>();
@@ -1848,7 +1866,9 @@ fn without_move_a_message_is_copied_and_the_original_marked() {
     let ops = vec![moving(901, "INBOX", 1, "Projects", PROJECTS), moving(902, "INBOX", 2, "Projects", PROJECTS)];
     let result = sync(&pushing(&imap, &folders, ops));
     assert_eq!(result.errors, Vec::<String>::new());
-    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 2, 31), moved(902, "INBOX", 2, PROJECTS, 3, 31)]);
+    let copied = |message, uid, new_uid| Moved { original_left: true, ..moved(message, "INBOX", uid, PROJECTS, new_uid, 31) };
+    assert_eq!(result.moved, [copied(901, 1, 2), copied(902, 2, 3)]);
+    assert_eq!(result.originals_gone, [deleted("INBOX", 1), deleted("INBOX", 2)]);
     assert_eq!(changes(&imap), ["UID COPY 1:2 \"Projects\"", "UID STORE 1:2 +FLAGS.SILENT (\\Deleted)", "UID EXPUNGE 1:2"]);
     assert!(never_swept(&imap));
     assert_eq!(on_server(&imap, "INBOX"), [(5, "\\Draft $Forwarded".into()), (6, "\\Deleted".into())]);

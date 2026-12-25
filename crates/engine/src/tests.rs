@@ -1280,7 +1280,7 @@ mod two_way {
     }
 
     fn moved(message: Id, from: &str, uid: u32, to_folder: Id, new_uid: u32, uid_validity: u32) -> Moved {
-        Moved { message, from: from.into(), uid, to_folder, new_uid, uid_validity, gone: false }
+        Moved { message, from: from.into(), uid, to_folder, new_uid, uid_validity, ..Default::default() }
     }
 
     fn apply(s: &mut Session, result: SyncResult) -> Value {
@@ -1734,6 +1734,34 @@ mod two_way {
                 message_id: String::new()
             }]
         );
+    }
+
+    /// A server that can't move copies, and may refuse to delete the original, or take too long
+    /// over it: the message is where it was moved to, and what is asked again is the original's
+    /// deletion, never the copy. The move can be undone all the while, as any other.
+    #[test]
+    fn an_original_left_by_a_copy_is_deleted_by_the_next_run_and_never_copied_again() {
+        let (mut s, a, inbox, _) = synced();
+        let trash = folder(&s, a, FolderKind::Deleted);
+        let one = titled(&s, a, "One");
+        run(&mut s, "mail.delete", json!({"id": one}));
+        let copied = Moved { original_left: true, ..moved(one, "INBOX", 1, trash, 5, 10) };
+        apply(&mut s, SyncResult { account: a, moved: vec![copied], partial: true, ..Default::default() });
+        assert_eq!((state(&s, one).0, state(&s, one).1), (trash, 5));
+        let original = RemoteOp::Delete { from: "INBOX".into(), uid: 1 };
+        assert_eq!(request(&s, a).ops, std::slice::from_ref(&original));
+        // Still listed in the Inbox, it doesn't come down again.
+        let listed = news(Some(inbox), "INBOX", FolderKind::Inbox, 7, vec![from_server(1, "One")], vec![has(2, false, false), has(3, false, false)]);
+        assert_eq!(apply(&mut s, SyncResult { account: a, folders: vec![listed], ..Default::default() })["new"], 0);
+        // Undone, the message goes back from where it is now; the original still goes.
+        run(&mut s, "edit.undo", json!({}));
+        let ops = request(&s, a).ops;
+        assert!(ops.contains(&original) && ops.iter().any(|op| matches!(op, RemoteOp::Move { from, uid: 5, .. } if from == "Trash")), "{ops:?}");
+        run(&mut s, "edit.redo", json!({}));
+        let gone = vec![Deleted { from: "INBOX".into(), uid: 1 }];
+        apply(&mut s, SyncResult { account: a, originals_gone: gone, ..Default::default() });
+        assert!(request(&s, a).ops.is_empty(), "{:?}", request(&s, a).ops);
+        assert!(s.can_undo(), "no deletion the owner made");
     }
 
     /// Deleted for good while the run moved it into Deleted Items: the run's answer turns the

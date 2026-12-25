@@ -546,9 +546,10 @@ impl<'a> Push<'a> {
     /// many. What each command moved is handed over before the server is asked for anything else:
     /// only its answer says where a message is now, and one whose new place isn't heard of is
     /// downloaded again (tens of thousands of them, when the program closed in the middle of a big
-    /// move). Where they are copied, that is once the originals are gone: until then the move isn't
-    /// done, and the next run has to see to it. A run that was called off stops between two
-    /// commands, the originals of the last one gone.
+    /// move). Where the server can only copy them, they are told of with their originals left
+    /// there, and then of those once they are deleted: what of that isn't done, or isn't heard of,
+    /// the next run deletes, and nothing is copied twice. A run that was called off stops between
+    /// two commands, the originals of the last one seen to.
     fn moves(
         &mut self,
         run: &mut Run<'_>,
@@ -608,11 +609,9 @@ impl<'a> Push<'a> {
                     }
                 };
                 // They are in their new mailbox, whatever comes next.
-                self.note_moved(&by_uid, &uids, &copied, &destination, result);
-                if self.can_move || source_all {
-                    hand_over(run, imap, remote);
-                    result = &mut run.out;
-                }
+                self.note_moved(&by_uid, &uids, &copied, &destination, !self.can_move && !source_all, result);
+                hand_over(run, imap, remote);
+                result = &mut run.out;
                 if self.can_move {
                     // Gmail's MOVE removes the source label and keeps the message in All Mail;
                     // its expunge semantics are label-based, so the source check is skipped.
@@ -668,12 +667,13 @@ impl<'a> Push<'a> {
                 }
                 // Copied: now the originals go, as far as this server lets a single message go.
                 let what = said!("Messages moved from \"{name}\" to \"{to}\" are still in \"{name}\" as well", name, to = shown(&destination.remote));
-                let (_, fatal) = self.remove_or_report(imap, &set, name, what, result);
+                let (unmarked, fatal) = self.remove_or_report(imap, &set, name, what, result);
+                if !unmarked {
+                    result.originals_gone.extend(uids.iter().map(|uid| Deleted { from: remote.to_string(), uid: *uid }));
+                }
                 if fatal {
                     return Err(false);
                 }
-                hand_over(run, imap, remote);
-                result = &mut run.out;
             }
         }
         Ok(())
@@ -701,13 +701,31 @@ impl<'a> Push<'a> {
     }
 
     /// Note the moves of `uids` as finished, each with its UID in `destination` when `copied` says.
-    fn note_moved(&mut self, by_uid: &HashMap<u32, &RemoteOp>, uids: &[u32], copied: &Copied, destination: &Destination, result: &mut SyncResult) {
+    /// `original_left`: the server only copied them, and the originals are still to be deleted.
+    fn note_moved(
+        &mut self,
+        by_uid: &HashMap<u32, &RemoteOp>,
+        uids: &[u32],
+        copied: &Copied,
+        destination: &Destination,
+        original_left: bool,
+        result: &mut SyncResult,
+    ) {
         let new_uids: HashMap<u32, u32> = copied.uids.iter().copied().collect();
         for uid in uids {
             let Some(RemoteOp::Move { message, from, to_folder, .. }) = by_uid.get(uid) else { continue };
             let new_uid = new_uids.get(uid).copied().unwrap_or(0);
             let uid_validity = if new_uid == 0 { 0 } else { copied.uid_validity };
-            result.moved.push(Moved { message: *message, from: from.clone(), uid: *uid, to_folder: *to_folder, new_uid, uid_validity, gone: false });
+            result.moved.push(Moved {
+                message: *message,
+                from: from.clone(),
+                uid: *uid,
+                to_folder: *to_folder,
+                new_uid,
+                uid_validity,
+                original_left,
+                ..Default::default()
+            });
             if new_uid != 0 {
                 self.arrived.entry(destination.remote.clone()).or_default().push((uid_validity, new_uid));
             }

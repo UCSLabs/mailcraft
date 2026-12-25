@@ -850,6 +850,10 @@ pub struct Moved {
     /// Nothing was moved: the message was no longer where it was to be moved from (#1884).
     #[serde(skip_serializing_if = "is_false")]
     pub gone: bool,
+    /// The server could only copy the message: its original is still in `from`, and is to be
+    /// deleted there ([`SyncResult::originals_gone`] says once it is). It is never copied again.
+    #[serde(skip_serializing_if = "is_false")]
+    pub original_left: bool,
 }
 
 /// A deletion that is finished ([`RemoteOp::Delete`]): the message is gone from the server, or
@@ -979,6 +983,10 @@ pub struct SyncResult {
     pub moved: Vec<Moved>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub deleted: Vec<Deleted>,
+    /// The originals of copied messages ([`Moved::original_left`]) that are deleted now. Not among
+    /// `deleted`: they are the end of a move, no deletion the owner made.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub originals_gone: Vec<Deleted>,
     /// Mailboxes made on the server, whether or not the move they were made for went through.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub created: Vec<Created>,
@@ -1109,6 +1117,7 @@ impl SyncResult {
             && self.refused.is_empty()
             && self.gmail_refused.is_empty()
             && self.gmail_unsent == 0
+            && self.originals_gone.is_empty()
             && self.pushed_count() == 0)
     }
 
@@ -1137,6 +1146,7 @@ impl SyncResult {
             flagged: _,
             moved: _,
             deleted: _,
+            originals_gone: _,
             created: _,
             placed: _,
             unplaced: _,
@@ -1187,6 +1197,7 @@ impl SyncResult {
         self.flagged.extend(later.flagged);
         self.moved.extend(later.moved);
         self.deleted.extend(later.deleted);
+        self.originals_gone.extend(later.originals_gone);
         self.created.extend(later.created);
         self.placed.extend(later.placed);
         self.unplaced.extend(later.unplaced);
@@ -2320,7 +2331,7 @@ mod tests {
         let result = SyncResult {
             flagged: vec![FlagsPushed { folder: "INBOX".into(), uid: 7, read: Some(true), ..Default::default() }],
             moved: vec![
-                Moved { message: 12, from: "INBOX".into(), uid: 7, to_folder: 4, new_uid: 31, uid_validity: 9, gone: false },
+                Moved { message: 12, from: "INBOX".into(), uid: 7, to_folder: 4, new_uid: 31, uid_validity: 9, ..Default::default() },
                 Moved { gone: true, ..Default::default() },
             ],
             deleted: vec![Deleted { from: "Trash".into(), uid: 2 }],
