@@ -22300,6 +22300,12 @@ msgstr "Zprávu se nepodařilo stáhnout. Zkuste to za několik minut znovu."
 msgid "The message for your administrator could not be made."
 msgstr "Zprávu pro správce nešlo vytvořit."
 
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "Zpráva má více částí, než MailCraft čte: některé soubory mohou chybět."
+
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
@@ -24705,6 +24711,12 @@ msgstr "Tato zpráva se stáhne, jakmile dorazí zprávy, které se stahují te�
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "U této zprávy je varování o odesílateli: místo odhlášení odběru ji přesuňte do Nevyžádané pošty."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Tato zpráva má více částí, než MailCraft čte. Některé její soubory nebo text zde mohou chybět."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

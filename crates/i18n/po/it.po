@@ -22216,6 +22216,12 @@ msgstr "Impossibile scaricare il messaggio. Riprova tra qualche minuto."
 msgid "The message for your administrator could not be made."
 msgstr "Impossibile creare il messaggio per l'amministratore."
 
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "Il messaggio ha più parti di quelle che MailCraft legge: alcuni file potrebbero mancare."
+
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
@@ -24602,6 +24608,12 @@ msgstr "Questo messaggio verrà scaricato non appena saranno qui i messaggi che 
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "Questo messaggio ha un avviso sul mittente: lo sposti in Posta indesiderata invece di disiscriversi."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Questo messaggio ha più parti di quelle che MailCraft legge. Alcuni dei suoi file o parte del testo potrebbero mancare qui."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

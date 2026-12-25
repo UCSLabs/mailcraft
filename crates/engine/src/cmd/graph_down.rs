@@ -960,6 +960,8 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
             if !m.parts_removed && read.original.is_some() {
                 m.original = read.original;
             }
+            // (What it shows stays, and may be less than came, #3139. A draft is the owner's own.)
+            m.parts_cut |= read.parts_cut && !m.draft;
             (m.unfetched, m.attachments_on_server) = (false, false);
             return Some(false);
         }
@@ -1015,6 +1017,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     m.body = read.body;
     m.hidden_text = read.hidden_text;
     m.attachments = read.attachments;
+    m.parts_cut = read.parts_cut;
     // The server's parts are back: what it says of them holds again.
     m.attachments_changed_here = None;
     // The bytes it came as, when it is Digitally signed or Encrypted (#30): with its files from

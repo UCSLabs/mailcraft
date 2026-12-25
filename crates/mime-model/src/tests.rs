@@ -584,6 +584,7 @@ fn message() -> impl Strategy<Value = Message> {
             vanished: false,
             incomplete: false,
             headers_cut: false,
+            parts_cut: false,
             categories_cut: false,
             stale: false,
             rules_waiting: None,

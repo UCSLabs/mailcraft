@@ -22267,6 +22267,12 @@ msgstr "İleti indirilemedi. Birkaç dakika içinde yeniden deneyin."
 msgid "The message for your administrator could not be made."
 msgstr "Yöneticiniz için ileti oluşturulamadı."
 
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "İletinin MailCraft'ın okuduğundan daha fazla bölümü var: bazı dosyalar eksik olabilir."
+
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
 #, fuzzy
@@ -24656,6 +24662,12 @@ msgstr "Bu ileti, şu anda indirilen iletiler tamamlandığında indirilecek."
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "Bu iletide göndereniyle ilgili bir uyarı var: Abonelikten çıkmak yerine Gereksiz E-posta'ya taşıyın."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Bu iletinin MailCraft'ın okuduğundan daha fazla bölümü var. Dosyalarının veya metninin bir kısmı burada eksik olabilir."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs
