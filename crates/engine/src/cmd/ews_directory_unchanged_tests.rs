@@ -16,8 +16,12 @@ use super::*;
 const ME: &str = "ada@example.org";
 const URL: &str = "https://exchange.example.org/EWS/Exchange.asmx";
 
+/// When everything here is read, unless a test moves the clock.
+const NOW: i64 = 1_000_000;
+
 fn session() -> (Session, Id) {
     let mut s = Session::empty();
+    s.clock.now = Some(NOW);
     let added = s.run("account.add", &json!({"email": ME, "kind": "exchange", "ews": {"url": URL}})).unwrap();
     (s, added["id"].as_u64().unwrap())
 }
@@ -63,6 +67,7 @@ fn result(account: Id, unchanged: bool, at: &str, from: i64, to: i64) -> EwsDire
         contacts: if unchanged { Vec::new() } else { vec![contact] },
         folder: Some(book),
         delta: at.into(),
+        read_at: NOW,
         ..Default::default()
     };
     EwsDirectoryResult {
@@ -669,8 +674,56 @@ fn a_calendar_put_right_by_a_run_that_found_nothing_changed_is_saved() {
     assert!(s.dirty && s.rev() > rev);
 }
 
+/// The one contacts folder of `account`.
+fn book(s: &mut Session, account: Id) -> &mut mailcraft_model::contact_sync::ContactFolder {
+    s.mailbox.contact_folders.iter_mut().find(|f| f.account == account).unwrap()
+}
+
 fn states(states: &[EwsFolderState]) -> Vec<&str> {
     states.iter().map(|kept| kept.state.as_str()).collect()
+}
+
+/// What an earlier version read of a contacts folder lacks what this one reads besides: the folder
+/// is read again though nothing in it changed, once (#3027 review).
+#[test]
+fn a_folder_another_reader_read_is_read_again_though_nothing_in_it_changed() {
+    let (mut s, account) = session();
+    apply_ews_directory(&mut s, &result(account, false, "S1", 1_000, 9_000)).unwrap();
+    assert_eq!(states(&asks(&s, account).contact_states), ["S1"]);
+    // (0: a file from before the reader was kept; the next one: a later version's, gone back from.)
+    for reader in [0, mailcraft_model::contact_sync::EWS_CONTACT_READER + 1] {
+        book(&mut s, account).read_as = reader;
+        let asked = asks(&s, account);
+        assert!(asked.contact_states.is_empty(), "read by {reader}: read again");
+        // Read again: a field the reader before didn't read is here, and it stands from then on.
+        let mut again = result(account, false, "S1", 1_000, 9_000);
+        again.contacts[0].contacts[0].title = format!("Planner {reader}");
+        apply_ews_directory(&mut s, &again).unwrap();
+        assert!(s.mailbox.contacts.values().any(|c| c.title == format!("Planner {reader}")));
+        assert_eq!(states(&asks(&s, account).contact_states), ["S1"]);
+    }
+}
+
+/// And once a day, whoever read it: a read found unchanged doesn't put that off (#3027 review).
+#[test]
+fn a_folder_last_read_a_day_ago_is_read_again() {
+    const DAY: i64 = 86_400;
+    let (mut s, account) = session();
+    apply_ews_directory(&mut s, &result(account, false, "S1", 1_000, 9_000)).unwrap();
+    s.clock.now = Some(NOW + DAY - 1);
+    assert_eq!(states(&asks(&s, account).contact_states), ["S1"]);
+    let mut unchanged = result(account, true, "S1", 1_000, 9_000);
+    unchanged.contacts[0].read_at = NOW + DAY - 1;
+    apply_ews_directory(&mut s, &unchanged).unwrap();
+    for now in [NOW + DAY, NOW - 1] {
+        s.clock.now = Some(now);
+        assert!(asks(&s, account).contact_states.is_empty(), "a day on, or a clock put back");
+    }
+    s.clock.now = Some(NOW + DAY);
+    let mut again = result(account, false, "S1", 1_000, 9_000);
+    again.contacts[0].read_at = NOW + DAY;
+    apply_ews_directory(&mut s, &again).unwrap();
+    assert_eq!(states(&asks(&s, account).contact_states), ["S1"], "even at the same position, for another day");
 }
 
 /// An address kept here for want of a place takes one the server let go, but with no room in the

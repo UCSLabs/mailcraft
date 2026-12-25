@@ -12,7 +12,8 @@
 //! (`EwsDirectoryResult::check`), and every download is merged through
 //! [`super::remote::take_in_events`], which tidies each item first.
 
-use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
+use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult, EwsFolderState};
 use mailcraft_model::{Account, AccountKind, EwsServer, Id, Mailbox};
 use serde_json::{Value, json};
 
@@ -202,11 +203,10 @@ pub fn ews_directory_request(
             // and is read whole if it is listed again, #3027 review.)
             .map(|(_, _, states)| states.iter().filter(|kept| calendar_here(&s.mailbox, account, &kept.calendar)).cloned().collect())
             .unwrap_or_default(),
-        contact_states: s
-            .mailbox
-            .contact_folders
-            .iter()
-            .filter(|f| f.account == account && !f.delta.is_empty() && f.owner == mailcraft_model::contact_sync::FolderOwner::Own)
+        // (Nor a contacts folder an earlier version's reader read, nor one last read a day ago:
+        // what that read missed would stay missing for as long as nothing in the folder changed.)
+        contact_states: own_folders(s, account)
+            .filter(|f| f.read_stands(s.now()))
             .filter(|f| {
                 !s.mailbox
                     .contact_changes
@@ -214,9 +214,14 @@ pub fn ews_directory_request(
                     .any(|c| c.folder == f.id && c.kind == mailcraft_model::contact_sync::ContactChangeKind::Create && (c.unconfirmed != 0 || c.sent))
             })
             .take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS)
-            .map(|f| mailcraft_model::sync::EwsFolderState { folder: f.remote.clone(), state: f.delta.clone() })
+            .map(|f| EwsFolderState { folder: f.remote.clone(), state: f.delta.clone() })
             .collect(),
     })
+}
+
+/// The account's own contacts folders whose server said where they are at.
+fn own_folders(s: &Session, account: Id) -> impl Iterator<Item = &ContactFolder> {
+    s.mailbox.contact_folders.iter().filter(move |f| f.account == account && !f.delta.is_empty() && f.owner == FolderOwner::Own)
 }
 
 /// Which version of the mailbox where its calendars were read up to is kept for: its opening, and

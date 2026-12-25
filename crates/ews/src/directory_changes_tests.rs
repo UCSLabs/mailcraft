@@ -175,3 +175,18 @@ fn a_server_that_cant_say_what_changed_is_read_whole_and_nothing_is_kept() {
     assert!(result.calendar_states.is_empty());
     assert!(result.contacts.iter().all(|d| d.complete && d.delta.is_empty()));
 }
+
+/// What is asked for of a contact, by the reader that asks for it. When this fails, what a contact
+/// is read as has changed: raise [`mailcraft_model::contact_sync::EWS_CONTACT_READER`] with it (for
+/// a change in how an answer is read or merged too, which this can't see), or a contacts folder
+/// nothing changes in keeps what the reader before made of it (#3027 review).
+#[test]
+fn another_field_asked_for_of_a_contact_is_another_reader() {
+    let op = directory::GetContactItems::new(&[("contact-1".to_owned(), "CK1".to_owned())]);
+    let asked = op.element().write();
+    let fields: Vec<&str> = asked.split("FieldURI=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
+    let of_reader_1 = "item:Body item:Categories item:LastModifiedTime contacts:DisplayName contacts:GivenName contacts:MiddleName \
+        contacts:Surname contacts:Nickname contacts:CompanyName contacts:JobTitle contacts:Department contacts:EmailAddresses \
+        contacts:PhoneNumbers contacts:PhysicalAddresses contacts:Birthday contacts:BusinessHomePage";
+    assert_eq!((mailcraft_model::contact_sync::EWS_CONTACT_READER, fields.join(" ")), (1, of_reader_1.to_owned()));
+}
