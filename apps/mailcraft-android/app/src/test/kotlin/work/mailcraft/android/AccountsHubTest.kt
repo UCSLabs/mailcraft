@@ -88,6 +88,41 @@ class AccountsHubTest {
     }
 
     @Test
+    fun aRoundCalledOffWhileTheOwnersPullGoesOnDoesNotTakeItsFailureAway() {
+        var problems = emptyList<String>()
+        val api = object : NoMailApi() {
+            override suspend fun signIn(email: String, keep: KeepChoice): SignInResult = SignInResult.Cancelled
+
+            override suspend fun grant(account: ULong, permission: PermissionKind): GrantResult = GrantResult.Cancelled
+
+            override suspend fun status(account: ULong, permission: PermissionKind) = PermissionStatus.Unknown
+
+            override suspend fun remove(account: ULong) = true
+
+            override fun approvalLink(email: String): String? = null
+
+            override fun cancel() = Unit
+
+            override suspend fun syncState() = SyncState(emptySet(), problems)
+        }
+        val mail = CompletableDeferred<Unit>()
+        val started = SyncAnswer(started = true, message = "")
+        val hub = AccountsHub(api, EnglishTexts, app, save = {}, copy = {}, sync = { started }, mailIn = { mail.await() })
+        hub.syncNow(7u)
+        // The background's round, which the pull joined, ran out of time: the pull goes on after it.
+        hub.handle(Event.SyncFinished(newMail = 0u, finished = false))
+        assertEquals(null, hub.syncNotice.value)
+        problems = listOf("the server is busy")
+        mail.complete(Unit)
+        hub.handle(Event.SyncFinished(newMail = 0u, finished = true))
+        assertEquals("the server is busy", hub.syncNotice.value)
+        // Said once: the next round is nobody's.
+        hub.syncNoticeShown()
+        hub.handle(Event.SyncFinished(newMail = 0u, finished = true))
+        assertEquals(null, hub.syncNotice.value)
+    }
+
+    @Test
     fun aRevisionTheCoreAnnouncesHasTheMailboxReadAgain() {
         // A synchronisation that ends after the window read the outline changes the revision: the
         // window reads the outline, and with it the folder's messages, again.

@@ -107,7 +107,7 @@ private fun AddAccountForm(texts: Texts, state: AddAccountState.Form, actions: A
 
 /** What the phone keeps of the new account's mail: the defaults chosen, so the owner can just go on. */
 @Composable
-internal fun KeepOnPhone(texts: Texts, keep: KeepChoice, actions: AccountActions) {
+internal fun KeepOnPhone(texts: Texts, keep: KeepChoice, actions: AccountActions, enabled: Boolean = true) {
     Text(texts.t("Mail on this phone"), style = MaterialTheme.typography.titleSmall)
     Text(
         texts.t("Recent mail is kept on this phone, and older mail stays on your mail server. Nothing is deleted from the server."),
@@ -117,13 +117,18 @@ internal fun KeepOnPhone(texts: Texts, keep: KeepChoice, actions: AccountActions
     Text(texts.t("Keep mail from the last"), style = MaterialTheme.typography.bodyLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(ChipGap)) {
         KeepSpan.entries.forEach { span ->
-            FilterChip(selected = keep.span == span, onClick = { actions.onKeepSpan(span) }, label = { Text(span.label(texts)) })
+            FilterChip(selected = keep.span == span, onClick = { actions.onKeepSpan(span) }, enabled = enabled, label = { Text(span.label(texts)) })
         }
     }
     Text(texts.t("Space for mail, at most"), style = MaterialTheme.typography.bodyLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(ChipGap)) {
         KeepChoice.STORAGE_STEPS.forEach { mb ->
-            FilterChip(selected = keep.storageMb == mb, onClick = { actions.onStorage(mb) }, label = { Text(KeepChoice.storageLabel(texts, mb)) })
+            FilterChip(
+                selected = keep.storageMb == mb,
+                onClick = { actions.onStorage(mb) },
+                enabled = enabled,
+                label = { Text(KeepChoice.storageLabel(texts, mb)) },
+            )
         }
     }
 }
@@ -269,7 +274,10 @@ internal fun WithAppNotices(
     val notices = ui.savingOff || ui.saveFailed || ui.interrupted != null || refused != null
     Column(modifier = Modifier.fillMaxSize()) {
         if (notices) {
-            Column(modifier = Modifier.statusBarsPadding().padding(horizontal = Gutter, vertical = Gap)) {
+            // (Half the window at most: with large text in a short one the rest and the buttons are scrolled to.)
+            Column(
+                modifier = Modifier.halfAtMost().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = Gap),
+            ) {
                 if (ui.savingOff) {
                     NoticeCard(texts.t("MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."))
                 }

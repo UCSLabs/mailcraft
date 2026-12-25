@@ -114,11 +114,11 @@ internal class AccountsController(
         }
     }
 
-    /** What the phone keeps of the new account's mail, changed on the form. */
+    /** What the phone keeps of the new account's mail, changed on the form (not while the servers are asked). */
     private fun chose(change: (KeepChoice) -> KeepChoice) = ui.update { state ->
         when (val add = state.add) {
             is AddAccountState.Form -> state.copy(add = add.copy(keep = change(add.keep)))
-            is AddAccountState.Mail -> state.copy(add = add.copy(keep = change(add.keep)))
+            is AddAccountState.Mail -> if (add.busy) state else state.copy(add = add.copy(keep = change(add.keep)))
             else -> state
         }
     }

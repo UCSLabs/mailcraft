@@ -76,6 +76,19 @@ class MailAccountSemanticsTest {
     }
 
     @Test
+    fun whatThePhoneKeepsCannotBeChangedWhileTheServersAreAsked() {
+        var chips = emptyList<SemanticsNode>()
+        val state = AddAccountState.Mail("ada@example.org", "Ada", setup, Typed("invented"))
+        for (busy in listOf(false, true)) {
+            nodes({ all -> chips = all.filter { it.config.getOrNull(SemanticsProperties.Selected) != null } }) {
+                KeepOnPhone(EnglishTexts, state.keep, AccountActions(), enabled = !busy)
+            }
+            assertEquals(KeepSpan.entries.size + KeepChoice.STORAGE_STEPS.size, chips.size)
+            assertEquals(busy, chips.all { it.config.getOrNull(SemanticsProperties.Disabled) != null })
+        }
+    }
+
+    @Test
     fun thePasswordTypedAgain() {
         var signedIn = 0
         var spoken = emptyList<String>()
