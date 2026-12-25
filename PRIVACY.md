@@ -316,22 +316,28 @@ not in a release yet are marked "when the app is released".
 
 - **Signing in.** To a Microsoft account you sign in on Microsoft's page, in a browser tab the system opens (Custom Tabs
   on Android; on iPhone, when that app is released, the system's own sign-in session); the app never shows you a page
-  of its own for your password and never sees it. The page sends you back through a link on a
-  scheme only MailCraft registers (`work.mailcraft.android` on Android), and the app checks that
-  link, to the letter, before it believes it. What is asked of your account, and why, is
+  of its own for your password and never sees it. The page sends you back through a link on the
+  app's own scheme (`work.mailcraft.android` on Android). Another app on your phone could register the same scheme, so
+  the scheme is not what protects the sign-in: the app takes only a link that carries the random
+  state value it gave that page, and the code in the link is worth nothing without a second secret
+  that never leaves the app (PKCE). What is asked of your account, and why, is
   [Permissions asked of a Microsoft account](#permissions-asked-of-a-microsoft-account), except that
   the phone's page doesn't ask to change your To Do lists or your mailbox settings: the phone apps
   don't keep your tasks, rules, automatic replies or categories in step.
   In a version that offers Google, you can also sign in on Google's page, the same way. The phone
   asks Google for mail and your address only, as in
   [Permissions asked of a Google account](#permissions-asked-of-a-google-account), and its requests
-  to Google are the ones in the table above, with two differences: the page sends you back to the
-  app's own link instead of an address on your computer, and no client secret is sent, since the
-  phone's registration has none. Your mail then travels between the phone and Google's own mail
+  to Google are the ones in the table above, with three differences: the page sends you back to the
+  app's own link instead of an address on your computer; no client secret is sent, since the
+  phone's registration has none; and to end a sign-in the phone sends Google the refresh token
+  alone, not the access token. Your mail then travels between the phone and Google's own mail
   servers. When Google says the sign-in is over (you took it back there, for one), the phone deletes
   it and asks you to sign in again. When you remove a Google account from the phone, MailCraft asks
   Google to end the sign-in; Google then ends MailCraft's access on your other devices too, and the
-  app says so before you confirm. The phone
+  app says so before you confirm. Settings › Remove local data, and uninstalling the app, take the sign-in off the phone but do
+  not end it at Google: MailCraft's access there stays until you take it back at
+  <https://myaccount.google.com/permissions>, or unless you remove the Google account in the app first. The same goes for a
+  sign-in you finished on Google's page that the app then didn't keep; the app tells you so. The phone
   apps do not use your phone's own calendar or contacts and ask for no permission to them.
 - **An account with a password.** For any other mail account (IMAP) you type your address, and the
   password on the app's own page. When you press Continue on the address, the app looks up where
