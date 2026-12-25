@@ -31,7 +31,7 @@ fn person(name: &str, email: &str) -> DirectoryPerson {
 
 /// A window on an Exchange server account whose owner wrote to Alan, who isn't in the list the
 /// host has (Ada and the owner), three days ago; the list downloaded, the Address Book `opened` for
-/// it or not.
+/// it or not. Asked whether anybody has Alan's address, the server says that nobody does.
 fn window(opened: bool) -> (Window, Asked) {
     let mut app = MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services::default());
     app.autosave = false;
@@ -51,11 +51,16 @@ fn window(opened: bool) -> (Window, Asked) {
     let asked = Asked::default();
     let log = asked.clone();
     app.services.ews_resolve = Some(Box::new(move |job| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        if !job.request.exist.is_empty() {
+            assert_eq!(job.request.exist, ["alan@example.org"]);
+            tx.send(EwsResolveResult::default()).unwrap();
+            return rx;
+        }
         *log.lock().unwrap() += 1;
         assert!(job.request.address_list, "no name is ever looked up");
         let people = [person("Ada Lovelace", "ada@example.org"), person("Avery Quinn", "me@example.org")];
         let list = EwsAddressList { name: "Address list".into(), sequence: 3, people: people.map(Arc::new).into(), more: false };
-        let (tx, rx) = std::sync::mpsc::channel();
         tx.send(EwsResolveResult { address_list: Some(list), ..Default::default() }).unwrap();
         rx
     }));

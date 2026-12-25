@@ -8,7 +8,7 @@ use std::sync::Arc;
 use mailcraft_mime_model::rich::{Img, to_html_with};
 use mailcraft_model::auth_results;
 use mailcraft_model::rich::RichText;
-use mailcraft_model::sender_warnings::sender_domain;
+use mailcraft_model::sender_warnings::{Facts, sender_domain};
 use mailcraft_model::signature::Picture;
 use mailcraft_model::sync::{DirectoryKind, DirectoryPerson, DraftKind, DraftOf, DraftState, MAX_CHECK_NAMES, MAX_RESOLVE_PEOPLE, ServerDraft};
 use mailcraft_model::{
@@ -2929,7 +2929,8 @@ pub fn suggest(s: &Session, query: &str, limit: usize) -> Vec<Suggestion> {
 /// - An address is left out when it is the organisation's ([`Session::organisation`]), a list
 ///   speaks for its domain ([`Held::speaks_for`]) and no list has it as anybody's: they have
 ///   left. Not the owner's own, and not one that mail came from in the last 90 days
-///   ([`writes_still`]): a working mailbox can be hidden from the list.
+///   ([`writes_still`]): a working mailbox can be hidden from the list. Nor one the server says
+///   somebody has, or is still to be asked about ([`Held::may_exist`], [`missing_from`]).
 /// - An address a delivery report says doesn't exist doesn't come last when a list that is fresh
 ///   has it.
 ///
@@ -3117,14 +3118,34 @@ fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool, li
     }
     // (Looked at from the top, so that only those above the last one shown are.)
     let organisation = s.organisation();
-    let has_left = |key: &str| {
-        lists.iter().any(|l| l.speaks_for(key))
-            && !lists.iter().any(|l| l.list.whose(key).is_some())
-            && sender_domain(key).is_some_and(|domain| organisation.is_inside(&domain))
-            && !own.contains(key)
-            && !writes_still(s, &counts, key)
-    };
+    let has_left =
+        |key: &str| is_missing(s, &counts, &organisation, &own, lists, key) && !lists.iter().any(|l| l.speaks_for(key) && l.may_exist(key));
     ranked.into_iter().filter(|r| !has_left(&r.email_key)).take(limit).map(|r| r.suggestion).collect()
+}
+
+/// Whether `key` is an address of the organisation that a list speaks for and none has, no mail
+/// came from lately ([`writes_still`]), and isn't the owner's own.
+fn is_missing(s: &Session, counts: &SendCounts, organisation: &Facts, own: &HashSet<String>, lists: &[Held], key: &str) -> bool {
+    lists.iter().any(|l| l.speaks_for(key))
+        && !lists.iter().any(|l| l.list.whose(key).is_some())
+        && sender_domain(key).is_some_and(|domain| organisation.is_inside(&domain))
+        && !own.contains(key)
+        && !writes_still(s, counts, key)
+}
+
+/// The addresses of the mail and the contacts that [`suggest_beside`] would leave out for not being
+/// in the list `of` (one of `lists`), if its server doesn't say that somebody has them: in lower
+/// case, those written to most first.
+pub fn missing_from(s: &Session, of: &Held, lists: &[Held]) -> Vec<String> {
+    let (junk, drafts, outgoing) = folder_sets(s);
+    let counts = send_counts(s, &junk, &drafts, &outgoing);
+    let (organisation, own) = (s.organisation(), own_keys(s));
+    let contacts = s.mailbox.contacts.values().flat_map(|c| &c.emails).map(|e| e.value.trim()).filter(|e| is_valid_email(e)).map(str::to_lowercase);
+    let all: BTreeSet<String> = counts.by_address.keys().chain(counts.seen.keys()).cloned().chain(contacts).collect();
+    let missing = all.into_iter().filter(|key| of.speaks_for(key) && is_missing(s, &counts, &organisation, &own, lists, key));
+    let mut missing: Vec<String> = missing.collect();
+    missing.sort_by_key(|key| std::cmp::Reverse(counts.by_address.get(key).copied()));
+    missing
 }
 
 /// How long mail from an address of the organisation that its address list doesn't have says the

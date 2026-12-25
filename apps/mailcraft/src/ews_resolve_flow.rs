@@ -191,3 +191,39 @@ fn the_address_book_downloads_the_whole_list_and_narrows_it_here() {
     assert!(state.writes.is_empty());
     assert!(app.session.mailbox.contacts.is_empty());
 }
+
+/// Somebody the owner wrote to who isn't in the address book: the server is asked whether anybody has
+/// the address, by itself, in one request that changes nothing. A mailbox hidden from the book stays
+/// among the people suggested, and one that is gone doesn't.
+#[test]
+fn an_address_the_address_book_lacks_is_asked_about_before_it_goes() {
+    use mailcraft_engine::cmd::{colleagues::Held, compose::suggest_beside};
+    let server = serve();
+    server.standin.state().directory = vec![Person::new("Me", ME), Person { hidden: true, ..Person::new("Alerts", "alerts@example.org") }];
+    let (mut app, account) = window(&server.url, "");
+    signed_in(&mut app, account, &server.standin);
+    let folder = app.session.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Sent).unwrap();
+    let to = ["alerts@example.org", "alan@example.org"].map(|a| mailcraft_model::Address::new("", a)).to_vec();
+    let sent = mailcraft_model::Message { account, folder, to, date: NOW - 86_400, ..Default::default() };
+    app.session.mailbox.add_message(sent).unwrap();
+    app.session.mailbox_changed();
+    // (Jobs start by themselves, as in a window in use: the list is asked for by itself only then.)
+    app.session.driver.set_auto_sync(true);
+    let ctx = egui::Context::default();
+    let mut said: Option<Held> = None;
+    for _ in 0..5_000 {
+        app.poll_address_book(&ctx);
+        said = app.recipient_lists(&ctx).first().filter(|held| !held.asked.asked.is_empty()).cloned();
+        if said.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let lists = [said.expect("the server was asked")];
+    let offered = |email: &str| !suggest_beside(&app.session, email, 6, &lists).is_empty();
+    assert!(offered("alerts@example.org") && !offered("alan@example.org"));
+    let state = server.standin.state();
+    let asked: Vec<&str> = state.requests.iter().filter(|r| r.status != 401).map(|r| r.operation.as_str()).collect();
+    assert_eq!(asked, ["Autodiscover", "oab.xml", "OAB file", "GetMailTips"]);
+    assert!(state.writes.is_empty());
+}

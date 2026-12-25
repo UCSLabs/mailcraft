@@ -78,6 +78,7 @@ impl State {
         let records: Vec<Record> = self
             .directory
             .iter()
+            .filter(|p| !p.hidden)
             .map(|p| {
                 let display_type = match p.kind.as_str() {
                     "PublicDL" | "PrivateDL" => 1,

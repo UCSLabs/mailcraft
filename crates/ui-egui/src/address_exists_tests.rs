@@ -1,0 +1,205 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! An address of the organisation that its address list doesn't have: the list's server is asked
+//! whether anybody has it before the recipient suggestions leave it out, by itself, once a day,
+//! and never for what is typed.
+//!
+//! The host is a stand-in that answers as told; the people and addresses are invented.
+
+use std::sync::Mutex;
+use std::sync::mpsc::Sender;
+
+use mailcraft_engine::Session;
+use mailcraft_engine::cmd::compose::suggest_beside;
+use mailcraft_model::{Address, FolderKind, Mailbox, Message};
+
+use super::*;
+use crate::Services;
+
+/// Wednesday 2026-10-14 16:00 UTC.
+const NOW: i64 = 1_791_993_600;
+const HOUR: f64 = 3600.0 * 1000.0;
+
+/// What each question was about.
+type Asked = Arc<Mutex<Vec<Vec<String>>>>;
+/// The answers of questions held back.
+type Kept = Arc<Mutex<Vec<Sender<EwsResolveResult>>>>;
+
+struct Rig {
+    app: MailApp,
+    account: Id,
+    asked: Asked,
+    kept: Kept,
+}
+
+/// A window with one Exchange server account whose list has Ada and the owner and has come, and whose
+/// owner wrote to the addresses of `sent`. Its server answers a question with what `answer` makes of
+/// it, or not yet (`None`).
+fn rig(sent: &[&str], answer: impl Fn(&[String]) -> Option<EwsResolveResult> + 'static) -> Rig {
+    let mut app = MailApp::new(Session::at(Mailbox::with_local_account("", ""), NOW, 0), Services::default());
+    app.autosave = false;
+    let account = json!({"email": "me@example.org", "kind": "exchange", "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}});
+    let account = app.execute("account.add", account).unwrap()["id"].as_u64().unwrap();
+    app.passwords.insert(account, "an invented password".into());
+    let (asked, kept) = (Asked::default(), Kept::default());
+    let (log, keep) = (asked.clone(), kept.clone());
+    app.services.ews_resolve = Some(Box::new(move |job| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        if job.request.address_list {
+            let person = |email: &str| Arc::new(DirectoryPerson { name: "Somebody".into(), email: email.into(), ..Default::default() });
+            let people = vec![person("ada@example.org"), person("me@example.org")];
+            let list = EwsAddressList { name: "Address list".into(), sequence: 3, people, more: false };
+            tx.send(EwsResolveResult { address_list: Some(list), ..Default::default() }).unwrap();
+            return rx;
+        }
+        assert!(job.request.texts.is_empty(), "no name is looked up");
+        log.lock().unwrap().push(job.request.exist.clone());
+        match answer(&job.request.exist) {
+            Some(result) => tx.send(result).unwrap(),
+            None => keep.lock().unwrap().push(tx),
+        }
+        rx
+    }));
+    let mut rig = Rig { app, account, asked, kept };
+    for to in sent {
+        rig.wrote_to(to);
+    }
+    let begun = std::time::Instant::now();
+    while rig.app.address_lists.iter().all(|l| l.named.is_none()) {
+        assert!(begun.elapsed().as_secs() < 10, "the list is laid out");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        rig.poll();
+    }
+    rig.poll();
+    rig
+}
+
+impl Rig {
+    fn wrote_to(&mut self, email: &str) {
+        let folder = self.app.session.mailbox.folder_of_kind(self.account, FolderKind::Sent).unwrap();
+        let m = Message { account: self.account, folder, to: vec![Address::new("", email)], date: NOW - 3 * 86_400, ..Default::default() };
+        self.app.session.mailbox.add_message(m).unwrap();
+        self.app.session.mailbox_changed();
+    }
+
+    fn poll(&mut self) {
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            self.app.poll_address_book(&ctx);
+        }
+    }
+
+    /// Whether `email` is suggested by the list as the recipient lines have it now.
+    fn offered(&mut self, email: &str) -> bool {
+        let ctx = egui::Context::default();
+        self.app.poll_address_book(&ctx);
+        suggest_beside(&self.app.session, email, 6, &lists(&ctx).held).iter().any(|x| x.email == email)
+    }
+
+    fn asked(&self) -> Vec<Vec<String>> {
+        self.asked.lock().unwrap().clone()
+    }
+
+    /// `ms` go by since the last question and its answers.
+    fn later(&mut self, ms: f64) {
+        let existing = &mut self.app.address_lists[0].existing;
+        existing.at_ms = existing.at_ms.map(|at| at - ms);
+        existing.answers.values_mut().for_each(|(_, at)| *at -= ms);
+        self.poll();
+    }
+}
+
+fn says(exist: &[&str]) -> Option<EwsResolveResult> {
+    Some(EwsResolveResult { exist: exist.iter().map(|e| (*e).to_string()).collect(), ..Default::default() })
+}
+
+fn fails(auth_refused: bool) -> Option<EwsResolveResult> {
+    Some(EwsResolveResult { error: Some("the server is busy; try again in a moment".into()), auth_refused, ..Default::default() })
+}
+
+const HIDDEN: &str = "alerts@example.org";
+const GONE: &str = "alan@example.org";
+
+#[test]
+fn an_address_missing_from_the_list_stays_when_its_server_says_somebody_has_it() {
+    let mut rig = rig(&[HIDDEN, GONE, "ada@example.org", "zoe@elsewhere.example"], |_| says(&[HIDDEN]));
+    assert_eq!(rig.asked(), [[GONE, HIDDEN]], "once, and only about those that aren't in it");
+    assert!(rig.offered(HIDDEN) && !rig.offered(GONE));
+    assert!(rig.offered("ada@example.org") && rig.offered("zoe@elsewhere.example"));
+    assert!(rig.app.dialog.is_none() && rig.app.status_msg.is_none());
+}
+
+/// A suggestion isn't held up: until the answer has come the address is offered.
+#[test]
+fn an_address_stays_until_the_server_has_answered() {
+    let mut rig = rig(&[GONE], |_| None);
+    assert!(rig.offered(GONE));
+    let answer = rig.kept.lock().unwrap().remove(0);
+    answer.send(says(&[]).unwrap()).unwrap();
+    assert!(!rig.offered(GONE));
+    assert_eq!(rig.asked().len(), 1, "and what is typed asked nothing");
+}
+
+/// Where the server can't say, the list alone counts, as before; it is asked again an hour later.
+#[test]
+fn a_server_that_cant_say_leaves_it_to_the_list() {
+    let mut busy = rig(&[GONE, HIDDEN], |_| fails(false));
+    assert!(!busy.offered(GONE) && !busy.offered(HIDDEN));
+    busy.later(HOUR - 1000.0);
+    assert_eq!(busy.asked().len(), 1, "not at once");
+    busy.later(2000.0);
+    assert_eq!(busy.asked().len(), 2);
+    // What it had said by then counts.
+    let mut half = rig(&[GONE, HIDDEN], |_| Some(EwsResolveResult { error: Some(String::new()), ..says(&[HIDDEN])? }));
+    assert!(!half.offered(GONE) && half.offered(HIDDEN));
+    // Working offline: nothing is asked, and nothing waited for.
+    let mut offline = rig(&[], |_| says(&[]));
+    offline.wrote_to(GONE);
+    offline.app.execute("sync.offline", json!({"value": true})).unwrap();
+    assert!(offline.app.offline());
+    offline.later(2.0 * HOUR);
+    assert!(!offline.offered(GONE) && offline.asked().is_empty());
+}
+
+/// A password turned down for the question isn't sent for another before the list was taken with one.
+#[test]
+fn a_password_turned_down_is_not_sent_again_for_a_question() {
+    let mut rig = rig(&[GONE], |_| fails(true));
+    rig.app.address_lists[0].confirmed_ms -= 3.0 * HOUR;
+    rig.later(2.0 * HOUR);
+    assert_eq!(rig.asked().len(), 1);
+    assert_eq!(rig.app.passwords.len(), 1, "and it is kept");
+    assert!(!rig.app.ews_refused.contains(&rig.account) && rig.app.dialog.is_none());
+    rig.app.address_lists[0].confirmed_ms = crate::now_ms();
+    rig.poll();
+    assert_eq!(rig.asked().len(), 2);
+}
+
+#[test]
+fn an_answer_is_remembered_for_a_day() {
+    let mut rig = rig(&[HIDDEN], |_| says(&[HIDDEN]));
+    rig.later(23.0 * HOUR);
+    assert_eq!(rig.asked().len(), 1);
+    // A new one is asked about by itself, and stays meanwhile.
+    rig.wrote_to(GONE);
+    assert!(rig.offered(GONE));
+    rig.later(0.5 * HOUR);
+    assert_eq!(rig.asked().len(), 1, "the mail is looked over once an hour");
+    rig.later(0.5 * HOUR);
+    assert_eq!(rig.asked()[1..], [vec![GONE.to_string(), HIDDEN.to_string()]], "a day old by now, the first is asked about too");
+    assert!(rig.offered(HIDDEN) && !rig.offered(GONE));
+}
+
+/// However many there are, one question is about no more than the host takes; the rest go by the
+/// list.
+#[test]
+fn a_question_is_about_so_many_addresses_and_no_more() {
+    let many: Vec<String> = (0..MAX_ASKED_EXISTING + 20).map(|n| format!("gone{n}@example.org")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    let mut rig = rig(&many, |_| None);
+    rig.later(2.0 * HOUR);
+    let asked = rig.asked();
+    assert_eq!((asked.len(), asked[0].len()), (1, MAX_ASKED_EXISTING));
+    let offered = many.iter().filter(|a| rig.app.address_lists[0].existing.said.asked.contains(**a)).count();
+    assert_eq!(offered, 20, "said to be asked about, so that the list counts for them");
+}

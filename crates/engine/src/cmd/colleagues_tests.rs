@@ -13,8 +13,8 @@ use mailcraft_time::{Date, DateTime};
 use proptest::prelude::*;
 use serde_json::json;
 
-use super::colleagues::{Colleagues, Held};
-use super::compose::{Suggestion, Typed, suggest, suggest_beside};
+use super::colleagues::{Asked, Colleagues, Held};
+use super::compose::{Suggestion, Typed, missing_from, suggest, suggest_beside};
 use crate::Session;
 
 const DAY: i64 = 86_400;
@@ -41,7 +41,14 @@ fn list(people: Vec<DirectoryPerson>, more: bool) -> EwsAddressList {
 }
 
 fn held(people: Vec<DirectoryPerson>) -> Vec<Held> {
-    vec![Held { list: Arc::new(Colleagues::new(&list(people, false))), fresh: true }]
+    vec![Held { list: Arc::new(Colleagues::new(&list(people, false))), fresh: true, asked: Arc::default(), asks: false }]
+}
+
+/// The staff's list, whose server was asked about `asked` and said that somebody has those of
+/// `exist`; it can be asked about the rest, or not.
+fn asked(asked: &[&str], exist: &[&str], asks: bool) -> Vec<Held> {
+    let set = |all: &[&str]| all.iter().map(|a| (*a).to_string()).collect();
+    held(staff()).into_iter().map(|h| Held { asked: Arc::new(Asked { exist: set(exist), asked: set(asked) }), asks, ..h }).collect()
 }
 
 /// Avery, Ada (who was `a.byron@` once) and the staff list; a partner's contact.
@@ -148,11 +155,49 @@ fn a_mailbox_hidden_from_the_list_is_suggested_while_mail_comes_from_it() {
     assert_eq!(found(&s, "alerts", &held(staff())), [hidden]);
 }
 
+/// A mailbox can be hidden from the list: the server is asked before an address is left out.
+#[test]
+fn an_address_the_server_says_somebody_has_stays() {
+    let mut s = session();
+    sent(&mut s, "Alerts@example.org", 3);
+    let alerts = "alerts@example.org";
+    assert_eq!(found(&s, "alerts", &asked(&[alerts], &[alerts], true)), ["Alerts@example.org"], "it exists");
+    assert_eq!(found(&s, "alerts", &asked(&[alerts], &[alerts], false)), ["Alerts@example.org"], "it said so before it couldn't be asked");
+    assert!(found(&s, "alerts", &asked(&[alerts], &[], true)).is_empty(), "it doesn't, or the server can't tell");
+    assert_eq!(found(&s, "alerts", &asked(&[], &[], true)), ["Alerts@example.org"], "still to be asked");
+    assert!(found(&s, "alerts", &asked(&[], &[], false)).is_empty(), "can't be asked");
+}
+
+/// The server is asked about the addresses that would be left out for the list, and no other.
+#[test]
+fn only_addresses_about_to_be_left_out_are_asked_about() {
+    let mut s = session();
+    for to in ["gone@example.org", "ada@example.org", "A.Byron@example.org", "zoe@elsewhere.example", "zoe@partner.example", "avery@example.org"] {
+        sent(&mut s, to, 3);
+    }
+    sent(&mut s, "Alerts@example.org", 3);
+    sent(&mut s, "alerts@example.org", 4);
+    sent(&mut s, "writes@example.org", 3);
+    came(&mut s, FolderKind::Inbox, "writes@example.org", 5, "Internal");
+    came(&mut s, FolderKind::Junk, "junk@example.org", 5, "Anonymous");
+    s.mailbox.add_contact(Contact { display_name: "Alan T".into(), emails: vec![Labeled::new("work", "Alan@example.org")], ..Default::default() });
+    let missing = |lists: &[Held]| missing_from(&s, &lists[0], lists);
+    assert_eq!(missing(&held(staff())), ["alerts@example.org", "gone@example.org", "alan@example.org"], "written to most first");
+    // What was said before changes nothing, and a list that says nothing of who is missing asks nothing.
+    assert_eq!(missing(&asked(&["gone@example.org"], &["alerts@example.org"], true)).len(), 3);
+    assert!(missing(&held(staff()).into_iter().map(|h| Held { fresh: false, ..h }).collect::<Vec<_>>()).is_empty());
+    // Another list has one of them.
+    let both = [held(staff()), held(vec![person("Gone", "gone@example.org")])].concat();
+    assert_eq!(missing(&both), ["alerts@example.org", "alan@example.org"]);
+}
+
 #[test]
 fn only_a_whole_fresh_list_with_somebody_in_it_leaves_anybody_out() {
     let mut s = session();
     sent(&mut s, "alan@example.org", 3);
-    let with = |list: EwsAddressList, fresh: bool| found(&s, "al", &[Held { list: Arc::new(Colleagues::new(&list)), fresh }]);
+    let with = |list: EwsAddressList, fresh: bool| {
+        found(&s, "al", &[Held { list: Arc::new(Colleagues::new(&list)), fresh, asked: Arc::default(), asks: false }])
+    };
     assert_eq!(with(list(staff(), false), true), ["staff@example.org"]);
     for (what, given, fresh) in [("cut short", list(staff(), true), true), ("stale", list(staff(), false), false)] {
         assert_eq!(with(given, fresh), ["alan@example.org", "staff@example.org"], "{what}: it still says who is there");
@@ -270,6 +315,8 @@ fn who_is_in_it_is_not_in_its_debug_text() {
     let said = format!("{:?}", held(staff()));
     assert!(said.contains("people: 4"));
     assert!(!said.to_lowercase().contains("ada") && !said.contains("example.org"), "{said}");
+    let said = format!("{:?}", asked(&["gone@example.org"], &["gone@example.org"], true));
+    assert!(said.contains("exist: 1") && !said.contains("gone"), "{said}");
     // Nor are the other addresses in what is given on of a person.
     let ada = staff().into_iter().find(|p| !p.other_addresses.is_empty()).unwrap();
     assert!(!serde_json::to_string(&ada).unwrap().to_lowercase().contains("byron"));
@@ -297,6 +344,7 @@ fn the_largest_list_is_asked_quickly() {
     for q in ["p", "person 1", "surname5", "gone", "person199999@", "nobody"] {
         let begun = std::time::Instant::now();
         let _ = suggest_beside(&s, q, 6, &lists);
+        let _ = missing_from(&s, &lists[0], &lists);
         println!("{q}: {:?} (without a list {:?})", begun.elapsed(), {
             let begun = std::time::Instant::now();
             let _ = suggest(&s, q, 6);
