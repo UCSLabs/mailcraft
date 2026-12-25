@@ -3372,20 +3372,21 @@ fn fill(st: &mut State, dir: &Path, mailbox: &mut Mailbox, head: Head, mut parts
                 crate::cmd::mail::check_again::lost(kind, m);
             }
         }
-        // Its text, HTML or a file surely gone (#3100): a server that has it whole gives it again.
-        let gone = |w: &Option<Want>| w.as_ref().and_then(|w| w.r).is_some_and(|r| gone_parts.contains(&r));
-        if gone(&text) || gone(&html) || attachments.iter().any(gone) {
-            let kind = mailbox.accounts.iter().find(|a| a.id == m.account).map(|a| a.kind);
-            if crate::cmd::mail::check_again::content_lost(kind, m) {
-                filled.again = filled.again.saturating_add(1);
-            }
-        }
         // The header block stays on disk, named on the message (HS); a name that isn't one: no
         // block, and the message has the header lines it reads by name.
         if let Some(want) = &headers {
             m.header_block = mailcraft_model::HeaderBlock { data: Arc::default(), kept: want.kept() };
             if let Some(p) = held.as_mut().and_then(|p| p.headers.as_mut()) {
                 p.held = false;
+            }
+        }
+        // Its text, HTML or a file surely gone (#3100): a server that has it whole gives it again.
+        // (Once its header lines are named on it: a draft is told by them for one that was changed here.)
+        let gone = |w: &Option<Want>| w.as_ref().and_then(|w| w.r).is_some_and(|r| gone_parts.contains(&r));
+        if gone(&text) || gone(&html) || attachments.iter().any(gone) {
+            let kind = mailbox.accounts.iter().find(|a| a.id == m.account).map(|a| a.kind);
+            if crate::cmd::mail::check_again::content_lost(kind, m, |r| gone_parts.contains(&Ref::from_model(r))) {
+                filled.again = filled.again.saturating_add(1);
             }
         }
         if let (Some(parts), Some(held)) = (parts.as_deref_mut(), held) {

@@ -1300,7 +1300,8 @@ fn edit_draft(s: &mut Session, v: &Value) -> CmdResult {
     if m.unfetched {
         return Err(fail("this draft isn't downloaded yet: open it once you're online, then edit it"));
     }
-    let compose = s.open_compose(Compose { mode: ComposeMode::Draft, draft: Some(m.id), ..reopened(s, &m)? })?;
+    let earlier_draft = m.server_draft.as_ref().is_some_and(|sd| sd.earlier);
+    let compose = s.open_compose(Compose { mode: ComposeMode::Draft, draft: Some(m.id), earlier_draft, ..reopened(s, &m)? })?;
     Ok(json!({"composing": true, "draft": m.id, "compose": compose}))
 }
 
@@ -2705,6 +2706,10 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     if let Some(old) = old.as_ref().filter(|o| o.account == m.account) {
         (m.server, m.server_draft, m.uid, m.synced) = (old.server.clone(), old.server_draft.clone(), old.uid, old.synced);
         (m.read, m.flag, m.flag_due, m.categories, m.pinned) = (old.read, old.flag, old.flag_due, old.categories.clone(), old.pinned);
+        // (Saved again, it is what its owner makes of it: no earlier version any more, #3255.)
+        if let Some(sd) = m.server_draft.as_mut() {
+            sd.earlier = false;
+        }
     }
     // A draft that is to be Encrypted stays on this computer, on every kind of account: what a
     // server would be given of it is its clear text (R20). Here it is kept Encrypted to the owner's

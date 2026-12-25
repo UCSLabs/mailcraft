@@ -52,6 +52,24 @@ fn a_draft_in_the_reading_pane_has_the_bar_and_its_button_opens_it() {
     assert!(h.state().session.compose.is_some(), "Continue editing opens the draft in the composer");
 }
 
+/// One whose last changes were lost with its content file (#3255): said over it in the reading
+/// pane, and over the message being written once it is opened.
+#[test]
+fn a_draft_that_is_an_earlier_version_says_so_where_it_is_read_and_written() {
+    const SAID: &str = "This is an earlier version of the draft, from the server: its last changes were lost.";
+    let mut h = window(true);
+    assert!(h.query_by_label(SAID).is_none());
+    let id = h.state().session.sel.messages[0];
+    let m = h.state_mut().session.mailbox.message_mut(id).unwrap();
+    m.server_draft.get_or_insert_with(Default::default).earlier = true;
+    h.run_steps(4);
+    assert!(h.query_by_label(SAID).is_some());
+    h.get_by_label("Continue editing").click();
+    h.run_steps(4);
+    assert!(h.state().session.compose.is_some());
+    assert!(h.query_by_label(SAID).is_some());
+}
+
 #[test]
 fn continuing_a_draft_keeps_its_html_signature() {
     let mut h = window(false);

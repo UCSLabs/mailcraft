@@ -123,8 +123,9 @@ fn an_imap_message_is_fetched_whole_again_by_its_uid_files_and_all() {
 fn a_message_no_server_has_whole_stays_unavailable() {
     let mut mb = on_server(24, AccountKind::Exchange);
     let (text, file) = text_and_file(&mb);
-    // A draft is the owner's own; one a part was removed from here would get the part back.
-    mb.message_mut(text).unwrap().draft = true;
+    // A draft that is only here; one a part was removed from here would get the part back.
+    let draft = mb.message_mut(text).unwrap();
+    (draft.draft, draft.server) = (true, None);
     mb.message_mut(file).unwrap().parts_removed = true;
     let tmp = Temp::new("lost-kept");
     let path = tmp.file();
@@ -148,6 +149,48 @@ fn a_message_no_server_has_whole_stays_unavailable() {
     let opened = opened_as(&path, Launch::default());
     assert_eq!(opened.unavailable, 2);
     assert!(opened.mailbox.messages.values().all(|m| !m.unfetched));
+}
+
+/// A Microsoft or an Exchange server account's draft, whose changes wait to go up or have gone.
+#[test]
+fn a_draft_whose_text_is_gone_is_fetched_again_and_only_lost_changes_are_told() {
+    for kind in [AccountKind::Microsoft, AccountKind::Exchange] {
+        for pending in [true, false] {
+            let mut mb = on_server(24, kind);
+            let (text, file) = text_and_file(&mb);
+            for id in [text, file] {
+                let m = mb.message_mut(id).unwrap();
+                m.draft = true;
+                m.server_draft = Some(mailcraft_model::sync::ServerDraft { marker: format!("mark-{id}"), pending, saves: 1, ..Default::default() });
+            }
+            let tmp = Temp::new("lost-draft");
+            let path = tmp.file();
+            save(&path, &mb).unwrap();
+            clear_cache();
+            lose(&path, &mb, text, file);
+            for later in [false, true] {
+                let launch = if later { Launch { checks_later: true, rows: Some(1) } } else { Launch::default() };
+                let mut s = Session::new(opened_as(&path, launch).mailbox);
+                if later {
+                    let (missing, _) = content_later(&path);
+                    s.mark_unavailable(&missing.refs);
+                    s.ask_for_lost_content(&missing.gone);
+                }
+                // Changed here, its words still readable: left alone, though a file of it is gone.
+                assert_eq!((asked(&s.mailbox, text), asked(&s.mailbox, file)), (true, !pending), "{kind:?} {pending} {later}");
+                let kept = s.mailbox.message(file).unwrap().server_draft.as_ref().unwrap();
+                assert_eq!((kept.pending, kept.earlier), (pending, false));
+                let account = s.mailbox.message(text).unwrap().account;
+                let there = s.mailbox.message(text).unwrap().server.as_ref().unwrap().id.clone();
+                let mime = b"Subject: Plans\r\nMIME-Version: 1.0\r\nContent-Type: text/plain\r\n\r\nAs the server has it.\r\n";
+                assert!(crate::cmd::graph_down::take_fetched(&mut s.mailbox, &mut Default::default(), account, &there, mime));
+                let m = s.mailbox.message(text).unwrap();
+                assert!(m.draft && !m.unfetched && m.body.text.contains("As the server has it."));
+                let sd = m.server_draft.as_ref().unwrap();
+                assert_eq!((sd.pending, sd.earlier, sd.synced.is_some()), (false, pending, true), "{kind:?} {pending} {later}");
+            }
+        }
+    }
 }
 
 #[test]

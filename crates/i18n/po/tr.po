@@ -24405,6 +24405,11 @@ msgstr "Bu bir RSA sertifikasıdır ve MailCraft bu sistemde bunu tek başına k
 msgid "This is an RSA key, which MailCraft doesn't use by itself: keep it in GnuPG, whose agent MailCraft signs with, and leave it out of here."
 msgstr "Bu bir RSA anahtarıdır ve MailCraft bunu tek başına kullanmaz: MailCraft'ın aracısıyla imzalama yaptığı GnuPG'de tutun ve buraya eklemeyin."
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+msgid "This is an earlier version of the draft, from the server: its last changes were lost."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy

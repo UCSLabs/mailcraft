@@ -3,7 +3,8 @@
 //! A mailbox whose content folder was taken away while its file is there (#3255), from end to end
 //! against the servers in the process: a message is downloaded again when it is opened, and it
 //! alone; what the owner did to it stays; one its server doesn't have any more stays as it is; and
-//! a folder that is there but can't be read, or a mailbox out of reach, asks for nothing.
+//! a folder that is there but can't be read, or a mailbox out of reach, asks for nothing. The last
+//! message is a draft, which comes again as the rest does.
 #![cfg(not(target_arch = "wasm32"))]
 #![allow(dead_code)]
 
@@ -79,17 +80,24 @@ struct Rig {
 
 impl Rig {
     fn imap(name: &str) -> Rig {
-        let messages = (1..=COUNT)
-            .map(|n| FakeMessage {
-                uid: n,
-                flags: String::new(),
-                internal_date: format!("1{n}-Oct-2026 09:52:37 +0000"),
-                body: mail(n),
-                claimed_size: None,
-            })
-            .collect();
-        let inbox = FakeMailbox { raw: "INBOX".into(), flags: "\\HasNoChildren".into(), uid_validity: 11, messages, refuse_open: false, next_uid: 0 };
-        let imap = Fake::imap(ImapWorld { user: ME.into(), password: PASSWORD.into(), mailboxes: vec![inbox], ..Default::default() });
+        let message = |n: u32| FakeMessage {
+            uid: n,
+            flags: if n == COUNT { "\\Draft".into() } else { String::new() },
+            internal_date: format!("1{n}-Oct-2026 09:52:37 +0000"),
+            body: mail(n),
+            claimed_size: None,
+        };
+        let mailbox = |raw: &str, flags: &str, messages| FakeMailbox {
+            raw: raw.into(),
+            flags: flags.into(),
+            uid_validity: 11,
+            messages,
+            refuse_open: false,
+            next_uid: 0,
+        };
+        let inbox = mailbox("INBOX", "\\HasNoChildren", (1..COUNT).map(message).collect());
+        let drafts = mailbox("Drafts", "\\HasNoChildren \\Drafts", vec![message(COUNT)]);
+        let imap = Fake::imap(ImapWorld { user: ME.into(), password: PASSWORD.into(), mailboxes: vec![inbox, drafts], ..Default::default() });
         let mut s = Session::at(Mailbox::with_local_account("", ""), 1_792_600_000, 0);
         let servers = json!({"email": ME, "incoming": {"host": "127.0.0.1", "port": imap.port, "security": "none"}});
         let account = s.run("account.add", &servers).unwrap()["id"].as_u64().unwrap();
@@ -105,9 +113,11 @@ impl Rig {
         let server = StandIn::new();
         server.with(|d| {
             let inbox = d.mailbox("Inbox", None, Some("inbox"));
-            for n in 1..=COUNT {
+            for n in 1..COUNT {
                 d.deliver(&inbox, &mail(n), &[], &format!("2026-10-15T09:3{n}:00Z"));
             }
+            let drafts = d.mailbox("Drafts", None, Some("drafts"));
+            d.deliver(&drafts, &mail(COUNT), &["$draft"], &format!("2026-10-15T09:3{COUNT}:00Z"));
         });
         let mut s = Session::at(Mailbox::with_local_account("", ""), 1_792_600_000, 0);
         let added = s.run("account.add", &json!({"email": ME, "kind": "jmap", "jmap": {"session": SESSION, "bearer": true}})).unwrap();
@@ -120,6 +130,9 @@ impl Rig {
         }
         let mut rig = Rig { server: Server::Jmap(server), s, account, tmp: Temp::new(name) };
         rig.fetch(None);
+        // (The background fetches the Inbox alone.)
+        let draft = rig.note(COUNT).id;
+        rig.fetch(Some(draft));
         rig.saved()
     }
 
@@ -279,12 +292,82 @@ fn what_is_only_here_is_left_as_it_is() {
     for mut r in both("kept") {
         let (one, two) = (r.note(1).id, r.note(2).id);
         r.s.mailbox.message_mut(one).unwrap().parts_removed = true;
-        r.s.mailbox.message_mut(two).unwrap().draft = true;
+        let draft = r.s.mailbox.message_mut(two).unwrap();
+        // (One no server has.)
+        (draft.draft, draft.uid, draft.server) = (true, 0, None);
         store::save(&r.tmp.file(), &r.s.mailbox).unwrap();
         std::fs::remove_dir_all(r.folder()).unwrap();
         r.open();
         assert_eq!((r.show(1), r.show(2), r.waiting()), (None, None, 0));
         assert!(r.note(1).kept.is_some() && r.note(2).kept.is_some(), "named still");
+    }
+}
+
+/// The draft written on here: `text`, saved.
+fn write_on(r: &mut Rig, text: &str) {
+    let id = r.note(COUNT).id;
+    r.s.run("mail.editDraft", &json!({"id": id})).unwrap();
+    r.s.run("compose.set", &json!({"body": text})).unwrap();
+    r.s.run("compose.saveDraft", &json!({})).unwrap();
+    r.s.run("compose.close", &json!({})).unwrap();
+    store::save(&r.tmp.file(), &r.s.mailbox).unwrap();
+}
+
+fn earlier(m: &Message) -> bool {
+    m.server_draft.as_ref().is_some_and(|d| d.earlier)
+}
+
+#[test]
+fn a_draft_nobody_changed_here_comes_again_without_a_word() {
+    for mut r in both("draft") {
+        std::fs::remove_dir_all(r.folder()).unwrap();
+        r.open();
+        let id = r.note(COUNT).id;
+        assert!(r.note(COUNT).draft);
+        assert_eq!(r.show(COUNT), Some(id));
+        assert_eq!(r.fetch(Some(id)), 1);
+        r.assert_whole(COUNT);
+        assert!(r.note(COUNT).draft && !earlier(r.note(COUNT)));
+        r.s.run("mail.editDraft", &json!({"id": id})).unwrap();
+        assert!(!r.s.compose.as_ref().unwrap().earlier_draft);
+    }
+}
+
+#[test]
+fn a_draft_whose_changes_are_lost_comes_again_and_says_it_is_an_earlier_version() {
+    for mut r in both("draft-changed") {
+        let mine = "What I wrote since. ".repeat(100);
+        write_on(&mut r, &mine);
+        std::fs::remove_dir_all(r.folder()).unwrap();
+        r.open();
+        let id = r.note(COUNT).id;
+        assert_eq!(r.show(COUNT), Some(id));
+        assert_eq!(r.fetch(Some(id)), 1);
+        r.assert_whole(COUNT);
+        assert!(r.note(COUNT).draft && earlier(r.note(COUNT)));
+        // Said after a restart too, and to whoever goes on writing; saved again, it is theirs.
+        store::save(&r.tmp.file(), &r.s.mailbox).unwrap();
+        r.open();
+        assert!(earlier(r.note(COUNT)));
+        r.s.run("mail.editDraft", &json!({"id": id})).unwrap();
+        assert!(r.s.compose.as_ref().unwrap().earlier_draft);
+        r.s.run("compose.set", &json!({"subject": format!("Note {COUNT}"), "body": mine})).unwrap();
+        r.s.run("compose.saveDraft", &json!({})).unwrap();
+        assert!(!earlier(r.note(COUNT)));
+        assert!(r.s.compose.as_ref().unwrap().earlier_draft, "said while it is open");
+    }
+}
+
+#[test]
+fn a_draft_changed_here_that_can_be_read_is_never_replaced() {
+    for mut r in both("draft-readable") {
+        // Short enough to be in the mailbox file: only its attachment goes with the folder.
+        write_on(&mut r, "What I wrote since.");
+        std::fs::remove_dir_all(r.folder()).unwrap();
+        r.open();
+        assert_eq!((r.show(COUNT), r.waiting()), (None, 0));
+        let m = r.note(COUNT);
+        assert!(m.body.text.contains("What I wrote since.") && !earlier(m));
     }
 }
 

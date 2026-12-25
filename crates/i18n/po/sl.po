@@ -24513,6 +24513,11 @@ msgstr "To je potrdilo RSA, ki ga MailCraft v tem sistemu ne uporablja sam: polo
 msgid "This is an RSA key, which MailCraft doesn't use by itself: keep it in GnuPG, whose agent MailCraft signs with, and leave it out of here."
 msgstr "To je ključ RSA, ki ga MailCraft ne uporablja sam: hranite ga v GnuPG, s čigar agentom MailCraft podpisuje, in ga sem ne uvažajte."
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+msgid "This is an earlier version of the draft, from the server: its last changes were lost."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy

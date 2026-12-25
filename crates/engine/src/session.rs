@@ -991,6 +991,10 @@ pub struct Compose {
     /// and told to no command.
     #[serde(skip)]
     pub names_left_out: bool,
+    /// The draft it was opened from is an earlier version, from its server
+    /// ([`mailcraft_model::sync::ServerDraft::earlier`]): the window says so. Not kept.
+    #[serde(skip)]
+    pub earlier_draft: bool,
     /// Delay Delivery (#950, `compose.delay`): the message is not sent before this time (seconds
     /// since 1970). A time that has passed by the time of Send is no delay.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -4044,7 +4048,7 @@ impl Session {
             let Some(m) = self.mailbox.message(id) else { continue };
             let kind = self.mailbox.account(m.account).map(|a| a.kind);
             let mut copy = Message::clone(m);
-            if crate::cmd::mail::check_again::content_lost(kind, &mut copy) {
+            if crate::cmd::mail::check_again::content_lost(kind, &mut copy, |r| gone.contains(r)) {
                 self.put_message(id, copy);
                 asked += 1;
             }
@@ -4063,7 +4067,7 @@ impl Session {
     /// ([`crate::cmd::mail::check_again::content_lost`]). That one alone: a folder that is not there
     /// asks for nothing until a message is opened. Whether it was asked for.
     pub(crate) fn ask_for_opened(&mut self, id: Id) -> bool {
-        let Some(m) = self.mailbox.message(id).filter(|m| !m.unfetched && !m.draft) else { return false };
+        let Some(m) = self.mailbox.message(id).filter(|m| !m.unfetched) else { return false };
         let kind = self.mailbox.account(m.account).map(|a| a.kind);
         if kind == Some(mailcraft_model::AccountKind::Local) {
             return false;
@@ -4079,7 +4083,7 @@ impl Session {
             return false;
         }
         let mut copy = Message::clone(m);
-        if !crate::cmd::mail::check_again::content_lost(kind, &mut copy) {
+        if !crate::cmd::mail::check_again::content_lost(kind, &mut copy, |r| source.gone_with_folder(path, r)) {
             return false;
         }
         self.put_message(id, copy);
@@ -6543,7 +6547,7 @@ fn changes_owners_message(before: Option<&Compose>, now: Option<&Compose>) -> bo
     (saved.dirty, saved.draft, saved.autosaved) = (now.dirty, now.draft, now.autosaved);
     // (What a save kept of it, and of a copy a server had, is the save's, not the owner's edit.)
     (saved.draft_sealed, saved.clear_copy_deleted) = (now.draft_sealed, now.clear_copy_deleted);
-    saved.names_left_out = now.names_left_out;
+    (saved.names_left_out, saved.earlier_draft) = (now.names_left_out, now.earlier_draft);
     saved != *now && !as_it_was(&saved, now)
 }
 
