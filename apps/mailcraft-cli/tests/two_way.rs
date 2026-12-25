@@ -304,7 +304,7 @@ fn check(can_move: bool, uidplus: bool) {
     assert_eq!((r.smtp.world().delivered.len(), r.server("Sent Items")), (1, vec![(1, "\\Seen".to_string())]));
     assert!(r.s.mailbox.messages_in(sent).all(|m| m.uid == 1));
     // An undo while the run is under way: the server is asked to put the message back (when it
-    // said where it put it), and nothing is lost either way.
+    // said where it put it, or could only copy it), and nothing is lost either way.
     let filed = r.titled("Filed");
     r.run("mail.move", json!({"id": filed, "folder": inbox}));
     let mut request = sync_request(&r.s, r.account).unwrap();
@@ -319,7 +319,7 @@ fn check(can_move: bool, uidplus: bool) {
     let here = r.s.mailbox.message(filed).map(|m| m.folder);
     let inbox_has = r.server("INBOX").iter().filter(|(_, flags)| !flags.contains("\\Deleted")).count();
     let archive_has = r.server("Archive").iter().filter(|(_, flags)| !flags.contains("\\Deleted")).count();
-    if uidplus {
+    if uidplus || !can_move {
         // Back in Archive, here and there.
         assert_eq!((here, r.s.mailbox.count(archive), r.s.mailbox.count(inbox), inbox_has, archive_has, r.waiting()), (Some(archive), 2, 0, 0, 2, 0));
     } else {
@@ -500,6 +500,57 @@ fn a_run_called_off_at_any_point_is_finished_by_the_next() {
         let (totals, _) = r.sync_in_pieces(usize::MAX, stop_at);
         assert!(totals.stopped && totals.new > 0 && totals.new < 60, "{totals:?}");
         assert!(r.s.sync_status.starts_with(&format!("Stopped ({} new messages, 1 sent) — ", totals.new)), "{}", r.s.sync_status);
+    }
+}
+
+/// A server that can only copy a message, which the owner archives: a run in which `then` is done
+/// here once the server has copied it, and before the run hears of it. The run's problems.
+fn archived(r: &mut Rig, then: impl FnOnce(&mut Rig)) -> Vec<String> {
+    let mut request = sync_request(&r.s, r.account).unwrap();
+    request.password = PASSWORD.into();
+    let (mut totals, mut then, mut errors) = (SyncTotals::default(), Some(then), Vec::new());
+    mailcraft_net::sync_with(&request, &AtomicBool::new(false), &mut |piece| {
+        errors.extend(piece.errors.clone());
+        if let Some(then) = then.take_if(|_| !piece.moved.is_empty()) {
+            then(r);
+        }
+        apply_sync_part(&mut r.s, &mut totals, piece).unwrap();
+        assert!(r.s.mailbox.clone().repair().is_empty(), "{:?}", r.s.mailbox.clone().repair());
+    });
+    errors
+}
+
+fn copying_server(uidplus: bool) -> Rig {
+    let mut r = Rig::new(false, uidplus);
+    r.sync();
+    let one = r.titled("One");
+    r.run("mail.archive", json!({"id": one}));
+    r
+}
+
+/// How many messages called "One" there are here in a folder of `kind`.
+fn ones(r: &Rig, kind: FolderKind) -> usize {
+    r.s.mailbox.messages_in(r.folder(kind)).filter(|m| m.subject == "One").count()
+}
+
+fn copies(r: &Rig) -> usize {
+    r.imap.world().log.iter().filter(|line| line.contains(" UID COPY ")).count()
+}
+
+/// Undone after the server copied it, the connection lost before the original was deleted: one
+/// message is left, in the folder the owner put it back to.
+#[test]
+fn a_move_undone_between_the_copy_and_the_originals_deletion_leaves_one_message() {
+    for uidplus in [true, false] {
+        let mut r = copying_server(uidplus);
+        r.imap.world().hang_up_on = Some("\\Deleted".into());
+        let errors = archived(&mut r, |r| {
+            r.run("edit.undo", json!({}));
+        });
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        r.imap.world().hang_up_on = None;
+        r.settled();
+        assert_eq!((ones(&r, FolderKind::Inbox), ones(&r, FolderKind::Archive)), (1, 0), "UIDPLUS {uidplus}");
     }
 }
 

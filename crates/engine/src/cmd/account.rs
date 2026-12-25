@@ -2406,8 +2406,12 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     for moved in &result.moved {
         // The server could only copy it: what waits of the move is the original's deletion.
         let original = original_to_delete(mb, account, moved);
+        let undone = original.is_none().then(|| original_of_undone(mb, account, &on_server, moved)).flatten();
         move_finished(mb, account, &mut on_server, moved, &mut counts);
-        mb.pending.extend(original);
+        // (Of a move undone meanwhile, only when the message goes back from the copy: it would be
+        // the message itself otherwise.)
+        let here = on_server.by_remote.get(&moved.from).is_some_and(|folder| on_server.by_uid.contains_key(&(*folder, moved.uid)));
+        mb.pending.extend(original.or(undone.filter(|_| !here)));
     }
     if !result.originals_gone.is_empty() {
         let gone: HashSet<(&str, u32)> = result.originals_gone.iter().map(|d| (d.from.as_str(), d.uid)).collect();
@@ -3019,10 +3023,15 @@ fn move_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, moved:
                 mb.pending.push(Pending::Delete { account, from, uid: 0, message_id, seen: Some(seen), original: false });
             }
         }
-        // Put back meanwhile: the next run moves it back on the server too.
-        (None, Some((from, uid))) => {
+        // Put back meanwhile: the next run moves it back on the server too. (Only copied, and the
+        // server didn't say where: the copy is waited for, as above. The original goes.)
+        (None, there) => {
             let back = on_server.by_remote.get(&moved.from).copied().filter(|folder| *folder != moved.to_folder);
             let Some((folder, id)) = back.and_then(|folder| on_server.by_uid.get(&(folder, moved.uid)).map(|id| (folder, *id))) else { return };
+            let findable = moved.original_left && mb.message(id).is_some_and(|m| !m.message_id.is_empty());
+            let unsaid =
+                mb.folder(moved.to_folder).filter(|f| findable && f.account == account && !f.remote.is_empty()).map(|f| (f.remote.clone(), 0));
+            let Some((from, uid)) = there.or(unsaid) else { return };
             let Ok(m) = mb.message_mut(id) else { return };
             let synced = m.synced.take().map(|flags| flags.at(uid));
             m.uid = 0;
@@ -3048,6 +3057,18 @@ fn original_to_delete(mb: &Mailbox, account: Id, moved: &Moved) -> Option<Pendin
         }
     };
     Some(Pending::Delete { account, from: moved.from.clone(), uid: moved.uid, message_id, seen, original: true })
+}
+
+/// [`original_to_delete`] of a move the owner undid while the server made it: the message is back
+/// where it was, and nothing waits.
+fn original_of_undone(mb: &Mailbox, account: Id, on_server: &OnServer, moved: &Moved) -> Option<Pending> {
+    if !moved.original_left {
+        return None;
+    }
+    let folder = on_server.by_remote.get(&moved.from)?;
+    let m = mb.message(*on_server.by_uid.get(&(*folder, moved.uid))?)?;
+    let seen = (!m.message_id.is_empty()).then(|| MailIdentity::of(m));
+    Some(Pending::Delete { account, from: moved.from.clone(), uid: moved.uid, message_id: m.message_id.clone(), seen, original: true })
 }
 
 /// Deletions the server finished leave the list. A message that is here again all the same (an

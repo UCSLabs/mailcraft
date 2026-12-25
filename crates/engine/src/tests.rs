@@ -1772,6 +1772,33 @@ mod two_way {
         assert!(s.can_undo(), "no deletion the owner made, by the next run: {by_the_next}");
     }
 
+    /// The move undone while the server copied the message, and nothing heard of the original since:
+    /// the message goes back from the copy, and the original goes, so that one is left, where the
+    /// owner put it back. Also when the server didn't say where the copy is.
+    #[test]
+    fn a_move_undone_while_it_was_copied_leaves_one_message_where_it_was() {
+        for new_uid in [5, 0] {
+            let (mut s, a, inbox, archive) = synced();
+            let one = titled(&s, a, "One");
+            run(&mut s, "mail.archive", json!({"id": one}));
+            run(&mut s, "edit.undo", json!({}));
+            let copied = Moved { original_left: true, ..moved(one, "INBOX", 1, archive, new_uid, if new_uid == 0 { 0 } else { 8 }) };
+            apply(&mut s, SyncResult { account: a, moved: vec![copied], partial: true, ..Default::default() });
+            assert_eq!(state(&s, one).0, inbox);
+            assert!(request(&s, a).ops.contains(&RemoteOp::Delete { from: "INBOX".into(), uid: 1 }), "{:?}", request(&s, a).ops);
+            if new_uid == 0 {
+                // The copy comes down, and is known by its Message-ID.
+                let copy = Message { uid: 5, ..from_server(1, "One") };
+                let listed =
+                    FolderDelta { complete: true, ..news(Some(archive), "Archive", FolderKind::Archive, 8, vec![copy], vec![has(1, false, false)]) };
+                apply(&mut s, SyncResult { account: a, folders: vec![listed], ..Default::default() });
+            }
+            let ops = request(&s, a).ops;
+            assert!(ops.iter().any(|op| matches!(op, RemoteOp::Move { from, uid: 5, to, .. } if from == "Archive" && to == "INBOX")), "{ops:?}");
+            assert_eq!(s.mailbox.messages.values().filter(|m| m.account == a && m.subject == "One").count(), 1);
+        }
+    }
+
     /// The original is known by its Message-ID and what it says of itself, as any message deleted
     /// for good: the mailbox numbered anew, it is found again. Not once the message is back in
     /// that folder: which of the two is the original can't be told then.
