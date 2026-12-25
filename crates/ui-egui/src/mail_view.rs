@@ -1688,7 +1688,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         app.hit.add("messageWarning", row.id, Rect::from_center_size(pos2(x - 6.0, line1), vec2(12.0, 12.0)));
     }
     // What checking its Digital signature found (#30): its seal, after the warning.
-    let seal = crate::reading::signature_seal(app, &m);
+    let seal = crate::reading::signature_seal(app, ui.ctx(), &m);
     if seal.is_some() {
         let at = if warned { x - 15.0 } else { x };
         app.hit.add("messageSignature", row.id, Rect::from_center_size(pos2(at - 6.0, line1), vec2(12.0, 12.0)));

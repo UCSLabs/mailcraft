@@ -1855,6 +1855,10 @@ pub struct Session {
     /// The Digital signatures checked, and the certificates they are checked against
     /// ([`Session::digital_signature`], #30). Never saved.
     pub(crate) signatures: crate::digital_signature::SignatureChecks,
+    /// The most bytes a message came as for its Digital signature to be checked on the thread that
+    /// asks; a larger one waits for a thread of the front end's ([`Session::digital_signature_waits`]).
+    /// No limit in the browser, which has no threads.
+    pub signature_at_once: u64,
     /// What the host does so that a draft that is to be Encrypted is kept Encrypted (#30 part 7).
     /// `None` where there is no host that can (the browser, the command line, tests): such a draft
     /// stays on this computer as it was written.
@@ -2217,6 +2221,7 @@ impl Session {
             lifted: Default::default(),
             shown: None,
             signatures: Default::default(),
+            signature_at_once: if cfg!(target_arch = "wasm32") { u64::MAX } else { crate::digital_signature::background::CHECK_AT_ONCE },
             sealer: None,
             decryptions: Default::default(),
             content_source: None,

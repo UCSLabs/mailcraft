@@ -4180,7 +4180,7 @@ msgid "Checking: the report comes in a moment…"
 msgstr "確認中: まもなくレポートが表示されます…"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Checking…"
 msgstr "確認中…"
@@ -5816,8 +5816,8 @@ msgstr "診断情報をコピーしました。何も送信されていません
 msgid "Diagram"
 msgstr "図"
 
-#. command label
-#: crates/engine/src/cmd/mail.rs
+#. command label, interface
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "Digital Signature"
 msgstr "デジタル署名"
