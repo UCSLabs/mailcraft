@@ -7767,6 +7767,9 @@ impl Mailbox {
         let mut used: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
         // (The server's names of what is kept here below, gone through once at the end.)
         let mut names_gone: HashSet<(Id, String)> = HashSet::new();
+        // (Gone through once too: an event has one number, so what the loop calls off for one says
+        // nothing of the others.)
+        let sent: HashSet<Id> = self.event_changes.iter().filter(|c| c.kind == crate::remote::EventChangeKind::Create).map(|c| c.event).collect();
         for number in shared {
             let Some(cals) = places.get(&number) else { continue };
             let accounts: HashSet<Id> = cals.iter().map(|(_, a)| *a).collect();
@@ -7818,8 +7821,6 @@ impl Mailbox {
                         // its own (CodeRabbit on #3184). One of a known account keeps it, and what
                         // waits to send it; when nothing does, and no server has it, it is this
                         // computer's as well (CodeRabbit on #3243).)
-                        let sent: HashSet<Id> =
-                            self.event_changes.iter().filter(|c| c.kind == crate::remote::EventChangeKind::Create).map(|c| c.event).collect();
                         let unsent = |e: &Event| e.origin.id.is_empty() && e.origin.series.is_empty() && !sent.contains(&e.id);
                         let untold = |id: &Id| self.events.get(id).is_some_and(|e| split_meant(e).is_none() || unsent(e));
                         let (untold, told): (Vec<Id>, Vec<Id>) = homeless.into_iter().partition(untold);
