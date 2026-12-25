@@ -58,11 +58,13 @@ struct Busy {
 }
 
 /// How a write ended.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Ended {
     Kept,
     /// The store didn't take it, and nothing of it is left there.
     Refused,
+    /// The store didn't take it, nor say that nothing of it is left there: it may hold a part.
+    Left,
     /// It was taken back too late, and the store didn't remove it again: it may still be there.
     Stayed,
 }
@@ -111,12 +113,17 @@ impl Shared {
             match what {
                 What::Keep(secret) => {
                     refused = refused && store.state() == StoreState::Shut;
-                    let kept = !refused && keep(&*store, &key, &secret);
-                    refused |= !kept;
-                    if self.through(number, &key, if kept { Ended::Kept } else { Ended::Refused }) {
+                    let ended = if refused { Ended::Refused } else { keep(&*store, &key, &secret) };
+                    refused |= ended != Ended::Kept;
+                    if self.through(number, &key, ended) {
                         continue;
                     }
-                    let gone = !kept || store.remove(&key).is_ok();
+                    // (What was removed for good may have looked for it before the store had any of it:
+                    // a part that is left has its name noted here or nowhere, CodeRabbit on #3287.)
+                    let gone = match ended {
+                        Ended::Kept => store.remove(&key).is_ok(),
+                        ended => ended == Ended::Refused,
+                    };
                     let mut state = self.state();
                     state.busy = None;
                     if !gone {
@@ -182,7 +189,7 @@ impl Drop for End<'_> {
             if let Some(busy) = state.busy.take()
                 && busy.secret.is_some()
             {
-                let ended = if busy.goes { Ended::Stayed } else { Ended::Refused };
+                let ended = if busy.goes { Ended::Stayed } else { Ended::Left };
                 state.ended.push((busy.number, busy.key, ended));
             }
             state.running = false;
@@ -191,16 +198,20 @@ impl Drop for End<'_> {
     }
 }
 
-/// Have `store` keep `secret`; whether it does.
-fn keep(store: &dyn SecretStore, key: &str, secret: &str) -> bool {
+/// Have `store` keep `secret`; whether it does, and if not, whether anything of it is left there.
+fn keep(store: &dyn SecretStore, key: &str, secret: &str) -> Ended {
+    let takes_nothing = || matches!(store.state(), StoreState::Shut | StoreState::Unreachable);
+    let closed = takes_nothing();
     if store.set(key, secret).is_ok() {
-        return true;
+        return Ended::Kept;
     }
     // A store error can echo its input; never put it in diagnostics. A partial store write must not
     // leave a credential that appears successfully saved.
     log::warn!("couldn't keep a sign-in in the operating system's credential store");
-    store.delete(key);
-    false
+    // (A store that was closed before and still is took nothing, though it can't say so either: no name is
+    // noted for what was never there. One that was unlocked, took a part and was locked again within this
+    // one write would be missed.)
+    if store.remove(key).is_ok() || (closed && takes_nothing()) { Ended::Refused } else { Ended::Left }
 }
 
 /// The last write asked for of an entry, while how it ended isn't known.
@@ -429,7 +440,8 @@ impl MailApp {
             if ended == Ended::Kept {
                 continue;
             }
-            if latest.named {
+            // (The name of what may be there in part stays, for Remove all data to find.)
+            if latest.named && ended == Ended::Refused {
                 self.ui.remembered_keys.retain(|named| *named != key);
             }
             if !latest.here {

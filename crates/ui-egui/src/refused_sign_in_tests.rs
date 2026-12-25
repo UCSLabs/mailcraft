@@ -3,6 +3,7 @@
 //! Having the system forget a refused password, and nothing else (CodeRabbit on #1270).
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Barrier, Mutex};
 
 use mailcraft_engine::Session;
@@ -144,11 +145,13 @@ fn a_refused_password_the_store_keeps_is_not_read_again() {
     assert!(a.secret_cache.contains_key(&key), "accepted after all");
 }
 
-/// A store that is locked, wholly or in part, and says it finds nothing.
-struct Hiding(StoreState);
+/// A store that is locked, wholly or in part, and says it finds nothing: as it is before it is asked,
+/// and after.
+struct Hiding(StoreState, StoreState, AtomicBool);
 
 impl SecretStore for Hiding {
     fn get(&self, _: &str) -> Option<String> {
+        self.2.store(true, Ordering::SeqCst);
         None
     }
     fn set(&self, _: &str, _: &str) -> Result<(), mailcraft_host::SecretError> {
@@ -156,20 +159,22 @@ impl SecretStore for Hiding {
     }
     fn delete(&self, _: &str) {}
     fn state(&self) -> StoreState {
-        self.0
+        if self.2.load(Ordering::SeqCst) { self.1 } else { self.0 }
     }
 }
 
 /// A store that finds nothing has forgotten the refused password only when it is open: a locked one may
-/// still hold it, and a read after it was unlocked doesn't bring it back (CodeRabbit on #3243).
+/// still hold it, also one that is locked or unlocked just while it is asked, and a read after it was
+/// unlocked doesn't bring it back (CodeRabbit on #3243).
 #[test]
 fn a_locked_store_that_finds_nothing_has_not_forgotten_the_refused_password() {
-    for (state, forgotten) in [(StoreState::Open, true), (StoreState::PartlyShut, false), (StoreState::Shut, false)] {
+    use StoreState::{Open, PartlyShut, Shut};
+    for (before, after) in [(Open, Open), (PartlyShut, PartlyShut), (Shut, Shut), (Open, Shut), (Shut, Open)] {
         let (mut a, _, refused) = app(&Arc::new(Kept::default()));
-        a.services.secrets = Some(Arc::new(Hiding(state)));
+        a.services.secrets = Some(Arc::new(Hiding(before, after, AtomicBool::new(false))));
         let key = refused.key.clone();
         a.forget_refused_sign_in(refused);
         settle(&mut a);
-        assert_eq!(a.is_refused_sign_in(&key, "old"), !forgotten, "{state:?}");
+        assert_eq!(a.is_refused_sign_in(&key, "old"), (before, after) != (Open, Open), "{before:?} {after:?}");
     }
 }

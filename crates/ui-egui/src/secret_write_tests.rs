@@ -37,6 +37,10 @@ struct Inside {
     refuses: bool,
     /// Removals fail.
     clings: bool,
+    /// A write that is refused leaves a part of the secret there: the store is open.
+    leaves: bool,
+    /// There is no store at all.
+    missing: bool,
     /// The next write panics.
     breaks: bool,
 }
@@ -87,6 +91,9 @@ impl SecretStore for Store {
             panic!("a store that breaks");
         }
         if inside.refuses {
+            if inside.leaves {
+                inside.kept.insert(key.into(), "a part".into());
+            }
             return Err(SecretError::Refused);
         }
         inside.kept.insert(key.into(), secret.into());
@@ -106,7 +113,10 @@ impl SecretStore for Store {
         })
     }
     fn state(&self) -> StoreState {
-        match self.change(|i| (i.refuses, i.partly)) {
+        if self.change(|i| i.missing) {
+            return StoreState::Unreachable;
+        }
+        match self.change(|i| (i.refuses && !i.leaves, i.partly)) {
             (true, _) => StoreState::Shut,
             (_, true) => StoreState::PartlyShut,
             _ => StoreState::Open,
@@ -241,6 +251,52 @@ fn a_late_write_the_store_keeps_is_noted_again() {
     settle(&mut a);
     assert_eq!(store.kept(&refresh).as_deref(), Some("renewed"));
     assert!(a.ui.remembered_keys.contains(&refresh));
+}
+
+/// A write fails half-way, and the store doesn't let go of the part it has: the name stays noted, or is
+/// noted again when its account has gone meanwhile, so that Remove all data finds it (CodeRabbit on
+/// #3287).
+#[test]
+fn a_failed_write_that_leaves_a_part_stays_noted() {
+    for removed in [true, false] {
+        let store = Store::default();
+        store.change(|i| (i.prompt, i.leaves) = (true, true));
+        let (mut a, microsoft, _, refresh, _) = window(&store);
+        a.remember("refresh", microsoft, "renewed");
+        store.at_prompt();
+        if removed {
+            let gone = a.session.mailbox.account(microsoft).cloned().unwrap();
+            a.forget_account_secrets(&gone);
+            assert!(!a.ui.remembered_keys.contains(&refresh));
+        }
+        store.change(|i| i.clings = true);
+        store.answer(false);
+        settle(&mut a);
+        assert!(store.kept(&refresh).is_some() && a.ui.remembered_keys.contains(&refresh), "account removed: {removed}");
+        let still = a.tokens.get(&microsoft).map(|t| t.refresh.as_str());
+        assert_eq!(still, (!removed).then_some("renewed"), "and the session goes on with it while there is an account");
+    }
+}
+
+/// A store that is locked, or that isn't there, took nothing, though it can't remove anything either: no
+/// name is noted for what was never there.
+#[test]
+fn a_store_that_took_nothing_leaves_no_name() {
+    for (missing, removed) in [(false, false), (false, true), (true, false), (true, true)] {
+        let store = Store::default();
+        store.change(|i| (i.prompt, i.refuses, i.clings, i.missing) = (true, true, true, missing));
+        let (mut a, microsoft, _, refresh, _) = window(&store);
+        a.remember("refresh", microsoft, "renewed");
+        store.at_prompt();
+        if removed {
+            // (As removing the account does, whose own look at the store is another matter.)
+            a.take_back_writes(Some(std::slice::from_ref(&refresh)));
+            a.ui.remembered_keys.clear();
+        }
+        store.answer(false);
+        settle(&mut a);
+        assert_eq!(a.ui.remembered_keys, Vec::<String>::new(), "missing: {missing}, removed: {removed}");
+    }
 }
 
 /// The owner says no: the session keeps the sign-in, nothing looks remembered that isn't, and the
@@ -541,5 +597,5 @@ fn a_store_that_panics_does_not_stop_the_writes_after_it() {
     settle(&mut a);
     assert_eq!((store.kept(&refresh), store.kept(&password).as_deref()), (None, Some("typed")));
     assert_eq!(a.tokens.get(&microsoft).map(|t| t.refresh.as_str()), Some("renewed"));
-    assert!(!a.ui.remembered_keys.contains(&refresh));
+    assert!(a.ui.remembered_keys.contains(&refresh), "it may have a part of it");
 }
