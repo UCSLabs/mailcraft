@@ -1248,6 +1248,9 @@ pub struct SignInRequest {
     pub email: String,
     /// A refresh token from earlier in this session to try first; empty when there is none.
     pub refresh: String,
+    /// Set by the host when the provider turned `refresh` down, whatever the page it then puts up
+    /// comes to: the account has to be signed in again (#1556).
+    pub refresh_refused: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The client secret for this one sign-in: Google Desktop registration's installed-app
     /// secret, or the one registered at an own identity provider (from the system's credential
     /// store, or typed this session); empty for none. Sent to the provider's token address alone;
@@ -1314,6 +1317,8 @@ struct SigningIn {
     client: String,
     rx: Receiver<Result<Tokens, String>>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The provider turned down the refresh token it went with ([`SignInRequest::refresh_refused`]).
+    refresh_refused: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// A switch's new state from a command's params: `value` when it is given (true or false), or
@@ -5214,6 +5219,7 @@ impl MailApp {
             return Err(tl!("This build can't sign in to this kind of account. Use the desktop app.").to_string());
         };
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let refresh_refused = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let browser = refresh.is_empty();
         // (A renewal the provider refuses goes on to its page when the owner asked for the run:
         // the words say so, so that a wait for the browser never looks like a renewal stuck.)
@@ -5249,6 +5255,7 @@ impl MailApp {
             oauth: self.effective_oauth(oauth),
             email: email.to_string(),
             refresh,
+            refresh_refused: refresh_refused.clone(),
             client_secret,
             cancel: cancel.clone(),
             quiet,
@@ -5264,7 +5271,8 @@ impl MailApp {
         let client = request.oauth.client_id.clone();
         let rx = sign_in(request);
         let opening = self.session.openings();
-        self.signing_in = Some(SigningIn { graph, favorites, quiet, account, snapshot, shared, sync, browser, opening, client, rx, cancel });
+        self.signing_in =
+            Some(SigningIn { graph, favorites, quiet, account, snapshot, shared, sync, browser, opening, client, rx, cancel, refresh_refused });
         self.session.sync_status = waiting.to_string();
         Ok(())
     }
@@ -6408,6 +6416,7 @@ impl MailApp {
         let (for_shared, for_sync) = (waiting.shared, waiting.sync);
         let started_under = waiting.opening;
         let on_the_page = waiting.browser;
+        let refresh_refused = waiting.refresh_refused.load(std::sync::atomic::Ordering::Relaxed);
         let client = waiting.client.clone();
         self.signing_in = None;
         // Another mailbox took the place of the one it was for: its accounts are other accounts,
@@ -6550,9 +6559,10 @@ impl MailApp {
                 // A renewal after a refused token that came to nothing: the next run may try again.
                 self.token_retried.remove(&account);
                 // The provider no longer takes the account's sign-in: said until one goes
-                // through (#1556). (Not a page closed by itself, nor the provider out of reach.)
+                // through (#1556), however the page after that ended. (Not a page closed by
+                // itself, nor the provider out of reach.)
                 let email = self.session.mailbox.account(account).map(|a| a.email.clone()).unwrap_or_default();
-                if approval::needs_sign_in(&e, &email, !asked_for, !on_the_page) {
+                if refresh_refused || approval::needs_sign_in(&e, &email, !asked_for, !on_the_page) {
                     self.note_sign_in_needed(account, true);
                 }
                 self.session.sync_status.clear();

@@ -356,6 +356,28 @@ fn a_quiet_renewal_turned_down_marks_the_account_and_opens_nothing() {
     assert!(!needed(&a, id));
 }
 
+/// A sign-in the owner asked for whose refresh token the provider turned down, and whose page then
+/// failed in some other way, still leaves the account to be signed in again: the host says the
+/// token was turned down, whatever the page's words. One that never got as far as an answer to the
+/// refresh token marks nothing.
+#[test]
+fn a_refresh_token_turned_down_marks_the_account_however_the_page_ends() {
+    for turned_down in [true, false] {
+        let mut a = app();
+        let id = add_google(&mut a);
+        a.services.sign_in = Some(Box::new(move |req| {
+            req.refresh_refused.store(turned_down, Ordering::Relaxed);
+            let (tx, rx) = mpsc::channel();
+            tx.send(Err("The page came back with something this program doesn't know".into())).unwrap();
+            rx
+        }));
+        let oauth = a.session.mailbox.account(id).unwrap().oauth.clone().unwrap();
+        a.begin_sign_in(id, oauth, "ada@gmail.example", "refresh-1".into(), false, false).unwrap();
+        a.poll_sign_in();
+        assert_eq!(needed(&a, id), turned_down);
+    }
+}
+
 /// A Microsoft account kept in step through Graph whose token was revoked: a round by itself is
 /// turned down and marks the account without opening Microsoft's page; Sign in again opens it
 /// (the refresh token is turned down again), and once signed in the mark is gone.

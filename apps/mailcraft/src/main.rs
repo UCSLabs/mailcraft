@@ -985,6 +985,10 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
             Err(e) if e.is_unreachable() => log::info!("sign-in: the provider couldn't be reached for the renewal"),
             Err(_) => log::info!("sign-in: the renewal failed"),
         }
+        // Said to the window whatever the page after it comes to (#1556).
+        if refreshed.as_ref().is_err_and(mailcraft_net::NetError::is_refused_sign_in) {
+            request.refresh_refused.store(true, Ordering::Relaxed);
+        }
         match refreshed {
             Ok(tokens) => return Ok(tokens),
             // The machine-readable invalid_grant response confirms this Google refresh
