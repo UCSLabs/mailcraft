@@ -362,3 +362,30 @@ fn the_message_on_screen_comes_once_the_sign_in_waits_no_more() {
     app.drive_fetch();
     assert_eq!(jobs.lock().unwrap().len(), 1);
 }
+
+/// An access token its server refuses is let go; one renewed meanwhile is another, and stays.
+#[test]
+fn a_refused_token_costs_the_one_the_download_went_with_alone() {
+    use mailcraft_model::secret::Secret;
+    for renewed in [false, true] {
+        let (mut app, waiting, jobs) = window(false);
+        let account = app.session.mailbox.message(waiting).unwrap().account;
+        app.session.mailbox.account_mut(account).unwrap().oauth = Some(Default::default());
+        let token = |access: &str| mailcraft_model::sync::Tokens {
+            access: Secret::new(access),
+            expires_at: mailcraft_time::now() + 3_600,
+            ..Default::default()
+        };
+        app.tokens.insert(account, token("one"));
+        app.session.sel.messages = vec![waiting];
+        app.drive_fetch();
+        let (job, tx) = jobs.lock().unwrap().pop().unwrap();
+        assert_eq!(job.secret, "one");
+        if renewed {
+            app.tokens.insert(account, token("two"));
+        }
+        tx.send(GraphFetchResult { account, email: "ada@mail.example".into(), auth_refused: true, ..Default::default() }).unwrap();
+        app.drive_fetch();
+        assert_eq!(app.tokens.get(&account).map(|t| t.access.as_str()), Some(if renewed { "two" } else { "" }));
+    }
+}

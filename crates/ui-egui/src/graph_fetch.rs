@@ -513,13 +513,16 @@ impl MailApp {
         let Some(a) = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap) else { return };
         let password = a.oauth.is_none();
         // (After a no that doesn't call it wrong the password is kept, and shown again later.)
-        let as_now = self.session.note_download(account, by, result);
+        self.session.note_download(account, by, result);
         let with = self.fetching.with.remove(&by);
         if !result.auth_refused {
             return;
         }
         if !password {
-            if as_now && let Some(tokens) = self.tokens.get_mut(&account) {
+            // (Only the token it went with: one renewed meanwhile is another.)
+            if let Some(tokens) = self.tokens.get_mut(&account)
+                && with.is_some_and(|with| *with == *tokens.access)
+            {
                 tokens.access.clear();
             }
             return;

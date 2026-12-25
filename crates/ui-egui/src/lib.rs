@@ -7049,10 +7049,11 @@ impl MailApp {
             // A refusal of the outgoing server's own password forgets that one (#1089): only the
             // password that run used, for the sign-in it used; one saved in Account Settings while
             // it was under way is newer and is kept.
-            if verdict.forget_outgoing {
-                if let Some((_, used)) = self.sync_outgoing_password.clone().filter(|(key, _)| smtp_key.as_ref() == Some(key)) {
-                    self.forget_wrong_password(account, true, &used);
-                }
+            if verdict.forget_outgoing
+                && let Some((key, used)) = self.sync_outgoing_password.clone()
+                && smtp_key.as_ref() == Some(&key)
+            {
+                self.forget_wrong_password(account, true, &used);
             }
             if refused {
                 // Forget the password so the next try asks again, and the access token so the

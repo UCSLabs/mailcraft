@@ -277,18 +277,17 @@ impl Session {
         of(false, self.sign_in_trouble(account, false)).or_else(|| of(true, self.outbox_held_by_sign_in(account)))
     }
 
-    /// What the answer of a download for `by` says of its sign-in, and whether that is about the
-    /// server and the password the account has now.
-    pub fn note_download(&mut self, account: Id, by: SignInFor, result: &GraphFetchResult) -> bool {
+    /// What the answer of a download for `by` says of its sign-in, when that is about the server and
+    /// the password the account has now.
+    pub fn note_download(&mut self, account: Id, by: SignInFor, result: &GraphFetchResult) {
         if !self.still_so(account, by, false) {
-            return false;
+            return;
         }
         if let Some(no) = &result.sign_in_unclear {
             self.note_sign_in_no(account, false, no);
         } else if !result.fetched.is_empty() {
             self.end_sign_in_wait(account, false);
         }
-        true
     }
 
     /// What a run's answer says of its sign-ins.

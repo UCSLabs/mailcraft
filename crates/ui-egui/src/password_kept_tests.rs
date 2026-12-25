@@ -258,6 +258,10 @@ fn an_exchange_password_is_kept_once_the_server_answers_with_its_folders() {
     send(&mut a, &pipe, EwsMailResult { partial: false, errors: vec!["Some folders couldn't be read from the server".into()], ..ews_piece(id) });
     assert!(!a.syncing());
     assert_eq!((kept(&a, &store, id).as_deref(), store.writes()), (Some(TYPED), 1));
+    // The next run asks it again for another password.
+    a.execute("ui.sync", json!({"account": id, "password": "a newer one"})).unwrap();
+    send(&mut a, &pipe, EwsMailResult { folders: Some(EwsFolderDeltas::default()), ..ews_piece(id) });
+    assert_eq!(kept(&a, &store, id).as_deref(), Some("a newer one"));
 
     // A run with no folder list (the Inbox alone): its first page of mail says it.
     let store = Store::default();
@@ -900,25 +904,23 @@ fn r4_both_accounts_of_a_round_are_asked_about() {
     assert_eq!(asked_for, [one, two]);
 }
 
-/// The one from before it was for the account's old server: the new one is never shown it.
+/// The one from before it was for the account's old server: the new one is never shown it, and has one
+/// of its own to come back to.
 #[test]
 fn an_older_password_is_given_back_only_to_the_server_it_was_for() {
-    let store = Store::default();
-    let (mut app, id, pipe) = imap_run(&store);
-    send(&mut app, &pipe, unclear(id));
-    app.adopt_password(id, "a slip".into());
-    app.execute("account.edit", json!({"id": id, "incoming": {"host": "imap.elsewhere.example", "port": 993}})).unwrap();
-    for (typed, then) in [("another slip", None), ("good", None), ("a third slip", Some("good"))] {
-        app.adopt_password(id, typed.into());
-        if typed != "good" {
-            app.start_sync(&json!({"account": id})).unwrap();
-            send(&mut app, &pipe, r4_wrong(id));
-            assert_eq!(app.passwords.get(&id).map(|p| p.as_str()), then, "{typed}");
+    for good_first in [false, true] {
+        let store = Store::default();
+        let (mut app, id, pipe) = imap_run(&store);
+        send(&mut app, &pipe, unclear(id));
+        app.adopt_password(id, "a slip".into());
+        app.execute("account.edit", json!({"id": id, "incoming": {"host": "imap.elsewhere.example", "port": 993}})).unwrap();
+        if good_first {
+            app.adopt_password(id, "good".into());
         }
-        // (The old server's, typed there: the new one's first is typed before any run.)
-        if typed == "another slip" {
-            assert!(app.older_passwords.is_empty());
-        }
+        app.adopt_password(id, "another slip".into());
+        app.start_sync(&json!({"account": id})).unwrap();
+        send(&mut app, &pipe, r4_wrong(id));
+        assert_eq!(app.passwords.get(&id).map(|p| p.as_str()), good_first.then_some("good"));
     }
 }
 
