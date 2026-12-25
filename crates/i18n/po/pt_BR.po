@@ -14259,7 +14259,7 @@ msgstr "Em página própria"
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "On the"
-msgstr "No"
+msgstr "Na"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/server_rows.rs
@@ -21019,7 +21019,7 @@ msgstr "É a mesma palavra."
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The"
-msgstr "O"
+msgstr "A"
 
 #. interface
 #: crates/ui-egui/src/lib.rs

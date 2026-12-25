@@ -28166,7 +28166,7 @@ msgstr "הטקסט המצופה וההחלפה חייבים להיות בשור�
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "fifth"
-msgstr "חמישי"
+msgstr "החמישי"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -28184,7 +28184,7 @@ msgstr "יש לאתר את כתובות הכניסה של ספק הזהויות 
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "first"
-msgstr "ראשון"
+msgstr "הראשון"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28294,7 +28294,7 @@ msgstr "התיקיות מקוננות בעומק רב מדי"
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "fourth"
-msgstr "רביעי"
+msgstr "הרביעי"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28684,7 +28684,7 @@ msgstr "גדול מ־{mb} מ״ב: יש לייבא אותו דרך קובץ › �
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "last"
-msgstr "אחרון"
+msgstr "האחרון"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -29487,7 +29487,7 @@ msgstr "יש לשמור תחילה את תיבת הדואר לקובץ: ההחל
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "second"
-msgstr "שני"
+msgstr "השני"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
@@ -31458,7 +31458,7 @@ msgstr "הגדרות אלה מיועדות לחשבון אחר, לא עבור {w
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "third"
-msgstr "שלישי"
+msgstr "השלישי"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs

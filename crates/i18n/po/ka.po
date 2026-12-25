@@ -5355,7 +5355,7 @@ msgstr "DOMAIN\\user ან you@example.org; თქვენი მისამ�
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Daily"
-msgstr "ყოველდღიურად"
+msgstr "დღიური"
 
 #. android, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
@@ -12088,7 +12088,7 @@ msgstr "თვე"
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Monthly"
-msgstr "ყოველთვიურად"
+msgstr "თვიური"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -26190,7 +26190,7 @@ msgstr "კვირის პირველი დღე"
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Weekly"
-msgstr "ყოველკვირეულად"
+msgstr "კვირეული"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
@@ -26734,7 +26734,7 @@ msgstr "Yahoo Mail"
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Yearly"
-msgstr "ყოველწლიურად"
+msgstr "წლიური"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs

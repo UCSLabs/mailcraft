@@ -14237,7 +14237,7 @@ msgstr "A saját oldalán"
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "On the"
-msgstr "A"
+msgstr "A(z)"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view/server_rows.rs
@@ -20986,7 +20986,7 @@ msgstr "Ez ugyanaz a szó."
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The"
-msgstr "A"
+msgstr "A(z)"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
