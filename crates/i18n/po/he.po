@@ -5351,6 +5351,12 @@ msgstr "DMARC"
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMAIN\\user או you@example.org; יש להשאיר ריק לכתובת החשבון"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Daily"
+msgstr "יומי"
+
 #. android, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -12077,6 +12083,12 @@ msgstr "יום שני"
 #, fuzzy
 msgid "Month"
 msgstr "חודש"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Monthly"
+msgstr "חודשי"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -26176,6 +26188,12 @@ msgstr "מספרי שבועות"
 msgid "Week starts on"
 msgstr "יום תחילת השבוע"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Weekly"
+msgstr "שבועי"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -26713,6 +26731,12 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Yearly"
+msgstr "שנתי"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -28139,6 +28163,12 @@ msgid "expected and replacement must be on one line"
 msgstr "הטקסט המצופה וההחלפה חייבים להיות בשורה אחת"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fifth"
+msgstr "חמישי"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
@@ -28149,6 +28179,12 @@ msgstr "קבצים משינוי קודם בהצפנה עדיין נמצאים ל
 #, fuzzy
 msgid "find your identity provider's sign-in addresses (Discover), or enter them"
 msgstr "יש לאתר את כתובות הכניסה של ספק הזהויות (\"איתור\"), או להזין אותן"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "first"
+msgstr "ראשון"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28253,6 +28289,12 @@ msgstr "התיקייה {p} אינה שייכת לחשבון זה"
 #, fuzzy
 msgid "folders are nested too deeply"
 msgstr "התיקיות מקוננות בעומק רב מדי"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fourth"
+msgstr "רביעי"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28637,6 +28679,12 @@ msgstr "המפתחות של {names} הגיעו עם הדואר שלהם ולא �
 #, fuzzy
 msgid "larger than {mb} MB: bring it in with File › Import"
 msgstr "גדול מ־{mb} מ״ב: יש לייבא אותו דרך קובץ › ייבוא"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "last"
+msgstr "אחרון"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -29434,6 +29482,12 @@ msgstr "יש לשמור או לסגור תחילה את החתימה הנערכ�
 #, fuzzy
 msgid "save the mailbox to a file first: the switch keeps a copy of it beside that file"
 msgstr "יש לשמור תחילה את תיבת הדואר לקובץ: ההחלפה שומרת עותק שלה לצד אותו קובץ"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "second"
+msgstr "שני"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
@@ -31399,6 +31453,12 @@ msgstr "תוצאות אלה יועדו לתיבת דואר אחרת, לא עבו
 #, fuzzy
 msgid "these settings are for another account, not for {who}"
 msgstr "הגדרות אלה מיועדות לחשבון אחר, לא עבור {who}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "third"
+msgstr "שלישי"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs

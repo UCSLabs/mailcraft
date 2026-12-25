@@ -4446,6 +4446,11 @@ msgstr ""
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Daily"
+msgstr ""
+
 #. android, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
 msgid "Dark"
@@ -10018,6 +10023,11 @@ msgstr ""
 #. android, command label, interface, name, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
 msgid "Month"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Monthly"
 msgstr ""
 
 #. android
@@ -21707,6 +21717,11 @@ msgstr ""
 msgid "Week starts on"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Weekly"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 msgid "What MailCraft sends, and to whom"
@@ -22148,6 +22163,11 @@ msgstr ""
 #. name
 #: crates/ui-egui/src/account_setup.rs
 msgid "Yahoo Mail"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Yearly"
 msgstr ""
 
 #. interface
@@ -23341,6 +23361,11 @@ msgid "expected and replacement must be on one line"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+msgid "fifth"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
 msgstr ""
@@ -23348,6 +23373,11 @@ msgstr ""
 #. what a command says
 #: crates/model/src/oauth.rs
 msgid "find your identity provider's sign-in addresses (Discover), or enter them"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "first"
 msgstr ""
 
 #. interface
@@ -23436,6 +23466,11 @@ msgstr ""
 #. what a command says
 #: crates/model/src/mailbox.rs
 msgid "folders are nested too deeply"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "fourth"
 msgstr ""
 
 #. interface
@@ -23756,6 +23791,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/opened_message.rs
 msgid "larger than {mb} MB: bring it in with File › Import"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "last"
 msgstr ""
 
 #. what a command says
@@ -24421,6 +24461,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/graph_switch.rs
 msgid "save the mailbox to a file first: the switch keeps a copy of it beside that file"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "second"
 msgstr ""
 
 #. why a command can't run
@@ -26060,6 +26105,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar_settings.rs
 msgid "these settings are for another account, not for {who}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "third"
 msgstr ""
 
 #. what a command says

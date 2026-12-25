@@ -5345,6 +5345,12 @@ msgstr "DMARC"
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMAIN\\user または you@example.org。空欄の場合は自分のアドレス"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Daily"
+msgstr "毎日"
+
 #. android, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -12053,6 +12059,12 @@ msgstr "月曜日"
 #, fuzzy
 msgid "Month"
 msgstr "月"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Monthly"
+msgstr "毎月"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -26113,6 +26125,12 @@ msgstr "週番号"
 msgid "Week starts on"
 msgstr "週の開始日"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Weekly"
+msgstr "毎週"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -26644,6 +26662,12 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo メール"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Yearly"
+msgstr "毎年"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -28065,6 +28089,12 @@ msgid "expected and replacement must be on one line"
 msgstr "期待する内容と置換後の内容は、それぞれ 1 行にしてください"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fifth"
+msgstr "第5"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
@@ -28075,6 +28105,12 @@ msgstr "以前の暗号化の変更で作られたファイルがまだメール
 #, fuzzy
 msgid "find your identity provider's sign-in addresses (Discover), or enter them"
 msgstr "ID プロバイダーのサインイン アドレスを見つける (検出) か、入力してください"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "first"
+msgstr "第1"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28179,6 +28215,12 @@ msgstr "フォルダー {p}はそのアカウントのものではありませ�
 #, fuzzy
 msgid "folders are nested too deeply"
 msgstr "フォルダーの入れ子が深すぎます"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fourth"
+msgstr "第4"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28563,6 +28605,12 @@ msgstr "{names} の鍵はメールとともに届いており、あなたは確�
 #, fuzzy
 msgid "larger than {mb} MB: bring it in with File › Import"
 msgstr "{mb} MB を超えています。ファイル › インポートで取り込んでください"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "last"
+msgstr "最終"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -29360,6 +29408,12 @@ msgstr "先に、編集中の署名を保存するか閉じてください"
 #, fuzzy
 msgid "save the mailbox to a file first: the switch keeps a copy of it beside that file"
 msgstr "先にメールボックスをファイルに保存してください。切り替えると、そのファイルの隣にコピーが保存されます"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "second"
+msgstr "第2"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
@@ -31325,6 +31379,12 @@ msgstr "これらの結果は{name}ではなく別のメールボックスのも
 #, fuzzy
 msgid "these settings are for another account, not for {who}"
 msgstr "これらの設定は{who}ではなく別のアカウントのものです"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "third"
+msgstr "第3"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs

@@ -5356,6 +5356,12 @@ msgstr "DMARC"
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMENIU\\utilizator sau dvs@example.org; gol pentru adresa dvs."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Daily"
+msgstr "Zilnic"
+
 #. android, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -12098,6 +12104,12 @@ msgstr "luni"
 #, fuzzy
 msgid "Month"
 msgstr "Lună"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Monthly"
+msgstr "Lunar"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -26234,6 +26246,12 @@ msgstr "Numerele săptămânilor"
 msgid "Week starts on"
 msgstr "Săptămâna începe"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Weekly"
+msgstr "Săptămânal"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -26769,6 +26787,12 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Yearly"
+msgstr "Anual"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -28199,6 +28223,12 @@ msgid "expected and replacement must be on one line"
 msgstr "textul căutat și cel înlocuitor trebuie să fie pe o singură linie"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fifth"
+msgstr "a cincea"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
@@ -28209,6 +28239,12 @@ msgstr "lângă cutia poștală se află încă fișiere de la o modificare ante
 #, fuzzy
 msgid "find your identity provider's sign-in addresses (Discover), or enter them"
 msgstr "găsiți adresele de conectare ale furnizorului de identitate (Descoperire) sau introduceți-le"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "first"
+msgstr "prima"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28312,6 +28348,12 @@ msgstr "dosarul {p} nu aparține acelui cont"
 #, fuzzy
 msgid "folders are nested too deeply"
 msgstr "dosarele sunt imbricate prea adânc"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fourth"
+msgstr "a patra"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28696,6 +28738,12 @@ msgstr "cheile lui {names} au sosit cu poșta lor și nu au fost verificate de d
 #, fuzzy
 msgid "larger than {mb} MB: bring it in with File › Import"
 msgstr "mai mare de {mb} MB: aduceți-l cu Fișier › Import"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "last"
+msgstr "ultima"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -29493,6 +29541,12 @@ msgstr "salvați sau închideți întâi semnătura în curs de editare"
 #, fuzzy
 msgid "save the mailbox to a file first: the switch keeps a copy of it beside that file"
 msgstr "salvați întâi cutia poștală într-un fișier: schimbarea păstrează o copie lângă acel fișier"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "second"
+msgstr "a doua"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
@@ -31457,6 +31511,12 @@ msgstr "aceste rezultate erau pentru altă cutie poștală, nu pentru {name}"
 #, fuzzy
 msgid "these settings are for another account, not for {who}"
 msgstr "aceste setări sunt pentru alt cont, nu pentru {who}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "third"
+msgstr "a treia"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs

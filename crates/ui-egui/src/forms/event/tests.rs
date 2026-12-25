@@ -988,3 +988,29 @@ fn a_link_in_an_events_location_opens_with_a_click() {
     }
     assert_eq!(opened, ["https://meet.google.com/abc-defg-hij"]);
 }
+
+#[test]
+fn the_recurrence_dialog_s_choices_are_in_the_window_s_language() {
+    use crate::i18n::{Lang, RestoreLanguage, set_current};
+    let _language = RestoreLanguage::hold();
+    set_current(Lang::German);
+    let often = [Freq::Daily, Freq::Weekly, Freq::Monthly, Freq::Yearly];
+    assert_eq!(often.map(|f| tl!(freq_label(f))), ["Täglich", "Wöchentlich", "Monatlich", "Jährlich"]);
+    assert_eq!([1, 2, 3, 4, 5, -1].map(|n| tl!(ordinal(n))), ["ersten", "zweiten", "dritten", "vierten", "fünften", "letzten"]);
+}
+
+#[test]
+fn a_choice_is_as_wide_as_its_word() {
+    let width = |word: &str| {
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts(&ctx);
+        let mut width = 0.0;
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            width = ui.horizontal(|ui| segmented(ui, &mut 0, &[(0, word)])).response.rect.width();
+        })
+        .drop_without_applying_deltas();
+        width
+    };
+    assert_eq!(width("Weekly"), 78.0);
+    assert!(width("a word far longer than the button was") > 150.0);
+}

@@ -1,0 +1,1 @@
+- The Appointment Recurrence dialog shows Daily, Weekly, Monthly and Yearly, and the choices from first to last, in your interface language instead of English.

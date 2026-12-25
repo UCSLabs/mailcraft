@@ -5346,6 +5346,12 @@ msgstr "DMARC"
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMAIN\\user or you@pexage.org; üresen áll a címre"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Daily"
+msgstr "Naponta"
+
 #. android, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -12058,6 +12064,12 @@ msgstr "hétfő"
 #, fuzzy
 msgid "Month"
 msgstr "Hónap"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Monthly"
+msgstr "Havonta"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -26140,6 +26152,12 @@ msgstr "Hétszámok"
 msgid "Week starts on"
 msgstr "A hét kezdete"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Weekly"
+msgstr "Hetente"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -26671,6 +26689,12 @@ msgstr "Yahoo!"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Yearly"
+msgstr "Évente"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -28097,6 +28121,12 @@ msgid "expected and replacement must be on one line"
 msgstr "a keresett és a helyettesítő szövegnek egy sorban kell lennie"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fifth"
+msgstr "ötödik"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
@@ -28107,6 +28137,12 @@ msgstr "a titkosítás egy korábbi módosításából származó fájlok még a
 #, fuzzy
 msgid "find your identity provider's sign-in addresses (Discover), or enter them"
 msgstr "keresse meg az identitásszolgáltató bejelentkezési címeit (Felderítés), vagy adja meg őket"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "first"
+msgstr "első"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28211,6 +28247,12 @@ msgstr "A mappában nem a {p} van, hanem a fiókban."
 #, fuzzy
 msgid "folders are nested too deeply"
 msgstr "A mappák túl mélyen vannak fészkelve."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fourth"
+msgstr "negyedik"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28595,6 +28637,12 @@ msgstr "{names} kulcsai a leveleikkel érkeztek, és Ön nem ellenőrizte őket"
 #, fuzzy
 msgid "larger than {mb} MB: bring it in with File › Import"
 msgstr "nagyobb, mint a {mb} MB: hozza be a File › Import"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "last"
+msgstr "utolsó"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -29392,6 +29440,12 @@ msgstr "mentse vagy zárja be az aláírást, hogy először szerkesztik"
 #, fuzzy
 msgid "save the mailbox to a file first: the switch keeps a copy of it beside that file"
 msgstr "mentse el a postafiókot egy fájlra: a kapcsoló egy másolatot tart róla a fájl mellett"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "second"
+msgstr "második"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
@@ -31357,6 +31411,12 @@ msgstr "ezek a találatok másik postafiókhoz tartoznak. A jelenlegi postafiók
 #, fuzzy
 msgid "these settings are for another account, not for {who}"
 msgstr "ezek a beállítások másik fiókhoz tartoznak. A jelenlegi fiók: {who}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "third"
+msgstr "harmadik"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
