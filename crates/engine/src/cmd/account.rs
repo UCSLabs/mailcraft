@@ -2405,13 +2405,9 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     let mut counts = Counts::default();
     for moved in &result.moved {
         // The server could only copy it: what waits of the move is the original's deletion.
-        let source = (moved.from.as_str(), moved.uid);
-        let left = moved.original_left && mb.pending.iter().any(|p| p.account() == account && p.source() == source);
+        let original = original_to_delete(mb, account, moved);
         move_finished(mb, account, &mut on_server, moved, &mut counts);
-        if left {
-            let (from, uid) = (moved.from.clone(), moved.uid);
-            mb.pending.push(Pending::Delete { account, from, uid, message_id: String::new(), seen: None, original: true });
-        }
+        mb.pending.extend(original);
     }
     if !result.originals_gone.is_empty() {
         let gone: HashSet<(&str, u32)> = result.originals_gone.iter().map(|d| (d.from.as_str(), d.uid)).collect();
@@ -3037,6 +3033,23 @@ fn move_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, moved:
     }
 }
 
+/// The deletion of the original of `moved`, which the server could only copy, for the runs to come:
+/// asked for until the server has made it, or refused it. With what the message says of itself, as
+/// any deletion has. `None` when nothing here waited for that move.
+fn original_to_delete(mb: &Mailbox, account: Id, moved: &Moved) -> Option<Pending> {
+    if !moved.original_left {
+        return None;
+    }
+    let (message_id, seen) = match mb.pending.iter().find(|p| p.account() == account && p.source() == (moved.from.as_str(), moved.uid))? {
+        Pending::Delete { message_id, seen, .. } => (message_id.clone(), seen.clone()),
+        Pending::Move { message, .. } => {
+            let m = mb.message(*message).filter(|m| !m.message_id.is_empty());
+            (m.map(|m| m.message_id.clone()).unwrap_or_default(), m.map(MailIdentity::of))
+        }
+    };
+    Some(Pending::Delete { account, from: moved.from.clone(), uid: moved.uid, message_id, seen, original: true })
+}
+
 /// Deletions the server finished leave the list. A message that is here again all the same (an
 /// undo while the synchronisation ran) is the only copy there is now: it stays, as a message
 /// the server doesn't have.
@@ -3388,13 +3401,20 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
 fn renumbered(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, folder: Id, remote: &str, counts: &mut Counts) -> Vec<Id> {
     let (mut kept, mut lost) = (0usize, 0usize);
     let mut pending = std::mem::take(&mut mb.pending);
+    // (An original a copy left here isn't looked for once the message is back in this folder: a
+    // deletion found by its Message-ID could then reach the message itself.)
+    let originals = pending.iter().any(|p| matches!(p, Pending::Delete { original: true, .. }) && p.account() == account && p.source().0 == remote);
+    let back: HashSet<&str> =
+        if originals { mb.messages.values().filter(|m| m.folder == folder).map(|m| m.message_id.as_str()).collect() } else { HashSet::new() };
     pending.retain_mut(|p| {
         if p.account() != account || p.source().0 != remote {
             return true;
         }
         let findable = match &*p {
             Pending::Move { message, .. } => mb.message(*message).is_some_and(|m| !m.message_id.is_empty()),
-            Pending::Delete { message_id, seen, .. } => !message_id.is_empty() && seen.is_some(),
+            Pending::Delete { message_id, seen, original, .. } => {
+                !message_id.is_empty() && seen.is_some() && !(*original && back.contains(message_id.as_str()))
+            }
         };
         match p {
             Pending::Move { uid, synced, .. } if findable => (*uid, *synced) = (0, synced.map(|flags| flags.at(0))),

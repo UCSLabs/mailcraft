@@ -1772,6 +1772,32 @@ mod two_way {
         assert!(s.can_undo(), "no deletion the owner made, by the next run: {by_the_next}");
     }
 
+    /// The original is known by its Message-ID and what it says of itself, as any message deleted
+    /// for good: the mailbox numbered anew, it is found again. Not once the message is back in
+    /// that folder: which of the two is the original can't be told then.
+    #[test]
+    fn an_original_left_by_a_copy_is_found_again_in_a_mailbox_numbered_anew() {
+        for back in [false, true] {
+            let (mut s, a, inbox, archive) = synced();
+            let one = titled(&s, a, "One");
+            run(&mut s, "mail.archive", json!({"id": one}));
+            let copied = Moved { original_left: true, ..moved(one, "INBOX", 1, archive, 5, 8) };
+            apply(&mut s, SyncResult { account: a, moved: vec![copied], partial: true, ..Default::default() });
+            if back {
+                run(&mut s, "edit.undo", json!({}));
+                apply(&mut s, SyncResult { account: a, moved: vec![moved(one, "Archive", 5, inbox, 9, 7)], ..Default::default() });
+            }
+            let anew = [(1, "One"), (2, "Two"), (3, "Three")].map(|(uid, subject)| Message { uid: uid + 20, ..from_server(uid, subject) }).to_vec();
+            let listed = FolderDelta { complete: true, ..news(Some(inbox), "INBOX", FolderKind::Inbox, 70, anew, vec![]) };
+            let listed = SyncResult { account: a, folders: vec![listed], ..Default::default() };
+            apply(&mut s, listed);
+            let asked = if back { Vec::new() } else { vec![RemoteOp::Delete { from: "INBOX".into(), uid: 21 }] };
+            assert_eq!(request(&s, a).ops, asked, "back: {back}");
+            let shown = s.mailbox.messages_in(inbox).filter(|m| m.subject == "One").count();
+            assert_eq!(shown, usize::from(back), "back: {back}");
+        }
+    }
+
     /// Deleted for good while the run moved it into Deleted Items: the run's answer turns the
     /// deletion into one from where the server has it now, and the history ends, as for any
     /// deletion for good, so that no undo brings the message back with that deletion still waiting.
