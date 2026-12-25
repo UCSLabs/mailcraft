@@ -21439,6 +21439,12 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] "კალენდრის სერვერმა არ მიიღო \"{title}\": ის რჩება ამ კომპიუტერის კალენდარში."
 msgstr[1] "კალენდრის სერვერმა არ მიიღო {n} ახალი მოვლენა: ისინი რჩება ამ კომპიუტერის კალენდარში."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "კალენდრის სერვერზე ამაზე მეტია, ვიდრე MailCraft აჩვენებს (ძალიან გრძელი ტექსტი ან ძალიან ბევრი კატეგორია), და აქ შეცვლით დანარჩენი დაიკარგებოდა: შეცვალეთ სერვერზე."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
