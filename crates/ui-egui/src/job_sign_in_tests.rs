@@ -476,6 +476,7 @@ const KEEPERS: &[(&str, &str, &str)] = &[
     ("dav_secret_read.rs", "remember_dav_password", "no sign-in token: a calendar server's password"),
     ("dav_secret_read.rs", "take_in_dav_secrets", "no sign-in token: a calendar server's password"),
     ("host/signin.rs", "keep", "in place of the token the check began with alone"),
+    ("host/signin.rs", "keep_for", "its caller: the phone's Google page (mobile/google.rs), for the address Google named"),
     ("host/signin.rs", "keep_refresh", "its callers: the phone's sign-in pages (mobile/accounts.rs)"),
     ("host/signin.rs", "restore_refresh", "puts back what was kept before a sign-in that was refused"),
     ("host/sync.rs", "adopt_refresh", PHONE),
