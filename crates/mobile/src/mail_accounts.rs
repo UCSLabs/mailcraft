@@ -236,6 +236,12 @@ pub(crate) fn with_password(a: &Account) -> bool {
     a.kind == AccountKind::Imap && a.oauth.is_none() && a.goa.is_none()
 }
 
+/// Whether what the servers said of a password shown to them as `before` signs in is about `now` too.
+pub(crate) fn checked_as(before: &Account, now: &Account) -> bool {
+    let outgoing = |a: &Account| (a.outgoing_username.clone(), a.outgoing_own_sign_in, a.outgoing_without_sign_in);
+    mailcraft_host::job_sign_in::same_sign_in_identity(before, now) && outgoing(before) == outgoing(now)
+}
+
 /// (No address is nobody's, though the phone's own folders are an account without one.)
 fn known(session: &Session, email: &str) -> bool {
     let email = email.trim();
@@ -272,7 +278,7 @@ impl Core {
         let job = move || match mailcraft_net::test_account_until(&account, &password, shown.then_some(&*password), &asked.0.cancelled) {
             Ok(()) => Checked::Good,
             Err(e) if e.is_refused_sign_in() => Checked::Refused(e.said().in_lang(lang)),
-            Err(e) if e.unclear_sign_in() == Some(true) => Checked::Unclear(e.said().in_lang(lang)),
+            Err(e) if e.unclear_sign_in().is_some() => Checked::Unclear(e.said().in_lang(lang)),
             Err(e) => Checked::Failed(e.said().in_lang(lang)),
         };
         // (A panic in the job is an answer, not a wait that never ends.)
@@ -418,7 +424,7 @@ impl Core {
         let sync = self.sync.clone();
         self.call(move |s| {
             // (Removed, or given other servers, while they were asked: the password isn't for it.)
-            let same = s.mailbox.account(account).is_some_and(|a| mailcraft_host::job_sign_in::same_sign_in_identity(&before, a));
+            let same = s.mailbox.account(account).is_some_and(|a| checked_as(&before, a));
             if !same {
                 return Ok(failed(lang, words("The account can't be signed in now.")));
             }

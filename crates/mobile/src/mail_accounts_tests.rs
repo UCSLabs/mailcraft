@@ -19,7 +19,7 @@ use serde_json::json;
 use crate::fake_tests::{FakePlatform, block_on, now};
 use crate::fetch_tests::{eventually, until};
 use crate::limits::DownloadSettings;
-use crate::mail_accounts::{MailAccountOutcome, MailLookup, MailSetup, ServerSecurity};
+use crate::mail_accounts::{MailAccountOutcome, MailLookup, MailSetup, ServerSecurity, checked_as};
 use crate::sync_tests::drain;
 use crate::{Core, Event, FetchFailure, NetworkKind, OpenState};
 
@@ -1381,4 +1381,40 @@ fn an_outgoing_no_to_a_password_the_incoming_server_takes_stops_only_sending() {
     imap.world().mailboxes[0].messages.push(arrived(3, "", "Three", now(), "Hello"));
     round(&core);
     assert_eq!(listed(&core, FolderKind::Inbox).len(), 3);
+}
+
+/// An outgoing server that is only busy says nothing of the password the incoming one took: it is kept
+/// too, and an account isn't added on it.
+#[test]
+fn a_busy_outgoing_server_does_not_cost_the_password_typed_again() {
+    let (imap, smtp) = servers(vec![arrived(1, "", "One", now() - DAY, "Hello")]);
+    let (core, platform) = core();
+    smtp.world().busy_sign_in = true;
+    assert!(matches!(add(&core, setup(&core, &imap, &smtp), PASSWORD), MailAccountOutcome::Failed { .. }));
+    assert_eq!((accounts(&core), secrets(&platform).len()), (0, 0));
+    smtp.world().busy_sign_in = false;
+    let account = added(&core, &imap, &smtp);
+    waits_in_the_outbox(&core, account);
+    imap.world().password = "the new one".into();
+    smtp.world().busy_sign_in = true;
+    assert_eq!(block_on(core.enter_password(account, "the new one".into())).unwrap(), MailAccountOutcome::Ready { account });
+    assert_eq!(secrets(&platform), ["the new one"]);
+    let status = block_on(core.sync_status()).unwrap();
+    assert!(status.needs_sign_in.is_empty() && status.messages.iter().any(|m| m.contains("Temporary")), "{status:?}");
+    round(&core);
+    assert_eq!(listed(&core, FolderKind::Inbox).len(), 1);
+}
+
+/// What the servers said is about the sign-in they were asked with: not about another outgoing one.
+#[test]
+fn a_check_is_not_about_another_outgoing_sign_in() {
+    let before = mailcraft_model::Account { id: 1, email: "ada@example.org".into(), kind: mailcraft_model::AccountKind::Imap, ..Default::default() };
+    assert!(checked_as(&before, &mailcraft_model::Account { display_name: "Ada".into(), ..before.clone() }));
+    for now in [
+        mailcraft_model::Account { outgoing_username: "relay".into(), ..before.clone() },
+        mailcraft_model::Account { outgoing_own_sign_in: true, ..before.clone() },
+        mailcraft_model::Account { outgoing_without_sign_in: true, ..before.clone() },
+    ] {
+        assert!(!checked_as(&before, &now));
+    }
 }
