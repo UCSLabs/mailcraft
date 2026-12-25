@@ -496,10 +496,11 @@ fn older_encryption_is_used_only_with_the_owners_tick_and_the_cloud_archive_hold
 }
 
 /// #1881: a host of the search that offers only older encryption is asked about there, on the
-/// same page the test asks on: the tick and Continue are the yes, which is the account's (one
-/// question, kept on it); Back is the no, and the search goes on.
+/// same page the test asks on: the tick and Continue are the yes, kept on the account when that
+/// host is its Exchange server; Back is the no, and the search goes on.
 #[test]
 fn a_search_host_that_offers_only_older_encryption_is_asked_about_on_the_same_page() {
+    const SAME: &str = "https://autodiscover.example.org/EWS/Exchange.asmx";
     for yes in [true, false] {
         let mut a = app();
         let host = Host::default();
@@ -525,7 +526,7 @@ fn a_search_host_that_offers_only_older_encryption_is_asked_about_on_the_same_pa
         assert_eq!(page(&h), Some(Page::ExchangeChecking));
         if yes {
             host.last(|job| assert!(!job.older_encryption, "the job was asked before the yes"));
-            host.end(EwsSetupEnd::Works { url: URL.into(), signed_in_with: "basic".into(), cloud_archive: false, older_encryption: true });
+            host.end(EwsSetupEnd::Works { url: SAME.into(), signed_in_with: "basic".into(), cloud_archive: false, older_encryption: true });
             h.run_steps(5);
             assert_eq!(host.jobs(), 1, "asked once: no second test");
             assert!(account(&h).ews.unwrap().older_encryption, "the Exchange server needed it: the account keeps the yes");
@@ -537,6 +538,52 @@ fn a_search_host_that_offers_only_older_encryption_is_asked_about_on_the_same_pa
             assert!(h.state().session.mailbox.accounts.iter().all(|a| a.email != ME));
         }
     }
+}
+
+/// A yes to older encryption is for the server the question named (#3109): the Exchange server
+/// found through it is asked about on a page of its own, with nothing ticked, and until then no
+/// test goes to it with older encryption, nor does the account keep a yes given for another.
+#[test]
+fn a_second_server_that_offers_only_older_encryption_is_asked_about_by_its_own_name() {
+    let after_the_first_yes = || {
+        let mut a = app();
+        let host = Host::default();
+        host.install(&mut a);
+        let mut h = to_the_form(a);
+        click(&mut h, "Connect");
+        host.say(EwsSetupEvent::Consent { host: "autodiscover.example.org".into(), reason: EwsConsentReason::OlderEncryption });
+        h.run_steps(5);
+        h.get_by_role_and_label(Role::CheckBox, "Permit the use of older encryption for this account").click();
+        h.run_steps(3);
+        click(&mut h, "Continue");
+        (h, host)
+    };
+    let (mut h, host) = after_the_first_yes();
+    host.end(EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: URL.into(), cloud_archive: false }));
+    h.run_steps(5);
+    assert_eq!(page(&h), Some(Page::ExchangeCertificate));
+    assert!(says(&h, "mail.example.org") && !says(&h, "autodiscover.example.org"));
+    click(&mut h, "Continue");
+    assert_eq!(host.jobs(), 1, "the second question waits for its own tick");
+    h.get_by_role_and_label(Role::CheckBox, "Permit the use of older encryption for this account").click();
+    h.run_steps(3);
+    click(&mut h, "Continue");
+    host.last(|job| assert_eq!((job.url.as_str(), job.older_encryption), (URL, true)));
+    host.end(EwsSetupEnd::Works { url: URL.into(), signed_in_with: "basic".into(), cloud_archive: false, older_encryption: true });
+    h.run_steps(5);
+    assert!(account(&h).ews.unwrap().older_encryption);
+    // The Exchange server's certificate is asked about: the test made again carries no yes to its
+    // encryption, which nobody gave.
+    let (mut h, host) = after_the_first_yes();
+    host.end(EwsSetupEnd::Certificate(certificate(false)));
+    h.run_steps(5);
+    h.get_by_role_and_label(Role::CheckBox, "Trust this certificate for this account").click();
+    h.run_steps(3);
+    click(&mut h, "Continue");
+    host.last(|job| assert_eq!((job.url.as_str(), job.older_encryption), (URL, false)));
+    host.end(EwsSetupEnd::Works { url: URL.into(), signed_in_with: "basic".into(), cloud_archive: false, older_encryption: true });
+    h.run_steps(5);
+    assert!(!account(&h).ews.unwrap().older_encryption, "a yes for another server is never the account's");
 }
 
 /// The page says what it means to the owner; the detail is in More information, closed until

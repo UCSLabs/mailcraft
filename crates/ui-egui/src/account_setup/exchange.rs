@@ -16,9 +16,10 @@
 //! - a question, when the search would send the sign-in to a host outside the owner's domain
 //!   (`Page::ExchangeConsent`): no password goes to that host before a yes;
 //! - a question, when a server offers only older encryption, whether the search reached it or the
-//!   test did (#1881): the same page either way, the tick the account's yes, asked once, and kept
-//!   on the account only if its Exchange server needs it (Account Settings offers the choice only
-//!   where it is known to be needed);
+//!   test did (#1881): the same page either way, the tick a yes for the server it names and no
+//!   other (a second one is asked about by its own name), and kept on the account only if it was
+//!   for its Exchange server, which needs it (Account Settings offers the choice only where it is
+//!   known to be needed);
 //! - the server's certificate, when the system doesn't trust it (`Page::ExchangeCertificate`): its
 //!   fingerprint, who it was issued to and by, and its dates, and a box to trust this one
 //!   certificate for this account. A certificate that is expired, not valid yet or for another
@@ -66,8 +67,9 @@ pub(super) struct Exchange {
     pub(super) trusted: String,
     /// A server that offers only older encryption, which the owner is asked about.
     older_ask: Option<EwsOlderEncryption>,
-    /// The owner agreed to that older encryption for this account: sent with the next test and kept on it.
-    pub(super) older: bool,
+    /// The servers (host names, lower case) whose older encryption the owner agreed to for this
+    /// account: sent with a test of one of them, and kept on the account when it is on one.
+    pub(super) older: Vec<String>,
     /// More information about older encryption is open.
     pub(super) more: bool,
     /// The account whose certificate is being looked at again (from File › Info); 0 when the
@@ -86,6 +88,13 @@ pub(super) struct Exchange {
 }
 
 impl Exchange {
+    /// Whether the owner agreed to the older encryption of the server at `url`: of that very one
+    /// (#1881).
+    fn agreed_older(&self, url: &str) -> bool {
+        let host = host_kept(url);
+        !host.is_empty() && self.older.contains(&host)
+    }
+
     /// Whether the host owes an answer (frames keep coming until it is in), or a look at a
     /// certificate is still to be started.
     pub(super) fn pending(&self) -> bool {
@@ -121,6 +130,12 @@ pub(crate) fn host_shown(host: &str, most: usize) -> String {
 fn host_of_url(url: &str) -> String {
     let host = EwsServer { url: url.to_string(), ..Default::default() }.host().map(str::to_string).unwrap_or_default();
     shown(&host, 120)
+}
+
+/// The host of the server at `url`, as a yes to its older encryption is kept: lower case, without
+/// the dot it may end in; empty for no address.
+fn host_kept(url: &str) -> String {
+    EwsServer { url: url.trim().to_string(), ..Default::default() }.host().unwrap_or_default().trim_end_matches('.').to_ascii_lowercase()
 }
 
 /// A moment as a date for the certificate page.
@@ -336,7 +351,7 @@ impl AccountSetup {
             return;
         }
         self.exchange.trusted.clear();
-        (self.exchange.older, self.exchange.older_ask) = (false, None);
+        (self.exchange.older, self.exchange.older_ask) = (Vec::new(), None);
         let url = self.exchange.url.trim().to_string();
         self.exchange_run(app, url, String::new(), false, false);
     }
@@ -354,13 +369,14 @@ impl AccountSetup {
         let (tx, answers) = channel();
         self.exchange.cancel.store(true, Ordering::Relaxed);
         self.exchange.cancel = Arc::new(AtomicBool::new(false));
+        let older_encryption = self.exchange.agreed_older(&url);
         let job = EwsSetupJob {
             email: self.email.trim().to_string(),
             username: self.username.trim().to_string(),
             password: if certificate_only { String::new().into() } else { self.password.0.clone().into() },
             url,
             trusted,
-            older_encryption: self.exchange.older,
+            older_encryption,
             certificate_only,
             cloud_archive,
             cancel: self.exchange.cancel.clone(),
@@ -401,7 +417,7 @@ impl AccountSetup {
             return;
         };
         // (The look goes as the account's runs do, with what its owner said of older encryption.)
-        self.exchange.older = server.older_encryption;
+        self.exchange.older = if server.older_encryption { vec![host_kept(&server.url)] } else { Vec::new() };
         self.exchange_run(app, server.url, server.trusted, true, false);
         if self.exchange.events.is_none() {
             // This build has no host to look: nothing to ask.
@@ -477,13 +493,15 @@ impl AccountSetup {
     }
 
     /// The owner's say on a host the sign-in would go to, or on the older encryption a host of
-    /// the search offers alone: that yes, only with the box ticked, is the account's (#1881).
+    /// the search offers alone: that yes, only with the box ticked, is for that host (#1881).
     fn exchange_answer(&mut self, yes: bool) {
-        if matches!(self.exchange.consent, Some((_, EwsConsentReason::OlderEncryption))) && yes {
+        if let Some((host, EwsConsentReason::OlderEncryption)) = &self.exchange.consent
+            && yes
+        {
             if !self.exchange.ticked {
                 return;
             }
-            self.exchange.older = true;
+            self.exchange.older.push(host.clone());
         }
         if let Some(answers) = &self.exchange.answers {
             let _ = answers.send(yes);
@@ -496,12 +514,14 @@ impl AccountSetup {
     /// adding the account, the test is made again against the same server with the fingerprint; for
     /// an account that exists, the fingerprint is kept on it. `true` when the dialog is done.
     fn exchange_trust(&mut self, app: &mut MailApp) -> bool {
-        // "Permit the use of older encryption for this account": the test is made again, with the owner's yes.
+        // "Permit the use of older encryption for this account": the test is made again, with the
+        // owner's yes to the server the page named.
         // (What the search found of the online archive holds for the test made again, #1818.)
         // (The question stays until the test has started: one refused, Work Offline say, can be
         // answered again.)
         if let Some(asked) = self.exchange.older_ask.clone().filter(|_| self.exchange.ticked) {
-            let before = std::mem::replace(&mut self.exchange.older, true);
+            let before = self.exchange.older.clone();
+            self.exchange.older.push(host_kept(&asked.url));
             let trusted = self.exchange.trusted.clone();
             if self.exchange_run(app, asked.url, trusted, false, asked.cloud_archive) {
                 self.exchange.older_ask = None;
@@ -656,7 +676,7 @@ impl AccountSetup {
         if cloud_archive {
             ews.insert("cloudArchive".into(), json!(true));
         }
-        if older_encryption && self.exchange.older {
+        if older_encryption && self.exchange.agreed_older(url) {
             ews.insert("olderEncryption".into(), json!(true));
         }
         let added = app.execute("account.add", json!({"email": email, "displayName": self.name.trim(), "kind": "exchange", "ews": ews}));
@@ -855,7 +875,7 @@ impl AccountSetup {
         let t = pass.t;
         let (host, reason) = self.exchange.consent.clone().unwrap_or((String::new(), EwsConsentReason::Redirect));
         let host = host_shown(&host, 120);
-        // (The same page the test asks on: what the owner agrees to is the account's, #1881.)
+        // (The same page the test asks on: the yes is for the server it names, #1881.)
         if reason == EwsConsentReason::OlderEncryption {
             return self.exchange_older(ui, pass, &host);
         }
@@ -956,7 +976,7 @@ impl AccountSetup {
     }
 
     /// A server that offers only older encryption, whether the search reached it or the test
-    /// did: what that means for the account, the box that agrees to it for this account (off
+    /// did: what that means for the account, the box that agrees to it for that server (off
     /// until the owner ticks it), and the detail under More information (#1881). `host` is as
     /// shown.
     fn exchange_older(&mut self, ui: &mut Ui, pass: &Pass, host: &str) -> Option<Action> {

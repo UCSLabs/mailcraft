@@ -520,9 +520,11 @@ Watches or changes traffic between MailCraft and its servers.
   mailbox file is unconfirmed, and is taken back in Account Settings. Even then the usual way is tried
   first, and again every hour, and the system's TLS is held to TLS 1.2 with AES (never 3DES or RC4),
   the certificate checked as always. A host of the Autodiscover search that offers nothing newer is
-  asked about there in the same way: that yes goes with that host's requests alone, for the account
-  being set up, is no yes to the sign-in, and stays with the account only if its Exchange server
-  needs it too; a no sends the host nothing more. Somebody on the network who breaks every
+  asked about in the same way, once every other place was tried and none answered: that yes goes
+  with that host's requests alone, for the account being set up, not with a redirect from it nor to
+  the Exchange server found through it (asked about by its own name), is no yes to the sign-in, and
+  stays with the account only if its Exchange server is that host and needs it; a no sends the host
+  nothing more. Somebody on the network who breaks every
   connection made the usual way can still bring such an account back to CBC, as before the server
   learnt better: that is the risk its owner accepts (`crates/net/src/transport_system_tls.rs`;
   `older_kinds_tests` lists every kind of connection and that the others never use it).

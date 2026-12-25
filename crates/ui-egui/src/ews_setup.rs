@@ -35,10 +35,11 @@ pub struct EwsSetupJob {
     /// The SHA-256 fingerprint of the one certificate the owner has just agreed to trust for this
     /// account although the system doesn't; empty for none.
     pub trusted: String,
-    /// The owner has agreed to older encryption (CBC suites) for this account, during the search
-    /// or at the test ([`EwsSetupEnd::OlderEncryption`]): the test uses it only if the server
-    /// offers nothing newer. A look at a saved account's certificate goes as its runs do, with it
-    /// when the account has it.
+    /// The owner has agreed to the older encryption (CBC suites) of the server at `url`, when a
+    /// question named it, during the search or at the test ([`EwsSetupEnd::OlderEncryption`]): the
+    /// test uses it only if the server offers nothing newer. Never set for a search, where each
+    /// server is asked about. A look at a saved account's certificate goes as its runs do, with
+    /// it when the account has it.
     pub older_encryption: bool,
     /// Only look at the certificate the server at `url` shows: nothing is signed in, so no
     /// password is sent ([`MailApp::review_ews_certificate`]).
@@ -73,8 +74,9 @@ pub enum EwsConsentReason {
     SignIn,
     /// A host the domain's `autodiscover` name is an alias of, not named by its SRV record.
     Alias,
-    /// A host of the search offers only older encryption (#1881): may this account use it? The
-    /// owner's yes is the account's, kept on it once it is added. Nothing has been sent there.
+    /// A host of the search offers only older encryption, and no other place answered (#1881): may
+    /// this account use it there? The owner's yes is for that server alone, and kept on the account
+    /// only if its Exchange server is that one. Nothing has been sent there.
     OlderEncryption,
 }
 

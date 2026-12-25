@@ -82,7 +82,7 @@ pub(crate) struct Real;
 fn transport_failure(error: NetError) -> TransportError {
     match error {
         NetError::Certificate(_) | NetError::Tls { .. } => TransportError::Tls,
-        // A server that offers only older encryption: the search stops there and asks (#1881).
+        // A server that offers only older encryption: asked about once no other place answered (#1881).
         NetError::OlderEncryption { .. } => TransportError::OlderEncryption,
         NetError::Connect { .. } => TransportError::Unreachable,
         error if mailcraft_net::https::is_too_long(&error) => TransportError::BodyTooLarge,
@@ -91,7 +91,7 @@ fn transport_failure(error: NetError) -> TransportError {
 }
 
 /// What a request of the search may do about a server that offers only older encryption: use it
-/// where the owner agreed to it for this mailbox during the search (`Agreed`); else the owner
+/// where the owner agreed to it for that very host during the search (`Agreed`); else the owner
 /// could be asked (`Ask`), and the transport says so (`NetError::OlderEncryption`) (#1881).
 fn older_encryption_of(request: &HttpRequest) -> OlderEncryption {
     OlderEncryption::of(request.older_encryption())
@@ -244,32 +244,48 @@ fn answer(job: &EwsSetupJob) -> Option<bool> {
     }
 }
 
-/// Test the account at each address in turn, the first that answers deciding. `agreed`: the owner
-/// agreed to older encryption for this account, used only where the server offers nothing newer
-/// (#1881): it is tried with MailCraft's own encryption first, and the end says whether the yes
-/// was needed, for the account to keep it or not.
-fn test(world: &dyn World, urls: &[String], who: &Who, trusted: &str, cloud_archive: bool, agreed: bool) -> EwsSetupEnd {
-    let mut last = EwsSetupFailure::Unreachable;
+/// Test the account at each address in turn, the first that answers deciding. An address whose
+/// server offers only older encryption waits until every other was tried with MailCraft's own
+/// (#1881). Then `agreed` says whether the owner agreed to it for the server at that address: if
+/// so the test is made with it, and the end says that the yes was needed, for the account to keep;
+/// if not, the owner is asked, that server named, and nothing has gone to it.
+fn test(world: &dyn World, urls: &[String], who: &Who, trusted: &str, cloud_archive: bool, agreed: &dyn Fn(&str) -> bool) -> EwsSetupEnd {
+    let works = |url: &str, with: &str, older_encryption| EwsSetupEnd::Works {
+        url: url.to_owned(),
+        signed_in_with: with.to_owned(),
+        cloud_archive,
+        older_encryption,
+    };
+    let mut older = Vec::new();
     for url in urls {
-        // (What the owner said of older encryption goes with this test's own requests, and no others.)
-        let mut used = false;
-        let mut probed = world.probe(url, who, trusted, false);
-        if agreed && probed == Probed::OlderEncryption {
-            (probed, used) = (world.probe(url, who, trusted, true), true);
-        }
-        match probed {
-            Probed::Works(with) => {
-                return EwsSetupEnd::Works { url: url.clone(), signed_in_with: with.to_owned(), cloud_archive, older_encryption: used };
-            }
-            Probed::Certificate(problem) => return certificate_end(url, problem, cloud_archive),
-            // (What the search found of the online archive holds for the test made again, #1818.)
-            Probed::OlderEncryption => return EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: url.clone(), cloud_archive }),
+        match world.probe(url, who, trusted, false) {
+            Probed::Works(with) => return works(url, with, false),
+            Probed::OlderEncryption => older.push(url),
             // (Only a server that wasn't there makes the next address worth a try.)
-            Probed::Failed(EwsSetupFailure::Unreachable) => last = EwsSetupFailure::Unreachable,
+            Probed::Failed(EwsSetupFailure::Unreachable) => {}
+            // A password turned down is tried nowhere else.
+            Probed::Failed(EwsSetupFailure::SignInRefused) => return EwsSetupEnd::Failed(EwsSetupFailure::SignInRefused),
+            // (Anything else says less than the address before it, which is still to be asked about.)
+            _ if !older.is_empty() => {}
+            Probed::Certificate(problem) => return certificate_end(url, problem, cloud_archive),
             Probed::Failed(failure) => return EwsSetupEnd::Failed(failure),
         }
     }
-    EwsSetupEnd::Failed(last)
+    for url in older {
+        // (What the search found of the online archive holds for the test made again, #1818.)
+        let ask = EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: url.clone(), cloud_archive });
+        if !agreed(url) {
+            return ask;
+        }
+        match world.probe(url, who, trusted, true) {
+            Probed::Works(with) => return works(url, with, true),
+            Probed::Certificate(problem) => return certificate_end(url, problem, cloud_archive),
+            Probed::OlderEncryption => return ask,
+            Probed::Failed(EwsSetupFailure::Unreachable) => {}
+            Probed::Failed(failure) => return EwsSetupEnd::Failed(failure),
+        }
+    }
+    EwsSetupEnd::Failed(EwsSetupFailure::Unreachable)
 }
 
 /// Whether `url` is on one of Microsoft's mail hosts (Exchange Online, Outlook.com).
@@ -301,7 +317,7 @@ fn decide(world: &dyn World, job: &EwsSetupJob, emit: &mut dyn FnMut(EwsSetupEve
         }
         // (Typed, or the address a search found and whose certificate the owner then trusted: what
         // that search found of the online archive holds, #1818.)
-        return test(world, &[job.url.trim().to_owned()], &who, &job.trusted, job.cloud_archive, job.older_encryption);
+        return test(world, &[job.url.trim().to_owned()], &who, &job.trusted, job.cloud_archive, &|_| job.older_encryption);
     }
     let name = if who.username.trim().is_empty() { who.email.trim() } else { who.username.trim() };
     let Ok(secret) = Secret::basic(name, &who.password) else { return EwsSetupEnd::Failed(EwsSetupFailure::BadSettings) };
@@ -339,9 +355,9 @@ fn decide(world: &dyn World, job: &EwsSetupJob, emit: &mut dyn FnMut(EwsSetupEve
             let urls: Vec<String> = found.urls().into_iter().map(str::to_owned).collect();
             // (An online archive kept in Exchange Online is told of, never sent anything, #1818.)
             let cloud = found.archive().is_some_and(|archive| archive.in_exchange_online());
-            // (A yes to older encryption during the search is the mailbox's: the test goes with
-            // it, and the owner isn't asked again, #1881.)
-            test(world, &urls, &who, &job.trusted, cloud, job.older_encryption || search.older_encryption_agreed())
+            // (A yes to older encryption during the search is for the server the question named,
+            // and goes with the test only at an address on that one, #1881.)
+            test(world, &urls, &who, &job.trusted, cloud, &|url| search.older_encryption_agreed(url))
         }
         Outcome::ExchangeOnline => EwsSetupEnd::ExchangeOnline,
         Outcome::Failed(failure) => EwsSetupEnd::Failed(failure_of(failure)),

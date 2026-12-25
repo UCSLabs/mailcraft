@@ -444,24 +444,33 @@ fn answering(world: &Fake, job: EwsSetupJob, answers: Sender<bool>, yes: &[bool]
     })
 }
 
-/// A host of the search that offers only older encryption stops the search there with the
-/// question, before anything is sent to it (#1881); the owner's yes is the mailbox's, and goes
-/// with the test of the account that follows, so it is asked once. The test uses it only where
-/// the Exchange server offers nothing newer, and the account keeps it only then.
+/// The owner is asked about a host of the search that offers only older encryption before anything
+/// is sent to it (#1881), and the yes is for that host and no other (#3109): the Exchange server
+/// found through it is asked about by its own name before a password goes there with older
+/// encryption. One question is enough when both are the same server.
 #[test]
-fn a_search_host_that_offers_only_older_encryption_is_asked_about_there_and_the_yes_goes_with_the_test() {
-    // The Exchange server needs it too: used without a second question, and kept.
+fn a_yes_to_a_search_hosts_older_encryption_is_no_yes_to_the_exchange_server_found_through_it() {
+    let asked = || EwsSetupEvent::Consent { host: "autodiscover.example.org".into(), reason: EwsConsentReason::OlderEncryption };
     let standin = AutodiscoverStandIn::new().route("autodiscover.example.org", Route::OlderOnly(Box::new(document())));
-    let world = Fake::new(standin).scripted(Probed::OlderEncryption).scripted(Probed::Works("basic"));
+    let world = Fake::new(standin).scripted(Probed::OlderEncryption);
     let (job, answers) = standin_job("");
     let (told, sent_before) = answering(&world, job, answers, &[true]);
-    assert_eq!(told[0], EwsSetupEvent::Consent { host: "autodiscover.example.org".into(), reason: EwsConsentReason::OlderEncryption });
+    assert_eq!(told[0], asked());
     assert!(sent_before.is_empty(), "nothing went with a sign-in before the yes: {sent_before:?}");
-    assert_eq!(told.len(), 2, "one question: {told:?}");
+    assert_eq!(ended(&told), EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: EWS.into(), cloud_archive: false }));
+    assert!(world.older.lock().unwrap().iter().all(|older| !older), "the Exchange server was sent the sign-in with older encryption");
+    assert_eq!(world.autodiscover.hosts_sent_credentials(), ["autodiscover.example.org"]);
+    // The Exchange server is that same host: the yes is for it, and the account keeps it.
+    let same = "https://autodiscover.example.org/EWS/Exchange.asmx";
+    let standin = AutodiscoverStandIn::new()
+        .route("autodiscover.example.org", Route::OlderOnly(Box::new(Route::Document(settings(same, same, "exch01.corp.example.org")))));
+    let world = Fake::new(standin).scripted(Probed::OlderEncryption).scripted(Probed::Works("basic"));
+    let (job, answers) = standin_job("");
+    let (told, _) = answering(&world, job, answers, &[true]);
+    assert_eq!((told.len(), &told[0]), (2, &asked()), "one question: {told:?}");
     assert!(matches!(ended(&told), EwsSetupEnd::Works { older_encryption: true, .. }), "{told:?}");
     assert_eq!(world.older.lock().unwrap().as_slice(), [false, true], "newer encryption first, then the owner's yes");
-    assert_eq!(world.autodiscover.hosts_sent_credentials(), ["autodiscover.example.org"]);
-    // The Exchange server offers newer encryption: the yes isn't used, and the account doesn't keep it.
+    // The Exchange server offers newer encryption: nothing more is asked, and the account keeps no yes.
     let standin = AutodiscoverStandIn::new().route("autodiscover.example.org", Route::OlderOnly(Box::new(document())));
     let world = Fake::new(standin).scripted(Probed::Works("basic"));
     let (job, answers) = standin_job("");
@@ -470,24 +479,48 @@ fn a_search_host_that_offers_only_older_encryption_is_asked_about_there_and_the_
     assert_eq!(world.older.lock().unwrap().as_slice(), [false]);
 }
 
-/// A no sends that host nothing, and the search goes on elsewhere; the test goes without older
-/// encryption.
+/// Every address the search found is tried with newer encryption before the owner is asked about
+/// one that offers only older encryption (#3109); a password turned down is still tried nowhere else.
 #[test]
-fn a_no_to_a_search_host_s_older_encryption_goes_on_elsewhere() {
-    let standin =
-        AutodiscoverStandIn::new().route("example.org", Route::OlderOnly(Box::new(document()))).route("autodiscover.example.org", document());
+fn an_address_that_works_with_newer_encryption_is_used_before_older_encryption_is_asked_about() {
+    let search = |second: Probed| {
+        let standin = AutodiscoverStandIn::new().route("autodiscover.example.org", document());
+        let world = Fake::new(standin).scripted(Probed::OlderEncryption).scripted(second);
+        let (job, _) = standin_job("");
+        let end = ended(&run(&world, &job));
+        assert_eq!(world.probes.lock().unwrap().iter().map(|p| p.0.clone()).collect::<Vec<_>>(), [EWS, INTERNAL]);
+        assert!(world.older.lock().unwrap().iter().all(|older| !older));
+        end
+    };
+    let works = search(Probed::Works("ntlm"));
+    assert!(matches!(works, EwsSetupEnd::Works { ref url, older_encryption: false, .. } if url == INTERNAL), "{works:?}");
+    assert_eq!(search(Probed::Failed(EwsSetupFailure::SignInRefused)), EwsSetupEnd::Failed(EwsSetupFailure::SignInRefused));
+    // Neither says more than the first, which is asked about.
+    let question = EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: EWS.into(), cloud_archive: false });
+    for second in [Probed::OlderEncryption, Probed::Failed(EwsSetupFailure::Unreachable), Probed::Failed(EwsSetupFailure::NotExchange)] {
+        assert_eq!(search(second), question);
+    }
+}
+
+/// A no sends that host nothing: the next is asked about, and with none left the end says why.
+/// The domain's web site isn't asked about when its Autodiscover host answers (#3109).
+#[test]
+fn a_no_to_a_search_host_s_older_encryption_sends_it_nothing() {
+    let older = |host: &str| EwsSetupEvent::Consent { host: host.into(), reason: EwsConsentReason::OlderEncryption };
+    let web_site = || Route::OlderOnly(Box::new(document()));
+    let standin = AutodiscoverStandIn::new().route("example.org", web_site()).route("autodiscover.example.org", document());
     let world = Fake::new(standin).scripted(Probed::Works("basic"));
     let (job, answers) = standin_job("");
     let (told, _) = answering(&world, job, answers, &[false]);
-    assert_eq!(told[0], EwsSetupEvent::Consent { host: "example.org".into(), reason: EwsConsentReason::OlderEncryption });
+    assert_eq!(told.len(), 1, "nothing is asked: {told:?}");
     assert!(matches!(ended(&told), EwsSetupEnd::Works { .. }), "{told:?}");
-    assert_eq!(world.older.lock().unwrap().as_slice(), [false]);
     assert_eq!(world.autodiscover.hosts_sent_credentials(), ["autodiscover.example.org"]);
-    // Every place said no to: the end says why.
-    let standin = AutodiscoverStandIn::new().route("autodiscover.example.org", Route::OlderOnly(Box::new(document())));
+    // Every host said no to: the end says why.
+    let standin = AutodiscoverStandIn::new().route("example.org", web_site()).route("autodiscover.example.org", web_site());
     let world = Fake::new(standin);
     let (job, answers) = standin_job("");
-    let (told, _) = answering(&world, job, answers, &[false]);
+    let (told, _) = answering(&world, job, answers, &[false, false]);
+    assert_eq!(told[..2], [older("autodiscover.example.org"), older("example.org")]);
     assert_eq!(ended(&told), EwsSetupEnd::Failed(EwsSetupFailure::OlderEncryption));
     assert!(world.probes.lock().unwrap().is_empty() && world.autodiscover.hosts_sent_credentials().is_empty());
 }

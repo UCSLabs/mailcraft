@@ -147,23 +147,29 @@ check.
 Some older Exchange servers offer only TLS cipher suites in CBC mode without forward secrecy, which
 MailCraft's own TLS (rustls) leaves out (#1881). On Windows the system's TLS still speaks them. When
 a host refuses the usual way twice, and then chooses for the system's TLS one of those suites, the
-search stops at that host and asks the owner, as it does before the sign-in goes to a host
+search leaves it for last. Every other place is tried first with MailCraft's own encryption; only
+when none of them answered is the owner asked, as before the sign-in goes to a host
 (`Step::NeedsYes`, `ConsentReason::OlderEncryption`):
 
-1. Nothing has been sent to the host: the handshake failed before the request.
+1. Nothing has been sent to the host: the handshake failed before the request. With several such
+   hosts, each is asked about by its own name, `autodiscover.<domain>` and the SRV record's hosts
+   before the others (`<domain>` itself is often a web site).
 2. A yes makes the same request again: the usual way first, and only where that is refused again
    through the system's TLS, held to TLS 1.2 with AES, with the certificate checked as on any other
    connection. Only requests to that host carry the yes
-   (`HttpRequest::older_encryption`). It is no yes to the sign-in: a host that may not have the
-   sign-in without a question is still asked about on its own.
-3. The yes is the mailbox's, not the host's, so the owner is asked once. The test of the account
-   that follows tries the Exchange server with MailCraft's own encryption first, and uses the yes
-   only if that server offers nothing newer either; the account keeps the yes only then. Nothing
+   (`HttpRequest::older_encryption`), and a redirect doesn't take it along: the host it leads to is
+   asked the usual way, and about on its own. It is no yes to the sign-in: a host that may not have
+   the sign-in without a question is still asked about on its own.
+3. The yes is for the host the question named and no other. The test of the account that follows
+   tries every address the search found with MailCraft's own encryption first. When only a server
+   that offers nothing newer is left, the yes is used if it was for that very host; if not, the
+   owner is asked again, by that server's name, before anything goes to it. The account keeps a yes
+   only for its own Exchange server, and only when that server needed it. Nothing
    asks the owner to weaken the encryption of an account that doesn't need it: the account's
    settings offer the choice only to an account that uses it, or whose server a Send/Receive found
    to offer nothing newer (File > Info then says so). The yes is taken back when the account's
    server moves to another host.
-4. A no sends that host nothing more, and the search goes on at the next place. The host is not
+4. A no sends that host nothing more, and the next such host is asked about. The host is not
    asked about again in that search. A search where nothing else is found ends with that said
    (`Failure::OlderEncryption`).
 

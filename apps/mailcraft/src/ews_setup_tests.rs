@@ -17,7 +17,7 @@ fn an_answer_refused_for_its_weight_says_so_when_adding_an_account() {
 fn a_search_host_that_offers_only_older_encryption_says_so_for_the_owner_to_be_asked() {
     // Taken as no server at all, the lowest reason, it lost to any other host's answer (the
     // domain's own web site saying 404), and setup ended with "no automatic setup"; now the
-    // search stops there and asks (#1881).
+    // owner can be asked about it (#1881).
     let older = NetError::OlderEncryption { host: "autodiscover.example.org".into() };
     assert_eq!(transport_failure(older), TransportError::OlderEncryption);
 }
