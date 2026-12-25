@@ -20,11 +20,21 @@ const LIMIT: usize = MAX_TRUSTED_SERVERS * 256;
 pub(crate) struct TrustedServers {
     pub(crate) text: String,
     was: String,
+    /// The incoming host the account had when the page opened: the names are trusted only for mail
+    /// that passed this server, so `account.edit` clears them if it changes (#2198).
+    was_host: Option<String>,
 }
 
 /// The names in the field, which commas, semicolons or spaces separate.
 fn names(text: &str) -> Vec<String> {
     text.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).filter(|name| !name.is_empty()).map(str::to_string).collect()
+}
+
+/// A host as `account.edit` compares it when it decides whether the route changed: trimmed, without
+/// a trailing dot, lower case. `None` for an empty one.
+fn host_key(host: &str) -> Option<String> {
+    let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    (!host.is_empty()).then_some(host)
 }
 
 impl TrustedServers {
@@ -34,7 +44,8 @@ impl TrustedServers {
             return None;
         }
         let text = a.trusted_servers.join(", ");
-        Some(TrustedServers { was: text.clone(), text })
+        let was_host = a.incoming.as_ref().and_then(|server| host_key(&server.host));
+        Some(TrustedServers { was: text.clone(), text, was_host })
     }
 
     /// `account.setTrustedServers` for account `id`, when the page changed them.
@@ -60,6 +71,15 @@ impl TrustedServers {
         names(&self.text) != names(&self.was)
     }
 
+    /// Whether Save would drop the names the field still has because the incoming host changed to
+    /// another one: `account.edit` clears them, and the UI resends the list only when the field
+    /// itself changed, so a host-only edit would silently remove them. `proposed_host` is the host
+    /// the incoming-server field now holds. Matches `account.edit`'s own host comparison (#2198).
+    pub(crate) fn will_clear(&self, proposed_host: Option<&str>) -> bool {
+        let proposed = proposed_host.and_then(host_key);
+        !names(&self.text).is_empty() && proposed.is_some() && proposed != self.was_host
+    }
+
     /// Why `account.setTrustedServers` would refuse what the page has, checked before Save
     /// changes anything else.
     pub(crate) fn problem(&self) -> Option<String> {
@@ -80,7 +100,7 @@ impl TrustedServers {
         self.was = self.text.clone();
     }
 
-    pub(crate) fn show(&mut self, ui: &mut Ui, pass: &mut Pass) {
+    pub(crate) fn show(&mut self, ui: &mut Ui, pass: &mut Pass, proposed_host: Option<&str>) {
         let t = &pass.t;
         caption(ui, tl!("Other servers that receive your mail"), t);
         ui.label(
@@ -97,5 +117,13 @@ impl TrustedServers {
             .char_limit(LIMIT)
             .hint_text(tl!("Server names, separated by commas"));
         pass.field(&crate::text_menu::field(ui.add(field)));
+        if self.will_clear(proposed_host) {
+            ui.label(
+                RichText::new(tl!(
+                    "Because you changed your incoming server, saving will remove these names: they are trusted only for the server your mail already passed through. Enter them again for the new server if your mail still passes through them."
+                ))
+                .color(pass.t.orange),
+            );
+        }
     }
 }

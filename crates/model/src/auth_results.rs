@@ -752,9 +752,9 @@ pub fn vouched(account: Option<&Account>, m: &Message) -> bool {
             let Some(result) = words.first() else { return false };
             let names = |wanted: &str| words.iter().any(|word| word.split_once('=').is_some_and(|(key, _)| key.eq_ignore_ascii_case(wanted)));
             // A named server is believed on what it says of DMARC (the setter so promises): its
-            // `compauth` is read only on the account's own placed Exchange Online block (`named`
-            // false), never from a named non-Microsoft filter, where it is nobody's standard
-            // verdict and would grant more than the owner delegated.
+            // `compauth` is read only on the account's own placed block (`named` false), never from
+            // a named non-Microsoft filter, where it is nobody's standard verdict and would grant
+            // more than the owner delegated.
             let property = if result.eq_ignore_ascii_case("dmarc=pass") || (!named && result.eq_ignore_ascii_case("compauth=pass")) {
                 "header.from"
             } else if !verdict_given && result.eq_ignore_ascii_case("dkim=pass") {
@@ -781,12 +781,21 @@ fn verdict_headers<'a>(account: Option<&Account>, m: &'a Message) -> Option<Vec<
     if several { Some(block) } else { block.first().map(|top| vec![*top]) }
 }
 
-/// The DKIM signatures the account's own server says passed: each `dkim=pass` clause of the
-/// headers it gave its verdicts in ([`verdict_headers`]), as its domain (`header.d`, or the domain
-/// of its `header.i`) and the start of the signature it is about (`header.b`, RFC 6008), when the
-/// server wrote it. Empty when the server said nothing, or wrote no such clause.
-pub(crate) fn dkim_passed(account: Option<&Account>, m: &Message) -> Vec<(String, Option<String>)> {
-    let Some(headers) = verdict_headers(account, m) else { return Vec::new() };
+/// Like [`verdict_headers`], but only the account's own server's block, never a server the owner
+/// named ([`named_run`]): for one-click unsubscribe (RFC 8058), which rests on the account's own
+/// server having verified the list's signature, not on a filter's word about the sender.
+fn own_verdict_headers<'a>(account: Option<&Account>, m: &'a Message) -> Option<Vec<&'a str>> {
+    let (block, named) = own_block(account, m, false)?;
+    if named {
+        return None;
+    }
+    let several = account.and_then(incoming_host).is_some_and(|host| provider::authserv_ids(&host).len() > 1);
+    if several { Some(block) } else { block.first().map(|top| vec![*top]) }
+}
+
+/// The `dkim=pass` clauses of `headers`, each as its signer's domain (`header.d`, or the domain of
+/// its `header.i`) and the start of the signature it is about (`header.b`, RFC 6008), when written.
+fn dkim_from(headers: &[&str]) -> Vec<(String, Option<String>)> {
     let parsed: Vec<Vec<String>> = headers.iter().flat_map(|value| clauses(value).0).collect();
     parsed
         .iter()
@@ -801,6 +810,19 @@ pub(crate) fn dkim_passed(account: Option<&Account>, m: &Message) -> Vec<(String
             Some((domain(&signer)?, named("header.b").filter(|b| !b.is_empty())))
         })
         .collect()
+}
+
+/// The DKIM signatures the account's own server (or a server the owner named) says passed: each
+/// `dkim=pass` clause of the headers it gave its verdicts in ([`verdict_headers`]). Empty when the
+/// server said nothing, or wrote no such clause.
+pub(crate) fn dkim_passed(account: Option<&Account>, m: &Message) -> Vec<(String, Option<String>)> {
+    verdict_headers(account, m).map(|headers| dkim_from(&headers)).unwrap_or_default()
+}
+
+/// As [`dkim_passed`], but only from the account's own server's block, never a named server's: for
+/// one-click unsubscribe ([`own_verdict_headers`]).
+pub(crate) fn dkim_passed_by_own_server(account: Option<&Account>, m: &Message) -> Vec<(String, Option<String>)> {
+    own_verdict_headers(account, m).map(|headers| dkim_from(&headers)).unwrap_or_default()
 }
 
 /// What the account's own server says of a message's checks, short and safe to hand to an agent

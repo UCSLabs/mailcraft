@@ -134,6 +134,63 @@ fn the_question_names_what_would_be_stored() {
     assert!(said.contains("with none"), "{said}");
 }
 
+/// Mail delivered straight to a server of `host_domain`, carrying a forged filter result and a
+/// forged `by filter.gateway.example` hop below the server's own genuine hop.
+fn forged_via(host_domain: &str) -> Message {
+    let raw = format!(
+        "Received: from relay.example (relay.example [203.0.113.9]) by smtp.{host_domain} (Postfix) with ESMTPS id 1; Tue, 1 Dec 2026 10:00:02 +0000\r\n\
+Authentication-Results: filter.gateway.example; dmarc=pass header.from=sender.example\r\n\
+Received: from out.sender.example (out.sender.example [198.51.100.9]) by filter.gateway.example (Postfix) with ESMTPS id 2; Tue, 1 Dec 2026 10:00:01 +0000\r\n\
+From: Sender <news@sender.example>\r\nSubject: News\r\n\r\nHello\r\n"
+    );
+    let mut m = mailcraft_mime_model::parse_fetched(raw.as_bytes());
+    m.uid = 7;
+    m
+}
+
+#[test]
+fn changing_the_incoming_host_clears_the_named_servers() {
+    // The named list rests on all the account's mail passing those servers. Once the incoming host
+    // changes, a sender reaching the new server directly can forge the filter's result and hop while
+    // the new server adds its own genuine hop, so the carried-over list would vouch for a spoof
+    // (`auth_results::above_named_hop`). A change of incoming host must clear the list.
+    // First, the forged layout is a real bypass when the list is active at that host:
+    let mut bypass = Session::empty();
+    let there = bypass
+        .run(
+            "account.add",
+            &json!({"email": "ada@newhost.example", "incoming": {"host": "imap.newhost.example"}, "outgoing": {"host": "smtp.newhost.example"}}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    set(&mut bypass, there, json!([NAMED])).unwrap();
+    assert!(vouched(bypass.mailbox.account(there), &forged_via("newhost.example")));
+    // Now the fix: naming the filter at the old host, then changing the incoming host, clears it.
+    let (mut s, id) = session();
+    set(&mut s, id, json!([NAMED])).unwrap();
+    s.run("account.edit", &json!({"id": id, "incoming": {"host": "imap.newhost.example"}})).unwrap();
+    assert_eq!(s.run("account.trustedServers", &json!({"id": id})).unwrap()["servers"], json!([]));
+    assert!(!vouched(s.mailbox.account(id), &forged_via("newhost.example")));
+    // An edit that leaves the incoming host alone keeps the list.
+    let (mut s, id) = session();
+    set(&mut s, id, json!([NAMED])).unwrap();
+    s.run("account.edit", &json!({"id": id, "name": "Work"})).unwrap();
+    assert_eq!(s.run("account.trustedServers", &json!({"id": id})).unwrap()["servers"], json!([NAMED]));
+}
+
+#[test]
+fn a_new_host_and_a_new_list_in_the_same_edit_store_the_new_list() {
+    // The agent path, mirroring the dialog: `account.edit` changes the incoming host (which clears
+    // the old list) and `account.setTrustedServers` then stores the new one. The host-change clear
+    // must not drop a list the same edit means to keep.
+    let (mut s, id) = session();
+    set(&mut s, id, json!([NAMED])).unwrap();
+    s.run("account.edit", &json!({"id": id, "incoming": {"host": "imap.newhost.example"}})).unwrap();
+    set(&mut s, id, json!(["relay.gateway.example"])).unwrap();
+    assert_eq!(s.run("account.trustedServers", &json!({"id": id})).unwrap()["servers"], json!(["relay.gateway.example"]));
+}
+
 #[test]
 fn mail_whose_header_was_not_kept_whole_is_not_placed() {
     let (mut s, id) = session();

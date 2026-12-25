@@ -221,6 +221,44 @@ fn naming_a_trusted_server_reworks_the_warnings() {
 }
 
 #[test]
+fn a_changed_placement_flag_reworks_the_warnings() {
+    // Whether a server's verdict can be read turns on the split placement flags, so a message
+    // re-synced with one changed must have its warnings worked out again rather than served stale.
+    let (mut s, _) = imap(vec![mail("Lin", "lin@harborworks.example", "Flag")]);
+    let m = s.mailbox.messages.get(&id_of(&s, "Flag")).cloned().unwrap();
+    let first = s.sender_warnings(&m, false);
+    assert!(std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&m, false)));
+    let mut changed = m.clone();
+    std::sync::Arc::make_mut(&mut changed).results_hop_kept = !m.results_hop_kept;
+    assert!(!std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&changed, false)));
+}
+
+#[test]
+fn a_later_authentication_result_reworks_the_warnings() {
+    // A named run and `dmarc_failed` read past the first Authentication-Results header, so a change
+    // in a later one must refresh the cached warnings, not only a change in the first.
+    let base = Message {
+        headers: vec![
+            ("Authentication-Results".into(), "mx.lumen.example; spf=pass smtp.mailfrom=harborworks.example".into()),
+            ("Authentication-Results".into(), "mx.lumen.example; dmarc=pass header.from=harborworks.example".into()),
+        ],
+        ..mail("Lin", "lin@harborworks.example", "Later")
+    };
+    let (mut s, _) = imap(vec![base]);
+    let m = s.mailbox.messages.get(&id_of(&s, "Later")).cloned().unwrap();
+    let first = s.sender_warnings(&m, false);
+    assert!(std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&m, false)));
+    // Change the second Authentication-Results header; the first is untouched.
+    let mut changed = m.clone();
+    if let Some(h) =
+        std::sync::Arc::make_mut(&mut changed).headers.iter_mut().filter(|(n, _)| n.eq_ignore_ascii_case("Authentication-Results")).nth(1)
+    {
+        h.1 = "mx.lumen.example; dmarc=fail header.from=harborworks.example".into();
+    }
+    assert!(!std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&changed, false)));
+}
+
+#[test]
 fn the_knowledge_follows_another_mailbox() {
     let (mut s, _) = imap(vec![]);
     s.run("people.new", &json!({"displayName": "Lin Zhao", "email": "lin.zhao@harborworks.example"})).unwrap();

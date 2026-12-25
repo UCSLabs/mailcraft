@@ -85,6 +85,37 @@ fn the_names_can_be_cleared_as_the_host_changes() {
 }
 
 #[test]
+fn changing_the_host_warns_and_clears_the_names() {
+    let (mut a, imap, _) = app();
+    a.session.run("account.setTrustedServers", &json!({"id": imap, "servers": ["filter.gateway.example"]})).unwrap();
+    let mut w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();
+    // No warning while the incoming host is unchanged.
+    assert!(!w.trusted_servers.as_ref().unwrap().will_clear(Some("imap.mail.example")));
+    // A different incoming host, the names left as they are: the page warns they will be removed.
+    w.incoming.host = "imap.other.example".into();
+    let proposed = w.incoming.server().map(|server| server.host);
+    assert!(w.trusted_servers.as_ref().unwrap().will_clear(proposed.as_deref()));
+    // Saving the host-only edit clears them: account.edit does, and the field didn't change, so the
+    // dialog sends no setTrustedServers to put them back.
+    assert!(w.act(&mut a, Action::Go), "{}", w.error);
+    assert_eq!(host(&a, imap), "imap.other.example");
+    assert!(kept(&a, imap).is_empty());
+}
+
+#[test]
+fn a_new_host_with_new_names_in_one_save_keeps_the_new_names() {
+    let (mut a, imap, _) = app();
+    a.session.run("account.setTrustedServers", &json!({"id": imap, "servers": ["old.gateway.example"]})).unwrap();
+    let mut w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();
+    w.incoming.host = "imap.other.example".into();
+    w.trusted_servers.as_mut().unwrap().text = "new.gateway.example".into();
+    // account.edit clears on the host change, then setTrustedServers stores the newly typed list.
+    assert!(w.act(&mut a, Action::Go), "{}", w.error);
+    assert_eq!(host(&a, imap), "imap.other.example");
+    assert_eq!(kept(&a, imap), ["new.gateway.example"]);
+}
+
+#[test]
 fn a_name_typed_many_times_is_sent_once() {
     let (mut a, imap, _) = app();
     let mut w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();

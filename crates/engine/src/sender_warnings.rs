@@ -187,9 +187,14 @@ fn forget(written_to: &mut HashMap<String, u32>, addresses: Vec<String>) -> bool
     gone
 }
 
-/// How much of the topmost `Authentication-Results` header a fingerprint reads: the rules read
-/// no more than this of it (`auth_results`, 4,000 characters), and it is hashed for every row.
+/// How much of each `Authentication-Results` header a fingerprint reads: the rules read no more
+/// than this of one (`auth_results`, 4,000 characters), and it is hashed for every row.
 const MAX_RESULTS_HASHED: usize = 4_096;
+
+/// How many `Authentication-Results` headers a fingerprint reads, in order: a named run and
+/// `dmarc_failed` read past the first, so a change in a later one must refresh the row too. A
+/// message with more is marked as such, so adding one past the cap still refreshes it.
+const MAX_RESULTS_HEADERS_HASHED: usize = 64;
 
 /// What a message's warnings were worked out from: who sent it, where it is and the server of
 /// its account, what that server said, and whether its body is here. The body's links are
@@ -204,8 +209,16 @@ fn fingerprint(m: &Message, account: Option<&Account>) -> u64 {
     // [`internal`] reads `fresh_stamps`): a message re-synced with any of these changed must refresh
     // its warnings, or a stale vouch could outlast the reason for it.
     (m.hops_kept, m.results_hop_kept, m.results_ends_kept, m.results_asides_kept, m.fresh_stamps, m.headers_cut).hash(&mut hasher);
-    let results = m.header("Authentication-Results");
-    results.map(|v| v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes())).hash(&mut hasher);
+    // Every Authentication-Results header the checks read, in order, each bounded — not only the
+    // first: a named run and `dmarc_failed` read later ones, so a change there must refresh the row.
+    let mut results = m.header_values("Authentication-Results");
+    let mut count = 0usize;
+    for v in results.by_ref().take(MAX_RESULTS_HEADERS_HASHED) {
+        count = count.saturating_add(1);
+        v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes()).hash(&mut hasher);
+    }
+    // The count, and whether there are more than were hashed, so adding one still refreshes the row.
+    (count, results.next().is_some()).hash(&mut hasher);
     (m.body.html.as_ref().map(String::len), m.body_is_kept()).hash(&mut hasher);
     hasher.finish()
 }

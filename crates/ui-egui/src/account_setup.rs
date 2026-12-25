@@ -2893,8 +2893,9 @@ impl AccountSetup {
             if let Some(senders) = self.senders.as_mut() {
                 senders.show(ui, &t, &signatures);
             }
+            let proposed_host = self.incoming.server().map(|server| server.host);
             if let Some(servers) = self.trusted_servers.as_mut() {
-                servers.show(ui, pass);
+                servers.show(ui, pass, proposed_host.as_deref());
             }
             if let Some((_, color)) = self.color.as_mut() {
                 caption(ui, tl!("Colour"), &t);

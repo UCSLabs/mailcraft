@@ -2893,6 +2893,11 @@ msgid "Be careful with this message."
 msgstr "Soyez prudent avec ce message."
 
 #. interface
+#: crates/ui-egui/src/account_setup/trusted_servers.rs
+msgid "Because you changed your incoming server, saving will remove these names: they are trusted only for the server your mail already passed through. Enter them again for the new server if your mail still passes through them."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "Before anything changes, a copy of your whole mailbox is saved next to it, with today's date in its name."

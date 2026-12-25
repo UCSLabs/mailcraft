@@ -100,6 +100,46 @@ fn one_click_needs_a_passing_signature_that_covers_both_headers() {
 }
 
 #[test]
+fn a_named_filters_dkim_does_not_sign_for_one_click() {
+    // #2198: one click rests on the account's own server having verified the list's signature, not
+    // on a server the owner named for its word on a sender. A named filter's `dkim=pass` is believed
+    // for the sender, but must not enable one click.
+    let mut named = account();
+    named.trusted_servers = vec!["filter.gateway.example".into()];
+    let list = ("List-Unsubscribe", "<https://news.example/u/7f3a>");
+    // A placed named run: the account's own hop above the filter's result, the filter's hop below.
+    let m = Message {
+        from: Address::new("Lumen News", "letter@news.example"),
+        uid: 1,
+        headers: vec![
+            (
+                "Received".into(),
+                "from relay.lumen.example (relay.lumen.example [192.0.2.1]) by mx.lumen.example with ESMTPS id 1; Tue, 3 Nov 2026 10:00:02 +0000"
+                    .into(),
+            ),
+            ("Authentication-Results".into(), "filter.gateway.example; dkim=pass header.d=news.example".into()),
+            (
+                "Received".into(),
+                "from out.news.example (out.news.example [198.51.100.9]) by filter.gateway.example with ESMTPS id 2; Tue, 3 Nov 2026 10:00:01 +0000"
+                    .into(),
+            ),
+            (list.0.into(), list.1.into()),
+            (POST.0.into(), POST.1.into()),
+            ("DKIM-Signature".into(), SIGNED.into()),
+        ],
+        hops_kept: true,
+        results_ends_kept: true,
+        results_hop_kept: true,
+        ..Message::default()
+    };
+    // The named filter's dkim IS believed for the sender...
+    assert!(!crate::auth_results::dkim_passed(Some(&named), &m).is_empty());
+    // ...but one click does not honour it (own server only).
+    assert!(!signed_for_one_click(Some(&named), &m));
+    assert_eq!(way(Some(&named), &m), Some(Way::Page { url: "https://news.example/u/7f3a".into() }));
+}
+
+#[test]
 fn a_second_unsubscribe_header_above_the_signed_one_offers_nothing() {
     // DKIM signs from the bottom up: one added on top would be read while the bottom one passes.
     let added = ("List-Unsubscribe", "<https://collect.example/u>");
