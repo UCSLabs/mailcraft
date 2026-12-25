@@ -2406,20 +2406,19 @@ mod event {
             }
         }
 
-        /// The host its server's link to join by (or a file's) goes to, when that is said to be a
-        /// Teams meeting's and isn't: there is no joining by it (#3038 review).
-        pub(super) fn false_server_link(&self) -> Option<String> {
-            mailcraft_model::OnlineMeeting { provider: self.provider, join_url: self.join_url.clone() }.not_teams().filter(|_| self.online)
+        /// The host a link of it goes to that claims to be Teams and isn't, for which there is no
+        /// joining it: as `Event::not_teams` has it for the event as it is kept.
+        pub(crate) fn not_teams(&self) -> Option<String> {
+            self.not_teams_beside(|| mailcraft_model::teams::false_join(&self.description))
         }
 
-        /// The host the link it would be joined by goes to when it claims to be Teams and isn't:
-        /// its server's, or when that gave none, its description's (as `Event::not_teams` has it
-        /// for the event as it is kept).
-        pub(crate) fn not_teams(&self) -> Option<String> {
-            match mailcraft_model::OnlineMeeting::clean_link(&self.join_url) {
-                Some(_) => self.false_server_link(),
-                None => mailcraft_model::teams::false_join(&self.description),
+        /// [`EventForm::not_teams`], where `described` is the host its description's copy of a
+        /// Teams invitation goes to, if it holds one.
+        pub(super) fn not_teams_beside(&self, described: impl FnOnce() -> Option<String>) -> Option<String> {
+            if !self.online {
+                return described();
             }
+            mailcraft_model::OnlineMeeting { provider: self.provider, join_url: self.join_url.clone() }.not_teams_beside(described)
         }
 
         /// How much it matters, whether it is (to be) a Teams meeting, and the link to join by.
@@ -3183,7 +3182,8 @@ mod event {
             // A join link that claims to be Teams and isn't, its server's or in its description:
             // said first, in the words the reading pane has for it. There is no joining by it, and
             // no copying it (#3038 review).
-            let false_link = self.false_server_link();
+            let false_link = self.not_teams_beside(|| held.not_teams.clone());
+            // (Said of a description beside a real Teams link too, which is still joined by.)
             if let Some(host) = false_link.as_ref().or(held.not_teams.as_ref()) {
                 let (lead, rest) = crate::reading::not_teams_said(host);
                 crate::reading::remote::notice(t.red, &t).show(ui, |ui| {

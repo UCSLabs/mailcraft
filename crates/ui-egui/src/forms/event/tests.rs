@@ -1051,9 +1051,9 @@ fn links_leave_out_only_the_teams_link_the_teams_row_shows() {
     let mut f = form(evil);
     assert_eq!(f.join_shown(&Held::of(&f.location, &f.description)).as_deref(), Some(evil));
     assert!(listed(&f).iter().any(|link| link == evil), "a link that goes elsewhere");
-    assert_eq!((f.not_teams().as_deref(), f.false_server_link().as_deref()), (Some("login.evil.example"), Some("login.evil.example")));
+    assert_eq!(f.not_teams().as_deref(), Some("login.evil.example"));
     f.online = false;
-    assert_eq!(f.false_server_link(), None, "the row is hidden");
+    assert_eq!(f.not_teams_beside(|| None), None, "the row is hidden");
     assert_eq!(form(TEAMS_JOIN).not_teams(), None);
 }
 
@@ -1066,9 +1066,15 @@ fn a_link_that_claims_to_be_teams_and_is_not_is_joined_and_copied_from_nowhere()
     let evil = "https://login.evil.example/join";
     let today = |link: &str| format!("Microsoft Teams meeting\nJoin: {link}\nSystem reference<{TEAMS_JOIN}>\n");
     let online = |join_url: &str| Some(mailcraft_model::OnlineMeeting { join_url: join_url.into(), ..Default::default() });
-    // Its server's or its file's link, or the one of its description, a real one beside it.
-    let kinds =
-        [("server", online(evil), String::new()), ("block", None, teams_block(evil)), ("today", None, today(evil) + &teams_block(TEAMS_JOIN))];
+    let other = mailcraft_model::OnlineMeeting { provider: mailcraft_model::OnlineProvider::Other, join_url: "https://evil.example/room".into() };
+    // Its server's or its file's link, or the one of its description, a real one beside it, or
+    // another service's.
+    let kinds = [
+        ("server", online(evil), String::new()),
+        ("block", None, teams_block(evil)),
+        ("today", None, today(evil) + &teams_block(TEAMS_JOIN)),
+        ("other", Some(other), teams_block(evil)),
+    ];
     for (kind, online, description) in kinds {
         let mut app = crate::MailApp::new(session(), crate::Services::default());
         app.autosave = false;
@@ -1108,7 +1114,11 @@ fn a_link_that_claims_to_be_teams_and_is_not_is_joined_and_copied_from_nowhere()
             let on = harness.query_all_by_label(label).filter(|node| !node.accesskit_node().is_disabled()).count();
             assert_eq!(on, 0, "{kind}: {label}");
         }
-        assert_eq!(harness.query_all_by_label("Copy Link").count(), usize::from(kind == "server"), "{kind}");
+        assert_eq!(harness.query_all_by_label("Copy Link").count(), usize::from(matches!(kind, "server" | "other")), "{kind}");
+        // The window's state, which a request reads, is what the event says.
+        let session = &harness.state().session;
+        let form = EventForm::edit(session, &json!({"id": id})).unwrap();
+        assert_eq!((form.not_teams().as_deref(), session.mailbox.event(id).unwrap().not_teams()), (Some("login.evil.example"), form.not_teams()));
     }
 }
 
@@ -1126,13 +1136,27 @@ fn todays_teams_block_is_joined_by_its_short_address() {
 /// which the calendar's menu, the ribbon and the reminder run (#3038 review).
 #[test]
 fn every_way_to_join_keeps_a_wrapped_link_as_it_is_written() {
-    use egui_kittest::kittest::Queryable as _;
     let safe = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fmeet%2F1&data=05";
+    joined_every_way(None, &teams_block(safe), safe);
+}
+
+/// A meeting of another service, whose description says nothing of Teams, is joined every way too.
+#[test]
+fn every_way_joins_another_services_meeting() {
+    let zoom = "https://zoom.example.com/j/123456789?pwd=AbC";
+    let online = mailcraft_model::OnlineMeeting { provider: mailcraft_model::OnlineProvider::Other, join_url: zoom.into() };
+    joined_every_way(Some(online), &format!("Join Zoom Meeting\n{zoom}\nMeeting ID: 123 456 789"), zoom);
+}
+
+/// An event held `online`, with `description`, is joined by `link`: with `ui.joinMeeting`, and with
+/// Join in its window, whose Copy Link copies it.
+fn joined_every_way(online: Option<mailcraft_model::OnlineMeeting>, description: &str, link: &str) {
+    use egui_kittest::kittest::Queryable as _;
     let mut app = crate::MailApp::new(session(), crate::Services::default());
     app.autosave = false;
     let id = app.session.mailbox.events.values().next().unwrap().id;
     let event = app.session.mailbox.event_mut(id).unwrap();
-    (event.online, event.location, event.description) = (None, String::new(), teams_block(safe));
+    (event.online, event.location, event.description) = (online, String::new(), description.into());
     let mut harness = egui_kittest::Harness::builder()
         .with_accessibility_check(false)
         .allow_missing_glyphs()
@@ -1149,7 +1173,7 @@ fn every_way_to_join_keeps_a_wrapped_link_as_it_is_written() {
     harness.run_steps(8);
     let _ = harness.state_mut().execute("ui.dismissReminder", json!({"all": true}));
     let told = harness.state_mut().execute("ui.joinMeeting", json!({"event": id})).unwrap();
-    assert_eq!(told["url"], safe);
+    assert_eq!(told["url"], link);
     harness.state_mut().execute("ui.openWindow", json!({"event": id})).unwrap();
     harness.run_steps(5);
     let copy = harness.query_by_label("Copy Link").expect("Copy Link").rect().center();
@@ -1171,7 +1195,7 @@ fn every_way_to_join_keeps_a_wrapped_link_as_it_is_written() {
             }
         }
     }
-    assert_eq!((opened, copied), (vec![safe.to_string()], vec![safe.to_string()]));
+    assert_eq!((opened, copied), (vec![link.to_string()], vec![link.to_string()]));
 }
 
 /// A meeting whose description has links to different Teams meetings has no Join anywhere: not in

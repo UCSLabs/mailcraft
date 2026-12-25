@@ -106,6 +106,37 @@ fn a_meetings_link_to_join_by_is_its_servers_else_its_descriptions_teams_link() 
     assert!(!fake.is_online() && !Event::default().is_online());
 }
 
+/// A link that isn't known to be Teams (another service's, or one whose place is hidden) doesn't
+/// speak for the meeting: a description that is a copy of a Teams invitation going elsewhere
+/// turns its Join off. Only a real Teams link does, and one beside no such copy is joined.
+#[test]
+fn a_fake_teams_description_turns_off_a_link_that_is_not_teams() {
+    let evil = "https://login.evil.example/join";
+    let hidden = "https://protect-eu.mimecast.com/s/AbCd";
+    let meeting = |provider: OnlineProvider, join_url: &str, description: &str| Event {
+        description: description.into(),
+        online: Some(OnlineMeeting { provider, join_url: join_url.into() }),
+        ..Default::default()
+    };
+    for fake in [block(evil), format!("Microsoft Teams meeting\r\nJoin: {evil}\r\n")] {
+        for (provider, link) in [(OnlineProvider::Other, "https://evil.example/room"), (OnlineProvider::Other, JOIN), (OnlineProvider::Teams, hidden)]
+        {
+            let event = meeting(provider, link, &fake);
+            assert_eq!((event.link_to_join(), event.not_teams().as_deref()), (None, Some("login.evil.example")), "{link}");
+        }
+        for real in [JOIN, "https://gov.teams.microsoft.us/l/meetup-join/1", &safe(&[JOIN])] {
+            let event = meeting(OnlineProvider::Teams, real, &fake);
+            assert_eq!((event.link_to_join(), event.not_teams()), (Some((OnlineProvider::Teams, real.to_string())), None), "{real}");
+        }
+    }
+    let zoom = "https://zoom.example.com/j/123456789?pwd=AbC";
+    for text in [String::new(), format!("Join the meeting\r\n{zoom}\r\nMeeting ID: 123 456 789\r\n"), block(JOIN)] {
+        let event = meeting(OnlineProvider::Other, zoom, &text);
+        assert_eq!((event.link_to_join(), event.not_teams()), (Some((OnlineProvider::Other, zoom.to_string())), None), "{text}");
+    }
+    assert!(meeting(OnlineProvider::Teams, hidden, &block(hidden)).link_to_join().is_some());
+}
+
 /// A Safe Links address that stands for each of `targets`.
 fn safe(targets: &[&str]) -> String {
     let query: Vec<String> =

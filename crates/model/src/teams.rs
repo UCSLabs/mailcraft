@@ -392,6 +392,13 @@ pub fn names_teams(text: &str) -> bool {
     says(scanned(text), NAMES_TEAMS)
 }
 
+/// Whether `address` is a web address whose real place can be read and is Teams, all of it: more
+/// than not being known to go elsewhere ([`goes_elsewhere`]), which one that hides where it goes
+/// isn't either.
+pub(crate) fn goes_to_teams(address: &str) -> bool {
+    !link_targets_whole(address).0.is_empty() && goes_elsewhere(address).is_none()
+}
+
 /// The host `address` goes to, when that is a web address whose real place can be read and is
 /// not Teams: through Safe Links naming several, the first that isn't; and when it names Teams
 /// but leaves out another link it stands for, which can't be judged (more than are read, or one
