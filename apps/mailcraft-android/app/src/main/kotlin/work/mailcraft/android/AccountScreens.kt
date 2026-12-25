@@ -43,6 +43,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -227,8 +229,9 @@ internal fun AccountsPage(texts: Texts, accounts: List<AccountItem>, ui: Account
                 actions.onSignInAgain(account)
                 onAdd()
             }
-            if (account.id in ui.googleNeeded) {
-                TextButton(onClick = again) { Text(texts.t("Sign in again")) }
+            if (account.id in ui.googleNeeded && account.id !in ui.googleRenamed) {
+                val named = signInAgainTo(texts, account)
+                TextButton(onClick = again, modifier = Modifier.semantics { contentDescription = named }) { Text(texts.t("Sign in again")) }
             }
             if (account.microsoft) {
                 PermissionKind.entries.forEach { kind ->
@@ -276,8 +279,8 @@ internal fun WithAppNotices(
     content: @Composable () -> Unit,
 ) {
     val refused = accounts.firstOrNull { it.id in ui.passwordsNeeded }
-    val over = accounts.firstOrNull { it.id in ui.googleNeeded }
-    val notices = ui.savingOff || ui.saveFailed || ui.interrupted != null || refused != null || over != null || ui.googleAccessRemains
+    val over = accounts.any { it.id in ui.googleNeeded }
+    val notices = ui.savingOff || ui.saveFailed || ui.interrupted != null || refused != null || over || ui.googleAccessRemains
     Column(modifier = Modifier.fillMaxSize()) {
         if (notices) {
             Column(modifier = Modifier.statusBarsPadding().padding(horizontal = Gutter, vertical = Gap)) {
@@ -288,7 +291,7 @@ internal fun WithAppNotices(
                     NoticeCard(texts.t("MailCraft couldn't save your latest changes yet. It will try again; if the app closes first they may be lost."))
                     TextButton(onClick = actions.onRetrySave) { Text(texts.t("Retry")) }
                 }
-                GoogleNotices(texts, ui.googleAccessRemains, over, actions, onRestart)
+                GoogleNotices(texts, ui, accounts, actions, onRestart)
                 if (refused != null) {
                     PasswordNotice(texts, refused, ui.passwordSaid[refused.id], actions.mail)
                 }

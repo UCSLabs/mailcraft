@@ -100,7 +100,7 @@ internal class AccountsController(
         }
     }
 
-    /** Google didn't confirm that a removed account's sign-in is over: the owner is told where to end it. */
+    /** Google may still give access that nothing here uses: the owner is told where to end it. */
     fun googleAccessRemains() = ui.update { it.copy(googleAccessRemains = true) }
 
     private fun dismissInterrupted() = ui.update { it.copy(interrupted = null) }
@@ -286,6 +286,7 @@ internal class AccountsController(
                 passwordsNeeded = state.needed.intersect(passwords),
                 passwordSaid = state.said,
                 googleNeeded = state.needed.intersect(googles),
+                googleRenamed = state.renamed,
                 syncProblems = state.problems,
             )
         }
@@ -297,6 +298,8 @@ internal class AccountsController(
         val which = accounts().find { it.id == account } ?: return@update state
         if (which.passwordSignIn) return@update state.copy(passwordsNeeded = state.passwordsNeeded + account)
         if (which.provider == SignInProvider.Google) {
+            // (The core knows whether signing in again helps.)
+            scope.launch { readSyncState() }
             return@update state.copy(googleNeeded = state.googleNeeded + account)
         }
         val over = PermissionKind.entries.associate { StatusKey(account, it) to PermissionStatus.SignInNeeded }

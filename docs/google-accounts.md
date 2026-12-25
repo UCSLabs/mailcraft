@@ -323,7 +323,14 @@ only (`https://mail.google.com/ openid email`).
 Removing the account from the phone revokes its sign-in, as on the desktop. Google then ends every
 sign-in the owner gave this project, so MailCraft on their other devices asks them to sign in again.
 When Google says a sign-in is over (`invalid_grant`), the phone deletes it, sends it no more and
-asks once for a new one.
+asks once for a new one. Any other refusal of a renewal keeps the sign-in. When Google names another
+address than the account's (an administrator renamed it), the phone stops asking with that sign-in
+and says to remove the account and add it again; the removal still revokes it.
+
+The phone revokes nothing but a removed account's sign-in. A sign-in it finished and then didn't
+keep, one it couldn't read when the account was removed, and those that **Remove local data** takes off the
+phone stay valid at Google, as ending one would sign the owner's computer out too: the app says so,
+and that MailCraft can be removed under **Third-party connections** in the Google Account.
 
 ### Which value goes where
 

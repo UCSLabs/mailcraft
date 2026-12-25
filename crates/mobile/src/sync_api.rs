@@ -247,7 +247,12 @@ impl Core {
                 return Err(fail(lang, words("The sign-in didn't work. Try again.")));
             }
         };
-        self.adopt_tokens(account, tokens).await
+        let given = (provider == OAuthProvider::Google).then(|| self.given());
+        self.adopt_tokens(account, tokens).await?;
+        if let Some(given) = given {
+            given.kept();
+        }
+        Ok(())
     }
 }
 
@@ -269,7 +274,9 @@ impl Core {
 pub(crate) fn adopt_refusal(lang: Lang, adopted: Adopted) -> Option<String> {
     let text = match adopted {
         Adopted::Kept => return None,
-        Adopted::WrongPerson => words("That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."),
+        Adopted::WrongPerson => words(
+            "That sign-in is for another address than this account's, so nothing was kept. If your provider changed the address, remove this account and add it again.",
+        ),
         Adopted::Refused => words("The account can't be signed in now."),
     };
     Some(lang.t(text).to_string())

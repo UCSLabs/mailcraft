@@ -43,18 +43,34 @@ internal fun GoogleForm(texts: Texts, state: AddAccountState.Form, actions: Acco
     Button(onClick = actions.onSignIn, modifier = Modifier.fillMaxWidth()) { Text(texts.t("Sign in with Google")) }
 }
 
-/** An account that was removed while Google kept its sign-in, and one ([over]) whose sign-in Google no longer takes. */
+/**
+ * What there is to say of Google's sign-ins: access that may stand there though nothing here uses it, the
+ * accounts Google no longer lets in ([AccountsUi.googleNeeded]), and those whose address was changed there.
+ */
 @Composable
-internal fun GoogleNotices(texts: Texts, accessRemains: Boolean, over: AccountItem?, actions: AccountActions, onRestart: () -> Unit) {
-    if (accessRemains) {
-        NoticeCard(texts.t("The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."))
+internal fun GoogleNotices(texts: Texts, ui: AccountsUi, accounts: List<AccountItem>, actions: AccountActions, onRestart: () -> Unit) {
+    if (ui.googleAccessRemains) {
+        NoticeCard(texts.t("Google may still give MailCraft access to your account. If you use MailCraft with it nowhere else, remove MailCraft in your Google Account under Third-party connections."))
         TextButton(onClick = actions.onDismissGoogleAccess) { Text(texts.t("OK")) }
     }
-    if (over != null) {
+    val (renamed, over) = accounts.filter { it.id in ui.googleNeeded }.partition { it.id in ui.googleRenamed }
+    if (renamed.isNotEmpty()) {
+        NoticeCard(
+            texts.t("Google now has another address for {address}, so nothing is sent or received. Remove the account and add it again.")
+                .replace("{address}", renamed.joinToString { it.email }),
+        )
+    }
+    if (over.isNotEmpty()) {
         NoticeCard(
             texts.t("Google no longer lets MailCraft in for {address}. Nothing is sent or received until you sign in again.")
-                .replace("{address}", over.email),
+                .replace("{address}", over.joinToString { it.email }),
         )
-        TextButton(onClick = { actions.onSignInAgain(over); onRestart() }) { Text(texts.t("Sign in again")) }
+        over.forEach { account ->
+            TextButton(onClick = { actions.onSignInAgain(account); onRestart() }) { Text(signInAgainTo(texts, account)) }
+        }
     }
 }
+
+/** Sign in again, naming the account it is for. */
+internal fun signInAgainTo(texts: Texts, account: AccountItem): String =
+    texts.t("Sign in again to {address}").replace("{address}", account.email)

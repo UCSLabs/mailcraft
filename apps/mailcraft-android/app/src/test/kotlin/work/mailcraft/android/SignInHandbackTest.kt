@@ -217,6 +217,27 @@ class SignInHandbackTest {
     }
 
     @Test
+    fun aSignInTheSystemCutShortIsToldWhenTheAppIsOpenedAgainWithoutItsPage() {
+        val record = java.io.File(tmp.newFolder("w"), "pending")
+        PendingSignIn(record).save(SignInProvider.Google.record("gina@example.org"))
+        val told = mutableListOf<String>()
+        // An hour later, and before the core is open.
+        val handback = SignInHandback(PendingSignIn(record, now = { record.lastModified() + 60 * 60 * 1000L }))
+        handback.windowOpened()
+        handback.interrupted = { told.add(it) }
+        handback.windowOpened()
+        assertEquals(listOf(SignInProvider.Google to "gina@example.org"), told.map { SignInProvider.ofRecord(it) })
+        // Its page coming back after that says nothing more.
+        assertFalse(handback.deliver("work.mailcraft.android:/oauth2redirect?state=s&code=c"))
+        assertEquals(1, told.size)
+        // A window that opens while this process's own sign-in waits leaves its record.
+        val ticket = checkNotNull(handback.begin("ada@example.org"))
+        handback.windowOpened()
+        assertTrue(record.exists() && told.size == 1)
+        handback.end(ticket)
+    }
+
+    @Test
     fun aStrangersAddressWithNoSignInUnderWayTellsNothing() {
         val handback = SignInHandback(PendingSignIn(java.io.File(tmp.newFolder("q"), "pending")))
         val told = mutableListOf<String>()

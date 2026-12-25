@@ -96,6 +96,9 @@ class SettingsScreenshotTest {
     fun removeQuestion() = four("settings_remove_question") { SettingsShots.RemoveQuestion(Removal.Asking) }
 
     @Test
+    fun removeQuestionGoogle() = four("settings_remove_question_google") { SettingsShots.RemoveQuestion(Removal.Asking, google = true) }
+
+    @Test
     fun removeQuestionFailed() = four("settings_remove_question_failed") { SettingsShots.RemoveQuestion(Removal.Failed) }
 
     @Test

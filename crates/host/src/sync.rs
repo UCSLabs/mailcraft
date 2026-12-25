@@ -100,6 +100,8 @@ pub struct SendReceive {
     /// Accounts whose password (or refresh token) a server refused: what the credential store may still hold for them
     /// (it wouldn't let go of it) isn't read again in this session.
     refused: HashSet<Id>,
+    /// The refresh tokens of accounts whose provider names another address now ([`Self::renamed`]).
+    renamed: HashMap<Id, Secret>,
     /// Set to stop the run under way at its next safe place.
     cancel: Arc<AtomicBool>,
     running: Option<Running>,
@@ -129,6 +131,7 @@ impl Default for SendReceive {
             passwords: HashMap::new(),
             outgoing_passwords: HashMap::new(),
             refused: HashSet::new(),
+            renamed: HashMap::new(),
             cancel: Arc::default(),
             running: None,
             opening: None,
@@ -371,6 +374,7 @@ impl SendReceive {
         self.passwords.clear();
         self.outgoing_passwords.clear();
         self.refused.clear();
+        self.renamed.clear();
         self.drop_run();
     }
 
@@ -382,6 +386,7 @@ impl SendReceive {
         self.passwords.remove(&account);
         self.outgoing_passwords.remove(&account);
         self.refused.remove(&account);
+        self.renamed.remove(&account);
         self.held.remove(&account);
         if self.running_account() == Some(account) {
             self.drop_run();
@@ -439,7 +444,7 @@ impl SendReceive {
         }
         // The newest refresh token is the account's, for mail and Graph alike.
         if !tokens.refresh.is_empty() {
-            self.refused.remove(&account);
+            self.signed_in_anew(ctx, a);
             self.remember(session, ctx, account, &tokens.refresh);
         }
         self.tokens.insert(account, mailcraft_engine::sync_driver::kept_for_session(tokens, ctx.now_s));
@@ -468,7 +473,7 @@ impl SendReceive {
         if tokens.refresh.is_empty() {
             return Adopted::Kept;
         }
-        self.refused.remove(&account);
+        self.signed_in_anew(ctx, a);
         self.remember(session, ctx, account, &tokens.refresh);
         match self.tokens.get_mut(&account) {
             Some(kept) => kept.refresh.clone_from(&tokens.refresh),
@@ -558,6 +563,39 @@ impl SendReceive {
             store.delete(&secret_key("refresh", a));
         }
         true
+    }
+
+    /// A renewal from `used` named another address than the account's: its owner's address was changed
+    /// at the provider. The token is set aside, so that no later round asks with it, and is kept
+    /// for the account's removal to give back.
+    pub fn address_changed(&mut self, session: &Session, ctx: &Context, account: Id, used: &Secret) {
+        let Some(a) = session.mailbox.account(account).filter(|a| over_imap(a) && a.oauth.is_some()) else { return };
+        if self.grant_refused(session, ctx, account, used) {
+            self.renamed.insert(account, used.clone());
+            if ctx.remember {
+                self.store(ctx, &secret_key("renamed", a), used);
+            }
+        }
+    }
+
+    /// The refresh token set aside for an account whose address was changed at its provider: this
+    /// session's, else the credential store's.
+    pub fn renamed(&self, ctx: &Context, a: &Account) -> Option<Secret> {
+        let kept = || ctx.secrets.filter(|_| ctx.remember)?.get(&secret_key("renamed", a)).map(|t| t.as_str().into());
+        self.renamed.get(&a.id).cloned().or_else(kept)
+    }
+
+    /// `a` signs in anew: nothing said of its last sign-in stands.
+    fn signed_in_anew(&mut self, ctx: &Context, a: &Account) {
+        self.refused.remove(&a.id);
+        // (Looked for in the store at the session's first sign-in of the account alone.)
+        let first = !self.tokens.contains_key(&a.id);
+        if (self.renamed.remove(&a.id).is_some() || first)
+            && over_imap(a)
+            && let Some(store) = ctx.secrets
+        {
+            store.delete(&secret_key("renamed", a));
+        }
     }
 
     /// A password of `a`'s (`kind`: `password`, or `smtp` for the outgoing server's own): this
@@ -1078,6 +1116,9 @@ impl SendReceive {
         if let Some(tokens) = renewal.tokens
             && self.adopt_tokens(session, ctx, account, tokens) == Adopted::WrongPerson
         {
+            if let Some(used) = &leg.refresh {
+                self.address_changed(session, ctx, account, used);
+            }
             return Taken::WrongPerson { account };
         }
         if renewal.sign_in_refused

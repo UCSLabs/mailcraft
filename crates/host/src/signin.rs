@@ -225,6 +225,8 @@ pub enum Why {
 pub enum Page {
     Tokens(Tokens),
     Ended(Ending),
+    /// Called off, but only once the provider had given the sign-in: it stands there, and is kept nowhere here.
+    TooLate,
     Refused(FavoritesRefusal),
     NoBrowser,
     /// Could not start: in the program's words.
@@ -280,7 +282,7 @@ pub fn google_page(
     on_page(platform, landed, armer, cancel, OAuthProvider::Google, &|open, via| match sign_in_google_phone_via(
         endpoints, oauth, hint, open, cancel, via,
     ) {
-        Ok(_) if cancel.load(Ordering::Acquire) => Page::Ended(Ending::Cancelled),
+        Ok(_) if cancel.load(Ordering::Acquire) => Page::TooLate,
         Ok(tokens) => Page::Tokens(tokens),
         Err(end) => Page::Ended(end),
     })
@@ -394,7 +396,7 @@ pub fn restore_refresh(platform: &dyn Platform, email: &str, before: Option<&str
 
 /// Take away the sign-in kept for `account` on this phone, an account that isn't a Microsoft one.
 pub fn forget_for(platform: &dyn Platform, account: &Account) -> Result<(), SecretError> {
-    platform.secrets().map_or(Ok(()), |store| store.remove(&secret_key("refresh", account)))
+    platform.secrets().map_or(Ok(()), |store| store.remove(&secret_key("refresh", account)).and(store.remove(&secret_key("renamed", account))))
 }
 
 /// Take back every sign-in kept for the account at `email`.

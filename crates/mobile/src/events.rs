@@ -42,8 +42,9 @@ pub enum Event {
     MessageFetched { message: u64 },
     /// A message the owner opened couldn't be fetched, and why: the app says so in its own words.
     FetchFailed { message: u64, reason: FetchFailure },
-    /// A Google account was removed, but Google didn't confirm that its sign-in is over: the owner is
-    /// told where to end it themselves.
+    /// Google may still give MailCraft access that nothing here uses: an account was removed (alone, or
+    /// with everything on the phone) without Google confirming that its sign-in is over, or a sign-in
+    /// was given and then not kept. The owner is told where to end it themselves.
     GoogleAccessRemains,
 }
 

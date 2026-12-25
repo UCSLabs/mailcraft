@@ -218,7 +218,7 @@ impl Core {
         let landed = armer.arm();
         let reply = Queue::<Page>::new();
         let platform = self.native.clone();
-        let job_reply = reply.clone();
+        let (job_reply, sink) = (reply.clone(), self.sink());
         let job = move || match google {
             Some(oauth) => signin::google_page(platform.as_ref(), &oauth, landed, &armer, &endpoints, &hint, &cancel),
             None => signin::page(platform.as_ref(), landed, &armer, &endpoints, &hint, why, &cancel),
@@ -226,6 +226,10 @@ impl Core {
         // (A panic in the job is an answer, not a wait that never ends.)
         let spawned = std::thread::Builder::new().name("mailcraft-sign-in".to_string()).spawn(move || {
             let page = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).unwrap_or(Page::Unable("the sign-in stopped unexpectedly"));
+            // (Google gave a sign-in that is of no use here: said from this thread, as nobody may wait any more.)
+            if matches!(page, Page::TooLate | Page::Ended(Ending::MailNotAllowed)) {
+                sink.push(crate::Event::GoogleAccessRemains);
+            }
             job_reply.push(page);
         });
         if spawned.is_err() {
@@ -389,6 +393,7 @@ impl Core {
             Page::NoBrowser => return Ok(PermissionOutcome::NoBrowser),
             Page::Unable(why) => return Ok(not_granted(why)),
             Page::Ended(_) => return Ok(not_granted("the sign-in stopped unexpectedly")),
+            Page::TooLate => return Ok(PermissionOutcome::Cancelled),
         };
         // The owner picks the account on Microsoft's page: somebody else's sign-in is not this account's.
         if tokens.someone_else(&email, "") {
@@ -581,6 +586,7 @@ impl Core {
         let tokens = match page {
             Page::Tokens(tokens) => tokens,
             Page::Ended(end) => return Ok(Err(ending_outcome(end))),
+            Page::TooLate => return Ok(Err(SignInOutcome::Cancelled)),
             Page::NoBrowser => return Ok(Err(SignInOutcome::NoBrowser)),
             Page::Unable(why) => return Ok(Err(failed(why))),
             Page::Refused(_) => return Ok(Err(failed("the sign-in stopped unexpectedly"))),

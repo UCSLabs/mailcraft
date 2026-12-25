@@ -8460,8 +8460,20 @@ msgstr "Google 未授予 MailCraft 访问您邮件的权限。请重新登录，
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
+msgid "Google may still give MailCraft access to your account. If you use MailCraft with it nowhere else, remove MailCraft in your Google Account under Third-party connections."
+msgstr "Google 可能仍允许 MailCraft 访问您的账户。如果您没有在其他地方通过 MailCraft 使用此账户，请在您的 Google 账户的第三方连接中移除 MailCraft。"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
 msgid "Google no longer lets MailCraft in for {address}. Nothing is sent or received until you sign in again."
 msgstr "Google 不再允许 MailCraft 访问 {address}。在您重新登录之前，不会发送或接收任何邮件。"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Google now has another address for {address}, so nothing is sent or received. Remove the account and add it again."
+msgstr "Google 上 {address} 的地址已更改，因此不会发送或接收任何邮件。请移除该账户，然后重新添加。"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -11414,6 +11426,12 @@ msgstr "MailCraft {version} 未安装；当前仍使用原版本。"
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "此构建版本尚未配置 MailCraft 的 Google 桌面应用注册。"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "MailCraft's access at Google stays until you end it in your Google Account. To end it from this phone, remove the Google account under Accounts first."
+msgstr "MailCraft 在 Google 的访问权限会一直保留，直到您在 Google 账户中将其终止。要从此手机终止，请先在“账户”中移除 Google 账户。"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -19550,7 +19568,7 @@ msgid "Sign in"
 msgstr "登录"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Sign in again"
 msgstr "重新登录"
@@ -19578,6 +19596,12 @@ msgstr "请先重新登录"
 #, fuzzy
 msgid "Sign in again to create a separate account in MailCraft."
 msgstr "再次登录以在 MailCraft 中创建单独的帐户。"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Sign in again to {address}"
+msgstr "重新登录 {address}"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -21116,7 +21140,13 @@ msgid "That printer can't be printed to."
 msgstr "无法在该打印机上打印。"
 
 #. what a command says
-#: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
+#: crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "That sign-in is for another address than this account's, so nothing was kept. If your provider changed the address, remove this account and add it again."
+msgstr "该登录属于另一个地址，而不是此账户的地址，因此未保留任何内容。如果您的提供商更改了地址，请移除此账户，然后重新添加。"
+
+#. what a command says
+#: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs
 #, fuzzy
 msgid "That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."
 msgstr "该登录属于他人的邮箱，不是此账户的。未保存任何内容。"
@@ -21241,8 +21271,8 @@ msgstr "该账户需要重新登录。"
 msgid "The account is gone"
 msgstr "该账户已不存在"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/ui-egui/src/google_revoke.rs
+#. interface
+#: crates/ui-egui/src/google_revoke.rs
 #, fuzzy
 msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
 msgstr "账户已删除，但无法在 Google 撤销其登录。请在您的 Google 账户的“第三方连接”下移除 MailCraft。"

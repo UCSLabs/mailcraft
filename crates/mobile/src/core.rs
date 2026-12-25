@@ -494,8 +494,10 @@ impl Core {
     /// [`Core::sign_ins_notice_shown`]; until it does, every removal says it again.
     pub async fn delete_local_data(&self) -> Result<DataRemoved, CoreError> {
         let keep = self.keep.clone();
-        let sync = self.sync.clone();
+        let (sync, sink) = (self.sync.clone(), self.sink());
         self.call(move |session| {
+            // (Not given back at Google, which would end the owner's sign-ins on other devices: told.)
+            let google = session.mailbox.accounts.iter().any(crate::google::is_google);
             // Both are tried, so that one failing doesn't leave the other undone.
             let signed_in = sync.forget_sign_ins(session);
             let removed = match &keep {
@@ -513,7 +515,12 @@ impl Core {
                 keep.reset(session);
             }
             let forgotten = match (signed_in, removed) {
-                (Ok(forgotten), Ok(())) => forgotten,
+                (Ok(forgotten), Ok(())) => {
+                    if google {
+                        sink.push(Event::GoogleAccessRemains);
+                    }
+                    forgotten
+                }
                 (Err(reason), _) | (_, Err(reason)) => return Err(CoreError::Failed { reason }),
             };
             Ok(if forgotten.some_may_remain {

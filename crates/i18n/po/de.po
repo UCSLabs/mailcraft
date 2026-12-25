@@ -8084,8 +8084,20 @@ msgstr "Google hat MailCraft keinen Zugriff auf Ihre E-Mails gegeben. Melden Sie
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
+msgid "Google may still give MailCraft access to your account. If you use MailCraft with it nowhere else, remove MailCraft in your Google Account under Third-party connections."
+msgstr "Google gewährt MailCraft möglicherweise noch Zugriff auf Ihr Konto. Wenn Sie MailCraft nirgendwo sonst damit verwenden, entfernen Sie MailCraft in Ihrem Google-Konto unter den Verbindungen zu Drittanbietern."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
 msgid "Google no longer lets MailCraft in for {address}. Nothing is sent or received until you sign in again."
 msgstr "Google lässt MailCraft für {address} nicht mehr zu. Bis Sie sich erneut anmelden, wird nichts gesendet oder empfangen."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Google now has another address for {address}, so nothing is sent or received. Remove the account and add it again."
+msgstr "Google hat jetzt eine andere Adresse für {address}, daher wird nichts gesendet oder empfangen. Entfernen Sie das Konto und fügen Sie es erneut hinzu."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -10871,6 +10883,12 @@ msgstr "MailCraft {version} wurde nicht installiert: Diese Version ist weiterhin
 #: crates/ui-egui/src/account_setup.rs
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "Die Google-Desktop-Registrierung von MailCraft ist für diesen Build noch nicht eingerichtet."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "MailCraft's access at Google stays until you end it in your Google Account. To end it from this phone, remove the Google account under Accounts first."
+msgstr "Der Zugriff von MailCraft bei Google bleibt bestehen, bis Sie ihn in Ihrem Google-Konto beenden. Um ihn von diesem Telefon aus zu beenden, entfernen Sie zuerst das Google-Konto unter Konten."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -18646,7 +18664,7 @@ msgid "Sign in"
 msgstr "Anmelden"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Sign in again"
 msgstr "Erneut anmelden"
@@ -18672,6 +18690,12 @@ msgstr "Melden Sie sich zuerst erneut an"
 #, fuzzy
 msgid "Sign in again to create a separate account in MailCraft."
 msgstr "Melden Sie sich erneut an, um ein separates Konto in MailCraft zu erstellen."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Sign in again to {address}"
+msgstr "Erneut bei {address} anmelden"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -20135,7 +20159,13 @@ msgid "That printer can't be printed to."
 msgstr "Auf diesem Drucker kann nicht gedruckt werden."
 
 #. what a command says
-#: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
+#: crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "That sign-in is for another address than this account's, so nothing was kept. If your provider changed the address, remove this account and add it again."
+msgstr "Diese Anmeldung gehört zu einer anderen Adresse als der dieses Kontos, daher wurde nichts gespeichert. Wenn Ihr Anbieter die Adresse geändert hat, entfernen Sie dieses Konto und fügen Sie es erneut hinzu."
+
+#. what a command says
+#: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs
 msgid "That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."
 msgstr "Diese Anmeldung gehört zum Postfach einer anderen Person, nicht zu dem dieses Kontos. Es wurde nichts gespeichert."
 
@@ -20250,8 +20280,8 @@ msgstr "Das Konto muss erneut angemeldet werden."
 msgid "The account is gone"
 msgstr "Das Konto ist nicht mehr vorhanden"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/ui-egui/src/google_revoke.rs
+#. interface
+#: crates/ui-egui/src/google_revoke.rs
 #, fuzzy
 msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
 msgstr "Das Konto wurde entfernt, aber die Anmeldung konnte bei Google nicht widerrufen werden. Entfernen Sie MailCraft in Ihrem Google-Konto unter Verbindungen zu Drittanbietern."

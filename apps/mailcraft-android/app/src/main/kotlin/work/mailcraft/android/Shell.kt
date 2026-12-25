@@ -421,7 +421,7 @@ private fun AccountDialogs(texts: Texts, data: ShellData, actions: AccountAction
 @Composable
 private fun SpaceQuestion(texts: Texts, data: ShellData, actions: SettingsActions) {
     data.settingsUi.space?.let { SpaceDialog(texts, it, actions) }
-    RemovalDialogs(texts, data.settingsUi.removal, actions)
+    RemovalDialogs(texts, data.settingsUi.removal, data.accounts.any { it.provider == SignInProvider.Google }, actions)
 }
 
 private val FabGap = Arrangement.spacedBy(12.dp)

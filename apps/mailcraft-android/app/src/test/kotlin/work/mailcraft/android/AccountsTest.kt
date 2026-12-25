@@ -45,7 +45,9 @@ private class FakeApi : NoMailApi() {
 
     var needed = setOf<ULong>()
 
-    override suspend fun syncState() = SyncState(needed, emptyList())
+    var renamed = setOf<ULong>()
+
+    override suspend fun syncState() = SyncState(needed, emptyList(), renamed = renamed)
 
     override suspend fun signInGoogle(email: String, keep: KeepChoice): SignInResult {
         googles.add(email)
@@ -160,9 +162,10 @@ class AccountsTest {
         api.signedIn = SignInResult.SignedIn(9u, gina.email, gina.name)
         rig.actions.onSignIn()
         assertTrue(rig.ui.googleNeeded.isEmpty())
-        // And said again while the app is open.
+        // And said again while the app is open; this time the address was changed at Google.
+        api.renamed = setOf(9u)
         rig.controller.signInNeeded(9u)
-        assertEquals(setOf<ULong>(9u), rig.ui.googleNeeded)
+        assertEquals(setOf<ULong>(9u) to setOf<ULong>(9u), rig.ui.googleNeeded to rig.ui.googleRenamed)
     }
 
     @Test

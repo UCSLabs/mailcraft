@@ -12,6 +12,7 @@ use mailcraft_model::{Account, OAuth, OAuthProvider, Server};
 use serde_json::json;
 
 use crate::accounts::{SignInOutcome, SignIns, add_new, failed, take_back};
+use crate::events::EventSink;
 use crate::limits::DownloadSettings;
 use crate::{Core, CoreError, Event};
 
@@ -38,6 +39,25 @@ fn new_account(address: &str, name: &str) -> serde_json::Value {
         "incoming": server(incoming), "outgoing": server(outgoing),
         "keepOffline": crate::settings::MOBILE_KEEP_OFFLINE,
     })
+}
+
+/// A sign-in Google has given that no account here has yet. Dropped before one has it (refused, called
+/// off, somebody else's), the app is told that it stands at Google: it isn't given back there, as that
+/// would end the owner's sign-ins on other devices too.
+pub(crate) struct Given(Option<EventSink>);
+
+impl Given {
+    pub(crate) fn kept(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for Given {
+    fn drop(&mut self) {
+        if let Some(sink) = self.0.take() {
+            sink.push(Event::GoogleAccessRemains);
+        }
+    }
 }
 
 impl SignIns {
@@ -78,6 +98,7 @@ impl Core {
             Ok(signed) => signed,
             Err(outcome) => return Ok(outcome),
         };
+        let given = self.given();
         let name = tokens.name.clone();
         let (for_call, called) = (address.clone(), name.clone());
         let (platform, sync, lang) = (self.native.clone(), self.sync.clone(), self.lang());
@@ -96,7 +117,10 @@ impl Core {
                     Some(Err(why)) => Some(why.to_string()),
                     _ => crate::sync_api::adopt_refusal(lang, sync.adopt(s, account, tokens)),
                 };
-                let Some(why) = refused else { return Ok(Ok(account)) };
+                let Some(why) = refused else {
+                    given.kept();
+                    return Ok(Ok(account));
+                };
                 // Nothing of a refused sign-in stays: what was kept before is put back.
                 if sync.remembers() && signin::keep_for(platform.as_ref(), &kept, before.as_deref()).is_err() {
                     let _ = signin::keep_for(platform.as_ref(), &kept, None);
@@ -118,6 +142,11 @@ impl Core {
 }
 
 impl Core {
+    /// Google has given a sign-in ([`Given`]).
+    pub(crate) fn given(&self) -> Given {
+        Given(Some(self.sink()))
+    }
+
     /// The endpoints of Google's sign-in: mail, and who signs in.
     pub(crate) fn google_endpoints(&self, oauth: &OAuth) -> Endpoints {
         self.signins.at(Endpoints::of(oauth))
@@ -130,7 +159,7 @@ impl Core {
         let (grant, forgotten) = self
             .call(move |s| {
                 let gone = s.mailbox.account(account).cloned().ok_or(CoreError::Internal)?;
-                let grant = sync.refresh_for(s, account);
+                let grant = sync.grant_of(s, &gone);
                 s.run("account.remove", &json!({"id": account})).map_err(CoreError::from)?;
                 sync.cancel_fetches(Some(account));
                 sync.forget_account(s, account);
@@ -138,8 +167,11 @@ impl Core {
             })
             .await?;
         // (No other account here goes with it: the mailbox holds one account for an address.)
-        if let Some(grant) = grant {
-            self.give_back(grant);
+        match grant {
+            Ok(Some(grant)) => self.give_back(grant),
+            Ok(None) => {}
+            // (It couldn't be read, so it can't be given back: the owner is told instead.)
+            Err(()) => self.sink().push(Event::GoogleAccessRemains),
         }
         if forgotten { Ok(()) } else { Err(CoreError::Failed { reason: SIGN_IN_LEFT.to_string() }) }
     }

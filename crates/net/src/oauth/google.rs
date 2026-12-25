@@ -247,11 +247,10 @@ pub fn refresh_google_phone_at(endpoints: &Endpoints, oauth: &OAuth, refresh_tok
     }
     let fields = [("grant_type", "refresh_token"), ("client_id", id), ("refresh_token", refresh_token)];
     exchange(&endpoint, &fields, refresh_token, id, &[refresh_token], false).map_err(|refused| match refused.error {
-        // Only a word about the grant ends the sign-in, which is then deleted: one about this program's
-        // registration (`invalid_client`) is not the owner's to mend by signing in.
-        NetError::Proto(ProtoError::Auth(why)) if refused.about == About::Other && why.to_string() != GOOGLE_REFRESH_REVOKED => {
-            NetError::Proto(ProtoError::Rejected(why))
-        }
+        // `invalid_grant` alone ends the sign-in, which is then deleted. Any other no (to this program's
+        // registration, to what was asked, or tokens without mail) says nothing against it: it is
+        // kept, and the no is said.
+        NetError::Proto(ProtoError::Auth(why)) if why.to_string() != GOOGLE_REFRESH_REVOKED => NetError::Proto(ProtoError::Rejected(why)),
         error => error,
     })
 }

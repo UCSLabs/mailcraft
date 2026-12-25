@@ -523,7 +523,9 @@ internal data class AccountsUi(
     val googleOffered: Boolean = false,
     /** The Google accounts whose sign-in is over: the owner has to sign in again. */
     val googleNeeded: Set<ULong> = emptySet(),
-    /** A Google account was removed and Google didn't confirm that its sign-in is over. */
+    /** Those of them whose address was changed at Google: only adding the account again helps. */
+    val googleRenamed: Set<ULong> = emptySet(),
+    /** Google may still give MailCraft access that nothing on this phone uses. */
     val googleAccessRemains: Boolean = false,
 )
 

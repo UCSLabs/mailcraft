@@ -8465,8 +8465,20 @@ msgstr "A Google nem adott hozzáférést a MailCraftnak a leveleihez. Jelentkez
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
+msgid "Google may still give MailCraft access to your account. If you use MailCraft with it nowhere else, remove MailCraft in your Google Account under Third-party connections."
+msgstr "Lehet, hogy a Google még hozzáférést ad a MailCraftnak az Ön fiókjához. Ha máshol nem használja vele a MailCraftot, távolítsa el a MailCraftot a Google-fiókjában, a harmadik felek kapcsolatai között."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
 msgid "Google no longer lets MailCraft in for {address}. Nothing is sent or received until you sign in again."
 msgstr "A Google már nem engedi be a MailCraftot ide: {address}. Semmi nem lesz elküldve vagy fogadva, amíg újra be nem jelentkezik."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Google now has another address for {address}, so nothing is sent or received. Remove the account and add it again."
+msgstr "A Google-nál most más cím tartozik ehhez: {address}, ezért semmi nem lesz elküldve vagy fogadva. Távolítsa el a fiókot, és adja hozzá újra."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -11422,6 +11434,12 @@ msgstr "MailCraft {version} nem volt telepítve: ez a verzió még mindig az egy
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "A MailCraft Google Desktop regisztrációja még nincs beállítva ehhez az épülethez."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "MailCraft's access at Google stays until you end it in your Google Account. To end it from this phone, remove the Google account under Accounts first."
+msgstr "A MailCraft hozzáférése a Google-nál megmarad, amíg a Google-fiókjában meg nem szünteti. Ha erről a telefonról szeretné megszüntetni, előbb távolítsa el a Google-fiókot a Fiókok alatt."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -19561,7 +19579,7 @@ msgid "Sign in"
 msgstr "Bejelentkezés"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Sign in again"
 msgstr "Írja alá újra!"
@@ -19589,6 +19607,12 @@ msgstr "Előbb jelentkezzen be újra"
 #, fuzzy
 msgid "Sign in again to create a separate account in MailCraft."
 msgstr "Jelentkezzen be újra egy külön fiók létrehozásához a MailCraftban."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Sign in again to {address}"
+msgstr "Újbóli bejelentkezés ide: {address}"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -21127,7 +21151,13 @@ msgid "That printer can't be printed to."
 msgstr "Erre a nyomtatóra nem lehet nyomtatni."
 
 #. what a command says
-#: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
+#: crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "That sign-in is for another address than this account's, so nothing was kept. If your provider changed the address, remove this account and add it again."
+msgstr "Ez a bejelentkezés más címhez tartozik, mint ez a fiók, ezért semmi nem lett megőrizve. Ha a szolgáltató megváltoztatta a címet, távolítsa el ezt a fiókot, és adja hozzá újra."
+
+#. what a command says
+#: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs
 #, fuzzy
 msgid "That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."
 msgstr "Másik postafiókhoz jelentkezett be. A MailCraft nem mentette a bejelentkezést."
@@ -21252,8 +21282,8 @@ msgstr "A fiókba újra be kell jelentkezni."
 msgid "The account is gone"
 msgstr "A fiók már nincs meg"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/ui-egui/src/google_revoke.rs
+#. interface
+#: crates/ui-egui/src/google_revoke.rs
 #, fuzzy
 msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
 msgstr "A fiók eltávolítva, de a bejelentkezését nem sikerült visszavonni a Google-nél. A Google-fiókjában távolítsa el a MailCraftot a Harmadik felek kapcsolatai alatt."

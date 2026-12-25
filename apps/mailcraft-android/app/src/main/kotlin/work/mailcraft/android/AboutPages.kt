@@ -126,9 +126,9 @@ internal fun SpaceCard(texts: Texts, ask: SpaceAsk, actions: SettingsActions) {
     }
 }
 
-/** Asked before everything kept on the phone is removed. */
+/** Asked before everything kept on the phone is removed; [google]: an account here signs in with Google. */
 @Composable
-internal fun RemoveDataCard(texts: Texts, removal: Removal, actions: SettingsActions) {
+internal fun RemoveDataCard(texts: Texts, removal: Removal, google: Boolean, actions: SettingsActions) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(modifier = Modifier.padding(Gutter), verticalArrangement = Arrangement.spacedBy(Gutter)) {
             Text(texts.t("Remove all local data?"), style = MaterialTheme.typography.titleMedium)
@@ -136,6 +136,12 @@ internal fun RemoveDataCard(texts: Texts, removal: Removal, actions: SettingsAct
                 texts.t("All mail and every account kept on this phone are removed, with every sign-in. Nothing is deleted from your mail provider's servers. This can't be undone."),
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (google) {
+                Text(
+                    texts.t("MailCraft's access at Google stays until you end it in your Google Account. To end it from this phone, remove the Google account under Accounts first."),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             if (removal == Removal.Failed) {
                 Text(
                     texts.t("Not everything could be removed. Some of it is still here. Try again."),
@@ -168,11 +174,11 @@ internal fun RemovalNoticeCard(texts: Texts, message: String, actions: SettingsA
 
 /** The questions that float over whatever Settings screen is showing. */
 @Composable
-internal fun RemovalDialogs(texts: Texts, removal: Removal, actions: SettingsActions) {
+internal fun RemovalDialogs(texts: Texts, removal: Removal, google: Boolean, actions: SettingsActions) {
     when (removal) {
         Removal.Asking, Removal.Working, Removal.Failed ->
             Dialog(onDismissRequest = actions.onRemoveCancel) {
-                Box(modifier = Modifier.verticalScroll(rememberScrollState())) { RemoveDataCard(texts, removal, actions) }
+                Box(modifier = Modifier.verticalScroll(rememberScrollState())) { RemoveDataCard(texts, removal, google, actions) }
             }
         is Removal.Notice ->
             Dialog(onDismissRequest = actions.onRemoveNoticeRead) {

@@ -59,6 +59,9 @@ internal object AccountShots {
 
     private val gina = AccountItem(9u, "gina@example.org", "gina@example.org", folders, microsoft = false, provider = SignInProvider.Google)
 
+    private val gus = gina.copy(id = 10u, name = "gus@example.org", email = "gus@example.org")
+    private val gwen = gina.copy(id = 11u, name = "gwen@example.org", email = "gwen@example.org")
+
     @Composable
     fun GoogleForm(notice: Notice? = null, again: Boolean = false) = Themed {
         val form = AddAccountState.Form(if (again) gina.email else "", notice, provider = SignInProvider.Google, again = gina.takeIf { again })
@@ -74,12 +77,15 @@ internal object AccountShots {
         Box(modifier = Modifier.fillMaxSize().padding(24.dp)) { RemoveAccountCard(EnglishTexts, gina, none) }
     }
 
-    /** A Google account whose sign-in is over, and the notice after one was removed. */
+    /** Google accounts whose sign-in is over, one whose address was changed, and the notice of access that may stand. */
     @Composable
     fun GoogleAccounts() = Themed {
         AppShell(
             EnglishTexts,
-            data(AccountsUi(googleNeeded = setOf(gina.id), googleAccessRemains = true), accounts = listOf(gina)),
+            data(
+                AccountsUi(googleNeeded = setOf(gina.id, gus.id, gwen.id), googleRenamed = setOf(gwen.id), googleAccessRemains = true),
+                accounts = listOf(gina, gus, gwen),
+            ),
             ShellActions(onFolder = { _, _ -> }, onLanguage = {}),
             initialNav = NavState().openPage(SettingsPage.Accounts),
         )

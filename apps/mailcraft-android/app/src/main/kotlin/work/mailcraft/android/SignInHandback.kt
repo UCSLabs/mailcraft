@@ -101,6 +101,14 @@ internal class SignInHandback(private val pending: PendingSignIn? = null) {
     }
 
     /**
+     * A window opened. A record that is there without a sign-in of this process is of one the system cut
+     * short: it is told now, once, however long ago, whether or not its page ever comes back.
+     */
+    fun windowOpened() {
+        if (!live.get()) pending?.take(Long.MAX_VALUE)?.let(::tellInterrupted)
+    }
+
+    /**
      * A sign-in (for [email]: should the app be closed meanwhile, the next start knows) or a grant
      * (null) begins. Gives its ticket, which alone [end]s it; null while another is under way, which is
      * left exactly as it is: one at a time, as the core has it.
@@ -161,8 +169,8 @@ internal class SignInHandback(private val pending: PendingSignIn? = null) {
  * The record that a sign-in was under way: the address it is for, in a file in the app's private
  * no-backup storage, and nothing else (no state, no verifier, no token: the Rust side keeps those in
  * memory, so a sign-in the system cut short can't be finished, only started again). It is made when the
- * sign-in begins and removed when it ends; one still there at the next start is a lost sign-in. A
- * record is believed for ten minutes (the sign-in itself waits five).
+ * sign-in begins and removed when it ends; one still there at the next start is a lost sign-in. An
+ * address that comes back is believed to be its own for ten minutes (the sign-in itself waits five).
  */
 internal class PendingSignIn(private val file: File, private val now: () -> Long = System::currentTimeMillis) {
     fun save(email: String) {
@@ -182,13 +190,16 @@ internal class PendingSignIn(private val file: File, private val now: () -> Long
         }
     }
 
-    /** The address of the lost sign-in, once: the record is taken. Null when there is none or it is too old. */
-    fun take(): String? =
+    /**
+     * The address of the lost sign-in, once: the record is taken. Null when there is none or it is older
+     * than [most].
+     */
+    fun take(most: Long = MAX_AGE_MILLIS): String? =
         try {
             if (!file.isFile) {
                 null
             } else {
-                val fresh = now() - file.lastModified() in 0..MAX_AGE_MILLIS
+                val fresh = now() - file.lastModified() in 0..most
                 val email = file.readText().take(MAX_EMAIL)
                 file.delete()
                 email.takeIf { fresh }

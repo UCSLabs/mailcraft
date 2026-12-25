@@ -685,6 +685,10 @@ impl SyncHost {
             self.note_keys(inner);
             if adopted == Adopted::WrongPerson {
                 // What a token of somebody else's mailbox brought is nobody's here.
+                if let Some(used) = &job.refresh {
+                    inner.sr.address_changed(session, &ctx, account, used);
+                    self.note_keys(inner);
+                }
                 self.no_sign_in(inner, account);
                 return self.job_failed(inner, session, account, job.what, FetchFailure::SignInNeeded, &[]);
             }

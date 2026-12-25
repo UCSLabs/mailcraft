@@ -8484,8 +8484,20 @@ msgstr "Google-მა MailCraft-ს თქვენს ფოსტაზე წ
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
 #, fuzzy
+msgid "Google may still give MailCraft access to your account. If you use MailCraft with it nowhere else, remove MailCraft in your Google Account under Third-party connections."
+msgstr "შესაძლოა, Google MailCraft-ს თქვენს ანგარიშზე წვდომას ისევ აძლევდეს. თუ MailCraft-ს ამ ანგარიშით სხვაგან არ იყენებთ, წაშალეთ MailCraft თქვენს Google ანგარიშში, მესამე მხარის კავშირებში."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
 msgid "Google no longer lets MailCraft in for {address}. Nothing is sent or received until you sign in again."
 msgstr "Google MailCraft-ს {address}-ზე აღარ უშვებს. ხელახლა შესვლამდე არაფერი იგზავნება და არაფერი მიიღება."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Google now has another address for {address}, so nothing is sent or received. Remove the account and add it again."
+msgstr "Google-ს {address}-ისთვის ახლა სხვა მისამართი აქვს, ამიტომ არაფერი იგზავნება და არაფერი მიიღება. წაშალეთ ანგარიში და ხელახლა დაამატეთ."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -11441,6 +11453,12 @@ msgstr "MailCraft {version} არ დაინსტალირდა: აქ 
 #, fuzzy
 msgid "MailCraft's Google Desktop registration is not yet configured for this build."
 msgstr "MailCraft-ის Google Desktop რეგისტრაცია ამ ანაწყობში ჯერ არ არის კონფიგურირებული."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
+#, fuzzy
+msgid "MailCraft's access at Google stays until you end it in your Google Account. To end it from this phone, remove the Google account under Accounts first."
+msgstr "MailCraft-ის წვდომა Google-ში რჩება, სანამ მას თქვენს Google ანგარიშში არ შეწყვეტთ. ამ ტელეფონიდან შესაწყვეტად ჯერ წაშალეთ Google ანგარიში ანგარიშების განყოფილებაში."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -19594,7 +19612,7 @@ msgid "Sign in"
 msgstr "შესვლა"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Sign in again"
 msgstr "ხელახლა შესვლა"
@@ -19622,6 +19640,12 @@ msgstr "ჯერ ხელახლა შედით"
 #, fuzzy
 msgid "Sign in again to create a separate account in MailCraft."
 msgstr "ხელახლა შედით MailCraft-ში ცალკე ანგარიშის შესაქმნელად."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt
+#, fuzzy
+msgid "Sign in again to {address}"
+msgstr "ხელახლა შესვლა: {address}"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -21160,7 +21184,13 @@ msgid "That printer can't be printed to."
 msgstr "ამ პრინტერზე ბეჭდვა შეუძლებელია."
 
 #. what a command says
-#: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
+#: crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "That sign-in is for another address than this account's, so nothing was kept. If your provider changed the address, remove this account and add it again."
+msgstr "ეს შესვლა ამ ანგარიშისგან განსხვავებულ მისამართს ეკუთვნის, ამიტომ არაფერი შენახულა. თუ პროვაიდერმა მისამართი შეცვალა, წაშალეთ ეს ანგარიში და ხელახლა დაამატეთ."
+
+#. what a command says
+#: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs
 #, fuzzy
 msgid "That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."
 msgstr "ეს შესვლა ვიღაც სხვის საფოსტო ყუთს ეკუთვნის და არა ამ ანგარიშს. არაფერი შენახულა."
@@ -21285,8 +21315,8 @@ msgstr "ანგარიშში ხელახლა უნდა შეხ
 msgid "The account is gone"
 msgstr "ანგარიში აღარ არსებობს"
 
-#. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/GoogleScreens.kt crates/ui-egui/src/google_revoke.rs
+#. interface
+#: crates/ui-egui/src/google_revoke.rs
 #, fuzzy
 msgid "The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."
 msgstr "ანგარიში წაიშალა, მაგრამ მისი შესვლა Google-ში ვერ გაუქმდა. თქვენს Google ანგარიშში წაშალეთ MailCraft განყოფილებაში „მესამე მხარის კავშირები“."

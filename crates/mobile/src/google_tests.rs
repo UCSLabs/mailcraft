@@ -334,3 +334,169 @@ fn a_refused_verifier_and_a_sign_in_called_off_leave_nothing() {
     assert_eq!(sign_in(&rig, ""), SignInOutcome::Cancelled);
     assert_eq!((server.asked(), rig.secrets_kept(), accounts(&rig).len()), (1, 0, 0));
 }
+
+/// Whether a kept sign-in survives a renewal that Google answers with `body`.
+fn survives(status: u16, body: &'static str) -> bool {
+    let google = TokenServer::start(move |_| (status, body.to_string()));
+    let (imap, smtp) = servers(vec![]);
+    let mut mailbox = Mailbox::with_local_account("Ada", "ada@example.org");
+    let server = |port| Some(Server { host: "127.0.0.1".into(), port, security: Security::None });
+    let a = &mut mailbox.accounts[0];
+    (a.kind, a.username) = (AccountKind::Imap, "ada@example.org".into());
+    (a.incoming, a.outgoing) = (server(imap.port), server(smtp.port));
+    a.oauth = Some(OAuth { provider: OAuthProvider::Google, ..Default::default() });
+    let key = mailcraft_host::secrets::secret_key("refresh", a);
+    let platform = FakePlatform::new();
+    platform.secrets.kept.lock().unwrap().push((key.clone(), "refresh-1".into()));
+    let core = phone_with(&platform, mailbox, &google);
+    let _ = block_on(core.background_sync(10_000));
+    assert!(google.asked() >= 1);
+    platform.secrets.kept.lock().unwrap().iter().any(|(k, _)| *k == key)
+}
+
+#[test]
+fn only_invalid_grant_deletes_a_kept_sign_in() {
+    assert!(!survives(400, r#"{"error":"invalid_grant"}"#));
+    let mut lost = Vec::new();
+    for body in [
+        r#"{"error":"invalid_client"}"#,
+        r#"{"error":"unauthorized_client"}"#,
+        r#"{"error":"access_denied"}"#,
+        r#"{"error":"temporarily_unavailable"}"#,
+        r#"{"error":"invalid_request"}"#,
+        r#"{"error":"admin_policy_enforced"}"#,
+        r#"{"error":"invalid_scope"}"#,
+        r#"{"error":"interaction_required"}"#,
+        r#"{"error":"consent_required"}"#,
+        "<html>Sign in to the hotel's Wi-Fi</html>",
+        "{}",
+    ] {
+        if !survives(400, body) {
+            lost.push(body);
+        }
+    }
+    assert!(lost.is_empty(), "deleted for: {lost:?}");
+    // Nor do tokens that lack the mail.
+    assert!(survives(200, r#"{"token_type":"Bearer","expires_in":3599,"access_token":"a","scope":"openid email"}"#));
+}
+
+#[test]
+fn a_removal_that_could_not_read_the_store_says_the_access_remains() {
+    let server = server_for(ADA);
+    let rig = rig(&server);
+    let account = signed_in(&rig);
+    // A new process: nothing of the sign-in is in memory, and the key store can't be read just now.
+    block_on(rig.core.call({
+        let sync = rig.core.sync.clone();
+        move |s| Ok(sync.forget_account(s, account))
+    }))
+    .unwrap();
+    rig.phone.secrets.unreadable.store(true, Ordering::Relaxed);
+    let removed = block_on(rig.core.remove_account(account));
+    let told = drain(&rig.core).iter().any(|e| matches!(e, Event::GoogleAccessRemains));
+    assert!(removed.is_err() || told || !wait_revoked(&rig).is_empty(), "{removed:?}: neither revoked nor said");
+}
+
+#[test]
+fn a_finished_sign_in_that_is_dropped_is_said_to_stand_at_google() {
+    let server = server_for(ADA);
+    let rig = rig(&server);
+    // The address is there already, with an app password.
+    block_on(rig.core.call(|s| {
+        s.run("account.add", &serde_json::json!({"email": ADA, "name": "Ada", "incoming": {"host": "imap.gmail.com"}})).map_err(CoreError::from)
+    }))
+    .unwrap();
+    let outcome = sign_in(&rig, "");
+    assert!(matches!(outcome, SignInOutcome::Failed { .. }), "{outcome:?}");
+    assert_eq!(rig.secrets_kept(), 0);
+    // Told, and not given back: that would end the owner's sign-in on other devices too.
+    assert!(remains(&rig));
+    assert!(rig.core.signins.revoked.lock().unwrap().is_empty());
+
+    // Somebody else's, mail not allowed, and called off while Google was giving it, likewise.
+    let who = Arc::new(std::sync::Mutex::new((ADA, "https://mail.google.com/ openid email")));
+    let (named, calls_off) = (who.clone(), Arc::new(AtomicBool::new(false)));
+    let (off, slot) = (calls_off.clone(), Arc::new(std::sync::Mutex::new(None::<Arc<Core>>)));
+    let core = slot.clone();
+    let server = TokenServer::start(move |_| {
+        if off.load(Ordering::Relaxed) {
+            core.lock().unwrap().as_ref().unwrap().cancel_sign_in();
+        }
+        let (email, scope) = *named.lock().unwrap();
+        (200, answer(email, scope, "refresh-1"))
+    });
+    let rig = self::rig(&server);
+    *slot.lock().unwrap() = Some(rig.core.clone());
+    let account = signed_in(&rig);
+    assert!(!remains(&rig), "one that is kept says nothing");
+    who.lock().unwrap().0 = "bo@gmail.example";
+    let Err(CoreError::Failed { reason }) = block_on(rig.core.sign_in(account)) else { panic!("taken") };
+    assert!(reason.contains("remove this account and add it again") && remains(&rig), "{reason}");
+    *who.lock().unwrap() = (ADA, "openid email");
+    assert_eq!(sign_in(&rig, ""), SignInOutcome::MailNotAllowed);
+    assert!(remains(&rig));
+    *who.lock().unwrap() = (ADA, "https://mail.google.com/ openid email");
+    calls_off.store(true, Ordering::Relaxed);
+    assert_eq!(sign_in(&rig, ""), SignInOutcome::Cancelled);
+    assert!(remains(&rig) && rig.core.signins.revoked.lock().unwrap().is_empty());
+    slot.lock().unwrap().take();
+}
+
+/// Whether the app was told, since it was last asked, that access may stand at Google.
+fn remains(rig: &Rig) -> bool {
+    drain(&rig.core).iter().any(|e| matches!(e, Event::GoogleAccessRemains))
+}
+
+#[test]
+fn removing_the_phones_data_gives_the_sign_in_back_or_says_it_remains() {
+    let server = server_for(ADA);
+    let rig = rig(&server);
+    signed_in(&rig);
+    let gone = block_on(rig.core.delete_local_data());
+    assert!(gone.is_ok() && rig.secret(KEY).is_none());
+    let told = drain(&rig.core).iter().any(|e| matches!(e, Event::GoogleAccessRemains));
+    assert!(told || !wait_revoked(&rig).is_empty(), "neither revoked nor said");
+}
+
+/// A Workspace address an administrator renamed: Google names the new one at every renewal.
+#[test]
+fn a_renamed_address_is_not_shown_to_google_again_every_round() {
+    let google = TokenServer::start(|_| (200, answer("ada.new@example.org", "https://mail.google.com/ openid email", "refresh-1")));
+    let (imap, smtp) = servers(vec![]);
+    let mut mailbox = Mailbox::with_local_account("Ada", "ada@example.org");
+    let server = |port| Some(Server { host: "127.0.0.1".into(), port, security: Security::None });
+    let a = &mut mailbox.accounts[0];
+    (a.kind, a.username) = (AccountKind::Imap, "ada@example.org".into());
+    (a.incoming, a.outgoing) = (server(imap.port), server(smtp.port));
+    a.oauth = Some(OAuth { provider: OAuthProvider::Google, ..Default::default() });
+    let key = mailcraft_host::secrets::secret_key("refresh", a);
+    let platform = FakePlatform::new();
+    platform.secrets.kept.lock().unwrap().push((key, "refresh-1".into()));
+    let core = phone_with(&platform, mailbox, &google);
+    let mut told = 0;
+    for _ in 0..4 {
+        assert!(block_on(core.background_sync(5_000)).unwrap().sign_in_needed);
+        told += asks(&drain(&core));
+    }
+    assert_eq!((google.asked(), told), (1, 1));
+
+    // It is said to be the address, in a later process too, and the removal still gives the sign-in back.
+    let mailbox = block_on(core.call(|s| Ok(s.mailbox.clone()))).unwrap();
+    let account = mailbox.accounts[0].id;
+    assert_eq!(block_on(core.sync_status()).unwrap().renamed, [account]);
+    drop(core);
+    let later = phone_with(&platform, mailbox, &google);
+    let status = block_on(later.sync_status()).unwrap();
+    assert_eq!((status.needs_sign_in, status.renamed), (vec![account], vec![account]));
+    let _ = block_on(later.background_sync(5_000));
+    assert_eq!(google.asked(), 1);
+    block_on(later.remove_account(account)).unwrap();
+    for _ in 0..200 {
+        if !later.signins.revoked.lock().unwrap().is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(*later.signins.revoked.lock().unwrap(), ["refresh-1"]);
+    assert!(!platform.secrets.kept.lock().unwrap().iter().any(|(_, v)| v == "refresh-1"));
+}
