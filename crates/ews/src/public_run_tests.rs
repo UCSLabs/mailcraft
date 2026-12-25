@@ -1712,6 +1712,24 @@ fn a_public_calendar_and_address_book_picked_are_read_beside_the_accounts_own_an
     nothing_written(&server);
 }
 
+/// A contact of a public address book that the server lists and won't give: the book isn't whole, and the
+/// owner is told, though nothing was left out for want of room (CodeRabbit on #3243).
+#[test]
+fn a_public_book_with_a_contact_the_server_wont_give_is_said_to_be_short() {
+    let server = Instead {
+        inner: PublicServer::new(),
+        instead: |body: &str| {
+            (body.contains("<m:GetItem") && body.contains("Id=\"c-1\""))
+                .then(|| Ok(HttpResponse::new(200, refused("GetItem", "ErrorAccessDenied").into_bytes())))
+        },
+    };
+    let (result, _) = holidays_run(&server, |request| request.public = vec![picked("pf-phones", "Phone list", PublicFolderKind::Contacts)]);
+    let book = result.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == "pf-phones")).unwrap();
+    assert!(!book.complete && book.contacts.is_empty(), "{book:?}");
+    let said: Vec<&String> = result.errors.iter().filter(|e| e.contains("address book")).collect();
+    assert!(matches!(said.as_slice(), [one] if one.contains("1 address book(s)") && one.contains("all the way")), "{:?}", result.errors);
+}
+
 /// A run that reads no contacts (the days on screen) asks nothing about a picked address book: not
 /// even where the folder tree lives, since a busy Autodiscover would stop the run for a book it
 /// doesn't read.

@@ -231,6 +231,34 @@ fn what_the_server_has_no_place_for_is_marked_and_kept() {
     assert_eq!(marks(&here), [false; 4]);
 }
 
+/// Two accounts with one address on two servers, each with a public address book of the same name: the
+/// card says which server's the person is in (CodeRabbit on #3243).
+#[test]
+fn a_public_books_card_tells_two_accounts_of_one_address_apart() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let core = Core::start(FakePlatform::new(), || {
+        let mut s = Session::at(sample::mailbox(now(), 0), now(), 0);
+        let account = json!({"email": "ada@example.org", "kind": "exchange", "ews": {"url": "https://exch01.example.org/EWS/Exchange.asmx"}});
+        let first = s.run("account.add", &account).unwrap()["id"].as_u64().unwrap();
+        let mut twin = s.mailbox.account(first).unwrap().clone();
+        twin.id = 9_100;
+        twin.ews.as_mut().unwrap().url = "https://exch02.example.org/EWS/Exchange.asmx".into();
+        s.mailbox.accounts.push(twin);
+        for (id, account) in [(9_001, first), (9_002, 9_100)] {
+            let (remote, name, owner) = ("pf-phones".to_owned(), "Phone list".to_owned(), FolderOwner::Public);
+            s.mailbox.contact_folders.push(ContactFolder { id, account, remote, name, owner, ..Default::default() });
+            let origin = mailcraft_model::Origin { account, id: "c-1".into(), ..Default::default() };
+            s.mailbox.add_contact(mailcraft_model::Contact { folder: id, display_name: "Front desk".into(), origin, ..Default::default() });
+        }
+        s
+    })
+    .unwrap();
+    let found = block_on(core.people("Front desk".into(), 0, 10)).unwrap().people;
+    let mut said: Vec<String> = found.into_iter().map(|p| block_on(core.person(p.id)).unwrap().folder_name).collect();
+    said.sort();
+    assert!(matches!(said.as_slice(), [one, two] if one.contains("exch01.example.org") && two.contains("exch02.example.org")), "{said:?}");
+}
+
 #[test]
 fn a_read_only_folder_is_named_on_the_card_and_not_offered_for_a_new_person() {
     let (core, grace) = core_with_read_only_folder();

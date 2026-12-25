@@ -3968,6 +3968,60 @@ fn an_ordinary_book_beyond_its_cap_does_not_take_the_number_behind_a_picked_mirr
     assert_eq!(mb.contact_folders.iter().filter(|f| f.account == 7).count(), MAX_CONTACT_FOLDERS, "Ada's books hold their cap");
 }
 
+/// The same with both books of one account: a contact under the number may be of either, and closing
+/// the public one would take it. It is kept on this computer (CodeRabbit on #3243).
+#[test]
+fn a_contact_of_a_book_beyond_the_cap_under_a_public_books_number_is_kept_here() {
+    use crate::contact_sync::{ContactFolder, FolderOwner, MAX_CONTACT_FOLDERS};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    for (id, email) in [(7, "ada@example.org"), (8, "bob@example.org")] {
+        let mut a = Account { id, email: email.into(), kind: AccountKind::Exchange, ..Default::default() };
+        a.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+        mb.accounts.push(a);
+    }
+    for (id, account) in [(50, 7), (51, 8)] {
+        mb.contact_folders.push(ContactFolder { id, account, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    }
+    for n in 0..MAX_CONTACT_FOLDERS {
+        mb.contact_folders.push(ContactFolder { id: 100 + n as Id, account: 7, remote: format!("own-{n}"), ..Default::default() });
+    }
+    for id in [50, 51] {
+        mb.contact_folders.push(ContactFolder { id, account: 7, remote: "own-last".into(), ..Default::default() });
+    }
+    let mut add = |folder, account, id: &str| {
+        mb.add_contact(Contact { folder, origin: Origin { account, id: id.into(), ..Default::default() }, ..Default::default() })
+    };
+    // (Under Bob's number, one that names nobody may be Ada's.)
+    let (either, nobodys, bobs, anyones) = (add(50, 7, "c-1"), add(50, 0, "c-2"), add(51, 8, "c-3"), add(51, 0, "c-4"));
+    mb.repair();
+    assert!(mb.contact_folders.iter().any(|f| f.id == 50 && f.owner == FolderOwner::Public), "the public book keeps the number");
+    for id in [either, nobodys, anyones] {
+        let c = mb.contact(id).expect("the contact stands");
+        assert!(c.folder == 0 && c.origin.is_local(), "on this computer: {} {:?}", c.folder, c.origin);
+    }
+    assert_eq!(mb.contact(bobs).map(|c| (c.folder, c.origin.account)), Some((51, 8)), "one that names Bob is of his book");
+}
+
+/// A server's contact in a public book that names no account is put under the book's, or it would pass
+/// for one the owner has made; one made here is left as it is (CodeRabbit on #3243).
+#[test]
+fn a_public_books_contact_without_an_account_is_put_under_the_books() {
+    use crate::contact_sync::{ContactFolder, FolderOwner};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-book".into(), name: "Team".into(), kind: PublicFolderKind::Contacts });
+    mb.accounts.push(ada);
+    mb.contact_folders.push(ContactFolder { id: 50, account: 7, remote: "pf-book".into(), owner: FolderOwner::Public, ..Default::default() });
+    let served = mb.add_contact(Contact { folder: 50, origin: Origin { id: "c-1".into(), ..Default::default() }, ..Default::default() });
+    let made = mb.add_contact(Contact { folder: 50, ..Default::default() });
+    mb.repair();
+    let served = mb.contact(served).expect("the book's contact stands");
+    assert!(mb.public_books().contains(&(served.folder, served.origin.account)), "it is the public book's: {:?}", served.origin);
+    assert_eq!(mb.contact(made).map(|c| c.origin.account), Some(0));
+}
+
 /// A queued edit the file saved under a number that stood for the account's own picked mirror
 /// must not become sendable because an ordinary row of that account takes the number in the
 /// repair: the note was queued for a book upload only ever reads, and its server id names a

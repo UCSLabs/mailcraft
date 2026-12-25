@@ -921,12 +921,10 @@ pub(crate) fn folder_name(mailbox: &Mailbox, folder: Id) -> String {
         }
         // (A public folder's name already carries the folders it lies in; the account keeps two
         // servers' copies of one apart, as the card shows the label after the picker closes.)
-        FolderOwner::Public => {
-            return crate::i18n::fmt(
-                tl!("{folder} ({owner})"),
-                &[("folder", &one_line(&f.name, 80)), ("owner", &widgets::place_name(mailbox, f.account))],
-            );
-        }
+        // (By the server's host as well where two accounts have one address, CodeRabbit on #3243.)
+        FolderOwner::Public => mailbox
+            .account(f.account)
+            .map_or_else(|| widgets::place_name(mailbox, f.account), |a| one_line(&mailcraft_engine::cmd::public_folders::named(mailbox, a), 200)),
         FolderOwner::Own => widgets::place_name(mailbox, f.account),
         FolderOwner::Mailbox(address) | FolderOwner::Person(address) => who(mailbox, address),
     };

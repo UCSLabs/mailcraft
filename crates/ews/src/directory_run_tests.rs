@@ -1687,7 +1687,7 @@ fn a_listing_whose_pages_report_different_totals_is_not_whole() {
     };
     fn listed_with<E: crate::http::HttpExchange>(client: &crate::Client, server: &E, folder: &crate::folder::FolderInfo) -> (Vec<String>, bool) {
         let mut run = directory_run(client, server);
-        let Some(Ok((ids, listed, _pages))) = crate::standin::block_on(run.list_book_paged(folder, None)) else { panic!("the book wasn't listed") };
+        let Some(Ok((ids, listed, ..))) = crate::standin::block_on(run.list_book_paged(folder, None)) else { panic!("the book wasn't listed") };
         (ids.into_iter().map(|(id, _)| id).collect(), listed)
     }
     // (Pages that agree about the count of four: the walk holds four contacts and the count
@@ -1725,7 +1725,7 @@ fn a_relisted_distribution_list_away_from_the_seam_cuts_the_own_listing() {
         rights: mailcraft_model::Rights::Edit,
     };
     let mut run = directory_run(&client, &ListsAcrossSeam);
-    let Some(Ok((ids, listed, _pages))) = crate::standin::block_on(run.list_book_paged(&folder, None)) else { panic!("the book wasn't listed") };
+    let Some(Ok((ids, listed, ..))) = crate::standin::block_on(run.list_book_paged(&folder, None)) else { panic!("the book wasn't listed") };
     assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-3"], "the contact the pages brought stands");
     assert!(!listed, "a distribution list back away from the step back says the listing moved");
 }
@@ -1754,7 +1754,7 @@ fn a_listing_that_counts_fewer_items_than_it_names_is_not_whole() {
         );
         let server = super::rules_tests::Script::new(&[crate::standin::response("FindItem", &message)]);
         let mut run = directory_run(&client, &server);
-        let Some(Ok((ids, listed, _pages))) = crate::standin::block_on(run.list_book_paged(&folder, None)) else { panic!("the book wasn't listed") };
+        let Some(Ok((ids, listed, ..))) = crate::standin::block_on(run.list_book_paged(&folder, None)) else { panic!("the book wasn't listed") };
         assert_eq!((ids.len(), listed), (1, whole), "a count of {total}");
     }
 }
@@ -1775,15 +1775,15 @@ fn rows_past_the_raw_budget_leave_the_own_listing_incomplete() {
             // leave one place in the budget, and the last page's new rows cross it.)
             let row = |n: u32| format!(r#"<t:DistributionList><t:ItemId Id="g-{:04x}{}" ChangeKey="k"/></t:DistributionList>"#, n, "0".repeat(1_018));
             let xml = if offset == 0 {
-                find_ok_text_total(&(0..512).map(row).collect::<String>(), false, "1024")
+                find_ok_text_total(&(0..512).map(row).collect::<String>(), false, "1026")
             } else if offset == 511 {
                 // (Leading with the page before's last, as the step back asks.)
-                find_ok_text_total(&(511..1_023).map(row).collect::<String>(), false, "1024")
+                find_ok_text_total(&(511..1_023).map(row).collect::<String>(), false, "1026")
             } else {
                 find_ok_text_total(
                     &[row(1_022), row(1_023), row(1_024), r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact>"#.to_owned()].concat(),
                     true,
-                    "1024",
+                    "1026",
                 )
             };
             Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))
@@ -1801,7 +1801,10 @@ fn rows_past_the_raw_budget_leave_the_own_listing_incomplete() {
         rights: mailcraft_model::Rights::Edit,
     };
     let mut run = directory_run(&client, &RowsPastTheBudget);
-    let Some(Ok((ids, listed, _pages))) = crate::standin::block_on(run.list_book_paged(&folder, None)) else { panic!("the book wasn't listed") };
+    let Some(Ok((ids, listed, _, unchecked))) = crate::standin::block_on(run.list_book_paged(&folder, None)) else {
+        panic!("the book wasn't listed")
+    };
+    assert!(unchecked, "and that is all there is to say against it: the owner isn't told of missing contacts");
     assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-3"], "the contact the pages brought stands");
     assert!(!listed, "a walk that stopped retaining raw rows says nothing of what the book holds");
 }
@@ -1841,7 +1844,7 @@ fn a_stable_seam_repeat_spends_no_raw_budget() {
         rights: mailcraft_model::Rights::Edit,
     };
     let mut run = directory_run(&client, &SeamRepeatsWithinBudget);
-    let Some(Ok((ids, listed, _pages))) = crate::standin::block_on(run.list_book_paged(&folder, None)) else { panic!("the book wasn't listed") };
+    let Some(Ok((ids, listed, ..))) = crate::standin::block_on(run.list_book_paged(&folder, None)) else { panic!("the book wasn't listed") };
     assert_eq!(ids.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c-3"], "the contact the pages brought stands");
     assert!(listed, "the distinct ids fit the budget and the seam's repeats cost nothing");
 }
@@ -1879,15 +1882,15 @@ fn a_raw_budget_cut_walk_still_confirms_the_left_out_contacts() {
             let offset: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
             let row = |n: u32| format!(r#"<t:DistributionList><t:ItemId Id="g-{:04x}{}" ChangeKey="k"/></t:DistributionList>"#, n, "0".repeat(1_018));
             let xml = if offset == 0 {
-                find_ok_text_total(&(0..512).map(row).collect::<String>(), false, "1024")
+                find_ok_text_total(&(0..512).map(row).collect::<String>(), false, "1026")
             } else if offset == 511 {
-                find_ok_text_total(&(511..1_023).map(row).collect::<String>(), false, "1024")
+                find_ok_text_total(&(511..1_023).map(row).collect::<String>(), false, "1026")
             } else {
                 // (Distinct ids crossing the budget on the last page, as in the walk test above.)
                 find_ok_text_total(
                     &[row(1_022), row(1_023), row(1_024), r#"<t:Contact><t:ItemId Id="c-3" ChangeKey="k"/></t:Contact>"#.to_owned()].concat(),
                     true,
-                    "1024",
+                    "1026",
                 )
             };
             Ok(crate::http::HttpResponse::new(200, xml.into_bytes()))

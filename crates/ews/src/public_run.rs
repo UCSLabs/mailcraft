@@ -756,6 +756,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let count = books.len();
         let mut pending = Vec::new();
         let mut cut = std::collections::BTreeSet::new();
+        let mut short = std::collections::BTreeSet::new();
         let mut stopped = None;
         for (read, (at, picked)) in books.into_iter().enumerate() {
             let Some(id) = FolderId::new(&picked.id) else { continue };
@@ -778,6 +779,8 @@ impl<E: HttpExchange> Run<'_, E> {
                     pending.extend(rest.pending.map(|(download, work)| (download, at, work)));
                     if rest.cut {
                         cut.insert(at);
+                    } else if rest.short {
+                        short.insert(at);
                     }
                 }
                 Err(Asked::Stop(stop)) => {
@@ -805,6 +808,14 @@ impl<E: HttpExchange> Run<'_, E> {
             let cut = cut.len();
             out.errors.push(format!(
                 "Couldn't read {cut} address book(s) in the public folders whole: the contacts are more than one run reads, so some of them may be missing here"
+            ));
+        }
+        // (Not for want of room: a contact the server wouldn't give, or a list that moved while it was
+        // read (CodeRabbit on #3243).)
+        let short = short.difference(&cut).count();
+        if short > 0 {
+            out.errors.push(format!(
+                "Couldn't read {short} address book(s) in the public folders all the way: some of their contacts may be missing here, and a later send and receive reads them again"
             ));
         }
         confirmed

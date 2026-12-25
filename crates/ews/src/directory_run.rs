@@ -122,6 +122,8 @@ struct BookRead {
     pending: Option<Pending>,
     /// Whether the room for contacts ended the read before every listed contact was in.
     cut: bool,
+    /// [`BookLeft::short`].
+    short: bool,
 }
 
 /// What a book's read left to do once it is among the run's downloads.
@@ -130,6 +132,10 @@ pub(crate) struct BookLeft {
     pub(crate) pending: Option<(usize, Pending)>,
     /// Whether the room for contacts ended the read before every listed contact was in.
     pub(crate) cut: bool,
+    /// Whether something else kept one out: a contact that couldn't be read, or a list that wasn't
+    /// whole. Not that the list was too long to check all of it for a shift: every contact it named
+    /// is in, and each run would say the same.
+    pub(crate) short: bool,
 }
 
 /// What a book's confirmation has still to ask: the held ids its multi-page listing left out, the
@@ -902,7 +908,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // (The run holds as many contacts as one run may: this folder is left unread, and an
             // unread list removes nothing here.)
             out.contacts.push(download);
-            return Ok(BookLeft { pending: None, cut: true });
+            return Ok(BookLeft { pending: None, cut: true, short: false });
         }
         download.confirm_from = cursor;
         // (What a stop mid-book leaves behind: the fetches and removal words of this book,
@@ -919,7 +925,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // takes these even while the book says it isn't whole.)
                 (download.complete, download.contacts, download.gone) = (read.whole, read.contacts, read.gone);
                 out.contacts.push(download);
-                Ok(BookLeft { pending, cut: read.cut })
+                Ok(BookLeft { pending, cut: read.cut, short: read.short })
             }
             Err(Asked::Stop(stop)) => {
                 if let Some((contacts, gone, walked)) = on_stop {
@@ -1200,10 +1206,10 @@ impl<E: HttpExchange> Run<'_, E> {
         on_stop: &mut Option<(Vec<RemoteContact>, Vec<String>, u32)>,
     ) -> Result<BookRead, Asked> {
         // A list says only which contacts the folder has; each is then read whole.
-        let (ids, listed, pages) = self.list_book_paged(folder, mailbox).await?;
+        let (ids, listed, pages, unchecked) = self.list_book_paged(folder, mailbox).await?;
         if room.spent() {
             // (The run has read enough: the listed contacts are left, and the list is not whole.)
-            return Ok(BookRead { contacts: Vec::new(), whole: false, gone: Vec::new(), pending: None, cut: true });
+            return Ok(BookRead { contacts: Vec::new(), whole: false, gone: Vec::new(), pending: None, cut: true, short: false });
         }
         // (What the fetches kept and said, ride-along for a stop: the main read's copies and its
         // gone rows move out here if a later request stops the book (#1270 review round 34).)
@@ -1220,6 +1226,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             Err(other) => return Err(other),
         };
+        let short = !cut && !(whole && (listed || unchecked));
         let mut whole = listed && whole;
         // (A listing of several pages agrees with itself at the seams alone: a contact deleted
         // while it was walked lets a later page start one entry early without breaking a seam,
@@ -1249,7 +1256,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 }
             }
         }
-        Ok(BookRead { contacts, whole, gone, pending, cut })
+        Ok(BookRead { contacts, whole, gone, pending, cut, short })
     }
 
     /// The confirmation of a book's left-out held ids, asked by their own ids: what it brought,
@@ -1348,7 +1355,7 @@ impl<E: HttpExchange> Run<'_, E> {
     /// Which contacts one folder has, in its listing order, and whether the list is whole.
     #[cfg(test)]
     pub(crate) async fn list_book(&mut self, folder: &FolderInfo, mailbox: Option<&str>) -> Result<(Vec<(String, String)>, bool), Asked> {
-        let (ids, listed, _pages) = self.list_book_paged(folder, mailbox).await?;
+        let (ids, listed, ..) = self.list_book_paged(folder, mailbox).await?;
         Ok((ids, listed))
     }
 
@@ -1359,7 +1366,7 @@ impl<E: HttpExchange> Run<'_, E> {
         &mut self,
         folder: &FolderInfo,
         mailbox: Option<&str>,
-    ) -> Result<(Vec<(String, String)>, bool, usize), Asked> {
+    ) -> Result<(Vec<(String, String)>, bool, usize, bool), Asked> {
         let mut pages = 0usize;
         let mut ids: Vec<(String, String)> = Vec::new();
         // (Where each listed id sits in `ids`: a listing that shifted between pages can name a
@@ -1388,6 +1395,7 @@ impl<E: HttpExchange> Run<'_, E> {
         // (What is left of the raw rows' byte budget: past it the repeat check keeps no row and
         // the book stays incomplete ([`MAX_RAW_LISTING_BYTES`], #1270 review round 32).)
         let mut raw_left = MAX_RAW_LISTING_BYTES;
+        let mut unchecked = false;
         // (The total the first page with a readable one reported: a later page that reports no
         // count, or one that differs, can't make the count the walk checks the end against
         // unreadable or different - the first page's word stands, and a clash says the listing
@@ -1452,7 +1460,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // (The budget is spent: the row is read and the pages go on, but what the
                     // raw rows could say about the listing's steadiness is withheld (#1270
                     // review round 32).)
-                    capped = true;
+                    unchecked = true;
                     continue;
                 }
                 raw_named.insert(raw.clone());
@@ -1519,7 +1527,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             offset = offset.saturating_add(u32::try_from(step).unwrap_or(u32::MAX));
         }
-        Ok((ids, listed, pages))
+        Ok((ids, listed && !unchecked, pages, listed && unchecked))
     }
 
     /// Whether the read of one item at a time may still ask: the run-wide budget for ordinary

@@ -5380,6 +5380,9 @@ impl Mailbox {
         // not become sendable because an ordinary row later takes the number (#1270 review
         // round 23).)
         let mut public_held: HashSet<(Id, Id)> = stale_books.iter().copied().collect();
+        // (Whose ordinary book was dropped under a number a public book keeps, its account having no
+        // room for one more.)
+        let mut crowded: HashSet<(Id, Id)> = HashSet::new();
         // (Only the folders that can be kept count towards an account's cap; each is cut to size
         // as one from a server is.)
         for f in before {
@@ -5450,6 +5453,9 @@ impl Mailbox {
                         mirror_accts.entry(id).or_default().insert(f.account);
                     } else {
                         dropped_plain.entry(id).or_default().insert(f.account);
+                        if id != 0 && f.owner != FolderOwner::Public {
+                            crowded.insert((id, f.account));
+                        }
                     }
                 }
             }
@@ -5523,9 +5529,24 @@ impl Mailbox {
         // (A contact of a public book that names the account by the number the renumbering has only
         // now given it was some other account's: left there, it would be taken for the mirror's own
         // at the next load, and go with the book. It is kept on this computer, as one whose folder
-        // is gone (CodeRabbit on #3243).)
-        let public = if kept_apart_contacts.is_empty() { HashSet::new() } else { self.public_books() };
-        let astray = |c: &Contact| kept_apart_contacts.contains(&c.id) && public.contains(&(c.folder, c.origin.account));
+        // is gone (CodeRabbit on #3243). So is one that may as well be of the account's own book that
+        // was dropped under the public one's number: nothing says which of the two it was in.)
+        let public = self.public_books();
+        let public_of: HashMap<Id, Id> = public.iter().copied().collect();
+        let crowded_numbers: HashSet<Id> = crowded.iter().map(|(id, _)| *id).collect();
+        let astray = |c: &Contact| {
+            let Some(account) = public_of.get(&c.folder) else { return false };
+            if kept_apart_contacts.contains(&c.id) {
+                return public.contains(&(c.folder, c.origin.account));
+            }
+            let names = meant(c.origin.account, at_old_contacts.contains(&c.id));
+            // (One that names no account may be of any that had a book there.)
+            if names == 0 {
+                !c.origin.id.is_empty() && crowded_numbers.contains(&c.folder)
+            } else {
+                names == *account && crowded.contains(&(c.folder, names))
+            }
+        };
         let gone = |c: &Contact| c.folder != 0 && !folders.contains(&c.folder);
         let lost: Vec<Id> = self.contacts.values().filter(|c| gone(c) || astray(c)).map(|c| c.id).collect();
         let homeless: Vec<(Id, Id)> = self
@@ -5538,6 +5559,21 @@ impl Mailbox {
             if let Ok(c) = self.contact_mut(*id) {
                 (c.folder, c.origin) = (0, crate::Origin::default());
             }
+        }
+        // (A server's contact in a public book that names no account is that book's: said so, or it
+        // would count as one the owner has made (CodeRabbit on #3243).)
+        let mut said = 0usize;
+        for c in self.contacts.values_mut() {
+            if c.origin.account == 0
+                && !c.origin.id.is_empty()
+                && let Some(account) = public_of.get(&c.folder)
+            {
+                Arc::make_mut(c).origin.account = *account;
+                said += 1;
+            }
+        }
+        if said > 0 {
+            fixed.push(format!("{said} contact(s) of a public folder's address book put under its account"));
         }
         let mut moved = 0usize;
         for (id, account) in homeless {

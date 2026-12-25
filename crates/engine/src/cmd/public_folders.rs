@@ -531,7 +531,7 @@ pub(crate) fn described(s: &Session, command: &str, v: &Value) -> String {
             let who = account.map(|a| clean(&a.email)).unwrap_or_default();
             // (Two Exchange accounts of one mailbox can carry the same address and folders of
             // one name: the question must say which account it asks about (#1365 review).)
-            let extra = match account.and_then(|a| told_apart(s, a)) {
+            let extra = match account.and_then(|a| told_apart(&s.mailbox, a)) {
                 Some(Apart { label, host, number }) => {
                     let number = number.map(|n| format!(", number {n}")).unwrap_or_default();
                     if host.is_empty() { format!(" (account \"{label}\"{number})") } else { format!(" (account \"{label}\" at {host}{number})") }
@@ -561,13 +561,22 @@ pub struct Apart {
 }
 
 /// What tells `account` from the others with its address; `None` when no other has it.
-pub fn told_apart(s: &Session, account: &Account) -> Option<Apart> {
+pub fn told_apart(mailbox: &mailcraft_model::Mailbox, account: &Account) -> Option<Apart> {
     let host_for = |a: &Account| a.ews.as_ref().map(|server| clean(&host_of(&server.url))).unwrap_or_default();
-    let mut others = s.mailbox.accounts.iter().filter(|o| o.id != account.id && o.email.eq_ignore_ascii_case(&account.email)).peekable();
+    let mut others = mailbox.accounts.iter().filter(|o| o.id != account.id && o.email.eq_ignore_ascii_case(&account.email)).peekable();
     others.peek()?;
     let (label, host) = (clean(&account.name), host_for(account));
     let alike = others.any(|o| clean(&o.name) == label && host_for(o).eq_ignore_ascii_case(&host));
     Some(Apart { label, host, number: alike.then_some(account.id) })
+}
+
+/// `account` as the choice of accounts names it: its address, and what tells it from another one with
+/// the same address (#3287 review).
+pub fn named(mailbox: &mailcraft_model::Mailbox, account: &Account) -> String {
+    let Some(apart) = told_apart(mailbox, account) else { return account.email.clone() };
+    let number = apart.number.map(|n| n.to_string()).unwrap_or_default();
+    let said: Vec<&str> = [apart.label.trim(), apart.host.as_str(), number.as_str()].into_iter().filter(|part| !part.is_empty()).collect();
+    format!("{} ({})", account.email, said.join(", "))
 }
 
 /// The host a server url names, for the question that has to tell two accounts of one address
