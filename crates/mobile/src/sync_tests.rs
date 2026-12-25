@@ -520,7 +520,7 @@ fn another_persons_tokens_are_refused_and_not_kept() {
     let (id, _) = account_of(&core);
     let tokens = Tokens { refresh: "theirs".into(), email: "you@example.org".into(), ..Default::default() };
     match block_on(core.adopt_tokens(id, tokens)) {
-        Err(CoreError::Failed { reason }) => assert!(reason.contains("somebody else"), "{reason}"),
+        Err(CoreError::Failed { reason }) => assert!(reason.contains("another address"), "{reason}"),
         other => panic!("{other:?}"),
     }
     assert!(platform.secrets.kept.lock().unwrap().is_empty());

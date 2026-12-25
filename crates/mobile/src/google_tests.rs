@@ -388,7 +388,10 @@ fn a_removal_that_could_not_read_the_store_says_the_access_remains() {
     // A new process: nothing of the sign-in is in memory, and the key store can't be read just now.
     block_on(rig.core.call({
         let sync = rig.core.sync.clone();
-        move |s| Ok(sync.forget_account(s, account))
+        move |s| {
+            sync.forget_account(s, account);
+            Ok(())
+        }
     }))
     .unwrap();
     rig.phone.secrets.unreadable.store(true, Ordering::Relaxed);
