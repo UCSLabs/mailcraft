@@ -138,6 +138,17 @@ pub struct Folder {
     /// and when what was read wasn't the whole of it.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "crate::sync::lenient")]
     pub imap_status: Option<ImapStatus>,
+    /// How many messages an IMAP server has in the folder that aren't here: a limit left them out
+    /// when it was last read, or the device let them go since ([`crate::DeviceLimits`], #2804). Not
+    /// those moved or deleted here, nor those that can't be downloaded.
+    #[serde(skip_serializing_if = "is_zero", deserialize_with = "crate::sync::lenient_or_default")]
+    pub not_here: u32,
+    /// Of those, the ones that come down once there is room for them: what was let go of doesn't.
+    #[serde(skip_serializing_if = "is_zero", deserialize_with = "crate::sync::lenient_or_default")]
+    pub older_there: u32,
+    /// The server lists the folder and wouldn't open it at the last try.
+    #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
+    pub not_opened: bool,
     /// IMAP messages that failed to download, by UID, and in how many runs (#1581); see
     /// [`crate::sync::FolderState::failing`].
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
@@ -668,6 +679,10 @@ pub struct Account {
     /// server.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub outgoing_own_sign_in: bool,
+    /// The servers that turned the password away lately without saying it is wrong, the incoming
+    /// one's and the outgoing one's ([`crate::SignInWait`], #2804). Never the password.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sign_in_wait::read")]
+    pub sign_in_waits: Vec<crate::SignInWait>,
     /// Leave filing sent messages to the provider instead of uploading a copy with IMAP APPEND.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]
     pub skip_sent_append: bool,
@@ -4521,8 +4536,10 @@ impl Mailbox {
         let mut unsure = false;
         // New mail its server listed before it is fetched: what couldn't be told waits for it
         // to be here whole (#566). An IMAP preview is older than the offline window (#653):
-        // file what can be told now and report a move it can't make.
-        let waits = ruling == Ruling::Arriving && listed && !self.account(account).is_some_and(|a| a.kind == AccountKind::Imap);
+        // file what can be told now and report a move it can't make. (But on a device with limits
+        // all new IMAP mail comes as its start, and is fetched whole afterwards, #2804.)
+        let only_a_preview = self.device_limits.is_none() && self.account(account).is_some_and(|a| a.kind == AccountKind::Imap);
+        let waits = ruling == Ruling::Arriving && listed && !only_a_preview;
         let mut waiting = Vec::new();
         for mut rule in order {
             let Some(m) = self.message(id) else { break };

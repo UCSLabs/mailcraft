@@ -157,7 +157,7 @@ pub(crate) fn runner(serve: Arc<Serve>, found: Arc<Find>, open: bool) -> (FetchR
         };
         let answer = match work {
             Work::Messages(request) => Answer::Messages(serve(&request)),
-            Work::Imap(_) => unreachable!(),
+            Work::Imap(_) => panic!("an IMAP server asked with Microsoft's token"),
             Work::Search(request) => {
                 let mut result = found(&request.query, &request.next);
                 (result.account, result.ticket) = (request.account, request.ticket);

@@ -207,6 +207,7 @@ impl Core {
                 favorite: f.favorite,
                 total: text::count_of(counts.total(f.id)),
                 unread: text::count_of(counts.unread(f.id)),
+                more_on_server: f.not_here > 0,
             });
             Ok(FolderList { rev: s.rev(), accounts, folders })
         })

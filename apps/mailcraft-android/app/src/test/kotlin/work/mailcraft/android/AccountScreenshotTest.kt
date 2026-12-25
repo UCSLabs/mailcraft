@@ -37,6 +37,15 @@ class AccountScreenshotTest {
     private val asking = QuestionState.Asking(PermissionAsk(1u, PermissionKind.Tasks))
 
     @Test
+    fun googleChoiceLight100() = shoot("add_account_choice_google_light_100", false, 1f) { AccountShots.GoogleChoice() }
+
+    @Test
+    fun googleChoiceDark100() = shoot("add_account_choice_google_dark_100", true, 1f) { AccountShots.GoogleChoice() }
+
+    @Test
+    fun googleChoiceDark200() = shoot("add_account_choice_google_dark_200", true, 2f, tall = true) { AccountShots.GoogleChoice() }
+
+    @Test
     fun googleFormLight100() = shoot("add_google_light_100", false, 1f) { AccountShots.GoogleForm() }
 
     @Test

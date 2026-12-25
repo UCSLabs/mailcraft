@@ -84,7 +84,7 @@ internal fun RemoveAccountCard(texts: Texts, account: AccountItem, actions: Acco
                 if (account.provider == SignInProvider.Google) {
                     texts.t("Its mail on this phone and its sign-in are removed, and MailCraft's access is ended at Google: MailCraft on your other devices has to sign in to this account again. Nothing is deleted from Google's servers.")
                 } else {
-                    texts.t("Its mail on this phone and its sign-in are removed. Nothing is deleted from Microsoft's servers, and you can add the account again later.")
+                    texts.t("Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later.")
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )

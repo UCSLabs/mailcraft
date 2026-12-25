@@ -145,7 +145,7 @@ private fun ListBody(context: MailListContext, ui: MailListUi, actions: MailList
         when {
             ui.load == LoadState.Failed -> PullableLine(texts.t("The mailbox could not be read."))
             ui.snapshot.total == 0 ->
-                PullableLine(if (ui.query?.narrowed == true) texts.t("No messages match.") else texts.t("No messages."))
+                PullableLine(emptyListText(texts, context.accounts, ui.query))
             else -> Rows(context, ui, actions)
         }
     }
@@ -188,6 +188,16 @@ private fun Rows(context: MailListContext, ui: MailListUi, actions: MailListActi
                 RowPlaceholder()
             } else {
                 ListedRow(context, row, actions, markers[row.account]) { menuFor = row }
+            }
+        }
+        if (visibleQuery?.moreOnServer(context.accounts) == true) {
+            item(key = "more-on-server") {
+                Text(
+                    moreOnServerText(context.texts),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(Gutter),
+                )
             }
         }
     }

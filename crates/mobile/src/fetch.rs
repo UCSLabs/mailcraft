@@ -34,6 +34,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use mailcraft_engine::cmd::{device_limits, graph_mail, imap_fetch, search_server};
+use mailcraft_engine::sync_driver::SignInFor;
 use mailcraft_engine::{CmdError, Session};
 use mailcraft_host::NetworkState;
 use mailcraft_host::fetch::Renewal;
@@ -127,7 +128,7 @@ pub struct ServerSearchAnswer {
 pub(crate) enum Work {
     Messages(GraphFetchRequest),
     /// The same of an IMAP account, by UID.
-    Imap(ImapFetchRequest),
+    Imap(Box<ImapFetchRequest>),
     Search(GraphSearchRequest),
 }
 
@@ -138,7 +139,7 @@ impl Work {
         let most = if message.is_some() { 1 } else { BACKGROUND_BATCH };
         if session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Imap) {
             let request = imap_fetch::imap_fetch_request(session, account, message, most)?;
-            return Ok((!request.ids.is_empty()).then_some(Work::Imap(ImapFetchRequest { most_bytes, most_total, ..request })));
+            return Ok((!request.ids.is_empty()).then_some(Work::Imap(Box::new(ImapFetchRequest { most_bytes, most_total, ..request }))));
         }
         let request = graph_mail::graph_fetch_request(session, account, message, most)?;
         Ok((!request.ids.is_empty()).then_some(Work::Messages(GraphFetchRequest { most_bytes, most_total, ..request })))
@@ -553,7 +554,7 @@ impl SyncHost {
             match want {
                 Want::Open { account, message } => self.start_open(inner, session, account, message),
                 Want::Search { account, request, reply } => {
-                    let Some(access) = self.access(inner, session, account) else {
+                    let Some(access) = self.access(inner, session, account, SignInFor::Owner) else {
                         self.no_sign_in(inner, account);
                         reply.push(Err(CoreError::Failed {
                             reason: session.interface_language.t(words("The account has to be signed in again.")).to_string(),
@@ -575,7 +576,7 @@ impl SyncHost {
             Ok(None) if session.mailbox.message(message).is_some_and(|m| !m.unfetched) => return self.fetched(inner, message),
             Ok(None) | Err(_) => return self.failed(inner, message, FetchFailure::Gone),
         };
-        let Some(access) = self.access(inner, session, account) else {
+        let Some(access) = self.access(inner, session, account, SignInFor::Owner) else {
             self.no_sign_in(inner, account);
             return self.failed(inner, message, FetchFailure::SignInNeeded);
         };
@@ -604,20 +605,20 @@ impl SyncHost {
             let most = session.mailbox.account(account).and_then(|a| a.download_in_full.limit()).unwrap_or(OPEN_MOST_BYTES).min(OPEN_MOST_BYTES);
             let most = (most, BACKGROUND_TOTAL.max(most));
             let Ok(Some(work)) = Work::messages(session, account, None, most) else { continue };
-            let Some(access) = self.access(inner, session, account) else { continue };
+            let Some(access) = self.access(inner, session, account, SignInFor::Background) else { continue };
             self.start(inner, session, account, What::Background, access, work, most);
             return;
         }
         session.driver.fetch.found_nothing(now);
     }
 
-    /// What `account`'s job signs in with.
-    fn access(&self, inner: &mut Inner, session: &Session, account: Id) -> Option<Credential> {
+    /// What `account`'s job signs in with, asked for by the owner or by nobody (`by`).
+    fn access(&self, inner: &mut Inner, session: &Session, account: Id, by: SignInFor) -> Option<Credential> {
         let secrets = self.host.platform().secrets();
         let ctx = self.context(session, secrets.as_deref());
         match inner.sr.mail_access(session, &ctx, account) {
             Some(access) => Some(Credential::Token(access)),
-            None => inner.sr.imap_access(session, &ctx, account),
+            None => inner.sr.imap_access(session, &ctx, account, by),
         }
     }
 
@@ -629,11 +630,13 @@ impl SyncHost {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn start(&self, inner: &mut Inner, session: &Session, account: Id, what: What, access: Credential, work: Work, most: (u64, u64)) {
+    fn start(&self, inner: &mut Inner, session: &mut Session, account: Id, what: What, access: Credential, work: Work, most: (u64, u64)) {
         let password = match &access {
             Credential::Password { incoming, .. } => Some(incoming.clone()),
             Credential::Token(_) => None,
         };
+        // (An account has one job at a time here, whoever asked for it.)
+        session.sign_in_begins(account, SignInFor::Background);
         let cancel = Arc::new(AtomicBool::new(false));
         let runner = self.fetch_runner.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let flag = cancel.clone();
@@ -708,6 +711,7 @@ impl SyncHost {
                     self.password_refused(inner, session, account, used);
                     return self.job_failed(inner, session, account, what, FetchFailure::SignInNeeded, &result.errors);
                 }
+                session.note_download(account, SignInFor::Background, &result);
                 self.took_messages(inner, session, account, what, result);
             }
             (What::Search(reply), Answer::Messages(_)) => reply.push(Err(CoreError::Internal)),

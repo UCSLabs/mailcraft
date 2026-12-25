@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** An [AccountsApi] that answers as the test says; every address and name is invented. */
-private class FakeApi : AccountsApi {
+private class FakeApi : NoMailApi() {
     var signedIn: SignInResult = SignInResult.SignedIn(7u, "ada@example.org", "Ada Example")
     var granted: GrantResult = GrantResult.Granted
     var states = mutableMapOf<PermissionKind, PermissionStatus>()
@@ -42,6 +42,10 @@ private class FakeApi : AccountsApi {
     override var googleOffered = false
     val googles = mutableListOf<String>()
     val agains = mutableListOf<ULong>()
+
+    var needed = setOf<ULong>()
+
+    override suspend fun syncState() = SyncState(needed, emptyList())
 
     override suspend fun signInGoogle(email: String, keep: KeepChoice): SignInResult {
         googles.add(email)
@@ -96,9 +100,14 @@ private class Rig(val api: FakeApi = FakeApi()) {
     )
     val ui get() = controller.ui.value
     val actions = controller.actions()
+
+    init {
+        // (Microsoft chosen on Add Account's first page.)
+        actions.onMicrosoft()
+    }
 }
 
-private val gina = AccountItem(9u, "Gina", "gina@example.org", emptyList(), provider = SignInProvider.Google)
+private val gina = AccountItem(9u, "Gina", "gina@example.org", emptyList(), microsoft = false, provider = SignInProvider.Google)
 
 class AccountsTest {
     @Test
@@ -110,9 +119,9 @@ class AccountsTest {
         }
         val rig = Rig(api)
         assertTrue(rig.ui.googleOffered)
+        rig.actions.onGoogle()
         rig.actions.onEmail("gina@example.org")
-        rig.actions.onProvider(SignInProvider.Google)
-        assertEquals("the address typed stays", AddAccountState.Form("gina@example.org", provider = SignInProvider.Google), rig.ui.add)
+        assertEquals(AddAccountState.Form("gina@example.org", provider = SignInProvider.Google), rig.ui.add)
         rig.actions.onSignIn()
         assertEquals(AddAccountState.Waiting("gina@example.org", provider = SignInProvider.Google), rig.ui.add)
         api.signedIn = SignInResult.MailNotAllowed
@@ -127,8 +136,6 @@ class AccountsTest {
         val api = FakeApi().apply { signedIn = SignInResult.Failed("somebody else's") }
         val rig = Rig(api).apply { accounts = listOf(ada, gina) }
         rig.actions.onSignInAgain(gina)
-        // Nothing on the form changes whose sign-in it is.
-        rig.actions.onProvider(SignInProvider.Microsoft)
         rig.actions.onSignIn()
         assertEquals(listOf(9uL), api.agains)
         assertTrue(api.googles.isEmpty() && api.signIns.isEmpty())
@@ -137,6 +144,25 @@ class AccountsTest {
         api.signedIn = SignInResult.SignedIn(9u, gina.email, gina.name)
         rig.actions.onSignIn()
         assertEquals(AddAccountState.Done(9u), rig.ui.add)
+    }
+
+    @Test
+    fun aGoogleSignInThatIsOverIsAskedForUntilItWorksAgain() {
+        val api = FakeApi().apply { needed = setOf(7u, 9u) }
+        val rig = Rig(api).apply { accounts = listOf(ada, gina) }
+        // The app opened after the core said so: it is asked. (Microsoft's own rows say theirs.)
+        rig.controller.accountsShown(rig.accounts)
+        assertEquals(setOf<ULong>(9u) to emptySet<ULong>(), rig.ui.googleNeeded to rig.ui.passwordsNeeded)
+        rig.actions.onSignInAgain(gina)
+        api.signedIn = SignInResult.Cancelled
+        rig.actions.onSignIn()
+        assertEquals(setOf<ULong>(9u), rig.ui.googleNeeded)
+        api.signedIn = SignInResult.SignedIn(9u, gina.email, gina.name)
+        rig.actions.onSignIn()
+        assertTrue(rig.ui.googleNeeded.isEmpty())
+        // And said again while the app is open.
+        rig.controller.signInNeeded(9u)
+        assertEquals(setOf<ULong>(9u), rig.ui.googleNeeded)
     }
 
     @Test
@@ -191,6 +217,7 @@ class AccountsTest {
         rig.actions.onEmail("ada@example.org")
         rig.actions.onSignIn()
         rig.actions.onLeaveAdd()
+        rig.actions.onMicrosoft()
         rig.actions.onEmail("ada@example.org")
         rig.actions.onSignIn()
         assertEquals(AddAccountState.Waiting("ada@example.org"), rig.ui.add)
@@ -240,10 +267,10 @@ class AccountsTest {
         rig.actions.onEmail("ada@example.org")
         rig.actions.onSignIn()
         rig.actions.onLeaveAdd()
-        assertEquals(AddAccountState.Form(), rig.ui.add)
+        assertEquals(AddAccountState.Choice, rig.ui.add)
         api.signedIn = SignInResult.Declined
         api.gate?.complete(Unit)
-        assertEquals(AddAccountState.Form(), rig.ui.add)
+        assertEquals(AddAccountState.Choice, rig.ui.add)
     }
 
     @Test
@@ -510,6 +537,7 @@ class AccountsTest {
         rig.actions.onSignIn()
         // The owner leaves Add Account while Microsoft's page is open, comes back and signs in again.
         rig.actions.onLeaveAdd()
+        rig.actions.onMicrosoft()
         rig.actions.onEmail("ada@example.org")
         rig.actions.onSignIn()
         // The first is called off and the second waits for it to be over: it hasn't begun.
@@ -532,6 +560,7 @@ class AccountsTest {
         val rig = Rig(api)
         for (email in listOf("a@example.org", "b@example.org", "c@example.org")) {
             rig.actions.onLeaveAdd()
+            rig.actions.onMicrosoft()
             rig.actions.onEmail(email)
             rig.actions.onSignIn()
         }
@@ -553,13 +582,14 @@ class AccountsTest {
         rig.actions.onEmail("a@example.org")
         rig.actions.onSignIn()
         rig.actions.onLeaveAdd()
+        rig.actions.onMicrosoft()
         rig.actions.onEmail("b@example.org")
         rig.actions.onSignIn()
         // The owner leaves B's waiting screen (the app's own Back), and starts nothing else.
         rig.actions.onLeaveAdd()
         first.complete(Unit)
         assertEquals(listOf("a@example.org"), api.signIns)
-        assertEquals(AddAccountState.Form(), rig.ui.add)
+        assertEquals(AddAccountState.Choice, rig.ui.add)
     }
 
     @Test
@@ -573,6 +603,7 @@ class AccountsTest {
         rig.actions.onEmail("a@example.org")
         rig.actions.onSignIn()
         rig.actions.onLeaveAdd()
+        rig.actions.onMicrosoft()
         rig.actions.onEmail("b@example.org")
         rig.actions.onSignIn()
         // Cancel on B's waiting screen, while A is still being called off.

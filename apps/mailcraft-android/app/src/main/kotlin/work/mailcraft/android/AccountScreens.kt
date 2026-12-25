@@ -50,9 +50,9 @@ import androidx.compose.ui.window.Dialog
 private val Gutter = 16.dp
 private val Gap = 12.dp
 private val Spinner = 28.dp
-internal val ChipGap = 8.dp
+private val ChipGap = 8.dp
 
-/** Add Account: Microsoft first, Google beside it in a build that can. Its three faces are the form, the wait, and what to do when an administrator has to approve. */
+/** Add Account: the kind of account, then Microsoft's or Google's form and wait (and Microsoft's approval help), or the address, servers and password of another. */
 @Composable
 internal fun AddAccountScreen(texts: Texts, state: AddAccountState, actions: AccountActions, googleOffered: Boolean = false, onBack: () -> Unit) {
     Scaffold(
@@ -70,10 +70,10 @@ internal fun AddAccountScreen(texts: Texts, state: AddAccountState, actions: Acc
             verticalArrangement = Arrangement.spacedBy(Gap),
         ) {
             when (state) {
-                is AddAccountState.Form -> {
-                    if (googleOffered && state.again == null) ProviderChoice(texts, state.provider, actions.onProvider)
+                is AddAccountState.Choice -> AccountChoice(texts, actions, googleOffered)
+                is AddAccountState.Mail -> MailAccountForm(texts, state, actions)
+                is AddAccountState.Form ->
                     if (state.provider == SignInProvider.Google) GoogleForm(texts, state, actions) else AddAccountForm(texts, state, actions)
-                }
                 is AddAccountState.Waiting -> SignInWaiting(texts, state.provider, actions.onCancelSignIn)
                 is AddAccountState.Approval -> ApprovalHelp(texts, state, actions)
                 is AddAccountState.Done -> Unit
@@ -134,7 +134,7 @@ internal fun NoticeCard(text: String) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
         Text(
             text,
-            modifier = Modifier.padding(Gutter),
+            modifier = Modifier.padding(Gutter).spoken(),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onErrorContainer,
         )
@@ -197,7 +197,7 @@ internal fun NoAccount(texts: Texts, onAdd: () -> Unit, modifier: Modifier = Mod
     ) {
         Text(texts.t("No account yet"), style = MaterialTheme.typography.titleMedium)
         Text(
-            texts.t("Add a Microsoft account to read your mail here."),
+            texts.t("Add an account to read your mail here."),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -209,6 +209,9 @@ internal fun NoAccount(texts: Texts, onAdd: () -> Unit, modifier: Modifier = Mod
 @Composable
 internal fun AccountsPage(texts: Texts, accounts: List<AccountItem>, ui: AccountsUi, actions: AccountActions, onAdd: () -> Unit) {
     LaunchedEffect(accounts) { actions.onShown(accounts) }
+    ui.syncProblems.forEach { problem ->
+        Box(modifier = Modifier.padding(horizontal = Gutter, vertical = Gap / 2)) { NoticeCard(problem) }
+    }
     accounts.forEach { account ->
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = Gap)) {
             Text(account.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -224,14 +227,15 @@ internal fun AccountsPage(texts: Texts, accounts: List<AccountItem>, ui: Account
                 actions.onSignInAgain(account)
                 onAdd()
             }
-            if (account.provider == SignInProvider.Google) {
-                val over = ui.statuses[StatusKey(account.id, PermissionKind.Tasks)] == PermissionStatus.SignInNeeded
-                if (over) TextButton(onClick = again) { Text(texts.t("Sign in again")) }
-            } else {
+            if (account.id in ui.googleNeeded) {
+                TextButton(onClick = again) { Text(texts.t("Sign in again")) }
+            }
+            if (account.microsoft) {
                 PermissionKind.entries.forEach { kind ->
                     PermissionRow(texts, account, kind, ui.statuses[StatusKey(account.id, kind)] ?: PermissionStatus.Checking, actions, again)
                 }
             }
+            if (account.passwordSignIn) PasswordRow(texts, account, account.id in ui.passwordsNeeded, ui.passwordSaid[account.id], actions.mail)
             TextButton(onClick = { actions.onRemoveAsk(account) }) { Text(texts.t("Remove account")) }
         }
         HorizontalDivider()
@@ -266,11 +270,14 @@ private fun PermissionRow(
 internal fun WithAppNotices(
     texts: Texts,
     ui: AccountsUi,
+    accounts: List<AccountItem>,
     actions: AccountActions,
     onRestart: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val notices = ui.savingOff || ui.saveFailed || ui.interrupted != null || ui.googleAccessRemains
+    val refused = accounts.firstOrNull { it.id in ui.passwordsNeeded }
+    val over = accounts.firstOrNull { it.id in ui.googleNeeded }
+    val notices = ui.savingOff || ui.saveFailed || ui.interrupted != null || refused != null || over != null || ui.googleAccessRemains
     Column(modifier = Modifier.fillMaxSize()) {
         if (notices) {
             Column(modifier = Modifier.statusBarsPadding().padding(horizontal = Gutter, vertical = Gap)) {
@@ -281,9 +288,9 @@ internal fun WithAppNotices(
                     NoticeCard(texts.t("MailCraft couldn't save your latest changes yet. It will try again; if the app closes first they may be lost."))
                     TextButton(onClick = actions.onRetrySave) { Text(texts.t("Retry")) }
                 }
-                if (ui.googleAccessRemains) {
-                    NoticeCard(texts.t("The account is removed, but its sign-in could not be revoked at Google. In your Google Account, remove MailCraft under Third-party connections."))
-                    TextButton(onClick = actions.onDismissGoogleAccess) { Text(texts.t("OK")) }
+                GoogleNotices(texts, ui.googleAccessRemains, over, actions, onRestart)
+                if (refused != null) {
+                    PasswordNotice(texts, refused, ui.passwordSaid[refused.id], actions.mail)
                 }
                 if (ui.interrupted != null) {
                     NoticeCard(

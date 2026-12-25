@@ -187,6 +187,21 @@ class SignInHandbackTest {
     }
 
     @Test
+    fun googlesRedirectAfterTheAppWasKilledIsToldAsGooglesAndNeverPassedOn() {
+        val record = java.io.File(tmp.newFolder("g"), "pending")
+        PendingSignIn(record).save(SignInProvider.Google.record("gina@example.org"))
+        val passed = mutableListOf<String>()
+        val told = mutableListOf<String>()
+        val handback = SignInHandback(PendingSignIn(record))
+        handback.sink = { passed.add(it) }
+        handback.interrupted = { told.add(it) }
+        // Its code can't be used without the verifier, which went with the process.
+        repeat(2) { assertFalse(handback.deliver("work.mailcraft.android:/oauth2redirect?state=s&code=c")) }
+        assertEquals(listOf(SignInProvider.Google to "gina@example.org"), told.map { SignInProvider.ofRecord(it) })
+        assertTrue(passed.isEmpty())
+    }
+
+    @Test
     fun aLostSignInsRedirectThatComesBeforeTheCoreIsOpenIsToldOnceItIs() {
         val record = java.io.File(tmp.newFolder("early"), "pending")
         PendingSignIn(record).save("ada@example.org")

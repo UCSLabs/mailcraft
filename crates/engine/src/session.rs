@@ -5370,6 +5370,7 @@ impl Session {
         let now = std::mem::take(&mut self.mailbox);
         let (back, said) = crate::undo::keep_in_step(u.mailbox, &u.touched, &now, self.interface_language);
         self.mailbox = back;
+        crate::sync_driver::keep_waits(&mut self.mailbox.accounts, &now.accounts);
         // (A calendar server's read under way says only what is new since events that a calendar
         // put back hasn't, or that went with a change of zone: it isn't taken in, #209.)
         let mut behind: std::collections::BTreeSet<Id> = crate::undo::dav_back(&self.mailbox, &now).map(|(account, _)| account).collect();

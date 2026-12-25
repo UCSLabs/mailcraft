@@ -28,9 +28,11 @@ pub(crate) fn route() -> Result<(), CoreError> {
 }
 
 /// Where the stand-in's IMAP and SMTP servers listen (`examples/standin.rs`).
+#[cfg(not(test))]
 const MAIL_PORTS: (u16, u16) = (8781, 8782);
 
 /// What the look-up of a domain's mail servers finds: the stand-in's, whatever the domain.
+#[cfg(not(test))]
 pub(crate) fn discovered(_domain: &str) -> Option<mailcraft_model::provider::Discovered> {
     use mailcraft_model::provider::{Discovered, FoundServer, Via};
     use mailcraft_model::{Security, Server};

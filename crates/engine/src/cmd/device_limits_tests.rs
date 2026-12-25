@@ -267,3 +267,68 @@ fn thinning_counts_only_what_it_releases_so_the_cap_is_met() {
     assert!(said["thinned"].as_u64().unwrap() >= 14, "{said}");
     assert!(said["bytes"].as_u64().unwrap() <= MIN_STORAGE, "{said}");
 }
+
+/// #2804: what no server is told of a message would go with it for good.
+#[test]
+fn mail_the_owner_gave_something_only_this_device_knows_never_leaves() {
+    use mailcraft_model::{FollowUp, Message, Snooze};
+    let (mut s, account, inbox) = graph_session();
+    s.run("account.edit", &json!({"id": account, "keepOffline": "all"})).unwrap();
+    s.run("account.deviceLimits", &json!({"messages": 2000})).unwrap();
+    let mut give = |change: fn(&mut Message)| {
+        let id = add(&mut s, account, inbox, 5_000, 0);
+        change(s.mailbox.message_mut(id).unwrap());
+        id
+    };
+    let kept = [give(|m| m.pinned = true), give(|m| m.follow_up = Some(FollowUp::default())), give(|m| m.snooze = Some(Snooze::default()))];
+    let plain = give(|_| {});
+    for n in 0..2_000 {
+        add(&mut s, account, inbox, 2_000 - n, 0);
+    }
+    s.run("account.trimDevice", &json!({})).unwrap();
+    assert!(kept.iter().all(|id| s.mailbox.message(*id).is_some()) && s.mailbox.message(plain).is_none());
+    assert_eq!(s.mailbox.messages.len(), 2_000);
+}
+
+/// #2804: a run is told what fits, and long lists of names count for what they take.
+#[test]
+fn the_room_a_run_is_given_is_what_is_left_of_both_caps() {
+    use mailcraft_model::Address;
+    use mailcraft_model::device_limits::DeviceRoom;
+    let (mut s, account, inbox) = graph_session();
+    assert_eq!(crate::cmd::device_limits::room(&s), None, "a computer has none");
+    s.run("account.edit", &json!({"id": account, "keepOffline": "all"})).unwrap();
+    s.run("account.deviceLimits", &json!({"messages": 2000})).unwrap();
+    let before = s.mailbox.messages.len() as u64;
+    for _ in before..1_990 {
+        add(&mut s, account, inbox, 1, 0);
+    }
+    assert_eq!(crate::cmd::device_limits::room(&s), Some(DeviceRoom { free: 10, most: 510 }));
+    let heavy = add(&mut s, account, inbox, 900, 0);
+    s.mailbox.message_mut(heavy).unwrap().to = (0..400).map(|n| Address::new("Somebody", format!("person{n}@list.example.org"))).collect();
+    let room = crate::cmd::device_limits::room(&s).unwrap();
+    assert!(room.free == 0 && (490..=500).contains(&room.most), "{room:?}");
+    let said = s.run("account.trimDevice", &json!({})).unwrap();
+    assert_eq!(said["dropped"], 1, "the heavy one is the oldest, and enough");
+    s.run("account.deviceLimits", &json!({"storage": 50u64 << 20, "messages": 50_000})).unwrap();
+    assert!(crate::cmd::device_limits::room(&s).unwrap().free <= (50 << 20) / (16 << 10), "storage counts too");
+}
+
+/// #2804: mail that may not leave can fill the cap by itself: what arrives is still there to see.
+#[test]
+fn new_inbox_mail_stays_though_mail_that_may_not_leave_fills_the_cap() {
+    let (mut s, account, inbox) = graph_session();
+    s.run("account.edit", &json!({"id": account, "keepOffline": "all"})).unwrap();
+    s.run("account.deviceLimits", &json!({"messages": 2000})).unwrap();
+    for _ in 0..2_100 {
+        let id = add(&mut s, account, inbox, 900, 0);
+        s.mailbox.message_mut(id).unwrap().pinned = true;
+    }
+    let new: Vec<u64> = (0..150).map(|n| add(&mut s, account, inbox, 150 - n, 0)).collect();
+    s.run("account.trimDevice", &json!({})).unwrap();
+    let stayed: Vec<bool> = new.iter().map(|id| s.mailbox.message(*id).is_some()).collect();
+    assert_eq!(stayed, (0..150).map(|n| n >= 50).collect::<Vec<bool>>(), "the newest hundred");
+    let arrived = add(&mut s, account, inbox, 0, 0);
+    s.run("account.trimDevice", &json!({})).unwrap();
+    assert!(s.mailbox.message(arrived).is_some());
+}

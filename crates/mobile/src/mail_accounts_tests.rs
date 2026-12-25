@@ -4,6 +4,7 @@
 //! servers of `mailcraft-net` on this machine. Every address and password is invented, and nothing
 //! here leaves the machine.
 
+use std::future::Future;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -446,4 +447,650 @@ fn a_rule_that_reads_the_text_waits_until_the_message_is_here_whole() {
         core.enqueue_tick();
         read(&core)
     });
+}
+
+// ---- review of #2804 ----
+
+/// Yahoo/AOL answer `NO [LIMIT]`, others `[INUSE]`, for a sign-in they are too busy for (RFC 5530):
+/// the password is good.
+#[test]
+fn a_busy_server_does_not_cost_the_password_in_a_round() {
+    let (imap, smtp) = servers(vec![arrived(1, "", "One", now(), "Hello")]);
+    let (core, platform) = core();
+    added(&core, &imap, &smtp);
+    imap.world().password_replies = vec!["NO [LIMIT] LOGIN Rate limit hit".into(), "NO [LIMIT] LOGIN Rate limit hit".into()];
+    round(&core);
+    assert_eq!(secrets(&platform), [PASSWORD]);
+    // What the server said is there to read, and no background run asks it again at once.
+    let said = block_on(core.sync_status()).unwrap();
+    assert!(said.messages.iter().any(|m| m.contains("Rate limit hit")) && said.needs_sign_in.is_empty(), "{:?}", said.messages);
+    let connections = imap.world().connections;
+    let _ = block_on(core.background_sync(5_000));
+    assert_eq!(imap.world().connections, connections);
+    assert!(!block_on(core.sync_status()).unwrap().messages.is_empty());
+    // The owner may, and it goes well again.
+    imap.world().password_replies.clear();
+    round(&core);
+    assert!(imap.world().connections > connections && block_on(core.sync_status()).unwrap().messages.is_empty());
+}
+
+#[test]
+fn one_no_to_a_background_fetch_does_not_cost_the_password() {
+    let (imap, smtp) = servers(vec![long(1, "Recent", now() - DAY)]);
+    let (core, platform) = core();
+    added(&core, &imap, &smtp);
+    round(&core);
+    imap.world().password_replies = vec!["NO [ALERT] Too many simultaneous connections. (Failure)".into()];
+    let recent = id_of(&core, "Recent");
+    block_on(core.open_message(recent)).unwrap();
+    until(&core, |e| matches!(e, Event::FetchFailed { .. }));
+    assert_eq!(secrets(&platform), [PASSWORD]);
+}
+
+fn big(uid: u32, flags: &str, subject: &str) -> FakeMessage {
+    arrived(uid, flags, subject, now() - DAY, &"word word word word\r\n".repeat(250_000))
+}
+
+/// N3: bodies don't come by themselves on a metered connection (the fake platform's).
+#[test]
+fn drafts_are_not_downloaded_whole_on_a_metered_connection() {
+    let (imap, smtp) = servers(vec![big(1, "\\Draft", "Flagged"), big(2, "\\Seen", "Plain")]);
+    let mut draft = long(2, "In Drafts", now() - DAY);
+    draft.flags = "\\Draft".into();
+    imap.world().mailboxes.push(FakeMailbox::new("Drafts", "\\Drafts", 41, vec![big(1, "\\Seen", "Big in Drafts"), draft]));
+    let (core, _) = core();
+    added(&core, &imap, &smtp);
+    round(&core);
+    let of: Vec<(String, bool, usize)> =
+        block_on(core.call(|s| Ok(s.mailbox.messages.values().map(|m| (m.subject.clone(), m.unfetched, m.body.text.len())).collect()))).unwrap();
+    assert!(of.iter().all(|m| m.1), "{of:?}");
+    // Its start alone is never written on, saved or sent: opened, it comes whole.
+    let id = id_of(&core, "In Drafts");
+    let refused = block_on(core.compose_start(crate::ComposeStart::Draft { id })).unwrap_err();
+    assert!(format!("{refused:?}").contains("isn't downloaded yet"), "{refused:?}");
+    assert_eq!(block_on(core.open_message(id)).unwrap(), OpenState::Fetching);
+    until(&core, |e| matches!(e, Event::MessageFetched { message } if *message == id));
+    let whole = block_on(core.compose_start(crate::ComposeStart::Draft { id })).unwrap();
+    assert!(whole.text.contains("The last line of it."));
+}
+
+/// A server that leaves INTERNALDATE out of its answers.
+#[test]
+fn a_server_that_names_no_dates_does_not_get_every_body_downloaded() {
+    let mut m = big(1, "\\Seen", "Undated");
+    m.internal_date = String::new();
+    let (imap, smtp) = servers(vec![m]);
+    let (core, _) = core();
+    added(&core, &imap, &smtp);
+    round(&core);
+    let of = listed(&core, FolderKind::Inbox);
+    assert!(of.iter().all(|m| m.1), "{of:?}");
+}
+
+/// M1: the cap of messages holds while a first download is under way.
+#[test]
+fn a_first_download_keeps_near_the_cap_of_messages() {
+    let (imap, smtp) = servers(Vec::new());
+    for f in 0..20u32 {
+        // (A long list of recipients, as anybody can write one.)
+        let to: String = (0..350).map(|n| format!(",\r\n <person{n}@list.example.org>")).collect();
+        let all = (1..=500)
+            .map(|uid| {
+                let mut m = arrived(uid, "\\Seen", &format!("F{f} M{uid}"), now() - DAY, "Hello");
+                m.body = String::from_utf8(m.body).unwrap().replacen(&format!("<{EMAIL}>"), &format!("<{EMAIL}>{to}"), 1).into_bytes();
+                m
+            })
+            .collect();
+        imap.world().mailboxes.push(FakeMailbox::new(&format!("Folder {f}"), "", 100 + f, all));
+    }
+    let (core, _) = core();
+    added(&core, &imap, &smtp);
+    block_on(core.call(|s| {
+        if let Some(l) = s.mailbox.device_limits.as_mut() {
+            l.messages = 2_000;
+        }
+        Ok(())
+    }))
+    .unwrap();
+    assert!(block_on(core.sync_now()).unwrap().started);
+    let (mut most, end) = (0, Instant::now() + Duration::from_secs(120));
+    let mut over = false;
+    while !over && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+        most = most.max(block_on(core.call(|s| Ok(s.mailbox.messages.len()))).unwrap());
+        over = drain(&core).iter().any(|e| matches!(e, Event::SyncFinished { .. }));
+    }
+    assert!(over && most <= 4_000, "{most}");
+}
+
+/// What is only here (categories) of a message past the cap.
+#[test]
+fn a_message_with_a_category_only_this_phone_knows_does_not_leave() {
+    let (imap, smtp) = servers(vec![long(1, "Ancient", now() - 400 * DAY)]);
+    let (core, _) = core();
+    added(&core, &imap, &smtp);
+    round(&core);
+    let id = id_of(&core, "Ancient");
+    block_on(core.call(move |s| {
+        s.mailbox.message_mut(id).unwrap().categories.push("Project".into());
+        *s = Session::at(s.mailbox.clone(), now(), 0);
+        s.mailbox.device_limits.as_mut().unwrap().messages = 2_000;
+        let folder = s.mailbox.accounts.first().and_then(|a| s.mailbox.folder_of_kind(a.id, FolderKind::Inbox)).unwrap();
+        for _ in 0..2_000 {
+            s.mailbox.add_message(mailcraft_model::Message { folder, received: now(), ..Default::default() }).unwrap();
+        }
+        s.run("account.trimDevice", &json!({})).map_err(crate::CoreError::from)
+    }))
+    .unwrap();
+    assert!(block_on(core.call(move |s| Ok(s.mailbox.message(id).is_some()))).unwrap());
+}
+
+/// The clock's round of a process that starts with no password kept says nothing to the app.
+#[test]
+fn a_missing_password_is_told_after_a_restart() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, _) = core();
+    let account = added(&core, &imap, &smtp);
+    block_on(core.forget_sign_ins()).unwrap();
+    let _ = drain(&core);
+    block_on(core.call(|s| {
+        s.prefs.sync_minutes = 1;
+        Ok(())
+    }))
+    .unwrap();
+    let mut all = Vec::new();
+    for _ in 0..200 {
+        core.enqueue_tick();
+        std::thread::sleep(Duration::from_millis(10));
+        all.extend(drain(&core));
+    }
+    assert!(all.iter().any(|e| matches!(e, Event::SignInNeeded { account: a } if *a == account)));
+}
+
+/// A rule that moves new mail into another account's folder (its condition is in the header).
+#[test]
+fn a_rule_into_another_account_acts_once_the_message_is_whole() {
+    let (imap, smtp) = servers(vec![arrived(1, "", "First", now() - DAY, "Hello")]);
+    let (core, platform) = core();
+    added(&core, &imap, &smtp);
+    round(&core);
+    let local = block_on(core.call(|s| {
+        let a = s.mailbox.accounts.first().unwrap().id;
+        Ok(s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap())
+    }))
+    .unwrap();
+    run(
+        &core,
+        "rules.add",
+        json!({"name": "Out", "server": false, "conditions": [{"type": "subjectContains", "value": "Late"}], "actions": [{"type": "moveTo", "value": local}]}),
+    );
+    imap.world().mailboxes[0].messages.push(long(2, "Late", now()));
+    round(&core);
+    let place = |core: &Core| {
+        block_on(core.call(|s| Ok(s.mailbox.messages.values().find(|m| m.subject == "Late").map(|m| (m.folder, m.unfetched))))).unwrap()
+    };
+    *platform.net.lock().unwrap() = NetworkKind::Online { metered: false, data_saving: false };
+    for _ in 0..100 {
+        core.enqueue_tick();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(place(&core), Some((local, false)));
+}
+
+/// Cancel while the servers are asked: does the password still go to the outgoing server?
+#[test]
+fn cancelling_the_check_sends_the_password_no_further() {
+    let (imap, smtp) = servers(Vec::new());
+    imap.world().drip_on = Some(("LOGIN".into(), Duration::from_millis(20)));
+    let (core, _) = core();
+    let form = setup(&core, &imap, &smtp);
+    {
+        let mut call = Box::pin(core.add_mail_account(form, "Ada".into(), PASSWORD.into(), DownloadSettings::default()));
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let end = Instant::now() + Duration::from_secs(10);
+        while !imap.world().log.iter().any(|l| l.contains("LOGIN")) && Instant::now() < end {
+            assert!(call.as_mut().poll(&mut cx).is_pending());
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+    std::thread::sleep(Duration::from_secs(4));
+    assert_eq!((accounts(&core), smtp.world().connections), (0, 0));
+}
+
+/// Both servers took the password and the owner cancels before the account is added, then after it:
+/// nothing of it is there, or all of it is.
+#[test]
+fn a_cancel_and_the_adding_never_both_happen() {
+    for cancelled_first in [true, false] {
+        let (imap, smtp) = servers(Vec::new());
+        imap.world().drip_on = Some(("LOGIN".into(), Duration::from_millis(5)));
+        let (core, platform) = core();
+        let form = setup(&core, &imap, &smtp);
+        let mut call = Box::pin(core.add_mail_account(form, "Ada".into(), PASSWORD.into(), DownloadSettings::default()));
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        // (The session is busy with something else from the moment the servers are asked.)
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let mut wait = Some(wait);
+        let end = Instant::now() + Duration::from_secs(20);
+        while !smtp.world().log.iter().any(|l| l.contains("AUTH")) && Instant::now() < end {
+            assert!(call.as_mut().poll(&mut cx).is_pending());
+            if imap.world().log.iter().any(|l| l.contains("LOGIN"))
+                && let Some(wait) = wait.take()
+            {
+                let core = core.clone();
+                std::thread::spawn(move || {
+                    block_on(core.call(move |_| {
+                        let _ = wait.recv_timeout(Duration::from_secs(20));
+                        Ok(())
+                    }))
+                });
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(wait.is_none());
+        // The check ends, and the adding is put in line.
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(call.as_mut().poll(&mut cx).is_pending());
+        if cancelled_first {
+            drop(call);
+            go.send(()).unwrap();
+        } else {
+            go.send(()).unwrap();
+            eventually("the adding", || accounts(&core) == 1);
+            drop(call);
+        }
+        let there = usize::from(!cancelled_first);
+        assert_eq!((accounts(&core), secrets(&platform).len()), (there, there));
+    }
+}
+
+/// The app opens after the password was forgotten, or in a new process, with no round yet: the
+/// status alone says so, and stops once the password is there again.
+#[test]
+fn the_status_says_which_account_needs_its_password_before_any_round() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    assert!(block_on(core.sync_status()).unwrap().needs_sign_in.is_empty());
+    let mailbox = block_on(core.call(|s| Ok(s.mailbox.clone()))).unwrap();
+    let start = || {
+        let make = || {
+            let mut s = Session::at(mailbox, now(), 0);
+            s.prefs.sync_minutes = 0;
+            s
+        };
+        Core::start_with(platform.clone(), make, SendReceive::with_runner(|_| panic!("Microsoft was asked"))).unwrap()
+    };
+    let later = start();
+    assert!(block_on(later.sync_status()).unwrap().needs_sign_in.is_empty(), "the store has it");
+    platform.secrets.kept.lock().unwrap().clear();
+    assert_eq!(block_on(later.sync_status()).unwrap().needs_sign_in, [account]);
+    assert!(matches!(block_on(later.enter_password(account, PASSWORD.into())).unwrap(), MailAccountOutcome::Ready { .. }));
+    assert!(block_on(later.sync_status()).unwrap().needs_sign_in.is_empty());
+}
+
+/// Mail the phone doesn't keep is said, never missing in silence.
+#[test]
+fn a_folder_with_more_mail_on_the_server_says_so() {
+    let (imap, smtp) = servers((1..=8).map(|uid| arrived(uid, "\\Seen", &format!("M{uid}"), now() - DAY, "Hello")).collect());
+    let (core, _) = core();
+    let account = added(&core, &imap, &smtp);
+    block_on(core.call(|s| {
+        s.prefs.sync_limit = 5;
+        Ok(())
+    }))
+    .unwrap();
+    let more = || {
+        let folders = block_on(core.folders(account)).unwrap().folders;
+        folders.into_iter().filter(|f| f.more_on_server).map(|f| f.kind).collect::<Vec<String>>()
+    };
+    assert!(more().is_empty(), "nothing was read yet");
+    round(&core);
+    assert_eq!(more(), ["inbox"]);
+    // (One that waits to be deleted there is not mail that is missing.)
+    block_on(core.call(|s| {
+        s.prefs.sync_limit = 0;
+        Ok(())
+    }))
+    .unwrap();
+    round(&core);
+    assert!(more().is_empty());
+    run(&core, "mail.delete", json!({"id": id_of(&core, "M8")}));
+    assert!(more().is_empty());
+}
+
+/// The app is killed during a first download: what had come is on the phone, and the next run goes
+/// on from there instead of starting over.
+#[test]
+fn a_first_download_that_is_killed_goes_on_where_it_was() {
+    let mail = (1..=400).map(|uid| arrived(uid, "\\Seen", &format!("M{uid}"), now() - DAY, "Hello")).collect();
+    let (imap, smtp) = servers(mail);
+    let dirs = [0, 1].map(|n| std::env::temp_dir().join(format!("mc-killed-{}-{n}", std::process::id())));
+    for dir in &dirs {
+        let _ = std::fs::remove_dir_all(dir);
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let platform = FakePlatform::new();
+    let open = |dir: &std::path::Path| {
+        let make = |keep: Option<&crate::keep::Keep>| {
+            let mut s = Session::at(keep.unwrap().open(), now(), 0);
+            s.prefs.sync_minutes = 0;
+            crate::limits::settle(&mut s, None);
+            s
+        };
+        Core::start_stored(platform.clone(), make, SendReceive::new(), Some(dir.to_str().unwrap().to_string()), &[]).unwrap()
+    };
+    let count = |core: &Core| block_on(core.call(|s| Ok(s.mailbox.messages.len()))).unwrap();
+    let first = open(&dirs[0]);
+    added(&first, &imap, &smtp);
+    block_on(first.save_now()).unwrap();
+    // Slowly, so that the mailbox is written while the run goes on.
+    imap.world().drip_on = Some(("BODY.PEEK[]<0.".into(), Duration::from_micros(40)));
+    assert!(block_on(first.sync_now()).unwrap().started);
+    let end = Instant::now() + Duration::from_secs(60);
+    // What a kill leaves is the folder as it is on the disk.
+    let kept = loop {
+        assert!(Instant::now() < end, "nothing was written during the run");
+        std::thread::sleep(Duration::from_millis(250));
+        let _ = std::fs::remove_dir_all(&dirs[1]);
+        copy(&dirs[0], &dirs[1]);
+        let left = open(&dirs[1]);
+        let kept = count(&left);
+        if kept > 20 {
+            break kept;
+        }
+    };
+    assert!(kept < 400, "{kept}: the run was over already");
+    drop(first);
+    imap.world().drip_on = None;
+    std::thread::sleep(Duration::from_millis(300));
+    let fetched = || imap.world().log.iter().filter(|l| l.contains("BODY.PEEK[]<0.")).count();
+    let before = fetched();
+    let second = open(&dirs[1]);
+    round(&second);
+    assert_eq!(count(&second), 400);
+    assert_eq!(fetched() - before, 400 - kept, "nothing came twice");
+    for dir in &dirs {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+fn copy(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let at = to.join(e.file_name());
+        // (A file being written goes: another copy is made.)
+        if e.path().is_dir() {
+            copy(&e.path(), &at);
+        } else {
+            let _ = std::fs::copy(e.path(), at);
+        }
+    }
+}
+
+#[test]
+fn no_address_is_asked_for_and_not_said_to_be_there_already() {
+    let (core, _) = core();
+    // (As a phone has it: its own folders are an account with no address.)
+    assert!(block_on(core.call(|s| Ok(s.mailbox.accounts.iter().any(|a| a.email.is_empty())))).unwrap());
+    for typed in ["", "  "] {
+        let said = format!("{:?}", block_on(core.find_mail_servers(typed.into())));
+        assert!(said.contains("Type your whole e-mail address."), "{said}");
+    }
+}
+
+// ---- second review ----
+
+fn more_kinds(core: &Core, account: u64) -> Vec<String> {
+    block_on(core.folders(account)).unwrap().folders.into_iter().filter(|f| f.more_on_server).map(|f| f.kind).collect()
+}
+
+/// A message deleted on the phone goes up in a push-only run: the folder then says the server has
+/// more, though nothing is missing.
+#[test]
+fn r2_a_pushed_delete_does_not_make_the_folder_say_there_is_more() {
+    let (imap, smtp) = servers((1..=8).map(|uid| arrived(uid, "\\Seen", &format!("M{uid}"), now() - DAY, "Hello")).collect());
+    let (core, _) = core();
+    let account = added(&core, &imap, &smtp);
+    round(&core);
+    assert!(more_kinds(&core, account).is_empty());
+    run(&core, "mail.delete", json!({"id": id_of(&core, "M8")}));
+    let end = Instant::now() + Duration::from_secs(20);
+    while imap.world().mailboxes[0].messages.len() == 8 && Instant::now() < end {
+        core.enqueue_tick();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(imap.world().mailboxes[0].messages.len(), 7, "pushed");
+    while !block_on(core.call(|s| Ok(s.mailbox.pending.is_empty()))).unwrap() && Instant::now() < end {
+        core.enqueue_tick();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(block_on(core.call(|s| Ok(s.mailbox.pending.is_empty()))).unwrap());
+    assert!(more_kinds(&core, account).is_empty(), "{:?}", more_kinds(&core, account));
+}
+
+/// The background worker starts a new process nearly every time: is the wait still there?
+#[test]
+fn r2_the_wait_after_an_unclear_no_outlives_the_process() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, platform) = core();
+    added(&core, &imap, &smtp);
+    // The owner changed the password; the server says no without a code, as Exchange and Courier do.
+    imap.world().password_replies = vec!["NO LOGIN failed.".into(); 50];
+    round(&core);
+    let mailbox = block_on(core.call(|s| Ok(s.mailbox.clone()))).unwrap();
+    drop(core);
+    let tries = || imap.world().log.iter().filter(|l| l.contains("LOGIN") || l.contains("AUTHENTICATE")).count();
+    let before = tries();
+    for _ in 0..4 {
+        let mailbox = mailbox.clone();
+        let make = move || {
+            let mut s = Session::at(mailbox, now(), 0);
+            s.prefs.sync_minutes = 0;
+            s
+        };
+        let later = Core::start_with(platform.clone(), make, SendReceive::with_runner(|_| panic!("Microsoft was asked"))).unwrap();
+        let _ = block_on(later.background_sync(5_000));
+    }
+    assert_eq!(tries() - before, 0, "the password was shown again by each new process");
+}
+
+/// The outgoing server says no without judging the password: what is told of it after the next quiet run.
+#[test]
+fn r2_mail_held_by_an_outgoing_wait_is_still_said() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, _) = core();
+    let account = added(&core, &imap, &smtp);
+    round(&core);
+    smtp.world().refused_sign_in = "550 5.7.1 Too many tries".into();
+    block_on(core.call(move |s| {
+        let folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+        s.mailbox
+            .add_message(mailcraft_model::Message {
+                account,
+                folder,
+                to: vec![mailcraft_model::Address::new("Bob", "bob@example.org")],
+                subject: "Waiting".into(),
+                ..Default::default()
+            })
+            .map(|_| ())
+            .map_err(|_| crate::CoreError::Internal)
+    }))
+    .unwrap();
+    round(&core);
+    let said = block_on(core.sync_status()).unwrap().messages;
+    assert!(said.iter().any(|m| m.contains("Too many tries")), "{said:?}");
+    let _ = block_on(core.background_sync(5_000));
+    let said = block_on(core.sync_status()).unwrap().messages;
+    assert!(!said.is_empty(), "mail waits in the Outbox and nothing says why");
+}
+
+/// The password was changed and the server gives no code: is the owner asked?
+#[test]
+fn r2_a_changed_password_on_a_server_without_codes_is_asked_for() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, _) = core();
+    let account = added(&core, &imap, &smtp);
+    imap.world().password_replies = vec!["NO LOGIN failed.".into(); 50];
+    for _ in 0..3 {
+        round(&core);
+    }
+    assert_eq!(block_on(core.sync_status()).unwrap().needs_sign_in, [account]);
+}
+
+/// Everything of that state is saved with the mailbox: a server that puts the password in its answer
+/// puts it in no file.
+#[test]
+fn what_is_kept_of_a_refusal_never_has_the_password() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, _) = core();
+    let account = added(&core, &imap, &smtp);
+    imap.world().password_replies = vec![format!("NO no user with {PASSWORD}")];
+    round(&core);
+    let (kept, said) = block_on(core.call(move |s| {
+        let said = s.sign_in_trouble(account, false).map(|w| w.said.clone());
+        Ok((serde_json::to_string(&s.mailbox).unwrap(), said))
+    }))
+    .unwrap();
+    assert!(said.is_some_and(|w| w.contains("no user with")) && !kept.contains(PASSWORD));
+    let status = block_on(core.sync_status()).unwrap();
+    assert!(!format!("{status:?}").contains(PASSWORD) && status.accounts[0].password_said.contains("no user with"));
+}
+
+/// The owner's own request goes at once; a password typed again ends it all.
+#[test]
+fn the_owner_s_try_goes_at_once_and_a_busy_server_asks_for_nothing() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, _) = core();
+    let account = added(&core, &imap, &smtp);
+    round(&core);
+    let tries = || imap.world().log.iter().filter(|l| l.contains("LOGIN") || l.contains("AUTHENTICATE")).count();
+    imap.world().password_replies = vec!["NO [UNAVAILABLE] Try later".into(), "NO LOGIN failed.".into()];
+    let before = tries();
+    round(&core);
+    let status = block_on(core.sync_status()).unwrap();
+    assert!(status.needs_sign_in.is_empty() && status.accounts[0].password_said.is_empty() && !status.messages.is_empty(), "{status:?}");
+    let _ = block_on(core.background_sync(5_000));
+    assert_eq!(tries() - before, 1, "nothing by itself");
+    round(&core);
+    assert_eq!(tries() - before, 2, "the owner's");
+    assert_eq!(block_on(core.sync_status()).unwrap().needs_sign_in, [account]);
+    assert!(matches!(block_on(core.enter_password(account, PASSWORD.into())).unwrap(), MailAccountOutcome::Ready { .. }));
+    assert!(block_on(core.sync_status()).unwrap().needs_sign_in.is_empty());
+    assert!(block_on(core.background_sync(5_000)).unwrap().ran, "and nothing waits");
+}
+
+/// Two accounts: the round of one says nothing of the other, and takes nothing away from it.
+#[test]
+fn each_account_keeps_its_own_trouble() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, _) = core();
+    let (imap_b, smtp_b) = servers(Vec::new());
+    (imap_b.world().user, smtp_b.world().user) = ("bea@example.org".into(), "bea@example.org".into());
+    let mut form = setup(&core, &imap_b, &smtp_b);
+    let ada = added(&core, &imap, &smtp);
+    (form.email, form.username) = ("bea@example.org".into(), "bea@example.org".into());
+    let MailAccountOutcome::Ready { account: bea } = add(&core, form, PASSWORD) else { panic!("not added") };
+    imap.world().password_replies = vec!["NO [LIMIT] Ada's is full".into()];
+    imap_b.world().password_replies = vec!["NO [LIMIT] Bea's is full".into()];
+    round(&core);
+    let of = |core: &Core, account: u64| {
+        let status = block_on(core.sync_status()).unwrap();
+        status.accounts.into_iter().find(|a| a.account == account).map(|a| a.messages.join("|")).unwrap_or_default()
+    };
+    assert!(of(&core, ada).contains("Ada's") && !of(&core, ada).contains("Bea's") && of(&core, bea).contains("Bea's"));
+    // Bea's wait is over, and her server lets her in: Ada's trouble stays, hers goes.
+    block_on(core.call(move |s| {
+        s.end_sign_in_wait(bea, false);
+        Ok(())
+    }))
+    .unwrap();
+    assert!(block_on(core.background_sync(5_000)).unwrap().ran);
+    assert!(of(&core, ada).contains("Ada's") && of(&core, bea).is_empty(), "{:?}", block_on(core.sync_status()));
+}
+
+/// What the phone lets go of is on the server, and said to be; a message given up on isn't more mail.
+#[test]
+fn there_is_more_on_the_server_when_mail_left_the_phone_and_not_when_it_was_moved() {
+    let (imap, smtp) = servers((1..=8).map(|uid| arrived(uid, "\\Seen", &format!("M{uid}"), now() - DAY, "Hello")).collect());
+    let (core, _) = core();
+    let account = added(&core, &imap, &smtp);
+    round(&core);
+    let trash = block_on(core.call(move |s| Ok(s.mailbox.folder_of_kind(account, FolderKind::Deleted).unwrap()))).unwrap();
+    run(&core, "mail.move", json!({"ids": [id_of(&core, "M8")], "folder": trash}));
+    assert!(more_kinds(&core, account).is_empty());
+    round(&core);
+    round(&core);
+    assert!(more_kinds(&core, account).is_empty(), "moved");
+    let old = arrived(9, "\\Seen", "Old", now() - 4_000 * DAY, "Hello");
+    imap.world().mailboxes[0].messages.push(old);
+    round(&core);
+    round(&core);
+    let there = block_on(core.call(|s| Ok(s.mailbox.messages.values().any(|m| m.subject == "Old")))).unwrap();
+    assert_eq!(more_kinds(&core, account).is_empty(), there, "older than the phone keeps");
+}
+
+// ---- third review ----
+
+/// While the incoming server turns the sign-in away, neither a download in the background nor a
+/// background run shows it the password again, and what the owner sends still goes.
+#[test]
+fn only_the_outgoing_server_is_asked_while_the_incoming_one_says_no() {
+    let (imap, smtp) = servers(vec![long(1, "Recent", now() - DAY)]);
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    round(&core);
+    let no = mailcraft_model::sync::SignInNo { said: "LOGIN failed.".into(), ask: true };
+    block_on(core.call(move |s| {
+        s.note_sign_in_no(account, false, &no);
+        Ok(())
+    }))
+    .unwrap();
+    *platform.net.lock().unwrap() = NetworkKind::Online { metered: false, data_saving: false };
+    let connections = imap.world().connections;
+    for _ in 0..20 {
+        core.enqueue_tick();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let _ = block_on(core.background_sync(5_000));
+    assert_eq!(imap.world().connections, connections);
+    let delivered = smtp.world().delivered.len();
+    block_on(core.call(move |s| {
+        let folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+        let to = vec![mailcraft_model::Address::new("Bob", "bob@example.org")];
+        let m = mailcraft_model::Message { account, folder, to, subject: "Goes".into(), ..Default::default() };
+        s.mailbox.add_message(m).map(|_| ()).map_err(|_| crate::CoreError::Internal)
+    }))
+    .unwrap();
+    let _ = block_on(core.background_sync(5_000));
+    assert_eq!((smtp.world().delivered.len(), imap.world().connections), (delivered + 1, connections));
+    let status = block_on(core.sync_status()).unwrap();
+    assert!(status.messages.iter().any(|m| m.contains("LOGIN failed.")), "{:?}", status.messages);
+}
+
+/// The owner puts the password right while a message is fetched with the old one: that no isn't to it.
+#[test]
+fn a_password_typed_during_a_download_does_not_wait_for_the_old_one_s_sake() {
+    let (imap, smtp) = servers(vec![long(1, "Recent", now() - DAY)]);
+    let (core, _) = core();
+    let account = added(&core, &imap, &smtp);
+    round(&core);
+    let gate = Arc::new(std::sync::Barrier::new(2));
+    imap.world().greeting_barrier_after_first = Some(gate.clone());
+    imap.world().password_replies = vec!["NO LOGIN failed.".into(); 2];
+    let recent = id_of(&core, "Recent");
+    assert_eq!(block_on(core.open_message(recent)).unwrap(), OpenState::Fetching);
+    block_on(core.call(move |s| {
+        s.password_typed(account, false);
+        Ok(())
+    }))
+    .unwrap();
+    gate.wait();
+    until(&core, |e| matches!(e, Event::FetchFailed { .. }));
+    assert!(block_on(core.call(move |s| Ok(s.sign_in_trouble(account, false).is_none()))).unwrap());
+    // The same with nothing typed meanwhile.
+    block_on(core.open_message(recent)).unwrap();
+    gate.wait();
+    until(&core, |e| matches!(e, Event::FetchFailed { .. }));
+    assert!(block_on(core.call(move |s| Ok(s.sign_in_trouble(account, false).is_some()))).unwrap());
 }

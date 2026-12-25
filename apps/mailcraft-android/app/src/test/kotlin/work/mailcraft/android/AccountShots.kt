@@ -57,13 +57,17 @@ internal object AccountShots {
         AddAccountScreen(EnglishTexts, AddAccountState.Form("", null, KeepChoice(KeepSpan.Months3, 2048L)), none, onBack = {})
     }
 
-    private val gina = AccountItem(9u, "gina@example.org", "gina@example.org", folders, provider = SignInProvider.Google)
+    private val gina = AccountItem(9u, "gina@example.org", "gina@example.org", folders, microsoft = false, provider = SignInProvider.Google)
 
     @Composable
     fun GoogleForm(notice: Notice? = null, again: Boolean = false) = Themed {
         val form = AddAccountState.Form(if (again) gina.email else "", notice, provider = SignInProvider.Google, again = gina.takeIf { again })
         AddAccountScreen(EnglishTexts, form, none, googleOffered = true, onBack = {})
     }
+
+    /** Add Account's first page in a build that can sign in with Google. */
+    @Composable
+    fun GoogleChoice() = Themed { AddAccountScreen(EnglishTexts, AddAccountState.Choice, none, googleOffered = true, onBack = {}) }
 
     @Composable
     fun GoogleRemove() = Themed {
@@ -73,10 +77,9 @@ internal object AccountShots {
     /** A Google account whose sign-in is over, and the notice after one was removed. */
     @Composable
     fun GoogleAccounts() = Themed {
-        val over = mapOf(StatusKey(gina.id, PermissionKind.Tasks) to PermissionStatus.SignInNeeded)
         AppShell(
             EnglishTexts,
-            data(AccountsUi(statuses = over, googleAccessRemains = true), accounts = listOf(gina)),
+            data(AccountsUi(googleNeeded = setOf(gina.id), googleAccessRemains = true), accounts = listOf(gina)),
             ShellActions(onFolder = { _, _ -> }, onLanguage = {}),
             initialNav = NavState().openPage(SettingsPage.Accounts),
         )

@@ -16,6 +16,8 @@ internal data class FolderItem(
     val kind: String,
     val unread: UInt,
     val depth: Int = 0,
+    /** The mail server has more mail in it than the phone keeps. */
+    val moreOnServer: Boolean = false,
 )
 
 /** An account and its folders, top folders first and each folder's own just after it. */
@@ -25,7 +27,11 @@ internal data class AccountItem(
     val email: String,
     val folders: List<FolderItem>,
     val color: UInt? = null,
-    /** Whose page the account signs in on. */
+    /** A Microsoft account, whose permissions the Accounts page shows; else one over IMAP. */
+    val microsoft: Boolean = true,
+    /** It signs in with a password, which the owner can type again. */
+    val passwordSignIn: Boolean = false,
+    /** Whose page the account signs in on, for one that does. */
     val provider: SignInProvider = SignInProvider.Microsoft,
 )
 
@@ -75,8 +81,8 @@ internal fun folderTree(folders: List<FolderItem>): List<FolderItem> {
 }
 
 /**
- * Lists the Microsoft accounts of the mailbox and their folders, read-only. The phone app has no
- * other kind of account in v1: the mailbox's empty local one, which the core always has, is not shown.
+ * Lists the accounts the phone sends and receives (Microsoft's and those over IMAP) and their
+ * folders, read-only. The mailbox's empty local one, which the core always has, is not shown.
  */
 internal suspend fun loadOutline(
     core: Core,
@@ -84,13 +90,21 @@ internal suspend fun loadOutline(
 ): MailboxOutline? = withContext(dispatcher) {
     try {
         val list = core.folders(0uL)
-        val accounts = list.accounts.filter { it.kind == "microsoft" || it.provider == "google" }.map { account ->
+        val accounts = list.accounts.filter { it.kind == "microsoft" || it.kind == "imap" }.map { account ->
             val own = list.folders.filter { it.account == account.id }.map {
-                FolderItem(it.id, it.parent, it.name, it.kind, it.unread)
+                FolderItem(it.id, it.parent, it.name, it.kind, it.unread, moreOnServer = it.moreOnServer)
             }
             val name = account.displayName.ifBlank { account.name }.ifBlank { account.email }
-            val provider = SignInProvider.of(account.provider)
-            AccountItem(account.id, name, account.email, folderTree(own), color = account.color, provider = provider)
+            AccountItem(
+                account.id,
+                name,
+                account.email,
+                folderTree(own),
+                color = account.color,
+                microsoft = account.kind == "microsoft",
+                passwordSignIn = account.passwordSignIn,
+                provider = SignInProvider.of(account.provider),
+            )
         }
         val inbox = accounts.firstNotNullOfOrNull { account -> account.folders.firstOrNull { it.kind == "inbox" } }
         MailboxOutline(accounts, inbox?.id)

@@ -134,7 +134,7 @@ fn a_run_nobody_asked_for_has_no_page_put_in_front_of_the_owner_and_one_asked_fo
     let c = ctx(&store, 10_000.0);
     // (Nothing to run with, so a round by itself doesn't even start it.)
     assert!(matches!(sr.what_to_run(&h, &mut s, &c), Step::LeftOut { why: Left::NoSignIn, .. }));
-    assert!(sr.start_round(&mut s, &c, &[id]));
+    assert!(sr.start_round(&mut s, &c, &[id], false));
     match sr.what_to_run(&h, &mut s, &c) {
         Step::SignIn { account, oauth, address } => {
             assert_eq!((account, address.as_str(), oauth.client_id.as_str()), (id, "me@example.org", "app-id"));
@@ -209,7 +209,7 @@ fn working_offline_starts_nothing_and_refuses_a_round() {
     let h = host();
     let c = ctx(&store, 10_000.0);
     assert!(matches!(sr.what_to_run(&h, &mut s, &c), Step::Idle), "a round is due, and nothing starts");
-    assert!(!sr.start_round(&mut s, &c, &[id]));
+    assert!(!sr.start_round(&mut s, &c, &[id], false));
     assert!(matches!(sr.what_to_run(&h, &mut s, &c), Step::Idle));
     assert_eq!(*ran.lock().unwrap(), 0);
     s.prefs.offline = false;
@@ -224,7 +224,7 @@ fn an_unconfirmed_mailbox_starts_nothing_reads_and_keeps_no_secret_and_refuses_a
     let mut c = ctx(&store, 10_000.0);
     c.unconfirmed = true;
     assert!(matches!(sr.what_to_run(&h, &mut s, &c), Step::Idle));
-    assert!(!sr.start_round(&mut s, &c, &[id]));
+    assert!(!sr.start_round(&mut s, &c, &[id], false));
     assert!(sr.refresh_for(&s, &c, id).is_none(), "no remembered secret is read");
     let tokens = Tokens { refresh: "new".into(), ..Default::default() };
     assert_eq!(sr.adopt_tokens(&s, &c, id, tokens.clone()), Adopted::Refused);
@@ -297,7 +297,7 @@ fn a_run_let_go_of_is_called_off_and_never_calls_off_or_is_called_off_by_the_nex
     }
     sr.forget();
     assert!(flags.lock().unwrap()[0].load(Ordering::Relaxed), "the run let go of is called off");
-    assert!(sr.start_round(&mut s, &c, &[id]));
+    assert!(sr.start_round(&mut s, &c, &[id], false));
     assert!(matches!(sr.what_to_run(&h, &mut s, &c), Step::Started { .. }));
     let _ = release.send(());
     while flags.lock().unwrap().len() < 2 {
@@ -500,7 +500,7 @@ fn an_account_held_back_after_its_round_was_queued_is_left_out_of_it() {
     let store = Store::default();
     let mut sr = SendReceive::with_runner(|req| GraphResult { account: req.account.id, ..Default::default() });
     let (h, c) = (host(), ctx(&store, 10_000.0));
-    assert!(sr.start_round(&mut s, &c, &[id]));
+    assert!(sr.start_round(&mut s, &c, &[id], false));
     sr.hold(id, true);
     assert!(matches!(sr.what_to_run(&h, &mut s, &c), Step::LeftOut { why: Left::Held, account } if account == id));
     assert!(!sr.busy());
@@ -649,7 +649,7 @@ fn a_rules_alert_for_mail_whose_rules_waited_is_kept_from_the_runs_answer_for_th
     let h = host();
     let c = ctx(&store, 10_000.0);
     assert!(sr.take_alerted().is_empty());
-    assert!(sr.start_round(&mut s, &c, &[account]));
+    assert!(sr.start_round(&mut s, &c, &[account], false));
     assert!(matches!(sr.what_to_run(&h, &mut s, &c), Step::Started { .. }));
     let taken = until_over(&mut sr, &mut s, &c);
     assert!(matches!(taken, Taken::Done { .. }), "{taken:?}");
