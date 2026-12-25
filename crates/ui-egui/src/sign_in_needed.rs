@@ -15,7 +15,7 @@
 //! - **Sign in again** is the account's own Send/Receive (`ui.sync {"account"}`), which asks for
 //!   the password or opens the provider's page, as it always did.
 
-use egui::{Align2, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Align, Align2, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_model::Id;
 use serde_json::json;
 
@@ -25,6 +25,8 @@ use crate::{MailApp, icons};
 /// How wide the folder pane's mark is, its icon and the room before it.
 pub(crate) const MARK_ROOM: f32 = 18.0;
 const MARK: f32 = 13.0;
+/// The most Account Problems' menu is tall before its accounts scroll.
+const MENU_MOST: f32 = 360.0;
 
 impl MailApp {
     /// Note that `account` has to be signed in again (`needed`), or has just signed in: the
@@ -129,37 +131,43 @@ pub(crate) fn indicator(app: &mut MailApp, ui: &mut Ui, h: f32) {
         t.title_bar
     };
     ui.painter().rect(r, h / 2.0, fill, Stroke::new(1.0, t.orange), egui::StrokeKind::Inside);
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(r.min.x + 15.0, r.center().y), vec2(16.0, 16.0)), "warning", t.orange, t.orange);
-    ui.painter().text(pos2(r.min.x + 26.0, r.center().y), Align2::LEFT_CENTER, label, font, t.text);
+    // Mirrored in Hebrew, as the pills beside it.
+    let (icon_x, text_x, align) = if crate::rtl::is_rtl() {
+        (r.max.x - 15.0, r.max.x - 26.0, Align2::RIGHT_CENTER)
+    } else {
+        (r.min.x + 15.0, r.min.x + 26.0, Align2::LEFT_CENTER)
+    };
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(icon_x, r.center().y), vec2(16.0, 16.0)), "warning", t.orange, t.orange);
+    ui.painter().text(pos2(text_x, r.center().y), align, label, font, t.text);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let tip = tln!(accounts.len(), "{n} account has to be signed in again", "{n} accounts have to be signed in again");
     let resp = resp.on_hover_text(tip);
     egui::Popup::menu(&resp).show(|ui| {
         ui.set_min_width(280.0);
-        ui.label(egui::RichText::new(label).font(semibold(13.0)).color(t.text));
-        ui.label(egui::RichText::new(tl!("Mail doesn't arrive for these accounts until you sign in again.")).font(regular(12.0)).color(t.text_dim));
+        crate::rtl::body(ui, |ui| {
+            ui.label(egui::RichText::new(label).font(semibold(13.0)).color(t.text));
+            ui.label(
+                egui::RichText::new(tl!("Mail doesn't arrive for these accounts until you sign in again.")).font(regular(12.0)).color(t.text_dim),
+            );
+        });
         ui.add_space(4.0);
-        for (account, name) in accounts {
-            ui.horizontal(|ui| {
-                icons::paint(
-                    ui.painter(),
-                    Rect::from_center_size(ui.cursor().min + vec2(8.0, 10.0), vec2(MARK, MARK)),
-                    "warning",
-                    t.orange,
-                    t.orange,
-                );
-                ui.add_space(20.0);
-                ui.label(egui::RichText::new(crate::forms::kit::shown(&name, 60)).font(regular(13.0)).color(t.text));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let again = ui.button(tl!("Sign in again"));
-                    app.hit.add("accountProblemsSignIn", account, again.rect);
-                    if again.clicked() {
-                        ui.close();
-                        app.sign_in_again_from_problems(account);
-                    }
+        egui::ScrollArea::vertical().max_height(MENU_MOST).show(ui, |ui| {
+            for (account, name) in accounts {
+                crate::rtl::line(ui, |ui| {
+                    let (mark, _) = ui.allocate_exact_size(vec2(16.0, 20.0), Sense::hover());
+                    icons::paint(ui.painter(), Rect::from_center_size(mark.center(), vec2(MARK, MARK)), "warning", t.orange, t.orange);
+                    ui.label(egui::RichText::new(crate::forms::kit::shown(&name, 60)).font(regular(13.0)).color(t.text));
+                    ui.with_layout(crate::rtl::trailing_layout(Align::Center), |ui| {
+                        let again = ui.button(tl!("Sign in again"));
+                        app.hit.add("accountProblemsSignIn", account, again.rect);
+                        if again.clicked() {
+                            ui.close();
+                            app.sign_in_again_from_problems(account);
+                        }
+                    });
                 });
-            });
-        }
+            }
+        });
     });
 }
 

@@ -822,6 +822,66 @@ fn the_folder_panes_mark_leaves_room_for_the_count_and_the_colour() {
     }
 }
 
+/// Account Problems' menu, opened on `accounts` accounts that all have to be signed in again.
+fn open_problems(language: &str, accounts: usize) -> (Harness<'static, MailApp>, Vec<Id>) {
+    let mut a = MailApp::new(Session::empty(), Services::default());
+    a.autosave = false;
+    a.session.driver.set_auto_sync(false);
+    a.execute("ui.language", json!({"language": language})).unwrap();
+    a.services.ews = Some(Box::new(|_job| mpsc::channel().1));
+    let ids: Vec<Id> = (0..accounts)
+        .map(|n| {
+            let account = json!({"email": format!("cy{n}@example.org"), "kind": "exchange", "ews": {"url": EWS}});
+            let id = a.execute("account.add", account).unwrap()["id"].as_u64().unwrap();
+            mailcraft_engine::cmd::account::note_sign_in_needed(&mut a.session, id, true);
+            id
+        })
+        .collect();
+    let mut h = window(a);
+    h.set_size(egui::vec2(1280.0, 500.0));
+    h.run_steps(3);
+    let problems = h.state().hit.rect("accountProblems", 0).expect("Account Problems at the top right");
+    click_at(&mut h, problems.center());
+    (h, ids)
+}
+
+/// With more accounts than the window is tall, the menu scrolls: the last one's Sign in again is
+/// reached and works.
+#[test]
+fn a_long_list_of_account_problems_scrolls() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let (mut h, ids) = open_problems("en", 24);
+    let (first, last) = (ids[0], ids[23]);
+    let button = |h: &Harness<'static, MailApp>, id| h.state().hit.rect("accountProblemsSignIn", id).expect("in the menu");
+    let screen = h.ctx.content_rect();
+    assert!(!screen.contains_rect(button(&h, last)), "too many to show at once");
+    h.event(egui::Event::PointerMoved(button(&h, first).center()));
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -10_000.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
+    });
+    h.run_steps(60);
+    let again = button(&h, last);
+    assert!(screen.contains_rect(again), "{again:?}");
+    click_at(&mut h, again.center());
+    assert!(asks_password(h.state(), last), "{:?}", h.state().dialog.as_ref().map(dialogs::Dialog::name));
+}
+
+/// The menu's lines run from the right in Hebrew: Sign in again ends them at the left.
+#[test]
+fn account_problems_is_mirrored_in_hebrew() {
+    let _language = crate::i18n::RestoreLanguage::hold();
+    for language in ["en", "he"] {
+        let (h, ids) = open_problems(language, 1);
+        let again = h.state().hit.rect("accountProblemsSignIn", ids[0]).expect("in the menu");
+        let words = h.get_by_label(tl!("Mail doesn't arrive for these accounts until you sign in again.")).rect();
+        assert_eq!(again.center().x < words.center().x, language == "he", "{language}: {again:?} beside {words:?}");
+    }
+}
+
 /// Signed in again for a shared mailbox, as its owner: the owner's mark goes at once, whatever
 /// reading the shared mailbox then comes to.
 #[test]
