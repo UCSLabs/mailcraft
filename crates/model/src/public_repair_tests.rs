@@ -2783,7 +2783,42 @@ fn an_appointment_no_mirror_can_answer_for_moves_off_both_mirrors() {
     let held = mb
         .add_event(Event { calendar: 46, origin: Origin { account: 47, id: "ev-none".into(), ..Default::default() }, ..Default::default() })
         .unwrap();
+    // (And under that number a deletion of it that still waits, one that went, and another's.)
+    let base = |id: &str| {
+        Some(Box::new(Event {
+            calendar: 40,
+            origin: Origin { account: 47, id: id.into(), change_key: "ck".into(), ..Default::default() },
+            ..Default::default()
+        }))
+    };
+    mb.calendars.push(Calendar {
+        id: 40,
+        name: "Calendar".into(),
+        origin: Origin { account: OUT_OF_RANGE, ..Default::default() },
+        ..Default::default()
+    });
+    for (event, remote) in [(held, "ev-none"), (900, "ev-gone")] {
+        mb.event_changes.push(crate::remote::EventChange {
+            account: 47,
+            kind: crate::remote::EventChangeKind::Delete,
+            event,
+            remote: remote.into(),
+            base: base(remote),
+            ..Default::default()
+        });
+        mb.event_checks.push(crate::remote::EventCheck {
+            account: 47,
+            kind: crate::remote::EventChangeKind::Delete,
+            event,
+            remote: remote.into(),
+            ..Default::default()
+        });
+    }
     mb.repair();
+    let waiting: Vec<&str> = mb.event_changes.iter().map(|c| c.remote.as_str()).collect();
+    assert!(!waiting.contains(&"ev-none"), "nothing deletes it at the account that has the number now: {waiting:?}");
+    assert!(mb.event_checks.iter().all(|c| c.remote != "ev-none"), "nor is it deleted once more");
+    assert!(waiting.contains(&"ev-gone"), "another's deletion is left alone: {waiting:?}");
     let mirrors: Vec<Id> = mb.calendars.iter().filter(|c| c.group == PUBLIC_GROUP).map(|c| c.id).collect();
     assert_eq!(mirrors.len(), 2, "both mirrors stand");
     assert_ne!(mirrors[0], mirrors[1], "the told-apart split moved them off the shared number");
@@ -2939,6 +2974,28 @@ fn a_local_appointment_does_not_follow_a_renumbered_public_mirror() {
         mb.calendars.iter().find(|c| c.id == kept.calendar).is_some_and(|c| c.group != PUBLIC_GROUP),
         "it lives on an ordinary calendar the pick's closing leaves alone"
     );
+}
+
+/// What waits for another appointment, one that has the same server's name under the number the
+/// recovered one named, is that one's and stays.
+#[test]
+fn a_change_of_another_appointment_with_the_recovered_ones_name_stays() {
+    let mut mb = Mailbox::default();
+    mb.calendars.push(Calendar { id: 40, name: "Calendar".into(), ..Default::default() });
+    let origin = Origin { account: 47, id: "ev-same".into(), ..Default::default() };
+    let recovered = mb.add_event(Event { calendar: 40, origin: origin.clone(), ..Default::default() }).unwrap();
+    let hers = mb.add_event(Event { calendar: 40, origin, ..Default::default() }).unwrap();
+    let edit = crate::remote::EventChange {
+        account: 47,
+        kind: crate::remote::EventChangeKind::Update,
+        event: hers,
+        remote: "ev-same".into(),
+        ..Default::default()
+    };
+    mb.event_changes.push(edit.clone());
+    mb.keep_here(&[recovered], 40);
+    assert!(mb.event(recovered).unwrap().origin.is_local());
+    assert_eq!(mb.event_changes, [edit]);
 }
 
 /// An appointment made for an account whose mirror isn't under the shared number, and still waiting
