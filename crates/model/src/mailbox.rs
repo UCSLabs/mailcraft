@@ -5713,12 +5713,19 @@ impl Mailbox {
     }
 
     /// Appointments no server has are this computer's from now on, in the calendar `home`: what was
-    /// queued to send them named a calendar that is gone.
-    fn keep_here(&mut self, ids: &[Id], home: Id) {
+    /// queued to send them named a calendar that is gone. For one that a server named, under an
+    /// account that can't be told, whatever waits under that number goes too: the number may be
+    /// another account's by now, and a deletion or an answer would reach that one's server
+    /// (CodeRabbit on #3184).
+    pub(crate) fn keep_here(&mut self, ids: &[Id], home: Id) {
         use crate::remote::EventChangeKind::{Create, Update};
+        let mut named: HashSet<(Id, String)> = HashSet::new();
         for id in ids {
             if let Some(event) = self.events.get_mut(id) {
                 let event = Arc::make_mut(event);
+                if !event.origin.id.is_empty() {
+                    named.insert((event.origin.account, event.origin.id.clone()));
+                }
                 // (Which day of an invitation it is stays with it, for that day's next message.)
                 event.origin = crate::Origin { original: event.origin.original, ..Default::default() };
                 event.calendar = home;
@@ -5726,6 +5733,14 @@ impl Mailbox {
         }
         let ids: HashSet<Id> = ids.iter().copied().collect();
         self.event_changes.retain(|c| !(matches!(c.kind, Create | Update) && c.remote.is_empty() && c.series.is_empty() && ids.contains(&c.event)));
+        if !named.is_empty() {
+            // (Not what waits for another appointment that has the same name there.)
+            for e in self.events.values() {
+                named.remove(&(e.origin.account, e.origin.id.clone()));
+            }
+            self.event_changes.retain(|c| !named.contains(&(c.account, c.remote.clone())));
+            self.event_checks.retain(|c| !named.contains(&(c.account, c.remote.clone())));
+        }
     }
 
     /// [`Self::own_calendar`], made when there is none.

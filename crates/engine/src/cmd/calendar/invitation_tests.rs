@@ -664,6 +664,9 @@ fn a_public_folders_appointments_neither_remind_nor_go_out_as_the_owners() {
         // public folder's as well.)
         let nobodys = in_public(&mut s, 0, number, "uid-2");
         s.mailbox.event_mut(nobodys).unwrap().reminder_minutes = Some(60);
+        let day_of_series = in_public(&mut s, 0, number, "uid-3");
+        let day = s.mailbox.event_mut(day_of_series).unwrap();
+        (day.reminder_minutes, day.origin.series, day.origin.id) = (Some(60), "pf-series".into(), String::new());
 
         let due: Vec<String> = crate::cmd::view::due_reminders(&s, clock(15, 13)).into_iter().map(|r| r.title).collect();
         assert_eq!(due, ["Dentist"], "shared number: {shared_number}");
