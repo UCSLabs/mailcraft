@@ -321,3 +321,16 @@ fn a_withdrawn_sign_in_is_asked_for_once_by_the_background_worker() {
         assert!(!file.contains(secret) && !format!("{told:?}{first:?}{over:?}{status:?}").contains(secret), "{secret}");
     }
 }
+
+/// Google finds that the code's verifier isn't the one the page was shown the hash of (RFC 7636 §4.6), or
+/// the owner calls the sign-in off: no account, and nothing kept.
+#[test]
+fn a_refused_verifier_and_a_sign_in_called_off_leave_nothing() {
+    let server = TokenServer::start(|_| (400, r#"{"error":"invalid_grant","error_description":"Invalid code verifier."}"#.to_string()));
+    let rig = rig(&server);
+    assert!(matches!(sign_in(&rig, ""), SignInOutcome::Failed { .. }));
+    assert_eq!(server.asked(), 1);
+    *rig.phone.on_page.lock().unwrap() = Box::new(|core, _| core.cancel_sign_in());
+    assert_eq!(sign_in(&rig, ""), SignInOutcome::Cancelled);
+    assert_eq!((server.asked(), rig.secrets_kept(), accounts(&rig).len()), (1, 0, 0));
+}
