@@ -708,6 +708,14 @@ impl SyncHost {
                 if result.auth_refused
                     && let Some(used) = &job.password
                 {
+                    // (One typed since is another matter, the same one again too: what the owner opened
+                    // is asked for with it.)
+                    if !session.still_so(account, SignInFor::Background, false) {
+                        if let What::Open(message) = what {
+                            inner.fetch.wanted.push_back(Want::Open { account, message });
+                        }
+                        return;
+                    }
                     self.password_refused(inner, session, account, used);
                     return self.job_failed(inner, session, account, what, FetchFailure::SignInNeeded, &result.errors);
                 }

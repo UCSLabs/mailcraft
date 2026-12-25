@@ -24,9 +24,12 @@ use std::time::{Duration, Instant};
 
 use mailcraft_engine::Session;
 use mailcraft_engine::arrivals::{self, Arrival, InboxMark};
-use mailcraft_engine::sync_driver::{ClientIds, server_accounts};
+use mailcraft_engine::sync_driver::{ClientIds, SignInFor, server_accounts};
 use mailcraft_host::sync::{Adopted, Context, Left, PasswordKept, SendReceive, Step, Taken};
-use mailcraft_host::{Host, NetworkState, SecretStore as HostSecretStore, secrets::secret_key};
+use mailcraft_host::{
+    Host, NetworkState, SecretStore as HostSecretStore,
+    secrets::{mail_password_key, secret_key},
+};
 use mailcraft_model::secret::Secret;
 use mailcraft_model::sync::Tokens;
 use mailcraft_model::{AccountKind, Id};
@@ -320,7 +323,7 @@ fn mail_pending(session: &Session, running: Option<u64>, account: u64) -> bool {
 /// The names `a`'s sign-in may be kept under in the credential store: its refresh token's, its
 /// password's and its outgoing server's own.
 pub(crate) fn secret_names(a: &mailcraft_model::Account) -> [String; 3] {
-    ["refresh", "password", "smtp"].map(|kind| secret_key(kind, a))
+    [secret_key("refresh", a), mail_password_key("password", a), mail_password_key("smtp", a)]
 }
 
 /// The account a pull for `only` brings: that account; a shared mailbox's owner (the phone reads
@@ -546,7 +549,7 @@ impl SyncHost {
     pub(crate) fn password_refused(&self, inner: &mut Inner, session: &Session, account: u64, used: &Secret) {
         let secrets = self.host.platform().secrets();
         let ctx = self.context(session, secrets.as_deref());
-        if inner.sr.password_refused(session, &ctx, account, used) && inner.needs_sign_in.insert(account) {
+        if inner.sr.password_refused(session, &ctx, account, SignInFor::Background, used) && inner.needs_sign_in.insert(account) {
             self.sink.push(Event::SignInNeeded { account });
         }
     }
@@ -790,9 +793,9 @@ impl SyncHost {
         let mut needs_sign_in = inner.needs_sign_in.clone();
         let store = self.host.platform().secrets();
         let remember = self.remember.load(Ordering::Relaxed);
-        for a in session.mailbox.accounts.iter().filter(|a| crate::mail_accounts::with_password(a) && !inner.sr.holds_password(a.id)) {
+        for a in session.mailbox.accounts.iter().filter(|a| crate::mail_accounts::with_password(a) && !inner.sr.holds_password(a)) {
             let kept = match store.as_deref() {
-                Some(store) if remember => store.read(&secret_key("password", a)).map(|p| p.is_some_and(|p| !p.is_empty())),
+                Some(store) if remember => store.read(&mail_password_key("password", a)).map(|p| p.is_some_and(|p| !p.is_empty())),
                 _ => Ok(false),
             };
             if matches!(kept, Ok(false)) {

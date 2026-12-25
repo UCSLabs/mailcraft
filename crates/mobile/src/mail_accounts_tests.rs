@@ -1094,3 +1094,45 @@ fn a_password_typed_during_a_download_does_not_wait_for_the_old_one_s_sake() {
     until(&core, |e| matches!(e, Event::FetchFailed { .. }));
     assert!(block_on(core.call(move |s| Ok(s.sign_in_trouble(account, false).is_some()))).unwrap());
 }
+
+// ---- what costs a password, or keeps one ----
+
+/// The store fails as a password is replaced: the one before stays kept, for the next start too.
+#[test]
+fn a_replacement_that_is_not_kept_leaves_the_password_before_it() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    imap.world().password = "the new one".into();
+    smtp.world().password = "the new one".into();
+    platform.secrets.refuse.store(true, Ordering::Relaxed);
+    let answer = block_on(core.enter_password(account, "the new one".into())).unwrap();
+    assert!(matches!(answer, MailAccountOutcome::Failed { .. }), "{answer:?}");
+    assert_eq!(secrets(&platform), [PASSWORD]);
+}
+
+/// The owner types the password while a message is still being fetched, and both servers take it: the
+/// fetch's older no costs nothing, and the message comes.
+#[test]
+fn a_fetch_refused_before_the_password_was_typed_again_does_not_cost_it() {
+    let (imap, smtp) = servers(vec![long(1, "Recent", now() - DAY)]);
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    round(&core);
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let (wait, real) = (Mutex::new(Some(wait)), crate::fetch::real_runner());
+    core.sync.set_fetch_runner(Arc::new(move |access, work, flag| {
+        let Some(wait) = wait.lock().unwrap().take() else { return real(access, work, flag) };
+        let _ = wait.recv_timeout(Duration::from_secs(20));
+        let refused = mailcraft_model::sync::GraphFetchResult { account, auth_refused: true, ..Default::default() };
+        crate::fetch::FetchDone { answer: Some(crate::fetch::Answer::Messages(refused)), renewal: Default::default() }
+    }));
+    let recent = id_of(&core, "Recent");
+    assert_eq!(block_on(core.open_message(recent)).unwrap(), OpenState::Fetching);
+    assert_eq!(block_on(core.enter_password(account, PASSWORD.into())).unwrap(), MailAccountOutcome::Ready { account });
+    go.send(()).unwrap();
+    let events = until(&core, |e| matches!(e, Event::MessageFetched { .. } | Event::FetchFailed { .. }));
+    assert!(events.iter().any(|e| matches!(e, Event::MessageFetched { message } if *message == recent)), "{events:?}");
+    assert!(!events.iter().any(|e| matches!(e, Event::SignInNeeded { .. })), "{events:?}");
+    assert_eq!(secrets(&platform), [PASSWORD]);
+}

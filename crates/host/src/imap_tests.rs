@@ -17,7 +17,7 @@ use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, Im
 use serde_json::json;
 
 use crate::imap::{Credential, ImapJob, Verdict, run_renewing, sign_in_refused};
-use crate::secrets::{SecretError, SecretStore, secret_key};
+use crate::secrets::{SecretError, SecretStore, mail_password_key};
 use crate::sync::{Adopted, Context, Left, PasswordKept, SendReceive, Step, Taken};
 use crate::{Host, Platform, init};
 
@@ -33,13 +33,15 @@ struct Store {
     full: AtomicBool,
     /// Refuse to let go of anything.
     sticky: AtomicBool,
+    /// Refuse to keep an outgoing server's own password.
+    no_outgoing: AtomicBool,
 }
 impl SecretStore for Store {
     fn get(&self, key: &str) -> Option<String> {
         self.kept.lock().unwrap().get(key).cloned()
     }
     fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
-        if self.full.load(Ordering::Relaxed) {
+        if self.full.load(Ordering::Relaxed) || (self.no_outgoing.load(Ordering::Relaxed) && key.starts_with("smtp:")) {
             return Err(SecretError::Refused);
         }
         self.kept.lock().unwrap().insert(key.into(), secret.into());
@@ -183,7 +185,7 @@ fn the_password_is_in_the_store_and_nowhere_else() {
     let c = ctx(&store, 10_000.0);
     let mut sr = SendReceive::new();
     sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
-    let key = secret_key("password", s.mailbox.account(id).unwrap());
+    let key = mail_password_key("password", s.mailbox.account(id).unwrap());
     assert_eq!(store.get(&key).as_deref(), Some(PASSWORD));
     assert_eq!(sr.take_written_keys(), [key]);
     done(round(&mut sr, &mut s, &c, id));
@@ -254,7 +256,7 @@ fn a_removed_accounts_password_never_comes_back() {
     assert!(sr.start_round(&mut s, &c, &[id], false));
     assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::Started { .. }));
     // Removed while its run is under way.
-    let key = secret_key("password", s.mailbox.account(id).unwrap());
+    let key = mail_password_key("password", s.mailbox.account(id).unwrap());
     sr.forget_account(id);
     store.delete(&key);
     assert!(!sr.busy());
@@ -520,4 +522,119 @@ fn a_password_typed_during_a_run_does_not_wait_for_the_old_one_s_sake() {
 
 fn done_with_errors(taken: Taken) {
     assert!(matches!(&taken, Taken::Done { errors, .. } if !errors.is_empty()), "{taken:?}");
+}
+
+/// The password of a run that has begun to go with `account`'s present servers and user.
+fn shown(sr: &mut SendReceive, s: &Session, c: &Context, id: Id) -> Option<String> {
+    match sr.imap_access(s, c, id, SignInFor::Owner)? {
+        Credential::Password { incoming, .. } => Some(incoming.to_string()),
+        Credential::Token(_) => None,
+    }
+}
+
+/// A password is for the server and the user it was typed for: neither memory nor the store gives it to
+/// others, and it isn't left in the store with nobody it belongs to.
+#[test]
+fn a_password_goes_to_no_other_server_and_for_no_other_user() {
+    let (imap, smtp) = servers();
+    for edit in [
+        json!({"incoming": {"host": "imap.elsewhere.example", "port": 993}}),
+        json!({"outgoing": {"host": "smtp.elsewhere.example", "port": 465}}),
+        json!({"username": "somebody.else"}),
+    ] {
+        for restarted in [false, true] {
+            let (mut s, id) = session(&imap, &smtp);
+            let store = Store::default();
+            let c = ctx(&store, 10_000.0);
+            let mut sr = SendReceive::new();
+            sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
+            assert_eq!(shown(&mut sr, &s, &c, id).as_deref(), Some(PASSWORD));
+            if restarted {
+                sr = SendReceive::new();
+            }
+            let mut params = edit.clone();
+            params["id"] = json!(id);
+            s.run("account.edit", &params).unwrap();
+            assert_eq!(shown(&mut sr, &s, &c, id), None, "{edit} {restarted}");
+            assert!(sr.start_round(&mut s, &c, &[id], false));
+            assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::Password { account } if account == id), "{edit} {restarted}");
+            assert!(restarted || store.kept.lock().unwrap().is_empty(), "{edit}");
+            // The new one's own is taken as ever.
+            assert_eq!(sr.adopt_password(&mut s, &c, id, "the new one".into(), None), PasswordKept::Kept);
+            assert_eq!(shown(&mut sr, &s, &c, id).as_deref(), Some("the new one"));
+        }
+    }
+}
+
+/// An account whose outgoing server has a sign-in of its own, both kept.
+fn with_own_outgoing(imap: &FakeImap, smtp: &FakeSmtp, store: &Store) -> (Session, Id) {
+    smtp.world().user = "relay".into();
+    let (mut s, id) = session(imap, smtp);
+    let a = s.mailbox.account_mut(id).unwrap();
+    (a.outgoing_own_sign_in, a.outgoing_username) = (true, "relay".into());
+    let kept = SendReceive::new().adopt_password(&mut s, &ctx(store, 10_000.0), id, PASSWORD.into(), Some("relay one".into()));
+    assert_eq!(kept, PasswordKept::Kept);
+    (s, id)
+}
+
+/// The outgoing server's own password, read from the store in a new process, is wrong.
+#[test]
+fn a_refused_outgoing_password_leaves_the_store_after_a_restart_too() {
+    for sticky in [false, true] {
+        let (imap, smtp) = servers();
+        let store = Store::default();
+        let (mut s, id) = with_own_outgoing(&imap, &smtp, &store);
+        write(&mut s, id, "Outward");
+        store.sticky.store(sticky, Ordering::Relaxed);
+        let c = ctx(&store, 10_000.0);
+        let mut sr = SendReceive::new();
+        done_with_errors(round(&mut sr, &mut s, &c, id));
+        assert_eq!(store.kept.lock().unwrap().values().any(|p| p == "relay one"), sticky);
+        assert!(store.kept.lock().unwrap().values().any(|p| p == PASSWORD), "the incoming server took its own");
+        let connections = smtp.world().connections;
+        let _ = round(&mut sr, &mut s, &c, id);
+        assert_eq!(smtp.world().connections, connections, "not shown again");
+    }
+}
+
+/// The servers took the very same password again while a run was still under way: that run's older no
+/// says nothing of it.
+#[test]
+fn an_older_no_does_not_cost_the_same_password_typed_again() {
+    let (imap, smtp) = servers();
+    let (mut s, id) = session(&imap, &smtp);
+    let store = Store::default();
+    let c = ctx(&store, 10_000.0);
+    let mut sr = SendReceive::new();
+    sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
+    imap.world().password_replies = vec!["NO [AUTHENTICATIONFAILED] no".into(); 2];
+    assert!(sr.start_round(&mut s, &c, &[id], false));
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::Started { .. }));
+    sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
+    done_with_errors(until_over(&mut sr, &mut s, &c));
+    assert_eq!(shown(&mut sr, &s, &c, id).as_deref(), Some(PASSWORD));
+    assert!(store.kept.lock().unwrap().values().any(|p| p == PASSWORD));
+}
+
+/// A replacement the store won't keep leaves what it had, for both servers' passwords alike.
+#[test]
+fn a_replacement_the_store_wont_keep_leaves_the_one_before() {
+    let (imap, smtp) = servers();
+    let (mut s, id) = session(&imap, &smtp);
+    let store = Store::default();
+    let c = ctx(&store, 10_000.0);
+    let mut sr = SendReceive::new();
+    sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
+    store.full.store(true, Ordering::Relaxed);
+    assert_eq!(sr.adopt_password(&mut s, &c, id, "the new one".into(), None), PasswordKept::NotStored);
+    for sr in [&mut sr, &mut SendReceive::new()] {
+        assert_eq!(shown(sr, &s, &c, id).as_deref(), Some(PASSWORD));
+    }
+    // The incoming server's is kept, and the outgoing one's isn't: neither is.
+    let store = Store::default();
+    let (mut s, id) = with_own_outgoing(&imap, &smtp, &store);
+    let before = store.kept.lock().unwrap().clone();
+    store.no_outgoing.store(true, Ordering::Relaxed);
+    let kept = SendReceive::new().adopt_password(&mut s, &ctx(&store, 10_000.0), id, "new".into(), Some("new relay".into()));
+    assert_eq!((kept, store.kept.lock().unwrap().clone()), (PasswordKept::NotStored, before));
 }

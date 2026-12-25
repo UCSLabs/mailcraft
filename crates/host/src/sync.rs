@@ -26,9 +26,10 @@
 //! so that removing all data finds it. A first sign-in is the binding's (open
 //! [`Platform::open_sign_in_page`], exchange the code) and is handed in with
 //! [`SendReceive::adopt_tokens`]; a password the owner typed, once the servers took it, with
-//! [`SendReceive::adopt_password`] (kept under `secret_key("password", account)`, the outgoing
-//! server's own under `secret_key("smtp", account)`). A password a server refuses is forgotten at
-//! once, here and in the store, and is never tried again by itself.
+//! [`SendReceive::adopt_password`] (kept under [`mail_password_key`]`("password", account)`, the
+//! outgoing server's own under `("smtp", account)`, and held in memory with that name: one for
+//! another server or user than the account has now is let go of and asked for again). A password a
+//! server refuses is forgotten at once, here and in the store, and is never tried again by itself.
 //!
 //! Mail whose rules waited (for time to read it) may have them run as a run's answers are taken
 //! in: the messages a rule then marked for an alert are reported once by
@@ -48,7 +49,7 @@ use mailcraft_model::{Account, AccountKind, Id, OAuth};
 
 use crate::graph::{GraphRequest, GraphResult};
 use crate::imap::{Credential, ImapAnswer, ImapJob, Verdict, sign_in_refused};
-use crate::secrets::{SecretStore, secret_key};
+use crate::secrets::{SecretError, SecretStore, mail_password_key, secret_key};
 use crate::{Host, Platform};
 
 /// What a call is told of its surroundings.
@@ -94,12 +95,14 @@ pub struct SendReceive {
     /// The accounts whose kept access token is known to cover Graph mail: only such a token is
     /// handed to a mail job as it is ([`Self::mail_access`]); any other is renewed first.
     mail_covered: HashSet<Id>,
-    /// The passwords of this session's IMAP accounts, and their outgoing servers' own.
-    passwords: HashMap<Id, Secret>,
-    outgoing_passwords: HashMap<Id, Secret>,
-    /// Accounts whose password a server refused: what the credential store may still hold for them
-    /// (it wouldn't let go of it) isn't read again in this session.
-    refused: HashSet<Id>,
+    /// The passwords of this session's IMAP accounts, and their outgoing servers' own, each with the
+    /// name it is kept under: it is for that server and user alone.
+    passwords: HashMap<Id, (String, Secret)>,
+    outgoing_passwords: HashMap<Id, (String, Secret)>,
+    /// Accounts whose password a server refused (`true`: the outgoing server its own): what the
+    /// credential store may still hold for them (it wouldn't let go of it) isn't read again in this
+    /// session.
+    refused: HashSet<(Id, bool)>,
     /// Set to stop the run under way at its next safe place.
     cancel: Arc<AtomicBool>,
     running: Option<Running>,
@@ -379,7 +382,7 @@ impl SendReceive {
         self.mail_covered.remove(&account);
         self.passwords.remove(&account);
         self.outgoing_passwords.remove(&account);
-        self.refused.remove(&account);
+        self.refused.retain(|(a, _)| *a != account);
         self.held.remove(&account);
         if self.running_account() == Some(account) {
             self.drop_run();
@@ -502,61 +505,93 @@ impl SendReceive {
             return PasswordKept::Refused;
         }
         let outgoing = outgoing.filter(|p| a.outgoing_own_sign_in && !p.is_empty());
-        if ctx.remember && ctx.secrets.is_some() {
-            let kept = self.store(ctx, &secret_key("password", a), &incoming)
-                && outgoing.as_ref().is_none_or(|outgoing| self.store(ctx, &secret_key("smtp", a), outgoing));
-            if !kept {
-                if let Some(store) = ctx.secrets {
-                    store.delete(&secret_key("password", a));
+        let mut all = vec![(false, mail_password_key("password", a), incoming)];
+        all.extend(outgoing.map(|outgoing| (true, mail_password_key("smtp", a), outgoing)));
+        if ctx.remember
+            && let Some(store) = ctx.secrets
+        {
+            let before: Vec<_> = all.iter().map(|(_, key, _)| store.read(key)).collect();
+            if !all.iter().all(|(_, key, password)| self.store(ctx, key, password, true)) {
+                // What it had before is worth more than nothing: it is there as it was.
+                for ((_, key, _), before) in all.iter().zip(before) {
+                    put_back(store, key, before);
                 }
                 return PasswordKept::NotStored;
             }
         }
-        self.refused.remove(&account);
-        self.passwords.insert(account, incoming);
-        if let Some(outgoing) = outgoing {
-            self.outgoing_passwords.insert(account, outgoing);
-            session.password_typed(account, true);
+        for (outgoing, key, password) in all {
+            self.refused.remove(&(account, outgoing));
+            let held = if outgoing { &mut self.outgoing_passwords } else { &mut self.passwords };
+            held.insert(account, (key, password));
+            session.password_typed(account, outgoing);
         }
-        session.password_typed(account, false);
         PasswordKept::Kept
     }
 
-    /// A server refused `used`, the password a job of `account` signed in with
+    /// A server refused `used`, the password a job of `account` for `by` signed in with
     /// ([`imap_access`](Self::imap_access)): it is forgotten, here and in the credential store,
-    /// unless the owner typed another meanwhile. Whether it was.
-    pub fn password_refused(&mut self, session: &Session, ctx: &Context, account: Id, used: &Secret) -> bool {
+    /// unless the owner typed one since the job began (the same one again, too, which the servers
+    /// took later than this one's no). Whether it was.
+    pub fn password_refused(&mut self, session: &Session, ctx: &Context, account: Id, by: SignInFor, used: &Secret) -> bool {
+        self.forget_refused(session, ctx, account, by, false, used)
+    }
+
+    /// [`password_refused`](Self::password_refused), or the `outgoing` server's own.
+    fn forget_refused(&mut self, session: &Session, ctx: &Context, account: Id, by: SignInFor, outgoing: bool, used: &Secret) -> bool {
         let Some(a) = session.mailbox.account(account).filter(|a| over_imap(a) && a.oauth.is_none()) else { return false };
-        if self.password_for(ctx, a, "password").as_ref() != Some(used) {
+        let kind = if outgoing { "smtp" } else { "password" };
+        if !session.still_so(account, by, outgoing) || self.password_for(ctx, a, kind).as_ref() != Some(used) {
             return false;
         }
-        self.passwords.remove(&account);
-        self.refused.insert(account);
+        let held = if outgoing { &mut self.outgoing_passwords } else { &mut self.passwords };
+        held.remove(&account);
+        self.refused.insert((account, outgoing));
         if let Some(store) = ctx.secrets {
-            store.delete(&secret_key("password", a));
+            store.delete(&mail_password_key(kind, a));
         }
         true
     }
 
     /// A password of `a`'s (`kind`: `password`, or `smtp` for the outgoing server's own): this
-    /// session's, else the credential store's (only when the owner lets it be remembered).
+    /// session's, else the credential store's (only when the owner lets it be remembered); either
+    /// only while it is for the server and the user the account has now.
     fn password_for(&self, ctx: &Context, a: &Account, kind: &str) -> Option<Secret> {
         if ctx.held() {
             return None;
         }
-        let kept = if kind == "smtp" { &self.outgoing_passwords } else { &self.passwords };
-        if let Some(kept) = kept.get(&a.id) {
-            return Some(kept.clone());
+        let (outgoing, key) = (kind == "smtp", mail_password_key(kind, a));
+        let held = if outgoing { &self.outgoing_passwords } else { &self.passwords };
+        if let Some((_, password)) = held.get(&a.id).filter(|(of, _)| *of == key) {
+            return Some(password.clone());
         }
-        if !ctx.remember || self.refused.contains(&a.id) {
+        if !ctx.remember || self.refused.contains(&(a.id, outgoing)) {
             return None;
         }
-        ctx.secrets?.get(&secret_key(kind, a)).filter(|p| !p.is_empty()).map(Secret::from)
+        ctx.secrets?.get(&key).filter(|p| !p.is_empty()).map(Secret::from)
     }
 
-    /// Whether this session holds the password of `account`.
-    pub fn holds_password(&self, account: Id) -> bool {
-        self.passwords.contains_key(&account)
+    /// Let go of the session's passwords that are for a server or a user no account has any more,
+    /// here and in the credential store.
+    fn drop_moved(&mut self, session: &Session, ctx: &Context) {
+        if ctx.held() || (self.passwords.is_empty() && self.outgoing_passwords.is_empty()) {
+            return;
+        }
+        let names: HashSet<String> =
+            session.mailbox.accounts.iter().flat_map(|a| ["password", "smtp"].map(|kind| mail_password_key(kind, a))).collect();
+        for held in [&mut self.passwords, &mut self.outgoing_passwords] {
+            held.retain(|_, (key, _)| {
+                let stays = names.contains(key);
+                if !stays && let Some(store) = ctx.secrets {
+                    store.delete(key);
+                }
+                stays
+            });
+        }
+    }
+
+    /// Whether this session holds the password of `a`, for the server and the user it has now.
+    pub fn holds_password(&self, a: &Account) -> bool {
+        self.passwords.get(&a.id).is_some_and(|(key, _)| *key == mail_password_key("password", a))
     }
 
     /// What a job of an IMAP account signs in with: its password, or its provider's access token
@@ -566,6 +601,7 @@ impl SendReceive {
     /// for `by` yet, Work Offline is on, or the mailbox is unconfirmed or its data removed.
     pub fn imap_access(&mut self, session: &Session, ctx: &Context, account: Id, by: SignInFor) -> Option<Credential> {
         self.follow_opening(session);
+        self.drop_moved(session, ctx);
         if session.prefs.offline || ctx.held() || !self.eligible(session, account) {
             return None;
         }
@@ -605,6 +641,7 @@ impl SendReceive {
     /// here that wait to go, and then the next account in line, one at a time.
     pub fn what_to_run(&mut self, host: &Host, session: &mut Session, ctx: &Context) -> Step {
         self.follow_opening(session);
+        self.drop_moved(session, ctx);
         if self.running.is_some() {
             return Step::Waiting;
         }
@@ -1064,11 +1101,10 @@ impl SendReceive {
             return Taken::Done { account, errors };
         };
         let verdict = Verdict::of(leg.refused, &leg.totals, a.outgoing_own_sign_in);
-        if verdict.forget_outgoing && same(self.outgoing_passwords.get(&account), leg.outgoing.as_ref()) {
-            self.outgoing_passwords.remove(&account);
-            if let Some(store) = ctx.secrets {
-                store.delete(&secret_key("smtp", &a));
-            }
+        if verdict.forget_outgoing
+            && let Some(used) = &leg.outgoing
+        {
+            self.forget_refused(session, ctx, account, SignInFor::Round, true, used);
         }
         if !verdict.forget {
             return Taken::Done { account, errors };
@@ -1082,7 +1118,7 @@ impl SendReceive {
         }
         // The owner may have typed another while the run was under way: that one stays.
         match leg.incoming {
-            Some(used) if self.password_refused(session, ctx, account, &used) => Taken::PasswordRefused { account, errors },
+            Some(used) if self.password_refused(session, ctx, account, SignInFor::Round, &used) => Taken::PasswordRefused { account, errors },
             _ => Taken::Done { account, errors },
         }
     }
@@ -1180,11 +1216,12 @@ impl SendReceive {
         if ctx.secrets.is_none() || !ctx.remember || ctx.held() || refresh.is_empty() {
             return;
         }
-        self.store(ctx, &secret_key("refresh", a), refresh);
+        self.store(ctx, &secret_key("refresh", a), refresh, false);
     }
 
-    /// Write a secret to the credential store, and note its key; whether it is there.
-    fn store(&mut self, ctx: &Context, key: &str, secret: &str) -> bool {
+    /// Write a secret to the credential store, and note its key; whether it is there. What a write that
+    /// failed left there is deleted, unless the caller puts back what was there before (`puts_back`).
+    fn store(&mut self, ctx: &Context, key: &str, secret: &str, puts_back: bool) -> bool {
         let Some(store) = ctx.secrets else { return false };
         let key = key.to_string();
         // Every entry written must be reportable for the data-removal contract: with the list full
@@ -1197,7 +1234,9 @@ impl SendReceive {
             // A store error can echo its input; never put it in diagnostics. A partial write must
             // not leave a credential that appears successfully saved.
             log::warn!("couldn't keep a sign-in in the operating system's credential store");
-            store.delete(&key);
+            if !puts_back {
+                store.delete(&key);
+            }
             return false;
         }
         if !self.written.contains(&key) {
@@ -1233,9 +1272,18 @@ fn over_imap(a: &Account) -> bool {
     a.kind == AccountKind::Imap && a.goa.is_none()
 }
 
-/// Whether both are there and the same.
-fn same(a: Option<&Secret>, b: Option<&Secret>) -> bool {
-    matches!((a, b), (Some(a), Some(b)) if **a == **b)
+/// The store wouldn't keep a new password under `key`: what it had there `before` stays, and nothing
+/// does where it had nothing. (One that couldn't be read is left as it is.)
+fn put_back(store: &dyn SecretStore, key: &str, before: Result<Option<String>, SecretError>) {
+    match before {
+        Ok(Some(before)) if store.get(key).as_ref() != Some(&before) => {
+            if store.set(key, &before).is_err() {
+                store.delete(key);
+            }
+        }
+        Ok(None) => store.delete(key),
+        Ok(Some(_)) | Err(_) => {}
+    }
 }
 
 /// Mark the messages about to go as handed over, on disk, before any leaves (AU3-26). False when
