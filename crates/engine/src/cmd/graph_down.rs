@@ -42,7 +42,11 @@ pub struct ServerIndex {
 
 impl ServerIndex {
     fn rebuild(&mut self, mb: &Mailbox) {
-        self.ids = mb.messages.values().filter_map(|m| m.server.as_ref().map(|s| ((m.account, s.id.clone()), m.id))).collect();
+        // (One being moved out of its account too: moved back, it is that server message again,
+        // with nothing else to say that this is out of date, #2964 review.)
+        let out = mb.messages.values().filter_map(|m| m.moving_out.as_ref().map(|out| ((out.account, out.id.clone()), m.id)));
+        let there = mb.messages.values().filter_map(|m| m.server.as_ref().map(|s| ((m.account, s.id.clone()), m.id)));
+        self.ids = out.chain(there).collect();
         self.count = mb.messages.len();
     }
 
@@ -55,6 +59,8 @@ impl ServerIndex {
         let key = (account, id.to_string());
         match self.ids.get(&key).copied() {
             Some(m) if is(m) => Some(m),
+            // Being moved out, it isn't the account's now.
+            Some(m) if mb.message(m).is_some_and(|m| m.moving_out.as_ref().is_some_and(|out| out.account == account && out.id == id)) => None,
             // Out of date (a message was changed by other means): look again, once.
             Some(_) => {
                 self.rebuild(mb);
@@ -335,12 +341,39 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
                     // The copy of one kept here as sent that the owner deleted for good before it
                     // was listed: deleted there too, never brought back (#2211).
                     if !message.message_id.is_empty() && mb.take_sent_copy_unwanted(account, &message.message_id, down.clock.map(|c| c.now)) {
-                        let queued = mailcraft_model::Queued::DeleteMessage { account, id: there.server.id.clone(), kept: None };
-                        if !mb.queued.contains(&queued) {
-                            mb.queued.push(queued);
+                        match moved_from_sent(mb, account, &message.message_id) {
+                            // Moved out of the account, not deleted: its copy goes as that of any
+                            // message moved out does, once the one here is whole and saved
+                            // (`graph_place::safe_here`, #2964 review).
+                            Some(moved) => {
+                                if let Ok(m) = mb.message_mut(moved)
+                                    && m.moving_out.is_none()
+                                {
+                                    m.moving_out = Some(mailcraft_model::sync::MovingOut {
+                                        account,
+                                        id: there.server.id.clone(),
+                                        folder: page.folder.clone(),
+                                        read: there.server.read,
+                                        left: false,
+                                        listing: false,
+                                    });
+                                    moving_out.insert(there.server.id.clone());
+                                    index.note(mb, account, &there.server.id, moved);
+                                    down.changed += 1;
+                                    continue;
+                                }
+                                // (On its way out of another account by now: this copy comes down
+                                // beside it rather than go unchecked.)
+                            }
+                            None => {
+                                let queued = mailcraft_model::Queued::DeleteMessage { account, id: there.server.id.clone(), kept: None };
+                                if !mb.queued.contains(&queued) {
+                                    mb.queued.push(queued);
+                                }
+                                down.changed += 1;
+                                continue;
+                            }
                         }
-                        down.changed += 1;
-                        continue;
                     }
                 }
                 // The server's copy of a message held in the Outbox, kept in Drafts when it refused
@@ -731,6 +764,16 @@ pub fn sweep(mb: &mut Mailbox, account: Id, since: Option<Timestamp>, down: &mut
             std::sync::Arc::make_mut(m).returned -= 1;
         }
     }
+}
+
+/// The message `account` kept as sent under `message_id` that was moved to another account before
+/// its copy was listed ([`Message::sent_moved_from`]), while no server has it. `None` when it was
+/// deleted for good, whatever copies of it are here, or is on another server already.
+fn moved_from_sent(mb: &Mailbox, account: Id, message_id: &str) -> Option<Id> {
+    let moved = |m: &&std::sync::Arc<Message>| {
+        m.sent_moved_from == Some(account) && m.account != account && m.message_id == message_id && m.server.is_none() && m.uid == 0
+    };
+    mb.messages.values().find(moved).map(|m| m.id)
 }
 
 /// The message being moved out of `account` whose server copy is `id`.
