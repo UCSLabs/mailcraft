@@ -792,15 +792,32 @@ pub fn stays_here(mailbox: &Mailbox, id: Id) -> bool {
 
 /// Whether the events of `calendar` are the owner's own to be reminded of (#70): those of the
 /// account's own calendars and of the ones kept on this computer. Not a shared mailbox's, not a
-/// calendar somebody shares with the account (they are the other person's to be reminded of), and
-/// not one that is only free and busy blocks.
+/// calendar somebody shares with the account (they are the other person's to be reminded of), not
+/// one that is only free and busy blocks, and not a public folder's.
 pub fn is_own_calendar(mailbox: &Mailbox, calendar: &Calendar) -> bool {
     match keeper(mailbox, &calendar.origin) {
         // (Not a copy of somebody's calendar on the web either: nothing in it is the owner's.)
         None => !calendar.is_subscribed(),
         Some(account) => {
-            !account.is_shared() && calendar.rights != Rights::FreeBusy && !super::calendar_settings::is_shared_with(mailbox, account, calendar)
+            !account.is_shared()
+                && calendar.rights != Rights::FreeBusy
+                && !super::public_folders::is_mirror_row(mailbox, calendar)
+                && !super::calendar_settings::is_shared_with(mailbox, account, calendar)
         }
+    }
+}
+
+/// Whether an event is in one of the owner's own calendars ([`is_own_calendar`]), judged by the
+/// row of its account where a damaged file left two under one number ([`row_of`]); one in no
+/// calendar at all counts as the owner's.
+pub(crate) fn owns_events(mailbox: &Mailbox) -> impl Fn(&Event) -> bool {
+    let mut rows: HashMap<Id, Vec<(Id, bool)>> = HashMap::new();
+    for c in &mailbox.calendars {
+        rows.entry(c.id).or_default().push((c.origin.account, is_own_calendar(mailbox, c)));
+    }
+    move |e| {
+        let Some(rows) = rows.get(&e.calendar) else { return true };
+        rows.iter().find(|(account, _)| *account == e.origin.account).or(rows.first()).is_none_or(|(_, own)| *own)
     }
 }
 

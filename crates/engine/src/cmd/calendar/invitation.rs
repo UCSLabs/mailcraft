@@ -24,7 +24,7 @@ use mailcraft_model::{Address, Attachment, Attendee, Body, Calendar, Event, Fold
 use mailcraft_time::{Date, DateTime, Timestamp};
 use serde_json::{Value, json};
 
-use super::super::{bad, calendar_settings, fail, remote};
+use super::super::{bad, calendar_settings, fail, public_folders::holds_on_mirror, remote};
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
 /// The largest calendar part that is read, how many parts of a message are looked at, and how
@@ -285,7 +285,8 @@ fn exchange_uid_matches(stored: &str, uid: &str) -> bool {
 /// copy of a shared mailbox's under Shared Calendars ([`calendar_settings::is_shared_with`]): not
 /// the account's own, nor a shared mailbox's own when the shared mailbox is the account.
 fn in_someone_elses(s: &Session, event: &Event) -> bool {
-    let (Some(calendar), Some(account)) = (s.mailbox.calendar(event.calendar), s.mailbox.account(event.origin.account)) else {
+    let calendar = remote::row_of(&s.mailbox, event.calendar, event.origin.account);
+    let (Some(calendar), Some(account)) = (calendar, s.mailbox.account(event.origin.account)) else {
         return false;
     };
     calendar_settings::is_shared_with(&s.mailbox, account, calendar)
@@ -295,7 +296,7 @@ fn in_someone_elses(s: &Session, event: &Event) -> bool {
 /// owner the server named and who is the account. A calendar that came without an owner may be a
 /// colleague's, so it isn't one (benandez on #2809).
 fn in_own_calendar(s: &Session, event: &Event) -> bool {
-    s.mailbox.calendar(event.calendar).is_some_and(|calendar| {
+    remote::row_of(&s.mailbox, event.calendar, event.origin.account).is_some_and(|calendar| {
         calendar.origin.id.is_empty() || (calendar.owner.as_ref().is_some_and(|o| !o.address.trim().is_empty()) && !in_someone_elses(s, event))
     })
 }
@@ -318,8 +319,13 @@ fn with_uid<'a>(s: &'a Session, uid: &str, account: Id, dav: bool) -> Vec<&'a Ev
         return Vec::new();
     }
     // (Not a copy of somebody's calendar on the web: it isn't the owner's meeting, has no organizer
-    // and is replaced at its next refresh.)
-    let same = |event: &&Arc<Event>| matches_uid(s, event, uid, account) && !s.mailbox.calendar(event.calendar).is_some_and(|c| c.is_subscribed());
+    // and is replaced at its next refresh. Nor one in a public folder, which can't be answered or
+    // removed here, and says nothing of the owner's own.)
+    let same = |event: &&Arc<Event>| {
+        matches_uid(s, event, uid, account)
+            && !s.mailbox.calendar(event.calendar).is_some_and(|c| c.is_subscribed())
+            && !holds_on_mirror(&s.mailbox, event)
+    };
     let mut found: Vec<&Event> =
         s.mailbox.events.values().filter(same).map(Arc::as_ref).filter(|event| of_dav(s, event) == dav).take(1_000).collect();
     // (A copy in somebody else's calendar that the account lists, a colleague's or a shared
@@ -841,8 +847,11 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
         // names; any other `#` is the `UID`'s own.)
         let one_of = || other.origin.original.is_some() && other.uid.rsplit_once('#').is_some_and(|(uid, _)| is(uid));
         let dav = of_dav(s, other);
+        // (A public folder's copy under Exchange's wrapped ID, which is never taken for the owner's.)
+        let public =
+            || invitation.instance.is_none() && exchange_uid_matches(other.uid.trim(), event.uid.trim()) && holds_on_mirror(&s.mailbox, other);
         !event.uid.is_empty()
-            && ((matches_uid(s, other, &event.uid, invitation.account) && (dav || invitation.instance.is_none())) || (dav && one_of()))
+            && (public() || (matches_uid(s, other, &event.uid, invitation.account) && (dav || invitation.instance.is_none())) || (dav && one_of()))
     };
     let listed = |o: &Occurrence| {
         let other = s.mailbox.event(o.event)?;

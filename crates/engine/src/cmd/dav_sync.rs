@@ -859,6 +859,13 @@ fn uploaded(_: &mut Session, _: &Value) -> CmdResult {
     Err(fail(NOT_YET))
 }
 
+/// Whether `e` belongs to another account's calendar than `account`'s of the same number: a damaged
+/// file can leave two under one, a public folder's mirror among them. What is in that one doesn't
+/// count when `account`'s goes, and it stays as it is.
+fn in_another(mailbox: &mailcraft_model::Mailbox, e: &Event, account: Id) -> bool {
+    e.origin.account != account && mailbox.calendars.iter().any(|c| c.id == e.calendar && c.origin.account == e.origin.account)
+}
+
 /// The account has no calendar server any more, or another one, or fewer homes: what it gave in
 /// `collections` goes (its calendars, their events, its address books, their contacts and the
 /// documents kept as they came), and the homes are listed afresh. What its other collections gave
@@ -916,7 +923,8 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
     // A calendar with something of the owner's left in it becomes the mailbox's own. And one
     // calendar of the mailbox's own always stays, for new events to go in (as `calendar.remove`
     // keeps one): a subscribed copy of a calendar on the web is not one.
-    let in_use: HashSet<Id> = s.mailbox.events.values().map(|e| e.calendar).filter(|c| followed_set.contains(c)).collect();
+    let here = |e: &&std::sync::Arc<Event>| followed_set.contains(&e.calendar) && !in_another(&s.mailbox, e, account);
+    let in_use: HashSet<Id> = s.mailbox.events.values().filter(here).map(|e| e.calendar).collect();
     let mut stays: Vec<Id> = followed.iter().copied().filter(|id| in_use.contains(id)).collect();
     let own_elsewhere = s
         .mailbox
@@ -929,11 +937,12 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
     {
         stays.push(*first);
     }
-    for c in s.mailbox.calendars.iter_mut().filter(|c| stays.contains(&c.id)) {
+    let the_ones = |c: &mailcraft_model::Calendar| c.origin.account == account && hrefs.contains(c.origin.id.as_str());
+    for c in s.mailbox.calendars.iter_mut().filter(|c| stays.contains(&c.id) && the_ones(c)) {
         c.origin = Origin::default();
         c.rights = Rights::default();
     }
-    s.mailbox.calendars.retain(|c| !followed_set.contains(&c.id) || stays.contains(&c.id));
+    s.mailbox.calendars.retain(|c| !the_ones(c));
     let books = super::dav_contacts::forget_books(s, account, &hrefs);
     #[cfg(not(target_arch = "wasm32"))]
     if some_stay && let Some(file) = s.path.clone() {
@@ -1663,15 +1672,17 @@ fn take_listing(
             // (A calendar with something in it that waits to be sent, made here and not sent yet
             // too, stays until that is settled: a put the server now refuses keeps it on this
             // computer, and the owner is told.)
-            if s.mailbox.events.values().any(|e| ids.contains(&e.calendar) && pending.contains(&e.id)) {
+            if s.mailbox.events.values().any(|e| ids.contains(&e.calendar) && pending.contains(&e.id) && !in_another(&s.mailbox, e, account)) {
                 continue;
             }
             for event in events {
                 let _ = s.mailbox.remove_event(event);
                 took.removed += 1;
             }
-            let in_use: HashSet<Id> = s.mailbox.events.values().map(|e| e.calendar).filter(|c| ids.contains(c)).collect();
-            for c in s.mailbox.calendars.iter_mut().filter(|c| in_use.contains(&c.id)) {
+            let here = |e: &&std::sync::Arc<Event>| ids.contains(&e.calendar) && !in_another(&s.mailbox, e, account);
+            let in_use: HashSet<Id> = s.mailbox.events.values().filter(here).map(|e| e.calendar).collect();
+            let the_one = |c: &mailcraft_model::Calendar| c.origin.account == account && c.origin.id == href;
+            for c in s.mailbox.calendars.iter_mut().filter(|c| in_use.contains(&c.id) && the_one(c)) {
                 c.origin = Origin::default();
                 c.rights = Rights::default();
             }
@@ -1683,7 +1694,7 @@ fn take_listing(
                     e.origin = Origin::default();
                 }
             }
-            s.mailbox.calendars.retain(|c| !ids.contains(&c.id) || in_use.contains(&c.id));
+            s.mailbox.calendars.retain(|c| !the_one(c));
             if let Ok(a) = s.mailbox.account_mut(account)
                 && let Some(d) = a.dav.as_mut()
             {

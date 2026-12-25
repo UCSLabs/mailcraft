@@ -522,3 +522,161 @@ fn an_answered_request_outside_the_inbox_stays_where_it_is() {
     let removed = run(&mut s, "calendar.removeCancelled", json!({"message": cancel}));
     assert_eq!((removed["deleted"].as_bool(), s.mailbox.message(cancel).map(|m| m.folder)), (Some(false), Some(filed)));
 }
+
+/// The calendar of a public folder that account `a`, an Exchange server's, has open: its row, under
+/// the number `id`, is the first of the mailbox.
+fn mirror_row(s: &mut Session, a: Id, id: Id) {
+    use mailcraft_model::{Calendar, Origin, PublicFolder, PublicFolderKind};
+    s.mailbox.account_mut(a).unwrap().opened_public.push(PublicFolder { id: "pf-t".into(), name: "Team".into(), kind: PublicFolderKind::Calendar });
+    let row = Calendar {
+        id,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: a, id: "pf-t".into(), ..Default::default() },
+        ..Default::default()
+    };
+    s.mailbox.calendars.insert(0, row);
+}
+
+fn exchange(s: &mut Session, email: &str) -> Id {
+    let added = json!({"email": email, "kind": "exchange", "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}});
+    run(s, "account.add", added)["id"].as_u64().unwrap()
+}
+
+/// Bo's meeting as the public folder has it, in the calendar `id` of account `a`.
+fn in_public(s: &mut Session, a: Id, id: Id, uid: &str) -> Id {
+    use mailcraft_model::{Event, Origin};
+    let copy = Event {
+        calendar: id,
+        title: "Design review".into(),
+        uid: uid.into(),
+        start: clock(15, 14),
+        end: clock(15, 15),
+        organizer: Some(Address::new("Bo", "bo@example.org")),
+        attendees: vec![Attendee { address: Address::new("Ada", "ada@example.org"), ..Default::default() }],
+        origin: Origin { account: a, id: "pf-ev".into(), ..Default::default() },
+        ..Default::default()
+    };
+    s.mailbox.add_event(copy).unwrap()
+}
+
+/// A meeting that is in a public folder's calendar too, read before the owner's own copy: the
+/// owner's own is the one answered and called off, and the public one stays.
+#[test]
+fn the_owners_own_copy_is_answered_and_not_a_public_folders() {
+    for uid in [EXCHANGE_UID, "uid-1"] {
+        let mut s = Session::at(crate::sample::mailbox(now(), 0), now(), 0);
+        let a = exchange(&mut s, "ada@example.org");
+        mirror_row(&mut s, a, 9_001);
+        let public = in_public(&mut s, a, 9_001, uid);
+        let mine = bring(&mut s, a, "", "g-1", uid);
+        assert!(public < mine, "{uid}: the public copy comes first");
+
+        let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
+        let info = run(&mut s, "calendar.invitation", json!({"message": request}));
+        assert_eq!((info["event"].as_u64(), &info["answerable"]), (Some(mine), &json!(true)), "{uid}: {info}");
+        let answer = run(&mut s, "calendar.respond", json!({"message": request, "response": "tentative"}));
+        assert_eq!(answer["event"], mine, "{uid}");
+        let cancel = mail(&mut s, a, "bo@example.org", "CANCEL", "uid-1", "bo@example.org");
+        assert_eq!(run(&mut s, "calendar.removeCancelled", json!({"message": cancel}))["removed"].as_u64(), Some(mine), "{uid}");
+        assert!(s.mailbox.event(public).is_some(), "{uid}");
+    }
+}
+
+/// An invitation in another account whose meeting only a public folder has: it is answered by
+/// mail, as if the public copy weren't there.
+#[test]
+fn an_invitation_is_answered_though_a_public_folder_has_the_meeting() {
+    let (mut s, a) = session();
+    let ex = exchange(&mut s, "ada@example.net");
+    mirror_row(&mut s, ex, 9_001);
+    let public = in_public(&mut s, ex, 9_001, "uid-1");
+    let before = s.mailbox.event(public).cloned();
+    let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
+    let info = run(&mut s, "calendar.invitation", json!({"message": request}));
+    assert_eq!((&info["event"], &info["answerable"]), (&Value::Null, &json!(true)), "{info}");
+    let answer = run(&mut s, "calendar.respond", json!({"message": request, "response": "accept"}));
+    assert_ne!(answer["event"], public);
+    assert_eq!(s.mailbox.event(public).cloned(), before);
+}
+
+/// A damaged file can leave a public folder's calendar first under the number of another one: the
+/// owner's own meeting is found all the same.
+#[test]
+fn a_public_folder_under_the_same_number_does_not_judge_another_calendars_meeting() {
+    let (mut s, a) = with_cys_calendar();
+    let ex = exchange(&mut s, "ada@example.net");
+    let mine = bring(&mut s, a, "", "g-1", EXCHANGE_UID);
+    let number = s.mailbox.event(mine).unwrap().calendar;
+    mirror_row(&mut s, ex, number);
+    let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
+    assert_eq!(run(&mut s, "calendar.invitation", json!({"message": request}))["event"].as_u64(), Some(mine));
+}
+
+/// So does a meeting in a colleague's calendar show the colleague's answer.
+#[test]
+fn a_public_folder_under_a_colleagues_number_does_not_hide_the_colleagues_answer() {
+    let (mut s, a) = with_cys_calendar();
+    let ex = exchange(&mut s, "ada@example.net");
+    let theirs = bring(&mut s, a, "cy", "g-cy", "uid-1");
+    let cy = Attendee { address: Address::new("Cy", "cy@example.org"), response: Response::Accepted, ..Default::default() };
+    s.mailbox.event_mut(theirs).unwrap().attendees.push(cy);
+    let number = s.mailbox.event(theirs).unwrap().calendar;
+    mirror_row(&mut s, ex, number);
+    assert_eq!(crate::cmd::calendar::owners_answer(&s, s.mailbox.event(theirs).unwrap()), Some(Response::Accepted));
+}
+
+/// The public folder's copy of the meeting is the meeting, under Exchange's wrapped ID too: it is
+/// no conflict with itself.
+#[test]
+fn a_public_folders_copy_is_no_conflict_with_the_meeting() {
+    for uid in [EXCHANGE_UID, "uid-1"] {
+        let (mut s, a) = session();
+        let ex = exchange(&mut s, "ada@example.net");
+        mirror_row(&mut s, ex, 9_001);
+        s.mailbox.calendars[0].visible = true;
+        let public = in_public(&mut s, ex, 9_001, uid);
+        let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
+        let info = run(&mut s, "calendar.invitation", json!({"message": request}));
+        assert!(info["day"].as_array().unwrap().iter().any(|o| o["id"] == public), "{uid}: {info}");
+        assert!(info["conflicts"].as_array().unwrap().iter().all(|o| o["id"] != public), "{uid}: {info}");
+    }
+}
+
+/// What a public folder's calendar holds is the organisation's: it isn't reminded of, and it goes
+/// into no message as the owner's. The owner's own calendar under the same number, which a damaged
+/// file can leave, is still the owner's.
+#[test]
+fn a_public_folders_appointments_neither_remind_nor_go_out_as_the_owners() {
+    for shared_number in [false, true] {
+        let mut s = Session::at(mailcraft_model::Mailbox::default(), now(), 0);
+        let own = run(&mut s, "calendar.addCalendar", json!({"name": "Mine"}))["id"].as_u64().unwrap();
+        let mine = json!({"title": "Dentist", "start": "2026-10-15T09:00", "end": "2026-10-15T10:00", "calendar": own, "reminder": 60});
+        run(&mut s, "calendar.new", mine);
+        let ex = exchange(&mut s, "ada@example.org");
+        let number = if shared_number { own } else { 9_001 };
+        mirror_row(&mut s, ex, number);
+        s.mailbox.calendars[0].visible = true;
+        let public = in_public(&mut s, ex, number, "uid-1");
+        s.mailbox.event_mut(public).unwrap().reminder_minutes = Some(60);
+
+        let due: Vec<String> = crate::cmd::view::due_reminders(&s, clock(15, 13)).into_iter().map(|r| r.title).collect();
+        assert_eq!(due, ["Dentist"], "shared number: {shared_number}");
+        let coming: Vec<String> = crate::cmd::view::upcoming_reminders(&s, now(), 64).into_iter().map(|u| u.title).collect();
+        assert_eq!(coming, ["Dentist"], "shared number: {shared_number}");
+
+        for calendar in [None, Some(own)] {
+            let mut asked = json!({"from": "2026-10-15", "to": "2026-10-15", "detail": "full"});
+            if let Some(id) = calendar {
+                asked["calendar"] = json!(id);
+            }
+            run(&mut s, "calendar.email", asked);
+            let said = s.compose.as_ref().unwrap().body.text().text();
+            assert!(said.contains("Dentist") && !said.contains("Design review"), "shared number: {shared_number}, {calendar:?}: {said}");
+        }
+        if !shared_number {
+            assert!(s.run("calendar.email", &json!({"calendar": number})).is_err(), "a public folder's calendar can't be named either");
+        }
+    }
+}

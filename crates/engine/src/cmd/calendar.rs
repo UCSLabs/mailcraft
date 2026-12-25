@@ -205,8 +205,9 @@ fn kept_by(s: &Session, e: &Event) -> Option<String> {
 fn answering_as(s: &Session, event: &Event) -> Vec<String> {
     match remote::keeper(&s.mailbox, &event.origin) {
         Some(account) => {
-            let theirs =
-                s.mailbox.calendar(event.calendar).filter(|c| super::calendar_settings::is_shared_with(&s.mailbox, account, c)).and_then(|c| {
+            let theirs = remote::row_of(&s.mailbox, event.calendar, account.id)
+                .filter(|c| super::calendar_settings::is_shared_with(&s.mailbox, account, c))
+                .and_then(|c| {
                     // (One opened by address, #70, is named by it when the server said no owner.)
                     let owner = c.owner.as_ref().map(|o| o.address.trim()).filter(|a| !a.is_empty()).map(str::to_string);
                     owner.or_else(|| mailcraft_model::remote::opened_address(&c.origin.id))

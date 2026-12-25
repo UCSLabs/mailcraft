@@ -15,7 +15,8 @@ Send/Receive walks the public folder tree from its top one level at a time (`Fin
 class is a calendar or an address book, with the names of the folders they lie in; the listing is
 kept on this computer only. The calendars the owner ticks (at most 20) are read at each
 Send/Receive beside the account's own, read-only, listed under Public Folders; nothing in them is
-written. A public calendar is read from three months back to a year ahead at a Send/Receive, with
+written, nothing in them is reminded of or put in a calendar summary for a message, and a meeting's
+copy in one is never the one an answer or a cancellation goes to. A public calendar is read from three months back to a year ahead at a Send/Receive, with
 the stretch on screen added when both together stay under two years (a month further away is read
 alone); when the calendar is read by itself as the owner moves (#1274), a public calendar is read
 for the same days as the account's own. Public address books are listed but can't be ticked yet:

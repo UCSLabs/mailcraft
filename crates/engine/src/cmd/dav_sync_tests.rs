@@ -4345,6 +4345,37 @@ fn a_created_appointment_is_taken_in_once_beside_a_public_mirror() {
     }
 }
 
+/// A calendar the server has no more, or whose server the owner puts away, goes without the mirror
+/// that shares its number: that one stays as it is, read only, with its appointment. An appointment of the mailbox's own in the
+/// calendar keeps the calendar, as its own.
+#[test]
+fn a_calendar_that_is_gone_leaves_a_public_mirror_under_its_number_alone() {
+    for (first, off) in [(false, false), (true, false), (false, true), (true, true)] {
+        for own in [false, true] {
+            let (mut s, id, e, _kept) = theirs();
+            let cal = s.mailbox.event(e).unwrap().calendar;
+            if own {
+                let here = mailcraft_model::Event { calendar: cal, title: "Mine".into(), ..Default::default() };
+                s.mailbox.add_event(here).unwrap();
+            }
+            let (ex, theirs) = mirror_under(&mut s, cal, first);
+            let mirror = |s: &Session| s.mailbox.calendars.iter().find(|c| c.origin.account == ex && c.id == cal).cloned();
+            let before = mirror(&s);
+            assert!(before.is_some());
+            if off {
+                s.run("account.davOff", &json!({"id": id})).unwrap();
+            } else {
+                apply(&mut s, id, Some(DavListing { calendars: vec![], ..listing() }), vec![]);
+            }
+            assert_eq!(mirror(&s), before, "first: {first}, off: {off}, own: {own}");
+            assert!(s.mailbox.event(theirs).is_some() && s.mailbox.event(e).is_none(), "first: {first}, off: {off}, own: {own}");
+            let rest: Vec<_> = s.mailbox.calendars.iter().filter(|c| c.id == cal && c.origin.account != ex).collect();
+            assert_eq!(rest.len(), usize::from(own), "first: {first}, off: {off}, own: {own}");
+            assert!(rest.iter().all(|c| c.origin.is_local()), "first: {first}, off: {off}, own: {own}");
+        }
+    }
+}
+
 /// Such an appointment can be forwarded, as any made here; the mirror's own still can't
 /// (CodeRabbit on #3243).
 #[test]
