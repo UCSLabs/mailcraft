@@ -58,6 +58,21 @@ impl MailApp {
         self.sync_signer.is_some() && self.signer(account) == self.sync_signer
     }
 
+    /// Whether the access token a run of `account` was turned down with is one this program can
+    /// renew without the owner: the account signs in on a provider's page and its refresh token is
+    /// kept. Tokens run out within the hour as a matter of course, so such a refusal marks nothing
+    /// by itself. Not once this Send/Receive has renewed it (`token_retried`) and the new one, still
+    /// good by its own clock, is turned down as well: renewing again won't mend that.
+    pub(crate) fn token_may_be_renewed(&self, account: Id) -> bool {
+        if self.services.sign_in.is_none() || !self.session.mailbox.account(account).is_some_and(|a| a.oauth.is_some() && a.goa.is_none()) {
+            return false;
+        }
+        let tokens = self.tokens.get(&account);
+        let kept = tokens.is_some_and(|t| !t.refresh.is_empty()) || self.remembered("refresh", account).is_some();
+        let renewed = self.token_retried.contains(&account) && tokens.is_some_and(|t| t.fresh(mailcraft_time::now()));
+        kept && !renewed
+    }
+
     /// The run in flight (IMAP, JMAP or Exchange) is over: who it signed in as and the password it
     /// went with are let go of, so that nothing after it reads them as its own (#1556 review).
     pub(crate) fn sync_sign_in_over(&mut self) {

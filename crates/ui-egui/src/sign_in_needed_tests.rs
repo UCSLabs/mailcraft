@@ -197,8 +197,11 @@ fn add_google(a: &mut MailApp) -> Id {
         .unwrap()
 }
 
-/// A Google token revoked: the next Send/Receive is turned down and the account is marked; Sign in
-/// again renews it (the refresh token was still good) and the run goes through.
+/// The words of a server that no longer takes an access token.
+const TOKEN_REFUSED: &str = "Couldn't check for new mail: sign-in failed: [AUTHENTICATIONFAILED] Invalid credentials (Failure)";
+
+/// A Google token turned down and the refresh token with it: the account is marked once the
+/// renewal is refused, and a sign-in that goes through takes the mark away.
 #[test]
 fn a_revoked_google_token_marks_the_account_and_sign_in_again_fixes_it() {
     let mut a = app();
@@ -206,18 +209,105 @@ fn a_revoked_google_token_marks_the_account_and_sign_in_again_fixes_it() {
     let (answers, asked) = sign_in_host(&mut a);
     let id = add_google(&mut a);
     a.adopt_tokens(id, Tokens { email: "ada@gmail.example".into(), ..tokens("google-1") });
-    runs.lock().unwrap().push_back(turned_down("Couldn't check for new mail: sign-in failed: [AUTHENTICATIONFAILED] Invalid credentials (Failure)"));
-    a.execute("ui.sync", json!({"account": id})).unwrap();
+    runs.lock().unwrap().push_back(turned_down(TOKEN_REFUSED));
+    answers.lock().unwrap().push_back(Err(approval::GOOGLE_REAUTH_REQUIRED.into()));
+    a.execute("ui.sync", json!({"account": id, "quiet": true})).unwrap();
     settle(&mut a);
     assert!(needed(&a, id));
-    // (Its one renewal by itself, #1844, came to nothing.)
-    assert_eq!(*asked.lock().unwrap(), [(false, false)]);
+    assert_eq!(*asked.lock().unwrap(), [(false, true)], "renewed quietly, and no page");
     answers.lock().unwrap().push_back(Ok(Tokens { email: "ada@gmail.example".into(), ..tokens("google-2") }));
     runs.lock().unwrap().push_back(let_in());
     a.execute("ui.sync", json!({"account": id})).unwrap();
     settle(&mut a);
-    assert_eq!(*asked.lock().unwrap(), [(false, false), (false, false)]);
     assert!(!needed(&a, id));
+}
+
+/// An access token that only ran out (or that the server let go of part-way) is renewed with the
+/// refresh token by itself: the account is not marked for it at any moment, whether the run ends
+/// as it should or its thread ends early.
+#[test]
+fn an_access_token_that_ran_out_doesnt_mark_an_account_that_can_renew_it() {
+    for stops_early in [false, true] {
+        let mut a = app();
+        let runs = imap_host(&mut a);
+        let (answers, asked) = sign_in_host(&mut a);
+        let id = add_google(&mut a);
+        a.adopt_tokens(id, Tokens { email: "ada@gmail.example".into(), ..tokens("google-1") });
+        let mut refused = turned_down(TOKEN_REFUSED);
+        refused[0].partial = stops_early;
+        runs.lock().unwrap().push_back(refused);
+        runs.lock().unwrap().push_back(let_in());
+        answers.lock().unwrap().push_back(Ok(Tokens { email: "ada@gmail.example".into(), ..tokens("google-2") }));
+        a.execute("ui.sync", json!({"account": id, "quiet": true})).unwrap();
+        for _ in 0..12 {
+            a.poll_sync();
+            assert!(!needed(&a, id), "after a run, stops early: {stops_early}");
+            a.poll_sign_in();
+            assert!(!needed(&a, id), "after a renewal, stops early: {stops_early}");
+        }
+        if stops_early {
+            // The next round renews the token.
+            assert!(asked.lock().unwrap().is_empty());
+            a.execute("ui.sync", json!({"account": id, "quiet": true})).unwrap();
+            settle(&mut a);
+        }
+        assert_eq!(*asked.lock().unwrap(), [(false, true)]);
+        assert!(!needed(&a, id) && runs.lock().unwrap().is_empty());
+    }
+}
+
+/// A server that turns down the renewed token as well: the account is marked, and stays marked
+/// while rounds by themselves renew the token and are turned down again. A run the server lets in
+/// takes the mark away.
+#[test]
+fn a_renewed_token_that_is_refused_as_well_marks_the_account_until_a_run_is_let_in() {
+    let mut a = app();
+    let runs = imap_host(&mut a);
+    let (answers, _) = sign_in_host(&mut a);
+    let id = add_google(&mut a);
+    let renewed = |n: u32| Ok(Tokens { email: "ada@gmail.example".into(), ..tokens(&format!("google-{n}")) });
+    a.adopt_tokens(id, renewed(1).unwrap());
+    for _ in 0..4 {
+        runs.lock().unwrap().push_back(turned_down(TOKEN_REFUSED));
+    }
+    answers.lock().unwrap().extend([renewed(2), renewed(3), renewed(4)]);
+    a.execute("ui.sync", json!({"account": id, "quiet": true})).unwrap();
+    settle(&mut a);
+    assert!(needed(&a, id));
+    assert_eq!(runs.lock().unwrap().len(), 2, "renewed and tried once more, no further");
+    // The next round by itself: the mark never goes on the way, though its renewals work.
+    a.execute("ui.sync", json!({"account": id, "quiet": true})).unwrap();
+    for _ in 0..12 {
+        a.poll_sync();
+        assert!(needed(&a, id));
+        a.poll_sign_in();
+        assert!(needed(&a, id), "a token renewed is no run let in");
+    }
+    assert!(runs.lock().unwrap().is_empty());
+    runs.lock().unwrap().push_back(let_in());
+    answers.lock().unwrap().push_back(renewed(5));
+    a.execute("ui.sync", json!({"account": id, "quiet": true})).unwrap();
+    settle(&mut a);
+    assert!(!needed(&a, id));
+}
+
+/// With no refresh token kept, only the owner can sign the account in again: marked at once.
+#[test]
+fn a_refused_token_with_nothing_to_renew_it_marks_the_account() {
+    let mut a = app();
+    let runs = imap_host(&mut a);
+    let (_, asked) = sign_in_host(&mut a);
+    let id = add_google(&mut a);
+    a.adopt_tokens(id, Tokens { email: "ada@gmail.example".into(), ..tokens("google-1") });
+    if let Some(kept) = a.tokens.get_mut(&id) {
+        kept.refresh.clear();
+    }
+    a.secret_cache.clear();
+    runs.lock().unwrap().push_back(turned_down(TOKEN_REFUSED));
+    a.execute("ui.sync", json!({"account": id, "quiet": true})).unwrap();
+    settle(&mut a);
+    assert!(needed(&a, id));
+    assert!(asked.lock().unwrap().is_empty() && a.dialog.is_none());
 }
 
 /// A round by itself whose quiet renewal Google or Microsoft turns down marks the account and

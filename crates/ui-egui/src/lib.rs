@@ -6507,7 +6507,12 @@ impl MailApp {
         }
         match answer {
             Ok(tokens) => {
-                self.note_sign_in_needed(account, false);
+                // Signed in on the page: the account is (#1556). A token renewed by itself is no
+                // proof the mail server takes it: the run that goes with it says so, and the mark
+                // of an account whose server turns every new token down doesn't come and go.
+                if on_the_page {
+                    self.note_sign_in_needed(account, false);
+                }
                 self.remember("refresh", account, &tokens.refresh);
                 self.tokens.insert(account, tokens);
                 // (A renewal nobody asked for goes on as quietly as it began: no page opens for
@@ -6902,7 +6907,9 @@ impl MailApp {
             let refused = ours && pieces.iter().any(|piece| piece.auth_refused == Some(true));
             self.sync_refused |= refused;
             // Said as soon as it is known, even when the run ends without its last piece (#1556).
-            if refused {
+            // (Not of an access token this program can renew: it ran out, and the owner has
+            // nothing to do. The renewal says so when the provider turns that down too.)
+            if refused && !self.token_may_be_renewed(account) {
                 self.note_sign_in_needed(account, true);
             }
             if signed_in {
@@ -6996,7 +7003,7 @@ impl MailApp {
             let own_outgoing = self.session.mailbox.account(account).is_some_and(|a| a.outgoing_own_sign_in);
             let refused = std::mem::take(&mut self.sync_refused);
             if refused {
-                // Marked, and forgotten: the password so the next try asks again, and the access
+                // Forgotten: the password so the next try asks again, and the access
                 // token so the next try renews it. (The token is kept for a run called off to go
                 // on after this Send/Receive's one renewal: the run that goes on uses it rather
                 // than renewing a second time, #1844 review.)
@@ -7035,7 +7042,8 @@ impl MailApp {
         }
     }
 
-    /// A run of `account` was turned down: said until a sign-in goes through (#1556), and the
+    /// A run of `account` was turned down (its piece that said so marked the account, where the
+    /// owner has to sign in for it, [`Self::token_may_be_renewed`]): the
     /// password is forgotten so the next try asks again, and the access token so the next try
     /// renews it (the refresh token stays for that). Only while the account still signs in as
     /// the run did ([`Self::runs_sign_in`]): one edited since (another address, user name or
@@ -7049,7 +7057,6 @@ impl MailApp {
             log::info!("send/receive, account {account}: the sign-in turned down was the one it had before an edit; nothing forgotten");
             return;
         }
-        self.note_sign_in_needed(account, true);
         let used = self.sync_sent.clone();
         self.forget_password_turned_down(account, used.as_deref());
         if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
