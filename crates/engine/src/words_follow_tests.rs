@@ -10,7 +10,7 @@ use mailcraft_model::messages::CHUNK;
 use mailcraft_model::{Body, Mailbox, Message, Messages};
 use proptest::prelude::*;
 
-use super::tests::Temp;
+use super::tests::{Temp, found};
 use super::*;
 
 #[derive(Clone, Debug)]
@@ -73,6 +73,14 @@ proptest! {
                             prop_assert!(index.current(m.id, fingerprint(m)), "message {} as it is", m.id);
                         }
                         prop_assert_eq!(index.len(), mb.messages.len(), "nothing else");
+                        // (And each is found by its own words, in the part they are in, and by no other's.)
+                        for s in 0..4u8 {
+                            for (word, part) in [(format!("Report {s}"), words::SUBJECT), (format!("week{s}"), words::BODY)] {
+                                let holds = |m: &Message| if part == words::BODY { m.body.text.contains(&word) } else { m.subject == word };
+                                let expected: Vec<Id> = mb.messages.values().filter(|m| holds(m)).map(|m| m.id).collect();
+                                prop_assert_eq!(found(index, &word, part), expected, "{}", word);
+                            }
+                        }
                     }
                     prop_assert_eq!(words.in_step(&mb, &read), InStep::default(), "nothing changed");
                 }
