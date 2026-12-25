@@ -987,6 +987,11 @@ pub struct SyncResult {
     /// `deleted`: they are the end of a move, no deletion the owner made.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub originals_gone: Vec<Deleted>,
+    /// Messages the server refused to delete, in so many words (a lost connection is no refusal).
+    /// The owner's own deletions are asked for again; an original ([`Moved::original_left`]) isn't:
+    /// it stays, and is shown again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub delete_refused: Vec<Deleted>,
     /// Mailboxes made on the server, whether or not the move they were made for went through.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub created: Vec<Created>,
@@ -1118,6 +1123,7 @@ impl SyncResult {
             && self.gmail_refused.is_empty()
             && self.gmail_unsent == 0
             && self.originals_gone.is_empty()
+            && self.delete_refused.is_empty()
             && self.pushed_count() == 0)
     }
 
@@ -1147,6 +1153,7 @@ impl SyncResult {
             moved: _,
             deleted: _,
             originals_gone: _,
+            delete_refused: _,
             created: _,
             placed: _,
             unplaced: _,
@@ -1198,6 +1205,7 @@ impl SyncResult {
         self.moved.extend(later.moved);
         self.deleted.extend(later.deleted);
         self.originals_gone.extend(later.originals_gone);
+        self.delete_refused.extend(later.delete_refused);
         self.created.extend(later.created);
         self.placed.extend(later.placed);
         self.unplaced.extend(later.unplaced);

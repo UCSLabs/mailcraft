@@ -1828,8 +1828,20 @@ fn a_copied_original_the_server_wont_delete_is_said_to_be_left() {
     let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
     assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
     assert_eq!(result.moved, [Moved { original_left: true, ..moved(901, "INBOX", 1, PROJECTS, 2, 31) }]);
-    assert_eq!(result.originals_gone, Vec::<Deleted>::new());
-    // The next run is asked to delete it, and does; the message was copied once.
+    assert_eq!((&result.originals_gone[..], &result.delete_refused[..]), (&[][..], &[deleted("INBOX", 1)][..]));
+
+    // The connection lost there is no refusal, and the next run is asked to delete it. That may be
+    // refused then; else it does, and the message was copied once.
+    imap.world().refuse.clear();
+    let imap = two_way(false, true);
+    imap.world().hang_up_on = Some("UID STORE".into());
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!((result.moved.len(), result.originals_gone.len(), result.delete_refused.len()), (1, 0, 0));
+    imap.world().hang_up_on = None;
+    imap.world().refuse = vec!["UID STORE".into()];
+    let again = sync(&pushing(&imap, &applied(&folders, &result), vec![deleting("INBOX", 1)]));
+    assert_eq!((again.errors.len(), again.deleted, again.delete_refused), (1, vec![], vec![deleted("INBOX", 1)]));
     imap.world().refuse.clear();
     let again = sync(&pushing(&imap, &applied(&folders, &result), vec![deleting("INBOX", 1)]));
     assert_eq!((again.errors.len(), again.deleted), (0, vec![deleted("INBOX", 1)]));

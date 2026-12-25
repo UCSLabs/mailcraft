@@ -554,6 +554,40 @@ fn a_move_undone_between_the_copy_and_the_originals_deletion_leaves_one_message(
     }
 }
 
+/// A server that never lets the original go: said once, the original is shown where it still is,
+/// nothing waits, and the message is copied once, however many runs follow.
+#[test]
+fn an_original_the_server_never_deletes_is_said_once_and_shown() {
+    for (uidplus, lost_first) in [(true, false), (false, false), (true, true)] {
+        let mut r = copying_server(uidplus);
+        if lost_first {
+            r.imap.world().hang_up_on = Some("\\Deleted".into());
+            assert_eq!(archived(&mut r, |_| ()).len(), 1);
+            assert_eq!(r.s.mailbox.pending.len(), 1, "a lost connection is no refusal");
+            r.imap.world().hang_up_on = None;
+        }
+        r.imap.world().refuse = vec!["\\Deleted".into()];
+        let errors = archived(&mut r, |_| ());
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(r.s.mailbox.pending.is_empty(), "{:?}", r.s.mailbox.pending);
+        r.settled();
+        assert_eq!((ones(&r, FolderKind::Inbox), ones(&r, FolderKind::Archive), copies(&r)), (1, 1, 1), "UIDPLUS {uidplus}");
+    }
+}
+
+/// The connection lost before the original was deleted: the next run deletes it, copies nothing
+/// again, and the move can still be undone.
+#[test]
+fn an_original_a_lost_connection_left_is_deleted_by_the_next_run() {
+    let mut r = copying_server(true);
+    r.imap.world().hang_up_on = Some("\\Deleted".into());
+    assert_eq!(archived(&mut r, |_| ()).len(), 1);
+    r.imap.world().hang_up_on = None;
+    r.settled();
+    assert_eq!((ones(&r, FolderKind::Inbox), ones(&r, FolderKind::Archive), copies(&r)), (0, 1, 1));
+    assert!(r.s.can_undo());
+}
+
 // ---- Gmail ----
 
 /// A Gmail account, as Google describes it for IMAP: labels as mailboxes, and every message that

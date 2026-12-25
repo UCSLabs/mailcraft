@@ -2417,6 +2417,7 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
         let gone: HashSet<(&str, u32)> = result.originals_gone.iter().map(|d| (d.from.as_str(), d.uid)).collect();
         mb.pending.retain(|p| !(matches!(p, Pending::Delete { .. }) && p.account() == account && gone.contains(&p.source())));
     }
+    originals_stay(mb, account, &on_server, &result.delete_refused);
     deletes_finished(mb, account, &mut on_server, &result.deleted);
     let moved_now = gmail_moved(mb, account, &result.gmail_moved);
     let lang = s.interface_language;
@@ -3069,6 +3070,32 @@ fn original_of_undone(mb: &Mailbox, account: Id, on_server: &OnServer, moved: &M
     let m = mb.message(*on_server.by_uid.get(&(*folder, moved.uid))?)?;
     let seen = (!m.message_id.is_empty()).then(|| MailIdentity::of(m));
     Some(Pending::Delete { account, from: moved.from.clone(), uid: moved.uid, message_id: m.message_id.clone(), seen, original: true })
+}
+
+/// The originals of copied messages that the server won't delete (`refused`, which the owner was
+/// told): not asked again, they are messages of their folder as any other, and come down with the
+/// next run, wherever the folder has been read up to ([`Folder::failing`], with no tries).
+fn originals_stay(mb: &mut Mailbox, account: Id, on_server: &OnServer, refused: &[Deleted]) {
+    if refused.is_empty() {
+        return;
+    }
+    let refused: HashSet<(&str, u32)> = refused.iter().map(|d| (d.from.as_str(), d.uid)).collect();
+    let mut stay: Vec<(String, u32)> = Vec::new();
+    mb.pending.retain(|p| {
+        let stays = matches!(p, Pending::Delete { original: true, .. }) && p.account() == account && refused.contains(&p.source());
+        if stays {
+            stay.push((p.source().0.to_string(), p.source().1));
+        }
+        !stays
+    });
+    for (from, uid) in stay {
+        let folder = on_server.by_remote.get(&from).copied();
+        if let Some(Ok(f)) = folder.map(|folder| mb.folder_mut(folder))
+            && f.failing.len() < MAX_FAILING
+        {
+            f.failing.entry(uid).or_insert(0);
+        }
+    }
 }
 
 /// Deletions the server finished leave the list. A message that is here again all the same (an
@@ -4200,6 +4227,10 @@ fn take_in(
         // Mail the account had, moved into the Inbox on another device: the rules file it as
         // found (#566).
         let moved_in = (inbox || junk) && sorting && uid > old_seen && on_server.had(mb, account, &m.message_id);
+        // The original of a message moved off, which the server wouldn't delete ([`originals_stay`]):
+        // it is no new mail, and a rule that moved it before would have it copied again each run.
+        let original = mb.folder(folder).is_some_and(|f| f.failing.get(&uid) == Some(&0))
+            && mb.messages.values().any(|o| o.account == account && o.folder != folder && o.date == m.date && same_mail(o, &m));
         // Older than its mail to keep offline (#653): of what came, its header and the start of
         // its text, a preview is kept, and the message comes whole when it is opened.
         if m.unfetched {
@@ -4210,7 +4241,7 @@ fn take_in(
         if uid != 0 {
             on_server.by_uid.insert((folder, uid), id);
         }
-        if waited {
+        if waited || original {
             continue;
         }
         if inbox || junk {

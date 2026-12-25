@@ -548,8 +548,8 @@ impl<'a> Push<'a> {
     /// downloaded again (tens of thousands of them, when the program closed in the middle of a big
     /// move). Where the server can only copy them, they are told of with their originals left
     /// there, and then of those once they are deleted: what of that isn't done, or isn't heard of,
-    /// the next run deletes, and nothing is copied twice. A run that was called off stops between
-    /// two commands, the originals of the last one seen to.
+    /// the next run deletes (unless the server refused to), and nothing is copied twice. A run that
+    /// was called off stops between two commands, the originals of the last one seen to.
     fn moves(
         &mut self,
         run: &mut Run<'_>,
@@ -668,8 +668,11 @@ impl<'a> Push<'a> {
                 // Copied: now the originals go, as far as this server lets a single message go.
                 let what = said!("Messages moved from \"{name}\" to \"{to}\" are still in \"{name}\" as well", name, to = shown(&destination.remote));
                 let (unmarked, fatal) = self.remove_or_report(imap, &set, name, what, result);
+                let originals = uids.iter().map(|uid| Deleted { from: remote.to_string(), uid: *uid });
                 if !unmarked {
-                    result.originals_gone.extend(uids.iter().map(|uid| Deleted { from: remote.to_string(), uid: *uid }));
+                    result.originals_gone.extend(originals);
+                } else if !fatal {
+                    result.delete_refused.extend(originals);
                 }
                 if fatal {
                     return Err(false);
@@ -759,8 +762,11 @@ impl<'a> Push<'a> {
             let (unmarked, fatal) = self.remove_or_report(imap, &set, name, what, result);
             // Marked as deleted is as good as gone: no mail program shows it, and the server
             // drops it with its next clean-up.
+            let these = uids.iter().map(|uid| Deleted { from: remote.to_string(), uid: *uid });
             if !unmarked {
-                result.deleted.extend(uids.iter().map(|uid| Deleted { from: remote.to_string(), uid: *uid }));
+                result.deleted.extend(these);
+            } else if !fatal {
+                result.delete_refused.extend(these);
             }
             if unmarked {
                 return Err(!fatal);

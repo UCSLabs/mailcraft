@@ -1772,6 +1772,32 @@ mod two_way {
         assert!(s.can_undo(), "no deletion the owner made, by the next run: {by_the_next}");
     }
 
+    /// The server refuses to delete the original: it isn't asked again, and the message is shown
+    /// where it is as well as where it was moved to, as the owner was told. A rule that would move
+    /// it off again leaves it there, or every run would make another copy.
+    #[test]
+    fn an_original_the_server_wont_delete_is_shown_again_and_stays() {
+        let (mut s, a, inbox, archive) = synced();
+        let one = titled(&s, a, "One");
+        let ones =
+            json!({"name": "Ones", "conditions": [{"type": "subjectContains", "value": "One"}], "actions": [{"type": "moveTo", "value": archive}]});
+        run(&mut s, "rules.add", ones);
+        run(&mut s, "mail.archive", json!({"id": one}));
+        let copied = Moved { original_left: true, ..moved(one, "INBOX", 1, archive, 5, 8) };
+        let refused = vec![Deleted { from: "INBOX".into(), uid: 1 }];
+        apply(&mut s, SyncResult { account: a, moved: vec![copied], delete_refused: refused, ..Default::default() });
+        let asked = request(&s, a);
+        assert!(asked.ops.is_empty() && s.mailbox.pending.is_empty(), "{:?}", s.mailbox.pending);
+        // The next run asks for it, however far the folder has been read.
+        let state = asked.folders.iter().find(|f| f.id == inbox).unwrap();
+        assert!(!state.known_uids.contains(&1) && state.failing.get(&1) == Some(&0), "{state:?}");
+        let listed = news(Some(inbox), "INBOX", FolderKind::Inbox, 7, vec![from_server(1, "One")], vec![has(2, false, false), has(3, false, false)]);
+        assert_eq!(apply(&mut s, SyncResult { account: a, folders: vec![listed], ..Default::default() })["new"], 0, "nothing new came");
+        assert!(request(&s, a).ops.is_empty() && s.mailbox.pending.is_empty(), "{:?}", request(&s, a).ops);
+        let in_folder = |folder| s.mailbox.messages_in(folder).filter(|m| m.subject == "One").map(|m| m.uid).collect::<Vec<_>>();
+        assert_eq!((in_folder(inbox), in_folder(archive)), (vec![1], vec![5]));
+    }
+
     /// The move undone while the server copied the message, and nothing heard of the original since:
     /// the message goes back from the copy, and the original goes, so that one is left, where the
     /// owner put it back. Also when the server didn't say where the copy is.
