@@ -1094,3 +1094,44 @@ fn a_password_typed_during_a_download_does_not_wait_for_the_old_one_s_sake() {
     until(&core, |e| matches!(e, Event::FetchFailed { .. }));
     assert!(block_on(core.call(move |s| Ok(s.sign_in_trouble(account, false).is_some()))).unwrap());
 }
+
+/// The same for a round the app starts by itself while another account runs: put in that round's
+/// line, it is still nobody's asking, so the wait stays and only what waits to go goes.
+#[test]
+fn a_round_of_the_apps_that_joins_another_keeps_the_wait() {
+    let (imap, smtp) = servers(Vec::new());
+    let (imap_b, smtp_b) = servers(Vec::new());
+    (imap_b.world().user, smtp_b.world().user) = ("bea@example.org".into(), "bea@example.org".into());
+    let (core, _) = core();
+    let mut form = setup(&core, &imap_b, &smtp_b);
+    let ada = added(&core, &imap, &smtp);
+    (form.email, form.username) = ("bea@example.org".into(), "bea@example.org".into());
+    let MailAccountOutcome::Ready { account: bea } = add(&core, form, PASSWORD) else { panic!("not added") };
+    round(&core);
+    let no = mailcraft_model::sync::SignInNo { said: "LOGIN failed.".into(), ask: true };
+    block_on(core.call(move |s| {
+        s.note_sign_in_no(bea, false, &no);
+        let folder = s.mailbox.folder_of_kind(bea, FolderKind::Outbox).unwrap();
+        let to = vec![mailcraft_model::Address::new("Bob", "bob@example.org")];
+        let m = mailcraft_model::Message { account: bea, folder, to, subject: "Goes".into(), ..Default::default() };
+        s.mailbox.add_message(m).map(|_| ()).map_err(|_| crate::CoreError::Internal)
+    }))
+    .unwrap();
+    let (asked, delivered) = (imap_b.world().connections, smtp_b.world().delivered.len());
+    // Ada's run stands at her server's greeting.
+    let gate = Arc::new(std::sync::Barrier::new(2));
+    imap.world().greeting_barrier_after_first = Some(gate.clone());
+    let before = imap.world().connections;
+    assert!(block_on(core.refresh_mail(Some(ada))).unwrap().started);
+    eventually("her server is asked", || imap.world().connections > before);
+    imap.world().greeting_barrier_after_first = None;
+    assert!(block_on(core.sync_keeping_holds()).unwrap().started);
+    gate.wait();
+    eventually("what waits to go goes", || {
+        core.enqueue_tick();
+        smtp_b.world().delivered.len() == delivered + 1
+    });
+    block_on(core.mail_in(None)).unwrap();
+    assert_eq!(imap_b.world().connections, asked, "the incoming server isn't shown the password");
+    assert!(block_on(core.call(move |s| Ok(s.sign_in_trouble(bea, false).is_some()))).unwrap());
+}
