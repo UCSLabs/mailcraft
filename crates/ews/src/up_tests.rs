@@ -1072,13 +1072,36 @@ fn a_send_turned_away_for_too_many_requests_never_may_have_been_sent() {
         pieces.iter().flat_map(|p| &p.sent).collect::<Vec<_>>()
     );
     assert_eq!(standin.state().outgoing.len(), 1);
-    // The codes of the service's own limits: it wasn't sent, and why is said.
-    for code in ["ErrorExceededConnectionCount", "ErrorExceededMessageLimit", "ErrorSubmissionQuotaExceeded", "ErrorExceededMaxRecipientLimit"] {
+    // Too many recipients: it wasn't sent, waiting won't change that, and why is said.
+    for code in ["ErrorExceededMaxRecipientLimit", "ErrorExceededMaxRecipientLimitBlock"] {
         let standin = StandIn::new();
         let refusing = Refusing { inner: &standin, operation: "CreateItem", code };
         let (pieces, _) = run_with(&refusing, &EwsMailRequest { sends: vec![send()], ..base() });
         let held: Vec<_> = pieces.iter().flat_map(|p| &p.sent).collect();
         assert!(matches!(&held[0].outcome, SendOutcome::Held { lost: false, why } if !why.is_empty()), "{code}: {:?}", held[0].outcome);
+    }
+}
+
+/// A limit that passes by itself (so many requests at once, so many messages in a time): what is to
+/// go waits for a later run, each message told of as not in doubt, so that a restart meanwhile
+/// doesn't hold it. No other is tried on the same run, the mail is read all the same, and the
+/// message goes once.
+#[test]
+fn a_send_over_a_limit_that_passes_waits_and_goes_with_a_later_run() {
+    let send = |id| SendUp { message: id, draft: None, mime: Some(message("zoe@example.org", "")), discard: String::new(), ..Default::default() };
+    for code in ["ErrorExceededConnectionCount", "ErrorExceededMessageLimit", "ErrorSubmissionQuotaExceeded"] {
+        let standin = StandIn::new();
+        let turning = TurningAway { inner: &standin, times: Cell::new(1), answer: fault_answer("CreateItem", code) };
+        let (pieces, waits) = run_with(&turning, &EwsMailRequest { sends: vec![send(3), send(4)], ..base() });
+        let told: Vec<_> = pieces.iter().flat_map(|p| &p.sent).map(|d| (d.message, d.outcome.clone())).collect();
+        assert_eq!(told, [(3, SendOutcome::Waits), (4, SendOutcome::Waits)], "{code}");
+        assert_eq!((standin.state().outgoing.len(), waits.len()), (0, 0), "{code}: nothing more is tried in this run");
+        assert!(pieces.iter().flat_map(|p| &p.errors).any(|line| line.contains("takes no more messages")), "{code}: said");
+        assert!(pieces.last().is_some_and(|p| p.whole && p.busy_for.is_none()), "{code}: the mail is read");
+        // The next run asks again, and each goes once.
+        let (pieces, _) = run_with(&turning, &EwsMailRequest { sends: vec![send(3), send(4)], ..base() });
+        assert!(pieces.iter().flat_map(|p| &p.sent).all(|d| d.outcome == SendOutcome::Sent), "{code}");
+        assert_eq!(standin.state().outgoing.len(), 2, "{code}");
     }
 }
 

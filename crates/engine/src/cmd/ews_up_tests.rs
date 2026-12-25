@@ -286,6 +286,29 @@ fn a_draft_saved_goes_up_is_taken_in_and_a_send_is_held_when_its_answer_was_lost
     assert!(ews_mail_request(&s, account, false).unwrap().sends.iter().any(|send| send.message == lost));
 }
 
+/// A message the server had no room for just now is offered to the next run, also once the program
+/// was closed and started again; one it may have taken is not.
+#[test]
+fn a_message_that_waits_for_a_limit_to_pass_is_offered_again_after_a_restart() {
+    let (mut s, account, ..) = setup();
+    for subject in ["Waits", "In doubt"] {
+        s.run("mail.new", &json!({"account": account, "to": "kit@example.org", "subject": subject})).unwrap();
+        s.run("compose.send", &json!({})).unwrap();
+    }
+    let request = ews_mail_request(&s, account, false).unwrap();
+    let handed: Vec<Id> = request.sends.iter().map(|send| send.message).collect();
+    assert!(crate::cmd::graph_send::mark_sending(&mut s.mailbox, account, &handed));
+    let waits = s.mailbox.messages.values().find(|m| m.subject == "Waits").unwrap().id;
+    let told = SendDone { message: waits, outcome: SendOutcome::Waits, ..Default::default() };
+    took(&mut s, account, mailcraft_model::sync::EwsMailResult { sent: vec![told], partial: true, ..piece(account) });
+    let kept = crate::io::write_mailbox(&s.mailbox).unwrap();
+    let mut mailbox = crate::io::read_mailbox(&kept).unwrap();
+    crate::cmd::graph_send::hold_unanswered(&mut mailbox, account, mailcraft_i18n::Lang::default(), &mut Vec::new());
+    let s = Session::new(mailbox);
+    let offered: Vec<_> = ews_mail_request(&s, account, false).unwrap().sends.iter().map(|send| send.message).collect();
+    assert_eq!(offered, [waits]);
+}
+
 #[test]
 fn a_saved_draft_goes_as_its_mime_and_a_draft_left_after_the_send_is_deleted_by_the_next_run() {
     let (mut s, account, ..) = setup();
