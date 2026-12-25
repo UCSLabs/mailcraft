@@ -342,7 +342,7 @@ fn a_draft_taken_away_after_its_send_was_told_of_leaves_nothing_to_do() {
     let request = ews_mail_request(&s, account, false).unwrap();
     crate::cmd::graph_send::note_sends(&mut s, &request.sends);
     let message = request.sends[0].message;
-    let sent = SendDone { message, outcome: SendOutcome::Sent, draft: None, draft_left: "D1".into(), blind_sent: Vec::new() };
+    let sent = SendDone { message, outcome: SendOutcome::Sent, draft: None, draft_left: "D1".into(), ..Default::default() };
     took(&mut s, account, mailcraft_model::sync::EwsMailResult { sent: vec![sent], partial: true, ..piece(account) });
     assert!(s.mailbox.message(message).is_some_and(|m| !m.sending));
     let outcome = MessageOutcome::Gone;
