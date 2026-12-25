@@ -21481,6 +21481,12 @@ msgstr[0] "Kalendářový server nepřijal \"{title}\": zůstává v kalendáři
 msgstr[1] "Kalendářový server nepřijal {n} nové události: zůstávají v kalendáři v tomto počítači."
 msgstr[2] "Kalendářový server nepřijal {n} nových událostí: zůstávají v kalendáři v tomto počítači."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "Server kalendáře má víc, než MailCraft zobrazuje (velmi dlouhý text nebo velmi mnoho kategorií), a změnou odsud by se zbytek ztratil: změňte to na serveru."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy

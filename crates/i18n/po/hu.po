@@ -21416,6 +21416,12 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] "A naptárkiszolgáló nem fogadta el ezt: \"{title}\". Egy ezen a számítógépen lévő naptárban marad."
 msgstr[1] "A naptárkiszolgáló nem fogadott el {n} új eseményt: egy ezen a számítógépen lévő naptárban maradnak."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "A naptárkiszolgálón ebből több van, mint amennyit a MailCraft megjelenít (nagyon hosszú szöveg vagy nagyon sok kategória), és az itteni módosítással a többi elveszne: módosítsa a kiszolgálón."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
