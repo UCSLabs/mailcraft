@@ -435,12 +435,13 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut queue: VecDeque<(Option<FolderId>, Vec<Arc<str>>, usize)> = VecDeque::from([(None, Vec::new(), 0)]);
         let (mut looked_at, mut cut) = (0usize, false);
         while let Some((parent, path, depth)) = queue.pop_front() {
-            let mut offset = 0u32;
+            // (Each page begins with the folder the one before ended with: when it begins with
+            // another, the list moved in between, whatever the count says (CodeRabbit on #3243).)
+            let mut so_far = crate::folder::ListedSoFar::default();
             // (The folders this parent's pages named: one named twice says the order moved
             // between the requests and whoever moved up was stepped over — the listing keeps the
             // one row and says it isn't the whole tree (#1270 review).)
             let mut named: std::collections::HashSet<String> = std::collections::HashSet::new();
-            let mut reported: Option<u32> = None;
             loop {
                 // (Before every one request, the paging of one folder included: a server of pages
                 // that list nothing to look at spends neither budget and would ask without end.)
@@ -452,6 +453,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     distinct_labels(&mut found, &paths);
                     return Ok((found, true));
                 }
+                let offset = so_far.offset;
                 let find = match &parent {
                     None => FindFolder::new(DistinguishedFolder::PublicFoldersRoot, false, offset, PAGE),
                     Some(id) => FindFolder::below(id, offset, PAGE),
@@ -482,38 +484,12 @@ impl<E: HttpExchange> Run<'_, E> {
                 // offset moves by, and whether the page moved at all — the kept ones can be none
                 // of a page that went on.)
                 let moved = page.listed;
-                // (Entries the server put in the page that couldn't be read as folders: the walk
-                // moves past them by `moved`, but a listing that didn't see everything it was
-                // told is not the whole tree (#1270 review).)
-                if page.folders.len() < moved {
-                    cut = true;
-                }
-                // (A total the server said but that isn't a count: the page is no trustworthy
-                // view of nothing, whatever it brought — an empty tree is told by a count of
-                // zero, not by an unreadable one (#1270 review).)
-                if page.total_invalid {
-                    cut = true;
-                }
-                // (A page whose answer carried neither the folders nor a count: it says nothing
-                // about the view, and its claim to end it must not leave the picker telling the
-                // owner there is nothing to see — an empty tree is an empty container with a
-                // count of zero (#1270 review round 28).)
-                if page.payload_missing {
-                    cut = true;
-                }
-                // (The count a parent reported first is the one every later page is held to: a
-                // folder deleted between two requests moves the ones after it up, and the page
-                // that stepped over one says a smaller count at its end — which agrees with the
-                // offset it stopped at and would pass the terminal check. The folders found stay;
-                // the tree isn't whole (#1270 review).)
-                if let Some(total) = page.total {
-                    match reported {
-                        None => reported = Some(total),
-                        Some(first) if first != total => cut = true,
-                        Some(_) => {}
-                    }
-                }
-                for folder in page.folders {
+                let again = so_far.begins_again(&page);
+                // (A folder that couldn't be read, a count that isn't one, that isn't said with nothing
+                // else either, that changes between the pages or that isn't where they end: the folders
+                // found stay, the tree isn't whole (#1270 review).)
+                cut |= page.holds_back(&mut so_far);
+                for folder in page.folders.into_iter().skip(usize::from(again)) {
                     if !named.insert(folder.id.as_str().to_owned()) {
                         cut = true;
                         continue;
@@ -566,22 +542,6 @@ impl<E: HttpExchange> Run<'_, E> {
                     if moved == 0 && !page.ended {
                         cut = true;
                     }
-                    // (A page that says the view holds more than it reached and that it ends it
-                    // at once: the folders counted beyond its reach stay unseen — behind an
-                    // unreadable page that brought nothing, or simply after the entries this
-                    // page did bring. The tree is not whole either way; a terminal page that
-                    // reached its total stays complete (#1270 review).)
-                    // (And the other way: a count below the rows the walk reached contradicts the
-                    // listing just as a larger one does — the server counted entries out of a
-                    // view that in fact brought more. Empty with a count of zero is an empty tree
-                    // (#1270 review).)
-                    // (Held to the count this parent's pages reported, not to the last page's own
-                    // words: a final page that says no total must not erase the one an earlier
-                    // page gave, or the folders it left out pass as a whole tree
-                    // (#1270 review round 20).)
-                    if page.ended && reported.is_some_and(|total| total != offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX))) {
-                        cut = true;
-                    }
                     break;
                 }
                 if looked_at >= MAX_LOOKED_AT {
@@ -589,7 +549,6 @@ impl<E: HttpExchange> Run<'_, E> {
                     cut = true;
                     break;
                 }
-                offset = offset.saturating_add(u32::try_from(moved).unwrap_or(u32::MAX));
             }
         }
         distinct_labels(&mut found, &paths);

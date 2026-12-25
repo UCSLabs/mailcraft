@@ -359,6 +359,13 @@ pub(crate) struct ListedSoFar {
 /// How many folders of one list are told apart: all that a run asks for, 200 pages of 512.
 pub(crate) const MAX_SEEN: usize = 200 * 512;
 
+impl ListedSoFar {
+    /// Whether `page` begins with the folder the page before ended with, as it is to.
+    pub(crate) fn begins_again(&self, page: &FoldersPage) -> bool {
+        self.ended_with.is_some() && self.ended_with.as_ref() == page.folders.first().map(|folder| &folder.id)
+    }
+}
+
 impl FoldersPage {
     /// Whether the page, asked for from `so_far.offset`, holds back something of the list: a folder
     /// that couldn't be read, what it holds or how much the view holds not said, or an end that
@@ -371,9 +378,8 @@ impl FoldersPage {
         use std::hash::BuildHasher as _;
         so_far.counted = so_far.counted.or(self.total);
         let mut changed = self.total.is_some() && self.total != so_far.counted;
-        let ended_with = so_far.ended_with.take();
-        let again = ended_with.is_some() && ended_with.as_ref() == self.folders.first().map(|folder| &folder.id);
-        changed |= ended_with.is_some() && !again;
+        let again = so_far.begins_again(self);
+        changed |= so_far.ended_with.take().is_some() && !again;
         for folder in self.folders.iter().skip(usize::from(again)) {
             let id = so_far.seen.hasher().hash_one(&folder.id);
             changed |= so_far.seen.len() >= MAX_SEEN || !so_far.seen.insert(id);

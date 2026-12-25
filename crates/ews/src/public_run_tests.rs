@@ -2684,7 +2684,7 @@ fn a_public_tree_fuller_than_the_listing_keeps_says_it_was_cut() {
     // the listing says it was cut (#1365 review).)
     assert_eq!(listing.len(), mailcraft_model::MAX_PUBLIC_LISTING);
     assert!(result.public_partial);
-    // (The pages step by their listed count onto the seam once and stop there: a walk that asked
+    // (The pages step onto the last folder listed once and stop there: a walk that asked
     // 0 again — a page it already had, whose ids the dedup hides — or leapt past the seam would
     // leave this listing just as full and just as partial (#1270 review).)
     let asked = server.asked();
@@ -2696,7 +2696,7 @@ fn a_public_tree_fuller_than_the_listing_keeps_says_it_was_cut() {
             after.split('"').next().unwrap_or_default().to_owned()
         })
         .collect();
-    assert_eq!(pages, ["0", "200"], "one page at the seam, none of it twice: {pages:?}");
+    assert_eq!(pages, ["0", "199"], "one page at the seam, which the last folder shows: {pages:?}");
     nothing_written(&server);
 }
 
@@ -2830,12 +2830,22 @@ fn walk_folders(pager: &FolderPager) -> (Vec<String>, bool) {
 /// it. The folders found stay; an unmoved listing stays whole (#1270 review).
 #[test]
 fn a_total_that_changes_between_the_pages_of_a_parent_makes_the_listing_partial() {
-    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (2, &[], "2", true)] });
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (1, &["pf-b"], "2", true)] });
     assert_eq!(found, ["pf-a", "pf-b"], "what the first page brought stands");
     assert!(cut, "the count fell between the pages: a folder was stepped over");
-    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (2, &["pf-c"], "3", true)] });
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (1, &["pf-b", "pf-c"], "3", true)] });
     assert_eq!(found.len(), 3);
     assert!(!cut, "an unchanged count leaves the listing whole");
+}
+
+/// A folder that was deleted between two pages while another was made further down leaves the count as
+/// it was: the next page doesn't begin with the folder the one before ended with, and the listing says
+/// it isn't the whole tree (CodeRabbit on #3243).
+#[test]
+fn a_folder_stepped_over_under_an_unchanged_count_makes_the_listing_partial() {
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (1, &["pf-c", "pf-d"], "3", true)] });
+    assert_eq!(found, ["pf-a", "pf-b", "pf-c", "pf-d"], "what the pages brought stands");
+    assert!(cut, "the pages don't meet");
 }
 
 /// A folder named twice by the pages of one parent says the order moved between the requests and
@@ -2843,10 +2853,10 @@ fn a_total_that_changes_between_the_pages_of_a_parent_makes_the_listing_partial(
 /// that hold still end the listing whole (#1270 review).
 #[test]
 fn a_folder_repeated_across_pages_makes_the_listing_partial() {
-    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "4", false), (2, &["pf-b", "pf-d"], "4", true)] });
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "4", false), (1, &["pf-b", "pf-a", "pf-d"], "4", true)] });
     assert_eq!(found, ["pf-a", "pf-b", "pf-d"], "each folder once");
     assert!(cut, "the repeat shows the listing moved: C may never have been seen");
-    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "4", false), (2, &["pf-c", "pf-d"], "4", true)] });
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "4", false), (1, &["pf-b", "pf-c", "pf-d"], "4", true)] });
     assert_eq!(found, ["pf-a", "pf-b", "pf-c", "pf-d"]);
     assert!(!cut, "a stable second page leaves the listing whole");
 }
@@ -2870,10 +2880,10 @@ fn an_unreadable_total_is_not_an_empty_tree() {
 /// one count spoke of ends whole on a silent last page (#1270 review round 20).
 #[test]
 fn a_final_page_without_a_total_is_still_held_to_the_one_the_walk_heard() {
-    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (2, &[], "", true)] });
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "3", false), (1, &["pf-b"], "", true)] });
     assert_eq!(found, ["pf-a", "pf-b"], "what the first page brought stands");
     assert!(cut, "the count was three, the walk reached two, and the last page went silent");
-    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "2", false), (2, &[], "", true)] });
+    let (found, cut) = walk_folders(&FolderPager { pages: &[(0, &["pf-a", "pf-b"], "2", false), (1, &["pf-b"], "", true)] });
     assert_eq!(found, ["pf-a", "pf-b"]);
     assert!(!cut, "the walk reached every folder the count spoke of; a silent last page ends it whole");
 }
@@ -4068,17 +4078,30 @@ fn reads_holidays(body: &str) -> bool {
 }
 
 /// Autodiscover says it is busy and for how long: it is left alone that long, and the picked
-/// calendar is then read without the routing fields; one that says no time is not waited for
-/// (#3184 review).
+/// calendar is then read without the routing fields. One that names a date is left alone for a while
+/// (CodeRabbit on #3243); one that says no time is not waited for (#3184 review).
 #[test]
 fn a_busy_autodiscover_is_waited_for_once_and_the_calendar_read_without_it() {
-    for (status, says, waits) in [(503, true, vec![7_000]), (429, true, vec![7_000]), (503, false, vec![])] {
+    let on_a_day = "Fri, 25 Dec 2026 05:00:00 GMT";
+    let a_while = crate::reply::retry_after_ms(Some(on_a_day));
+    for (status, says, waits) in [
+        (503, Some("7"), vec![7_000]),
+        (429, Some("7"), vec![7_000]),
+        (503, Some(on_a_day), vec![a_while]),
+        (429, Some(on_a_day), vec![a_while]),
+        (503, None, vec![]),
+    ] {
         for busy in ["GetUserSettingsRequestMessage", "<EMailAddress>"] {
             let server = Instead {
                 inner: PublicServer { routing: true, ..PublicServer::new() },
                 instead: |body: &str| {
                     let answer = HttpResponse::new(status, Vec::new());
-                    body.contains(busy).then(|| Ok(if says { answer.with_field("Retry-After", "7") } else { answer }))
+                    body.contains(busy).then(|| {
+                        Ok(match says {
+                            Some(time) => answer.with_field("Retry-After", time),
+                            None => answer,
+                        })
+                    })
                 },
             };
             let (result, waited) = holidays_run(&server, |_| {});
