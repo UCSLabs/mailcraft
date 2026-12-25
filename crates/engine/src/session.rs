@@ -866,6 +866,11 @@ pub struct Quote {
     /// say what it answers: then its pictures go rather than are lost).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub forward: bool,
+    /// The original was an Encrypted message as it is stored: its pictures here are decrypted, and
+    /// opening one leaves a decrypted copy on disk, so the owner is asked first. Kept with the
+    /// quote, so it holds after the original is deleted, whatever is in view then (#288).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub encrypted: bool,
 }
 
 /// What Edit Original and Remove Original took out of the message being written (#1006): the
@@ -3244,7 +3249,7 @@ impl Session {
 
     /// The zone dates are searched in, for the keys searches are kept under (#329): its name, or
     /// for this computer's zone when the system names none, its offset now.
-    pub(crate) fn zone_key(&self) -> String {
+    pub fn zone_key(&self) -> String {
         let zone = self.zone();
         if zone.is_local() { format!("{:+}", self.offset_at(self.now())) } else { zone.id() }
     }

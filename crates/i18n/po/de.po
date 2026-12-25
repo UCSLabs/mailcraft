@@ -13951,7 +13951,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "Nur Sie legen im Fenster fest, wie dieses Konto signiert"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 msgid "Open"
 msgstr "Öffnen"
 
@@ -13973,6 +13973,12 @@ msgstr "Öffnen & Exportieren"
 #: crates/engine/src/cmd/mail.rs
 msgid "Open Attachment"
 msgstr "Anlage öffnen"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Open Attachment With…"
+msgstr "Anlage öffnen mit…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14036,6 +14042,12 @@ msgstr "Postfachdatei öffnen"
 msgid "Open Microsoft's page"
 msgstr "Seite von Microsoft öffnen"
 
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Open Picture"
+msgstr "Bild öffnen"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -14063,6 +14075,12 @@ msgstr "Freigegebenen Kalender öffnen"
 #, fuzzy
 msgid "Open Shared Calendar…"
 msgstr "Freigegebenen Kalender öffnen…"
+
+#. interface
+#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open With…"
+msgstr "Öffnen mit…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -15389,7 +15407,7 @@ msgstr ""
 "bereich"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reading Pane"
 msgstr "Lesebereich"
@@ -20462,6 +20480,12 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] "Der Kalenderserver hat \"{title}\" nicht angenommen: Der Termin bleibt in einem Kalender auf diesem Computer."
 msgstr[1] "Der Kalenderserver hat {n} neue Termine nicht angenommen: Sie bleiben in einem Kalender auf diesem Computer."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "Der Kalenderserver hat hiervon mehr, als MailCraft zeigt (einen sehr langen Text oder sehr viele Kategorien). Bei einer Änderung hier ginge der Rest verloren: Ändern Sie es auf dem Server."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
@@ -23748,6 +23772,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "Dieses Bild konnte nicht heruntergeladen werden: {why}."
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "Dieses Bild steht in einer verschlüsselten Nachricht. Um es zu öffnen, legt MailCraft eine entschlüsselte Kopie davon auf diesem Computer ab, in seinem Ordner für geöffnete Dateien, bis es sie löschen kann, meist beim Beenden von MailCraft. Trotzdem öffnen?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -23850,6 +23880,12 @@ msgstr "Diese Synchronisierung benötigt etwa {needed}. Auf diesem Telefon sind 
 #: crates/ui-egui/src/security.rs
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
 msgstr "Auf diesem System gibt es keinen Speicherort für S/MIME-Zertifikate mit privatem Schlüssel, den MailCraft kennt."
+
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This system has no window to pick the program a file opens with."
+msgstr "Dieses System hat kein Fenster, um das Programm zu wählen, mit dem eine Datei geöffnet wird."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

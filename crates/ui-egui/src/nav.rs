@@ -1036,6 +1036,50 @@ fn saved_search_on(fav: &SearchFavorite, query: &str, scope: &str, folder: Id, e
     if exact { fav.folder == folder } else { fav.folder == 0 || fav.folder == folder }
 }
 
+/// What a saved search's row shows beside its name: the unread mail it finds
+/// ([`mailcraft_engine::list::saved_search_unread`]), worked out again only when the mailbox, the
+/// bodies it holds in memory, the day, the first day of the week, the zone dates are searched in
+/// or the search changes, not at every frame. One search is counted a frame: the others show what
+/// they last counted and are counted in the frames after, so marking a message read never counts
+/// every saved search at once. A count that met a message it couldn't decide (a body on disk, or
+/// the search budget ran out) shows no number rather than one lower than the list: it is kept
+/// under its key only so the search isn't counted again every frame, and is counted again when
+/// the key changes, as when bodies come back into memory.
+fn saved_search_count(app: &MailApp, ctx: &egui::Context, fav: &SearchFavorite) -> Count {
+    let s = &app.session;
+    let key = format!(
+        "{}|{}|{}|{:?}|{}|{}|{}|{}",
+        s.rev(),
+        s.loads(),
+        s.today().to_days(),
+        s.prefs.week_start,
+        s.zone_key(),
+        fav.scope,
+        fav.folder,
+        fav.query
+    );
+    let slot = egui::Id::unique(("saved_search_unread", fav.id));
+    let kept = ctx.data(|d| d.get_temp::<(String, Count)>(slot));
+    if let Some((kept, count)) = &kept
+        && *kept == key
+    {
+        return *count;
+    }
+    let frame = ctx.cumulative_frame_nr();
+    let counted = egui::Id::unique("saved_search_counted_in_frame");
+    if ctx.data(|d| d.get_temp::<u64>(counted)) == Some(frame) {
+        ctx.request_repaint();
+        return kept.map_or(Count::Nothing, |(_, count)| count);
+    }
+    ctx.data_mut(|d| d.insert_temp(counted, frame));
+    let count = match mailcraft_engine::list::saved_search_unread(s, fav).and_then(|n| n.found()) {
+        Some(n) if n > 0 => Count::Unread(n),
+        _ => Count::Nothing,
+    };
+    ctx.data_mut(|d| d.insert_temp(slot, (key, count)));
+    count
+}
+
 /// A search saved from Advanced Search, at the top of Favorites. Clicking it runs that search.
 fn search_favorite_row(app: &mut MailApp, ui: &mut Ui, fav: &SearchFavorite, selected: bool) {
     let t = Tokens::get(ui.ctx());
@@ -1052,16 +1096,24 @@ fn search_favorite_row(app: &mut MailApp, ui: &mut Ui, fav: &SearchFavorite, sel
     let icon = Rect::from_center_size(pos2(r.min.x + CHEVRON_X, r.center().y), vec2(14.0, 14.0));
     let ink = if selected { t.accent_soft_text } else { t.text };
     icons::paint(ui.painter(), icon, "search", if selected { ink } else { t.text_dim }, t.accent);
-    let y = r.center().y;
+    // Its unread mail, as a folder's row shows its own (#2626).
+    let count = saved_search_count(app, ui.ctx(), fav);
+    let name_end = count_pill(ui, &t, r, count, selected);
+    if count != Count::Nothing {
+        app.hit.add("searchFavoriteCount", fav.id, Rect::from_min_max(pos2(name_end, r.min.y), r.max));
+    }
     paint_clipped(
         ui.painter(),
-        pos2(r.min.x + NAME_LEFT, y),
-        (r.max.x - COUNT_RIGHT - r.min.x - NAME_LEFT).max(0.0),
+        pos2(r.min.x + NAME_LEFT, r.center().y),
+        (name_end - r.min.x - NAME_LEFT).max(0.0),
         &fav.name,
-        if selected { bold(NAME_SIZE) } else { regular(NAME_SIZE) },
+        name_font(count, selected),
         ink,
     );
-    let said = fav.name.clone();
+    let said = match count {
+        Count::Unread(n) => format!("{}, {}", fav.name, tln!(n, "{n} unread", "{n} unread")),
+        _ => fav.name.clone(),
+    };
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::TreeItem, true, selected, &said));
     if resp.clicked() {
         app.search_text = fav.query.clone();

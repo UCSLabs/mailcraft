@@ -785,9 +785,12 @@ pub(crate) fn after_open_swap(mb: &mut Mailbox, before: &Mailbox, account: Id) {
 /// only read. The window asks before opening a dialog that would promise a write to it (#1270
 /// review); the engine guards the command itself.
 pub fn is_mirror(mb: &Mailbox, id: Id) -> bool {
-    mb.calendars.iter().any(|c| {
-        c.id == id && c.group == mailcraft_model::PUBLIC_GROUP && mb.account(c.origin.account).is_some_and(|a| a.kind == AccountKind::Exchange)
-    })
+    mb.calendars.iter().any(|c| c.id == id && is_mirror_row(mb, c))
+}
+
+/// Whether this row of the calendars is a public folder's ([`is_mirror`]).
+pub(crate) fn is_mirror_row(mb: &Mailbox, c: &mailcraft_model::Calendar) -> bool {
+    c.group == mailcraft_model::PUBLIC_GROUP && mb.account(c.origin.account).is_some_and(|a| a.kind == AccountKind::Exchange)
 }
 
 /// Whether the appointment sits on a public folder's mirror. The number alone says only that a

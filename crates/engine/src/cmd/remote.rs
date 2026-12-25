@@ -792,15 +792,32 @@ pub fn stays_here(mailbox: &Mailbox, id: Id) -> bool {
 
 /// Whether the events of `calendar` are the owner's own to be reminded of (#70): those of the
 /// account's own calendars and of the ones kept on this computer. Not a shared mailbox's, not a
-/// calendar somebody shares with the account (they are the other person's to be reminded of), and
-/// not one that is only free and busy blocks.
+/// calendar somebody shares with the account (they are the other person's to be reminded of), not
+/// one that is only free and busy blocks, and not a public folder's.
 pub fn is_own_calendar(mailbox: &Mailbox, calendar: &Calendar) -> bool {
     match keeper(mailbox, &calendar.origin) {
         // (Not a copy of somebody's calendar on the web either: nothing in it is the owner's.)
         None => !calendar.is_subscribed(),
         Some(account) => {
-            !account.is_shared() && calendar.rights != Rights::FreeBusy && !super::calendar_settings::is_shared_with(mailbox, account, calendar)
+            !account.is_shared()
+                && calendar.rights != Rights::FreeBusy
+                && !super::public_folders::is_mirror_row(mailbox, calendar)
+                && !super::calendar_settings::is_shared_with(mailbox, account, calendar)
         }
+    }
+}
+
+/// Whether an event is in one of the owner's own calendars ([`is_own_calendar`]), judged by the
+/// row of its account where a damaged file left two under one number ([`row_of`]); one in no
+/// calendar at all counts as the owner's.
+pub(crate) fn owns_events(mailbox: &Mailbox) -> impl Fn(&Event) -> bool {
+    let mut rows: HashMap<Id, Vec<(Id, bool)>> = HashMap::new();
+    for c in &mailbox.calendars {
+        rows.entry(c.id).or_default().push((c.origin.account, is_own_calendar(mailbox, c)));
+    }
+    move |e| {
+        let Some(rows) = rows.get(&e.calendar) else { return true };
+        rows.iter().find(|(account, _)| *account == e.origin.account).or(rows.first()).is_none_or(|(_, own)| *own)
     }
 }
 
@@ -1081,6 +1098,8 @@ pub(crate) fn note_created(s: &mut Session, id: Id) -> Result<(), CmdError> {
     let mailbox = &mut s.mailbox;
     let made = mailbox.event_mut(id)?;
     made.origin = Origin { account, ..Default::default() };
+    // (Moved here from another server's calendar: this one gets all that is here.)
+    made.categories_cut = false;
     // (A calendar server names the event by its UID, and the resource by the token.)
     if dav && made.uid.is_empty() {
         made.uid = token.clone();
@@ -1104,6 +1123,13 @@ pub(crate) fn note_changed(mailbox: &mut Mailbox, before: &Event, offset_at: &dy
         dav_changeable(before, &now)?;
     }
     let waiting = |change: &EventChange| change.kind == EventChangeKind::Update && change.account == account && change.remote == now.origin.id;
+    // (Against what the server has, not a longer text typed here since.)
+    let theirs = mailbox.event_changes.iter().find(|change| waiting(change)).and_then(|change| change.base.as_deref()).unwrap_or(before);
+    if dav_addable_of(mailbox, before.calendar, before.origin.account) && super::dav_sync::writes_over_cut(theirs, before, &now) {
+        return Err(fail(
+            "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server.",
+        ));
+    }
     match mailbox.event_changes.iter().position(waiting) {
         Some(at) => {
             let back = mailbox
@@ -1151,9 +1177,10 @@ pub(crate) fn note_deleted(mailbox: &mut Mailbox, before: &Event) -> Result<(), 
         let original = original.map(|change| (change.replaces.clone(), change.base.clone()));
         // A new appointment for a calendar server may be there already, the answer to its put lost
         // (#209 D6): what it would be called there is to be deleted once a read shows it as it went,
-        // and its calendar is read whole next, which settles that when it never got there.
+        // and its calendar is read whole next, which settles that when it never got there. (One that
+        // never went, [`EventChange::unsettled`], leaves nothing to delete.)
         let sent_to =
-            mailbox.event_changes.iter().find(making).filter(|change| change.replaces.is_empty() && !change.token.is_empty()).and_then(|change| {
+            mailbox.event_changes.iter().find(making).filter(|change| change.replaces.is_empty() && change.unsettled()).and_then(|change| {
                 let calendar = row_of(mailbox, before.calendar, account).filter(|c| dav_addable_of(mailbox, c.id, account))?;
                 Some((super::dav_sync::resource_at(&calendar.origin.id, &change.token), calendar.origin.id.clone(), change.tried.clone()))
             });
