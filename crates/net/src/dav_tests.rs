@@ -7,7 +7,10 @@ use std::cell::RefCell;
 
 use mailcraft_dav::http::{HttpExchange, HttpRequest, HttpResponse, TransportError};
 use mailcraft_dav::standin::{Quirks, StandIn};
-use mailcraft_model::{DavAsk, DavAskCollection, DavKnown, DavProblem, DavRead, DavReadState, DavWrite, DavWriteKind, DavWriteResult};
+use mailcraft_model::{
+    DavAsk, DavAskCollection, DavCreated, DavDeleted, DavGone, DavKnown, DavProblem, DavPut, DavRead, DavReadState, DavWrite, DavWriteKind,
+    DavWriteResult,
+};
 
 use super::*;
 
@@ -2031,4 +2034,21 @@ fn the_cards_read_back_are_held_to_the_runs_bytes() {
     assert_eq!(results, [DavWriteResult::Looked, DavWriteResult::Looked, DavWriteResult::NotSent]);
     assert!(out.written[1].card.is_some() && out.written[2].card.is_none());
     assert_eq!(out.problem, DavProblem::Limits);
+}
+
+#[test]
+fn locally_refused_move_outcomes_are_returned_without_contacting_the_server() {
+    let ask = DavAsk {
+        account: 7,
+        email: USER.into(),
+        locally_refused_creates: vec![DavCreated { event: 10, outcome: DavPut::Refused, ..Default::default() }],
+        locally_refused_deletes: vec![DavDeleted { href: format!("{ORIGIN}/cal/work/original.ics"), outcome: DavGone::Refused }],
+        ..Default::default()
+    };
+    let wire = server();
+    let held = Held::new(Some(PASSWORD));
+    let download = run(&ask, &held.lookup(), &wire, NOW, &Limits::default());
+    assert_eq!(download.created, ask.locally_refused_creates);
+    assert_eq!(download.deleted, ask.locally_refused_deletes);
+    assert!(wire.violations().is_empty());
 }

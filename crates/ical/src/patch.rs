@@ -9,6 +9,7 @@ use std::collections::HashSet;
 
 use mailcraft_model::Event;
 
+use crate::lines::ContentLine;
 use crate::values::When;
 
 /// The properties of the event that are always written anew: the stamps of a change.
@@ -24,6 +25,19 @@ const MAX_LINES: usize = 100_000;
 struct Group<'a> {
     lines: Vec<&'a str>,
     name: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct SemanticProperty {
+    name: String,
+    params: Vec<(String, Vec<String>)>,
+    value: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct SemanticComponent {
+    name: String,
+    properties: Vec<SemanticProperty>,
+    children: Vec<SemanticComponent>,
 }
 
 fn groups(doc: &str) -> Option<Vec<Group<'_>>> {
@@ -145,6 +159,12 @@ pub fn copy_series_resource(doc: &str, event: &Event) -> Option<String> {
                 continue;
             }
             let property = groups.get(index)?;
+            // Moving any attendee or organizer's event can make a server send invitations or
+            // cancellations on the owner's behalf. Refuse the whole resource, including people
+            // on an exception day.
+            if matches!(property.name.as_str(), "ORGANIZER" | "ATTENDEE") {
+                return None;
+            }
             match property.name.as_str() {
                 "UID" => {
                     if uid.replace(property_value(property)?).is_some() {
@@ -176,6 +196,76 @@ pub fn copy_series_resource(doc: &str, event: &Event) -> Option<String> {
         }
     }
     master.then(|| doc.to_string())
+}
+
+/// Whether two complete calendar resources describe the same data. Folding, line endings,
+/// property order, parameter order, and server-maintained timestamps and product ids may differ.
+pub fn resources_semantically_equal(left: &str, right: &str) -> bool {
+    fn canonical(doc: &str) -> Option<SemanticComponent> {
+        if doc.len() > mailcraft_model::dav_down::MAX_RAW {
+            return None;
+        }
+        let groups = groups(doc)?;
+        let mut stack: Vec<SemanticComponent> = Vec::new();
+        let mut root = None;
+        for group in &groups {
+            match group.name.as_str() {
+                "BEGIN" => {
+                    let name = value(group).to_ascii_uppercase();
+                    if name.is_empty() || stack.len() >= 16 {
+                        return None;
+                    }
+                    stack.push(SemanticComponent { name, properties: Vec::new(), children: Vec::new() });
+                }
+                "END" => {
+                    let name = value(group).to_ascii_uppercase();
+                    let mut component = stack.pop()?;
+                    if component.name != name {
+                        return None;
+                    }
+                    component.properties.sort();
+                    component.children.sort();
+                    if let Some(parent) = stack.last_mut() {
+                        parent.children.push(component);
+                    } else if root.replace(component).is_some() {
+                        return None;
+                    }
+                }
+                _ => {
+                    let component = stack.last_mut()?;
+                    let mut line = String::new();
+                    for (index, physical) in group.lines.iter().enumerate() {
+                        if index == 0 {
+                            line.push_str(physical);
+                        } else {
+                            line.push_str(physical.get(1..)?);
+                        }
+                    }
+                    let mut property = ContentLine::parse(&line)?;
+                    if matches!(property.name.as_str(), "DTSTAMP" | "LAST-MODIFIED" | "PRODID") {
+                        continue;
+                    }
+                    let mut params: Vec<(String, Vec<String>)> = property
+                        .params
+                        .drain(..)
+                        .map(|mut parameter| {
+                            parameter.values.sort();
+                            (parameter.name, parameter.values)
+                        })
+                        .collect();
+                    params.sort();
+                    component.properties.push(SemanticProperty { name: property.name, params, value: property.value });
+                }
+            }
+        }
+        if !stack.is_empty() {
+            return None;
+        }
+        let root = root?;
+        (root.name == "VCALENDAR").then_some(root)
+    }
+
+    canonical(left).zip(canonical(right)).is_some_and(|(left, right)| left == right)
 }
 
 fn property_value(group: &Group<'_>) -> Option<String> {

@@ -328,3 +328,12 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn series_resources_compare_their_semantics_after_server_rewrites() {
+    let left = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MailCraft//EN\r\nBEGIN:VEVENT\r\nUID:weekly@example.org\r\nDTSTAMP:20261101T080000Z\r\nX-VENDOR;B=two;A=one:kept\r\nSUMMARY:Standup\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let right = "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Server//EN\nBEGIN:VEVENT\nSUMMARY:Standup\nX-VENDOR;A=one;B=two:kept\nUID:weekly@example.org\nDTSTAMP:20261102T090000Z\nEND:VEVENT\nEND:VCALENDAR\n";
+    assert!(resources_semantically_equal(left, right));
+    let changed = right.replace("X-VENDOR;A=one;B=two:kept", "X-VENDOR;A=one;B=two:changed");
+    assert!(!resources_semantically_equal(left, &changed));
+}

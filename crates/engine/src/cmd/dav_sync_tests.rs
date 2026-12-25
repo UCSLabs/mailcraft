@@ -293,8 +293,12 @@ END:VCALENDAR\r\n";
     apply(&mut s, id, None, vec![read_in(SIDE_COLLECTION, vec![incomplete], false, true, "side-token-2")]);
     let waiting = s.run("sync.davRequest", &json!({"account": id})).unwrap();
     assert!(waiting["ask"]["deletes"].as_array().unwrap().is_empty(), "a different target resource cannot replace the source");
+    assert_eq!(waiting["ask"]["locallyRefusedDeletes"].as_array().unwrap().len(), 1, "a changed copy is given up as an individual move");
 
-    let copied = DavChange { href: copy_href, etag: "\"3\"".into(), raw: Some(raw.into()), gone: false };
+    let rewritten = raw
+        .replace("X-CALENDAR-EXTENSION:preserve\r\n", "")
+        .replace("VERSION:2.0\r\n", "VERSION:2.0\r\nX-CALENDAR-EXTENSION:preserve\r\nPRODID:-//Server//EN\r\n");
+    let copied = DavChange { href: copy_href, etag: "\"3\"".into(), raw: Some(rewritten), gone: false };
     apply(&mut s, id, None, vec![read_in(SIDE_COLLECTION, vec![copied], false, true, "side-token-3")]);
     let delete = s.run("sync.davRequest", &json!({"account": id})).unwrap();
     assert_eq!(delete["ask"]["deletes"][0]["href"], format!("{COLLECTION}weekly.ics"));
@@ -3576,3 +3580,122 @@ fn a_change_the_server_failed_to_take_waits_longer_after_each_failure() {
 
 #[path = "dav_series_tests.rs"]
 mod series;
+
+#[test]
+fn a_refused_series_copy_restores_the_original_calendar() {
+    let mailbox_file = tempfile::NamedTempFile::new().unwrap();
+    let (mut s, id) = session();
+    s.path = Some(mailbox_file.path().to_path_buf());
+    let raw = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:weekly@example.org\r\nDTSTART:20261102T100000Z\r\nDTEND:20261102T110000Z\r\nRRULE:FREQ=WEEKLY;COUNT=4\r\nSUMMARY:Standup\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    apply(
+        &mut s,
+        id,
+        Some(listing_with_side()),
+        vec![read(vec![change("weekly.ics", "\"1\"", raw)], true, true, ""), read_in(SIDE_COLLECTION, vec![], true, true, "side-token")],
+    );
+    let series = s.mailbox.events.values().find(|event| event.title == "Standup").unwrap().clone();
+    let source_calendar = series.calendar;
+    let side = s.mailbox.calendars.iter().find(|calendar| calendar.origin.id == SIDE_COLLECTION).unwrap().id;
+    s.run("calendar.edit", &json!({"id": series.id, "calendar": side})).unwrap();
+    let ask = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    assert_eq!(ask["ask"]["creates"].as_array().unwrap().len(), 1);
+
+    let answer = DavDownload {
+        account: id,
+        email: "ada@example.org".into(),
+        server: server_of(&s, id),
+        generation: s.dav_generation.get(&id).copied().unwrap_or(0),
+        created: vec![mailcraft_model::DavCreated { event: series.id, outcome: mailcraft_model::DavPut::Refused, ..Default::default() }],
+        ..Default::default()
+    };
+    let applied = s.run("sync.applyDav", &json!({"result": answer})).unwrap();
+    let restored = s.mailbox.event(series.id).unwrap();
+    assert_eq!(restored.calendar, source_calendar);
+    assert_eq!(restored.origin.id, format!("{COLLECTION}weekly.ics"));
+    assert!(s.mailbox.event_changes.iter().all(|change| change.event != series.id));
+    assert_eq!(applied["refused"], json!(["Standup"]));
+}
+#[test]
+fn a_series_move_whose_source_changes_while_waiting_refuses_only_that_move() {
+    let mailbox_file = tempfile::NamedTempFile::new().unwrap();
+    let (mut s, id) = session();
+    s.path = Some(mailbox_file.path().to_path_buf());
+    let raw = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:weekly@example.org\r\nDTSTART:20261102T100000Z\r\nDTEND:20261102T110000Z\r\nRRULE:FREQ=WEEKLY;COUNT=4\r\nSUMMARY:Standup\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    apply(
+        &mut s,
+        id,
+        Some(listing_with_side()),
+        vec![read(vec![change("weekly.ics", "\"1\"", raw)], true, true, ""), read_in(SIDE_COLLECTION, vec![], true, true, "side-token")],
+    );
+    let series = s.mailbox.events.values().find(|event| event.title == "Standup").unwrap().clone();
+    let source_calendar = series.calendar;
+    let side = s.mailbox.calendars.iter().find(|calendar| calendar.origin.id == SIDE_COLLECTION).unwrap().id;
+    s.run("calendar.edit", &json!({"id": series.id, "calendar": side})).unwrap();
+    let change = s.mailbox.event_changes.iter_mut().find(|change| change.event == series.id).unwrap();
+    change.base.as_mut().unwrap().origin.change_key = "\"changed\"".into();
+
+    let ask = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    assert!(ask["ask"]["creates"].as_array().unwrap().is_empty());
+    assert_eq!(ask["ask"]["locallyRefusedCreates"].as_array().unwrap().len(), 1);
+    let answer = DavDownload {
+        account: id,
+        email: "ada@example.org".into(),
+        server: server_of(&s, id),
+        generation: s.dav_generation.get(&id).copied().unwrap_or(0),
+        created: vec![mailcraft_model::DavCreated { event: series.id, outcome: mailcraft_model::DavPut::Refused, ..Default::default() }],
+        ..Default::default()
+    };
+    let applied = s.run("sync.applyDav", &json!({"result": answer})).unwrap();
+    assert_eq!(s.mailbox.event(series.id).unwrap().calendar, source_calendar);
+    assert_eq!(s.mailbox.event(series.id).unwrap().origin.id, format!("{COLLECTION}weekly.ics"));
+    assert_eq!(applied["refused"], json!(["Standup"]));
+}
+#[test]
+fn a_changed_series_copy_stops_its_move_and_keeps_the_original_on_the_server() {
+    let mailbox_file = tempfile::NamedTempFile::new().unwrap();
+    let (mut s, id) = session();
+    s.path = Some(mailbox_file.path().to_path_buf());
+    let raw = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:weekly@example.org\r\nDTSTART:20261102T100000Z\r\nDTEND:20261102T110000Z\r\nRRULE:FREQ=WEEKLY;COUNT=4\r\nSUMMARY:Standup\r\nX-VENDOR:source\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    apply(
+        &mut s,
+        id,
+        Some(listing_with_side()),
+        vec![read(vec![change("weekly.ics", "\"1\"", raw)], true, true, ""), read_in(SIDE_COLLECTION, vec![], true, true, "side-token")],
+    );
+    let series = s.mailbox.events.values().find(|event| event.title == "Standup").unwrap().clone();
+    let side = s.mailbox.calendars.iter().find(|calendar| calendar.origin.id == SIDE_COLLECTION).unwrap().id;
+    s.run("calendar.edit", &json!({"id": series.id, "calendar": side})).unwrap();
+    s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    let copy_href = format!("{SIDE_COLLECTION}copied.ics");
+    let created = DavDownload {
+        account: id,
+        email: "ada@example.org".into(),
+        server: server_of(&s, id),
+        generation: s.dav_generation.get(&id).copied().unwrap_or(0),
+        created: vec![mailcraft_model::DavCreated {
+            event: series.id,
+            href: copy_href.clone(),
+            etag: "\"2\"".into(),
+            outcome: mailcraft_model::DavPut::Created,
+        }],
+        ..Default::default()
+    };
+    s.run("sync.applyDav", &json!({"result": created})).unwrap();
+    let changed = raw.replace("X-VENDOR:source", "X-VENDOR:other-program-change");
+    apply(&mut s, id, None, vec![read_in(SIDE_COLLECTION, vec![change("copied.ics", "\"3\"", &changed)], false, true, "side-token-2")]);
+
+    let ask = s.run("sync.davRequest", &json!({"account": id})).unwrap();
+    assert!(ask["ask"]["deletes"].as_array().unwrap().is_empty());
+    assert_eq!(ask["ask"]["locallyRefusedDeletes"].as_array().unwrap().len(), 1);
+    let refused = DavDownload {
+        account: id,
+        email: "ada@example.org".into(),
+        server: server_of(&s, id),
+        generation: s.dav_generation.get(&id).copied().unwrap_or(0),
+        deleted: vec![mailcraft_model::DavDeleted { href: format!("{COLLECTION}weekly.ics"), outcome: mailcraft_model::DavGone::Refused }],
+        ..Default::default()
+    };
+    let applied = s.run("sync.applyDav", &json!({"result": refused})).unwrap();
+    assert!(applied["messages"].as_array().unwrap().iter().any(|message| message.as_str().unwrap_or_default().contains("destination copy changed")));
+    assert!(s.mailbox.event_changes.iter().all(|change| change.remote != format!("{COLLECTION}weekly.ics")));
+}

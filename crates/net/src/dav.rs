@@ -293,6 +293,8 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
         server: ask.server.clone(),
         generation: ask.generation,
         contacts: ask.contacts,
+        created: ask.locally_refused_creates.clone(),
+        deleted: ask.locally_refused_deletes.clone(),
         ..Default::default()
     };
     let mut run = Run {

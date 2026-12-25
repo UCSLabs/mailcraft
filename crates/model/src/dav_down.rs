@@ -191,6 +191,12 @@ pub struct DavAsk {
     /// The account's settings were put away or changed this many times this session: handed
     /// back in the download, so that one read before an off and on again is not taken in.
     pub generation: u64,
+    /// Creates refused before any network request because the move source was no longer safe.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub locally_refused_creates: Vec<DavCreated>,
+    /// Deletes refused before any network request because the verified destination copy changed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub locally_refused_deletes: Vec<DavDeleted>,
     /// Events made here that the server is to be given, before anything is read (D6): each is
     /// put with `If-None-Match: *`, so that one the server has already is never overwritten.
     pub creates: Vec<DavCreate>,
@@ -355,6 +361,8 @@ impl std::fmt::Debug for DavAsk {
             .field("list_homes", &self.list_homes)
             .field("collections", &self.collections.len())
             .field("writes", &self.writes.len())
+            .field("locally_refused_creates", &self.locally_refused_creates.len())
+            .field("locally_refused_deletes", &self.locally_refused_deletes.len())
             .finish()
     }
 }

@@ -193,8 +193,18 @@ fn take_created(s: &mut Session, account: Id, created: &[DavCreated], offset_at:
                 changed = true;
             }
             DavPut::Refused => {
+                let original =
+                    s.mailbox.event_changes.iter().find(|c| creating(c) && !c.replaces.is_empty()).and_then(|c| c.base.as_deref().cloned());
                 s.mailbox.event_changes.retain(|c| !creating(c));
-                super::remote::keep_on_this_computer(&mut s.mailbox, id);
+                if let Some(original) = original {
+                    if let Ok(event) = s.mailbox.event_mut(id) {
+                        *event = original;
+                    } else {
+                        let _ = s.mailbox.add_event(original);
+                    }
+                } else {
+                    super::remote::keep_on_this_computer(&mut s.mailbox, id);
+                }
                 took.refused.push(title);
                 changed = true;
             }
@@ -313,16 +323,30 @@ fn anew(s: &mut Session, account: Id, href: &str, took: &mut Took) {
 /// The resources of events deleted here that their server is to delete (#209 D6): each only while
 /// it has the ETag it was last read with, [`MAX_EVENT_OPS`] at most. One kept without an ETag
 /// waits for a read that gives it one.
-fn deletes(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<DavDelete> {
+fn deletes(s: &Session, account: Id, collections: &[DavAskCollection]) -> (Vec<DavDelete>, Vec<DavDeleted>) {
     let now = s.now();
     let mut out = Vec::new();
+    let mut locally_refused = Vec::new();
     for change in s.mailbox.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Delete && c.retry_at <= now) {
-        if out.len() >= MAX_EVENT_OPS {
+        if out.len().saturating_add(locally_refused.len()) >= MAX_EVENT_OPS {
             break;
         }
         let Some(base) = change.base.as_deref() else { continue };
-        if base.recurrence.is_some() && change.copy_account == account && !copied_series_matches(s, account, change) {
-            continue;
+        if base.recurrence.is_some() && !change.moved.is_empty() {
+            let copy_account = if change.copy_account == 0 { account } else { change.copy_account };
+            match copied_series_matches(s, account, copy_account, change) {
+                Some(true) => {}
+                Some(false) => {
+                    locally_refused.push(DavDeleted { href: change.remote.clone(), outcome: DavGone::Refused });
+                    continue;
+                }
+                // Without both cached documents the old resource cannot be shown to match the
+                // destination copy. Keep the source on the server and surface the refusal.
+                None => {
+                    locally_refused.push(DavDeleted { href: change.remote.clone(), outcome: DavGone::Refused });
+                    continue;
+                }
+            }
         }
         let Some(collection) = collections.iter().find(|c| within(&c.href, &change.remote)) else { continue };
         if base.origin.change_key.is_empty() || base.origin.id != change.remote {
@@ -330,28 +354,23 @@ fn deletes(s: &Session, account: Id, collections: &[DavAskCollection]) -> Vec<Da
         }
         out.push(DavDelete { collection: collection.href.clone(), href: change.remote.clone(), etag: base.origin.change_key.clone() });
     }
-    out
+    (out, locally_refused)
 }
 
-fn copied_series_matches(s: &Session, account: Id, change: &EventChange) -> bool {
-    let Some(file) = s.path.as_deref() else { return false };
-    let Some(base) =
-        change.base.as_deref().filter(|base| base.origin.account == account && base.origin.id == change.remote && !base.origin.change_key.is_empty())
-    else {
-        return false;
-    };
-    let Some(copy) = s
+fn copied_series_matches(s: &Session, account: Id, copy_account: Id, change: &EventChange) -> Option<bool> {
+    let file = s.path.as_deref()?;
+    let base = change
+        .base
+        .as_deref()
+        .filter(|base| base.origin.account == account && base.origin.id == change.remote && !base.origin.change_key.is_empty())?;
+    let copy = s
         .mailbox
         .event(change.event)
-        .filter(|copy| copy.origin.account == account && copy.origin.id == change.moved && !copy.origin.change_key.is_empty())
-    else {
-        return false;
-    };
-    let Some(original) = raw::read(file, account, &change.remote, &base.origin.change_key) else { return false };
-    let Some(copied) = raw::read(file, account, &copy.origin.id, &copy.origin.change_key) else { return false };
-    original == copied && mailcraft_ical::copy_series_resource(&copied, base).is_some()
+        .filter(|copy| copy.origin.account == copy_account && copy.origin.id == change.moved && !copy.origin.change_key.is_empty())?;
+    let original = raw::read(file, account, &change.remote, &base.origin.change_key)?;
+    let copied = raw::read(file, copy_account, &copy.origin.id, &copy.origin.change_key)?;
+    Some(mailcraft_ical::resources_semantically_equal(&original, &copied) && mailcraft_ical::copy_series_resource(&copied, base).is_some())
 }
-
 /// The events of the account's calendar servers changed here (#209 D6), each as the server's own
 /// document with what changed written into it ([`mailcraft_ical::patch_event`]), to be put over
 /// the resource only while it has the ETag the change was made on; [`MAX_EVENT_OPS`] at most.
@@ -826,7 +845,12 @@ fn take_deleted(s: &mut Session, account: Id, deleted: &[DavDeleted], took: &mut
             DavGone::Changed | DavGone::Refused => {
                 let change = s.mailbox.event_changes.remove(at);
                 took.told = true;
-                took.kept.push(change.base.map(|b| b.title).unwrap_or_default());
+                let title = change.base.as_ref().map(|base| base.title.clone()).unwrap_or_default();
+                if answer.outcome == DavGone::Refused && !change.moved.is_empty() {
+                    took.messages
+                        .push(format!("{title} was not fully moved because its destination copy changed; the original remains on the server."));
+                }
+                took.kept.push(title);
                 // (Read whole again: a token would only bring what changed since.)
                 took.reread.push(answer.href.clone());
                 changed = true;
@@ -840,10 +864,11 @@ fn take_deleted(s: &mut Session, account: Id, deleted: &[DavDeleted], took: &mut
 /// The events made here in the account's CalDAV calendars that are due to go to its server (#209
 /// D6), each as the document to put: [`MAX_EVENT_OPS`] at most, oldest first. Only into a
 /// collection the request names and new events may go into ([`super::remote::dav_addable`]).
-fn creates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Result<Vec<DavCreate>, CmdError> {
+fn creates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Result<(Vec<DavCreate>, Vec<DavCreated>), CmdError> {
     let now = s.now();
     let mb = &s.mailbox;
     let mut out = Vec::new();
+    let mut locally_refused = Vec::new();
     for change in mb.event_changes.iter().filter(|c| c.account == account && c.kind == EventChangeKind::Create && c.retry_at <= now) {
         if out.len() >= MAX_EVENT_OPS {
             break;
@@ -854,18 +879,27 @@ fn creates(s: &Session, account: Id, collections: &[DavAskCollection]) -> Result
             continue;
         }
         let body = if !change.replaces.is_empty() && change.base.as_deref().is_some_and(|base| base.recurrence.is_some()) {
-            let before = change.base.as_deref().ok_or_else(|| fail("The original calendar resource for this series is no longer available."))?;
-            if change.replaces != before.origin.id {
-                return Err(fail("The original calendar resource for this series has changed."));
+            let result = (|| {
+                let before = change.base.as_deref().ok_or_else(|| fail("The original calendar resource for this series is no longer available."))?;
+                if change.replaces != before.origin.id {
+                    return Err(fail("The original calendar resource for this series has changed."));
+                }
+                series_move_resource(s, account, before, calendar.id)
+            })();
+            match result {
+                Ok(body) => body,
+                Err(_) => {
+                    locally_refused.push(DavCreated { event: event.id, outcome: DavPut::Refused, ..Default::default() });
+                    continue;
+                }
             }
-            series_move_resource(s, account, before, calendar.id)?
         } else {
             let opts = mailcraft_ical::WriteOptions { method: String::new(), now };
             mailcraft_ical::write_in(&[event], &[], &opts, Some(s.zone()))
         };
         out.push(DavCreate { event: event.id, collection: calendar.origin.id.clone(), name: change.token.clone(), body });
     }
-    Ok(out)
+    Ok((out, locally_refused))
 }
 
 fn changes(_: &mut Session, _: &Value) -> CmdResult {
@@ -1153,8 +1187,10 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         }
     }
     // (What waits from a session that sent changes goes on waiting in one that doesn't.)
-    let (creates, deletes, updates) = if s.dav_writes_on() {
-        (creates(s, account.id, &collections)?, deletes(s, account.id, &collections), updates(s, account.id, &collections))
+    let (creates, locally_refused_creates, deletes, locally_refused_deletes, updates) = if s.dav_writes_on() {
+        let (creates, refused_creates) = creates(s, account.id, &collections)?;
+        let (deletes, refused_deletes) = deletes(s, account.id, &collections);
+        (creates, refused_creates, deletes, refused_deletes, updates(s, account.id, &collections))
     } else {
         Default::default()
     };
@@ -1190,6 +1226,8 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         collections,
         no_room: s.mailbox.calendars.len() >= MAX_CALENDARS,
         generation: s.dav_generation.get(&account.id).copied().unwrap_or(0),
+        locally_refused_creates,
+        locally_refused_deletes,
         creates,
         deletes,
         updates,

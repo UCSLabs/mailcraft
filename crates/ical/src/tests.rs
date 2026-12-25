@@ -50,6 +50,11 @@ fn copying_a_series_requires_one_complete_resource_for_its_uid() {
         "BEGIN:VEVENT\r\nUID:weekly@example.org\r\nDTSTART:20261102T100000Z\r\nRRULE:FREQ=WEEKLY;COUNT=4\r\nEND:VEVENT\r\nEND:VCALENDAR",
     );
     assert!(copy_series_resource(&duplicate_master, &event).is_none());
+
+    let organizer_on_master = raw.replace("RRULE:FREQ=WEEKLY;COUNT=4", "RRULE:FREQ=WEEKLY;COUNT=4\r\nORGANIZER:mailto:owner@example.org");
+    assert!(copy_series_resource(&organizer_on_master, &event).is_none());
+    let attendee_on_exception = raw.replace("RECURRENCE-ID:20261109T100000Z", "RECURRENCE-ID:20261109T100000Z\r\nATTENDEE:mailto:guest@example.org");
+    assert!(copy_series_resource(&attendee_on_exception, &event).is_none());
 }
 
 fn sample_events() -> Vec<Event> {
