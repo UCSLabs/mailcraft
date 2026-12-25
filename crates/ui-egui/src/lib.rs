@@ -334,6 +334,8 @@ pub mod rtl;
 pub mod rule_sync;
 #[cfg(test)]
 mod rule_sync_tests;
+#[cfg(test)]
+mod saved_search_count_tests;
 pub mod scheduling;
 mod search_marks;
 #[cfg(test)]
@@ -5666,7 +5668,7 @@ impl MailApp {
         use mailcraft_engine::sync_driver::{MailRefusal, MailStart, plan_graph_mail};
         let kept = self.tokens.get(&account).or(self.graph_tokens.get(&account)).map(|t| t.refresh.clone());
         let refresh = mailcraft_engine::sync_driver::refresh_token(kept.as_deref(), self.remembered("refresh", account).map(|r| r.to_string()));
-        let plan = match plan_graph_mail(&self.session, account, quiet, refresh) {
+        let plan = match plan_graph_mail(&mut self.session, account, quiet, refresh) {
             Ok(MailStart::Run(plan)) => *plan,
             // Nobody asked for this run: no page is put in front of the owner.
             Ok(MailStart::Quiet { address }) => return Err(i18n::fmt(tl!("Use Send/Receive to sign in to {address}"), &[("address", &address)])),
@@ -7932,12 +7934,16 @@ impl MailApp {
             send_later::undo_bar(self, ui);
             nav::module_bar(self, ui);
             ribbon::show(self, ui);
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| match self.session.view.module {
-                mailcraft_engine::Module::Mail => mail_view::show(self, ui),
-                mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
-                mailcraft_engine::Module::People => people_view::show(self, ui),
-                mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
-            });
+            // The panes keep the ribbon's gap (8) from the window's left and right edges.
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(egui::Margin::symmetric(8, 0))).show(
+                ui,
+                |ui| match self.session.view.module {
+                    mailcraft_engine::Module::Mail => mail_view::show(self, ui),
+                    mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
+                    mailcraft_engine::Module::People => people_view::show(self, ui),
+                    mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
+                },
+            );
         }
         windows::compose_window::back(self, fronted);
         sync_panel::show(self, &ctx);

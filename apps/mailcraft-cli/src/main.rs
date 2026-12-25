@@ -397,7 +397,7 @@ fn hold_before_sync(s: &mut Session, account: mailcraft_model::Id) {
 /// the owner signs in on Microsoft's page (for Graph, with `Mail.ReadWrite`).
 fn sync_graph(s: &mut Session, account: mailcraft_model::Id, path: &str) -> Result<(), Failure> {
     hold_before_sync(s, account);
-    let request = mailcraft_engine::cmd::graph_mail::graph_mail_request(s, account)?;
+    let request = mailcraft_engine::cmd::graph_mail::graph_mail_request_noted(s, account)?;
     // (The token for the contacts, #1917: the one given, or one of their own from the sign-in.)
     let (mut contacts_token, mut contacts_consent) = (None, false);
     let token = match std::env::var("MAILCRAFT_ACCESS_TOKEN") {
