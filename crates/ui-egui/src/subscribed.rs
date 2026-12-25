@@ -183,6 +183,10 @@ impl MailApp {
                     self.keep_subscription_address(id, address.trim());
                     self.subscribed.again = None;
                     self.subscribed.next_ask = 0.0;
+                } else if params.get("reminderMinutes").is_some_and(|minutes| !minutes.is_null()) {
+                    // Enabling reminders asks for an unconditional look to pick up alarms
+                    // that the previous cached copy may have dropped.
+                    self.subscribed.next_ask = 0.0;
                 }
             }
             "calendar.unsubscribe" => {

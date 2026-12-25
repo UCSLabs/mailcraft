@@ -15083,6 +15083,11 @@ msgstr ""
 msgid "Show picture attachments as pictures"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Show reminders for this calendar"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
 msgid "Show sender images from Gravatar, favicon.im and Google"
@@ -16829,6 +16834,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The calendar's alarms take priority. Events already started when enabled are skipped."
 msgstr ""
 
 #. interface
@@ -20525,6 +20535,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "When MailCraft starts, show"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "When no alarm is provided:"
 msgstr ""
 
 #. android

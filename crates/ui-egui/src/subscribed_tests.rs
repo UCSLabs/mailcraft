@@ -353,3 +353,41 @@ fn a_new_item_picked_in_a_subscribed_calendars_block_goes_where_the_ribbons_new_
     let kept = crate::calendar_view::aimed(&app, json!({"title": "Dentist", "calendar": own}));
     assert_eq!(kept["calendar"], json!(own));
 }
+
+#[test]
+fn the_owner_opts_each_subscription_into_reminders_and_can_turn_them_off_again() {
+    use egui_kittest::kittest::Queryable;
+    let _language = crate::i18n::RestoreLanguage::hold();
+    let (mut app, _, _) = window(None, false);
+    app.execute("ui.language", json!({"language":"en"})).unwrap();
+    app.services.subscription = None;
+    let first = subscribe(&mut app);
+    let second =
+        app.execute("calendar.subscribe", json!({"address":"https://second.example.org/calendar.ics", "name":"Second calendar"})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+    app.execute("ui.dismissReminder", json!({"all":true})).unwrap();
+    app.execute("ui.backstage", json!({"value":true,"page":"info"})).unwrap();
+    let mut h =
+        egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(1440.0, 1100.0)).build_ui_state(
+            |ui, app: &mut MailApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+    h.run_steps(4);
+    let reminder = |app: &MailApp, id| app.session.mailbox.calendar(id).unwrap().subscription.as_ref().unwrap().reminder_minutes;
+    assert_eq!((reminder(h.state(), first), reminder(h.state(), second)), (None, None));
+    h.query_all_by_label("Show reminders for this calendar").next().unwrap().click();
+    h.run_steps(4);
+    assert_eq!((reminder(h.state(), first), reminder(h.state(), second)), (Some(15), None));
+    h.get_by_label("The calendar's alarms take priority. Events already started when enabled are skipped.");
+    h.query_all_by_label("Show reminders for this calendar").last().unwrap().click();
+    h.run_steps(4);
+    assert_eq!((reminder(h.state(), first), reminder(h.state(), second)), (Some(15), Some(15)));
+    h.query_all_by_label("Show reminders for this calendar").next().unwrap().click();
+    h.run_steps(4);
+    assert_eq!((reminder(h.state(), first), reminder(h.state(), second)), (None, Some(15)));
+}

@@ -18176,6 +18176,11 @@ msgstr "パスワードを表示"
 msgid "Show picture attachments as pictures"
 msgstr "画像の添付ファイルを画像として表示"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Show reminders for this calendar"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
 #, fuzzy
@@ -20279,6 +20284,11 @@ msgstr "{account}の予定表サーバーにサインインできませんでし
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
 msgstr "予定表 {name}と、このコンピューターに保存されているそのイベント、およびそのために保存されているアドレスが削除されます。何も送信されません。アドレスを使えば、もう一度購読できます。"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The calendar's alarms take priority. Events already started when enabled are skipped."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -24698,6 +24708,11 @@ msgstr "日時"
 #, fuzzy
 msgid "When MailCraft starts, show"
 msgstr "MailCraft の起動時に表示する画面"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "When no alarm is provided:"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt

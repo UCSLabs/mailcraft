@@ -28,6 +28,8 @@ pub const MAX_ADDRESS: usize = 2_048;
 pub const MIN_INTERVAL: u32 = 15;
 pub const MAX_INTERVAL: u32 = 24 * 60;
 pub const DEFAULT_INTERVAL: u32 = 60;
+/// Longest reminder lead accepted from a subscribed feed: four weeks.
+pub const MAX_REMINDER_MINUTES: u32 = 28 * 24 * 60;
 /// Most subscribed calendars, and most events in one of them and in all of them: what is beyond
 /// is left out, and File › Info says so.
 pub const MAX_SUBSCRIBED: usize = 20;
@@ -51,6 +53,13 @@ pub struct Subscription {
     pub since: Timestamp,
     /// Minutes between two looks ([`MIN_INTERVAL`] to [`MAX_INTERVAL`]).
     pub interval_minutes: u32,
+    /// Explicit owner opt-in: fallback lead when an event has no alarm. None keeps this
+    /// subscription silent, including alarms supplied by its untrusted feed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reminder_minutes: Option<u32>,
+    /// When reminders were enabled. Earlier occurrences never raise historical reminders.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub reminder_enabled_at: Timestamp,
     /// The server's marks of the copy that was taken, sent back to ask whether it changed.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub etag: String,
@@ -72,6 +81,10 @@ pub struct Subscription {
     pub asked: bool,
 }
 
+fn is_zero(value: &Timestamp) -> bool {
+    *value == 0
+}
+
 impl Subscription {
     /// A subscription to `host` made at `since`, looked at every [`DEFAULT_INTERVAL`] minutes.
     pub fn new(host: &str, since: Timestamp) -> Subscription {
@@ -84,6 +97,11 @@ impl Subscription {
             0 => DEFAULT_INTERVAL,
             minutes => minutes.clamp(MIN_INTERVAL, MAX_INTERVAL),
         }
+    }
+
+    /// The owner's fallback lead, bounded even when read from an untrusted mailbox file.
+    pub fn reminder(&self) -> Option<u32> {
+        self.reminder_minutes.map(|minutes| minutes.min(MAX_REMINDER_MINUTES))
     }
 
     /// The name of the entry that holds the calendar's address in the system's credential store:

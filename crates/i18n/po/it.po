@@ -18170,6 +18170,11 @@ msgstr "Mostra password"
 msgid "Show picture attachments as pictures"
 msgstr "Mostra gli allegati immagine come immagini"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Show reminders for this calendar"
+msgstr "Mostra i promemoria per questo calendario"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
 #, fuzzy
@@ -20265,6 +20270,11 @@ msgstr "Il server del calendario di {account} non ha accettato l’accesso. Mail
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
 msgstr "Il calendario {name} e i suoi eventi conservati su questo computer verranno rimossi, così come l'indirizzo conservato per esso. Non viene inviato nulla; puoi iscriverti di nuovo con l'indirizzo."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The calendar's alarms take priority. Events already started when enabled are skipped."
+msgstr "I promemoria del calendario hanno la precedenza. Gli appuntamenti già iniziati al momento dell’attivazione vengono ignorati."
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -24698,6 +24708,11 @@ msgstr "Quando"
 #, fuzzy
 msgid "When MailCraft starts, show"
 msgstr "All'avvio di MailCraft, mostra"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "When no alarm is provided:"
+msgstr "Quando manca un promemoria nel calendario:"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt

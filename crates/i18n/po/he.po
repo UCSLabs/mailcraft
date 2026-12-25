@@ -18207,6 +18207,11 @@ msgstr "הצגת סיסמה"
 msgid "Show picture attachments as pictures"
 msgstr "הצגת קובצי תמונה מצורפים כתמונות"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Show reminders for this calendar"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
 #, fuzzy
@@ -20310,6 +20315,11 @@ msgstr "ההתחברות אל שרת לוח השנה של {account} נכשלה. 
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
 msgstr "לוח השנה {name} והאירועים שלו השמורים במחשב זה יוסרו, וכך גם הכתובת שנשמרה עבורו. דבר אינו נשלח לשום מקום; ניתן להירשם שוב כמנוי באמצעות הכתובת."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The calendar's alarms take priority. Events already started when enabled are skipped."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -24756,6 +24766,11 @@ msgstr "מתי"
 #, fuzzy
 msgid "When MailCraft starts, show"
 msgstr "בעת הפעלת MailCraft, הצגת"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "When no alarm is provided:"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt

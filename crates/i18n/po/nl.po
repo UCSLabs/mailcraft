@@ -17644,6 +17644,11 @@ msgstr "Wachtwoord tonen"
 msgid "Show picture attachments as pictures"
 msgstr "Afbeeldingsbijlagen als afbeeldingen weergeven"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Show reminders for this calendar"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
 #, fuzzy
@@ -19715,6 +19720,11 @@ msgstr "De agendaserver van {account} accepteerde de aanmelding niet. MailCraft 
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
 msgstr "De agenda {name} en de afspraken die op deze computer zijn bewaard worden verwijderd, evenals het adres dat ervoor is bewaard. Er wordt niets verzonden; u kunt opnieuw abonneren met het adres."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The calendar's alarms take priority. Events already started when enabled are skipped."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -24120,6 +24130,11 @@ msgstr "Wanneer"
 #, fuzzy
 msgid "When MailCraft starts, show"
 msgstr "Bij het starten van MailCraft tonen"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "When no alarm is provided:"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt

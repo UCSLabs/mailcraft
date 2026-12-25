@@ -626,6 +626,34 @@ fn subscribed_calendars(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
                 let _ = app.run("calendar.unsubscribe", json!({"id": id}));
             }
         });
+        ui.push_id(("subscription-reminders", id), |ui| {
+            let mut enabled = sub.reminder_minutes.is_some();
+            let mut minutes = sub.reminder_minutes.unwrap_or(15);
+            let mut changed = false;
+            ui.horizontal_wrapped(|ui| {
+                changed |= ui.checkbox(&mut enabled, tl!("Show reminders for this calendar")).changed();
+                if enabled {
+                    ui.label(tl!("When no alarm is provided:"));
+                    let label = |m| if m == 0 { tl!("At start time").to_string() } else { crate::dates::duration(i64::from(m)) };
+                    egui::ComboBox::from_id_salt("advance").selected_text(label(minutes)).show_ui(ui, |ui| {
+                        for offered in [0u32, 5, 10, 15, 30, 60, 1440] {
+                            changed |= ui.selectable_value(&mut minutes, offered, label(offered)).changed();
+                        }
+                    });
+                }
+            });
+            if enabled {
+                ui.label(
+                    egui::RichText::new(tl!("The calendar's alarms take priority. Events already started when enabled are skipped."))
+                        .font(regular(11.5))
+                        .color(t.text_dim),
+                );
+            }
+            if changed && let Err(error) = app.run("calendar.subscriptionSettings", json!({"id": id, "reminderMinutes": enabled.then_some(minutes)}))
+            {
+                app.status(error);
+            }
+        });
         if needs_address {
             let mut again = app.subscribed.again.take().filter(|(calendar, ..)| *calendar == id).unwrap_or((id, String::new(), String::new()));
             let mut submit = false;

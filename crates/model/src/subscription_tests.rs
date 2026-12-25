@@ -142,3 +142,15 @@ proptest! {
         let _ = Failure::parse(&code).message();
     }
 }
+
+#[test]
+fn reminder_policy_is_silent_for_old_files_and_persists_bounded_owner_opt_in() {
+    let old: Subscription = serde_json::from_value(serde_json::json!({"host": "cal.example.org"})).unwrap();
+    assert_eq!(old.reminder(), None);
+    assert_eq!(old.reminder_enabled_at, 0);
+    assert!(serde_json::to_value(&old).unwrap().get("reminderMinutes").is_none());
+    let enabled = Subscription { reminder_minutes: Some(u32::MAX), reminder_enabled_at: 12345, ..old };
+    assert_eq!(enabled.reminder(), Some(MAX_REMINDER_MINUTES));
+    let reopened: Subscription = serde_json::from_value(serde_json::to_value(&enabled).unwrap()).unwrap();
+    assert_eq!(reopened, enabled);
+}

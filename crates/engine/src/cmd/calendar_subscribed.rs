@@ -18,14 +18,14 @@
 //! uid) so that an event that didn't change keeps its id here. What is beyond the limits is left
 //! out, logged, and said in File › Info; the file is somebody else's, and nothing in it is
 //! believed beyond what an appointment shows: no invitations (the people are dropped), no
-//! reminders.
+//! reminders unless the owner explicitly enables them for this subscription.
 
 use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::remote::MAX_KEY;
 use mailcraft_model::subscription::{
-    self, Failure, GROUP, MAX_EVENTS, MAX_EVENTS_TOTAL, MAX_INTERVAL, MAX_SUBSCRIBED, MAX_TEXT, MIN_INTERVAL, Subscription, SubscriptionAsk,
-    SubscriptionOutcome, check_address,
+    self, Failure, GROUP, MAX_EVENTS, MAX_EVENTS_TOTAL, MAX_INTERVAL, MAX_REMINDER_MINUTES, MAX_SUBSCRIBED, MAX_TEXT, MIN_INTERVAL, Subscription,
+    SubscriptionAsk, SubscriptionOutcome, check_address,
 };
 use mailcraft_model::{Calendar, Event, Id, Rights, clean_name};
 use serde::Deserialize;
@@ -56,7 +56,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"id"?: number} — a subscribed calendar (default: all of them) is due a look at once, ahead of its time. Answers {"calendars": number}"#),
         CommandSpec::new("calendar.subscriptionSettings", "Subscribed Calendar Settings", "File › Info", settings)
             .pure()
-            .params(r#"{"id": number (a subscribed calendar), "intervalMinutes"?: number (15 to 1440: how long between two looks), "address"?: string (the address again, for a calendar whose address wasn't kept: it must be at the same host; it is checked and then, as for `calendar.subscribe`, kept by the window alone)} — Answers {"id", "host", "intervalMinutes"}"#),
+            .params(r#"{"id": number (a subscribed calendar), "intervalMinutes"?: number (15 to 1440: how long between two looks), "reminderMinutes"?: number (0 to 40320: enable reminders for future occurrences, using this lead when the feed has no alarm) | null (disable; the default), "address"?: string (the address again, for a calendar whose address wasn't kept: it must be at the same host; it is checked and then, as for `calendar.subscribe`, kept by the window alone)} — Answers {"id", "host", "intervalMinutes", "reminderMinutes": number or null, "reminderEnabledAt": seconds since 1970 or 0}"#),
         CommandSpec::new("sync.subscriptionRequest", "Subscribed Calendars Due", "Send / Receive", request)
             .reads()
             .params(r#"{"all"?: bool (true: every subscribed calendar, due or not)} — what a host is to look at: {"requests": [{"calendar", "host", "etag", "lastModified"}]}, one per subscribed calendar that is due. The addresses are not here: the window holds them"#),
@@ -167,6 +167,16 @@ fn settings(s: &mut Session, v: &Value) -> CmdResult {
             Some(minutes as u32)
         }
     };
+    let reminders = match v.get("reminderMinutes") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(_) => {
+            let minutes = p::u64(v, "reminderMinutes")
+                .filter(|minutes| *minutes <= u64::from(MAX_REMINDER_MINUTES))
+                .ok_or_else(|| bad("`reminderMinutes` is 0 to 40320 minutes, or null to disable reminders"))?;
+            Some(Some(minutes as u32))
+        }
+    };
     let host = subscribed(s, id)?.subscription.as_ref().map(|sub| sub.host.clone()).unwrap_or_default();
     // The address again, for a calendar the window has no address of: it must lead to the same
     // host, or the secret kept for the host could be sent elsewhere.
@@ -177,14 +187,30 @@ fn settings(s: &mut Session, v: &Value) -> CmdResult {
     if again.as_ref().is_some_and(|address| !address.host.eq_ignore_ascii_case(&host)) {
         return Err(fail("That address is for another host than the calendar's. To follow a calendar that moved, subscribe to its new address."));
     }
+    let now = s.now();
     let subscription = subscription_mut(s, id)?;
+    if let Some(reminders) = reminders {
+        if reminders.is_some() && subscription.reminder_minutes.is_none() {
+            subscription.reminder_enabled_at = now;
+            // Older cached copies dropped the alarms. Ask for the file itself so a
+            // server saying "not modified" does not leave only the fallback indefinitely.
+            subscription.etag.clear();
+            subscription.last_modified.clear();
+            subscription.asked = true;
+        } else if reminders.is_none() {
+            subscription.reminder_enabled_at = 0;
+        }
+        subscription.reminder_minutes = reminders;
+    }
     if let Some(minutes) = minutes {
         subscription.interval_minutes = minutes;
     }
     if again.is_some() {
         subscription.asked = true;
     }
-    Ok(json!({"id": id, "host": host, "intervalMinutes": subscription.interval()}))
+    Ok(
+        json!({"id": id, "host": host, "intervalMinutes": subscription.interval(), "reminderMinutes": subscription.reminder(), "reminderEnabledAt": subscription.reminder_enabled_at}),
+    )
 }
 
 fn request(s: &mut Session, v: &Value) -> CmdResult {
@@ -251,9 +277,9 @@ fn count_events(text: &str) -> usize {
 }
 
 /// What an appointment of somebody else's calendar keeps here: its words cut to size, and not what
-/// would make it more than an appointment (the people invited, an organizer, a reminder, a
-/// proposal of another time).
-fn tidy(mut e: Event, calendar: Id) -> Event {
+/// would make it more than an appointment (the people invited, an organizer, a proposal of
+/// another time). For an opted-in subscription only, keep the parsed alarm's timing.
+fn tidy(mut e: Event, calendar: Id, reminders: bool) -> Event {
     // A feed is anybody's: one line without control or bidirectional characters (CR, LF, NUL,
     // ESC, the C1 controls, the overrides that make a title read backwards) where a line is
     // wanted, and a note keeps its line breaks and nothing else of the sort.
@@ -269,7 +295,7 @@ fn tidy(mut e: Event, calendar: Id) -> Event {
     e.id = 0;
     e.attendees.clear();
     e.organizer = None;
-    e.reminder_minutes = None;
+    e.reminder_minutes = e.reminder_minutes.filter(|_| reminders).map(|minutes| minutes.min(MAX_REMINDER_MINUTES));
     e.proposals.clear();
     e.origin = Default::default();
     e.imported.clear();
@@ -340,11 +366,12 @@ fn replace(s: &mut Session, id: Id, text: &str, etag: &str, last_modified: &str,
         s.mailbox.events.values().filter(|e| e.calendar != id && s.mailbox.calendar(e.calendar).is_some_and(Calendar::is_subscribed)).count();
     let room = MAX_EVENTS.min(MAX_EVENTS_TOTAL.saturating_sub(others));
     capped |= file.events.len() > room;
+    let reminders = subscribed(s, id)?.subscription.as_ref().is_some_and(|subscription| subscription.reminder().is_some());
     let mut keyed: Vec<(String, Event)> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     for event in file.events.into_iter().take(room) {
         // (Tidied first: the key must be made of what is kept, as the key of a kept event is.)
-        let event = tidy(event, id);
+        let event = tidy(event, id, reminders);
         let key = key_of(&event);
         // (Two of one key: the first stands.)
         if !seen.insert(key.clone()) {

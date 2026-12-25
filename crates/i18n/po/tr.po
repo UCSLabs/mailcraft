@@ -18210,6 +18210,11 @@ msgstr "Parolayı göster"
 msgid "Show picture attachments as pictures"
 msgstr "Resim eklerini resim olarak göster"
 
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Show reminders for this calendar"
+msgstr ""
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/sender_images.rs
 #, fuzzy
@@ -20313,6 +20318,11 @@ msgstr "{account} hesabının takvim sunucusunda oturum açılamadı. MailCraft 
 #, fuzzy
 msgid "The calendar {name} and its events kept on this computer will be removed, and so will the address kept for it. Nothing is sent anywhere; you can subscribe again with the address."
 msgstr "{name} takvimi, bu bilgisayarda tutulan etkinlikleri ve onun için saklanan adres kaldırılacak. Hiçbir yere veri gönderilmez; adresle yeniden abone olabilirsiniz."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "The calendar's alarms take priority. Events already started when enabled are skipped."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_password_ask.rs
@@ -24757,6 +24767,11 @@ msgstr "Ne zaman"
 #, fuzzy
 msgid "When MailCraft starts, show"
 msgstr "MailCraft başladığında göster"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "When no alarm is provided:"
+msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt
