@@ -5290,6 +5290,20 @@ impl Session {
         self.steps_moved = self.steps_moved.wrapping_add(1);
     }
 
+    /// What a server said last of the sign-in `identity` of `account` (#1556,
+    /// [`crate::cmd::account::sign_in_identity`]), in every step in which the account signs in so:
+    /// it is the server's word, not the owner's change, and an undo that gives a sign-in back,
+    /// however many steps on, says what was last said of that one.
+    pub(crate) fn sign_in_word_in_steps(&mut self, account: Id, identity: &str, needed: bool) {
+        for step in self.history.iter_mut().chain(self.redo.iter_mut()) {
+            for a in step.mailbox.accounts.iter_mut().filter(|a| a.id == account && a.sign_in_needed != needed) {
+                if crate::cmd::account::sign_in_identity(a) == identity {
+                    a.sign_in_needed = needed;
+                }
+            }
+        }
+    }
+
     /// Changes with every step done, undone, redone or forgotten: a question about the next
     /// undo or redo is about that step only while this stays the same (#473).
     pub fn undo_steps_moved(&self) -> u64 {

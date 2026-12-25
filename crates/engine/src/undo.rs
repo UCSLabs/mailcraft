@@ -594,23 +594,8 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     let mut left = now.sent_drafts_left.clone();
     left.retain(|(account, ..)| out.account(*account).is_some());
     out.sent_drafts_left = left;
-    // Whether an account has to be signed in again is its server's word, not the owner's change
-    // (#1556): an undo leaves it as it is now. An account the undo brings back keeps the mark it
-    // had when it went, the last its server said of it, and so does one the undo gives its server
-    // back (its mark went with the server, and no server has said otherwise since). One the undo
-    // makes an account with no server again has nothing to sign in to. Only a word about the same
-    // sign-in is copied: one the undo gives back its earlier address, user name or server keeps
-    // what was last said of that one, not what the other has said since.
-    for a in &mut out.accounts {
-        if !a.kind.has_server() {
-            a.sign_in_needed = false;
-        } else if let Some(is) = now
-            .account(a.id)
-            .filter(|is| is.kind.has_server() && crate::cmd::account::sign_in_identity(is) == crate::cmd::account::sign_in_identity(a))
-        {
-            a.sign_in_needed = is.sign_in_needed;
-        }
-    }
+    // (Whether an account has to be signed in again, #1556, is its server's word too: the steps
+    // are told it as it comes, [`crate::Session::sign_in_word_in_steps`].)
     returned(&mut out, now);
     dav_books_stay(&mut out, now);
     dav_stay(&mut out, touched, now);

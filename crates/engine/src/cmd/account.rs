@@ -1592,12 +1592,16 @@ fn list(s: &mut Session, _: &Value) -> CmdResult {
 pub fn note_sign_in_needed(s: &mut Session, account: Id, needed: bool) -> bool {
     let Some(whose) = marked(&s.mailbox, account) else { return false };
     let Ok(a) = s.mailbox.account_mut(whose) else { return false };
-    if a.sign_in_needed == needed || (needed && !a.kind.has_server()) {
+    if needed && !a.kind.has_server() {
         return false;
     }
-    a.sign_in_needed = needed;
-    s.mailbox_changed();
-    true
+    let changed = std::mem::replace(&mut a.sign_in_needed, needed) != needed;
+    let identity = sign_in_identity(a);
+    s.sign_in_word_in_steps(whose, &identity, needed);
+    if changed {
+        s.mailbox_changed();
+    }
+    changed
 }
 
 /// The account whose mark a sign-in of `account` is ([`note_sign_in_needed`]): a shared mailbox's

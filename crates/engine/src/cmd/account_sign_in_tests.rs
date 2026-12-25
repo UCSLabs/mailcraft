@@ -163,6 +163,32 @@ fn undo_keeps_the_mark_of_the_sign_in_it_gives_back() {
     assert!(!needed(&s, id), "the server it signs in to again said nothing against it");
 }
 
+/// However many steps lie between: what the server last said of a sign-in is what an undo or a redo
+/// that gives that sign-in back says, not what the step was made with.
+#[test]
+fn the_last_word_on_a_sign_in_outlives_several_undos() {
+    for refused_first in [true, false] {
+        let mut s = Session::empty();
+        let id = add(&mut s, json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}}));
+        note_sign_in_needed(&mut s, id, refused_first);
+        s.run("account.edit", &json!({"id": id, "email": "bo@example.org"})).unwrap();
+        note_sign_in_needed(&mut s, id, refused_first);
+        s.run("account.edit", &json!({"id": id, "email": "ada@example.org"})).unwrap();
+        // The server's newest word on ada; bo's stays what it was.
+        note_sign_in_needed(&mut s, id, !refused_first);
+        for (command, email, want) in [
+            ("edit.undo", "bo@example.org", refused_first),
+            ("edit.undo", "ada@example.org", !refused_first),
+            ("edit.redo", "bo@example.org", refused_first),
+            ("edit.redo", "ada@example.org", !refused_first),
+        ] {
+            s.run(command, &json!({})).unwrap();
+            assert_eq!(s.mailbox.account(id).unwrap().email, email);
+            assert_eq!(needed(&s, id), want, "{command} to {email}, refused first: {refused_first}");
+        }
+    }
+}
+
 /// What a run found of a sign-in counts only while the account still signs in as it did when the
 /// run started: an edit of its address, user name or server meanwhile makes the run's word
 /// nobody's. A shared mailbox's run is its owner's sign-in.
