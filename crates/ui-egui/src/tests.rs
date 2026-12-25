@@ -2211,6 +2211,14 @@ fn opening_a_damaged_mailbox_file_says_what_was_left_out() {
     assert_eq!(said(json!({"lostSaves": 0, "unfinished": 0, "unavailable": 0})), None);
 }
 
+#[test]
+fn a_copy_of_the_mailbox_that_is_not_whole_says_so() {
+    let said = |v: Value| crate::feedback("file.saveAs", &v);
+    assert_eq!(said(json!({"copy": true, "unavailable": 1})).as_deref(), Some("The copy is not complete: 1 file of the mailbox couldn't be read"));
+    assert_eq!(said(json!({"copy": true, "unavailable": 3})).as_deref(), Some("The copy is not complete: 3 files of the mailbox couldn't be read"));
+    assert_eq!(said(json!({"copy": true, "unavailable": 0})), None);
+}
+
 /// R3 spec S30: mail imported for a Microsoft account goes to a local folder, and the status bar
 /// says how it gets into the account: moved there, it is put on the server by the next run (#451).
 #[test]

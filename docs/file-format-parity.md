@@ -36,8 +36,14 @@ the whole JSON file in memory first. The serialized copy is limited to 4 GiB, in
 originals and base64 expansion. Each message also stays within the streaming reader's 768 MiB
 item limit, measured as serialized JSON including the preceding colon. Header blocks are joined
 back into the message's header list so older versions can read every header line.
-A read, write or size-limit error leaves an existing destination unchanged; the copy replaces it
+A write or size-limit error leaves an existing destination unchanged; the copy replaces it
 only after the complete temporary file has been flushed.
+A file of the content folder that is missing, damaged or out of reach doesn't stop the copy: it holds
+everything that could be read, and the window's status bar, the command's answer (`unavailable`) and
+the CLI say how many files it is without. In the copy such a text reads as unavailable; an attachment
+keeps its name and type and is empty (the format has no mark of its own for that); a message whose
+server still has it whole is downloaded again by whoever opens the copy. The mailbox copied is not
+changed, and saving a mailbox where it is kept goes on naming what couldn't be read.
 
 ## Protocols
 
