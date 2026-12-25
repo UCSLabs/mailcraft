@@ -116,6 +116,7 @@ fn the_password_is_known_to_have_been_sent_and_what_follows_is_a_sign_in_turned_
         smtp.hello("localhost").unwrap();
         assert!(smtp.auth("ada", "hunter2").is_err());
         assert_eq!(smtp.password_was_sent(), sent, "{offers}");
+        assert!(smtp.auth("ada", "nul\0").is_err() && !smtp.password_was_sent(), "the one after it never went out");
     }
     let mut s = Script::new("250-x\r\n250 AUTH LOGIN\r\n334 VXNlcm5hbWU6\r\n");
     let mut smtp = Smtp::resume(&mut s);

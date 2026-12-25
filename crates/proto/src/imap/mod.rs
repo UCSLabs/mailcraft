@@ -115,6 +115,8 @@ pub struct Imap<S> {
     password_refused: bool,
     /// The last password sign-in put the password on the wire.
     password_sent: bool,
+    /// The last command went out to its end, or was about to.
+    all_sent: bool,
     /// What the mailbox being opened has said about itself so far.
     selected: Selected,
     /// Every `COPYUID` answer since the last copy or move was sent (`None` for one that couldn't
@@ -788,6 +790,7 @@ impl<S: Read + Write> Imap<S> {
             authenticated: false,
             password_refused: false,
             password_sent: false,
+            all_sent: false,
             selected: Selected::default(),
             copied: Vec::new(),
             appended: Vec::new(),
@@ -851,9 +854,11 @@ impl<S: Read + Write> Imap<S> {
             return Err(ProtoError::SignInBusy(said!("the server doesn't take a password on this connection")));
         }
         self.secrets.add(password);
-        self.password_sent = true;
         let command = Command::new("LOGIN").string(user.as_bytes()).string(password.as_bytes()).shown_as("LOGIN ***");
-        let line = self.exchange(command, &mut ignore)?;
+        let answer = self.exchange(command, &mut ignore);
+        // (The password is the last of it: a user name before it may be a literal the server never took.)
+        self.password_sent = self.all_sent;
+        let line = answer?;
         match line.status {
             Status::Ok => self.signed_in(&line),
             Status::No => Err(self.password_refusal(&line)),
@@ -1506,6 +1511,7 @@ impl<S: Read + Write> Imap<S> {
 
     /// Send a command and read up to its tagged answer: OK, NO or BAD.
     fn exchange(&mut self, command: Command<'_>, on_data: &mut dyn FnMut(Vec<Value>)) -> Result<StatusLine, ProtoError> {
+        self.all_sent = false;
         if command.unsendable {
             return Err(ProtoError::Protocol(said!("the text has a character that can't be sent")));
         }
@@ -1517,7 +1523,7 @@ impl<S: Read + Write> Imap<S> {
         let mut out = Vec::with_capacity(128);
         out.extend_from_slice(tag.as_bytes());
         out.push(b' ');
-        for part in &command.parts {
+        for (n, part) in command.parts.iter().enumerate() {
             match part {
                 Part::Text(text) => out.extend_from_slice(text),
                 Part::Literal(bytes) => {
@@ -1532,10 +1538,12 @@ impl<S: Read + Write> Imap<S> {
                         Some(line) if line.status == Status::Ok => return Err(ProtoError::Protocol(said!("the server ended the command early"))),
                         Some(refused) => return Ok(refused),
                     }
+                    self.all_sent = n.saturating_add(1) == command.parts.len();
                     self.wire.write(bytes)?;
                 }
             }
         }
+        self.all_sent = true;
         out.extend_from_slice(b"\r\n");
         self.wire.write(&out)?;
         self.wire.flush()?;
@@ -1698,7 +1706,8 @@ impl<S: Read + Write> Imap<S> {
         // over it (#2804): the owner is told what the server said, and asked for the password only
         // when the server doesn't name another reason (Exchange, Courier and others give no code).
         match line.code.as_str() {
-            "AUTHENTICATIONFAILED" | "EXPIRED" => {}
+            // (Said before the password went out, it is about something else.)
+            "AUTHENTICATIONFAILED" | "EXPIRED" if self.password_sent => {}
             "UNAVAILABLE"
             | "LIMIT"
             | "INUSE"

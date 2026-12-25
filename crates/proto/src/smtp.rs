@@ -158,11 +158,11 @@ impl<S: Read + Write> Smtp<S> {
     /// `ProtoError::Auth`; a temporary 4xx, a server that takes no password or wants encryption →
     /// `ProtoError::SignInBusy`; any other 5xx → `ProtoError::NotSignedIn`.
     pub fn auth(&mut self, user: &str, password: &str) -> Result<(), ProtoError> {
+        self.password_sent = false;
         if user.contains('\0') || password.contains('\0') {
             return Err(ProtoError::Auth(said!("the user name or password has a character that can't be sent")));
         }
         self.secrets.add(password);
-        self.password_sent = false;
         if self.ext.auth_plain {
             let payload = STANDARD.encode(format!("\0{user}\0{password}"));
             self.secrets.add(&payload);
