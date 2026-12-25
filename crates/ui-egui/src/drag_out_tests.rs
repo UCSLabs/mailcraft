@@ -77,7 +77,8 @@ fn the_folder_is_this_runs_own_and_its_files_are_known_as_ours() {
     let other = std::env::temp_dir().join(format!("mailcraft-drag-{}", u32::MAX));
     std::fs::create_dir_all(&other).expect("other folder");
     let out = dragged_out(&mut a, &ctx, vec![id]).expect("written");
-    assert!(out.folder.ends_with(format!("mailcraft-drag-{}", std::process::id())), "{}", out.folder.display());
+    let run = out.folder.parent().expect("the run's folder");
+    assert!(run.ends_with(format!("mailcraft-drag-{}", std::process::id())), "{}", out.folder.display());
     assert!(super::drag_out::is_ours(&out.files[0]));
     assert!(!super::drag_out::is_ours(&other.join("0").join("a.eml")));
     assert!(other.exists(), "another copy's drag is not swept away");
@@ -194,4 +195,20 @@ fn a_folder_that_cannot_be_taken_away_is_a_failure_said_and_one_gone_already_is_
     super::drag_out::Outgoing { folder: folder.clone(), files: Vec::new() }.remove().unwrap();
     assert!(!folder.exists());
     super::drag_out::Outgoing { folder, files: Vec::new() }.remove().unwrap();
+}
+
+#[test]
+fn a_drags_files_stay_after_it_for_what_reads_them_later() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut a, ctx) = (app(), egui::Context::default());
+    let id = a.session.mailbox.messages.values().find(|m| !m.draft && !m.subject.trim().is_empty()).map(|m| m.id).expect("sample mail");
+    // A chat program or a terminal reads a dropped file only when its message is sent: a later drag
+    // out takes nothing of an earlier one away.
+    let first = dragged_out(&mut a, &ctx, vec![id]).expect("written");
+    let second = dragged_out(&mut a, &ctx, vec![id]).expect("written");
+    assert_ne!(first.folder, second.folder, "each drag has a folder of its own");
+    assert!(first.files[0].exists(), "the first drag's file is still there");
+    assert!(second.files[0].exists());
+    first.remove().unwrap();
+    second.remove().unwrap();
 }

@@ -1,16 +1,30 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Messages dragged out of the window: when the pointer leaves it with the button still down, the
-//! messages being dragged are written as `.eml` files in a folder of their own, for the program
-//! to hand to the system's drag (`apps/mailcraft/src/drag_out.rs`), which puts them wherever they
-//! are let go: the desktop, a folder in Explorer.
+//! messages being dragged are written as `.eml` files in a folder of the drag's own, for the
+//! program to hand to the system's drag (`apps/mailcraft/src/drag_out.rs`), which puts them
+//! wherever they are let go: the desktop, a folder in Explorer, a chat program or a terminal.
+//!
+//! Explorer copies a file while it is let go, but a chat program or a terminal often reads it only
+//! later (when the message is sent, or the path typed in is read): so a drag's files stay a while
+//! after the drop ([`KEEP`]), and go with the next drag after that, or when the window closes.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
+use mailcraft_model::Id;
 use serde_json::json;
 
 use crate::MailApp;
 use crate::mail_view::MessageDrag;
+
+/// How long a drag's files stay after it: what they were let go on may read them only when the
+/// message there is sent. An older drag's folder goes at the next drag out; every one goes when the
+/// window closes ([`sweep`]).
+const KEEP: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// The number of this run's next drag out, for the name of its folder.
+static NEXT: AtomicU64 = AtomicU64::new(0);
 
 /// The most messages one drag out writes: each is written whole before the drag starts.
 const MOST: usize = 20;
@@ -43,11 +57,20 @@ pub fn sweep() {
     if let Err(e) = remove_folder(&folder()) {
         log::warn!("a drag out's files couldn't be taken away from the temporary folder: {e}");
     }
+    sweep_others();
+}
+
+/// Takes away the drag-out folders of other runs that are stale (never another running copy's).
+fn sweep_others() {
     let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    let ours = folder();
     for entry in entries.flatten() {
         let name = entry.file_name();
         // `mailcraft-drag` alone is the folder of the first builds, which every copy shared.
         if !name.to_string_lossy().starts_with(PREFIX) && name != "mailcraft-drag" {
+            continue;
+        }
+        if entry.path() == ours {
             continue;
         }
         let stale = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > STALE);
@@ -57,8 +80,9 @@ pub fn sweep() {
     }
 }
 
-/// The files of a drag out, in a folder that is the drag's own: [`Outgoing::remove`] takes it away
-/// when the drag is over.
+/// The files of a drag out, in a folder that is the drag's own. It stays after the drop, for what
+/// reads its files later ([`KEEP`]); [`Outgoing::remove`] takes it away at once, when the system
+/// could not take the drag.
 pub struct Outgoing {
     pub folder: PathBuf,
     pub files: Vec<PathBuf>,
@@ -89,6 +113,20 @@ fn pointer_left(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.pointer.primary_down() && i.pointer.latest_pos().is_some_and(|p| !window.contains(p)))
 }
 
+/// Takes away this run's drag-out folders older than [`KEEP`], and the stale ones of other runs: a
+/// new drag out starts.
+fn forget_old() {
+    if let Ok(entries) = std::fs::read_dir(folder()) {
+        for entry in entries.flatten() {
+            let old = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|age| age > KEEP);
+            if old {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+    sweep_others();
+}
+
 impl MailApp {
     /// The messages being dragged, written as `.eml` files, once the pointer has left the window:
     /// the drag inside the window ends there (a drop on a folder is over). None while the pointer
@@ -102,8 +140,21 @@ impl MailApp {
             return None;
         }
         egui::DragAndDrop::clear_payload(ctx);
-        let folder = folder();
-        sweep();
+        forget_old();
+        // A folder of this drag's own: the files of earlier drags may still be read where they
+        // were let go.
+        let folder = folder().join(NEXT.fetch_add(1, Ordering::Relaxed).to_string());
+        let _ = std::fs::remove_dir_all(&folder);
+        let files = self.write_messages(&folder, &ids);
+        if files.is_empty() {
+            let _ = std::fs::remove_dir_all(&folder);
+            return None;
+        }
+        Some(Outgoing { folder, files })
+    }
+
+    /// Messages `ids` as `.eml` files in `folder`, each in a folder of its own.
+    fn write_messages(&mut self, folder: &std::path::Path, ids: &[Id]) -> Vec<PathBuf> {
         let mut left_out = false;
         let mut files = Vec::new();
         for (n, id) in ids.iter().enumerate() {
@@ -131,10 +182,6 @@ impl MailApp {
         if left_out {
             self.status(tl!("Some messages couldn't be dragged out: any beyond the first 20, and those that couldn't be written."));
         }
-        if files.is_empty() {
-            let _ = std::fs::remove_dir_all(&folder);
-            return None;
-        }
-        Some(Outgoing { folder, files })
+        files
     }
 }
