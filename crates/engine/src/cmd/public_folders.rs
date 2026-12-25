@@ -565,18 +565,29 @@ pub fn told_apart(mailbox: &mailcraft_model::Mailbox, account: &Account) -> Opti
     let host_for = |a: &Account| a.ews.as_ref().map(|server| clean(&host_of(&server.url))).unwrap_or_default();
     let mut others = mailbox.accounts.iter().filter(|o| o.id != account.id && o.email.eq_ignore_ascii_case(&account.email)).peekable();
     others.peek()?;
-    let (label, host) = (clean(&account.name), host_for(account));
-    let alike = others.any(|o| clean(&o.name) == label && host_for(o).eq_ignore_ascii_case(&host));
+    let label_for = |a: &Account| clean(&a.name).trim().to_owned();
+    let (label, host) = (label_for(account), host_for(account));
+    let alike = others.any(|o| label_for(o) == label && host_for(o).eq_ignore_ascii_case(&host));
     Some(Apart { label, host, number: alike.then_some(account.id) })
 }
 
 /// `account` as the choice of accounts names it: its address, and what tells it from another one with
-/// the same address (#3287 review).
+/// the same address (#3287 review): then at most 200 characters, so that no label cuts off what tells
+/// them apart; where a part is shortened, the account's number does (CodeRabbit on #3243).
 pub fn named(mailbox: &mailcraft_model::Mailbox, account: &Account) -> String {
     let Some(apart) = told_apart(mailbox, account) else { return account.email.clone() };
-    let number = apart.number.map(|n| n.to_string()).unwrap_or_default();
-    let said: Vec<&str> = [apart.label.trim(), apart.host.as_str(), number.as_str()].into_iter().filter(|part| !part.is_empty()).collect();
-    format!("{} ({})", account.email, said.join(", "))
+    let mut cut = false;
+    let mut short = |text: &str, max: usize| match text.char_indices().nth(max) {
+        Some((end, _)) => {
+            cut = true;
+            format!("{}…", text.get(..end).unwrap_or_default())
+        }
+        None => text.to_owned(),
+    };
+    let (email, label, host) = (short(&account.email, 80), short(apart.label.trim(), 40), short(&apart.host, 40));
+    let number = apart.number.or_else(|| cut.then_some(account.id)).map(|n| n.to_string()).unwrap_or_default();
+    let said: Vec<&str> = [label.as_str(), host.as_str(), number.as_str()].into_iter().filter(|part| !part.is_empty()).collect();
+    format!("{email} ({})", said.join(", "))
 }
 
 /// The host a server url names, for the question that has to tell two accounts of one address

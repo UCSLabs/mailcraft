@@ -45,4 +45,24 @@ fn accounts_with_the_same_address_are_told_apart() {
     // The same server too: the number tells.
     a.session.mailbox.account_mut(first + 100).unwrap().ews.as_mut().unwrap().url = "https://exch01.example.org/EWS/Exchange.asmx".into();
     assert_ne!(said(&a, first), said(&a, first + 100));
+    // So it does where the labels differ by a space at the end alone.
+    a.session.mailbox.account_mut(first).unwrap().name = "Work".into();
+    a.session.mailbox.account_mut(first + 100).unwrap().name = "Work ".into();
+    assert_ne!(said(&a, first), said(&a, first + 100));
+    // A long label, address or server doesn't push out what tells them apart, wherever that is.
+    let long = "x".repeat(300);
+    for (names, hosts) in [
+        ([&long, &long], ["exch01", "exch02"]),
+        ([&format!("{long}1"), &format!("{long}2")], ["exch01", "exch01"]),
+        ([&long, &long], ["exch01", "exch01"]),
+    ] {
+        for (id, (name, host)) in [first, first + 100].into_iter().zip(names.into_iter().zip(hosts)) {
+            let account = a.session.mailbox.account_mut(id).unwrap();
+            (account.name, account.email) = (name.clone(), format!("ada.{long}@example.org"));
+            account.ews.as_mut().unwrap().url = format!("https://{long}.{host}.example.org/EWS/Exchange.asmx");
+        }
+        let book = |id: Id| crate::people_view::folder_name(&a.session.mailbox, id);
+        assert_ne!(book(9_002), book(9_003), "{hosts:?}");
+        assert!(said(&a, first).chars().count() <= 200, "{}", said(&a, first));
+    }
 }
