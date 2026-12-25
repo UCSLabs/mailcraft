@@ -3661,3 +3661,27 @@ fn checking_an_account_uses_the_outgoing_servers_own_password() {
 
 #[path = "special_folders_tests.rs"]
 mod special_folders;
+
+/// Fourth review (#2426, #2804): a server that is still letting go of the old session cuts the
+/// replacement off at its sign-in, once. The run goes on over the next connection.
+#[test]
+fn r4_a_replacement_cut_off_at_its_sign_in_is_tried_again() {
+    let imap = Fake::imap(batch_inbox());
+    imap.world().hang_up_on = Some("UID FETCH 1:11 (".into());
+    let ask = request(account(Some(&imap), None), local_folders());
+    let mut result = SyncResult::default();
+    sync_as(&ask, Limits::kept_whole(), Host::default(), &AtomicBool::new(false), &mut |piece| {
+        if piece.new_count() != 0 && result.new_count() == 0 {
+            imap.world().password_replies = vec!["DROP".into()];
+        }
+        result.absorb(piece);
+    });
+    assert!(
+        delta(&result, "INBOX").complete,
+        "{} of 12 came, {} connections, wait {:?}, {:?}",
+        delta(&result, "INBOX").new.len(),
+        imap.world().connections,
+        result.sign_in_unclear,
+        result.errors
+    );
+}

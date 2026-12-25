@@ -1507,12 +1507,15 @@ fn folder_statuses<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, plan: &[(
 
 /// A fresh connection in place of `imap`, which no longer serves. It is closed first, so a server
 /// that allows one session at a time takes the new one. Retry transient connection and
-/// session failures while the server may still be releasing the old session (#2426).
+/// session failures while the server may still be releasing the old session (#2426), also when they
+/// cut its sign-in short: the password was let in earlier in this run.
 pub(crate) fn replace_session<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>) -> Result<(), NetError> {
     run.note(imap);
     imap.get_mut().close();
     let mut fresh = open_imap_with(&run.request.account, run.request.secret(), &run.limits.patience, Some(run.cancel));
-    let passing = |e: &NetError| matches!(e, NetError::Connect { .. } | NetError::Proto(ProtoError::Io(_) | ProtoError::Rejected(_)));
+    let passing = |e: &NetError| {
+        matches!(e, NetError::Connect { .. } | NetError::Proto(ProtoError::Io(_) | ProtoError::Rejected(_) | ProtoError::SignInBusy(_)))
+    };
     for _ in 0..SESSION_RETRIES {
         if run.cancelled() || !fresh.as_ref().is_err_and(passing) {
             break;
