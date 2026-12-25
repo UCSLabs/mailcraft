@@ -18,12 +18,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
 use mailcraft_engine::agent::Class;
+use mailcraft_engine::sync_driver::SignInFor;
 use mailcraft_engine::sync_driver::fetch::agent_read_needs_whole;
+use mailcraft_model::secret::Secret;
 use mailcraft_model::sync::GraphFetchResult;
 use mailcraft_model::{AccountKind, Id};
 use serde_json::{Value, json};
 
-use super::{Way, take_in, way};
+use super::{imap_secret, take_in, way};
 use crate::control::Outcome;
 use crate::{MailApp, now_ms};
 
@@ -65,8 +67,10 @@ pub(crate) struct AgentRead {
     opening: u64,
     deadline: f64,
     cancel: Arc<AtomicBool>,
-    /// What its download signed in with.
-    way: Way,
+    /// What its download signed in with, and the server and user name an IMAP account had then
+    /// (several may be under way for one account: each answer is about its own).
+    with: Option<Secret>,
+    server: String,
     answer: Receiver<GraphFetchResult>,
 }
 
@@ -75,6 +79,11 @@ impl AgentRead {
     /// agent ([`MailApp::poll_agent_reads`]), whatever has come by then.
     pub(crate) fn call_off(&self) {
         self.cancel.store(true, Ordering::Relaxed);
+    }
+
+    /// MailCraft's data is removed: what its download signed in with isn't kept for its answer.
+    pub(crate) fn forget_secret(&mut self) {
+        self.with = None;
     }
 
     /// Another mailbox took the place of the one it was asked of: called off, and said to be. What
@@ -127,11 +136,14 @@ pub(crate) fn wait(app: &mut MailApp, reply: &Sender<Value>, id: &str, params: &
     if app.offline() {
         return Some(without(app, id, params, allow, message, WORKING_OFFLINE));
     }
-    let Some(way) = way(app, account) else {
+    // (An agent's read isn't the owner asking for a sign-in: it waits as one of a message that is only
+    // selected does, after a server's no and until a password just typed has been tried, #2804.)
+    let Some(way) = way(app, account, SignInFor::Opened) else {
         return Some(without(app, id, params, allow, message, NOT_SIGNED_IN));
     };
     let cancel = Arc::new(AtomicBool::new(false));
-    let Some(answer) = app.hand_over(account, &way, &[message], 1, cancel.clone()) else {
+    let (with, server) = (way.secret(), sign_in_server(app, account));
+    let Some(answer) = app.hand_over(account, way, &[message], 1, cancel.clone()) else {
         return Some(without(app, id, params, allow, message, NOT_ASKED));
     };
     app.fetching.agents.push(AgentRead {
@@ -143,13 +155,37 @@ pub(crate) fn wait(app: &mut MailApp, reply: &Sender<Value>, id: &str, params: &
         opening: app.session.openings(),
         deadline: now_ms() + WAIT_MS,
         cancel,
-        way,
+        with,
+        server,
         answer,
     });
     Some(Outcome::Pending)
 }
 
+/// The server and user name `account`'s mail password is for now.
+fn sign_in_server(app: &MailApp, account: Id) -> String {
+    app.session.mailbox.account(account).map(|a| a.sign_in_server(false)).unwrap_or_default()
+}
+
 impl MailApp {
+    /// What an agent's download says of its sign-in, when that is about what the account has now: an
+    /// IMAP account's server and user name, and, but for a plain refusal (which costs only the password
+    /// it was of), its password.
+    fn agent_sign_in_answered(&mut self, with: Option<Secret>, server: &str, result: &GraphFetchResult) {
+        let account = result.account;
+        if self.session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Imap) {
+            let held = imap_secret(self, account, SignInFor::Owner);
+            let same = with.as_deref().is_some_and(|with| held.as_deref() == Some(with));
+            if sign_in_server(self, account) != server || !(same || result.auth_refused) {
+                return;
+            }
+        }
+        if let Some(with) = with {
+            self.fetching.with.insert(SignInFor::Opened, with);
+        }
+        self.fetch_sign_in_refused(result, SignInFor::Opened);
+    }
+
     /// Each frame (minimized too): take in what came for agents' reads, run the commands that
     /// waited for it, and answer those that waited too long.
     pub(crate) fn poll_agent_reads(&mut self) {
@@ -178,7 +214,7 @@ impl MailApp {
         }
     }
 
-    fn agent_read_came(&mut self, a: AgentRead, came: Result<GraphFetchResult, &'static str>) {
+    fn agent_read_came(&mut self, mut a: AgentRead, came: Result<GraphFetchResult, &'static str>) {
         if a.opening != self.session.openings() {
             let gave_up = matches!(came, Err(why) if why == TOO_LONG || why == WORKING_OFFLINE);
             let answer = a.forget();
@@ -189,7 +225,7 @@ impl MailApp {
         }
         let why = match came {
             Ok(result) => {
-                self.fetch_sign_in_refused(&a.way, &result);
+                self.agent_sign_in_answered(a.with.take(), &a.server, &result);
                 let kind = self.session.mailbox.account(result.account).map(|account| account.kind);
                 let why = failure(&result, kind);
                 match take_in(self, result) {

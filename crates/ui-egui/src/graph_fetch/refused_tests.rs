@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! A password that an Exchange or JMAP server turns down while a message is downloaded is let go of,
 //! as after a Send/Receive: the messages read after it, by an agent or the owner, don't try it again
-//! (a domain account is locked by a few of those).
+//! (a domain account is locked by a few of those). An IMAP server's no that doesn't call it wrong keeps
+//! it, and the reads after it wait (#2804).
 
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
 use mailcraft_engine::Session;
-use mailcraft_model::sync::{GraphFetchResult, ServerMessage};
+use mailcraft_model::sync::{GraphFetchResult, ServerMessage, SignInNo};
 use mailcraft_model::{Body, FolderKind, Mailbox, Message};
 
 use super::*;
@@ -20,7 +21,7 @@ type Jobs = Arc<Mutex<Vec<(String, mpsc::Sender<GraphFetchResult>)>>>;
 
 const NOW: i64 = 1_791_993_600;
 
-/// A window with an account of `kind` ("exchange" or "jmap") signed in with "old-password", whose Inbox
+/// A window with an account of `kind` ("exchange", "jmap" or "imap") signed in with "old-password", whose Inbox
 /// holds three old messages of which only the previews are here, and a host that keeps every job.
 fn window(kind: &str) -> (MailApp, Id, Vec<Id>, Jobs) {
     let mut app = MailApp::new(Session::at(Mailbox::default(), NOW, 0), Services::default());
@@ -28,6 +29,8 @@ fn window(kind: &str) -> (MailApp, Id, Vec<Id>, Jobs) {
     app.session.driver.set_auto_sync(false);
     let server = if kind == "exchange" {
         json!({"email": "ada@example.org", "kind": kind, "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}})
+    } else if kind == "imap" {
+        json!({"email": "ada@example.org", "kind": kind, "incoming": {"host": "imap.example.org"}})
     } else {
         json!({"email": "ada@example.org", "kind": kind, "jmap": {"session": "https://jmap.example.org/jmap/session"}})
     };
@@ -35,6 +38,10 @@ fn window(kind: &str) -> (MailApp, Id, Vec<Id>, Jobs) {
     app.passwords.insert(account, "old-password".into());
     app.session.sync_progress.full_paused = true;
     let inbox = app.session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    if kind == "imap" {
+        let f = app.session.mailbox.folder_mut(inbox).unwrap();
+        (f.remote, f.uid_validity) = ("INBOX".into(), 7);
+    }
     let ids = (0..3)
         .map(|n| {
             let old = Message {
@@ -44,14 +51,16 @@ fn window(kind: &str) -> (MailApp, Id, Vec<Id>, Jobs) {
                 received: NOW - 400 * 86_400,
                 unfetched: true,
                 body: Body { text: "A preview".into(), html: None },
-                server: Some(ServerMessage { id: format!("M{n}"), folder: "F1".into(), ..Default::default() }),
+                uid: if kind == "imap" { n + 1 } else { 0 },
+                server: (kind != "imap").then(|| ServerMessage { id: format!("M{n}"), folder: "F1".into(), ..Default::default() }),
                 ..Default::default()
             };
             app.session.mailbox.add_message(old).unwrap()
         })
         .collect();
     let jobs: Jobs = Default::default();
-    let (ews, jmap) = (jobs.clone(), jobs.clone());
+    let (ews, jmap, imap) = (jobs.clone(), jobs.clone(), jobs.clone());
+    app.services.imap_fetch = Some(Box::new(move |job: ImapFetchJob| keep(&imap, job.secret.to_string())));
     app.services.ews_fetch = Some(Box::new(move |job: EwsFetchJob| keep(&ews, job.secret.to_string())));
     app.services.jmap_fetch = Some(Box::new(move |job: JmapFetchJob| keep(&jmap, job.secret.to_string())));
     (app, account, ids, jobs)
@@ -78,7 +87,7 @@ fn refuse(jobs: &Jobs, account: Id) {
 
 #[test]
 fn a_password_refused_to_an_agents_read_is_not_tried_for_the_next_message() {
-    for kind in ["exchange", "jmap"] {
+    for kind in ["exchange", "jmap", "imap"] {
         let (mut app, account, ids, jobs) = window(kind);
         assert!(read(&mut app, ids[0]), "{kind}");
         refuse(&jobs, account);
@@ -91,7 +100,7 @@ fn a_password_refused_to_an_agents_read_is_not_tried_for_the_next_message() {
 
 #[test]
 fn a_password_refused_to_an_opened_message_is_not_tried_for_the_next_one() {
-    for kind in ["exchange", "jmap"] {
+    for kind in ["exchange", "jmap", "imap"] {
         let (mut app, account, ids, jobs) = window(kind);
         app.session.view.folder = app.session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
         app.session.sel.messages = vec![ids[0]];
@@ -132,4 +141,48 @@ fn a_credential_the_host_holds_is_left_to_the_host() {
     refuse(&jobs, account);
     app.poll_agent_reads();
     assert!(!app.jmap_refused.contains(&account));
+}
+
+/// The oldest job is answered: its server wouldn't have the sign-in, and doesn't say why.
+fn unclear(jobs: &Jobs, account: Id) {
+    let (_, tx) = jobs.lock().unwrap().remove(0);
+    let no = SignInNo { said: "too many connections".into(), ask: false };
+    let _ = tx.send(GraphFetchResult { account, sign_in_unclear: Some(no), errors: vec!["no".into()], ..Default::default() });
+}
+
+/// #2804: the password is kept, and an agent's next read doesn't show it again before the wait is over.
+#[test]
+fn an_unclear_no_to_an_agents_read_keeps_the_password_and_the_next_reads_wait() {
+    let (mut app, account, ids, jobs) = window("imap");
+    assert!(read(&mut app, ids[0]));
+    unclear(&jobs, account);
+    app.poll_agent_reads();
+    assert!(app.passwords.contains_key(&account) && !app.jmap_refused.contains(&account));
+    assert!(app.session.sign_in_waits(account, false));
+    assert!(!read(&mut app, ids[1]) && jobs.lock().unwrap().is_empty());
+}
+
+/// A password just typed is shown by the next Send/Receive first, not by an agent's read; and what is
+/// still heard of the one before it says nothing of it.
+#[test]
+fn an_agents_read_leaves_a_password_just_typed_to_the_next_run() {
+    let (mut app, account, ids, jobs) = window("imap");
+    assert!(read(&mut app, ids[0]));
+    app.adopt_password(account, "new-password".into());
+    assert!(!read(&mut app, ids[1]), "a run tries it first");
+    unclear(&jobs, account);
+    app.poll_agent_reads();
+    assert!(!app.session.sign_in_waits(account, false), "the no was to the old one");
+    assert_eq!(app.passwords.get(&account).map(|p| p.as_str()), Some("new-password"));
+}
+
+/// Removing MailCraft's data leaves no secret with an agent's read under way.
+#[test]
+fn an_agents_read_under_way_can_let_go_of_its_secret() {
+    let (mut app, account, ids, jobs) = window("exchange");
+    assert!(read(&mut app, ids[0]));
+    app.fetching.agents.iter_mut().for_each(agents::AgentRead::forget_secret);
+    refuse(&jobs, account);
+    app.poll_agent_reads();
+    assert!(app.fetching.agents.is_empty() && app.fetching.with.is_empty());
 }
