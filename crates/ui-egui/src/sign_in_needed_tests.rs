@@ -1307,3 +1307,33 @@ fn a_run_for_other_settings_than_the_accounts_leaves_the_mark_as_it_is() {
         }
     }
 }
+
+/// A JMAP secret no request can carry (a line break in it) never reaches the server: it is asked
+/// for again, and the account isn't marked as turned down (#1556 review).
+#[test]
+fn a_jmap_secret_that_cant_be_sent_is_asked_for_again_and_marks_nothing() {
+    for (bearer, secret) in [(false, "two\nlines"), (true, "two words"), (true, "two\nlines")] {
+        let mut a = app();
+        let runs = Arc::new(Mutex::new(0));
+        let count = runs.clone();
+        a.services.jmap = Some(Box::new(move |job: crate::jmap_mail::JmapJob| {
+            *count.lock().unwrap() += 1;
+            let (tx, rx) = mpsc::channel();
+            // (As the desktop's runner answers a secret it can't send.)
+            tx.send(JmapMailResult { account: job.request.account, email: job.request.email.clone(), auth_refused: true, ..Default::default() })
+                .unwrap();
+            rx
+        }));
+        let add = json!({"email": "ada@example.org", "kind": "jmap", "jmap": {"session": JMAP, "bearer": bearer}});
+        let id = a.execute("account.add", add).unwrap()["id"].as_u64().unwrap();
+        a.execute("ui.sync", json!({"account": id, "password": secret})).unwrap();
+        settle(&mut a);
+        assert!(!needed(&a, id), "{secret:?}, bearer: {bearer}");
+        assert!(asks_password(&a, id) && *runs.lock().unwrap() == 0);
+        // One that can go does (a password may have spaces).
+        a.dialog = None;
+        a.execute("ui.sync", json!({"account": id, "password": if bearer { "tok-1" } else { "two words" }})).unwrap();
+        settle(&mut a);
+        assert!(needed(&a, id) && *runs.lock().unwrap() == 1);
+    }
+}

@@ -126,15 +126,25 @@ impl NoPicture {
     }
 }
 
+/// Whether a request can carry `secret`: a password without control characters (RFC 7617 §2), or a
+/// bearer token of the characters one may have (RFC 6750 §2.1).
+fn can_be_sent(secret: &str, bearer: bool) -> bool {
+    if bearer { secret.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~+/=".contains(&b)) } else { !secret.chars().any(char::is_control) }
+}
+
 impl MailApp {
     /// The secret a job of the JMAP account `account` goes with, when one is at hand: the one
-    /// typed this session, or none (empty) when the host holds the credential.
+    /// typed this session, or none (empty) when the host holds the credential. One no request can
+    /// carry is none at hand: it is asked for again, rather than taken for one the server turned
+    /// down (#1556).
     pub(crate) fn jmap_secret(&self, account: Id) -> Option<String> {
-        let held = self.services.jmap_host_credentials.as_ref().zip(self.session.mailbox.account(account)).is_some_and(|(holds, a)| holds(a));
+        let a = self.session.mailbox.account(account);
+        let held = self.services.jmap_host_credentials.as_ref().zip(a).is_some_and(|(holds, a)| holds(a));
         if held {
             return Some(String::new());
         }
-        self.passwords.get(&account).map(|p| p.to_string())
+        let bearer = a.and_then(|a| a.jmap.as_ref()).is_some_and(|server| server.bearer);
+        self.passwords.get(&account).filter(|secret| can_be_sent(secret, bearer)).map(|p| p.to_string())
     }
 
     /// The server of the JMAP account `account` turned its secret down: it is forgotten, the next
