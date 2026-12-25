@@ -99,6 +99,18 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
     })
 }
 
+/// [`graph_mail_request`] for a run that is to be handed to a host. What a personal Microsoft
+/// account sends over SMTP is kept in Sent Items once it has gone, as it went (#2952): whether
+/// each message goes neither Signed nor Encrypted is recorded now, as for an Exchange server
+/// account ([`super::graph_send::note_sends`]).
+pub fn graph_mail_request_noted(s: &mut Session, account: Id) -> Result<GraphMailRequest, CmdError> {
+    let request = graph_mail_request(s, account)?;
+    if request.send_by_smtp {
+        super::graph_send::note_sends(s, &request.sends);
+    }
+    Ok(request)
+}
+
 /// The Message-IDs of what waits in `account`'s Outbox: the messages whose Bcc copies' drafts are
 /// not to be taken away. `None` (no clean-up this time) when there are more than
 /// [`MAX_BCC_KEEP`]: a list that left one out would let its copy be taken away while it waits.
@@ -279,7 +291,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind == AccountKind::Microsoft).map(|a| a.id))
         .ok_or_else(|| fail("no account is kept in step through Microsoft Graph"))?;
     super::graph_send::hold_kept_encrypted(s, account);
-    serde_json::to_value(graph_mail_request(s, account)?).map_err(|e| fail(e.to_string()))
+    serde_json::to_value(graph_mail_request_noted(s, account)?).map_err(|e| fail(e.to_string()))
 }
 
 /// Which messages of `account` a host should fetch whole: `message` at once (the owner opened it,

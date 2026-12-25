@@ -21438,6 +21438,12 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] "שרת לוח השנה לא קיבל את \"{title}\": האירוע נשמר בלוח שנה במחשב זה."
 msgstr[1] "שרת לוח השנה לא קיבל {n} אירועים חדשים: הם נשמרים בלוח שנה במחשב זה."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "בשרת היומן יש יותר ממה ש-MailCraft מציג (טקסט ארוך מאוד או קטגוריות רבות מאוד), ושינוי מכאן היה מאבד את השאר: יש לשנות זאת בשרת."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
@@ -22269,6 +22275,12 @@ msgstr "לא ניתן היה להוריד את ההודעה. יש לנסות ש�
 #, fuzzy
 msgid "The message for your administrator could not be made."
 msgstr "לא ניתן היה ליצור את ההודעה עבור מנהל המערכת."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "בהודעה יש יותר חלקים ממה ש-MailCraft קורא: ייתכן שחלק מהקבצים חסרים."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24659,6 +24671,12 @@ msgstr "הודעה זו תרד לאחר שההודעות שיורדות כעת �
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "להודעה זו יש אזהרה לגבי השולח שלה: יש להעביר אותה אל ״דואר זבל״ במקום לבטל את ההרשמה."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "בהודעה זו יש יותר חלקים ממה ש-MailCraft קורא. ייתכן שחלק מהקבצים או מהטקסט שלה חסרים כאן."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

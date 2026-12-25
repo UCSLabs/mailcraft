@@ -20830,6 +20830,12 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] "Le serveur de calendriers n'a pas accepté \"{title}\" : il est conservé dans un calendrier de cet ordinateur."
 msgstr[1] "Le serveur de calendriers n'a pas accepté {n} nouveaux événements : ils sont conservés dans un calendrier de cet ordinateur."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "Le serveur de calendrier en contient plus que ce que MailCraft affiche (un texte très long ou de très nombreuses catégories) ; le modifier ici ferait perdre le reste : modifiez-le sur le serveur."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
@@ -21661,6 +21667,12 @@ msgstr "Le message n'a pas pu être téléchargé. Réessayez dans quelques minu
 #, fuzzy
 msgid "The message for your administrator could not be made."
 msgstr "Le message pour votre administrateur n'a pas pu être créé."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "Le message a plus de parties que MailCraft n'en lit : certains fichiers peuvent manquer."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24047,6 +24059,12 @@ msgstr "Ce message sera téléchargé dès que les messages en cours de téléch
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "Ce message a un avertissement sur son expéditeur : déplacez-le dans Courrier indésirable plutôt que de vous désabonner."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Ce message a plus de parties que MailCraft n'en lit. Certains de ses fichiers ou une partie de son texte peuvent manquer ici."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

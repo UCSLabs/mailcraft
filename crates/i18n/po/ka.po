@@ -21437,6 +21437,12 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] "კალენდრის სერვერმა არ მიიღო \"{title}\": ის რჩება ამ კომპიუტერის კალენდარში."
 msgstr[1] "კალენდრის სერვერმა არ მიიღო {n} ახალი მოვლენა: ისინი რჩება ამ კომპიუტერის კალენდარში."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "კალენდრის სერვერზე ამაზე მეტია, ვიდრე MailCraft აჩვენებს (ძალიან გრძელი ტექსტი ან ძალიან ბევრი კატეგორია), და აქ შეცვლით დანარჩენი დაიკარგებოდა: შეცვალეთ სერვერზე."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
@@ -22268,6 +22274,12 @@ msgstr "წერილი ვერ ჩამოიტვირთა. სც�
 #, fuzzy
 msgid "The message for your administrator could not be made."
 msgstr "შეტყობინება ადმინისტრატორისთვის ვერ შეიქმნა."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "შეტყობინებას მეტი ნაწილი აქვს, ვიდრე MailCraft კითხულობს: შესაძლოა, ზოგიერთი ფაილი აკლია."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24657,6 +24669,12 @@ msgstr "ეს წერილი ჩამოიტვირთება, რ�
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "ამ წერილს გამგზავნის შესახებ გაფრთხილება აქვს: გამოწერის გაუქმების ნაცვლად გადაიტანეთ „არასასურველ ფოსტაში“."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "ამ შეტყობინებას მეტი ნაწილი აქვს, ვიდრე MailCraft კითხულობს. შესაძლოა, მისი ზოგიერთი ფაილი ან ტექსტი აქ აკლია."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

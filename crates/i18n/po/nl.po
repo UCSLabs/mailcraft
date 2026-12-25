@@ -20845,6 +20845,12 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] "De agendaserver heeft \"{title}\" niet aangenomen: het blijft in een agenda op deze computer."
 msgstr[1] "De agendaserver heeft {n} nieuwe afspraken niet aangenomen: ze blijven in een agenda op deze computer."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "De agendaserver heeft hier meer van dan MailCraft toont (een zeer lange tekst of zeer veel categorieën) en bij een wijziging hier zou de rest verloren gaan: wijzig het op de server."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
@@ -21674,6 +21680,12 @@ msgstr "Het bericht kon niet worden gedownload. Probeer het over een paar minute
 #, fuzzy
 msgid "The message for your administrator could not be made."
 msgstr "Het bericht voor uw beheerder kon niet worden gemaakt."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "Het bericht heeft meer delen dan MailCraft leest: mogelijk ontbreken er bestanden."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24057,6 +24069,12 @@ msgstr "Dit bericht wordt gedownload zodra de berichten die nu worden gedownload
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "Dit bericht heeft een waarschuwing over de afzender: verplaats het naar Ongewenste e-mail in plaats van af te melden."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Dit bericht heeft meer delen dan MailCraft leest. Mogelijk ontbreekt hier een deel van de bestanden of de tekst."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

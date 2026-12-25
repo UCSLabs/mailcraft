@@ -3232,7 +3232,7 @@ impl Session {
 
     /// The zone dates are searched in, for the keys searches are kept under (#329): its name, or
     /// for this computer's zone when the system names none, its offset now.
-    pub(crate) fn zone_key(&self) -> String {
+    pub fn zone_key(&self) -> String {
         let zone = self.zone();
         if zone.is_local() { format!("{:+}", self.offset_at(self.now())) } else { zone.id() }
     }

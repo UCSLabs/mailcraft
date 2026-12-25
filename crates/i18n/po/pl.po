@@ -21471,6 +21471,12 @@ msgstr[0] "Serwer kalendarzy nie przyjął \"{title}\": pozostaje w kalendarzu n
 msgstr[1] "Serwer kalendarzy nie przyjął {n} nowych wydarzeń: pozostają w kalendarzu na tym komputerze."
 msgstr[2] "Serwer kalendarzy nie przyjął {n} nowych wydarzeń: pozostają w kalendarzu na tym komputerze."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "Serwer kalendarza ma więcej, niż pokazuje MailCraft (bardzo długi tekst lub bardzo wiele kategorii), a zmiana tutaj spowodowałaby utratę reszty: zmień to na serwerze."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
@@ -22307,6 +22313,12 @@ msgstr "Nie udało się pobrać wiadomości. Spróbuj ponownie za kilka minut."
 #, fuzzy
 msgid "The message for your administrator could not be made."
 msgstr "Nie udało się utworzyć wiadomości dla administratora."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "Wiadomość ma więcej części, niż MailCraft odczytuje: może brakować niektórych plików."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24713,6 +24725,12 @@ msgstr "Ta wiadomość zostanie pobrana, gdy pobierane teraz wiadomości będą 
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "Ta wiadomość ma ostrzeżenie dotyczące nadawcy: przenieś ją do Wiadomości-śmieci zamiast się wypisywać."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Ta wiadomość ma więcej części, niż MailCraft odczytuje. Może tu brakować części jej plików lub tekstu."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs
