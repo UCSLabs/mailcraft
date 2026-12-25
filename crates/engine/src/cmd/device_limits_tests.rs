@@ -332,3 +332,123 @@ fn new_inbox_mail_stays_though_mail_that_may_not_leave_fills_the_cap() {
     s.run("account.trimDevice", &json!({})).unwrap();
     assert!(s.mailbox.message(arrived).is_some());
 }
+
+/// A session at [`NOW`] on a device with `storage` bytes for mail, with an IMAP account keeping a
+/// month, whose Inbox follows the server's; the Inbox too.
+fn imap_session(storage: u64) -> (Session, u64, u64) {
+    use mailcraft_model::{FolderKind, Mailbox};
+    let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+    let server = json!({"email": "ada@mail.example", "incoming": {"host": "imap.mail.example"}});
+    let account = s.run("account.add", &server).unwrap()["id"].as_u64().unwrap();
+    s.run("account.edit", &json!({"id": account, "keepOffline": "1m"})).unwrap();
+    s.run("account.deviceLimits", &json!({"storage": storage})).unwrap();
+    let inbox = s.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let f = s.mailbox.folder_mut(inbox).unwrap();
+    (f.remote, f.uid_validity) = ("INBOX".into(), 7);
+    (s, account, inbox)
+}
+
+/// Message `uid` of that Inbox, received `days_ago`, whole here with a file of `file` bytes.
+fn on_imap(s: &mut Session, (account, folder): (u64, u64), uid: u32, days_ago: i64, file: usize) -> u64 {
+    use mailcraft_model::{Attachment, Body, Message};
+    let attachments = vec![Attachment::new("survey.bin", "application/octet-stream", vec![7; file])];
+    let body = Body { text: "Hello".into(), html: None };
+    let received = NOW - days_ago * DAY;
+    s.mailbox.add_message(Message { account, folder, uid, received, body, attachments, ..Default::default() }).unwrap()
+}
+
+/// #2804: an IMAP message larger on its server than is ever downloaded whole is all there is to
+/// read of it: it stays as it is, past its window and past both caps. (20 MiB is 27 there.)
+#[test]
+fn a_message_too_large_to_download_again_is_never_thinned_nor_dropped() {
+    let (mut s, account, inbox) = imap_session(MIN_STORAGE);
+    let large = [on_imap(&mut s, (account, inbox), 1, 400, 20 << 20), on_imap(&mut s, (account, inbox), 2, 20, 20 << 20)];
+    let small = [on_imap(&mut s, (account, inbox), 3, 390, 15 << 20), on_imap(&mut s, (account, inbox), 4, 10, 15 << 20)];
+    s.run("account.trimDevice", &json!({})).unwrap();
+    let whole = |s: &Session, id: u64| s.mailbox.message(id).is_some_and(|m| !m.unfetched && m.attachments.len() == 1);
+    assert!(large.iter().all(|id| whole(&s, *id)));
+    assert!(small.iter().all(|id| s.mailbox.message(*id).is_some_and(|m| m.unfetched)), "the others go back to their headers");
+    // Past the cap of messages the oldest leave, but not those.
+    s.run("account.deviceLimits", &json!({"messages": 2000})).unwrap();
+    for uid in 5..2_100 {
+        on_imap(&mut s, (account, inbox), uid, 5, 0);
+    }
+    s.run("account.trimDevice", &json!({})).unwrap();
+    assert!(large.iter().all(|id| whole(&s, *id)));
+    assert!(small.iter().all(|id| s.mailbox.message(*id).is_none()));
+}
+
+/// #2804: the newest message of an Inbox stays however long its headers are, and only so many do.
+#[test]
+fn the_newest_inbox_message_stays_though_its_headers_are_long() {
+    use mailcraft_model::Address;
+    let (mut s, account, inbox) = graph_session();
+    s.run("account.edit", &json!({"id": account, "keepOffline": "all"})).unwrap();
+    s.run("account.deviceLimits", &json!({"messages": 2000})).unwrap();
+    for _ in 0..2_000 {
+        let id = add(&mut s, account, inbox, 900, 0);
+        s.mailbox.message_mut(id).unwrap().pinned = true;
+    }
+    let to: Vec<Address> = (0..5_000).map(|n| Address::new("Somebody", format!("person{n}@list.example.org"))).collect();
+    let [older, newest] = [2, 1].map(|days| {
+        let id = add(&mut s, account, inbox, days, 0);
+        s.mailbox.message_mut(id).unwrap().to = to.clone();
+        id
+    });
+    assert!(mailcraft_model::device_limits::weight(s.mailbox.message(newest).unwrap()) > mailcraft_model::device_limits::LEAST_NEW);
+    s.run("account.trimDevice", &json!({})).unwrap();
+    assert!(s.mailbox.message(newest).is_some());
+    assert!(s.mailbox.message(older).is_none(), "the count is spent by the newest");
+}
+
+/// #2804: what trimming takes back isn't downloaded again to be taken back again; newer mail still
+/// comes, the oldest going back for it; and what the owner opens always comes.
+#[test]
+fn the_background_never_asks_again_for_what_trimming_would_take_back() {
+    use super::imap_fetch::imap_fetch_request;
+    use mailcraft_model::Attachment;
+    let (mut s, account, inbox) = imap_session(MIN_STORAGE);
+    let at = (account, inbox);
+    let ids: Vec<u64> = (1..=8).map(|uid| on_imap(&mut s, at, uid, 20 - i64::from(uid), 7 << 20)).collect();
+    s.run("account.trimDevice", &json!({})).unwrap();
+    let start_only = |s: &Session, id: u64| s.mailbox.message(id).unwrap().unfetched;
+    assert_eq!(ids.iter().map(|id| start_only(&s, *id)).collect::<Vec<_>>(), [true, false, false, false, false, false, false, false]);
+    // 49 of 50 MB are taken: the oldest wouldn't stay.
+    let asked = |s: &Session, message| imap_fetch_request(s, account, message, 5).unwrap().ids;
+    assert!(asked(&s, None).is_empty());
+    assert_eq!(asked(&s, Some(ids[0])), ["7/1/INBOX"], "opened, it comes");
+    // New mail is asked for though the storage is full, and once it came the oldest goes back:
+    // none of it is asked for again.
+    let new = on_imap(&mut s, at, 9, 0, 0);
+    s.mailbox.message_mut(new).unwrap().unfetched = true;
+    assert_eq!(asked(&s, None), ["7/9/INBOX"]);
+    let m = s.mailbox.message_mut(new).unwrap();
+    m.unfetched = false;
+    m.attachments = vec![Attachment::new("plan.bin", "application/octet-stream", vec![7; 7 << 20])];
+    s.run("account.trimDevice", &json!({})).unwrap();
+    assert!(!start_only(&s, new) && start_only(&s, ids[1]) && !start_only(&s, ids[2]));
+    assert!(asked(&s, None).is_empty());
+    // Room again (the owner chose more): what is within the window comes, newest first.
+    s.run("account.deviceLimits", &json!({"storage": PHONE_STORAGE})).unwrap();
+    assert_eq!(asked(&s, None), ["7/2/INBOX", "7/1/INBOX"]);
+}
+
+/// The same for a Microsoft account; on a computer nothing is held back.
+#[test]
+fn a_microsoft_accounts_background_leaves_what_would_not_stay_too() {
+    use super::graph_mail::graph_fetch_request;
+    let (mut s, account, inbox) = graph_session();
+    let old = add(&mut s, account, inbox, 20, 10);
+    s.mailbox.message_mut(old).unwrap().unfetched = true;
+    for days in 1..=6 {
+        add(&mut s, account, inbox, days + 1, 8 << 20);
+    }
+    let new = add(&mut s, account, inbox, 0, 10);
+    s.mailbox.message_mut(new).unwrap().unfetched = true;
+    let asked = |s: &Session| graph_fetch_request(s, account, None, 5).unwrap().ids;
+    let server = |s: &Session, id: u64| s.mailbox.message(id).unwrap().server.as_ref().unwrap().id.clone();
+    assert_eq!(asked(&s), [server(&s, new), server(&s, old)]);
+    s.run("account.deviceLimits", &json!({"storage": MIN_STORAGE})).unwrap();
+    assert_eq!(asked(&s), [server(&s, new)]);
+    assert_eq!(graph_fetch_request(&s, account, Some(old), 1).unwrap().ids, [server(&s, old)]);
+}

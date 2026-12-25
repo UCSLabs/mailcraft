@@ -913,7 +913,7 @@ impl SyncHost {
             // that a pull brings the mail asked for, a new account's first round isn't left for the
             // next one and a background run covers what it would have alone. The owner's go first
             // (and are asked as the owner asks: a sign-in that is needed is said); the rest go at
-            // the end, a background run's quietly. The run under way is never started twice.
+            // the end, quietly: nobody asked for them. The run under way is never started twice.
             let running = inner.sr.running_account();
             let queue = &mut session.driver.round.queue;
             if release {
@@ -924,7 +924,7 @@ impl SyncHost {
             } else {
                 for id in &supported {
                     if running != Some(*id) && !queue.iter().any(|(a, _)| a == id) {
-                        queue.push_back((*id, waiter.is_some()));
+                        queue.push_back((*id, true));
                     }
                 }
             }

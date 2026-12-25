@@ -11,9 +11,9 @@
 //! - **Background.** Between Send/Receive rounds, on a connection that isn't metered and not while
 //!   the owner saves data, a few at a time, the newest messages within the account's window up to
 //!   its Download messages in full (1 MB on the phone): each message is
-//!   asked for within that size, and the batch within [`BACKGROUND_TOTAL`]. It rests while the
-//!   phone's storage is nearly full, so that it never fetches what keeping within the limits
-//!   would take back.
+//!   asked for within that size, and the batch within [`BACKGROUND_TOTAL`]. It leaves out what
+//!   keeping within the phone's storage would take back (the engine's fetch requests do), and
+//!   rests while the phone is past its limits.
 //! - **A search on the server** brings the headers of what it finds into their folders, kept on
 //!   the phone for the session whatever the window says.
 //!
@@ -58,8 +58,6 @@ pub(crate) const OPEN_MOST_BYTES: u64 = 64 << 20;
 /// Most messages a background batch asks for, and most bytes it brings together.
 pub(crate) const BACKGROUND_BATCH: usize = 5;
 pub(crate) const BACKGROUND_TOTAL: u64 = 8 << 20;
-/// The background rests once the mail on the phone takes this share (in percent) of its storage.
-pub(crate) const STORAGE_FULL_PERCENT: u64 = 90;
 /// Most messages a search on the server brings onto the phone in a session.
 pub(crate) const MOST_SEARCH_KEPT: usize = 2_000;
 /// Most results taken from one page of a search, whatever the server sends.
@@ -864,13 +862,12 @@ fn fetched_here(kind: AccountKind) -> bool {
     matches!(kind, AccountKind::Microsoft | AccountKind::Imap)
 }
 
-/// Whether the phone's storage has room for the background to fetch more: below
-/// [`STORAGE_FULL_PERCENT`] of its cap (no cap: always).
+/// Whether the background may fetch more: while the phone is within its limits (none: always). What
+/// it then brings stays, the oldest mail going back to its headers for it.
 pub(crate) fn room_for_more(session: &Session) -> bool {
     let Some(limits) = session.mailbox.device_limits.map(|l| l.clamped()) else { return true };
     let used = session.mailbox.messages.values().map(|m| device_limits::local_bytes(m)).fold(0u64, u64::saturating_add);
-    let full = limits.storage / 100 * STORAGE_FULL_PERCENT;
-    used < full && session.mailbox.messages.len() as u64 <= limits.messages
+    used <= limits.storage && session.mailbox.messages.len() as u64 <= limits.messages
 }
 
 /// A runner the tests swap in.

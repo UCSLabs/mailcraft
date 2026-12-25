@@ -947,7 +947,7 @@ msgstr "Egy kép, amit kértél, egy hónapig megmarad, így az üzenet olvasás
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "A port is a number from 1 to 65535"
-msgstr "A kikötő 1-65535"
+msgstr "A port 1 és 65535 közötti szám"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -22648,7 +22648,7 @@ msgstr "A kulcsai tárolási helye (GnuPG, a rendszer tanúsítványai vagy egy 
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "The port; leave it empty for the usual one"
-msgstr "A kikötő; hagyja üresen a szokásos"
+msgstr "A port; hagyja üresen a szokásoshoz"
 
 #. interface
 #: crates/ui-egui/src/printing.rs

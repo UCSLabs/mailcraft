@@ -218,9 +218,13 @@ internal class AccountsHub(
         if (!syncingNow.value && followUp.getAndSet(false)) start(owner = false)
     }
 
-    /** A round is over: the accounts' page says what went wrong, and so does the list when the owner asked for it. */
-    private suspend fun roundOver() {
-        val asked = askedFor.getAndSet(false)
+    /**
+     * A round is over: the accounts' page says what went wrong, and so does the list when the owner
+     * asked for it. One called off ([finished] is false) while the owner's pull is under way isn't
+     * that pull's: the core goes on with it, and it is the next round's end that says how it went.
+     */
+    private suspend fun roundOver(finished: Boolean) {
+        val asked = (finished || !pulling.get()) && askedFor.getAndSet(false)
         val problem = controller.readSyncState()
         if (asked && problem != null) notice.value = problem
     }
@@ -281,7 +285,7 @@ internal class AccountsHub(
                     syncingNow.value = false
                     startFollowUp()
                 }
-                scope.launch { roundOver() }
+                scope.launch { roundOver(event.finished) }
             }
             is Event.SaveFailed -> if (!savingOff) {
                 controller.setSaveFailed(true)

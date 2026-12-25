@@ -11,7 +11,8 @@
 //!   oldest go back to their headers first, and leave only when that isn't enough. Only mail the
 //!   server has as it is here may leave or be thinned ([`OfflineWindow::server_copies`]): never
 //!   the Outbox, Drafts, a held message, one not uploaded yet or with a change the server hasn't
-//!   heard of, nor the message shown or one fetched this session. Nothing is asked of the server
+//!   heard of, nor the message shown or one fetched this session, nor an IMAP message too large on
+//!   its server to be downloaded whole again. Nothing is asked of the server
 //!   and nothing goes from it: what left is listed again only if it comes within the window. Not
 //!   an undo step.
 
@@ -22,16 +23,22 @@ use mailcraft_model::device_limits::{
 };
 use mailcraft_model::sync::MessageChange;
 use mailcraft_model::{AccountKind, FolderKind, Id, Message, OfflineWindow, Queued};
+use mailcraft_time::Timestamp;
 use serde_json::{Value, json};
 
 use super::bad;
-use super::offline::{content_bytes, thin_these};
+use super::offline::{content_bytes, thin_these, too_large_to_fetch_again};
 use crate::{CmdResult, CommandSpec, Session, p};
 
 /// Most messages one `account.trimDevice` thins or takes off this device.
 const MOST: usize = 100_000;
 /// What a message is counted as on disk beyond its content: its headers, preview and flags.
 pub const HEADER_BYTES: u64 = 1 << 10;
+/// The room a background download is given at least: a phone's whole batch, so that what a message
+/// takes here beyond its size on the server doesn't matter.
+const LEAST_FREE: u64 = 8 << 20;
+/// The same for an account whose Download messages in full names no size: the largest that comes.
+const LARGEST: u64 = 64 << 20;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -40,7 +47,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"storage"?: number (bytes of mail kept on this device, 50 MB to 64 GB), "messages"?: number (messages kept on this device, 2000 to 500000), "defaults"?: number (the version of the phone's defaults the mailbox was moved to), "off"?: true (no limits: a computer's way)} — a device that can't hold a whole mailbox (a phone): mail older than an account's mail to keep offline isn't listed from the server at all, and past either cap the oldest mail goes back to its headers, then leaves this device (never the server, never mail not sent or uploaded yet). With nothing given, changes nothing. Answers {"on": bool, "storage": number, "messages": number, "defaults": number}"#),
         CommandSpec::new("account.trimDevice", "Keep Mail Within This Device's Limits", "File › Info", trim_device)
             .pure()
-            .params(r#"{"most"?: number (default and at most 100000)} — on a device with limits (account.deviceLimits): mail older than its account's mail to keep offline leaves this device (an IMAP account's goes back to its headers and preview); past the cap of messages the oldest leave; past the cap of storage the oldest go back to their headers and preview first, then leave. Only mail the server has as it is here: never the Outbox, Drafts, held mail, mail not uploaded or with a change waiting to go up, the message shown or one fetched this session. Nothing on the server changes. Not an undo step. Answers {"thinned": number, "dropped": number, "bytes": number (estimated, kept after), "messages": number (kept after), "left": number (still to do, past "most")}"#),
+            .params(r#"{"most"?: number (default and at most 100000)} — on a device with limits (account.deviceLimits): mail older than its account's mail to keep offline leaves this device (an IMAP account's goes back to its headers and preview); past the cap of messages the oldest leave; past the cap of storage the oldest go back to their headers and preview first, then leave. Only mail the server has as it is here: never the Outbox, Drafts, held mail, mail not uploaded or with a change waiting to go up, the message shown or one fetched this session, nor an IMAP message too large to be downloaded whole again. Nothing on the server changes. Not an undo step. Answers {"thinned": number, "dropped": number, "bytes": number (estimated, kept after), "messages": number (kept after), "left": number (still to do, past "most")}"#),
     ]
 }
 
@@ -114,13 +121,18 @@ pub fn local_bytes(m: &Message) -> u64 {
     HEADER_BYTES.max(header_bytes(m)).saturating_add(m.subject.len() as u64).saturating_add(content_bytes(m))
 }
 
+/// The bytes of mail on this device.
+fn bytes_here(s: &Session) -> u64 {
+    s.mailbox.messages.values().map(|m| local_bytes(m)).fold(0u64, u64::saturating_add)
+}
+
 /// What a run may bring to this device before the oldest mail has to leave it (#2804): the
 /// messages that fit below both caps, and beyond them enough for new mail to come all the same.
 /// The caps hold during a run too, but for that much. `None` on a computer.
 pub fn room(s: &Session) -> Option<DeviceRoom> {
     let limits = s.mailbox.device_limits?.clamped();
     let here = s.mailbox.messages.values().map(|m| weight(m)).fold(0u64, u64::saturating_add);
-    let bytes = s.mailbox.messages.values().map(|m| local_bytes(m)).fold(0u64, u64::saturating_add);
+    let bytes = bytes_here(s);
     let free = limits.messages.saturating_sub(here).min(limits.storage.saturating_sub(bytes) / BYTES_BROUGHT);
     // (Another account's run of the same round may have used it already.)
     let new = ROOM_FOR_NEW.saturating_sub(here.saturating_sub(limits.messages)).max(LEAST_NEW);
@@ -201,12 +213,15 @@ impl Tally {
     }
 }
 
-/// What keeping within the limits would do, oldest mail first.
-fn plan(s: &Session) -> Vec<(Id, Step)> {
-    let Some(limits) = s.mailbox.device_limits.map(|l| l.clamped()) else { return Vec::new() };
+/// How `m` stands in line to go: by when it came.
+pub(crate) fn age(m: &Message) -> (Timestamp, Id) {
+    (if m.received != 0 { m.received } else { m.date }, m.id)
+}
+
+/// The messages that may go back to their headers or leave this device, oldest first.
+fn may_go(s: &Session) -> Vec<&Message> {
     let mb = &s.mailbox;
     let copies = OfflineWindow::server_copies(mb);
-    let window = OfflineWindow::of(mb, s.now());
     let waiting = waiting_to_go(s);
     // (Only mail of the kinds a phone keeps in step: a Microsoft account's, and an IMAP one's.)
     let of = |kind| mb.accounts.iter().filter(|a| a.kind == kind).map(|a| a.id).collect::<HashSet<Id>>();
@@ -217,15 +232,50 @@ fn plan(s: &Session) -> Vec<(Id, Step)> {
         .map(|m| &**m)
         .filter(|m| (microsoft.contains(&m.account) || imap.contains(&m.account)) && !copies.within(m) && m.returned == 0)
         .filter(|m| !waiting.contains(&m.id) && !s.kept_for_now.contains(&m.id) && !s.sel.messages.contains(&m.id))
+        // (What is here of such a message is all that can be read of it: the server wouldn't give it again.)
+        .filter(|m| !too_large_to_fetch_again(s, m))
         .collect();
-    let age = |m: &Message| if m.received != 0 { m.received } else { m.date };
-    may.sort_by_key(|m| (age(m), m.id));
+    may.sort_by_key(|m| age(m));
+    may
+}
+
+/// The background brings `account`'s messages whole only when they came after this one (`None`:
+/// all of them). An older one wouldn't stay: with it and the newer mail kept whole the storage is
+/// full, and [`plan`] takes the oldest back first, so it would be downloaded again and again.
+/// New mail comes whatever older mail fills the storage with. `None` on a computer.
+pub(crate) fn whole_after(s: &Session, account: Id) -> Option<(Timestamp, Id)> {
+    let storage = s.mailbox.device_limits?.clamped().storage;
+    let needs = super::graph_down::keeps_whole(&s.mailbox, account).unwrap_or(LARGEST).max(LEAST_FREE);
+    let here = bytes_here(s);
+    if here.saturating_add(needs) <= storage {
+        return None;
+    }
+    let releases = |m: &Message| if m.unfetched { 0 } else { content_bytes(m) };
+    let may = may_go(s);
+    let stays = here.saturating_sub(may.iter().map(|m| releases(m)).fold(0u64, u64::saturating_add));
+    let Some(mut free) = storage.checked_sub(stays.saturating_add(needs)) else { return Some((Timestamp::MAX, Id::MAX)) };
+    for m in may.iter().rev() {
+        match free.checked_sub(releases(m)) {
+            Some(left) => free = left,
+            None => return Some(age(m)),
+        }
+    }
+    None
+}
+
+/// What keeping within the limits would do, oldest mail first.
+fn plan(s: &Session) -> Vec<(Id, Step)> {
+    let Some(limits) = s.mailbox.device_limits.map(|l| l.clamped()) else { return Vec::new() };
+    let mb = &s.mailbox;
+    let window = OfflineWindow::of(mb, s.now());
+    let imap: HashSet<Id> = mb.accounts.iter().filter(|a| a.kind == AccountKind::Imap).map(|a| a.id).collect();
+    let may = may_go(s);
     let mut t = Tally {
         steps: Vec::new(),
         gone: HashSet::new(),
         thinned: HashMap::new(),
         count: mb.messages.values().map(|m| weight(m)).fold(0u64, u64::saturating_add),
-        bytes: mb.messages.values().map(|m| local_bytes(m)).fold(0u64, u64::saturating_add),
+        bytes: bytes_here(s),
     };
     // Older than its account's window: not listed on this device at all; an IMAP account's stays
     // as its headers and preview.
@@ -238,11 +288,12 @@ fn plan(s: &Session) -> Vec<(Id, Step)> {
     let mut stays = HashSet::new();
     let in_inbox = |m: &Message| mb.folder(m.folder).is_some_and(|f| f.kind == FolderKind::Inbox);
     for m in may.iter().rev().filter(|m| window.within(m) && in_inbox(m)) {
+        // (The newest one whatever it weighs.)
         let kept = newest.entry(m.folder).or_default();
-        *kept += weight(m);
-        if *kept <= LEAST_NEW {
+        if *kept == 0 || kept.saturating_add(weight(m)) <= LEAST_NEW {
             stays.insert(m.id);
         }
+        *kept = kept.saturating_add(weight(m));
     }
     // Past the cap of messages: the oldest leave.
     for m in may.iter().filter(|m| !stays.contains(&m.id)) {
@@ -282,7 +333,7 @@ fn trim_device(s: &mut Session, v: &Value) -> CmdResult {
     if thinned + dropped > 0 {
         log::info!("device limits: {thinned} message(s) went back to their headers, {dropped} left this device");
     }
-    let bytes = s.mailbox.messages.values().map(|m| local_bytes(m)).fold(0u64, u64::saturating_add);
+    let bytes = bytes_here(s);
     Ok(json!({"thinned": thinned, "dropped": dropped, "bytes": bytes, "messages": s.mailbox.messages.len(), "left": left}))
 }
 
