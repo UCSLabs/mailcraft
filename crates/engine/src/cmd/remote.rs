@@ -815,7 +815,13 @@ pub(crate) fn owns_events(mailbox: &Mailbox) -> impl Fn(&Event) -> bool {
     for c in &mailbox.calendars {
         rows.entry(c.id).or_default().push((c.origin.account, is_own_calendar(mailbox, c)));
     }
+    let mirrors: HashSet<Id> = mailbox.calendars.iter().filter(|c| super::public_folders::is_mirror_row(mailbox, c)).map(|c| c.id).collect();
     move |e| {
+        // (A server's appointment that names no account can't be told from the public folder's
+        // under the same number, [`super::public_folders::holds_on_mirror`].)
+        if e.origin.account == 0 && !e.origin.id.is_empty() && mirrors.contains(&e.calendar) {
+            return false;
+        }
         let Some(rows) = rows.get(&e.calendar) else { return true };
         rows.iter().find(|(account, _)| *account == e.origin.account).or(rows.first()).is_none_or(|(_, own)| *own)
     }
