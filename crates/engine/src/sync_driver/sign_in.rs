@@ -158,6 +158,12 @@ impl Session {
         with.is_none_or(|with| with[usize::from(outgoing)] == self.sign_in_with(account, outgoing))
     }
 
+    /// Whether the job of `account` for `by` went to the server, and with the name, the account has now.
+    pub fn same_sign_in_server(&self, account: Id, by: SignInFor, outgoing: bool) -> bool {
+        let with = self.driver.sign_ins.with.get(&(account, by));
+        with.is_none_or(|with| with[usize::from(outgoing)].0 == self.sign_in_with(account, outgoing).0)
+    }
+
     /// `account`'s incoming server, or its `outgoing` one, let the password in nowhere, saying `no`.
     pub fn note_sign_in_no(&mut self, account: Id, outgoing: bool, no: &SignInNo) {
         let now = self.now();

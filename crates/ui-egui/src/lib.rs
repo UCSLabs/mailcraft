@@ -5384,7 +5384,8 @@ impl MailApp {
     }
 
     /// The owner typed a password for `account`'s incoming server, or its `outgoing` one's own. The
-    /// one before it, which no server called wrong, is kept until a server takes this one.
+    /// one before it, which no server called wrong, is kept until a server takes this one (not for an
+    /// Exchange or JMAP server's account, where nothing gives it back).
     fn type_password(&mut self, account: Id, outgoing: bool, password: mailcraft_model::secret::Secret) {
         let kind = if outgoing { "smtp" } else { "password" };
         let key = self.session.mailbox.account(account).map(|a| Self::secret_key(kind, a)).unwrap_or_default();
@@ -5392,8 +5393,11 @@ impl MailApp {
         let before = held.get(&account).cloned().or_else(|| self.remembered(kind, account)).filter(|before| **before != *password);
         let waits = self.session.password_typed(account, outgoing);
         let known = self.older_passwords.get(&(account, outgoing)).is_some_and(|older| older.key == key);
+        use mailcraft_model::AccountKind::{Exchange, Jmap};
+        let gives_back = |a: &mailcraft_model::Account| !matches!(a.kind, Exchange | Jmap);
         if let Some(before) = before
             && !known
+            && self.session.mailbox.account(account).is_some_and(gives_back)
         {
             self.older_passwords.insert((account, outgoing), OlderPassword { key, password: before, waits });
         }
@@ -7059,8 +7063,12 @@ impl MailApp {
                 // Forget the password so the next try asks again, and the access token so the
                 // next try renews it (the refresh token stays for that).
                 if verdict.forget {
-                    // (Not one typed while the run was under way.)
-                    if let Some(used) = self.sync_password.clone() {
+                    // (Not one typed while the run was under way, nor for a server named since.)
+                    let same = |outgoing| self.session.same_sign_in_server(account, SignInFor::Round, outgoing);
+                    if same(false)
+                        && (own_outgoing || same(true))
+                        && let Some(used) = self.sync_password.clone()
+                    {
                         self.forget_wrong_password(account, false, &used);
                     }
                     // (Kept for a run called off to go on after this Send/Receive's one renewal: the

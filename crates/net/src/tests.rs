@@ -3685,3 +3685,27 @@ fn r4_a_replacement_cut_off_at_its_sign_in_is_tried_again() {
         result.errors
     );
 }
+
+/// Fifth review: a server that cuts every replacement off at its sign-in is shown the password a few
+/// times and no more; one that refuses it, once.
+#[test]
+fn r5_a_replacement_that_never_gets_in_is_bounded() {
+    for (reply, most) in [("DROP", 4), ("NO [LIMIT] too many", 4), ("NO [AUTHENTICATIONFAILED] wrong", 1), ("NO LOGIN failed.", 1), ("BAD what", 1)] {
+        let imap = Fake::imap(batch_inbox());
+        imap.world().hang_up_on = Some("UID FETCH 1:11 (".into());
+        let ask = request(account(Some(&imap), None), local_folders());
+        let mut result = SyncResult::default();
+        let mut scripted = false;
+        sync_as(&ask, Limits::kept_whole(), Host::default(), &AtomicBool::new(false), &mut |piece| {
+            if piece.new_count() != 0 && !scripted {
+                scripted = true;
+                imap.world().password_replies = vec![reply.into(); 100];
+            }
+            result.absorb(piece);
+        });
+        let shown = 100 - imap.world().password_replies.len();
+        eprintln!("{reply}: shown {shown}, {:?} {:?}", result.sign_in_unclear, result.auth_refused);
+        assert!((1..=most).contains(&shown), "{reply}: {shown}");
+        assert_ne!(result.auth_refused, Some(true));
+    }
+}

@@ -357,7 +357,11 @@ fn the_message_on_screen_comes_once_the_sign_in_waits_no_more() {
     }
     assert!(jobs.lock().unwrap().is_empty());
     let m = app.session.mailbox.message(waiting).unwrap().clone();
-    assert_eq!(crate::reading::unfetched_said(&app, &m), "This message isn't on this computer yet. It will download when you're online.");
+    let said = |app: &MailApp| crate::reading::unfetched_said(app, &m);
+    assert_eq!(said(&app), "The server turned down the sign-in for this account. Use Send/Receive to sign in again.");
+    app.type_password(account, false, "another".into());
+    app.drive_fetch();
+    assert_eq!(said(&app), "Only the beginning of this message is here. The rest downloads with the next Send/Receive.");
     app.session.end_sign_in_wait(account, false);
     app.drive_fetch();
     assert_eq!(jobs.lock().unwrap().len(), 1);
@@ -388,4 +392,60 @@ fn a_refused_token_costs_the_one_the_download_went_with_alone() {
         app.drive_fetch();
         assert_eq!(app.tokens.get(&account).map(|t| t.access.as_str()), Some(if renewed { "two" } else { "" }));
     }
+}
+
+// ---- fifth review ----
+
+/// The owner corrects the server while a download from the old one is under way, and gives the same
+/// password again: the old server's refusal is about nothing the account has now.
+#[test]
+fn r5_a_refusal_by_the_server_from_before_does_not_cost_the_password_for_the_new_one() {
+    let (mut app, waiting, jobs) = window(true);
+    let account = app.session.mailbox.message(waiting).unwrap().account;
+    app.run("mail.reply", json!({"id": waiting})).unwrap();
+    app.execute("account.edit", json!({"id": account, "incoming": {"host": "imap.right.example", "port": 993}})).unwrap();
+    app.adopt_password(account, "hunter2".into());
+    let (_, tx) = jobs.lock().unwrap().pop().unwrap();
+    tx.send(GraphFetchResult { account, email: "ada@mail.example".into(), auth_refused: true, ..Default::default() }).unwrap();
+    app.drive_fetch();
+    assert_eq!(app.passwords.get(&account).map(|p| p.as_str()), Some("hunter2"));
+    assert!(!app.jmap_refused.contains(&account));
+}
+
+/// The secret of a download is let go of once nobody can hear of it any more.
+#[test]
+fn r5_a_removed_account_leaves_no_password_with_its_downloads() {
+    let (mut app, waiting, jobs) = window(true);
+    let account = app.session.mailbox.message(waiting).unwrap().account;
+    app.run("mail.reply", json!({"id": waiting})).unwrap();
+    app.execute("account.remove", json!({"id": account, "confirmed": true})).unwrap();
+    assert!(app.session.mailbox.account(account).is_none());
+    answer(&jobs);
+    app.drive_fetch();
+    assert!(!app.fetching.busy());
+    assert!(app.fetching.with.is_empty(), "the removed account's password is still in memory");
+}
+
+/// A run that ends without a word (offline) after a password was typed: what is selected, once the
+/// connection is back and a round was let in, comes by itself.
+#[test]
+fn r5_after_an_offline_run_the_next_round_lets_everything_go_on() {
+    let (mut app, account, waiting, jobs, runs) = r4_window();
+    app.session.sync_progress.full_paused = true;
+    app.start_sync(&json!({"account": account, "password": "good"})).unwrap();
+    app.session.sel.messages = vec![waiting];
+    app.drive_fetch();
+    let off = mailcraft_model::sync::SyncResult { account, errors: vec!["unreachable".into()], ..Default::default() };
+    runs.lock().unwrap().pop().unwrap().send(off).unwrap();
+    app.poll_sync();
+    app.drive_fetch();
+    assert!(jobs.lock().unwrap().is_empty());
+    assert!(app.can_sync_quietly(account));
+    app.start_sync(&json!({"account": account, "quiet": true})).unwrap();
+    let yes = mailcraft_model::sync::SyncResult { account, signed_in: true, partial: true, ..Default::default() };
+    runs.lock().unwrap().pop().unwrap().send(yes).unwrap();
+    app.poll_sync();
+    app.drive_fetch();
+    // (What is selected, and the background, which the run had go on.)
+    assert_eq!(jobs.lock().unwrap().len(), 2);
 }
