@@ -37,10 +37,10 @@ struct Inside {
     refuses: bool,
     /// Removals fail.
     clings: bool,
-    /// A write that is refused leaves a part of the secret there: the store is open.
+    /// A write that is refused leaves a part of the secret there.
     leaves: bool,
-    /// There is no store at all.
-    missing: bool,
+    /// The next write it takes is the last: it is locked after that.
+    once: bool,
     /// The next write panics.
     breaks: bool,
 }
@@ -93,9 +93,11 @@ impl SecretStore for Store {
         if inside.refuses {
             if inside.leaves {
                 inside.kept.insert(key.into(), "a part".into());
+                return Err(SecretError::Refused);
             }
-            return Err(SecretError::Refused);
+            return Err(SecretError::Untouched);
         }
+        inside.refuses = std::mem::take(&mut inside.once);
         inside.kept.insert(key.into(), secret.into());
         Ok(())
     }
@@ -113,10 +115,7 @@ impl SecretStore for Store {
         })
     }
     fn state(&self) -> StoreState {
-        if self.change(|i| i.missing) {
-            return StoreState::Unreachable;
-        }
-        match self.change(|i| (i.refuses && !i.leaves, i.partly)) {
+        match self.change(|i| (i.refuses, i.partly)) {
             (true, _) => StoreState::Shut,
             (_, true) => StoreState::PartlyShut,
             _ => StoreState::Open,
@@ -253,14 +252,36 @@ fn a_late_write_the_store_keeps_is_noted_again() {
     assert!(a.ui.remembered_keys.contains(&refresh));
 }
 
+/// The same, with the account back and signed in again before that: the name is there for the first write
+/// by then, and doesn't go with the second one, which the store doesn't take.
+#[test]
+fn a_late_write_the_store_keeps_stays_noted_when_the_next_one_fails() {
+    let store = Store::default();
+    store.change(|i| i.prompt = true);
+    let (mut a, microsoft, _, refresh, _) = window(&store);
+    a.remember("refresh", microsoft, "first");
+    store.at_prompt();
+    let gone = a.session.mailbox.account(microsoft).cloned().unwrap();
+    a.forget_account_secrets(&gone);
+    assert!(!a.ui.remembered_keys.contains(&refresh));
+    a.remember("refresh", microsoft, "second");
+    store.change(|i| (i.clings, i.once) = (true, true));
+    store.answer(true);
+    settle(&mut a);
+    assert!(store.asked().contains(&format!("set {refresh} second")), "both were tried");
+    assert_eq!(store.kept(&refresh).as_deref(), Some("first"));
+    assert!(a.ui.remembered_keys.contains(&refresh));
+}
+
 /// A write fails half-way, and the store doesn't let go of the part it has: the name stays noted, or is
-/// noted again when its account has gone meanwhile, so that Remove all data finds it (CodeRabbit on
-/// #3287).
+/// noted again when its account has gone meanwhile, so that Remove all data finds it. Though the store is
+/// locked again by then: it was open while it took the part (CodeRabbit on #3287).
 #[test]
 fn a_failed_write_that_leaves_a_part_stays_noted() {
     for removed in [true, false] {
         let store = Store::default();
-        store.change(|i| (i.prompt, i.leaves) = (true, true));
+        // (Locked before and after, where the account stays.)
+        store.change(|i| (i.prompt, i.leaves, i.refuses) = (true, true, !removed));
         let (mut a, microsoft, _, refresh, _) = window(&store);
         a.remember("refresh", microsoft, "renewed");
         store.at_prompt();
@@ -272,19 +293,20 @@ fn a_failed_write_that_leaves_a_part_stays_noted() {
         store.change(|i| i.clings = true);
         store.answer(false);
         settle(&mut a);
+        assert_eq!(store.state(), StoreState::Shut);
         assert!(store.kept(&refresh).is_some() && a.ui.remembered_keys.contains(&refresh), "account removed: {removed}");
         let still = a.tokens.get(&microsoft).map(|t| t.refresh.as_str());
         assert_eq!(still, (!removed).then_some("renewed"), "and the session goes on with it while there is an account");
     }
 }
 
-/// A store that is locked, or that isn't there, took nothing, though it can't remove anything either: no
-/// name is noted for what was never there.
+/// A store that says it took nothing, though it can't remove anything either: no name is noted for what
+/// was never there.
 #[test]
 fn a_store_that_took_nothing_leaves_no_name() {
-    for (missing, removed) in [(false, false), (false, true), (true, false), (true, true)] {
+    for removed in [false, true] {
         let store = Store::default();
-        store.change(|i| (i.prompt, i.refuses, i.clings, i.missing) = (true, true, true, missing));
+        store.change(|i| (i.prompt, i.clings) = (true, true));
         let (mut a, microsoft, _, refresh, _) = window(&store);
         a.remember("refresh", microsoft, "renewed");
         store.at_prompt();
@@ -295,7 +317,7 @@ fn a_store_that_took_nothing_leaves_no_name() {
         }
         store.answer(false);
         settle(&mut a);
-        assert_eq!(a.ui.remembered_keys, Vec::<String>::new(), "missing: {missing}, removed: {removed}");
+        assert_eq!(a.ui.remembered_keys, Vec::<String>::new(), "removed: {removed}");
     }
 }
 

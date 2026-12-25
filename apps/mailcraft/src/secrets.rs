@@ -267,11 +267,14 @@ mod os {
         }
 
         /// Keep `secret` under `<key>#<part>`; where the store finds the entry more than once,
-        /// in each of them.
-        fn write(&self, key: &str, part: &str, secret: &str) -> keyring_core::Result<()> {
-            match self.build(key, part)?.set_password(secret) {
-                Err(Error::Ambiguous(found)) => found.iter().try_for_each(|e| e.set_password(secret)),
-                done => done,
+        /// in each of them. An error comes with whether it shows that nothing was written: the store
+        /// couldn't be opened, or is locked. (One that stopped answering may have written it all the
+        /// same, and so may the first of several entries.)
+        fn write(&self, key: &str, part: &str, secret: &str) -> Result<(), (Error, bool)> {
+            match self.build(key, part).map_err(|e| (e, true))?.set_password(secret) {
+                Err(Error::Ambiguous(found)) => found.iter().try_for_each(|e| e.set_password(secret)).map_err(|e| (e, false)),
+                Err(e @ Error::NoStorageAccess(_)) => Err((e, true)),
+                done => done.map_err(|e| (e, false)),
             }
         }
 
@@ -358,9 +361,9 @@ mod os {
 
         fn set(&self, key: &str, secret: &str) -> Result<(), mailcraft_host::SecretError> {
             // Platform errors may echo the attempted secret, so never return their words.
-            let refused = |e: Error| {
+            let refused = |e: Error, untouched: bool| {
                 self.note(&e);
-                SecretError::Refused
+                if untouched { SecretError::Untouched } else { SecretError::Refused }
             };
             if secret.is_empty() {
                 self.delete(key);
@@ -369,16 +372,16 @@ mod os {
             let pieces = pieces(secret).ok_or(SecretError::TooLong)?;
             self.delete(key);
             for (i, piece) in pieces.iter().enumerate() {
-                if let Err(e) = self.write(key, &i.to_string(), piece) {
+                if let Err((e, unwritten)) = self.write(key, &i.to_string(), piece) {
                     // The count marker is deliberately written last. Clean up even an
                     // incomplete write so an account removal cannot leave token fragments.
                     self.delete(key);
-                    return Err(refused(e));
+                    return Err(refused(e, unwritten && i == 0));
                 }
             }
-            if let Err(e) = self.write(key, "n", &pieces.len().to_string()) {
+            if let Err((e, _)) = self.write(key, "n", &pieces.len().to_string()) {
                 self.delete(key);
-                return Err(refused(e));
+                return Err(refused(e, false));
             }
             Ok(())
         }

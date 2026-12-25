@@ -200,18 +200,13 @@ impl Drop for End<'_> {
 
 /// Have `store` keep `secret`; whether it does, and if not, whether anything of it is left there.
 fn keep(store: &dyn SecretStore, key: &str, secret: &str) -> Ended {
-    let takes_nothing = || matches!(store.state(), StoreState::Shut | StoreState::Unreachable);
-    let closed = takes_nothing();
-    if store.set(key, secret).is_ok() {
-        return Ended::Kept;
-    }
+    let Err(e) = store.set(key, secret) else { return Ended::Kept };
     // A store error can echo its input; never put it in diagnostics. A partial store write must not
     // leave a credential that appears successfully saved.
     log::warn!("couldn't keep a sign-in in the operating system's credential store");
-    // (A store that was closed before and still is took nothing, though it can't say so either: no name is
-    // noted for what was never there. One that was unlocked, took a part and was locked again within this
-    // one write would be missed.)
-    if store.remove(key).is_ok() || (closed && takes_nothing()) { Ended::Refused } else { Ended::Left }
+    // (No name is noted for what was never there. Only the write itself can say so: a store locked before
+    // and after may have been open in between, CodeRabbit on #3287.)
+    if store.remove(key).is_ok() || e == SecretError::Untouched { Ended::Refused } else { Ended::Left }
 }
 
 /// The last write asked for of an entry, while how it ended isn't known.
@@ -426,7 +421,10 @@ impl MailApp {
         let ended = std::mem::take(&mut self.secret_writes.shared.state().ended);
         for (number, key, ended) in ended {
             if ended == Ended::Stayed {
-                // (For Remove all data to find.)
+                // (For Remove all data to find. No newer write takes the name along: it is this one's now.)
+                if let Some(latest) = self.secret_writes.latest.get_mut(&key) {
+                    latest.named = false;
+                }
                 self.index_secret_key(key);
                 continue;
             }
