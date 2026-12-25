@@ -14593,7 +14593,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "只有您可以在窗口中选择此账户如何签名"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "打开"
@@ -14619,6 +14619,12 @@ msgstr "打开和导出"
 #, fuzzy
 msgid "Open Attachment"
 msgstr "打开附件"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Open Attachment With…"
+msgstr "打开附件方式…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14686,6 +14692,12 @@ msgstr "打开邮箱文件"
 msgid "Open Microsoft's page"
 msgstr "打开 Microsoft 的页面"
 
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Open Picture"
+msgstr "打开图片"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -14715,6 +14727,12 @@ msgstr "打开共享日历"
 #, fuzzy
 msgid "Open Shared Calendar…"
 msgstr "打开共享日历…"
+
+#. interface
+#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open With…"
+msgstr "打开方式…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -16102,7 +16120,7 @@ msgstr ""
 "窗格"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reading Pane"
 msgstr "阅读窗格"
@@ -21362,6 +21380,12 @@ msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on 
 msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
 msgstr[0] "日历服务器未接受“{title}”：它保留在此计算机上的日历中。"
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "日历服务器上的内容多于 MailCraft 所显示的内容（文本很长或类别很多），在此处更改会丢失其余内容：请在服务器上更改。"
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
@@ -24741,6 +24765,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "此图片无法下载：{why}。"
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "此图片位于一封加密邮件中。为打开它，MailCraft 会在这台电脑上其已打开文件的文件夹中留下一份解密副本，直到能够将其删除，通常是在 MailCraft 退出时。仍要打开吗？"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -24841,6 +24871,12 @@ msgstr "此次同步大约需要 {needed}。此手机有 {free} 可用空间，M
 #, fuzzy
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
 msgstr "MailCraft 在此系统上找不到可存放带私钥的 S/MIME 证书的位置。"
+
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This system has no window to pick the program a file opens with."
+msgstr "此系统没有用于选择打开文件的程序的窗口。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt
