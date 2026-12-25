@@ -85,6 +85,12 @@ mod saved_search_unread_tests;
 pub mod send_warnings;
 pub mod sender_warnings;
 mod session;
+pub mod sieve;
+pub mod sieve_check;
+#[cfg(test)]
+mod sieve_check_tests;
+#[cfg(test)]
+mod sieve_tests;
 #[cfg(test)]
 mod signed_as_shown_tests;
 #[cfg(test)]

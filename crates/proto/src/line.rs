@@ -22,7 +22,7 @@ pub(crate) struct Wire<S> {
     start: usize,
 }
 
-fn closed() -> ProtoError {
+pub(crate) fn closed() -> ProtoError {
     ProtoError::Io(said!("the server closed the connection"))
 }
 

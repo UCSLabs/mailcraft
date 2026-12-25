@@ -113,6 +113,11 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
             })
             .unwrap_or_default()
     };
+    // (The ManageSieve server the owner named, for an account that has one, #2057.)
+    let sieve = |a: &Account| match (a.sieve_host.trim(), a.sieve_port) {
+        ("", 0) => String::new(),
+        (host, port) => format!("\u{1}sieve={}:{port}", host.to_ascii_lowercase()),
+    };
     // (An own identity provider's sign-in, for an account that has one: the addresses its sign-in,
     // code, verifier, client secret and refresh token go to, the client and the scopes; any change
     // asks again, #1844 review. A Microsoft or Google sign-in's tokens go to their fixed hosts.)
@@ -150,6 +155,7 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
                     + &ews(a)
                     + &zimbra(a)
                     + &dav(a)
+                    + &sieve(a)
                     + &own(a)
                     + &a.goa.as_ref().map(|g| format!("\u{1}goa:{}:{}", f(&g.id), f(&g.provider))).unwrap_or_default()
             )
