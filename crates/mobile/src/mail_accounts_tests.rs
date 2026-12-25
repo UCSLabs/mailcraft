@@ -1135,3 +1135,28 @@ fn a_round_of_the_apps_that_joins_another_keeps_the_wait() {
     assert_eq!(imap_b.world().connections, asked, "the incoming server isn't shown the password");
     assert!(block_on(core.call(move |s| Ok(s.sign_in_trouble(bea, false).is_some()))).unwrap());
 }
+
+/// A rule that copies new mail within its account: once the message is here whole, and once.
+#[test]
+fn a_rule_that_copies_within_the_account_acts_once_the_message_is_whole() {
+    let (imap, smtp) = servers(vec![arrived(1, "", "First", now() - DAY, "Hello")]);
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    round(&core);
+    let archive = block_on(core.call(move |s| Ok(s.mailbox.folder_of_kind(account, FolderKind::Archive).unwrap()))).unwrap();
+    run(
+        &core,
+        "rules.add",
+        json!({"name": "Keep", "server": false, "conditions": [{"type": "subjectContains", "value": "Late"}], "actions": [{"type": "copyTo", "value": archive}]}),
+    );
+    imap.world().mailboxes[0].messages.push(long(2, "Late", now()));
+    round(&core);
+    assert!(listed(&core, FolderKind::Archive).is_empty(), "only its start is here");
+    *platform.net.lock().unwrap() = NetworkKind::Online { metered: false, data_saving: false };
+    eventually("the copy is made", || {
+        core.enqueue_tick();
+        !listed(&core, FolderKind::Archive).is_empty()
+    });
+    round(&core);
+    assert_eq!(listed(&core, FolderKind::Archive), [("Late".to_string(), false)]);
+}

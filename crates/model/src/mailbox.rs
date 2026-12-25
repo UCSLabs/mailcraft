@@ -4582,16 +4582,18 @@ impl Mailbox {
                 // One that copies mail out of its account waits whole for the message: a copy in
                 // another mailbox is made of the whole message, which isn't here yet. It copies once
                 // the message is here, as Outlook's rule on the computer copies new mail into another
-                // account's folder (#566).
+                // account's folder (#566). Nor is one made within an IMAP account of a message that is
+                // only its start here ([`Mailbox::copy_message_marked`]): that waits too (#2804).
+                let imap = self.account(account).is_some_and(|a| a.kind == AccountKind::Imap);
                 let other = |f: &Id| self.folder(*f).is_some_and(|f| f.account != account);
-                let copies_out = waits && rule.actions.iter().any(|a| matches!(a, Action::CopyTo(f) if other(f)));
+                let copies_whole = waits && rule.actions.iter().any(|a| matches!(a, Action::CopyTo(f) if imap || other(f)));
                 // One that moves it out of its account while a rule before it can't tell yet
                 // waits too: in another account, on another server, it would be past that rule's
                 // reach, which may have stopped the rest.
                 let moves_out = waits && unsure && rule.actions.iter().any(|a| matches!(a, Action::MoveTo(f) if other(f)));
-                if copies_out || moves_out {
+                if copies_whole || moves_out {
                     waiting.push(crate::RuleWaiting { rule: rule.id, delete_only: false });
-                    unsure |= copies_out;
+                    unsure |= copies_whole;
                 } else {
                     alert |= rule.alert && ruling == Ruling::Arriving;
                     // (Copied as it first arrived, or there before: years of an Inbox aren't
