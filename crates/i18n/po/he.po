@@ -32921,7 +32921,7 @@ msgstr[1] "ל־{n} חשבונות יש"
 #, fuzzy
 msgid "{n} account has to be signed in again"
 msgid_plural "{n} accounts have to be signed in again"
-msgstr[0] "יש להיכנס מחדש לחשבון {n}"
+msgstr[0] "{n} חשבון דורש כניסה מחדש"
 msgstr[1] "יש להיכנס מחדש ל-{n} חשבונות"
 
 #. interface
