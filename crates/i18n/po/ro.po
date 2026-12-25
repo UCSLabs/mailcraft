@@ -3480,6 +3480,12 @@ msgstr "Calendare și contacte de pe alt server: neconfigurate"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts wait until the mail server accepts the password they share with it."
+msgstr "Calendarele și contactele așteaptă până când serverul de e-mail acceptă parola pe care o au în comun cu acesta."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "Calendare și contacte: neconfigurate"
 

@@ -3475,6 +3475,12 @@ msgstr "Calendários e contatos de outro servidor: não configurados"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts wait until the mail server accepts the password they share with it."
+msgstr "Os calendários e os contatos aguardam até que o servidor de e-mail aceite a senha que compartilham com ele."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "Calendários e contatos: não configurados"
 

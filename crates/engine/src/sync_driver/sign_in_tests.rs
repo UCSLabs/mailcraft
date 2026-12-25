@@ -9,7 +9,7 @@ use serde_json::json;
 
 use crate::Session;
 use crate::cmd::account::{SyncTotals, apply_sync_part};
-use crate::sync_driver::SignInFor::{self, Background, Owner, Round, Send, Watch};
+use crate::sync_driver::SignInFor::{self, Background, Calendars, Opened, Owner, Round, Send, Watch};
 
 const NOW: i64 = 1_791_993_600;
 const MINUTE: i64 = 60;
@@ -36,7 +36,7 @@ fn at(s: &mut Session, now: i64) {
 fn each_wait_is_twice_the_last_up_to_four_hours_and_a_busy_server_s_half_an_hour() {
     for (ask, outgoing, waits) in [
         (true, false, [5, 10, 20, 40, 80, 160, 240, 240]),
-        (false, false, [5, 10, 20, 30, 30, 30, 30, 30]),
+        (false, false, [1, 5, 10, 20, 30, 30, 30, 30]),
         (true, true, [5, 10, 20, 30, 30, 30, 30, 30]),
     ] {
         let (mut s, a) = rig();
@@ -182,21 +182,64 @@ fn queue(s: &mut Session, a: Id, date: i64) {
 }
 
 fn may(s: &Session, a: Id) -> Vec<SignInFor> {
-    [Owner, Round, Send, Background, Watch].into_iter().filter(|by| s.may_sign_in(a, *by)).collect()
+    [Owner, Round, Send, Background, Watch, Opened, Calendars].into_iter().filter(|by| s.may_sign_in(a, *by)).collect()
 }
 
 /// The one place every host asks before it takes a password out to sign in with.
 #[test]
 fn who_may_show_a_server_the_password_after_a_no() {
     let (mut s, a) = rig();
-    assert_eq!(may(&s, a), [Owner, Round, Send, Background, Watch]);
+    let all = [Owner, Round, Send, Background, Watch, Opened, Calendars];
+    assert_eq!(may(&s, a), all);
     s.note_sign_in_no(a, false, &no(false));
+    assert_eq!(may(&s, a), [Owner, Send, Calendars], "busy: the calendars' server may well take it");
+    at(&mut s, NOW + MINUTE);
+    assert_eq!(may(&s, a), [Owner, Round, Send, Opened, Calendars], "the wait is over: a round tries, or what is opened");
+    s.note_sign_in_no(a, false, &no(true));
     assert_eq!(may(&s, a), [Owner, Send]);
-    at(&mut s, NOW + 5 * MINUTE);
-    assert_eq!(may(&s, a), [Owner, Round, Send], "the wait is over: a round tries, and nothing else");
     s.end_sign_in_wait(a, false);
     s.note_sign_in_no(a, true, &no(false));
-    assert_eq!(may(&s, a), [Owner, Round, Background, Watch]);
+    assert_eq!(may(&s, a), [Owner, Round, Background, Watch, Opened, Calendars]);
+    // Another password: the run alone shows it, until the server says something of it.
+    s.end_sign_in_wait(a, true);
+    let answers = [
+        (SyncResult { account: a, partial: true, ..Default::default() }, vec![Owner, Round, Send]),
+        (SyncResult { account: a, ..Default::default() }, vec![Owner, Round, Send, Calendars]),
+        (SyncResult { account: a, sign_in_unclear: Some(no(false)), ..Default::default() }, vec![Owner, Send, Calendars]),
+        (SyncResult { account: a, partial: true, signed_in: true, ..Default::default() }, all.to_vec()),
+    ];
+    for (answer, then) in answers {
+        s.password_typed(a, false);
+        s.run_request(a, Owner).unwrap();
+        assert_eq!(may(&s, a), [Owner, Round, Send]);
+        apply_sync_part(&mut s, &mut SyncTotals::default(), answer).unwrap();
+        assert_eq!(may(&s, a), then);
+    }
+    // The outgoing server's own is another matter, and so is an account without a password.
+    s.run("account.edit", &json!({"id": a, "outgoingOwnSignIn": true, "outgoingUsername": "relay"})).unwrap();
+    s.password_typed(a, true);
+    assert_eq!(may(&s, a), all);
+    s.password_typed(a, false);
+    s.mailbox.account_mut(a).unwrap().oauth = Some(Default::default());
+    assert_eq!(may(&s, a), all);
+}
+
+/// A slip gives way to the password from before it: its waits come back, of the servers it is shown to
+/// alone, and what is still heard of the slip is about nothing.
+#[test]
+fn the_password_from_before_comes_back_with_its_own_waits() {
+    let (mut s, a) = rig();
+    s.run("account.edit", &json!({"id": a, "outgoingOwnSignIn": true, "outgoingUsername": "relay"})).unwrap();
+    s.note_sign_in_no(a, false, &no(true));
+    s.note_sign_in_no(a, true, &no(true));
+    let waits = s.password_typed(a, true);
+    s.end_sign_in_wait(a, false);
+    s.run_request(a, Owner).unwrap();
+    s.password_restored(a, true, waits);
+    assert!(s.sign_in_waits(a, true) && !s.sign_in_waits(a, false));
+    let answer = SyncResult { account: a, smtp_auth_refused: Some(true), signed_in: true, ..Default::default() };
+    apply_sync_part(&mut s, &mut SyncTotals::default(), answer).unwrap();
+    assert!(s.sign_in_waits(a, true));
 }
 
 /// A run that starts by itself: what of it may go, and what its request leaves out.
@@ -297,13 +340,20 @@ fn a_watch_turned_away_waits_by_itself() {
     for wait in [5, 10, 20, 40, 80, 160, 240, 240] {
         at(&mut s, now);
         s.note_watch_no(a, false);
-        assert_eq!(may(&s, a), [Owner, Round, Send, Background]);
+        assert_eq!(may(&s, a), [Owner, Round, Send, Background, Opened, Calendars]);
         now += wait * MINUTE;
         at(&mut s, now - 1);
         assert!(!s.may_sign_in(a, Watch), "{wait}");
         at(&mut s, now);
         assert!(s.may_sign_in(a, Watch), "{wait}");
     }
+    // One long after is the first again.
+    now += 240 * MINUTE;
+    at(&mut s, now);
+    s.note_watch_no(a, false);
+    now += 5 * MINUTE;
+    at(&mut s, now);
+    assert!(s.may_sign_in(a, Watch));
     // The password may be the reason: not before a run was let in, however long that takes.
     s.note_watch_no(a, true);
     at(&mut s, now + 90 * 86_400);
@@ -319,6 +369,7 @@ fn a_watch_turned_away_waits_by_itself() {
     assert!(s.may_sign_in(a, Watch));
     s.note_watch_no(a, true);
     s.password_typed(a, false);
+    s.end_sign_in_wait(a, false);
     assert!(s.may_sign_in(a, Watch));
 }
 

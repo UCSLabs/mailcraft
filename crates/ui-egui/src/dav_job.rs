@@ -352,11 +352,11 @@ impl MailApp {
     }
 
     /// The accounts whose calendars or contacts would go with the mail password while the mail server
-    /// turns that away: it isn't shown again for them either (#2804).
+    /// says a no that may be to it, or hasn't been shown it yet: it isn't shown for them either (#2804).
     pub(crate) fn dav_sign_in_waits(&self) -> Vec<Id> {
         let accounts = self.session.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id);
         accounts
-            .filter(|id| !self.session.may_sign_in(*id, SignInFor::Background) && self.dav_passwords_of(*id).values().any(|(_, mail)| *mail))
+            .filter(|id| !self.session.may_sign_in(*id, SignInFor::Calendars) && self.dav_passwords_of(*id).values().any(|(_, mail)| *mail))
             .collect()
     }
 

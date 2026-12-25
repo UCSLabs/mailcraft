@@ -3477,6 +3477,12 @@ msgstr "Başka bir sunucudaki takvimler ve kişiler: ayarlanmadı"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts wait until the mail server accepts the password they share with it."
+msgstr "Takvimler ve kişiler, posta sunucusu onunla paylaştıkları parolayı kabul edene kadar bekler."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "Takvimler ve kişiler: ayarlanmadı"
 

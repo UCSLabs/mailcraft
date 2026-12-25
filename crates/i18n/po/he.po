@@ -3474,6 +3474,12 @@ msgstr "לוחות שנה ואנשי קשר משרת אחר: לא הוגדרו"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts wait until the mail server accepts the password they share with it."
+msgstr "לוחות השנה ואנשי הקשר ממתינים עד ששרת הדואר יקבל את הסיסמה המשותפת להם ולו."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "לוחות שנה ואנשי קשר: לא הוגדרו"
 

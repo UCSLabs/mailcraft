@@ -344,11 +344,6 @@ impl Windows {
         open.or_else(|| self.out.iter().find(|(_, c)| *c == Some(compose)).map(|(w, _)| *w))
     }
 
-    /// Whether a message is being written in one of them.
-    pub(crate) fn composing(&self) -> bool {
-        self.open.iter().any(|w| w.what.compose().is_some()) || self.out.iter().any(|(_, compose)| compose.is_some())
-    }
-
     /// Whether there is no room for another window.
     pub fn full(&self) -> bool {
         self.open.len().saturating_add(self.out.len()) >= MAX_WINDOWS

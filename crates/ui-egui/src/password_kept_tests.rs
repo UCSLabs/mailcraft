@@ -792,3 +792,147 @@ fn r3_a_wrong_password_typed_in_the_box_does_not_cost_the_kept_one() {
     send(&mut app, &pipe, SyncResult { account: id, auth_refused: Some(true), errors: vec!["sign-in failed".into()], ..Default::default() });
     assert_eq!(kept(&app, &store, id).as_deref(), Some(TYPED), "the password no server called wrong is gone");
 }
+
+// ---- fourth review ----
+
+fn r4_wrong(id: u64) -> SyncResult {
+    SyncResult { account: id, auth_refused: Some(true), errors: vec!["wrong".into()], ..Default::default() }
+}
+
+/// A credential store that refuses (locked, say), and counts what it is asked.
+#[derive(Clone, Default)]
+struct R4Locked(Arc<Mutex<usize>>);
+impl SecretStore for R4Locked {
+    fn get(&self, _: &str) -> Option<String> {
+        None
+    }
+    fn set(&self, _: &str, _: &str) -> Result<(), mailcraft_host::SecretError> {
+        *self.0.lock().unwrap() += 1;
+        Err(mailcraft_host::SecretError::Refused)
+    }
+    fn delete(&self, _: &str) {}
+}
+
+/// `keep_accepted_password` says the system is asked once a run at most.
+#[test]
+fn r4_a_store_that_refuses_is_asked_once_a_run() {
+    let (mut app, id, pipe) = imap_run(&Store::default());
+    let store = R4Locked::default();
+    app.services.secrets = Some(Arc::new(store.clone()));
+    for _ in 0..50 {
+        send(&mut app, &pipe, piece(id, SyncStage::Reading, &[]));
+    }
+    assert_eq!(*store.0.lock().unwrap(), 1);
+}
+
+/// The slip is typed in Account Settings, not in the box.
+#[test]
+fn r4_a_slip_in_account_settings_does_not_cost_the_kept_password() {
+    let store = Store::default();
+    let (mut app, id, pipe) = imap_run(&store);
+    send(&mut app, &pipe, piece(id, SyncStage::Listed, &[]));
+    send(&mut app, &pipe, SyncResult { account: id, signed_in: true, ..Default::default() });
+    assert_eq!(kept(&app, &store, id).as_deref(), Some(TYPED));
+    app.adopt_password(id, "a slip".into());
+    app.start_sync(&json!({"account": id})).unwrap();
+    send(&mut app, &pipe, r4_wrong(id));
+    assert_eq!(kept(&app, &store, id).as_deref(), Some(TYPED));
+}
+
+/// The owner types a slip, then the older password again, and the server now says that one is wrong.
+#[test]
+fn r4_an_older_password_that_is_then_called_wrong_is_not_given_back() {
+    let store = Store::default();
+    let (mut app, id, pipe) = imap_run(&store);
+    send(&mut app, &pipe, unclear(id));
+    app.execute("ui.sync", json!({"account": id, "password": "a slip"})).unwrap();
+    send(&mut app, &pipe, unclear(id));
+    app.execute("ui.sync", json!({"account": id, "password": TYPED})).unwrap();
+    send(&mut app, &pipe, r4_wrong(id));
+    assert_eq!(
+        app.passwords.get(&id).map(|p| p.as_str()),
+        None,
+        "a password its server called wrong goes again by itself: {}",
+        app.can_sync_quietly(id)
+    );
+}
+
+/// A run that only sends is under way with the old password as the owner puts it right in Account
+/// Settings; the outgoing server says the old one is wrong.
+#[test]
+fn r4_a_password_typed_during_a_run_that_only_sends_outlives_the_old_one() {
+    let store = Store::default();
+    let (mut app, id, pipe) = imap_run(&store);
+    send(&mut app, &pipe, unclear(id));
+    app.password_ask_again = None;
+    app.dialog = None;
+    app.run("mail.new", json!({"account": id, "to": "bob@example.org", "subject": "Now", "body": "Hello"})).unwrap();
+    app.execute("compose.send", json!({"confirmed": true})).unwrap();
+    app.start_sync(&json!({"account": id, "quiet": true})).unwrap();
+    app.adopt_password(id, "the new one".into());
+    send(&mut app, &pipe, r4_wrong(id));
+    assert_eq!(app.passwords.get(&id).map(|p| p.as_str()), Some("the new one"));
+}
+
+/// Two accounts are turned away in one Send/Receive of the owner's: both are asked about.
+#[test]
+fn r4_both_accounts_of_a_round_are_asked_about() {
+    let store = Store::default();
+    let (mut app, one, pipe) = imap_run(&store);
+    send(&mut app, &pipe, unclear(one));
+    let added = app.execute("account.add", json!({"email": "bo@mail.example", "incoming": {"host": "imap.mail.example", "port": 993}}));
+    let two = added.unwrap()["id"].as_u64().unwrap();
+    app.passwords.insert(two, "other".into());
+    app.dialog = None;
+    app.password_ask_again = None;
+    for id in [one, two] {
+        app.start_sync(&json!({"account": id})).unwrap();
+        send(&mut app, &pipe, unclear(id));
+    }
+    let mut asked_for = Vec::new();
+    for _ in 0..4 {
+        app.auto_sync();
+        if let Some(crate::dialogs::Dialog::Password { account, .. }) = app.dialog.take() {
+            asked_for.push(account);
+        }
+    }
+    asked_for.sort_unstable();
+    assert_eq!(asked_for, [one, two]);
+}
+
+/// The one from before it was for the account's old server: the new one is never shown it.
+#[test]
+fn an_older_password_is_given_back_only_to_the_server_it_was_for() {
+    let store = Store::default();
+    let (mut app, id, pipe) = imap_run(&store);
+    send(&mut app, &pipe, unclear(id));
+    app.adopt_password(id, "a slip".into());
+    app.execute("account.edit", json!({"id": id, "incoming": {"host": "imap.elsewhere.example", "port": 993}})).unwrap();
+    for (typed, then) in [("another slip", None), ("good", None), ("a third slip", Some("good"))] {
+        app.adopt_password(id, typed.into());
+        if typed != "good" {
+            app.start_sync(&json!({"account": id})).unwrap();
+            send(&mut app, &pipe, r4_wrong(id));
+            assert_eq!(app.passwords.get(&id).map(|p| p.as_str()), then, "{typed}");
+        }
+        // (The old server's, typed there: the new one's first is typed before any run.)
+        if typed == "another slip" {
+            assert!(app.older_passwords.is_empty());
+        }
+    }
+}
+
+/// A message being written in a window of its own takes the keyboard as one in the main window does.
+#[test]
+fn the_password_box_does_not_open_over_a_message_in_its_own_window() {
+    let store = Store::default();
+    let (mut app, id, pipe) = imap_run(&store);
+    app.dialog = None;
+    app.run("mail.new", json!({})).unwrap();
+    let writing = app.session.compose.as_ref().unwrap().id;
+    crate::windows::compose_window::pop_out(&mut app, writing).unwrap();
+    assert!(app.windows.of_compose(writing).is_some());
+    send(&mut app, &pipe, unclear(id));
+    app.auto_sync();
+    assert!(app.dialog.is_none());
+}

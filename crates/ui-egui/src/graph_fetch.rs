@@ -75,6 +75,8 @@ pub struct Fetching {
     /// What the background brought that isn't taken in yet, under which opening: taken in a few
     /// messages at a time over the next frames ([`MailApp::take_in_leftover`]).
     leftover: Option<(u64, GraphFetchResult)>,
+    /// The secret an IMAP account's fetch under way signs in with: what its server says is about that one.
+    with: std::collections::HashMap<SignInFor, mailcraft_model::secret::Secret>,
 }
 
 impl Fetching {
@@ -98,6 +100,7 @@ impl Fetching {
         }
         self.background = None;
         self.leftover = None;
+        self.with.clear();
         self.progress.clear();
     }
 }
@@ -128,6 +131,12 @@ enum Way {
     Jmap(String),
     Ews(String),
     Imap(String),
+}
+
+impl Way {
+    fn imap_secret(&self) -> Option<mailcraft_model::secret::Secret> {
+        if let Way::Imap(secret) = self { Some(secret.as_str().into()) } else { None }
+    }
 }
 
 /// The secret an IMAP account's fetch goes with (#653): a token of this session that is still
@@ -259,8 +268,9 @@ impl MailApp {
             return false;
         };
         let cancel = Arc::new(AtomicBool::new(false));
+        let with = way.imap_secret();
         let Some(answer) = self.hand_over(account, way, messages, 1, cancel.clone()) else { return false };
-        self.session.sign_in_begins(account, SignInFor::Owner);
+        self.fetch_begins(account, SignInFor::Owner, with);
         // What these take the place of is called off: nobody waits for it now. The message open
         // in the reading pane, if it was of it, is asked for again once these are here.
         if let Some((before, _, called_off, _)) = self.fetching.now.replace((messages.to_vec(), self.session.openings(), cancel, answer)) {
@@ -268,6 +278,15 @@ impl MailApp {
             self.session.fetch_replaced(&before, messages);
         }
         true
+    }
+
+    /// A fetch of `account` for `by` begins, that signs in `with` this if it is an IMAP account's.
+    fn fetch_begins(&mut self, account: Id, by: SignInFor, with: Option<mailcraft_model::secret::Secret>) {
+        self.session.sign_in_begins(account, by);
+        match with {
+            Some(with) => self.fetching.with.insert(by, with),
+            None => self.fetching.with.remove(&by),
+        };
     }
 
     /// Hand the host a fetch of `account`'s messages: `messages` alone, or, when there are none,
@@ -312,9 +331,17 @@ impl MailApp {
         if self.session.fetch_accounts(host_fetches).is_empty() {
             return;
         }
-        // The message the reading pane shows, at once.
+        // The message the reading pane shows, at once. (Moving through the list isn't the owner asking
+        // for a sign-in: while that waits, the message says that it isn't here, and comes after.)
         if let Some((account, m)) = self.session.fetch_shown(self.fetching.now.is_some()) {
-            self.fetch_now(account, &[m]);
+            if self.session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Imap)
+                && !self.session.may_sign_in(account, SignInFor::Opened)
+            {
+                self.session.driver.fetch.offline = true;
+                self.session.driver.fetch.opened = None;
+            } else {
+                self.fetch_now(account, &[m]);
+            }
         }
         // The background, a few at a time.
         let now = now_ms();
@@ -341,8 +368,9 @@ impl MailApp {
             } else {
                 BATCH
             };
+            let with = way.imap_secret();
             let Some(answer) = self.hand_over(account, way, &[], most, cancel.clone()) else { continue };
-            self.session.sign_in_begins(account, SignInFor::Background);
+            self.fetch_begins(account, SignInFor::Background, with);
             self.fetching.cancel = cancel;
             self.fetching.background = Some((account, self.session.openings(), answer));
             return;
@@ -484,19 +512,25 @@ impl MailApp {
         let account = result.account;
         let Some(a) = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap) else { return };
         let password = a.oauth.is_none();
-        // (After a no that doesn't call it wrong the password is kept, and shown again later. One to a
-        // password the owner has typed another in place of costs the new one nothing.)
-        if !self.session.note_download(account, by, result) || !result.auth_refused {
+        // (After a no that doesn't call it wrong the password is kept, and shown again later.)
+        let as_now = self.session.note_download(account, by, result);
+        let with = self.fetching.with.remove(&by);
+        if !result.auth_refused {
             return;
         }
         if !password {
-            if let Some(tokens) = self.tokens.get_mut(&account) {
+            if as_now && let Some(tokens) = self.tokens.get_mut(&account) {
                 tokens.access.clear();
             }
             return;
         }
-        self.jmap_refused.insert(account);
-        self.forget_wrong_password(account, false);
+        // (One to a password the owner has typed another in place of costs the new one nothing.)
+        if let Some(with) = with {
+            self.forget_wrong_password(account, false, &with);
+        }
+        if !self.passwords.contains_key(&account) {
+            self.jmap_refused.insert(account);
+        }
     }
 
     /// Cancel: the background stops after the message in hand (at once where the host calls the

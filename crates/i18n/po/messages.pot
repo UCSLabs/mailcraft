@@ -2888,6 +2888,11 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
+msgid "Calendars and contacts wait until the mail server accepts the password they share with it."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
 msgid "Calendars and contacts: not set up"
 msgstr ""
 

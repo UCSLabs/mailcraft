@@ -3383,6 +3383,12 @@ msgstr "Agenda's en contactpersonen van een andere server: niet ingesteld"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts wait until the mail server accepts the password they share with it."
+msgstr "Agenda's en contactpersonen wachten tot de mailserver het wachtwoord accepteert dat ze ermee delen."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "Agenda's en contactpersonen: niet ingesteld"
 

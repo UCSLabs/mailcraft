@@ -15,6 +15,8 @@
 //! - It ends when the server lets the password in, and when the owner types one
 //!   ([`Session::password_typed`]). A changed server or user name, and a sign-in without a password,
 //!   end it by themselves.
+//! - A password that was just typed is shown by one job, the run, until a server says something of it:
+//!   the others wait ([`Session::password_untried`]).
 //! - A no to the watch alone says nothing of rounds, which may be let in ([`Session::note_watch_no`]).
 //!
 //! Nothing here depends on the protocol: any account with an incoming or outgoing server and a
@@ -23,7 +25,7 @@
 use std::collections::{HashMap, HashSet};
 
 use mailcraft_model::sync::{GraphFetchResult, SignInNo, SyncRequest, SyncResult};
-use mailcraft_model::{Account, Id, SignInWait};
+use mailcraft_model::{Account, AccountKind, Id, SignInWait};
 
 use crate::{CmdError, Session};
 
@@ -40,6 +42,10 @@ pub enum SignInFor {
     Background,
     /// The watch for new mail.
     Watch,
+    /// The message the owner moves to in the list.
+    Opened,
+    /// Calendars and contacts whose server takes the mail password.
+    Calendars,
 }
 
 /// A server that turned the watch for new mail away.
@@ -59,6 +65,9 @@ pub struct SignInDriver {
     watch: HashMap<Id, WatchNo>,
     /// How many times a password was typed for an account's incoming server, or its outgoing one.
     typed: HashMap<(Id, bool), u32>,
+    /// The accounts whose password is another since, of which the incoming server has said nothing
+    /// yet, and whether a run that went with it is over without a word (no connection, say).
+    untried: HashMap<Id, bool>,
     /// What each of an account's jobs under way signs in with ([`Session::sign_in_with`]).
     with: HashMap<(Id, SignInFor), [(String, u32); 2]>,
 }
@@ -68,6 +77,7 @@ impl SignInDriver {
         self.watch.retain(|a, _| !gone.contains(a));
         self.typed.retain(|(a, _), _| !gone.contains(a));
         self.with.retain(|(a, _), _| !gone.contains(a));
+        self.untried.retain(|a, _| !gone.contains(a));
     }
 }
 
@@ -78,13 +88,23 @@ impl Session {
             SignInFor::Owner => true,
             SignInFor::Round => !self.sign_in_waits(account, false),
             SignInFor::Send => !self.sign_in_waits(account, true),
-            SignInFor::Background => self.sign_in_trouble(account, false).is_none(),
+            SignInFor::Background => self.password_untried(account).is_none() && self.sign_in_trouble(account, false).is_none(),
+            SignInFor::Opened => self.password_untried(account).is_none() && !self.sign_in_waits(account, false),
+            // (Another server's: only a password that may be wrong keeps them from it.)
+            SignInFor::Calendars => self.password_untried(account) != Some(false) && self.sign_in_trouble(account, false).is_none_or(|w| !w.ask),
             SignInFor::Watch => {
                 let now = self.now();
                 let held = self.driver.sign_ins.watch.get(&account).is_some_and(|w| !w.may || (w.since <= now && now < w.until));
-                !held && self.sign_in_trouble(account, false).is_none()
+                !held && self.may_sign_in(account, SignInFor::Background)
             }
         }
+    }
+
+    /// Whether the password of `account` is one its incoming server has said nothing of yet, and then
+    /// whether a run with it is over.
+    fn password_untried(&self, account: Id) -> Option<bool> {
+        self.mailbox.account(account).filter(|a| a.signs_in_with_password())?;
+        self.driver.sign_ins.untried.get(&account).copied()
     }
 
     /// What a run of `account` nobody asked for may do now: all of it, or only send while the
@@ -141,6 +161,9 @@ impl Session {
     /// `account`'s incoming server, or its `outgoing` one, let the password in nowhere, saying `no`.
     pub fn note_sign_in_no(&mut self, account: Id, outgoing: bool, no: &SignInNo) {
         let now = self.now();
+        if !outgoing {
+            self.driver.sign_ins.untried.remove(&account);
+        }
         if let Ok(a) = self.mailbox.account_mut(account)
             && a.signs_in_with_password()
         {
@@ -163,8 +186,11 @@ impl Session {
     /// That server let the password in, or refused it for good (it is asked for anyway): nothing waits
     /// for it any more.
     pub fn end_sign_in_wait(&mut self, account: Id, outgoing: bool) {
-        if !outgoing && let Some(w) = self.driver.sign_ins.watch.get_mut(&account) {
-            w.may = true;
+        if !outgoing {
+            self.driver.sign_ins.untried.remove(&account);
+            if let Some(w) = self.driver.sign_ins.watch.get_mut(&account) {
+                w.may = true;
+            }
         }
         if self.mailbox.account_mut(account).is_ok_and(|a| a.end_sign_in_wait(outgoing)) {
             self.mailbox_changed();
@@ -176,22 +202,30 @@ impl Session {
     /// waits as they were, for [`Session::password_restored`].
     pub fn password_typed(&mut self, account: Id, outgoing: bool) -> Vec<SignInWait> {
         let Some(a) = self.mailbox.account(account) else { return Vec::new() };
-        let (shared, waits) = (!a.outgoing_own_sign_in, a.sign_in_waits.clone());
+        let (shared, imap) = (!a.outgoing_own_sign_in, a.kind == AccountKind::Imap && a.incoming.is_some());
+        let shown = |w: &SignInWait| w.outgoing == outgoing || (!outgoing && shared);
+        let waits = a.sign_in_waits.iter().filter(|w| shown(w)).cloned().collect();
         for outgoing in [Some(outgoing), (!outgoing && shared).then_some(true)].into_iter().flatten() {
-            *self.driver.sign_ins.typed.entry((account, outgoing)).or_default() += 1;
+            let typed = self.driver.sign_ins.typed.entry((account, outgoing)).or_default();
+            *typed = typed.saturating_add(1);
             self.end_sign_in_wait(account, outgoing);
         }
         if !outgoing {
             self.driver.sign_ins.watch.remove(&account);
+            if imap {
+                self.driver.sign_ins.untried.insert(account, false);
+            }
         }
         waits
     }
 
     /// The password typed since was wrong, and the one before it, which no server called wrong, is
-    /// the account's again: so are its `waits`.
-    pub fn password_restored(&mut self, account: Id, waits: Vec<SignInWait>) {
+    /// the account's again (its `outgoing` server's own): so are its `waits`. What jobs under way
+    /// still hear is about the wrong one.
+    pub fn password_restored(&mut self, account: Id, outgoing: bool, waits: Vec<SignInWait>) {
+        self.password_typed(account, outgoing);
         if let Ok(a) = self.mailbox.account_mut(account) {
-            a.sign_in_waits = waits;
+            a.sign_in_waits.extend(waits);
             self.mailbox_changed();
         }
     }
@@ -279,6 +313,12 @@ impl Session {
             if let Some(no) = no {
                 self.note_sign_in_no(account, outgoing, &no);
             }
+        }
+        if !result.partial
+            && self.still_so(account, SignInFor::Round, false)
+            && let Some(over) = self.driver.sign_ins.untried.get_mut(&account)
+        {
+            *over = true;
         }
         // The incoming server took the very password the outgoing one said no to: it isn't wrong.
         if result.signed_in

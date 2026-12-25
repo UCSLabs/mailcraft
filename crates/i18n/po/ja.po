@@ -3468,6 +3468,12 @@ msgstr "別のサーバーの予定表と連絡先: 未設定"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts wait until the mail server accepts the password they share with it."
+msgstr "予定表と連絡先は、共通のパスワードがメール サーバーに受け入れられるまで待機しています。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "予定表と連絡先: 未設定"
 

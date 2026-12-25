@@ -3475,6 +3475,12 @@ msgstr "კალენდრები და კონტაქტები ს
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts wait until the mail server accepts the password they share with it."
+msgstr "კალენდრები და კონტაქტები ელოდება, სანამ საფოსტო სერვერი მიიღებს მათთან საერთო პაროლს."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "კალენდრები და კონტაქტები: არ არის დაყენებული"
 

@@ -3466,6 +3466,12 @@ msgstr "其他服务器上的日历和联系人：未设置"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts wait until the mail server accepts the password they share with it."
+msgstr "日历和联系人正在等待邮件服务器接受它们共用的密码。"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "日历和联系人：未设置"
 

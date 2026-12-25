@@ -129,10 +129,15 @@ fn a_job_with_the_mail_password_waits_while_the_mail_server_turns_it_away() {
         a.session.note_sign_in_no(id, false, &mailcraft_model::sync::SignInNo { said: "LOGIN failed.".into(), ask: true });
         a.dav_tick();
         assert_eq!(*started.lock().unwrap(), usize::from(separate));
+        let said = crate::dav_settings::status(&a, a.session.mailbox.account(id).unwrap()).unwrap_or_default();
+        assert_eq!(said.contains("wait until the mail server accepts the password"), !separate, "{said}");
         a.session.end_sign_in_wait(id, false);
         a.dav.next = 0.0;
         a.dav_tick();
         assert_eq!(*started.lock().unwrap(), 1);
+        // A mail server that is only busy says nothing of the password: these go on.
+        a.session.note_sign_in_no(id, false, &mailcraft_model::sync::SignInNo { said: "[UNAVAILABLE]".into(), ask: false });
+        assert!(a.dav_sign_in_waits().is_empty());
     }
 }
 

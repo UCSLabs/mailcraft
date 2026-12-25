@@ -14,6 +14,9 @@ use crate::sync::SignInNo;
 /// How long the first wait is, in seconds; each after it is twice as long. Servers lock an account
 /// after a handful of tries within minutes.
 pub const FIRST_WAIT: i64 = 300;
+/// The one before those when the server gave a reason that isn't the password, or the connection was
+/// cut off or timed out: a passing one costs a minute, one that comes again what any no does.
+const PASSING_WAIT: i64 = 60;
 /// The longest wait: when the password may be the reason.
 pub const MOST_WAIT: i64 = 4 * 3600;
 /// The longest for an outgoing server, whose owner waits for mail to go, and for one that is busy.
@@ -100,7 +103,11 @@ impl Account {
             ask: no.ask,
             tries: tries.saturating_add(1),
             since: now,
-            until: now.saturating_add(wait_after(tries, most)),
+            until: now.saturating_add(if no.ask {
+                wait_after(tries, most)
+            } else {
+                tries.checked_sub(1).map_or(PASSING_WAIT, |tries| wait_after(tries, most))
+            }),
         };
         self.end_sign_in_wait(outgoing);
         self.sign_in_waits.push(wait);

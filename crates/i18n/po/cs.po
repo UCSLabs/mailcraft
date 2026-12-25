@@ -3480,6 +3480,12 @@ msgstr "Kalendáře a kontakty z jiného serveru: nenastaveno"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts wait until the mail server accepts the password they share with it."
+msgstr "Kalendáře a kontakty čekají, až poštovní server přijme heslo, které s ním sdílejí."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "Kalendáře a kontakty: nenastaveno"
 
