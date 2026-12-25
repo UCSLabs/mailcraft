@@ -34,6 +34,8 @@ jobs:
       # The emulator image: Android 15's test image (AOSP ATD, x86_64), without Google's apps.
       IMAGE: system-images;android-35;aosp_atd;x86_64
       ANDROID_SERIAL: emulator-5554
+      # Made up, no registration of anyone's: with none, the build offers no Google to test.
+      MAILCRAFT_GOOGLE_ANDROID_CLIENT_ID: 0000-placeholder.apps.googleusercontent.com
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,8 +83,8 @@ jobs:
             sleep 1
           done
           grep -q "Graph stand-in at" "$RUNNER_TEMP/standin.log"
-          # (The Graph stand-in, and the IMAP and SMTP servers beside it.)
-          for port in 8780 8781 8782; do
+          # (The Graph stand-in, and the two pairs of IMAP and SMTP servers beside it.)
+          for port in 8780 8781 8782 8783 8784; do
             "$ANDROID_HOME/platform-tools/adb" reverse "tcp:$port" "tcp:$port"
           done
       - name: The end-to-end test

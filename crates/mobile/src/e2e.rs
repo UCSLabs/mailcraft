@@ -6,8 +6,8 @@
 //! the device's own loopback address, which `adb reverse` joins to the computer's. The sign-in
 //! page is named at an address that is never found, for the instrumented test to play. No domain
 //! is looked up either: the one mail account with a password the run adds (#2804) is at the
-//! stand-in's IMAP and SMTP servers, on the same loopback address. Nothing
-//! reaches Microsoft or any real account; a release build never has this module (the Android
+//! stand-in's IMAP and SMTP servers, on the same loopback address, and so is Google's sign-in and
+//! the mail of the account it adds. Nothing reaches Microsoft, Google or any real account; a release build never has this module (the Android
 //! build refuses to make one with `mailcraft.e2e` set).
 
 // The token the stand-in takes: a made-up word, no service's.
@@ -30,6 +30,12 @@ pub(crate) fn route() -> Result<(), CoreError> {
 /// Where the stand-in's IMAP and SMTP servers listen (`examples/standin.rs`).
 #[cfg(not(test))]
 const MAIL_PORTS: (u16, u16) = (8781, 8782);
+
+/// Where a Google account of the run has its mail, in the place of Gmail's two servers.
+#[cfg(not(test))]
+pub(crate) fn google_servers() -> [mailcraft_model::Server; 2] {
+    [8783, 8784].map(|port| mailcraft_model::Server { host: "127.0.0.1".into(), port, security: mailcraft_model::Security::None })
+}
 
 /// What the look-up of a domain's mail servers finds: the stand-in's, whatever the domain.
 #[cfg(not(test))]

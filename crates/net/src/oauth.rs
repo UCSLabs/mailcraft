@@ -409,14 +409,10 @@ impl Endpoints {
                     lesser,
                 }
             }
-            OAuthProvider::Google => Endpoints {
-                authorize: GOOGLE_AUTHORIZE.into(),
-                token: GOOGLE_TOKEN.into(),
-                scope: GOOGLE_SCOPE.into(),
-                consent: String::new(),
-                fewer: String::new(),
-                lesser: String::new(),
-            },
+            OAuthProvider::Google => {
+                let (authorize, token) = google_login();
+                Endpoints { authorize, token, scope: GOOGLE_SCOPE.into(), ..Endpoints::default() }
+            }
             // The owner's own identity provider: its addresses are the account's own settings,
             // and it is asked for mail and nothing else (it has no Microsoft Graph).
             OAuthProvider::Custom => {
@@ -436,6 +432,15 @@ fn microsoft_login() -> (String, String) {
         return (crate::graph::standin::STAND_IN_PAGE.to_string(), base);
     }
     (MICROSOFT_LOGIN.to_string(), MICROSOFT_LOGIN.to_string())
+}
+
+/// Google's sign-in page and its token endpoint: its own, always, with [`microsoft_login`]'s one exception.
+fn google_login() -> (String, String) {
+    #[cfg(any(test, feature = "stand-in"))]
+    if let Some(base) = crate::graph::standin::routed_everywhere() {
+        return (format!("{}/google/authorize", crate::graph::standin::STAND_IN_PAGE), format!("{base}/google/oauth2/v2.0/token"));
+    }
+    (GOOGLE_AUTHORIZE.to_string(), GOOGLE_TOKEN.to_string())
 }
 
 /// Sign the owner in on the provider's page and bring back the tokens for the mail servers.

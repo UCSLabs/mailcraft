@@ -88,7 +88,7 @@ mod messages;
 mod people;
 mod search;
 mod send;
-mod signin;
+pub mod signin;
 mod todo;
 
 pub use changes::Fault;
@@ -128,10 +128,10 @@ thread_local! {
     static LOOPBACK_TOKENS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Whether a test on this thread let a Microsoft sign-in go to a fake mail server on this
-/// computer ([`allow_loopback_tokens`]).
+/// Whether a test on this thread let a sign-in go to a fake mail server on this computer
+/// ([`allow_loopback_tokens`]), or the whole process speaks to a stand-in ([`route_this_process`]).
 pub(crate) fn loopback_tokens_allowed() -> bool {
-    LOOPBACK_TOKENS.with(std::cell::Cell::get)
+    LOOPBACK_TOKENS.with(std::cell::Cell::get) || routed_everywhere().is_some()
 }
 
 /// A Microsoft account's token may go to a fake IMAP or SMTP server on this computer, from this
@@ -2109,6 +2109,10 @@ impl State {
         // The sign-in's token endpoint, for a client pointed here as a whole (`route_this_process`).
         if signin::is_token_endpoint(&asked.path) {
             return Ok(self.token(asked));
+        }
+        // Google's address for giving a sign-in back (RFC 7009), likewise: whatever is given is taken.
+        if asked.path == ["google", "revoke"] {
+            return Ok((200, None));
         }
         if asked.header("authorization") != format!("Bearer {}", self.token) {
             return Err(refuse(401, "InvalidAuthenticationToken", "Access token validation failure."));

@@ -9,7 +9,8 @@
 //! (a phone keeps only the last month), and one message the run opens ([`E2E_SUBJECT`]). Its token
 //! endpoint (`/{tenant}/oauth2/v2.0/token`) signs the run's app in as the owner. Beside it are an
 //! IMAP server on port 8781 and an SMTP server on 8782 (#2804) for [`IMAP_USER`]; what is sent
-//! through the one arrives in the Inbox of the other.
+//! through the one arrives in the Inbox of the other. Another pair, on 8783 and 8784, takes the
+//! token of whoever signs in at `/google/oauth2/v2.0/token`, and no password: Google mail's part.
 //!
 //! It listens on 127.0.0.1 only (there is no way to ask for another address), takes the bearer
 //! token it prints, and holds synthetic `example.org` data: an Inbox with mail, a folder, a
@@ -17,6 +18,7 @@
 //! this machine. Stop it with Ctrl-C.
 
 use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, ImapWorld, SmtpWorld};
+use mailcraft_net::graph::standin::signin::GOOGLE_OWNER;
 use mailcraft_net::graph::standin::{StandIn, TOKEN};
 
 /// A moment in the stand-in's own clock (2026-09-21), so that what it holds is the same every run.
@@ -30,6 +32,8 @@ const IMAP_USER: &str = "ada@lumen.example";
 const IMAP_PASSWORD: &str = "an invented password";
 const IMAP_PORT: u16 = 8781;
 const SMTP_PORT: u16 = 8782;
+/// Google mail's two, for `GOOGLE_OWNER` with the stand-in's token.
+const GOOGLE_PORTS: (u16, u16) = (8783, 8784);
 
 fn main() -> Result<(), String> {
     let mut port: u16 = 0;
@@ -62,7 +66,12 @@ fn main() -> Result<(), String> {
             m.preview = E2E_BODY.into();
         });
     }
-    let mail = if e2e { Some(mail_servers().map_err(|e| format!("can't listen on 127.0.0.1:{IMAP_PORT} and {SMTP_PORT}: {e}"))?) } else { None };
+    let mut mail = Vec::new();
+    if e2e {
+        for (ports, user, token) in [((IMAP_PORT, SMTP_PORT), IMAP_USER, ""), (GOOGLE_PORTS, GOOGLE_OWNER, TOKEN)] {
+            mail.push(mail_servers(ports, user, token).map_err(|e| format!("can't listen on 127.0.0.1:{} and {}: {e}", ports.0, ports.1))?);
+        }
+    }
     println!("Graph stand-in at {}/v1.0 (loopback only)", standin.url());
     println!("Authorization: Bearer {TOKEN}");
     println!("owner: owner@example.org; Ctrl-C to stop");
@@ -78,7 +87,7 @@ fn main() -> Result<(), String> {
             }
             seen = state.requests.len();
             drop(state);
-            if let Some((imap, smtp)) = &mail {
+            for (imap, smtp) in &mail {
                 deliver(imap, smtp);
             }
             std::thread::sleep(std::time::Duration::from_millis(500));
@@ -88,17 +97,21 @@ fn main() -> Result<(), String> {
     }
 }
 
-/// The IMAP and SMTP servers of the end-to-end run, with one message in the Inbox.
-fn mail_servers() -> std::io::Result<(FakeImap, FakeSmtp)> {
+/// The IMAP and SMTP servers of an account of the end-to-end run, with one message in the Inbox: `user`
+/// signs in with `token`, or with the run's password when there is none.
+fn mail_servers(ports: (u16, u16), user: &str, token: &str) -> std::io::Result<(FakeImap, FakeSmtp)> {
+    // (A password nobody types, for the one that takes the token.)
+    let password = if token.is_empty() { IMAP_PASSWORD } else { "the token alone is taken" };
     let message = format!(
-        "From: Bob Lumen <bob@example.org>\r\nTo: {IMAP_USER}\r\nSubject: The keys to the boathouse\r\nMessage-ID: <keys@example.org>\r\n\
+        "From: Bob Lumen <bob@example.org>\r\nTo: {user}\r\nSubject: The keys to the boathouse\r\nMessage-ID: <keys@example.org>\r\n\
          Content-Type: text/plain\r\n\r\nThe keys are under the blue pot by the door.\r\n"
     );
     let imap = Fake::imap_on(
-        IMAP_PORT,
+        ports.0,
         ImapWorld {
-            user: IMAP_USER.into(),
-            password: IMAP_PASSWORD.into(),
+            user: user.into(),
+            password: password.into(),
+            token: token.into(),
             uidplus: true,
             can_move: true,
             mailboxes: vec![
@@ -109,7 +122,8 @@ fn mail_servers() -> std::io::Result<(FakeImap, FakeSmtp)> {
             ..Default::default()
         },
     )?;
-    let smtp = Fake::smtp_on(SMTP_PORT, SmtpWorld { user: IMAP_USER.into(), password: IMAP_PASSWORD.into(), auth: true, ..Default::default() })?;
+    let smtp =
+        Fake::smtp_on(ports.1, SmtpWorld { user: user.into(), password: password.into(), token: token.into(), auth: true, ..Default::default() })?;
     Ok((imap, smtp))
 }
 

@@ -104,7 +104,11 @@ class EndToEndTest {
         compose.onAllNodes(hasText(MAIL_SUBJECT)).onFirst().performClick()
         waitFor(hasText(MAIL_BODY, substring = true))
         write()
-        // What went out over SMTP arrives in the Inbox, and is told of as new mail.
+        arrives()
+    }
+
+    /** What went out over SMTP arrives in the Inbox, and is told of as new mail. */
+    private fun arrives() {
         val manager = context.getSystemService(NotificationManager::class.java)
         waitForValue(SYNC_WAIT) {
             askEveryNowAndThen()
@@ -145,22 +149,62 @@ class EndToEndTest {
         click("Microsoft account")
         waitFor(hasText("Sign in with Microsoft"))
         compose.onAllNodes(hasText("Sign in with Microsoft")).onFirst().performClick()
-        val asked = waitForValue(SIGN_IN_WAIT) { page.asked.get() }
-        assertEquals("the page goes to the stand-in's name, never Microsoft's", STAND_IN_PAGE_HOST, asked.host)
+        comeBack(page, scenario, "code" to "stand-in-code")
+    }
+
+    /** The page as the app asked for it, and the app back from it with [answer]. */
+    private fun comeBack(
+        page: SignInPageStandIn,
+        scenario: ActivityScenario<MainActivity>,
+        answer: Pair<String, String>,
+    ): Uri {
+        val asked = waitForValue(SIGN_IN_WAIT) { page.asked.getAndSet(null) }
+        assertEquals("the page goes to the stand-in's name, never a provider's", STAND_IN_PAGE_HOST, asked.host)
         val state = asked.getQueryParameter("state")
         val returnTo = asked.getQueryParameter("redirect_uri")
         assertNotNull("the page is told where to come back to", returnTo)
         assertNotNull("the page carries a state", state)
         assertNotNull("the sign-in uses PKCE", asked.getQueryParameter("code_challenge"))
-        // What the page does once the owner has signed in: back to the app's own address.
+        // What the page does once the owner has signed in, or said no: back to the app's own address.
         val redirect = Uri.parse(returnTo).buildUpon()
-            .appendQueryParameter("code", "stand-in-code")
+            .appendQueryParameter(answer.first, answer.second)
             .appendQueryParameter("state", state)
             .build()
         // (From the app's window, as the browser's tab over it would: the app comes back in its own task.)
         val back = Intent(Intent.ACTION_VIEW, redirect).setPackage(context.packageName)
         scenario.onActivity { it.startActivity(back) }
+        return asked
     }
+
+    @Test
+    fun googleAccount() {
+        assumeTrue("needs a build with a (made-up) Google client id", offersGoogle())
+        val page = SignInPageStandIn()
+        instrumentation.addMonitor(page)
+        try {
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
+            waitFor(hasText("Add account"))
+            compose.onAllNodes(hasText("Add account")).onFirst().performClick()
+            click("Google account")
+            // The owner says no on the page: nothing is added, and another try is a tap away.
+            click("Sign in with Google")
+            val asked = comeBack(page, scenario, "error" to "access_denied")
+            assertEquals("only mail is asked for", GOOGLE_SCOPE, asked.getQueryParameter("scope"))
+            waitFor(hasText("Google's page came back without signing you in", substring = true))
+            click("Sign in with Google")
+            comeBack(page, scenario, "code" to "stand-in-code")
+            bring(MAIL_SUBJECT)
+            compose.onAllNodes(hasText(MAIL_SUBJECT)).onFirst().performClick()
+            waitFor(hasText(MAIL_BODY, substring = true))
+            write()
+            arrives()
+        } finally {
+            instrumentation.removeMonitor(page)
+        }
+    }
+
+    private fun offersGoogle(): Boolean =
+        waitForValue(UI_WAIT) { runCatching { core() }.getOrNull() }.googleSignInOffered()
 
     /** Send/Receive brings the stand-in's Inbox; the message opens with its body. */
     private fun read() {
@@ -294,6 +338,7 @@ class EndToEndTest {
         const val MAIL_PASSWORD = "an invented password"
         const val MAIL_SUBJECT = "The keys to the boathouse"
         const val MAIL_BODY = "under the blue pot"
+        const val GOOGLE_SCOPE = "https://mail.google.com/ openid email"
         const val REPLY = "Thank you, the figures look right."
         const val EVENT = "End-to-end reminder check"
 

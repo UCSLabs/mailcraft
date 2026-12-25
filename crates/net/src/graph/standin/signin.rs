@@ -18,6 +18,8 @@ use super::{Answer, Asked, State};
 
 /// The refresh token it gives (a made-up word: nothing is signed in).
 pub const REFRESH: &str = "standin.refresh-0123456789";
+/// Who signs in on its Google page (invented).
+pub const GOOGLE_OWNER: &str = "gina@lumen.example";
 /// The directory it names in the identity token (a GUID of the documentation's own shape).
 const TENANT_ID: &str = "00000000-0000-4000-8000-000000000e2e";
 /// How long the tokens it gives are good for (seconds), as Microsoft's are.
@@ -83,19 +85,23 @@ impl State {
             Some("refresh_token") => return refused("invalid_grant", "The refresh token is required."),
             _ => return refused("unsupported_grant_type", "The grant type is not one this endpoint takes."),
         }
+        // (Google's, asked at `/google/…`: its own issuer, and an owner whose mail is over IMAP.)
+        let google = asked.path.first().is_some_and(|tenant| tenant == "google");
+        let issuer = if google { "https://accounts.google.com".into() } else { format!("https://login.microsoftonline.com/{TENANT_ID}/v2.0") };
         // Issued by the directory it names, for the client that asked, as Microsoft's are.
         let now = mailcraft_time::now();
         let claims = json!({
-            "iss": format!("https://login.microsoftonline.com/{TENANT_ID}/v2.0"),
+            "iss": issuer,
             "aud": client_id,
             "iat": now,
             "exp": now.saturating_add_unsigned(LIFETIME),
-            "email": self.owner,
+            "email": if google { GOOGLE_OWNER } else { self.owner.as_str() },
             "name": "Stand-in Owner",
             "tid": TENANT_ID,
         });
         let id_token = format!("e30.{}.c3RhbmQtaW4", URL_SAFE_NO_PAD.encode(claims.to_string().as_bytes()));
-        let scope = field(form, "scope").unwrap_or_default();
+        // (A form that asks for no scope is given the mail it stood for at Google.)
+        let scope = field(form, "scope").unwrap_or_else(|| if google { "https://mail.google.com/ openid email".into() } else { String::new() });
         (
             200,
             Some(json!({

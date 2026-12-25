@@ -25,10 +25,14 @@ pub(crate) fn is_google(a: &Account) -> bool {
 
 fn new_account(address: &str, name: &str) -> serde_json::Value {
     let preset = mailcraft_model::provider::google(true);
+    let servers = [preset.incoming, preset.outgoing];
+    #[cfg(all(feature = "e2e", not(test)))]
+    let servers = crate::e2e::google_servers();
+    let [incoming, outgoing] = &servers;
     let server = |s: &Server| json!({"host": s.host, "port": s.port, "security": s.security.code()});
     json!({
         "email": address, "username": address, "name": name, "displayName": name, "auth": "oauth2", "provider": "google",
-        "incoming": server(&preset.incoming), "outgoing": server(&preset.outgoing),
+        "incoming": server(incoming), "outgoing": server(outgoing),
         "keepOffline": crate::settings::MOBILE_KEEP_OFFLINE,
     })
 }
