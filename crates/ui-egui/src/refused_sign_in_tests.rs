@@ -9,7 +9,7 @@ use mailcraft_engine::Session;
 
 use super::*;
 use crate::secret_read::SecretRead;
-use crate::{SecretStore, Services};
+use crate::{SecretStore, Services, StoreState};
 
 /// The passwords a system remembers, for the tests; with a barrier before each removal, or one that
 /// removes nothing.
@@ -142,4 +142,34 @@ fn a_refused_password_the_store_keeps_is_not_read_again() {
     a.secret_cache.clear();
     read(&mut a);
     assert!(a.secret_cache.contains_key(&key), "accepted after all");
+}
+
+/// A store that is locked, wholly or in part, and says it finds nothing.
+struct Hiding(StoreState);
+
+impl SecretStore for Hiding {
+    fn get(&self, _: &str) -> Option<String> {
+        None
+    }
+    fn set(&self, _: &str, _: &str) -> Result<(), mailcraft_host::SecretError> {
+        Err(mailcraft_host::SecretError::Refused)
+    }
+    fn delete(&self, _: &str) {}
+    fn state(&self) -> StoreState {
+        self.0
+    }
+}
+
+/// A store that finds nothing has forgotten the refused password only when it is open: a locked one may
+/// still hold it, and a read after it was unlocked doesn't bring it back (CodeRabbit on #3243).
+#[test]
+fn a_locked_store_that_finds_nothing_has_not_forgotten_the_refused_password() {
+    for (state, forgotten) in [(StoreState::Open, true), (StoreState::PartlyShut, false), (StoreState::Shut, false)] {
+        let (mut a, _, refused) = app(&Arc::new(Kept::default()));
+        a.services.secrets = Some(Arc::new(Hiding(state)));
+        let key = refused.key.clone();
+        a.forget_refused_sign_in(refused);
+        settle(&mut a);
+        assert_eq!(a.is_refused_sign_in(&key, "old"), !forgotten, "{state:?}");
+    }
 }

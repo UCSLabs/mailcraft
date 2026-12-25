@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use mailcraft_model::secret::Secret;
 
-use super::{Id, MailApp, Overtaken, SecretStore, StoreState};
+use super::{Id, MailApp, Overtaken, SecretError, SecretStore, StoreState};
 
 /// How long the window that closes waits for the store: a store that is open takes a moment, and one
 /// that is locked may have a prompt on screen that nobody answers.
@@ -128,9 +128,15 @@ impl Shared {
                     self.state().busy = None;
                 }
                 What::RemoveIf(secret, answer) => {
+                    // (Looked at before and after: it may be unlocked just between.)
+                    let open = store.state() == StoreState::Open;
                     let gone = match store.read(&key) {
                         Ok(Some(held)) if held == *secret => store.remove(&key),
-                        Ok(_) => Ok(()),
+                        Ok(Some(_)) => Ok(()),
+                        // (A store that is locked may only leave it out of what it finds, CodeRabbit
+                        // on #3243.)
+                        Ok(None) if open && store.state() == StoreState::Open => Ok(()),
+                        Ok(None) => Err(SecretError::Refused),
                         Err(e) => Err(e),
                     };
                     let _ = answer.send(gone.map_err(|_| ()));
