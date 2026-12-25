@@ -1064,12 +1064,18 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             ListDates::Date => example(tl!("Whole date ({example})"), day.clone()),
             ListDates::DateTime => example(tl!("Whole date and time ({example})"), format!("{day} {time}")),
         };
-        egui::ComboBox::from_id_salt("opt_list_dates").selected_text(name(cur)).show_ui(ui, |ui| {
+        let combo = egui::ComboBox::from_id_salt("opt_list_dates").selected_text(name(cur)).show_ui(ui, |ui| {
             for (d, code) in [(ListDates::Auto, "auto"), (ListDates::Date, "date"), (ListDates::DateTime, "dateTime")] {
                 if ui.selectable_label(d == cur, name(d)).clicked() {
                     let _ = app.run("file.options", json!({"listDates": code}));
                 }
             }
+        });
+        // (Its name for a screen reader, as in `choice_row`.)
+        combo.response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tl!("Dates in the message list"));
+            info.current_text_value = Some(name(cur));
+            info
         });
     });
     row(ui, tl!("Interface theme"), |ui| {
