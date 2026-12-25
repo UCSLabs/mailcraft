@@ -353,10 +353,26 @@ pub(crate) fn has_folder_beside(path: &Path) -> bool {
 
 /// Write `mailbox`, kept at `from`, as a copy of its own at `to`, where nothing is: one
 /// self-contained file, or, of an encrypted mailbox, another encrypted with the same key (its
-/// content in a folder beside it), so that the copy gives nothing away.
+/// content in a folder beside it), so that the copy gives nothing away. What `mailbox` keeps outside
+/// memory is read from beside `from` as it is written. One file that would lack any of it is an
+/// error that names the message, and isn't written; a message that waits to be downloaded again
+/// ([`Message::unfetched`]) is in it as it is.
 pub fn save_copy(from: &Path, to: &Path, mailbox: &Mailbox) -> Result<u64, String> {
     if vault_of(&resolve(from))?.is_none() {
-        return save_single(to, mailbox);
+        // (A session of its own reads it: the window's isn't on this thread.)
+        let mut s = crate::Session::new(mailbox.clone());
+        s.path = Some(from.to_path_buf());
+        return save_single_with(to, mailbox, |id| {
+            let missing = std::cell::Cell::new(0);
+            let m = s.message_for_copy(id, &missing).map_err(|e| e.to_string())?;
+            if missing.get() == 0 || mailbox.message(id).is_some_and(|m| m.unfetched) {
+                return Ok(m);
+            }
+            Err(match mailcraft_model::clean_name(&m.subject) {
+                Some(subject) => format!("part of the message \"{subject}\" can't be read"),
+                None => "part of a message without a subject can't be read".into(),
+            })
+        });
     }
     keep_sealed(from, to)?;
     copy_content(from, to, mailbox)?;

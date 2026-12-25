@@ -434,3 +434,86 @@ fn saving_the_mailbox_where_it_is_keeps_naming_a_file_that_cannot_be_read() {
     clear_cache();
     assert!(whole(&path).message(file).unwrap().attachments == mb.message(file).unwrap().attachments);
 }
+
+/// [`on_server`], in a Microsoft account kept in step by IMAP: one that can switch to Graph.
+fn on_microsoft_imap(messages: usize) -> Mailbox {
+    let mut mb = on_server(messages, AccountKind::Imap);
+    let account = mb.accounts[0].id;
+    mb.account_mut(account).unwrap().oauth = Some(mailcraft_model::OAuth::default());
+    mb
+}
+
+/// The files beside the mailbox that a switch to Graph made: its backup, and what goes with it.
+fn backups(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().contains("(backup ")).collect()
+}
+
+#[test]
+fn the_backup_before_a_switch_to_graph_holds_what_is_only_on_disk() {
+    let mb = on_microsoft_imap(24);
+    let tmp = Temp::new("graph-backup-whole");
+    let path = tmp.file();
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_at(&path);
+    assert!(s.mailbox.messages.values().any(|m| !m.is_loaded()), "nothing of it is in memory");
+    // As the window has it written, off its own thread.
+    let (target, copy) = crate::cmd::graph_switch::prepare_backup(&s, s.mailbox.accounts[0].id).unwrap();
+    save_copy(&path, &target, &copy).unwrap();
+    assert!(crate::io::read_mailbox(&fs::read(&target).unwrap()).unwrap() == mb);
+    // And as the switch writes it itself.
+    let r = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap();
+    assert_eq!(r["switched"].as_bool(), Some(true));
+    let backup = PathBuf::from(r["backup"].as_str().unwrap());
+    assert_ne!(backup, target);
+    assert!(crate::io::read_mailbox(&fs::read(&backup).unwrap()).unwrap() == mb);
+}
+
+#[test]
+fn a_switch_to_graph_changes_nothing_when_its_backup_would_miss_something() {
+    let mb = on_microsoft_imap(24);
+    let (text, file) = text_and_file(&mb);
+    for (n, id) in [text, file].into_iter().enumerate() {
+        let tmp = Temp::new(&format!("graph-backup-missing-{n}"));
+        let path = tmp.file();
+        save(&path, &mb).unwrap();
+        clear_cache();
+        let mut s = session_at(&path);
+        let m = mb.message(id).unwrap();
+        let blob = blob_file(&path, if id == text { m.body.text.as_bytes() } else { &m.attachments[0].data });
+        let aside = tmp.0.join("aside");
+        fs::rename(&blob, &aside).unwrap();
+        if id == text {
+            // Shown while it couldn't be read: the message says so in its place from then on.
+            assert!(s.load_where(text, |_| false).is_err());
+        }
+        let e = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap_err().to_string();
+        assert!(e.contains("so nothing was changed") && e.contains(&format!("\"{}\"", m.subject)), "{e}");
+        assert!(s.mailbox.accounts[0].on_imap_with_microsoft() && s.mailbox.messages.len() == mb.messages.len());
+        assert_eq!(backups(&tmp.0), Vec::<PathBuf>::new());
+        // There again, the switch goes on, with all of it in the backup.
+        fs::rename(&aside, &blob).unwrap();
+        let r = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap();
+        assert!(crate::io::read_mailbox(&fs::read(r["backup"].as_str().unwrap()).unwrap()).unwrap() == mb);
+    }
+}
+
+/// Found gone at opening, which says so: it comes down again with the rest of the account's mail.
+#[test]
+fn mail_that_waits_to_be_downloaded_again_does_not_stop_a_switch_to_graph() {
+    let mb = on_microsoft_imap(24);
+    let (text, file) = text_and_file(&mb);
+    let tmp = Temp::new("graph-backup-asked");
+    let path = tmp.file();
+    save(&path, &mb).unwrap();
+    clear_cache();
+    lose(&path, &mb, text, file);
+    let opened = opened_as(&path, Launch::default());
+    assert_eq!((opened.unavailable, opened.again), (2, 2));
+    let mut s = Session::new(opened.mailbox);
+    s.path = Some(path.clone());
+    let r = s.run("account.graphSwitch", &json!({"answer": "switchWithout"})).unwrap();
+    let read = crate::io::read_mailbox(&fs::read(r["backup"].as_str().unwrap()).unwrap()).unwrap();
+    assert!(asked(&read, text) && asked(&read, file));
+    assert_eq!(read.messages.values().filter(|m| m.unfetched).count(), 2);
+}

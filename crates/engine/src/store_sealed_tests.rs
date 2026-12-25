@@ -1035,6 +1035,25 @@ fn a_mailbox_kept_elsewhere_or_copied_stays_encrypted() {
     assert_is(&one, &mb);
 }
 
+/// What the mailbox keeps only on disk is in the copy made before a switch to Graph too.
+#[test]
+fn a_copy_of_an_encrypted_mailbox_holds_what_is_only_on_disk() {
+    let t = Temp::new("sealed-copy-unloaded");
+    let path = t.file();
+    let mb = secret_mailbox(5);
+    save(&path, &mb).unwrap();
+    let sealed = Sealed::new();
+    sealed.encrypt(&path);
+    clear_cache();
+    let unloaded = with_budget(1, || open(&path).unwrap()).mailbox;
+    assert!(unloaded.messages.values().any(|m| !m.is_loaded()));
+    let copy = t.0.join("mailbox (backup 2026-12-25).mailcraft");
+    save_copy(&path, &copy, &unloaded).unwrap();
+    fs::remove_dir_all(blob_dir(&path)).unwrap();
+    clear_cache();
+    assert_is(&copy, &mb);
+}
+
 /// (Each try in a place of its own: a file known to be encrypted stays so when it is gone.)
 static TRIES: AtomicU64 = AtomicU64::new(0);
 
