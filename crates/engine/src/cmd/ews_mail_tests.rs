@@ -797,10 +797,11 @@ fn places(s: &Session, account: Id) -> Vec<(String, String)> {
 #[test]
 fn a_folder_that_a_list_read_afresh_names_but_leaves_out_stays() {
     type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a [&'a str], &'a [&'a str], &'a [(&'a str, &'a str)], bool);
-    let cases: [Case; 7] = [
+    let cases: [Case; 8] = [
         ("one in it", &[("F7", "F3")], &[], &["F3"], &[("F3", "F5"), ("F5", ""), ("F7", "F3")], true),
         ("a new one in it", &[("N1", "F3")], &[], &["F3"], &[("F3", "F5"), ("F5", ""), ("N1", "F3")], true),
         ("one in it that isn't a mail folder", &[], &[], &["F3"], &[("F3", "F5"), ("F5", "")], true),
+        ("the one it lies in is in it by now", &[("F5", "F3")], &[], &["F3"], &[("F3", ""), ("F5", "F3")], true),
         ("the one it lies in is deleted", &[("F7", "F3")], &["F5"], &["F3"], &[("F3", ""), ("F7", "F3")], true),
         ("it is deleted", &[("F7", "F3")], &["F3"], &["F3"], &[("F7", "")], false),
         ("it isn't a mail folder now", &[("F7", "F3")], &[], &[], &[("F7", "")], false),
@@ -845,14 +846,85 @@ fn the_last_that_a_list_says_of_a_folder_holds() {
     }
 }
 
-/// Folders that lie in each other, as the server says it, are followed once round.
+/// No folder lies in itself after a list that has one in a folder that lies in it here, and doesn't bring that
+/// one, or that has some in each other: one of them is at the top, first one that the list doesn't bring. They were
+/// kept as lying in each other, and a move of one that nobody asked for went up; Grommunio refused it (of a list
+/// altered on the way), and then neither was shown. Where two did change places, both are where the list has them.
+#[test]
+fn no_folder_lies_in_itself_after_a_list() {
+    // What the list has; what it names only (read afresh); and where those that it has or names are then.
+    type Case<'a> = (&'a [(&'a str, &'a str)], &'a [&'a str], &'a [(&'a str, &'a str)]);
+    let cases: [Case; 8] = [
+        (&[("F5", "F3")], &["F3"], &[("F3", ""), ("F5", "F3")]),
+        (&[("F5", "F7")], &["F7"], &[("F3", ""), ("F5", "F7"), ("F7", "F3")]),
+        // (By way of three that the list doesn't bring: one at the top is enough.)
+        (&[("F6", "F7"), ("F5", "F8")], &["F7", "F8"], &[("F3", ""), ("F5", "F8"), ("F6", "F7"), ("F7", "F3"), ("F8", "F6")]),
+        (&[("F5", "F3"), ("F3", "F5")], &[], &[("F3", "F5"), ("F5", "")]),
+        (&[("F3", "F5"), ("F5", "F3")], &[], &[("F3", ""), ("F5", "F3")]),
+        // (One in them that doesn't lie in itself.)
+        (&[("F6", "F5"), ("F5", "F7"), ("F7", "F5")], &[], &[("F5", ""), ("F6", "F5"), ("F7", "F5")]),
+        (&[("F3", ""), ("F5", "F3")], &[], &[("F3", ""), ("F5", "F3")]),
+        (&[("F5", "F3"), ("F3", "")], &[], &[("F3", ""), ("F5", "F3")]),
+    ];
+    for (more, named_only, left) in cases {
+        for afresh in [true, false] {
+            let (mut s, accounts) = with_folders_in_folders();
+            for account in accounts {
+                let mut left: Vec<_> = left.iter().map(|(id, parent)| (id.to_string(), parent.to_string())).collect();
+                // (After a list of changes, the others are where they were.)
+                let others: Vec<_> = places(&s, account).into_iter().filter(|(id, _)| !afresh && left.iter().all(|(had, _)| had != id)).collect();
+                left.extend(others);
+                left.sort();
+                listed(&mut s, account, afresh, more, &[], if afresh { named_only } else { &[] });
+                assert_eq!(places(&s, account), left, "afresh {afresh}, {more:?}");
+                let changes = ews_mail_request(&s, account, false).unwrap().changes;
+                assert!(changes.is_empty(), "afresh {afresh}, {more:?}: {changes:?}");
+            }
+        }
+    }
+}
+
+/// Of folders that would lie in each other after a list, a standard one is at the top, also one that the list has as an
+/// ordinary folder (the Archive): in another folder it would be an ordinary one once the mailbox is opened again,
+/// beside a new, empty one.
+#[test]
+fn a_standard_folder_stays_at_the_top_after_a_list_that_has_it_in_one_in_it() {
+    let inbox = |parent| folder("F1", parent, "Inbox", FolderKind::Inbox);
+    let archive = |parent| folder("FA", parent, "Archive", FolderKind::Custom);
+    let clients = |parent| folder("F9", parent, "Clients", FolderKind::Custom);
+    let cases = [
+        (FolderKind::Inbox, vec![inbox(""), clients("F1")], vec![inbox("F9")]),
+        (FolderKind::Archive, vec![inbox(""), archive(""), clients("FA")], vec![archive("F9")]),
+        // (The first list of the account.)
+        (FolderKind::Inbox, vec![], vec![clients("F1"), inbox("F9")]),
+    ];
+    for (kind, before, changed) in cases {
+        for afresh in [true, false] {
+            let (mut s, account) = session();
+            let named_only = if afresh && !before.is_empty() { vec!["F9".into()] } else { Vec::new() };
+            afresh_past(&mut s, account, before.clone(), &[], false, "HIER-1");
+            let deltas = EwsFolderDeltas { changed: changed.clone(), afresh, named_only, ..Default::default() };
+            apply_ews_mail(&mut s, EwsMailResult { folders: Some(deltas), hierarchy: "HIER-2".into(), ..piece(account) }).unwrap();
+            assert!(ews_mail_request(&s, account, false).unwrap().changes.is_empty(), "{kind:?}, afresh {afresh}");
+            s.mailbox.repair();
+            let [standard, in_it] = [&changed.last().unwrap().id, "F9"].map(|id| s.mailbox.folder_by_server(account, id).unwrap());
+            assert_eq!(s.mailbox.folder_of_kind(account, kind), Some(standard), "{kind:?}, afresh {afresh}");
+            assert_eq!([standard, in_it].map(|id| s.mailbox.folder(id).unwrap().parent), [None, Some(standard)], "{kind:?}, afresh {afresh}");
+        }
+    }
+}
+
+/// Folders kept as lying in each other on the server, as a list taken in before #3189 could leave them, are
+/// followed once round, and don't stay so.
 #[test]
 fn folders_in_each_other_that_a_list_names_but_leaves_out_stay() {
     let (mut s, [account, _]) = with_folders_in_folders();
-    listed(&mut s, account, true, &[("F5", "F3"), ("F3", "F5"), ("F7", "F3")], &[], &[]);
+    let projects = s.mailbox.folder_by_server(account, "F5").unwrap();
+    s.mailbox.folder_mut(projects).unwrap().server.as_mut().unwrap().parent = "F3".into();
     listed(&mut s, account, true, &[("F7", "F3")], &[], &["F3"]);
-    let left = places(&s, account);
-    assert!(["F3", "F5", "F7"].iter().all(|id| left.iter().any(|(have, _)| have == id)) && left.len() == 3, "{left:?}");
+    let left = [("F3", "F5"), ("F5", ""), ("F7", "F3")].map(|(id, parent)| (id.to_string(), parent.to_string()));
+    assert_eq!(places(&s, account), left);
+    assert!(ews_mail_request(&s, account, false).unwrap().changes.is_empty());
 }
 
 // ---- the online archive (#1818) ----

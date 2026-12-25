@@ -219,6 +219,30 @@ fn parents_first(folders: &mut [GraphFolder]) {
     folders.sort_by_key(|f| depths.get(&f.id).copied().unwrap_or(0));
 }
 
+/// No folder may lie in itself by way of others: taken in so, one of them would go up as moved, which nobody asked
+/// for (#3189). Of those that do, one goes to the top: a standard folder, such as the Inbox, as in another one it is an
+/// ordinary folder once the mailbox is opened again (`standard`: the server's ids of those here); else the first that
+/// the list didn't bring (from `brought` on: its place is only what was known here), else the first.
+fn none_in_itself(folders: &mut [GraphFolder], brought: usize, standard: &HashSet<&str>) {
+    let at: HashMap<&str, usize> = folders.iter().enumerate().map(|(n, f)| (f.id.as_str(), n)).collect();
+    let up: Vec<Option<usize>> = folders.iter().map(|f| at.get(f.parent.as_str()).copied()).collect();
+    // (From which folder the way up first came by each: none is gone over twice, however deep they lie.)
+    let mut passed: Vec<Option<usize>> = vec![None; folders.len()];
+    let ordinary = |f: &GraphFolder| f.kind == FolderKind::Custom && !standard.contains(f.id.as_str());
+    for start in 0..folders.len() {
+        let mut next = Some(start);
+        while let Some(n) = next.filter(|n| passed[*n].is_none()) {
+            (passed[n], next) = (Some(start), up[n]);
+        }
+        // (Back at one on this same way.)
+        let Some(met) = next.filter(|n| passed[*n] == Some(start)) else { continue };
+        let round = std::iter::successors(Some(met), |n| up[*n].filter(|n| *n != met));
+        if let Some(top) = round.min_by_key(|n| (ordinary(&folders[*n]), *n < brought, *n)) {
+            folders[top].parent.clear();
+        }
+    }
+}
+
 /// What taking in a run's folder list did, beyond the folders themselves.
 pub(crate) struct FoldersTaken {
     /// How many folders went.
@@ -268,6 +292,7 @@ pub(crate) fn take_folders(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDelt
     let mut named: HashSet<&str> = HashSet::new();
     let mut folders: Vec<GraphFolder> = deltas.changed.iter().rev().filter(|f| named.insert(&f.id)).cloned().collect();
     folders.reverse();
+    let brought = folders.len();
     named.extend(deltas.deleted.iter().map(String::as_str));
     // What isn't in the list stays as it is: all of it after a delta, or after a read afresh past
     // a mail folder that couldn't be read nor where it lies, or whose list wasn't whole (#3189);
@@ -316,6 +341,9 @@ pub(crate) fn take_folders(mb: &mut Mailbox, account: Id, deltas: &EwsFolderDelt
             f.parent.clear();
         }
     }
+    // (What is one here counts too: a list has the Archive as an ordinary folder.)
+    let standard = mb.folders.iter().filter(|f| f.account == account && f.kind != FolderKind::Custom).filter_map(|f| f.server.as_ref());
+    none_in_itself(&mut folders, brought, &standard.map(|server| server.id.as_str()).collect());
     parents_first(&mut folders);
     let listing = FolderListing { folders, complete: true };
     let removed = super::jmap_down::keep_what_is_only_here(mb, account, &listing);
