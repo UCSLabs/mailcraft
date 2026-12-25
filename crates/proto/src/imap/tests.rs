@@ -301,6 +301,48 @@ fn opening_a_mailbox() {
 }
 
 #[test]
+fn opening_a_mailbox_skips_overlong_untagged_lines() {
+    let keywords: String = (0..6_000).map(|n| format!(" $CustomTag{n:05}")).collect();
+    assert!(keywords.len() > MAX_LINE);
+    let mut server = String::new();
+    server += &format!("* FLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft{keywords})\r\n");
+    server += &format!("* OK [PERMANENTFLAGS (\\Deleted \\Seen{keywords} \\*)] Flags permitted.\r\n");
+    server += "* 172 EXISTS\r\n* 1 RECENT\r\n";
+    server += "* OK [UIDVALIDITY 3857529045] UIDs valid\r\n* OK [UIDNEXT 4392] Predicted next UID\r\n";
+    server += "A0001 OK [READ-ONLY] EXAMINE completed\r\n";
+    // After SELECT/EXAMINE finishes, over-long lines are refused again as usual.
+    server += &format!("* SEARCH{keywords}\r\nA0002 OK done\r\n");
+    let mut s = Script::whole(server);
+    let mut imap = Imap::resume(&mut s);
+    assert_eq!(imap.select("INBOX", true).unwrap(), Selected { exists: 172, uid_validity: 3_857_529_045, uid_next: 4392 });
+    assert!(matches!(imap.uid_search_header("Message-ID", "x"), Err(ProtoError::Protocol(_))));
+
+    // A tagged response longer than MAX_LINE is never skipped.
+    let mut s = Script::whole(format!("A0001 OK{keywords}\r\n"));
+    assert!(matches!(Imap::resume(&mut s).select("INBOX", true), Err(ProtoError::Protocol(_))));
+
+    // A single untagged line past MAX_SKIPPED (4 MB) is still refused.
+    let mut huge = b"* FLAGS (".to_vec();
+    huge.extend(std::iter::repeat_n(b'x', 4 * 1024 * 1024 + 16));
+    huge.extend_from_slice(b")\r\nA0001 OK done\r\n");
+    let mut s = Script::whole(huge);
+    assert!(matches!(Imap::resume(&mut s).select("INBOX", true), Err(ProtoError::Protocol(_))));
+
+    // Skipped bytes count against MAX_COMMAND_TEXT (32 MB): 9 lines of 4 MB exceed the budget.
+    let mut line = b"* FLAGS (".to_vec();
+    line.extend(std::iter::repeat_n(b'x', 4 * 1024 * 1024 - 16));
+    line.extend_from_slice(b")\r\n");
+    let mut flood = Vec::with_capacity(line.len() * 9 + 32);
+    for _ in 0..9 {
+        flood.extend_from_slice(&line);
+    }
+    flood.extend_from_slice(b"A0001 OK done\r\n");
+    let mut s = Script::whole(flood);
+    let err = Imap::resume(&mut s).select("INBOX", true).unwrap_err();
+    assert!(matches!(err, ProtoError::Protocol(ref m) if m.to_string().contains("too much")), "{err:?}");
+}
+
+#[test]
 fn flags_of_every_message_with_other_news_in_between() {
     let mut server = String::new();
     server += "* 1 FETCH (UID 4 FLAGS (\\Seen \\Answered))\r\n";

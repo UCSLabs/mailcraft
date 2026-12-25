@@ -14,6 +14,14 @@ const MAX_SKIPPED: usize = 4 * 1024 * 1024;
 /// Reads interrupted in a row before giving up.
 const MAX_INTERRUPTS: u32 = 1_000;
 
+/// What [`Wire::read_line_or_skip`] read.
+pub(crate) enum Line {
+    /// A line within [`MAX_LINE`], without its line ending.
+    Complete(Vec<u8>),
+    /// An untagged line longer than [`MAX_LINE`] that was read past, with the number of bytes consumed.
+    Skipped(usize),
+}
+
 /// A stream with the bytes read ahead of what was asked for.
 pub(crate) struct Wire<S> {
     stream: S,
@@ -89,17 +97,20 @@ impl<S: Read + Write> Wire<S> {
 
     /// The next line without its line ending (CRLF, or a bare LF).
     pub(crate) fn read_line(&mut self) -> Result<Vec<u8>, ProtoError> {
-        self.next_line(false)?.ok_or_else(too_long)
+        match self.next_line(false)? {
+            Line::Complete(line) => Ok(line),
+            Line::Skipped(_) => Err(too_long()),
+        }
     }
 
-    /// The next line, or `None` for an untagged one (`* …`) longer than [`MAX_LINE`], which is
-    /// read past to its end (at most [`MAX_SKIPPED`] bytes of it) so that the session goes on.
-    /// Any other line that long is an error, as for [`Wire::read_line`].
-    pub(crate) fn read_line_or_skip(&mut self) -> Result<Option<Vec<u8>>, ProtoError> {
+    /// The next line, or [`Line::Skipped`] for an untagged one (`* …`) longer than [`MAX_LINE`],
+    /// which is read past to its end (at most [`MAX_SKIPPED`] bytes of it) so that the session goes
+    /// on. Any other line that long is an error, as for [`Wire::read_line`].
+    pub(crate) fn read_line_or_skip(&mut self) -> Result<Line, ProtoError> {
         self.next_line(true)
     }
 
-    fn next_line(&mut self, skip: bool) -> Result<Option<Vec<u8>>, ProtoError> {
+    fn next_line(&mut self, skip: bool) -> Result<Line, ProtoError> {
         // How much of the pending bytes has been searched for a line feed already.
         let mut scanned = 0usize;
         // Bytes of an over-long line dropped so far, when one is being read past.
@@ -110,18 +121,23 @@ impl<S: Read + Write> Wire<S> {
                 let end = scanned.saturating_add(i);
                 let line = pending.get(..end).unwrap_or(&[]);
                 let line = line.strip_suffix(b"\r").unwrap_or(line);
-                let line = if skipped.is_some() {
-                    None
-                } else if line.len() > MAX_LINE {
-                    if !(skip && line.starts_with(b"* ")) {
+                let out = if let Some(dropped) = skipped {
+                    let total = dropped.saturating_add(end).saturating_add(1);
+                    if total > MAX_SKIPPED {
                         return Err(too_long());
                     }
-                    None
+                    Line::Skipped(total)
+                } else if line.len() > MAX_LINE {
+                    let total = end.saturating_add(1);
+                    if !(skip && line.starts_with(b"* ")) || total > MAX_SKIPPED {
+                        return Err(too_long());
+                    }
+                    Line::Skipped(total)
                 } else {
-                    Some(line.to_vec())
+                    Line::Complete(line.to_vec())
                 };
                 self.start = self.start.saturating_add(end).saturating_add(1);
-                return Ok(line);
+                return Ok(out);
             }
             scanned = pending.len();
             // The limit is on the line itself; a CR may still come on top.

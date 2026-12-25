@@ -31,7 +31,7 @@ use std::io::{Read, Write};
 use parse::{Piece, Status, StatusLine, Value};
 pub use utf7::{decode_utf7, encode_utf7};
 
-use crate::line::Wire;
+use crate::line::{Line, Wire};
 use crate::{FAILURE_ANSWER, MAX_LINE, MAX_LITERAL, ProtoError, Secrets, for_trace, oauthbearer, tidy, xoauth2};
 use mailcraft_i18n::{Arg, Text, said};
 
@@ -132,7 +132,9 @@ pub struct Imap<S> {
     /// Literal bytes still allowed in the current batched body fetch.
     body_batch_left: Option<usize>,
     /// Untagged lines too long to take are read past instead of ending the session, for the
-    /// current command alone (a Gmail search, #911); `skipped` says one was.
+    /// current command alone (a Gmail search, #911, and SELECT/EXAMINE, whose `* FLAGS` or
+    /// `* OK [PERMANENTFLAGS …]` line can exceed 64 KB on mailboxes with many custom keywords);
+    /// `skipped` says one was.
     skip_long: bool,
     skipped: bool,
     /// The tag of the IDLE command the server is waiting in, if it is ([`Imap::idle_begin`]).
@@ -1067,10 +1069,18 @@ impl<S: Read + Write> Imap<S> {
     }
 
     /// EXAMINE (read-only) or SELECT.
+    ///
+    /// Untagged lines longer than [`MAX_LINE`](crate::MAX_LINE) — such as `* FLAGS` or
+    /// `* OK [PERMANENTFLAGS …]` on a mailbox with many custom keywords — are read past (within
+    /// the command's byte cap) so the mailbox can still be opened.
     pub fn select(&mut self, raw_name: &str, read_only: bool) -> Result<Selected, ProtoError> {
         self.selected = Selected::default();
         let command = Command::new(if read_only { "EXAMINE" } else { "SELECT" }).string(raw_name.as_bytes());
-        self.run(command, &mut ignore)?;
+        (self.skip_long, self.skipped) = (true, false);
+        let answer = self.run(command, &mut ignore);
+        self.skip_long = false;
+        self.skipped = false;
+        answer?;
         Ok(self.selected.clone())
     }
 
@@ -1573,24 +1583,27 @@ impl<S: Read + Write> Imap<S> {
     }
 
     /// A line of the server's text, counted against what one command may take.
-    fn read_text(&mut self) -> Result<Vec<u8>, ProtoError> {
+    fn read_text(&mut self, allow_skip: bool) -> Result<Vec<u8>, ProtoError> {
         loop {
-            let line = if self.skip_long { self.wire.read_line_or_skip()? } else { Some(self.wire.read_line()?) };
-            let Some(line) = line else {
-                self.skipped = true;
-                self.text_seen = self.text_seen.saturating_add(crate::MAX_LINE);
-                if self.text_seen > self.text_cap {
-                    return Err(ProtoError::Protocol(said!("the server sent too much in answer to one command")));
+            let line = if allow_skip && self.skip_long { self.wire.read_line_or_skip()? } else { Line::Complete(self.wire.read_line()?) };
+            match line {
+                Line::Complete(line) => {
+                    self.text_seen = self.text_seen.saturating_add(line.len()).saturating_add(2);
+                    return Ok(line);
                 }
-                continue;
-            };
-            self.text_seen = self.text_seen.saturating_add(line.len()).saturating_add(2);
-            return Ok(line);
+                Line::Skipped(dropped) => {
+                    self.skipped = true;
+                    self.text_seen = self.text_seen.saturating_add(dropped);
+                    if self.text_seen > self.text_cap {
+                        return Err(ProtoError::Protocol(said!("the server sent too much in answer to one command")));
+                    }
+                }
+            }
         }
     }
 
     fn read_response(&mut self) -> Result<Response, ProtoError> {
-        let line = self.read_text()?;
+        let line = self.read_text(true)?;
         if log::log_enabled!(log::Level::Trace) {
             log::trace!("S: {}", for_trace(&self.secrets.hide(&String::from_utf8_lossy(&line))));
         }
@@ -1642,7 +1655,7 @@ impl<S: Read + Write> Imap<S> {
             log::trace!("S: ({size} bytes)");
             pieces.push(Piece::Text(text));
             pieces.push(Piece::Literal(literal));
-            text = self.read_text()?;
+            text = self.read_text(false)?;
             text_bytes = text_bytes.saturating_add(text.len());
             if text_bytes > MAX_TEXT {
                 return Err(ProtoError::Protocol(said!("the server's response is too long")));
