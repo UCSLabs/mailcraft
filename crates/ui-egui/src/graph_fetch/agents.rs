@@ -21,7 +21,7 @@ use mailcraft_model::Id;
 use mailcraft_model::sync::GraphFetchResult;
 use serde_json::{Value, json};
 
-use super::{take_in, way};
+use super::{Way, take_in, way};
 use crate::control::Outcome;
 use crate::{MailApp, now_ms};
 
@@ -58,6 +58,8 @@ pub(crate) struct AgentRead {
     opening: u64,
     deadline: f64,
     cancel: Arc<AtomicBool>,
+    /// What its download signed in with.
+    way: Way,
     answer: Receiver<GraphFetchResult>,
 }
 
@@ -116,7 +118,7 @@ pub(crate) fn wait(app: &mut MailApp, reply: &Sender<Value>, id: &str, params: &
         return Some(without(app, id, params, allow, message, NOT_SIGNED_IN));
     };
     let cancel = Arc::new(AtomicBool::new(false));
-    let Some(answer) = app.hand_over(account, way, &[message], 1, cancel.clone()) else {
+    let Some(answer) = app.hand_over(account, &way, &[message], 1, cancel.clone()) else {
         return Some(without(app, id, params, allow, message, NOT_ASKED));
     };
     app.fetching.agents.push(AgentRead {
@@ -128,6 +130,7 @@ pub(crate) fn wait(app: &mut MailApp, reply: &Sender<Value>, id: &str, params: &
         opening: app.session.openings(),
         deadline: now_ms() + WAIT_MS,
         cancel,
+        way,
         answer,
     });
     Some(Outcome::Pending)
@@ -169,7 +172,7 @@ impl MailApp {
         }
         let why = match came {
             Ok(result) => {
-                self.fetch_sign_in_refused(&result);
+                self.fetch_sign_in_refused(&a.way, &result);
                 let why = failure(&result);
                 match take_in(self, result) {
                     Ok(_) => why,

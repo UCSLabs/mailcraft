@@ -64,11 +64,11 @@ pub struct ImapFetchJob {
 #[derive(Default)]
 pub struct Fetching {
     /// The background's batch under way: for which account, under which opening of the mailbox
-    /// ([`mailcraft_engine::Session::openings`]), and the answer to come.
-    background: Option<(Id, u64, Receiver<GraphFetchResult>)>,
+    /// ([`mailcraft_engine::Session::openings`]), what it signed in with, and the answer to come.
+    background: Option<(Id, u64, Way, Receiver<GraphFetchResult>)>,
     /// The owner's messages under way: which ones (one, or of a forward of several, #360), under
-    /// which opening, what calls it off, and the answer to come.
-    now: Option<(Vec<Id>, u64, Arc<AtomicBool>, Receiver<GraphFetchResult>)>,
+    /// which opening, what calls it off, what it signed in with, and the answer to come.
+    now: Option<(Vec<Id>, u64, Arc<AtomicBool>, Way, Receiver<GraphFetchResult>)>,
     pub(crate) cancel: Arc<AtomicBool>,
     /// For the status bar: how many are fetched of how many, while some aren't.
     pub(crate) progress: String,
@@ -99,7 +99,7 @@ impl Fetching {
     /// waited for one of them knows its own mailbox, and doesn't run in another.)
     pub(crate) fn forget(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
-        if let Some((_, _, cancel, _)) = self.now.take() {
+        if let Some((_, _, cancel, ..)) = self.now.take() {
             cancel.store(true, Ordering::Relaxed);
         }
         for a in self.agents.drain(..) {
@@ -266,10 +266,10 @@ impl MailApp {
             return false;
         };
         let cancel = Arc::new(AtomicBool::new(false));
-        let Some(answer) = self.hand_over(account, way, messages, 1, cancel.clone()) else { return false };
+        let Some(answer) = self.hand_over(account, &way, messages, 1, cancel.clone()) else { return false };
         // What these take the place of is called off: nobody waits for it now. The message open
         // in the reading pane, if it was of it, is asked for again once these are here.
-        if let Some((before, _, called_off, _)) = self.fetching.now.replace((messages.to_vec(), self.session.openings(), cancel, answer)) {
+        if let Some((before, _, called_off, ..)) = self.fetching.now.replace((messages.to_vec(), self.session.openings(), cancel, way, answer)) {
             called_off.store(true, Ordering::Relaxed);
             self.session.fetch_replaced(&before, messages);
         }
@@ -278,7 +278,7 @@ impl MailApp {
 
     /// Hand the host a fetch of `account`'s messages: `messages` alone, or, when there are none,
     /// the next `most` in the background. `None` when there is nothing to fetch.
-    fn hand_over(&self, account: Id, way: Way, messages: &[Id], most: usize, cancel: Arc<AtomicBool>) -> Option<Receiver<GraphFetchResult>> {
+    fn hand_over(&self, account: Id, way: &Way, messages: &[Id], most: usize, cancel: Arc<AtomicBool>) -> Option<Receiver<GraphFetchResult>> {
         // Working offline, nothing is fetched: what is here is shown.
         if self.offline() {
             return None;
@@ -287,22 +287,22 @@ impl MailApp {
             Way::Graph(access) => {
                 let fetch = self.services.graph_fetch.as_ref()?;
                 let request = asked(messages, |m| graph_mail::graph_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
-                Some(fetch(GraphFetchJob { request, access, cancel }))
+                Some(fetch(GraphFetchJob { request, access: access.clone(), cancel }))
             }
             Way::Jmap(secret) => {
                 let fetch = self.services.jmap_fetch.as_ref()?;
                 let request = asked(messages, |m| jmap_mail::jmap_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
-                Some(fetch(JmapFetchJob { request, secret: secret.into(), cancel }))
+                Some(fetch(JmapFetchJob { request, secret: secret.as_str().into(), cancel }))
             }
             Way::Ews(secret) => {
                 let fetch = self.services.ews_fetch.as_ref()?;
                 let request = asked(messages, |m| ews_mail::ews_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
-                Some(fetch(EwsFetchJob { request, secret: secret.into(), cancel }))
+                Some(fetch(EwsFetchJob { request, secret: secret.as_str().into(), cancel }))
             }
             Way::Imap(secret) => {
                 let fetch = self.services.imap_fetch.as_ref()?;
                 let request = asked(messages, |m| imap_fetch::imap_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
-                Some(fetch(ImapFetchJob { request, language: self.session.interface_language, secret: secret.into(), cancel }))
+                Some(fetch(ImapFetchJob { request, language: self.session.interface_language, secret: secret.as_str().into(), cancel }))
             }
         }
     }
@@ -347,9 +347,9 @@ impl MailApp {
             } else {
                 BATCH
             };
-            let Some(answer) = self.hand_over(account, way, &[], most, cancel.clone()) else { continue };
+            let Some(answer) = self.hand_over(account, &way, &[], most, cancel.clone()) else { continue };
             self.fetching.cancel = cancel;
-            self.fetching.background = Some((account, self.session.openings(), answer));
+            self.fetching.background = Some((account, self.session.openings(), way, answer));
             return;
         }
         self.session.driver.fetch.found_nothing(now_ms());
@@ -362,15 +362,15 @@ impl MailApp {
     }
 
     fn poll_fetch_now(&mut self) {
-        let Some((_, opening, _, rx)) = &self.fetching.now else { return };
+        let Some((_, opening, _, _, rx)) = &self.fetching.now else { return };
         let opening = *opening;
         let result = match rx.try_recv() {
             Ok(result) => result,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => GraphFetchResult { offline: true, ..Default::default() },
         };
-        let messages = self.fetching.now.take().map(|(messages, ..)| messages).unwrap_or_default();
-        self.fetch_sign_in_refused(&result);
+        let Some((messages, _, _, way, _)) = self.fetching.now.take() else { return };
+        self.fetch_sign_in_refused(&way, &result);
         // What came is taken in, and what the command that waits does next is the engine's to say.
         let answered = self.session.fetch_now_answered(&messages, opening, result);
         if let Some(said) = answered.refused {
@@ -398,19 +398,19 @@ impl MailApp {
         if self.fetching.leftover.is_some() {
             return self.take_in_leftover();
         }
-        let Some((account, opening, rx)) = &self.fetching.background else { return };
+        let Some((account, opening, _, rx)) = &self.fetching.background else { return };
         let (account, opening) = (*account, *opening);
         let result = match rx.try_recv() {
             Ok(result) => result,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => GraphFetchResult { account, offline: true, ..Default::default() },
         };
-        self.fetching.background = None;
+        let Some((_, _, way, _)) = self.fetching.background.take() else { return };
         // Asked for in a mailbox that another has taken the place of: it is nobody's here.
         if opening != self.session.openings() {
             return;
         }
-        self.fetch_sign_in_refused(&result);
+        self.fetch_sign_in_refused(&way, &result);
         // (Stopped by the owner, it is no server's doing: nothing to wait out.)
         let paused = self.session.sync_progress.full_paused;
         if let Some(stopped) = self.session.driver.fetch.background_came(account, paused, &result, now_ms()) {
@@ -480,17 +480,30 @@ impl MailApp {
         };
     }
 
-    /// An IMAP server turned the sign-in of a download down: no round by itself asks it again
-    /// this session (as for a JMAP or Exchange server), the secret that was refused is let go
-    /// and what the system remembered of it too, and the next Send/Receive the owner asks for
-    /// signs in anew. An account that signs in with OAuth is only left without its access token,
-    /// which the next round renews through its refresh token.
-    fn fetch_sign_in_refused(&mut self, result: &GraphFetchResult) {
-        let account = result.account;
-        let Some(a) = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap) else { return };
+    /// The server turned the sign-in of a download down, which went `way`: nothing asks it again by
+    /// itself this session, the secret that was refused is let go and what the system remembered of
+    /// it too, and the next Send/Receive the owner asks for signs in anew. For an Exchange or JMAP
+    /// account as after a Send/Receive, unless the owner has given another secret meanwhile; a
+    /// credential the host holds is left to the host, which renews it in its next run. An IMAP
+    /// account that signs in with OAuth is only left without its access token, which the next round
+    /// renews through its refresh token.
+    fn fetch_sign_in_refused(&mut self, way: &Way, result: &GraphFetchResult) {
         if !result.auth_refused {
             return;
         }
+        let account = result.account;
+        match way {
+            Way::Imap(_) => {}
+            Way::Ews(used) => return self.ews_password_refused_with(account, used),
+            Way::Jmap(used) => {
+                if !used.is_empty() && self.jmap_secret(account).as_ref() == Some(used) {
+                    self.jmap_secret_refused(account);
+                }
+                return;
+            }
+            Way::Graph(_) => return,
+        }
+        let Some(a) = self.session.mailbox.account(account) else { return };
         if a.oauth.is_some() {
             if let Some(tokens) = self.tokens.get_mut(&account) {
                 tokens.access.clear();
@@ -549,6 +562,9 @@ mod imap_tests;
 
 #[cfg(test)]
 mod let_go_tests;
+
+#[cfg(test)]
+mod refused_tests;
 
 #[cfg(test)]
 mod tests {
