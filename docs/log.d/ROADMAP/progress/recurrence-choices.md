@@ -1,1 +1,0 @@
-| 2026-12-25 | The choices of the recurrence dialog (Daily, Weekly, Monthly, Yearly, and first to last) are in the interface language, and a button there is as wide as its word |
