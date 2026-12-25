@@ -444,6 +444,13 @@ impl Message {
         all
     }
 
+    /// How many bytes the header lines kept with the message take, on it and in its block, `each` being
+    /// what a line takes beyond its text.
+    pub fn header_lines_size(&self, each: usize) -> u64 {
+        let here = self.headers.iter().map(|(name, value)| name.len().saturating_add(value.len()).saturating_add(each));
+        self.header_block.size().saturating_add(here.fold(0usize, usize::saturating_add) as u64)
+    }
+
     /// Move the header lines that nothing reads by name from [`Message::headers`] into the
     /// message's block ([`split`]): for a message read before the two were kept apart, or one a
     /// line was added to. A block kept outside memory stays as it is, and so does the rest.

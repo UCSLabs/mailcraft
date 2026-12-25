@@ -346,7 +346,7 @@ pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: us
                 .map(|server| vec![server.id.clone()])
                 .unwrap_or_default()
         }
-        None => graph_down::fetch_queue_passing_over(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable)
+        None => graph_down::fetch_queue_passing_over(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable, None)
             .into_iter()
             .filter(|id| ews_down::is_id(id))
             .collect(),
