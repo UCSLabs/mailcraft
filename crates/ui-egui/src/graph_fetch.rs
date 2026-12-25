@@ -56,7 +56,7 @@ pub struct ImapFetchJob {
     pub language: mailcraft_i18n::Lang,
     /// The password, or the access token of an account that signs in with OAuth: what its
     /// Send/Receive goes with. Never logged.
-    pub secret: String,
+    pub secret: mailcraft_model::secret::Secret,
     pub cancel: Arc<AtomicBool>,
 }
 
@@ -118,7 +118,7 @@ fn next_part(rest: &mut GraphFetchResult, most: usize) -> GraphFetchResult {
 
 /// A Graph token of this session for `account` that is still good.
 fn access(app: &MailApp, account: Id) -> Option<String> {
-    app.graph_tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now())).map(|t| t.access.clone())
+    app.graph_tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now())).map(|t| t.access.to_string())
 }
 
 /// How messages of an account are fetched now, when they can be: by a host that fetches for its
@@ -136,9 +136,9 @@ enum Way {
 fn imap_secret(app: &MailApp, account: Id) -> Option<String> {
     let a = app.session.mailbox.account(account)?;
     if a.oauth.is_some() {
-        return app.tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now() + 60)).map(|t| t.access.clone());
+        return app.tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now() + 60)).map(|t| t.access.to_string());
     }
-    app.passwords.get(&account).cloned().or_else(|| app.remembered("password", account))
+    app.passwords.get(&account).cloned().or_else(|| app.remembered("password", account)).map(|p| p.to_string())
 }
 
 fn way(app: &MailApp, account: Id) -> Option<Way> {
@@ -283,17 +283,17 @@ impl MailApp {
             Way::Jmap(secret) => {
                 let fetch = self.services.jmap_fetch.as_ref()?;
                 let request = asked(messages, |m| jmap_mail::jmap_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
-                Some(fetch(JmapFetchJob { request, secret, cancel }))
+                Some(fetch(JmapFetchJob { request, secret: secret.into(), cancel }))
             }
             Way::Ews(secret) => {
                 let fetch = self.services.ews_fetch.as_ref()?;
                 let request = asked(messages, |m| ews_mail::ews_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
-                Some(fetch(EwsFetchJob { request, secret, cancel }))
+                Some(fetch(EwsFetchJob { request, secret: secret.into(), cancel }))
             }
             Way::Imap(secret) => {
                 let fetch = self.services.imap_fetch.as_ref()?;
                 let request = asked(messages, |m| imap_fetch::imap_fetch_request(&self.session, account, m, most).ok(), |r| &mut r.ids)?;
-                Some(fetch(ImapFetchJob { request, language: self.session.interface_language, secret, cancel }))
+                Some(fetch(ImapFetchJob { request, language: self.session.interface_language, secret: secret.into(), cancel }))
             }
         }
     }

@@ -1776,7 +1776,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 [[package]]
 name = "dpi"
 version = "0.1.1"
-source = "git+https://github.com/UCSLabs/winit?rev=1477b126a8c3d3d2add446c93492454ba833074d#1477b126a8c3d3d2add446c93492454ba833074d"
+source = "git+https://github.com/UCSLabs/winit?rev=56160e8212de82ed4e30a4418235f786d75c27a7#56160e8212de82ed4e30a4418235f786d75c27a7"
 
 [[package]]
 name = "dpi"
@@ -3658,6 +3658,8 @@ dependencies = [
  "mailcraft-pst",
  "mailcraft-time",
  "serde_json",
+ "winresource",
+ "zeroize",
 ]
 
 [[package]]
@@ -3705,10 +3707,12 @@ dependencies = [
  "mailcraft-smime",
  "mailcraft-spell",
  "mailcraft-time",
+ "mailcraft-tnef",
  "mailcraft-vcard",
  "proptest",
  "quick-xml 0.42.0",
  "ring",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sysinfo",
@@ -3747,6 +3751,7 @@ dependencies = [
  "mailcraft-net",
  "mailcraft-time",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]
@@ -3909,6 +3914,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]
@@ -3960,6 +3966,7 @@ dependencies = [
  "aes-kw",
  "ed25519-dalek",
  "hkdf 0.12.4",
+ "mailcraft-charset",
  "mailcraft-names",
  "pgp",
  "proptest",
@@ -4088,7 +4095,9 @@ dependencies = [
  "mailcraft-pst",
  "mailcraft-spell",
  "mailcraft-time",
+ "proptest",
  "resvg 0.45.1",
+ "ring",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -8537,7 +8546,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/UCSLabs/winit?rev=1477b126a8c3d3d2add446c93492454ba833074d#1477b126a8c3d3d2add446c93492454ba833074d"
+source = "git+https://github.com/UCSLabs/winit?rev=56160e8212de82ed4e30a4418235f786d75c27a7#56160e8212de82ed4e30a4418235f786d75c27a7"
 dependencies = [
  "ahash",
  "android-activity",
