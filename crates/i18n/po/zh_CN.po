@@ -21459,6 +21459,12 @@ msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on 
 msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
 msgstr[0] "日历服务器未接受“{title}”：它保留在此计算机上的日历中。"
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "日历服务器上的内容多于 MailCraft 所显示的内容（文本很长或类别很多），在此处更改会丢失其余内容：请在服务器上更改。"
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy

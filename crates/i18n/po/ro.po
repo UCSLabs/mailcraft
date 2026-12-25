@@ -21536,6 +21536,12 @@ msgstr[0] "Serverul de calendare nu a acceptat \"{title}\": rămâne într-un ca
 msgstr[1] "Serverul de calendare nu a acceptat {n} evenimente noi: rămân într-un calendar de pe acest computer."
 msgstr[2] "Serverul de calendare nu a acceptat {n} de evenimente noi: rămân într-un calendar de pe acest computer."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "Serverul de calendar are mai mult decât arată MailCraft (un text foarte lung sau foarte multe categorii), iar modificarea de aici ar pierde restul: modificați pe server."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
