@@ -500,6 +500,8 @@ impl Core {
                 // that Remove can be tried again. (A name another account's sign-in is kept under stays.)
                 let others: std::collections::BTreeSet<String> =
                     s.mailbox.accounts.iter().filter(|a| a.id != account).flat_map(crate::sync::secret_names).collect();
+                // (A store that can't be reached may still hold it.)
+                let unreachable = platform.inner.secrets().is_err();
                 let store = mailcraft_host::Platform::secrets(platform.as_ref());
                 // (Every one is tried, whatever becomes of the others.)
                 let refused = crate::sync::secret_names(&removed)
@@ -507,7 +509,7 @@ impl Core {
                     .filter(|name| !others.contains(*name))
                     .filter(|name| store.as_ref().is_some_and(|store| store.remove(name).is_err()))
                     .count();
-                if refused > 0 {
+                if unreachable || refused > 0 {
                     let reason = "the account wasn't removed: its password couldn't be removed from this phone's secure store";
                     return Err(CoreError::Failed { reason: reason.to_string() });
                 }

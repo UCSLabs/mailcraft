@@ -195,6 +195,7 @@ pub(crate) fn sync_as(request: &SyncRequest, limits: Limits, host: Host, cancel:
         counted: 0,
         reconnects: 0,
         let_in: false,
+        outgoing_no: None,
         body_batches: true,
         room: request.device,
         unread: 0,
@@ -244,6 +245,9 @@ pub(crate) struct Run<'a> {
     pub(crate) reconnects: usize,
     /// The incoming server took the password in this run.
     let_in: bool,
+    /// The outgoing server called the password wrong that the incoming one is shown as well: what it
+    /// said. Whether that costs the password is known once the incoming one has answered.
+    outgoing_no: Option<Text>,
     /// Whether this server has accepted batched message fetches so far this run.
     body_batches: bool,
     /// What a device that can't hold a whole mailbox still has room for ([`SyncRequest::device`]).
@@ -310,6 +314,7 @@ impl Run<'_> {
 
     /// Hand over the last piece.
     fn finish(mut self) {
+        self.settle_outgoing_no();
         let mut piece = std::mem::replace(&mut self.out, blank(self.request));
         self.lap(&mut piece);
         piece.stopped = self.stopped;
@@ -349,6 +354,18 @@ impl Run<'_> {
         }
         (self.emit)(piece);
         self.handed_over = Instant::now();
+    }
+
+    /// Say what the outgoing server's no to the shared password comes to: the password is wrong,
+    /// unless the incoming server has just taken it. Then only sending waits (#2804).
+    fn settle_outgoing_no(&mut self) {
+        let Some(said) = self.outgoing_no.take() else { return };
+        if self.let_in {
+            self.out.smtp_sign_in_unclear = Some(SignInNo { said: said.to_string(), ask: false });
+        } else {
+            self.out.auth_refused = Some(true);
+        }
+        self.out.problem(said);
     }
 
     /// Definitive refusals are monotonic. OAuth otherwise keeps its existing provider
@@ -480,6 +497,10 @@ fn send_outbox(run: &mut Run, host: Host) -> Vec<Message> {
                 let said = because(said!("Couldn't send mail"), &e);
                 run.out.smtp_sign_in_unclear = Some(SignInNo { said: said.to_string(), ask });
                 run.out.problem(said);
+                return sent;
+            }
+            if e.is_refused_sign_in() && request.account.oauth.is_none() && request.smtp_password.is_none() {
+                run.outgoing_no = Some(because(said!("Couldn't send mail"), &e));
                 return sent;
             }
             run.failed(said!("Couldn't send mail"), &e);
@@ -1201,9 +1222,11 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
         Ok(imap) => {
             run.out.signed_in = true;
             run.let_in = request.account.oauth.is_none();
+            run.settle_outgoing_no();
             imap
         }
         Err(e) => {
+            run.settle_outgoing_no();
             run.failed(said!("Couldn't check for new mail"), &e);
             // The copies that were to be kept there are not.
             run.out.unfiled.extend(lost);

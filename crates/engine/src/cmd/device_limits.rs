@@ -239,13 +239,19 @@ fn may_go(s: &Session) -> Vec<&Message> {
     may
 }
 
+/// The largest message the background brings whole to this device: one that takes half its storage
+/// or less stays beside others.
+pub fn largest_whole(s: &Session) -> u64 {
+    s.mailbox.device_limits.map_or(u64::MAX, |limits| limits.clamped().storage / 2)
+}
+
 /// The background brings `account`'s messages whole only when they came after this one (`None`:
 /// all of them). An older one wouldn't stay: with it and the newer mail kept whole the storage is
 /// full, and [`plan`] takes the oldest back first, so it would be downloaded again and again.
 /// New mail comes whatever older mail fills the storage with. `None` on a computer.
 pub(crate) fn whole_after(s: &Session, account: Id) -> Option<(Timestamp, Id)> {
     let storage = s.mailbox.device_limits?.clamped().storage;
-    let needs = super::graph_down::keeps_whole(&s.mailbox, account).unwrap_or(LARGEST).max(LEAST_FREE);
+    let needs = super::graph_down::keeps_whole(&s.mailbox, account).unwrap_or(LARGEST).max(LEAST_FREE).min(largest_whole(s));
     let here = bytes_here(s);
     if here.saturating_add(needs) <= storage {
         return None;

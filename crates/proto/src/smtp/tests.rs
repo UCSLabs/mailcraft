@@ -317,6 +317,13 @@ fn only_a_permanent_refusal_of_sign_in_is_an_auth_error() {
         }
     }
 
+    // A 535 before the password went out isn't about it.
+    let mut s = Script::new("250-x\r\n250 AUTH LOGIN\r\n535 5.7.139 Switched off\r\n");
+    let mut smtp = Smtp::resume(&mut s);
+    smtp.hello("localhost").unwrap();
+    assert!(matches!(smtp.auth("ada", "hunter2"), Err(ProtoError::NotSignedIn(_))));
+    assert!(!smtp.password_was_sent());
+
     // A refused password is still a refused sign-in.
     let mut s = Script::new("250-x\r\n250 AUTH PLAIN\r\n535 5.7.8 Authentication credentials invalid\r\n");
     let mut smtp = Smtp::resume(&mut s);

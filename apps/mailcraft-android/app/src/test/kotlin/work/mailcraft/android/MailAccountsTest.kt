@@ -60,7 +60,9 @@ private class MailApi : AccountsApi {
         return result
     }
 
-    override suspend fun syncState() = SyncState(needed, problems, said)
+    var meanwhile: () -> Unit = {}
+
+    override suspend fun syncState() = SyncState(needed, problems, said).also { meanwhile() }
 
     override suspend fun signIn(email: String, keep: KeepChoice): SignInResult = SignInResult.Cancelled
 
@@ -226,6 +228,14 @@ class MailAccountsTest {
         background.accountsShown(window)
         assertTrue(background.ui.value.passwordsNeeded.isEmpty())
         assertEquals("a sign-in that says nothing of the password is told", api.problems, background.ui.value.syncProblems)
+    }
+
+    @Test
+    fun anAnswerOlderThanTheNewsOfAPasswordDoesNotReplaceIt() {
+        val hears = AccountsController(api, CoroutineScope(Dispatchers.Unconfined), EnglishTexts, { listOf(post) }, {}, {})
+        api.meanwhile = { hears.signInNeeded(9u) }
+        hears.accountsShown(listOf(post))
+        assertEquals(setOf<ULong>(9u), hears.ui.value.passwordsNeeded)
     }
 
     @Test

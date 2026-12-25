@@ -5023,8 +5023,8 @@ msgstr "„{subject}“ konnte nicht gesendet werden: {error}"
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "„{subject}“ konnte nicht gesendet werden: {why}. Die Nachricht bleibt im Postausgang."
 
-#. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/mobile/src/mail_accounts.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send mail"
 msgstr "E-Mails konnten nicht gesendet werden"

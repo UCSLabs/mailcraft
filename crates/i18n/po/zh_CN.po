@@ -5228,8 +5228,8 @@ msgstr "无法发送“{subject}”：{error}"
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "无法发送“{subject}”：{why}。邮件仍保留在发件箱中。"
 
-#. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/mobile/src/mail_accounts.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send mail"
 msgstr "无法发送邮件"

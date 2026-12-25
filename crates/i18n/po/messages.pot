@@ -4351,8 +4351,8 @@ msgstr ""
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr ""
 
-#. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/mobile/src/mail_accounts.rs crates/net/src/sync.rs
 msgid "Couldn't send mail"
 msgstr ""
 

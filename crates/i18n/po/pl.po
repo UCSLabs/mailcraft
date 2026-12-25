@@ -5244,8 +5244,8 @@ msgstr "Nie udało się wysłać „{subject}”: {error}"
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "Nie udało się wysłać „{subject}”: {why}. Wiadomość czeka w Skrzynce nadawczej."
 
-#. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/mobile/src/mail_accounts.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send mail"
 msgstr "Nie udało się wysłać poczty"

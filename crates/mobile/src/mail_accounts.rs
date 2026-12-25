@@ -25,6 +25,7 @@ use mailcraft_host::sync::PasswordKept;
 use mailcraft_i18n::Lang;
 use mailcraft_model::provider::Discovered;
 use mailcraft_model::secret::Secret;
+use mailcraft_model::sync::SignInNo;
 use mailcraft_model::{Account, AccountKind};
 use serde_json::{Value, json};
 
@@ -102,6 +103,8 @@ pub enum MailAccountOutcome {
 enum Checked {
     Good,
     Refused(String),
+    /// Not let in, and the server didn't say that the password is wrong, which it may be.
+    Unclear(String),
     Failed(String),
 }
 
@@ -242,8 +245,24 @@ fn known(session: &Session, email: &str) -> bool {
 const ALREADY: &str = words("This account is already on the phone.");
 
 impl Core {
-    /// Sign `account` in to both its servers with `password`, on a thread of its own.
-    async fn check_servers(&self, account: Account, password: Secret, asked: Asked) -> Checked {
+    /// Sign `account` in to both its servers with `password`, the incoming one first: what the first
+    /// that didn't take it said, and whether that was the outgoing one.
+    async fn check_servers(&self, account: Account, password: Secret, asked: Asked) -> (bool, Checked) {
+        let (incoming, outgoing) = (Account { outgoing: None, ..account.clone() }, Account { incoming: None, ..account });
+        for (is_outgoing, one) in [(false, incoming), (true, outgoing)] {
+            if one.incoming.is_none() && one.outgoing.is_none() {
+                continue;
+            }
+            match self.check_server(one, password.clone(), asked.clone()).await {
+                Checked::Good => {}
+                no => return (is_outgoing, no),
+            }
+        }
+        (true, Checked::Good)
+    }
+
+    /// Sign `account` in to the one server it is given with, on a thread of its own.
+    async fn check_server(&self, account: Account, password: Secret, asked: Asked) -> Checked {
         let lang = self.lang();
         let reply = Queue::<Checked>::new();
         let job_reply = reply.clone();
@@ -253,6 +272,7 @@ impl Core {
         let job = move || match mailcraft_net::test_account_until(&account, &password, shown.then_some(&*password), &asked.0.cancelled) {
             Ok(()) => Checked::Good,
             Err(e) if e.is_refused_sign_in() => Checked::Refused(e.said().in_lang(lang)),
+            Err(e) if e.unclear_sign_in() == Some(true) => Checked::Unclear(e.said().in_lang(lang)),
             Err(e) => Checked::Failed(e.said().in_lang(lang)),
         };
         // (A panic in the job is an answer, not a wait that never ends.)
@@ -340,10 +360,10 @@ impl Core {
         };
         let asked = Asked::default();
         let _call_off = CallOff(asked.clone());
-        match self.check_servers(account, password.clone(), asked.clone()).await {
+        match self.check_servers(account, password.clone(), asked.clone()).await.1 {
             Checked::Good => {}
             Checked::Refused(reason) => return Ok(MailAccountOutcome::PasswordRefused { reason }),
-            Checked::Failed(reason) => return Ok(MailAccountOutcome::Failed { reason }),
+            Checked::Unclear(reason) | Checked::Failed(reason) => return Ok(MailAccountOutcome::Failed { reason }),
         }
         // One job on the session's thread: the account and its password, or neither.
         let sync = self.sync.clone();
@@ -373,7 +393,9 @@ impl Core {
     }
 
     /// The password of `account` (one over IMAP that signs in with one) typed again: both servers
-    /// are asked first, and only one they took replaces what was kept. Run `sync_now` after it.
+    /// are asked first, and only one they took replaces what was kept. One that the incoming server
+    /// took and the outgoing one turned away is kept too: mail comes in, and only sending waits, with
+    /// what that server said. Run `sync_now` after it.
     pub async fn enter_password(&self, account: u64, password: String) -> Result<MailAccountOutcome, CoreError> {
         let (lang, password) = (self.lang(), Secret::from(password));
         if password.is_empty() || password.len() > MOST_PASSWORD {
@@ -387,11 +409,12 @@ impl Core {
             .await?;
         let asked = Asked::default();
         let _call_off = CallOff(asked.clone());
-        match self.check_servers(before.clone(), password.clone(), asked.clone()).await {
-            Checked::Good => {}
-            Checked::Refused(reason) => return Ok(MailAccountOutcome::PasswordRefused { reason }),
-            Checked::Failed(reason) => return Ok(MailAccountOutcome::Failed { reason }),
-        }
+        let outgoing_no = match self.check_servers(before.clone(), password.clone(), asked.clone()).await {
+            (_, Checked::Good) => None,
+            (true, Checked::Refused(reason) | Checked::Unclear(reason)) => Some(format!("{}: {reason}", lang.t(words("Couldn't send mail")))),
+            (false, Checked::Refused(reason)) => return Ok(MailAccountOutcome::PasswordRefused { reason }),
+            (_, Checked::Unclear(reason) | Checked::Failed(reason)) => return Ok(MailAccountOutcome::Failed { reason }),
+        };
         let sync = self.sync.clone();
         self.call(move |s| {
             // (Removed, or given other servers, while they were asked: the password isn't for it.)
@@ -403,7 +426,12 @@ impl Core {
                 return Err(CoreError::Cancelled);
             }
             Ok(match sync.adopt_password(s, account, password) {
-                PasswordKept::Kept => MailAccountOutcome::Ready { account },
+                PasswordKept::Kept => {
+                    if let Some(said) = outgoing_no {
+                        s.note_sign_in_no(account, true, &SignInNo { said, ask: false });
+                    }
+                    MailAccountOutcome::Ready { account }
+                }
                 PasswordKept::NotStored => failed(lang, NOT_STORED),
                 PasswordKept::Refused => failed(lang, words("The account can't be signed in now.")),
             })

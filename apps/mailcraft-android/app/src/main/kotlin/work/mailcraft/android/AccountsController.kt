@@ -244,18 +244,24 @@ internal class AccountsController(
         if (accounts.isNotEmpty()) scope.launch { readSyncState() }
     }
 
-    /** What the core says of the last round is what the screens say; the first problem is handed back. */
-    suspend fun readSyncState(): String? {
+    /**
+     * What the core says of the last round is what the screens say; the first problem of [account]
+     * (null: of any) is handed back.
+     */
+    suspend fun readSyncState(account: ULong? = null): String? {
+        val before = ui.value.passwordsNeeded
         val state = api.syncState() ?: return null
         val passwords = accounts().filter { it.passwordSignIn }.map { it.id }.toSet()
+        val needed = state.needed.intersect(passwords)
         ui.update {
             it.copy(
-                passwordsNeeded = state.needed.intersect(passwords),
+                // (Changed while the core was asked: what is there is newer than its answer.)
+                passwordsNeeded = if (it.passwordsNeeded == before) needed else it.passwordsNeeded,
                 passwordSaid = state.said,
                 syncProblems = state.problems,
             )
         }
-        return state.problems.firstOrNull()
+        return (if (account == null) state.problems else state.problemsOf[account].orEmpty()).firstOrNull()
     }
 
     /** The core says an account's sign-in is over. (With no window yet, the first one asks: [accountsShown].) */

@@ -5242,8 +5242,8 @@ msgstr "„{subject}” nu a putut fi trimis: {error}"
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "„{subject}” nu a putut fi trimis: {why}. Este păstrat în Mesaje de trimis."
 
-#. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/mobile/src/mail_accounts.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send mail"
 msgstr "Nu s-a putut trimite e-mail"

@@ -601,6 +601,7 @@ impl SyncHost {
             // Each message within the account's Download messages in full (the server's size isn't
             // known before it comes: a delta gives none), the batch within its own room.
             let most = session.mailbox.account(account).and_then(|a| a.download_in_full.limit()).unwrap_or(OPEN_MOST_BYTES).min(OPEN_MOST_BYTES);
+            let most = most.min(device_limits::largest_whole(session));
             let most = (most, BACKGROUND_TOTAL.max(most));
             let Ok(Some(work)) = Work::messages(session, account, None, most) else { continue };
             let Some(access) = self.access(inner, session, account, SignInFor::Background) else { continue };
@@ -718,6 +719,10 @@ impl SyncHost {
                     return self.job_failed(inner, session, account, what, FetchFailure::SignInNeeded, &result.errors);
                 }
                 session.note_download(account, SignInFor::Background, &result);
+                // (It was let in: the sign-in that was missing, or couldn't be read, is there.)
+                if !result.fetched.is_empty() {
+                    inner.needs_sign_in.remove(&account);
+                }
                 self.took_messages(inner, session, account, what, result);
             }
             (What::Search(reply), Answer::Messages(_)) => reply.push(Err(CoreError::Internal)),

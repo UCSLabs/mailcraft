@@ -90,6 +90,7 @@ class AccountsHubTest {
     @Test
     fun aRoundCalledOffWhileTheOwnersPullGoesOnDoesNotTakeItsFailureAway() {
         var problems = emptyList<String>()
+        var problemsAre: ULong = 7u
         val api = object : NoMailApi() {
             override suspend fun signIn(email: String, keep: KeepChoice): SignInResult = SignInResult.Cancelled
 
@@ -103,7 +104,7 @@ class AccountsHubTest {
 
             override fun cancel() = Unit
 
-            override suspend fun syncState() = SyncState(emptySet(), problems)
+            override suspend fun syncState() = SyncState(emptySet(), problems, problemsOf = mapOf(problemsAre to problems))
         }
         val mail = CompletableDeferred<Unit>()
         val started = SyncAnswer(started = true, message = "")
@@ -120,6 +121,12 @@ class AccountsHubTest {
         hub.syncNoticeShown()
         hub.handle(Event.SyncFinished(newMail = 0u, finished = true))
         assertEquals(null, hub.syncNotice.value)
+        // Another account's trouble is not what became of this pull.
+        problemsAre = 8u
+        hub.syncNow(7u)
+        hub.handle(Event.SyncFinished(newMail = 0u, finished = true))
+        assertEquals(null, hub.syncNotice.value)
+        assertEquals(problems, hub.controller.ui.value.syncProblems)
     }
 
     @Test

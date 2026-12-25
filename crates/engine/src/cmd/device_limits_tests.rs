@@ -450,5 +450,10 @@ fn a_microsoft_accounts_background_leaves_what_would_not_stay_too() {
     assert_eq!(asked(&s), [server(&s, new), server(&s, old)]);
     s.run("account.deviceLimits", &json!({"storage": MIN_STORAGE})).unwrap();
     assert_eq!(asked(&s), [server(&s, new)]);
+    // Messages of any size, some larger than the storage: those that fit are asked for all the same.
+    s.mailbox.account_mut(account).unwrap().download_in_full = mailcraft_model::DownloadInFull::Everything;
+    s.mailbox.messages.retain(|id, _| [old, new].contains(id));
+    assert_eq!(asked(&s), [server(&s, new), server(&s, old)]);
+    assert_eq!(super::device_limits::largest_whole(&s), MIN_STORAGE / 2);
     assert_eq!(graph_fetch_request(&s, account, Some(old), 1).unwrap().ids, [server(&s, old)]);
 }

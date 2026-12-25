@@ -67,6 +67,8 @@ fn queued_pushes_make_a_round_and_only_tell_the_server() {
     assert!(r.skip(7));
     assert!(!r.skip(7));
     assert!(!r.push_only_next.contains(&7));
+    r.clear_lines();
+    assert!(r.push_only_next.is_empty(), "the next round reads the mail");
 }
 
 #[test]

@@ -168,6 +168,8 @@ struct Running {
     errors: Vec<String>,
     /// The run reads every folder (its plan's full sweep).
     full: bool,
+    /// It only sends, or tells the server what changed here: it brings no mail.
+    only_sends: bool,
 }
 
 /// Where a run's answer comes from.
@@ -337,6 +339,12 @@ impl SendReceive {
     /// The account whose run is under way, if one is.
     pub fn running_account(&self) -> Option<Id> {
         self.running.as_ref().map(|r| r.account)
+    }
+
+    /// The account whose run is under way and brings its mail: not one that only sends or tells the
+    /// server what changed here.
+    pub fn bringing_account(&self) -> Option<Id> {
+        self.running.as_ref().filter(|r| !r.only_sends).map(|r| r.account)
     }
 
     /// Whether the run under way reads every folder (a full sweep), as its plan said; false when
@@ -824,6 +832,7 @@ impl SendReceive {
             stopped: false,
             errors: Vec::new(),
             full,
+            only_sends: false,
         });
         Step::Started { account }
     }
@@ -877,6 +886,7 @@ impl SendReceive {
         }
         // A run that only tells the server what changed here, when that is all it was started for.
         request.push_only = session.driver.round.push_only_next.remove(&account) && quiet && request.outbox.is_empty();
+        let only_sends = request.push_only || request.send_only;
         let going: Vec<Id> = request.outbox.iter().map(|m| m.id).collect();
         if !mark_going(session, ctx, account, &going) {
             return Step::LeftOut { account, why: Left::NotSaved };
@@ -909,6 +919,7 @@ impl SendReceive {
             stopped: false,
             errors: Vec::new(),
             full: false,
+            only_sends,
         });
         Step::Started { account }
     }
@@ -1275,14 +1286,15 @@ fn over_imap(a: &Account) -> bool {
 /// The store wouldn't keep a new password under `key`: what it had there `before` stays, and nothing
 /// does where it had nothing. (One that couldn't be read is left as it is.)
 fn put_back(store: &dyn SecretStore, key: &str, before: Result<Option<String>, SecretError>) {
-    match before {
-        Ok(Some(before)) if store.get(key).as_ref() != Some(&before) => {
-            if store.set(key, &before).is_err() {
+    match (before, store.read(key)) {
+        (Ok(Some(before)), Ok(now)) if now.as_ref() != Some(&before) => {
+            if store.set(key, &before).is_err() && now.is_some() {
                 store.delete(key);
             }
         }
-        Ok(None) => store.delete(key),
-        Ok(Some(_)) | Err(_) => {}
+        (Ok(None), _) => store.delete(key),
+        // (A store that can't be read now may well have the one before still.)
+        (Ok(Some(_)) | Err(_), _) => {}
     }
 }
 

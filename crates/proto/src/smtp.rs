@@ -461,7 +461,8 @@ impl<S: Read + Write> Smtp<S> {
     /// tries) may be said of a good password, which is not to be forgotten over it (#2804).
     fn password_refused(&self, reply: &Reply) -> ProtoError {
         match self.refused(reply) {
-            ProtoError::Rejected(text) if reply.code == 535 => ProtoError::Auth(text),
+            // (Said before the password went out, it is about something else.)
+            ProtoError::Rejected(text) if reply.code == 535 && self.password_sent => ProtoError::Auth(text),
             // (A mechanism it doesn't know, 504, or encryption it wants, 530 and 538: not the password.)
             ProtoError::Rejected(text) if reply.class() == 4 || matches!(reply.code, 500..=504 | 530 | 538) => ProtoError::SignInBusy(text),
             ProtoError::Rejected(text) => ProtoError::NotSignedIn(text),

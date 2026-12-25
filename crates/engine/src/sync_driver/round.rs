@@ -72,6 +72,7 @@ impl RoundDriver {
     pub fn clear_lines(&mut self) {
         self.queue.clear();
         self.inbox_queue.clear();
+        self.push_only_next.clear();
     }
 
     /// Whether `account` waits its turn in the round.

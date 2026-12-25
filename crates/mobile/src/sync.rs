@@ -806,11 +806,10 @@ impl SyncHost {
         // password and hasn't taken back: that outlives the process, and stands while mail waits for it.
         let mut accounts = Vec::new();
         for a in &session.mailbox.accounts {
-            let mut messages = inner.last_errors.get(&a.id).cloned().unwrap_or_default();
+            // (A shared mailbox's run is its owner's.)
+            let mut messages = inner.last_errors.get(&a.shared_of.unwrap_or(a.id)).cloned().unwrap_or_default();
             for said in session.sign_in_troubles(a.id) {
-                if !messages.contains(&said) {
-                    add_error(&mut messages, said);
-                }
+                add_error(&mut messages, said);
             }
             // (The phone has no field for an outgoing password of its own.)
             let question = session.password_question(a.id).filter(|(outgoing, _)| !outgoing || !a.outgoing_own_sign_in);
@@ -913,9 +912,12 @@ impl SyncHost {
             // that a pull brings the mail asked for, a new account's first round isn't left for the
             // next one and a background run covers what it would have alone. The owner's go first
             // (and are asked as the owner asks: a sign-in that is needed is said); the rest go at
-            // the end, quietly: nobody asked for them. The run under way is never started twice.
-            let running = inner.sr.running_account();
-            let queue = &mut session.driver.round.queue;
+            // the end, quietly: nobody asked for them. The run under way is never started twice, but one
+            // that only sends or tells the server what changed is followed by one that brings the mail.
+            let running = inner.sr.bringing_account();
+            let round = &mut session.driver.round;
+            round.push_only_next.retain(|a| !supported.contains(a));
+            let queue = &mut round.queue;
             if release {
                 queue.retain(|(a, _)| !supported.contains(a));
                 for id in supported.iter().rev().filter(|id| running != Some(**id)) {
@@ -960,7 +962,7 @@ impl SyncHost {
         let round = &session.driver.round;
         let kept: Vec<u64> = inner.pulled.iter().copied().filter(|a| round.is_queued(*a)).collect();
         inner.sr.stop(session);
-        session.driver.round.queue.clear();
+        session.driver.round.clear_lines();
         for a in kept.iter().rev() {
             session.driver.round.queue.push_front((*a, false));
         }
@@ -1023,7 +1025,7 @@ impl SyncHost {
         }
         let (taken, step) = if platform_offline && !inner.sr.busy() {
             // Nothing starts without a network; a round that was waiting for one is let go of.
-            session.driver.round.queue.clear();
+            session.driver.round.clear_lines();
             (Taken::Nothing, Step::Idle)
         } else if platform_offline {
             (inner.sr.take_result(session, &ctx), Step::Waiting)
@@ -1331,8 +1333,9 @@ fn words(text: &'static str) -> &'static str {
 }
 
 pub(crate) fn add_error(errors: &mut Vec<String>, line: String) {
-    if errors.len() < MOST_ERRORS {
-        errors.push(line.chars().take(LONGEST_ERROR).collect());
+    let line: String = line.chars().take(LONGEST_ERROR).collect();
+    if errors.len() < MOST_ERRORS && !errors.contains(&line) {
+        errors.push(line);
     }
 }
 
