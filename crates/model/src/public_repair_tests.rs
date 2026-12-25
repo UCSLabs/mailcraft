@@ -2814,10 +2814,42 @@ fn an_appointment_no_mirror_can_answer_for_moves_off_both_mirrors() {
             ..Default::default()
         });
     }
+    // (And it is the copy of an appointment moved here from Cy's account: the original's deletion
+    // waits to see the copy there.)
+    let original = Event {
+        calendar: 41,
+        origin: Origin { account: 5, id: "ev-original".into(), change_key: "ck".into(), ..Default::default() },
+        ..Default::default()
+    };
+    mb.calendars.push(Calendar { id: 41, name: "Calendar".into(), origin: Origin { account: 5, ..Default::default() }, ..Default::default() });
+    mb.event_changes.push(crate::remote::EventChange {
+        account: 5,
+        kind: crate::remote::EventChangeKind::Delete,
+        event: 901,
+        remote: "ev-original".into(),
+        base: Some(Box::new(original)),
+        moved: "ev-none".into(),
+        copy_account: 47,
+        ..Default::default()
+    });
+    // (And a new one in Cy's calendar, not sent yet, is to take its place.)
+    let new = mb.add_event(Event { calendar: 41, origin: Origin { account: 5, ..Default::default() }, ..Default::default() }).unwrap();
+    mb.event_changes.push(crate::remote::EventChange {
+        account: 5,
+        kind: crate::remote::EventChangeKind::Create,
+        event: new,
+        token: "t-1".into(),
+        replaces: "ev-none".into(),
+        base: base("ev-none"),
+        ..Default::default()
+    });
     mb.repair();
+    let create = mb.event_changes.iter().find(|c| c.event == new).expect("the new appointment still goes up");
+    assert!(create.replaces.is_empty() && create.base.is_none(), "and nothing is deleted for it: {create:?}");
     let waiting: Vec<&str> = mb.event_changes.iter().map(|c| c.remote.as_str()).collect();
     assert!(!waiting.contains(&"ev-none"), "nothing deletes it at the account that has the number now: {waiting:?}");
     assert!(mb.event_checks.iter().all(|c| c.remote != "ev-none"), "nor is it deleted once more");
+    assert!(!waiting.contains(&"ev-original"), "nor is the original, whose copy nobody looks for any more: {waiting:?}");
     assert!(waiting.contains(&"ev-gone"), "another's deletion is left alone: {waiting:?}");
     let mirrors: Vec<Id> = mb.calendars.iter().filter(|c| c.group == PUBLIC_GROUP).map(|c| c.id).collect();
     assert_eq!(mirrors.len(), 2, "both mirrors stand");
@@ -2993,7 +3025,8 @@ fn a_change_of_another_appointment_with_the_recovered_ones_name_stays() {
         ..Default::default()
     };
     mb.event_changes.push(edit.clone());
-    mb.keep_here(&[recovered], 40);
+    let named = mb.keep_here(&[recovered], 40);
+    mb.forget_named(named);
     assert!(mb.event(recovered).unwrap().origin.is_local());
     assert_eq!(mb.event_changes, [edit]);
 }

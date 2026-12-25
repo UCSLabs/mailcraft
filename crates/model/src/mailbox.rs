@@ -5197,7 +5197,8 @@ impl Mailbox {
                 .collect();
             if !unsent.is_empty() {
                 let home = self.own_calendar_or_new();
-                self.keep_here(&unsent, home);
+                let named = self.keep_here(&unsent, home);
+                self.forget_named(named);
             }
             let events: Vec<Id> = self
                 .events
@@ -5429,7 +5430,8 @@ impl Mailbox {
 
     /// File the appointments `ids` in the calendar `home`: for good on this computer
     /// ([`Self::keep_here`]), or as they are.
-    fn file_under(&mut self, ids: &[Id], home: Id, for_good: bool) {
+    #[must_use]
+    fn file_under(&mut self, ids: &[Id], home: Id, for_good: bool) -> HashSet<(Id, String)> {
         if for_good {
             return self.keep_here(ids, home);
         }
@@ -5438,14 +5440,14 @@ impl Mailbox {
                 Arc::make_mut(event).calendar = home;
             }
         }
+        HashSet::new()
     }
 
     /// Appointments no server has are this computer's from now on, in the calendar `home`: what was
-    /// queued to send them named a calendar that is gone. For one that a server named, under an
-    /// account that can't be told, whatever waits under that number goes too: the number may be
-    /// another account's by now, and a deletion or an answer would reach that one's server
-    /// (CodeRabbit on #3184).
-    pub(crate) fn keep_here(&mut self, ids: &[Id], home: Id) {
+    /// queued to send them named a calendar that is gone. Answers the names a server gave them, by
+    /// the account they named, for [`Self::forget_named`].
+    #[must_use]
+    pub(crate) fn keep_here(&mut self, ids: &[Id], home: Id) -> HashSet<(Id, String)> {
         use crate::remote::EventChangeKind::{Create, Update};
         let mut named: HashSet<(Id, String)> = HashSet::new();
         for id in ids {
@@ -5461,13 +5463,35 @@ impl Mailbox {
         }
         let ids: HashSet<Id> = ids.iter().copied().collect();
         self.event_changes.retain(|c| !(matches!(c.kind, Create | Update) && c.remote.is_empty() && c.series.is_empty() && ids.contains(&c.event)));
-        if !named.is_empty() {
-            // (Not what waits for another appointment that has the same name there.)
-            for e in self.events.values() {
-                named.remove(&(e.origin.account, e.origin.id.clone()));
+        named
+    }
+
+    /// Whatever waits for appointments that were a server's and are this computer's now, their
+    /// account being one that can't be told ([`Self::keep_here`]), goes: the number they named may
+    /// be another account's by now, and a deletion or an answer would reach that one's server. So
+    /// does the deletion of an original that was moved to be one of them, which only waited to see
+    /// the copy there (CodeRabbit on #3184).
+    pub(crate) fn forget_named(&mut self, mut named: HashSet<(Id, String)>) {
+        if named.is_empty() {
+            return;
+        }
+        // (Not what waits for another appointment that has the same name there.)
+        for e in self.events.values().filter(|e| !e.origin.id.is_empty()) {
+            named.remove(&(e.origin.account, e.origin.id.clone()));
+        }
+        let goes = |account: Id, remote: &str, copy_account: Id, moved: &str| {
+            let copy_of = if copy_account == 0 { account } else { copy_account };
+            named.contains(&(account, remote.to_string())) || (!moved.is_empty() && named.contains(&(copy_of, moved.to_string())))
+        };
+        self.event_changes.retain(|c| !goes(c.account, &c.remote, c.copy_account, &c.moved));
+        self.event_checks.retain(|c| !goes(c.account, &c.remote, c.copy_account, &c.moved));
+        // (One that isn't sent yet and is to take the place of such an appointment is a new one:
+        // nothing is deleted for it once it is there.)
+        for c in self.event_changes.iter_mut().filter(|c| !c.replaces.is_empty()) {
+            let of = c.base.as_deref().map(|b| b.origin.account).filter(|account| *account != 0).unwrap_or(c.account);
+            if named.contains(&(of, c.replaces.clone())) {
+                (c.replaces, c.base) = (String::new(), None);
             }
-            self.event_changes.retain(|c| !named.contains(&(c.account, c.remote.clone())));
-            self.event_checks.retain(|c| !named.contains(&(c.account, c.remote.clone())));
         }
     }
 
@@ -7741,6 +7765,8 @@ impl Mailbox {
         let mut split: HashMap<(Id, Id), Id> = HashMap::new();
         let mut rehomed = 0usize;
         let mut used: HashSet<Id> = self.calendars.iter().map(|c| c.id).collect();
+        // (The server's names of what is kept here below, gone through once at the end.)
+        let mut names_gone: HashSet<(Id, String)> = HashSet::new();
         for number in shared {
             let Some(cals) = places.get(&number) else { continue };
             let accounts: HashSet<Id> = cals.iter().map(|(_, a)| *a).collect();
@@ -7793,8 +7819,8 @@ impl Mailbox {
                         // waits to send it.)
                         let untold = |id: &Id| self.events.get(id).is_some_and(|e| split_meant(e).is_none());
                         let (untold, told): (Vec<Id>, Vec<Id>) = homeless.into_iter().partition(untold);
-                        self.file_under(&untold, fresh, true);
-                        self.file_under(&told, fresh, false);
+                        names_gone.extend(self.file_under(&untold, fresh, true));
+                        names_gone.extend(self.file_under(&told, fresh, false));
                         rehomed += 1;
                     }
                 }
@@ -7873,7 +7899,7 @@ impl Mailbox {
                 }
                 let home = if own { self.own_calendar() } else { self.default_calendar() };
                 if let Some(home) = home {
-                    self.file_under(&homeless, home, own);
+                    names_gone.extend(self.file_under(&homeless, home, own));
                     rehomed += 1;
                 } else {
                     while self.next_id < Id::MAX
@@ -7892,12 +7918,13 @@ impl Mailbox {
                             visible: true,
                             ..Default::default()
                         });
-                        self.file_under(&homeless, fresh, own);
+                        names_gone.extend(self.file_under(&homeless, fresh, own));
                         rehomed += 1;
                     }
                 }
             }
         }
+        self.forget_named(names_gone);
         if !split.is_empty() {
             for e in self.events.values_mut() {
                 if let Some(owner) = split_meant(e)
@@ -8238,7 +8265,8 @@ impl Mailbox {
                     continue;
                 }
                 let home = if own { self.own_calendar_or_new() } else { self.default_calendar_or_new() };
-                self.file_under(&ids, home, own);
+                let named = self.file_under(&ids, home, own);
+                self.forget_named(named);
             }
         }
         // The Favorites a server listed: one list an account, of folders that account has.
