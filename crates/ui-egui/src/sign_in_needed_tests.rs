@@ -1267,7 +1267,7 @@ fn held_runs(a: &mut MailApp) -> Arc<Mutex<Option<mpsc::Sender<SyncResult>>>> {
 #[test]
 fn a_run_for_other_settings_than_the_accounts_leaves_the_mark_as_it_is() {
     type Change = fn(&mut MailApp, Id);
-    let changes: [(&str, bool, Change); 5] = [
+    let changes: [(&str, bool, Change); 6] = [
         ("incoming port", false, |a, id| {
             a.execute("account.edit", json!({"id": id, "incoming": {"host": "imap.mail.example", "port": 1993}})).unwrap();
         }),
@@ -1276,6 +1276,9 @@ fn a_run_for_other_settings_than_the_accounts_leaves_the_mark_as_it_is() {
         }),
         ("outgoing port", false, |a, id| {
             a.execute("account.edit", json!({"id": id, "outgoing": {"host": "smtp.mail.example", "port": 1465}})).unwrap();
+        }),
+        ("no sign-in at the outgoing server", false, |a, id| {
+            a.execute("account.edit", json!({"id": id, "outgoingWithoutSignIn": true})).unwrap();
         }),
         ("the application", true, |a, _| a.ui.google_client_id = "another-application".into()),
         ("nothing", false, |_, _| {}),
@@ -1305,6 +1308,38 @@ fn a_run_for_other_settings_than_the_accounts_leaves_the_mark_as_it_is() {
             // (Only a run for the settings the account still has is heard.)
             assert_eq!(needed(&a, id), if what == "nothing" { refused } else { !refused }, "{what}, refused: {refused}");
         }
+    }
+}
+
+/// A renewal turned down for settings the account no longer signs in with (how the client secret is
+/// sent, or the application in File › Options, changed while the provider was asked) doesn't mark
+/// it (#1556 review).
+#[test]
+fn a_renewal_turned_down_for_other_settings_than_the_accounts_marks_nothing() {
+    type Change = fn(&mut MailApp, Id);
+    let changes: [(&str, Change); 3] = [
+        ("how the secret is sent", |a, id| {
+            a.session.mailbox.account_mut(id).unwrap().oauth.as_mut().unwrap().client_auth = mailcraft_model::ClientAuth::Post
+        }),
+        ("the application", |a, _| a.ui.google_client_id = "another-application".into()),
+        ("nothing", |_, _| {}),
+    ];
+    for (what, change) in changes {
+        let mut a = app();
+        let (tx, rx) = mpsc::channel();
+        let waiting = Mutex::new(Some(rx));
+        a.services.sign_in = Some(Box::new(move |req| {
+            req.refresh_refused.store(true, Ordering::Relaxed);
+            waiting.lock().unwrap().take().unwrap()
+        }));
+        let id = add_google(&mut a);
+        let oauth = a.session.mailbox.account(id).unwrap().oauth.clone().unwrap();
+        a.begin_sign_in(id, oauth, "ada@gmail.example", "refresh-1".into(), true, false).unwrap();
+        change(&mut a, id);
+        tx.send(Err("the provider said no".into())).unwrap();
+        settle(&mut a);
+        assert!(!a.signing_in(), "{what}");
+        assert_eq!(needed(&a, id), what == "nothing", "{what}");
     }
 }
 

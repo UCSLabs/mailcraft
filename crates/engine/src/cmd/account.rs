@@ -15,8 +15,8 @@ use mailcraft_model::sync::{
     Placed, RemoteFlags, RemoteOp, SENT_COPY_MARKER, SyncRequest, SyncResult, SyncStage, summary_line_in,
 };
 use mailcraft_model::{
-    Account, AccountKind, ClientAuth, Directory, EwsServer, FlagStatus, Folder, FolderKind, Id, JmapServer, MailIdentity, Mailbox, Message, OAuth,
-    OAuthProvider, Pending, Queued, Rgb, SaslChoice, Security, Server, ZimbraServer, clean_name,
+    Account, AccountKind, ClientAuth, Directory, EwsServer, FlagStatus, Folder, FolderKind, GoaAccount, Id, JmapServer, MailIdentity, Mailbox,
+    Message, OAuth, OAuthProvider, Pending, Queued, Rgb, SaslChoice, Security, Server, ZimbraServer, clean_name,
 };
 use serde_json::{Value, json};
 
@@ -1610,21 +1610,118 @@ fn marked(mb: &Mailbox, account: Id) -> Option<Id> {
     mb.account(account).map(|a| a.shared_of.filter(|owner| *owner != a.id).unwrap_or(a.id))
 }
 
-/// Who the account `a` signs in as (#1556): its kind, address and user names, the servers the
-/// sign-in goes to with their ports and encryption, the outgoing one too (a refusal of its own
-/// counts for the account), whether a JMAP secret is a bearer token, and the provider and
-/// application of a sign-in on a page. Two accounts (or one before and after an edit)
-/// with the same are the same sign-in; what a server said of one is said of the other. Never
-/// written anywhere, nor logged: it names the address.
+/// Who the account `a` signs in as (#1556), and how: every setting that decides whether, where or
+/// how its server is asked to take a sign-in. Two accounts (or one before and after an edit) with
+/// the same are the same sign-in; what a server said of one is said of the other. Never written
+/// anywhere, nor logged: it names the address.
+///
+/// Every field is named here, so that one added later doesn't compile until it is either part of
+/// this or said not to be.
 pub fn sign_in_identity(a: &Account) -> String {
+    let Account {
+        kind,
+        email,
+        username,
+        incoming,
+        outgoing,
+        outgoing_without_sign_in,
+        outgoing_own_sign_in,
+        // (Read by [`Account::outgoing_login`].)
+        outgoing_username: _,
+        oauth,
+        goa,
+        jmap,
+        ews,
+        zimbra,
+        // (Which account it is, not how it signs in: the mark is its owner's, [`marked`].)
+        id: _,
+        shared_of: _,
+        archive_of: _,
+        // (A sign-in of its own, with a password of its own: a refusal there marks nothing.)
+        dav: _,
+        // (How the account looks and what it does here, and what a server said of it.)
+        name: _,
+        display_name: _,
+        skip_sent_append: _,
+        signature: _,
+        reply_signature: _,
+        retired_favorites_choice: _,
+        download_in_full: _,
+        keep_offline: _,
+        graph_switch: _,
+        opened_calendars: _,
+        listed_twice: _,
+        sender_addresses: _,
+        encrypted_bodies: _,
+        skip_conversation_question: _,
+        skip_sync_question: _,
+        color: _,
+        time_zone: _,
+        hide_gmail_categories: _,
+        alert_primary_only: _,
+        signing: _,
+        encryption: _,
+        mute_desktop_mail: _,
+        as_written: _,
+        snoozed_folder: _,
+        sign_in_needed: _,
+    } = a;
     let lower = |text: &str| text.trim().to_lowercase();
-    let at = |server: &Server| (lower(&server.host), server.port, server.security);
-    let incoming = a.incoming.as_ref().map(at);
-    let outgoing = a.outgoing.as_ref().map(|server| (at(server), a.outgoing_own_sign_in, lower(a.outgoing_login())));
-    let ews = a.ews.as_ref().map(|server| (server.url.trim().to_string(), lower(&server.username)));
-    let jmap = a.jmap.as_ref().map(|server| (server.session.trim().to_string(), server.bearer));
-    let provider = a.oauth.as_ref().map(|oauth| (oauth.provider, oauth.client_id.trim(), oauth.tenant.trim(), oauth.binding()));
-    format!("{:?}", (a.kind, lower(&a.email), lower(a.login()), incoming, outgoing, ews, jmap, provider))
+    // (A server may tell `Ada` from `ada`; the address itself is one, whatever its case.)
+    let user = |name: &str| if name.trim().is_empty() || lower(name) == lower(email) { lower(email) } else { name.trim().to_string() };
+    let at = |Server { host, port, security }: &Server| (lower(host), *port, *security);
+    let incoming = incoming.as_ref().map(at);
+    let outgoing = outgoing.as_ref().map(|server| (at(server), *outgoing_without_sign_in, *outgoing_own_sign_in, user(a.outgoing_login())));
+    let goa = goa.as_ref().map(|GoaAccount { id, provider }| (id, provider));
+    let jmap = jmap.as_ref().map(|JmapServer { session, bearer }| (session.trim(), *bearer));
+    let ews = ews.as_ref().map(|server| {
+        let EwsServer {
+            url,
+            username,
+            trusted,
+            hierarchy: _,
+            parents: _,
+            signature_seen: _,
+            signature_name: _,
+            archive_hidden: _,
+            archive_absent: _,
+            archive_absent_at: _,
+            cloud_archive: _,
+            cloud_archive_told: _,
+            cloud_recheck: _,
+            archive_recheck: _,
+            archive_asked: _,
+        } = server;
+        (url.trim(), user(username), lower(trusted))
+    });
+    let zimbra = zimbra.as_ref().map(|server| {
+        let ZimbraServer { url, username, trusted, token: _, resume: _ } = server;
+        (url.trim(), user(username), lower(trusted))
+    });
+    let oauth = oauth.as_ref().map(|oauth| {
+        let OAuth {
+            provider,
+            client_id,
+            tenant,
+            issuer,
+            authorize,
+            token,
+            revoke,
+            scopes,
+            base_scopes,
+            mechanism,
+            has_secret,
+            client_auth,
+            // (What the provider said of the account, and the way back from its page.)
+            directory: _,
+            redirect_port: _,
+            issuer_in_response: _,
+        } = oauth;
+        let application = (*provider, client_id.trim(), tenant.trim(), *has_secret, *client_auth);
+        let addresses = [issuer, authorize, token, revoke].map(|address| address.trim());
+        (application, addresses, scopes.trim(), base_scopes, *mechanism)
+    });
+    format!("{:?}", (kind, lower(email), user(username), incoming, outgoing, (goa, jmap, ews, zimbra, oauth)))
 }
 
 /// Who a sign-in of `account` is for now: the [`sign_in_identity`] of the account that carries its

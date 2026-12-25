@@ -6449,6 +6449,12 @@ impl MailApp {
             self.session.sync_status.clear();
             return;
         }
+        // And whether every setting it went with is still the account's (#1556): a refusal of others
+        // says nothing of the sign-in it has now.
+        let same_settings = snapshot.as_ref().zip(self.session.mailbox.account(account)).is_some_and(|(before, after)| {
+            use mailcraft_engine::cmd::account::sign_in_identity;
+            sign_in_identity(before) == sign_in_identity(after) && after.oauth.clone().is_some_and(|o| self.effective_oauth(o).client_id == client)
+        });
         // Signed in on the page: what it now covers may let the automatic replies be read.
         if on_the_page && answer.is_ok() {
             self.auto_replies_signed_in_on_page(account);
@@ -6562,7 +6568,7 @@ impl MailApp {
                 // through (#1556), however the page after that ended. (Not a page closed by
                 // itself, nor the provider out of reach.)
                 let email = self.session.mailbox.account(account).map(|a| a.email.clone()).unwrap_or_default();
-                if refresh_refused || approval::needs_sign_in(&e, &email, !asked_for, !on_the_page) {
+                if same_settings && (refresh_refused || approval::needs_sign_in(&e, &email, !asked_for, !on_the_page)) {
                     self.note_sign_in_needed(account, true);
                 }
                 self.session.sync_status.clear();

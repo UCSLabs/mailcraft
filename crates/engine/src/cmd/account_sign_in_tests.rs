@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use mailcraft_model::Id;
 use serde_json::{Value, json};
 
-use super::account::{note_sign_in_needed, signer};
+use super::account::{note_sign_in_needed, sign_in_identity, signer};
 use crate::Session;
 
 fn add(s: &mut Session, params: Value) -> Id {
@@ -221,23 +221,34 @@ fn an_address_or_user_name_is_part_of_the_sign_in() {
 fn the_servers_and_the_providers_settings_are_part_of_the_sign_in() {
     let mut s = Session::empty();
     let id = add(&mut s, json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}}));
-    let other = |s: &mut Session, what: &str, edit: &dyn Fn(&mut mailcraft_model::Account)| {
+    let mut left_out = Vec::new();
+    let mut other = |s: &mut Session, what: &'static str, edit: &dyn Fn(&mut mailcraft_model::Account)| {
         let then = signer(&s.mailbox, id).unwrap();
         edit(s.mailbox.account_mut(id).unwrap());
-        assert_ne!(signer(&s.mailbox, id).unwrap(), then, "{what}");
+        if signer(&s.mailbox, id).unwrap() == then {
+            left_out.push(what);
+        }
     };
     other(&mut s, "incoming port", &|a| a.incoming.as_mut().unwrap().port = 1993);
     other(&mut s, "incoming encryption", &|a| a.incoming.as_mut().unwrap().security = mailcraft_model::Security::StartTls);
     other(&mut s, "outgoing server", &|a| a.outgoing.as_mut().unwrap().host = "mail.example.org".into());
     other(&mut s, "outgoing port", &|a| a.outgoing.as_mut().unwrap().port = 1587);
     other(&mut s, "outgoing encryption", &|a| a.outgoing.as_mut().unwrap().security = mailcraft_model::Security::StartTls);
-    other(&mut s, "its own sign-in", &|a| a.outgoing_own_sign_in = true);
+    other(&mut s, "no sign-in at the outgoing server", &|a| a.outgoing_without_sign_in = true);
+    other(&mut s, "its own sign-in", &|a| (a.outgoing_without_sign_in, a.outgoing_own_sign_in) = (false, true));
     other(&mut s, "its user name", &|a| a.outgoing_username = "relay".into());
+    other(&mut s, "its user name's case", &|a| a.outgoing_username = "Relay".into());
     other(&mut s, "a sign-in on a page", &|a| {
         a.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Custom, client_id: "one".into(), ..Default::default() });
     });
     other(&mut s, "the application", &|a| a.oauth.as_mut().unwrap().client_id = "two".into());
     other(&mut s, "the provider's address", &|a| a.oauth.as_mut().unwrap().issuer = "https://id.example.org".into());
+    other(&mut s, "how the mail servers are given the token", &|a| a.oauth.as_mut().unwrap().mechanism = mailcraft_model::SaslChoice::XOAuth2);
+    other(&mut s, "what the tokens are for", &|a| a.oauth.as_mut().unwrap().scopes = "mail".into());
+    other(&mut s, "of the usual, what they are for", &|a| a.oauth.as_mut().unwrap().base_scopes = Some("openid".into()));
+    other(&mut s, "a client secret", &|a| a.oauth.as_mut().unwrap().has_secret = true);
+    other(&mut s, "how it is sent", &|a| a.oauth.as_mut().unwrap().client_auth = mailcraft_model::ClientAuth::Post);
+    assert!(left_out.is_empty(), "{left_out:?}");
     // Case and spaces are no other server.
     let then = signer(&s.mailbox, id).unwrap();
     s.mailbox.account_mut(id).unwrap().outgoing.as_mut().unwrap().host = " MAIL.example.org".into();
@@ -246,6 +257,40 @@ fn the_servers_and_the_providers_settings_are_part_of_the_sign_in() {
     let then = signer(&s.mailbox, jmap).unwrap();
     s.run("account.edit", &json!({"id": jmap, "jmap": {"bearer": true}})).unwrap();
     assert_ne!(signer(&s.mailbox, jmap).unwrap(), then, "a password and a bearer token");
+}
+
+/// An Exchange or a Zimbra server is another one with another address, user name or trusted
+/// certificate; what a run learns of it, and how the account looks here, are no part of the sign-in.
+#[test]
+fn an_exchange_or_zimbra_server_is_part_of_the_sign_in() {
+    type Change = fn(&mut mailcraft_model::Account);
+    let changes: [(&str, bool, Change); 10] = [
+        ("Exchange address", true, |a| a.ews.as_mut().unwrap().url = "https://other.example.org/EWS/Exchange.asmx".into()),
+        ("Exchange user name", true, |a| a.ews.as_mut().unwrap().username = "EXAMPLE\\ada".into()),
+        ("Exchange certificate", true, |a| a.ews.as_mut().unwrap().trusted = "ab".repeat(32)),
+        ("Exchange folder state", false, |a| a.ews.as_mut().unwrap().hierarchy = "later".into()),
+        ("Zimbra address", true, |a| a.zimbra.as_mut().unwrap().url = "https://other.example.org".into()),
+        ("Zimbra user name", true, |a| a.zimbra.as_mut().unwrap().username = "ada".into()),
+        ("Zimbra certificate", true, |a| a.zimbra.as_mut().unwrap().trusted = "ab".repeat(32)),
+        ("Zimbra state", false, |a| a.zimbra.as_mut().unwrap().token = "later".into()),
+        ("GNOME's account", true, |a| a.goa = Some(mailcraft_model::GoaAccount { id: "1".into(), provider: "imap_smtp".into() })),
+        ("its name and signature", false, |a| (a.name, a.signature) = ("Work".into(), "Mine".into())),
+    ];
+    let mut wrong = Vec::new();
+    for (what, other, change) in changes {
+        let mut a = mailcraft_model::Account {
+            email: "ada@example.org".into(),
+            ews: Some(mailcraft_model::EwsServer { url: "https://exchange.example.org/EWS/Exchange.asmx".into(), ..Default::default() }),
+            zimbra: Some(mailcraft_model::ZimbraServer { url: "https://mail.example.org".into(), ..Default::default() }),
+            ..Default::default()
+        };
+        let then = sign_in_identity(&a);
+        change(&mut a);
+        if (sign_in_identity(&a) != then) != other {
+            wrong.push(what);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 struct Temp(PathBuf);
