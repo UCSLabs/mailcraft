@@ -377,6 +377,7 @@ impl MailApp {
         self.session.driver.round.light_next.remove(&account);
         self.session.driver.round.push_only_next.remove(&account);
         (self.sync_refused, self.sync_password, self.ews_run_trouble, self.ews_run_stopped) = (false, sent, false, false);
+        self.sync_password_kept = false;
         self.ews_run_said = false;
         self.ews_run_follows = follows;
         self.ews_run_marks = (push_only, light_next);

@@ -176,7 +176,7 @@ pub(crate) fn open_smtp_configured<'a>(
         // A server that doesn't take tokens is an error, not a reason to go on unsigned.
         smtp.auth_xoauth2(user, secret)?;
     } else if !account.outgoing_without_sign_in && !user.is_empty() && !secret.is_empty() && (offered.auth_plain || offered.auth_login) {
-        smtp.auth(user, secret)?;
+        smtp.auth(user, secret).map_err(|e| crate::sync::after_password(e, smtp.password_was_sent()))?;
     }
     Ok(smtp)
 }
