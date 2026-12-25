@@ -1164,6 +1164,19 @@ pub struct Doc<'a> {
     pub plain: bool,
 }
 
+/// How the message list says when each message came ([`Prefs::list_dates`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ListDates {
+    /// As short as says it: the time today, the weekday and time this week, else the day.
+    #[default]
+    Auto,
+    /// The whole date in numbers, always.
+    Date,
+    /// The whole date and the time, always.
+    DateTime,
+}
+
 /// Preferences the engine acts on (File › Options); the front end saves them between runs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -1177,6 +1190,8 @@ pub struct Prefs {
     /// ([`Prefs::follow_conventions`]). `None`: settings saved before this was kept.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock_chosen: Option<bool>,
+    /// How the message list says when each message came (#2868).
+    pub list_dates: ListDates,
     /// The same for the first day of the week.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub week_start_chosen: Option<bool>,
@@ -1318,6 +1333,7 @@ impl Default for Prefs {
             twelve_hour: true,
             week_start: Weekday::Sun,
             clock_chosen: None,
+            list_dates: ListDates::Auto,
             week_start_chosen: None,
             work_days: vec![Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu, Weekday::Fri],
             work_start: 8,

@@ -2961,6 +2961,12 @@ msgstr "Samodejno (OAUTHBEARER, sicer XOAUTH2)"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Automatic (as short as possible)"
+msgstr "Samodejno (čim krajše)"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Automatic (the language's)"
 msgstr "Samodejno (jezikovno)"
 
@@ -5453,6 +5459,12 @@ msgstr "Datum in čas"
 #, fuzzy
 msgid "Date received"
 msgstr "Datum prejema"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Dates in the message list"
+msgstr "Datumi na seznamu sporočil"
 
 #. android, command label, interface, name, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -26593,6 +26605,18 @@ msgstr "Kdo je povabljen, določi organizator."
 #, fuzzy
 msgid "Who signed this message, and the certificate"
 msgstr "Kdo je podpisal to sporočilo, in potrdilo"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Whole date ({example})"
+msgstr "Celoten datum ({example})"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Whole date and time ({example})"
+msgstr "Celoten datum in ura ({example})"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs

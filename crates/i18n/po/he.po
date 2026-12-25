@@ -2946,6 +2946,12 @@ msgstr "אוטומטי (OAUTHBEARER, ואחרת XOAUTH2)"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Automatic (as short as possible)"
+msgstr "אוטומטי (קצר ככל האפשר)"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Automatic (the language's)"
 msgstr "אוטומטי (לפי השפה)"
 
@@ -5438,6 +5444,12 @@ msgstr "תאריך ושעה"
 #, fuzzy
 msgid "Date received"
 msgstr "תאריך קבלה"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Dates in the message list"
+msgstr "תאריכים ברשימת ההודעות"
 
 #. android, command label, interface, name, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -26467,6 +26479,18 @@ msgstr "המארגן הוא שקובע מי מוזמן."
 #, fuzzy
 msgid "Who signed this message, and the certificate"
 msgstr "מי חתם על הודעה זו, והתעודה הדיגיטלית"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Whole date ({example})"
+msgstr "תאריך מלא ({example})"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Whole date and time ({example})"
+msgstr "תאריך מלא ושעה ({example})"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs

@@ -2664,6 +2664,12 @@ msgstr "Automatique (OAUTHBEARER, sinon XOAUTH2)"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Automatic (as short as possible)"
+msgstr "Automatique (le plus court possible)"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 msgid "Automatic (the language's)"
 msgstr "Automatique (celui de la langue)"
 
@@ -5082,6 +5088,12 @@ msgstr "Date et heure"
 #, fuzzy
 msgid "Date received"
 msgstr "Date de réception"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Dates in the message list"
+msgstr "Dates dans la liste des messages"
 
 #. android, command label, interface, name, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -25830,6 +25842,18 @@ msgstr "C'est à son organisateur de décider qui est invité."
 #, fuzzy
 msgid "Who signed this message, and the certificate"
 msgstr "Qui a signé ce message, et le certificat"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Whole date ({example})"
+msgstr "Date complète ({example})"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Whole date and time ({example})"
+msgstr "Date complète et heure ({example})"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs

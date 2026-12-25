@@ -2938,6 +2938,12 @@ msgstr "自动（OAUTHBEARER，否则 XOAUTH2）"
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Automatic (as short as possible)"
+msgstr "自动（尽可能短）"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Automatic (the language's)"
 msgstr "自动（按语言）"
 
@@ -5429,6 +5435,12 @@ msgstr "日期和时间"
 #, fuzzy
 msgid "Date received"
 msgstr "收到日期"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Dates in the message list"
+msgstr "邮件列表中的日期"
 
 #. android, command label, interface, name, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -26392,6 +26404,18 @@ msgstr "邀请哪些人由组织者决定。"
 #, fuzzy
 msgid "Who signed this message, and the certificate"
 msgstr "邮件的签名者及其证书"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Whole date ({example})"
+msgstr "完整日期（{example}）"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Whole date and time ({example})"
+msgstr "完整日期和时间（{example}）"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs

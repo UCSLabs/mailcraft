@@ -1053,6 +1053,25 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
             }
         });
     });
+    row(ui, tl!("Dates in the message list"), |ui| {
+        use mailcraft_engine::ListDates;
+        let (cur, today) = (app.session.prefs.list_dates, app.session.local_now());
+        let example = |what: &str, shown: String| crate::i18n::fmt(what, &[("example", &shown)]);
+        let day = crate::dates::numeric(today.date);
+        let time = crate::dates::clock(today, app.session.prefs.twelve_hour);
+        let name = |d: ListDates| match d {
+            ListDates::Auto => tl!("Automatic (as short as possible)").to_string(),
+            ListDates::Date => example(tl!("Whole date ({example})"), day.clone()),
+            ListDates::DateTime => example(tl!("Whole date and time ({example})"), format!("{day} {time}")),
+        };
+        egui::ComboBox::from_id_salt("opt_list_dates").selected_text(name(cur)).show_ui(ui, |ui| {
+            for (d, code) in [(ListDates::Auto, "auto"), (ListDates::Date, "date"), (ListDates::DateTime, "dateTime")] {
+                if ui.selectable_label(d == cur, name(d)).clicked() {
+                    let _ = app.run("file.options", json!({"listDates": code}));
+                }
+            }
+        });
+    });
     row(ui, tl!("Interface theme"), |ui| {
         let cur = app.ui.theme;
         egui::ComboBox::from_id_salt("opt_theme").selected_text(tl!(cur.label())).show_ui(ui, |ui| {
