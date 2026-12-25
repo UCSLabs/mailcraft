@@ -9,8 +9,10 @@
 //! taken in by the draft's id here and its marker: the server's id, what went up, its change key.
 //! A draft saved again while its run was under way stays pending for the next one.
 
-use mailcraft_model::sync::{AttachmentUp, AttachmentsUp, DraftBody, DraftDone, DraftState, DraftUp, ServerDraft, ServerMessage, fingerprint};
-use mailcraft_model::{FolderKind, Id, Mailbox, Message, Queued};
+use mailcraft_model::sync::{
+    AttachmentUp, AttachmentsUp, DraftBody, DraftDone, DraftState, DraftUp, ServerDraft, ServerMessage, fingerprint, from_differs,
+};
+use mailcraft_model::{Account, Address, FolderKind, Id, Mailbox, Message, Queued};
 
 use crate::Session;
 
@@ -27,13 +29,15 @@ pub fn draft_changes(s: &Session, account: Id, limit: usize) -> (Vec<DraftUp>, u
         .collect();
     waiting.sort_by_key(|m| m.id);
     let count = waiting.len();
+    // (With no account there is nothing to send them to.)
+    let Some(owner) = mb.account(account) else { return (Vec::new(), count) };
     // Compared and sent whole: a draft's body and files kept on disk (R6.1) are read for it, so
     // that it neither looks changed nor goes up empty. One that can't be read waits for the next run.
     let ups = waiting
         .into_iter()
         .take(limit)
         .filter_map(|m| match s.loaded_message(m.id) {
-            Ok(m) => draft_up(&m),
+            Ok(m) => draft_up(&m, owner),
             Err(e) => {
                 log::warn!("draft {} waits to go up: {e}", m.id);
                 None
@@ -66,15 +70,24 @@ fn to_be_encrypted(m: &Message) -> bool {
     m.encrypt == Some(true) || m.encrypt_with.is_some()
 }
 
-/// What of `m` goes up: what differs from what the server last had.
-pub fn draft_up(m: &Message) -> Option<DraftUp> {
+/// What of `m`, a draft of `account`, goes up: what differs from what the server last had. A draft
+/// from the account's own address names its From only after an alias (#2576).
+pub fn draft_up(m: &Message, account: &Account) -> Option<DraftUp> {
     let sd = m.server_draft.as_ref()?;
+    let own = account.email.as_str();
+    // Who it may go up as from: never an address only written in it (benandez on #3046).
+    let from = sendable_from(m, account);
     let id = m.server.as_ref().filter(|s| !s.gone).map(|s| s.id.clone()).unwrap_or_default();
     // A draft already on the server can be turned off before its baseline is stored. One the
     // server has never had, that asks for none, still says nothing of the flag.
     let on_server = !id.is_empty();
     let now = DraftState::of(m);
     let synced = sd.synced.as_ref();
+    // What the server has of it isn't known, and it may have one: on the server with no baseline,
+    // or saved again after a save whose answer never came (the run finds that draft by its marker).
+    // Who it is from is then named whatever it is, so that an alias the server may hold is never
+    // left there (CodeRabbit on #3046). A first save names only an alias.
+    let unknown = synced.is_none() && (on_server || sd.saves > 1);
     let differs = |same: &dyn Fn(&DraftState) -> bool| !synced.is_some_and(same);
     let names = |state: &DraftState| {
         let mut all: Vec<(String, u64)> = state.attachments.iter().map(|a| (a.name.clone(), a.hash)).collect();
@@ -97,6 +110,15 @@ pub fn draft_up(m: &Message) -> Option<DraftUp> {
         change_key: m.server.as_ref().filter(|s| !s.gone).map(|s| s.change_key.clone()).unwrap_or_default(),
         saves: sd.saves,
         subject: differs(&|was| was.subject == now.subject).then(|| m.subject.clone()),
+        // (One the server never had says who it is from only when that is an alias. A shared
+        // mailbox's never does: it sends from its own address only, which its server knows.)
+        from: if account.is_shared() {
+            None
+        } else if unknown {
+            Some(from).filter(|from| !from.email.trim().is_empty())
+        } else {
+            from_up(&from, synced.map(|was| was.from.as_str()), own)
+        },
         body: differs(&|was| was.body == now.body).then(|| DraftBody::of(m)),
         to: differs(&|was| was.to == now.to).then(|| m.to.clone()),
         cc: differs(&|was| was.cc == now.cc).then(|| m.cc.clone()),
@@ -121,11 +143,17 @@ pub fn draft_up(m: &Message) -> Option<DraftUp> {
 /// whole set of attachments, whatever the server last had. What was changed on the server since
 /// (a Bcc, the body, an attachment added) is written over before the draft is sent, never sent
 /// (AU2-14). `None` when `m` is no draft of the server's.
-pub fn draft_up_whole(m: &Message) -> Option<DraftUp> {
-    let up = draft_up(m)?;
+pub fn draft_up_whole(m: &Message, account: &Account) -> Option<DraftUp> {
+    let up = draft_up(m, account)?;
     let synced = m.server_draft.as_ref().and_then(|sd| sd.synced.as_ref()).map(|was| was.attachments.clone()).unwrap_or_default();
     Some(DraftUp {
         subject: Some(m.subject.clone()),
+        // Who it is from goes whole too, the account's own address included: what the server last
+        // had may be an alias whose answer was lost, so that it seems the server still has the
+        // account's own, and the message would go from an alias the owner took off it (benandez
+        // on #3046). A shared mailbox, which never sends from an alias, says nothing of it: its
+        // own address is what its server sends from (CodeRabbit on #3046).
+        from: if account.is_shared() { None } else { Some(sendable_from(m, account)) },
         body: Some(DraftBody::of(m)),
         to: Some(m.to.clone()),
         cc: Some(m.cc.clone()),
@@ -137,6 +165,28 @@ pub fn draft_up_whole(m: &Message) -> Option<DraftUp> {
         attachments: Some(up.attachments.unwrap_or_else(|| AttachmentsUp { here: m.attachments.iter().map(AttachmentUp::of).collect(), synced })),
         ..up
     })
+}
+
+/// Who a draft is `from` ([`sendable_from`]), for the server, when that says something to it
+/// (#2576): an alias of the mailbox that `was` (what the server last had; `None` for a draft it
+/// never had) doesn't say, or the mailbox's own address `own` again after an alias.
+fn from_up(from: &Address, was: Option<&str>, own: &str) -> Option<Address> {
+    from_differs(was.unwrap_or(""), &from.email, own).then(|| from.clone())
+}
+
+/// Who `m` may go up to `account`'s server as from (#2576): its From when that is the account's
+/// own address or one of its other sender addresses as it has them now (an alias or a send-as
+/// address, #1313: Microsoft sends as either, as the mailbox may), else the account's own
+/// address. A From that is only written in the message (one moved into Drafts or the Outbox from
+/// elsewhere, or an alias taken off the list since) is never named to Graph, which would be asked
+/// to save or send the draft as it (benandez on #3046).
+pub fn sendable_from(m: &Message, account: &Account) -> Address {
+    let email = m.from.email.trim();
+    if !email.is_empty() && (email.eq_ignore_ascii_case(account.email.trim()) || account.sender_address(email).is_some()) {
+        m.from.clone()
+    } else {
+        Address::new(&account.display_name, &account.email)
+    }
 }
 
 /// A marker for a draft: a value used once, of the mailbox's own tag ([`Mailbox::draft_tag`]),
@@ -466,6 +516,12 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
         if let Some(subject) = &change.subject {
             state.subject = subject.clone();
         }
+        // Who the server has it from now, as it went up: never the From as it is here, which may
+        // have changed again since (CodeRabbit on #3046). Without it, a change back to the
+        // account's own address would seem no change, and the server's draft keep the alias.
+        if let Some(from) = &change.from {
+            state.from = from.email.clone();
+        }
         if let Some(body) = &change.body {
             state.body = body.hash;
         }
@@ -493,6 +549,14 @@ pub fn draft_done(mb: &mut Mailbox, account: Id, done: &DraftDone, lang: mailcra
                 server.importance = importance;
             }
         }
+    } else if change.from.is_some()
+        && let Some(state) = synced.as_mut()
+    {
+        // A change of who it is from went up and what the server took was never heard: it may
+        // hold either, so the next save names who it is from, whoever that is. Otherwise a change
+        // back to the account's own address would seem no change, and the server's draft keep the
+        // alias (CodeRabbit on #3046).
+        state.from = mailcraft_model::sync::FROM_UNKNOWN.to_string();
     }
     if let Some(attachments) = &done.attachments {
         synced.get_or_insert_with(DraftState::default).attachments = attachments.clone();
@@ -557,7 +621,7 @@ mod tests {
         assert_eq!(again.message_id, first.message_id);
         let sd2 = again.server_draft.clone().unwrap();
         assert_eq!((sd2.marker.as_str(), sd2.saves, sd2.pending), (sd.marker.as_str(), 2, true));
-        let up = super::draft_up(again).unwrap();
+        let up = super::draft_up(again, &crate::cmd::graph_alias_tests::mailbox_of(&again.from.email)).unwrap();
         assert_eq!((up.id.as_str(), up.subject.as_deref()), ("AAkA-draft", Some("Two")));
     }
 }

@@ -932,15 +932,18 @@ fn send_recording_at(base: &str, token: &str, message: &Message, options: &SendO
     }
     let graph = Graph::at(base, token)?;
     let last = parts.len().saturating_sub(1);
+    // (Who it is from is never stamped here: an account whose Outbox this is signs in without
+    // leave to make the draft that says so, #2576.)
+    let stamp = mail::Stamp { receipt: message.delivery_receipt, from: None };
     for (at, (address, part)) in parts.iter().enumerate() {
         let body = &mime_body_with(part, options)?;
         let message_id = &part.message_id;
-        if at == last && message.delivery_receipt {
+        if at == last && stamp.wanted() {
             // A delivery receipt is not a header, so `sendMail` would drop it. The copy that is
             // filed is made a draft, the flag set, and that draft sent. It stays in Sent Items.
             let mut done =
                 mailcraft_model::sync::SendDone { message: message.id, outcome: mailcraft_model::sync::SendOutcome::Waits, ..Default::default() };
-            mail::send_with_receipt(&graph, message.id, part, body, "", &mut done)?;
+            mail::send_stamped(&graph, message.id, part, body, "", stamp, &mut done)?;
             match done.outcome {
                 mailcraft_model::sync::SendOutcome::Sent => {}
                 mailcraft_model::sync::SendOutcome::Held { lost: true, .. } => {

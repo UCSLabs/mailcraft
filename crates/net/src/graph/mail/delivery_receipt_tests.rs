@@ -73,7 +73,7 @@ fn a_refused_receipt_draft_keeps_its_mime_out_of_the_error() {
         }
     });
     let graph = crate::graph::Graph::at(&server.url(""), TOKEN).unwrap();
-    let error = super::send_with_receipt(&graph, 9, &message, &body, "", &mut Default::default()).unwrap_err();
+    let error = super::send_stamped(&graph, 9, &message, &body, "", super::Stamp { receipt: true, from: None }, &mut Default::default()).unwrap_err();
     let request = server.request(server.asked() - 1);
     assert!(request.starts_with("POST /v1.0/me/messages "), "{request}");
     assert_eq!(request.split_once("\r\n\r\n").unwrap().1, body);
@@ -316,17 +316,24 @@ fn the_outbox_send_asks_for_a_delivery_receipt_on_the_copy_it_files() {
 
 #[test]
 fn a_marker_lookup_the_server_fails_is_tried_again() {
-    let server = StandIn::start().unwrap();
-    // The first GET is the look for an unmarked leftover, which is logged and passed. The
-    // second is the marker lookup, before any send.
-    server.state().fail_next.push(("GET".into(), 500, "InternalServerError".into()));
-    server.state().fail_next.push(("GET".into(), 500, "InternalServerError".into()));
-    let mut message = going(true);
-    message.id = 9;
-    let err = crate::graph::send_recording_at(&server.url(), TOKEN, &message, &Default::default(), &mut Vec::new()).unwrap_err();
-    assert!(matches!(err, crate::NetError::Busy { .. }), "a lookup that fails waits for the next run: {err:?}");
-    assert!(!crate::graph::send_unsure(&err), "{err:?}");
-    assert!(server.state().sent.is_empty());
+    // The first GET is the look for an unmarked leftover, the second the marker lookup, both
+    // before anything is made or sent. Either failing waits for the next run. (The first used to
+    // be logged and passed, and another draft made beside the leftover: CodeRabbit on #3046.)
+    for leftover_look_fine in [false, true] {
+        let server = StandIn::start().unwrap();
+        if leftover_look_fine {
+            server.state().fail_next.push(("GET".into(), 200, r#"{"value": []}"#.into()));
+        }
+        server.state().fail_next.push(("GET".into(), 500, "InternalServerError".into()));
+        let mut message = going(true);
+        message.id = 9;
+        let err = crate::graph::send_recording_at(&server.url(), TOKEN, &message, &Default::default(), &mut Vec::new()).unwrap_err();
+        assert!(matches!(err, crate::NetError::Busy { .. }), "a lookup that fails waits for the next run ({leftover_look_fine}): {err:?}");
+        assert!(!crate::graph::send_unsure(&err), "{err:?}");
+        assert!(server.state().sent.is_empty());
+        assert_eq!(drafts_left(&server), 0, "nothing made ({leftover_look_fine})");
+        assert!(server.state().fail_next.is_empty(), "every planned answer was used ({leftover_look_fine})");
+    }
 }
 
 #[test]

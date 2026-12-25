@@ -11796,6 +11796,18 @@ msgstr "דואר של Microsoft 365 נוסף כחשבון Microsoft: ההתחב�
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 או Outlook.com (מובנה)"
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends as one of these only when this mailbox has permission to send as it."
+msgstr "Microsoft 365 שולח בשם אחת מהכתובות האלה רק כאשר לתיבת הדואר הזו יש הרשאה לשלוח בשמה."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends from an alias only when your organisation allows sending from aliases; otherwise the message goes from this account's own address."
+msgstr "Microsoft 365 שולח מכינוי רק כאשר הארגון מתיר שליחה מכינויים; אחרת ההודעה נשלחת מהכתובת של החשבון עצמו."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -27367,12 +27379,6 @@ msgstr "קובץ .pst מיובא לתיקייה במחשב זה בלבד, לעו
 msgid "a JMAP account's server and address can't be changed once its mail is here: remove it and add the other one"
 msgstr "אי אפשר לשנות את השרת ואת הכתובת של חשבון JMAP לאחר שהדואר שלו כבר כאן: יש להסיר אותו ולהוסיף את החשבון האחר"
 
-#. what a command says
-#: crates/engine/src/cmd/senders.rs
-#, fuzzy
-msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-msgstr "חשבון Microsoft או Exchange שולח מכתובות אחרות רק כפי שהשרת שלו מתיר, ו־MailCraft עדיין אינו מבקש הרשאה לכך"
-
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -27549,6 +27555,12 @@ msgid "a message that isn't on the server has no flags there"
 msgstr "להודעה שאינה נמצאת בשרת אין שם דגלים"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a personal Microsoft account (Outlook.com) doesn't send from other addresses in MailCraft yet: that hasn't been tested"
+msgstr "חשבון Microsoft אישי (Outlook.com) עדיין אינו שולח מכתובות אחרות ב־MailCraft: הדבר טרם נבדק"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a personal Microsoft account (Outlook.com) has no shared mailboxes: they are Microsoft 365's"
@@ -27675,6 +27687,12 @@ msgid "a shared mailbox keeps as much mail offline as the account it is opened t
 msgstr "תיבת דואר משותפת שומרת במצב לא מקוון את אותה כמות דואר כמו החשבון שדרכו היא נפתחת: יש לציין את אותו חשבון"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a shared mailbox sends from its own address only"
+msgstr "תיבת דואר משותפת שולחת רק מהכתובת שלה"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a shared mailbox stays under the account it is opened through: move that account"
@@ -27787,6 +27805,12 @@ msgstr "יש להוסיף נמען אחד לפחות"
 #, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
 msgstr "הודעה מוצפנת פתוחה בחלון: הטקסט שלה לא מוצג לסוכנים, ולכן אין צילום מסך עד שתיסגר"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "an Exchange server account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+msgstr "חשבון שרת Exchange שולח מכתובות אחרות רק כפי שהשרת שלו מתיר, ו־MailCraft עדיין אינו מבקש הרשאה לכך"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -29241,8 +29265,8 @@ msgstr "רק לחשבון שרת Exchange יש כאן ארכיון מקוון"
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
-msgid "only an IMAP account sends from other addresses"
-msgstr "רק חשבון IMAP יכול לשלוח מכתובות אחרות"
+msgid "only an IMAP or Microsoft account sends from other addresses"
+msgstr "רק חשבון IMAP או Microsoft יכול לשלוח מכתובות אחרות"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
@@ -34512,6 +34536,13 @@ msgstr "−שורות"
 #, fuzzy
 #~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
 #~ msgstr "אם MailCraft עדיין נמצא במצב בדיקה של Google, יש לבקש מהמפתח להוסיף כתובת זו לרשימת משתמשי הבדיקה (Test users). אם הארגון חסם את הגישה, יש לפנות למנהל ה־Google Workspace. תיבת הדואר לא שונתה."
+
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+#~ msgstr "חשבון Microsoft או Exchange שולח מכתובות אחרות רק כפי שהשרת שלו מתיר, ו־MailCraft עדיין אינו מבקש הרשאה לכך"
+
+#, fuzzy
+#~ msgid "only an IMAP account sends from other addresses"
+#~ msgstr "רק חשבון IMAP יכול לשלוח מכתובות אחרות"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

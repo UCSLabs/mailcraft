@@ -11799,6 +11799,18 @@ msgstr "Microsoft 365 postası bir Microsoft hesabı olarak eklenir: tarayıcın
 msgid "Microsoft 365 or Outlook.com (built in)"
 msgstr "Microsoft 365 veya Outlook.com (yerleşik)"
 
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends as one of these only when this mailbox has permission to send as it."
+msgstr "Microsoft 365, bu adreslerden biri olarak yalnızca bu posta kutusunun o adres olarak gönderme izni varsa gönderir."
+
+#. interface
+#: crates/ui-egui/src/account_setup/senders.rs
+#, fuzzy
+msgid "Microsoft 365 sends from an alias only when your organisation allows sending from aliases; otherwise the message goes from this account's own address."
+msgstr "Microsoft 365, yalnızca kuruluşunuz diğer adlardan göndermeye izin veriyorsa bir diğer addan gönderir; aksi halde ileti bu hesabın kendi adresinden gider."
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -27367,12 +27379,6 @@ msgstr "bir .pst dosyası yalnızca bu bilgisayardaki bir klasöre içe aktarıl
 msgid "a JMAP account's server and address can't be changed once its mail is here: remove it and add the other one"
 msgstr "bir JMAP hesabının postaları buraya geldikten sonra sunucusu ve adresi değiştirilemez: hesabı kaldırıp diğerini ekleyin"
 
-#. what a command says
-#: crates/engine/src/cmd/senders.rs
-#, fuzzy
-msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
-msgstr "bir Microsoft veya Exchange hesabı, yalnızca sunucusunun izin verdiği ölçüde başka adreslerden gönderim yapar; MailCraft bunu henüz istemiyor"
-
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -27549,6 +27555,12 @@ msgid "a message that isn't on the server has no flags there"
 msgstr "sunucuda olmayan bir iletinin orada bayrağı yoktur"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a personal Microsoft account (Outlook.com) doesn't send from other addresses in MailCraft yet: that hasn't been tested"
+msgstr "kişisel bir Microsoft hesabı (Outlook.com) MailCraft'ta henüz başka adreslerden gönderim yapmıyor: bu henüz test edilmedi"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a personal Microsoft account (Outlook.com) has no shared mailboxes: they are Microsoft 365's"
@@ -27675,6 +27687,12 @@ msgid "a shared mailbox keeps as much mail offline as the account it is opened t
 msgstr "paylaşılan bir posta kutusu, kendisini açan hesap kadar postayı çevrimdışı tutar: o hesabı belirtin"
 
 #. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "a shared mailbox sends from its own address only"
+msgstr "paylaşılan bir posta kutusu yalnızca kendi adresinden gönderir"
+
+#. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
 msgid "a shared mailbox stays under the account it is opened through: move that account"
@@ -27787,6 +27805,12 @@ msgstr "en az bir alıcı ekleyin"
 #, fuzzy
 msgid "an Encrypted message is open in the window: its text isn't shown to agents, so there is no screenshot until it is closed"
 msgstr "pencerede Şifreli bir ileti açık: metni aracılara gösterilmez, bu yüzden o kapatılana kadar ekran görüntüsü yok"
+
+#. what a command says
+#: crates/engine/src/cmd/senders.rs
+#, fuzzy
+msgid "an Exchange server account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+msgstr "bir Exchange sunucusu hesabı, yalnızca sunucusunun izin verdiği ölçüde başka adreslerden gönderim yapar; MailCraft bunu henüz istemiyor"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -29240,8 +29264,8 @@ msgstr "burada yalnızca Exchange sunucusu hesabının çevrimiçi arşivi olabi
 #. what a command says
 #: crates/engine/src/cmd/senders.rs
 #, fuzzy
-msgid "only an IMAP account sends from other addresses"
-msgstr "yalnızca bir IMAP hesabı başka adreslerden gönderim yapabilir"
+msgid "only an IMAP or Microsoft account sends from other addresses"
+msgstr "yalnızca bir IMAP veya Microsoft hesabı başka adreslerden gönderim yapabilir"
 
 #. why a command can't run
 #: crates/engine/src/gmail.rs
@@ -34510,6 +34534,13 @@ msgstr "−Satır"
 #, fuzzy
 #~ msgid "If MailCraft is still in Google's testing mode, ask its developer to add this address to the Test users list. If your organization blocked access, ask your Google Workspace administrator. Your mailbox was not changed."
 #~ msgstr "MailCraft hâlâ Google'ın test modundaysa geliştiricisinden bu adresi Test kullanıcıları listesine eklemesini isteyin. Kuruluşunuz erişimi engellediyse Google Workspace yöneticinize başvurun. Posta kutunuz değiştirilmedi."
+
+#~ msgid "a Microsoft or Exchange account sends from other addresses only as its server allows, which MailCraft doesn't ask for yet"
+#~ msgstr "bir Microsoft veya Exchange hesabı, yalnızca sunucusunun izin verdiği ölçüde başka adreslerden gönderim yapar; MailCraft bunu henüz istemiyor"
+
+#, fuzzy
+#~ msgid "only an IMAP account sends from other addresses"
+#~ msgstr "yalnızca bir IMAP hesabı başka adreslerden gönderim yapabilir"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."
