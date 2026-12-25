@@ -434,7 +434,7 @@ fn overlay(app: &mut MailApp, ctx: &egui::Context, focused: bool, unread: usize)
     let mut badge = TaskbarBadge::Nothing;
     pass(ctx, raw, |ctx| {
         tick(app, ctx);
-        badge = app.taskbar_overlay(ctx, |_| unread).0;
+        badge = app.taskbar_overlay(|_| unread).0;
     });
     badge
 }

@@ -3144,21 +3144,19 @@ impl MailApp {
         self.alerts.badge
     }
 
-    /// What the taskbar icon shows this frame, as File › Options › Desktop alerts chooses, whether
-    /// the main window is in front, and the words a screen reader hears for it. `unread` counts
-    /// the unread mail in the Inboxes (the tray's and the Dock's count), asked only for the count:
-    /// it stays until the mail is read, whether the window is looked at or not.
-    pub fn taskbar_overlay(&mut self, ctx: &egui::Context, unread: impl FnOnce(&mut Session) -> usize) -> (alerts::TaskbarBadge, bool, String) {
-        let in_front = alerts::in_front(ctx);
-        let (badge, words) = match self.ui.taskbar_icon {
+    /// What the taskbar icon shows this frame, as File › Options › Desktop alerts chooses, and the
+    /// words a screen reader hears for it. `unread` counts the unread mail in the Inboxes (the tray's
+    /// and the Dock's count), asked only for the count: it stays until the mail is read, whether the
+    /// window is looked at or not.
+    pub fn taskbar_overlay(&mut self, unread: impl FnOnce(&mut Session) -> usize) -> (alerts::TaskbarBadge, String) {
+        match self.ui.taskbar_icon {
             alerts::TaskbarIcon::Dot if self.taskbar_badge() > 0 => (alerts::TaskbarBadge::Dot, tl!("New mail").to_string()),
             alerts::TaskbarIcon::Count => match unread(&mut self.session) {
                 0 => (alerts::TaskbarBadge::Nothing, String::new()),
                 n => (alerts::TaskbarBadge::Count(n), tln!(n, "{n} unread message", "{n} unread messages")),
             },
             _ => (alerts::TaskbarBadge::Nothing, String::new()),
-        };
-        (badge, in_front, words)
+        }
     }
 
     /// Preferences to save between runs: the UI state plus the engine's preferences and view.

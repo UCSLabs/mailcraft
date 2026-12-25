@@ -63,6 +63,23 @@ fn windows_is_told_only_when_what_is_shown_changes() {
     assert!(send_overlay(&seven, &Shown::Nothing, now, None, soon));
 }
 
+/// The badge goes on the window whose number it is given and on no other, whichever is in front.
+/// (Any program's windows do for the look-up; none is opened or marked here.)
+#[cfg(target_os = "windows")]
+#[test]
+fn the_badges_window_is_the_one_with_its_number() {
+    let mut all = Vec::new();
+    let _ = winsafe::EnumWindows(|hwnd| {
+        all.push(hwnd.ptr().addr().cast_signed());
+        all.len() < 20
+    });
+    for number in all {
+        // (One of another program may have closed meanwhile.)
+        assert!(numbered(number).is_none_or(|hwnd| hwnd.ptr().addr().cast_signed() == number));
+    }
+    assert!(numbered(0).is_none(), "no window, rather than another one");
+}
+
 #[test]
 fn the_count_follows_the_unread_mail_in_the_inboxes() {
     use mailcraft_model::{Account, AccountKind, FolderKind, Mailbox, Message};
