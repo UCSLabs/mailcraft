@@ -11,6 +11,10 @@
 //! says. Everywhere else (macOS, Linux, the BSDs, the browser) the system draws the caption and
 //! none of this runs.
 //!
+//! A dialog's shade covers the whole window, the row too, but the row is still the caption: over the
+//! shade it is dragged and its three buttons work ([`over_shade`]), as with a caption of the system's.
+//! Its other controls stay under the shade with the rest of the window.
+//!
 //! When maximised the window fills the work area exactly (the window layer sets it so), so the
 //! row needs no inset there, and there are no resize edges: the close button reaches the
 //! screen's top right corner.
@@ -225,14 +229,65 @@ pub(crate) fn begin(app: &mut MailApp, ctx: &egui::Context) {
     }
 }
 
-/// At the end of the frame: the edge's pointer shape over whatever is under it.
-pub(crate) fn finish(app: &MailApp, ctx: &egui::Context) {
+/// At the end of the frame: the caption over a dialog's shade, and the edge's pointer shape over
+/// whatever is under it.
+pub(crate) fn finish(app: &mut MailApp, ctx: &egui::Context) {
     if !app.drawn_caption {
         return;
     }
+    over_shade(app, ctx);
+    let bottom = app.caption.row.rect.max.y;
+    ctx.data_mut(|d| d.insert_temp(bottom_key(), bottom));
     if let Some(edge) = app.caption.hover {
         ctx.set_cursor_icon(cursor(edge));
     }
+}
+
+/// Where the bottom of the drawn caption is kept, for the dialogs to stand under.
+fn bottom_key() -> egui::Id {
+    egui::Id::unique("caption_bottom")
+}
+
+/// How far from the middle of the main window a dialog `height` high stands, when `offset` is where
+/// it would: further down when it would cover the drawn caption, as far as the window has room.
+pub(crate) fn clear_of_row(ctx: &egui::Context, height: f32, offset: f32) -> f32 {
+    let bottom = ctx.data(|d| d.get_temp::<f32>(bottom_key())).filter(|_| ctx.viewport_id() == egui::ViewportId::ROOT);
+    let Some(bottom) = bottom else { return offset };
+    let screen = ctx.content_rect();
+    let middle = (screen.height() - height) / 2.0;
+    offset.max((bottom - screen.min.y).min(screen.height() - height) - middle)
+}
+
+/// Where the layer of the last shade drawn in the main window is kept, with the pass it was drawn in.
+fn shade_key() -> egui::Id {
+    egui::Id::unique("caption_shade")
+}
+
+/// A shade was drawn over the window, in `layer` ([`crate::dialogs::scrim`]).
+pub(crate) fn shaded(ctx: &egui::Context, layer: egui::LayerId) {
+    if ctx.viewport_id() == egui::ViewportId::ROOT {
+        let pass = ctx.cumulative_pass_nr();
+        ctx.data_mut(|d| d.insert_temp(shade_key(), (pass, layer)));
+    }
+}
+
+/// While something shades the window (a dialog's shade, one of egui's modals), the caption again
+/// just above the shade: the drag area over the whole row, whose own controls are out of reach, and
+/// the three buttons. A dialog stands above its shade, so where one reaches into the row it is on
+/// top; a modal is one layer with its shade, and the row is over it.
+fn over_shade(app: &mut MailApp, ctx: &egui::Context) {
+    let pass = ctx.cumulative_pass_nr();
+    let shade = ctx.data(|d| d.get_temp::<(u64, egui::LayerId)>(shade_key())).filter(|(at, _)| *at == pass).map(|(_, layer)| layer);
+    let Some(under) = ctx.memory(|m| m.top_modal_layer()).or(shade) else { return };
+    let row = app.caption.row.rect;
+    let over = egui::Area::new(egui::Id::unique("caption_over_shade")).order(under.order).fixed_pos(row.min).constrain(false).sense(Sense::hover());
+    ctx.set_sublayer(under, over.layer());
+    over.show(ctx, |ui| {
+        ui.set_min_size(row.size());
+        drag_area(app, ui, row);
+        // (Not reached with Tab, which stays in the dialog.)
+        show_buttons(app, ui, row, Sense::CLICK);
+    });
 }
 
 /// Whether the window is maximised (or fills the screen).
@@ -261,12 +316,12 @@ pub(crate) fn drag_area(app: &mut MailApp, ui: &mut Ui, area: Rect) {
 }
 
 /// The three buttons over the right end of `row`, whose room the row's layout keeps free.
-pub(crate) fn show_buttons(app: &mut MailApp, ui: &mut Ui, row: Rect) {
+pub(crate) fn show_buttons(app: &mut MailApp, ui: &mut Ui, row: Rect, sense: Sense) {
     let t = Tokens::get(ui.ctx());
     let max = maximized(ui.ctx());
     for (button, r) in buttons(row) {
         let (label, icon, kind) = named(button, max);
-        let resp = ui.interact(r, egui::Id::unique("caption_button").with(kind), Sense::click());
+        let resp = ui.interact(r, ui.scope_id().with("caption_button").with(kind), sense);
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
         app.hit.add(kind, 0, r);
         let down = resp.is_pointer_button_down_on();
@@ -314,7 +369,7 @@ pub(crate) fn strip(app: &mut MailApp, ui: &mut Ui) {
             drag_area(app, ui, Rect::from_min_max(row.min, pos2(row.max.x - 3.0 * BUTTON_W, row.max.y)));
             let mark = Rect::from_center_size(pos2(row.min.x + 10.0 + 11.0, row.center().y), vec2(22.0, 22.0));
             crate::chrome::paint_mark(ui, mark);
-            show_buttons(app, ui, row);
+            show_buttons(app, ui, row, Sense::click());
             app.caption.row = Row { rect: row, controls: Vec::new() };
         });
 }

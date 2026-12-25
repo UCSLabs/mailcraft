@@ -2459,6 +2459,7 @@ pub(crate) fn scrim_layer() -> egui::LayerId {
 /// The shade over the whole window, in `layer`, taking every click.
 pub(crate) fn scrim(ctx: &egui::Context, t: &Tokens, layer: egui::LayerId) {
     let screen = ctx.content_rect();
+    crate::caption::shaded(ctx, layer);
     egui::Area::new(layer.id).order(layer.order).fixed_pos(screen.min).show(ctx, |ui| {
         let resp = ui.allocate_response(screen.size(), egui::Sense::click());
         ui.painter().rect_filled(screen, 0.0, t.scrim);
@@ -2479,11 +2480,12 @@ pub(crate) fn window_in(ctx: &egui::Context, id: egui::Id, closable: bool, title
     // A click on the scrim lifts it to the top of its order, over the dialog, where it would take
     // every click after (Escape alone still answered): the dialog goes back above it each frame.
     ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
+    let height = ctx.memory(|m| m.area_rect(id)).map_or(0.0, |r| r.height());
     let window = egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
         .id(id)
         .collapsible(false)
         .resizable(false)
-        .anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0))
+        .anchor(Align2::CENTER_CENTER, vec2(0.0, crate::caption::clear_of_row(ctx, height, -40.0)))
         .default_width(width)
         .min_width(width)
         .max_width(width);

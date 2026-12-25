@@ -438,7 +438,7 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
                 controls.push(search);
             }
             if caption {
-                crate::caption::show_buttons(app, ui, full);
+                crate::caption::show_buttons(app, ui, full, Sense::click());
                 // The row from the window's left edge, for the pointer (`caption::part_at`).
                 let row = Rect::from_min_max(pos2(full.min.x - f32::from(left), full.min.y), full.max);
                 app.caption.row = crate::caption::Row { rect: row, controls };

@@ -217,6 +217,91 @@ fn the_buttons_minimise_maximise_restore_and_close() {
     }
 }
 
+/// Clicks the caption's button `kind` and says what that asked of the window.
+fn clicked(h: &mut testing::Window, kind: &str) -> Vec<ViewportCommand> {
+    let at = h.state().hit.rect(kind, 0).expect("the button").center();
+    let mut asked = Vec::new();
+    for event in [Event::PointerMoved(at), press(at, true), press(at, false)] {
+        h.input_mut().events.push(event);
+        h.step();
+        asked.extend(h.output().viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.commands.clone()).unwrap_or_default());
+    }
+    asked
+}
+
+/// A dialog shades the window, the row too, but the row is still the window's caption: its buttons
+/// work and a drag there moves the window, as with a caption of the system's. The row's own controls
+/// and everything under the row stay out of reach, and the dialog stays open.
+#[test]
+fn the_caption_works_under_an_open_dialog() {
+    let dialog = |h: &mut testing::Window| {
+        h.state_mut().dialog = Some(crate::dialogs::Dialog::Commands { query: String::new(), selected: 0 });
+    };
+    // An agent's question is one of egui's modals, not a dialog of ours.
+    let question = |h: &mut testing::Window| {
+        let (request, _) =
+            crate::control::ControlRequest::new("engine.execute", json!({"command": "account.add", "params": {"email": "new@example.org"}}));
+        let _ = crate::agent_gate::screen(h.state_mut(), &request.from_agent(Vec::new()), &[]);
+        assert!(!h.state().asking.is_empty());
+    };
+    let shades: [(&str, &dyn Fn(&mut testing::Window)); 2] = [("a dialog", &dialog), ("an agent's question", &question)];
+    for (what, open) in shades {
+        for (kind, wanted) in [
+            ("captionMinimize", ViewportCommand::Minimized(true)),
+            ("captionMaximize", ViewportCommand::Maximized(true)),
+            ("captionClose", ViewportCommand::Close),
+        ] {
+            let mut h = captioned();
+            open(&mut h);
+            h.run_steps(4);
+            let asked = clicked(&mut h, kind);
+            assert!(asked.contains(&wanted), "{what}, {kind}: {asked:?}");
+            assert!(h.state().dialog.is_some() || !h.state().asking.is_empty(), "{what} is still there");
+        }
+        // The row's empty part, and its search box, which is shaded: both drag the window.
+        let mut h = captioned();
+        open(&mut h);
+        h.run_steps(4);
+        let search = h.state().hit.rect("searchBox", 0).expect("the search box").center();
+        let empty = pos2(h.state().caption.row.controls.first().expect("the quick buttons").max.x + 20.0, search.y);
+        for from in [empty, search] {
+            let mut asked = Vec::new();
+            for event in
+                [Event::PointerMoved(from), press(from, true), Event::PointerMoved(from + vec2(30.0, 0.0)), press(from + vec2(30.0, 0.0), false)]
+            {
+                h.input_mut().events.push(event);
+                h.step();
+                asked.extend(h.output().viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.commands.clone()).unwrap_or_default());
+            }
+            assert!(asked.contains(&ViewportCommand::StartDrag), "{what}: {asked:?}");
+        }
+        assert!(!h.state().search_focus && h.state().search_text.is_empty(), "{what}: the search box is out of reach");
+        // Under the row nothing of the window is reached: a folder is not opened.
+        let folder = h.state().session.view.folder;
+        let ids: Vec<u64> = h.state().session.mailbox.folders.iter().map(|f| f.id).filter(|id| *id != folder).collect();
+        let other = ids.iter().find_map(|id| h.state().hit.rect("folder", *id)).expect("another folder").center();
+        testing::click(&mut h, other, PointerButton::Primary, 1);
+        assert_eq!(h.state().session.view.folder, folder, "{what}");
+    }
+}
+
+/// A tall dialog in a low window stands under the caption, not over its buttons; a small one stays
+/// where it was, and so does every dialog where the system draws the caption.
+#[test]
+fn a_dialog_stands_clear_of_the_caption_while_there_is_room() {
+    let mut h = captioned();
+    let top = |h: &testing::Window, height: f32| {
+        let screen = h.ctx.content_rect();
+        screen.min.y + (screen.height() - height) / 2.0 + clear_of_row(&h.ctx, height, -40.0)
+    };
+    let (screen, bottom) = (h.ctx.content_rect(), h.state().caption.row.rect.max.y);
+    assert_eq!(clear_of_row(&h.ctx, 200.0, -40.0), -40.0);
+    assert_eq!(top(&h, screen.height() - 60.0), bottom);
+    assert_eq!(top(&h, screen.height() - 10.0), screen.min.y + 10.0, "with no room for both, the whole dialog shows");
+    h = testing::window("view.mail");
+    assert_eq!(clear_of_row(&h.ctx, h.ctx.content_rect().height() - 60.0, -40.0), -40.0);
+}
+
 /// A right click on the row's empty parts, and Alt+Space, ask the host for the window's menu; a
 /// right click on a control is the control's.
 #[test]
