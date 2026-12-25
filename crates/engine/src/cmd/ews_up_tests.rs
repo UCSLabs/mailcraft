@@ -332,6 +332,14 @@ fn a_saved_draft_goes_as_its_mime_and_a_draft_left_after_the_send_is_deleted_by_
 /// ask the next run for, and nothing kept of a draft that is gone.
 #[test]
 fn a_draft_taken_away_after_its_send_was_told_of_leaves_nothing_to_do() {
+    // As the run tells of it, the send first; and both at once, as a caller that takes a whole
+    // run in may have it.
+    for at_once in [false, true] {
+        draft_taken_away_after_its_send(at_once);
+    }
+}
+
+fn draft_taken_away_after_its_send(at_once: bool) {
     let (mut s, account, ..) = setup();
     s.run("mail.new", &json!({"account": account, "to": "kit@example.org", "subject": "Hello"})).unwrap();
     s.run("compose.saveDraft", &json!({})).unwrap();
@@ -343,11 +351,15 @@ fn a_draft_taken_away_after_its_send_was_told_of_leaves_nothing_to_do() {
     crate::cmd::graph_send::note_sends(&mut s, &request.sends);
     let message = request.sends[0].message;
     let sent = SendDone { message, outcome: SendOutcome::Sent, draft: None, draft_left: "D1".into(), ..Default::default() };
-    took(&mut s, account, mailcraft_model::sync::EwsMailResult { sent: vec![sent], partial: true, ..piece(account) });
-    assert!(s.mailbox.message(message).is_some_and(|m| !m.sending));
+    let mut told = mailcraft_model::sync::EwsMailResult { sent: vec![sent], partial: true, ..piece(account) };
+    if !at_once {
+        took(&mut s, account, std::mem::take(&mut told));
+        assert!(s.mailbox.message(message).is_some_and(|m| !m.sending));
+    }
     let outcome = MessageOutcome::Gone;
     let messages = vec![MessageChangeDone { change: MessageChange::Delete { id: "D1".into() }, outcome, there: None }];
-    took(&mut s, account, mailcraft_model::sync::EwsMailResult { messages, partial: true, ..piece(account) });
+    told.absorb(mailcraft_model::sync::EwsMailResult { messages, partial: true, ..piece(account) });
+    took(&mut s, account, told);
     assert_eq!(ews_mail_request(&s, account, false).unwrap().messages, Vec::new());
     assert!(!s.mailbox.sent_draft_left(account, "", "D1"));
 }
