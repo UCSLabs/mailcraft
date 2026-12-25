@@ -310,17 +310,25 @@ fn opening_a_mailbox_skips_overlong_untagged_lines() {
     server += "* 172 EXISTS\r\n* 1 RECENT\r\n";
     server += "* OK [UIDVALIDITY 3857529045] UIDs valid\r\n* OK [UIDNEXT 4392] Predicted next UID\r\n";
     server += "A0001 OK [READ-ONLY] EXAMINE completed\r\n";
-    // After SELECT/EXAMINE finishes, over-long lines are refused again as usual.
-    server += &format!("* SEARCH{keywords}\r\nA0002 OK done\r\n");
+    // After SELECT/EXAMINE finishes, even over-long `* FLAGS` lines are refused again as usual.
+    server += &format!("* FLAGS (\\Seen{keywords})\r\nA0002 OK done\r\n");
     let mut s = Script::whole(server);
     let mut imap = Imap::resume(&mut s);
     assert_eq!(imap.select("INBOX", true).unwrap(), Selected { exists: 172, uid_validity: 3_857_529_045, uid_next: 4392 });
     assert!(matches!(imap.uid_search_header("Message-ID", "x"), Err(ProtoError::Protocol(_))));
 
-    // Lowercase flag lines are skipped too.
+    // Limit restoration also holds when SELECT/EXAMINE fails with tagged NO.
+    let mut after_no = String::from("A0001 NO no such mailbox\r\n");
+    after_no += &format!("* FLAGS (\\Seen{keywords})\r\nA0002 OK done\r\n");
+    let mut s = Script::whole(after_no);
+    let mut imap = Imap::resume(&mut s);
+    assert!(matches!(imap.select("Nowhere", true), Err(ProtoError::Rejected(_))));
+    assert!(matches!(imap.uid_search_header("Message-ID", "x"), Err(ProtoError::Protocol(_))));
+
+    // Lowercase flag lines (and status text ending in `}`, which is not a literal) are skipped too.
     let mut lower = String::new();
     lower += &format!("* flags (\\Seen{keywords})\r\n");
-    lower += &format!("* ok [permanentflags (\\Seen{keywords})] ok\r\n");
+    lower += &format!("* ok [permanentflags (\\Seen{keywords})] ok {{5}}\r\n");
     lower += "* 5 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n* OK [UIDNEXT 9] ok\r\nA0001 OK done\r\n";
     let mut s = Script::whole(lower);
     assert_eq!(Imap::resume(&mut s).select("INBOX", true).unwrap(), Selected { exists: 5, uid_validity: 7, uid_next: 9 });

@@ -22,6 +22,17 @@ pub(crate) enum Line {
     Skipped(usize),
 }
 
+/// Whether [`Wire::read_line_or_skip`] may read past an over-long line.
+#[derive(Clone, Copy)]
+pub(crate) enum Skip {
+    /// Do not skip this line.
+    Never,
+    /// Skip this data line unless it ends with `}` (which may introduce a literal).
+    Data,
+    /// Skip this status line even if it ends with `}` (status text carries no literals).
+    Status,
+}
+
 /// A stream with the bytes read ahead of what was asked for.
 pub(crate) struct Wire<S> {
     stream: S,
@@ -106,17 +117,17 @@ impl<S: Read + Write> Wire<S> {
     /// The next line, or [`Line::Skipped`] for a line longer than [`MAX_LINE`] that `can_skip`
     /// allows to be read past to its end (at most [`MAX_SKIPPED`] bytes of it) so that the session
     /// goes on. Any other line that long is an error, as for [`Wire::read_line`].
-    pub(crate) fn read_line_or_skip(&mut self, can_skip: fn(&[u8]) -> bool) -> Result<Line, ProtoError> {
+    pub(crate) fn read_line_or_skip(&mut self, can_skip: fn(&[u8]) -> Skip) -> Result<Line, ProtoError> {
         self.next_line(Some(can_skip))
     }
 
-    fn next_line(&mut self, can_skip: Option<fn(&[u8]) -> bool>) -> Result<Line, ProtoError> {
+    fn next_line(&mut self, can_skip: Option<fn(&[u8]) -> Skip>) -> Result<Line, ProtoError> {
         // How much of the pending bytes has been searched for a line feed already.
         let mut scanned = 0usize;
-        // Bytes of an over-long line dropped so far, when one is being read past.
-        let mut skipped: Option<usize> = None;
+        // Bytes of an over-long line dropped so far and its skip mode, when one is being read past.
+        let mut skipped: Option<(usize, Skip)> = None;
         // Last two bytes of the most recently dropped chunk, so a literal marker (`{n}`) at the
-        // end of a skipped line is still caught even if `\r` and `\n` fall in different reads.
+        // end of a skipped data line is still caught even if `\r` and `\n` fall in different reads.
         let mut prev_tail = [0u8; 2];
         let mut prev_len = 0usize;
         loop {
@@ -125,15 +136,18 @@ impl<S: Read + Write> Wire<S> {
                 let end = scanned.saturating_add(i);
                 let raw = pending.get(..end).unwrap_or(&[]);
                 let line = raw.strip_suffix(b"\r").unwrap_or(raw);
-                let out = if let Some(dropped) = skipped {
+                let out = if let Some((dropped, mode)) = skipped {
                     let total = dropped.saturating_add(end).saturating_add(1);
-                    if total > MAX_SKIPPED || last_before_eol(prev_tail.get(..prev_len).unwrap_or(&[]), raw) == Some(b'}') {
+                    if total > MAX_SKIPPED
+                        || (matches!(mode, Skip::Data) && last_before_eol(prev_tail.get(..prev_len).unwrap_or(&[]), raw) == Some(b'}'))
+                    {
                         return Err(too_long());
                     }
                     Line::Skipped(total)
                 } else if line.len() > MAX_LINE {
                     let total = end.saturating_add(1);
-                    if !can_skip.is_some_and(|ok| ok(line)) || total > MAX_SKIPPED || line.ends_with(b"}") {
+                    let mode = can_skip.map_or(Skip::Never, |ok| ok(line));
+                    if matches!(mode, Skip::Never) || total > MAX_SKIPPED || (matches!(mode, Skip::Data) && line.ends_with(b"}")) {
                         return Err(too_long());
                     }
                     Line::Skipped(total)
@@ -146,10 +160,12 @@ impl<S: Read + Write> Wire<S> {
             scanned = pending.len();
             // The limit is on the line itself; a CR may still come on top.
             if scanned > MAX_LINE + 1 {
-                let dropped = match skipped {
-                    Some(n) => n,
-                    None if can_skip.is_some_and(|ok| ok(pending)) => 0,
-                    None => return Err(too_long()),
+                let (dropped, mode) = match skipped {
+                    Some(state) => state,
+                    None => match can_skip.map_or(Skip::Never, |ok| ok(pending)) {
+                        Skip::Never => return Err(too_long()),
+                        mode => (0, mode),
+                    },
                 };
                 let dropped = dropped.saturating_add(scanned);
                 if dropped > MAX_SKIPPED {
@@ -160,7 +176,7 @@ impl<S: Read + Write> Wire<S> {
                 if let Some(dst) = prev_tail.get_mut(..prev_len) {
                     dst.copy_from_slice(keep);
                 }
-                skipped = Some(dropped);
+                skipped = Some((dropped, mode));
                 self.start = self.buf.len();
                 scanned = 0;
             }

@@ -31,7 +31,7 @@ use std::io::{Read, Write};
 use parse::{Piece, Status, StatusLine, Value};
 pub use utf7::{decode_utf7, encode_utf7};
 
-use crate::line::{Line, Wire};
+use crate::line::{Line, Skip, Wire};
 use crate::{FAILURE_ANSWER, MAX_LINE, MAX_LITERAL, ProtoError, Secrets, for_trace, oauthbearer, tidy, xoauth2};
 use mailcraft_i18n::{Arg, Text, said};
 
@@ -135,7 +135,7 @@ pub struct Imap<S> {
     /// ending the session, for the current command alone (a Gmail search, #911, and SELECT/EXAMINE
     /// flag lists, whose `* FLAGS` or `* OK [PERMANENTFLAGS …]` line can exceed 64 KB on mailboxes
     /// with many custom keywords); `skipped` says one was.
-    skip_long: Option<fn(&[u8]) -> bool>,
+    skip_long: Option<fn(&[u8]) -> Skip>,
     skipped: bool,
     /// The tag of the IDLE command the server is waiting in, if it is ([`Imap::idle_begin`]).
     idle_tag: Option<String>,
@@ -581,19 +581,24 @@ fn starts_with_ignore_ascii_case(haystack: &[u8], prefix: &[u8]) -> bool {
     haystack.get(..prefix.len()).is_some_and(|head| head.eq_ignore_ascii_case(prefix))
 }
 
-fn is_untagged(line: &[u8]) -> bool {
-    line.starts_with(b"* ")
+fn is_untagged(line: &[u8]) -> Skip {
+    let Some(rest) = line.strip_prefix(b"* ") else { return Skip::Never };
+    let word_end = rest.iter().position(|b| *b == b' ').unwrap_or(rest.len());
+    if Status::parse(&String::from_utf8_lossy(rest.get(..word_end).unwrap_or(&[]))).is_some() { Skip::Status } else { Skip::Data }
 }
 
 /// Flag-list lines in a SELECT/EXAMINE response whose contents MailCraft does not use: only these
 /// may be skipped when longer than [`MAX_LINE`](crate::MAX_LINE), so `UIDVALIDITY`, `UIDNEXT`, and
 /// `EXISTS` are never silently dropped.
-fn is_select_flags(line: &[u8]) -> bool {
-    let Some(rest) = line.strip_prefix(b"* ") else { return false };
-    starts_with_ignore_ascii_case(rest, b"FLAGS ")
-        || starts_with_ignore_ascii_case(rest, b"FLAGS(")
-        || starts_with_ignore_ascii_case(rest, b"OK [PERMANENTFLAGS ")
-        || starts_with_ignore_ascii_case(rest, b"OK [PERMANENTFLAGS(")
+fn is_select_flags(line: &[u8]) -> Skip {
+    let Some(rest) = line.strip_prefix(b"* ") else { return Skip::Never };
+    if starts_with_ignore_ascii_case(rest, b"FLAGS ") || starts_with_ignore_ascii_case(rest, b"FLAGS(") {
+        Skip::Data
+    } else if starts_with_ignore_ascii_case(rest, b"OK [PERMANENTFLAGS ") || starts_with_ignore_ascii_case(rest, b"OK [PERMANENTFLAGS(") {
+        Skip::Status
+    } else {
+        Skip::Never
+    }
 }
 
 /// A flag or keyword: `\Seen`, `$Forwarded`.
