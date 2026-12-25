@@ -135,6 +135,8 @@ fn a_password_the_imap_server_refused_is_not_tried_again_this_session() {
     refused.1.send(result).unwrap();
     app.drive_fetch();
     assert!(app.jmap_refused.contains(&account) && !app.passwords.contains_key(&account));
+    // And the window says it, as it does for a run turned down (#1556).
+    assert!(app.session.mailbox.account(account).unwrap().sign_in_needed);
     // Every round after it, the background and the opened message alike: no way to fetch, the
     // password the window still held or typed again before is no good either.
     assert!(way(&app, account).is_none());
@@ -145,6 +147,21 @@ fn a_password_the_imap_server_refused_is_not_tried_again_this_session() {
     // The owner signs in again (a Send/Receive's password, or account setup's): it is asked anew.
     app.adopt_password(account, "hunter3".into());
     assert!(matches!(way(&app, account), Some(Way::Imap(secret)) if secret == "hunter3"));
+}
+
+/// A download asked for with the address the account had before an edit says nothing of the
+/// sign-in it has now: the password stays, and the account isn't marked (#1556).
+#[test]
+fn a_download_for_the_address_before_an_edit_forgets_and_marks_nothing() {
+    let (mut app, waiting, jobs) = window(true);
+    let account = app.session.mailbox.message(waiting).unwrap().account;
+    app.session.sel.messages = vec![waiting];
+    app.drive_fetch();
+    let (_, tx) = jobs.lock().unwrap().pop().unwrap();
+    tx.send(GraphFetchResult { account, email: "before@mail.example".into(), auth_refused: true, ..Default::default() }).unwrap();
+    app.drive_fetch();
+    assert!(!app.jmap_refused.contains(&account) && app.passwords.contains_key(&account));
+    assert!(!app.session.mailbox.account(account).unwrap().sign_in_needed);
 }
 
 /// A server that cannot be reached, or fails some other way, is no refusal: it is asked again.

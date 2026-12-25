@@ -479,7 +479,9 @@ impl MailApp {
     fn fetch_sign_in_refused(&mut self, result: &GraphFetchResult) {
         let account = result.account;
         let Some(a) = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap) else { return };
-        if !result.auth_refused {
+        // (A download asked for with the address the account had before an edit says nothing of the
+        // sign-in it has now.)
+        if !result.auth_refused || !(result.email.trim().is_empty() || a.email.trim().eq_ignore_ascii_case(result.email.trim())) {
             return;
         }
         if a.oauth.is_some() {
@@ -489,6 +491,9 @@ impl MailApp {
             return;
         }
         let key = Self::secret_key("password", a);
+        // Said until a sign-in goes through, as when a run is turned down (#1556): with the
+        // password gone, no round by itself comes to say it.
+        self.note_sign_in_needed(account, true);
         self.jmap_refused.insert(account);
         self.passwords.remove(&account);
         if let Some(store) = &self.services.secrets {
