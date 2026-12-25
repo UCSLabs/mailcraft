@@ -24,8 +24,11 @@ pub(crate) fn is_google(a: &Account) -> bool {
 }
 
 fn new_account(address: &str, name: &str) -> serde_json::Value {
-    let preset = mailcraft_model::provider::google(true);
-    let servers = [preset.incoming, preset.outgoing];
+    #[cfg(any(not(feature = "e2e"), test))]
+    let servers = {
+        let preset = mailcraft_model::provider::google(true);
+        [preset.incoming, preset.outgoing]
+    };
     #[cfg(all(feature = "e2e", not(test)))]
     let servers = crate::e2e::google_servers();
     let [incoming, outgoing] = &servers;
