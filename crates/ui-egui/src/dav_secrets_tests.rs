@@ -330,6 +330,22 @@ fn a_queued_forget_yields_to_a_key_the_settings_give_again() {
     assert!(!a.dav_forget_pending(&key));
 }
 
+/// A password whose removal waits, for the store or for a thread, is one of the sign-ins still being
+/// written, after the window has gone on to another mailbox too: that one's file stays locked until it is
+/// through (CodeRabbit on #3287).
+#[test]
+fn a_password_still_to_be_removed_keeps_the_mailbox_left_locked() {
+    let (mut a, _, store, key) = gated();
+    a.execute("file.new", json!({})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
+    assert!(a.writes_sign_ins(), "waiting for the store");
+    store.release();
+    settle(&mut a);
+    assert!(!a.writes_sign_ins());
+    a.dav_forget_queue.push(key);
+    assert!(a.writes_sign_ins(), "waiting for a thread");
+}
+
 #[test]
 fn a_write_can_ask_whether_a_forget_is_pending_for_its_name() {
     let (mut a, id, store, key) = gated();

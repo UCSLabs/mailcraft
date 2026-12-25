@@ -159,10 +159,12 @@ fn a_write_that_waits_for_an_unlock_never_stops_the_window() {
         assert_eq!(a.remembered("refresh", microsoft).as_deref(), Some("renewed"), "the session's from the start");
     }
     assert!(a.can_sync_quietly(microsoft));
+    assert!(a.writes_sign_ins(), "so the mailbox stays locked if the window goes on to another");
     assert!(a.ui.remembered_keys.contains(&refresh), "noted before it is written, for Remove all data");
     assert_eq!(store.kept(&refresh), None);
     store.answer(true);
     settle(&mut a);
+    assert!(!a.writes_sign_ins());
     assert_eq!(store.kept(&refresh).as_deref(), Some("renewed"));
     let window = std::thread::current().id();
     assert!(store.0.0.lock().unwrap().asked.iter().all(|(who, _)| *who != window), "the window's own thread asked the store");

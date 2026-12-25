@@ -460,6 +460,16 @@ impl MailApp {
         }
     }
 
+    /// Whether anything is still to be written to the credential store, or removed from it. (The
+    /// passwords of calendar and contacts servers are removed on threads of their own.)
+    pub fn writes_sign_ins(&self) -> bool {
+        if !self.dav_forget_queue.is_empty() || !self.dav_forgetting.is_empty() {
+            return true;
+        }
+        let state = self.secret_writes.shared.state();
+        state.running || !state.waiting.is_empty()
+    }
+
     /// The window is going away: wait a moment for what is still to be written to the credential
     /// store. A sign-in that isn't written by then is asked for again at the next start; a refused one
     /// that isn't removed by then stays in the store, and the next start uses it as any other. Gives whether the names noted in the settings

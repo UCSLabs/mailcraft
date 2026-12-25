@@ -253,7 +253,11 @@ impl eframe::App for App {
         if let Some(guard) = &self.4
             && !self.0.is_opening()
         {
-            guard.follow(self.0.session.path.as_deref());
+            let left = guard.follow(self.0.session.path.as_deref(), self.0.writes_sign_ins());
+            if left {
+                // (Looked at again soon, also when nothing else happens in the window.)
+                ctx.request_repaint_after(std::time::Duration::from_secs(1));
+            }
         }
         save_prefs_when_changed(&self.0, ctx);
         self.3.show(frame);
