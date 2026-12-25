@@ -151,11 +151,13 @@ impl MailApp {
     /// Send/Receive asks for it again (the host for its own), and no round by itself goes back until
     /// then. A run's end ([`MailApp::poll_jmap`]) and a watch's ([`crate::idle_watch`], #1522) alike.
     /// The window says so until a sign-in goes through (#1556).
-    /// `used` is the secret that was turned down, when known: one typed since is kept
-    /// ([`MailApp::forget_password_turned_down`]).
+    /// `used` is the secret that was turned down, when known: one typed since is kept, and none of
+    /// the rest is so then ([`MailApp::forget_password_turned_down`]).
     pub(crate) fn jmap_secret_refused(&mut self, account: Id, used: Option<&str>) {
+        if !self.forget_password_turned_down(account, used) {
+            return;
+        }
         self.note_sign_in_needed(account, true);
-        self.forget_password_turned_down(account, used);
         self.jmap_refused.insert(account);
         self.remote_pictures.refusal_heard(account);
     }

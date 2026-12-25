@@ -206,6 +206,18 @@ fn a_run_beside_the_first_says_whether_its_account_has_to_be_signed_in_again() {
     assert!(needed(&a, second));
 }
 
+/// A new password given while the run beside the first went with the one before: the refusal is the
+/// old one's, so the account isn't marked nor held back (#1556 review).
+#[test]
+fn a_run_beside_the_first_turned_down_for_the_password_before_marks_nothing() {
+    let (mut a, _, pipes, _, second) = two_together();
+    a.adopt_password(second, "a newer password".into());
+    pipes.lock().unwrap()[&second].send(EwsMailResult { partial: false, auth_refused: true, ..piece(second, "bo@example.org") }).unwrap();
+    a.poll_sync();
+    assert_eq!(a.passwords.get(&second).map(|p| p.as_str()), Some("a newer password"));
+    assert!(!a.session.mailbox.account(second).unwrap().sign_in_needed && a.can_sync_quietly(second));
+}
+
 /// A run whose thread ends early is over: nothing more comes, and it isn't started again at once.
 #[test]
 fn a_run_beside_the_first_that_ends_without_its_last_piece_is_let_go_of() {
@@ -444,8 +456,8 @@ fn a_run_beside_the_first_keeps_the_calendar_read_away() {
 
 /// A run beside the first ends turned down as the first run does (#1556 review): for the sign-in
 /// the account had before it changed (another address), nothing is forgotten and no mark is set; for
-/// the same sign-in, a password typed while it ran hasn't been tried and is kept, and the account
-/// is marked. At its end and when it stops without its last piece alike.
+/// the same sign-in, a password typed while it ran hasn't been tried: it is kept, and no mark is set
+/// for the one before. At its end and when it stops without its last piece alike.
 #[test]
 fn a_run_beside_the_first_turned_down_forgets_only_the_sign_in_it_went_with() {
     let needed = |a: &MailApp, id: u64| a.session.mailbox.account(id).unwrap().sign_in_needed;
@@ -467,7 +479,7 @@ fn a_run_beside_the_first_turned_down_forgets_only_the_sign_in_it_went_with() {
         a.poll_sync();
         assert!(a.ews_extra.is_empty(), "edited: {edited}, early: {early}");
         assert_eq!(a.passwords.get(&second).map(|p| p.as_str()), Some("new-password"), "edited: {edited}, early: {early}");
-        assert_eq!(needed(&a, second), !edited, "edited: {edited}, early: {early}");
+        assert!(!needed(&a, second), "edited: {edited}, early: {early}");
     }
 }
 

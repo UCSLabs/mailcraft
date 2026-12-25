@@ -6951,7 +6951,11 @@ impl MailApp {
             let outgoing_refused = ours
                 && own_outgoing
                 && (self.sync_totals.smtp_auth_refused == Some(true) || pieces.iter().any(|piece| piece.smtp_auth_refused == Some(true)));
-            if (refused && !self.token_may_be_renewed(account)) || outgoing_refused {
+            // (Nor of a password when the owner gave another since: that one hasn't been tried.)
+            let typed_since = self.password_typed_since(account, self.sync_sent.as_deref());
+            let outgoing_typed_since =
+                self.sync_outgoing_password.as_ref().zip(self.outgoing_passwords.get(&account)).is_some_and(|((_, used), now)| **now != **used);
+            if (refused && !typed_since && !self.token_may_be_renewed(account)) || (outgoing_refused && !outgoing_typed_since) {
                 self.note_sign_in_needed(account, true);
             }
             if signed_in {
@@ -7092,8 +7096,8 @@ impl MailApp {
     /// the run did ([`Self::runs_sign_in`]): one edited since (another address, user name or
     /// server) keeps the password and the mark it has, which the refusal said nothing of. With the
     /// same sign-in, a password typed while the run was under way hasn't been tried, and is kept
-    /// for the next run ([`Self::forget_password_turned_down`]); the account is marked all the
-    /// same, and the system's copy goes, which only ever holds a password a server took before.
+    /// for the next run ([`Self::forget_password_turned_down`]); it isn't marked for the
+    /// one before, but the system's copy goes, which only ever holds a password a server took before.
     /// (`keep_token` keeps the access token: a run called off after its one renewal goes on with it.)
     fn forget_refused_sign_in(&mut self, account: Id, keep_token: bool) {
         if !self.runs_sign_in(account) {

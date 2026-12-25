@@ -88,16 +88,23 @@ impl MailApp {
         (self.sync_signer, self.sync_sent) = (None, None);
     }
 
+    /// Whether the owner typed another password for `account` since `used`, the one a run went with.
+    pub(crate) fn password_typed_since(&self, account: Id, used: Option<&str>) -> bool {
+        used.zip(self.passwords.get(&account)).is_some_and(|(used, now)| now != used)
+    }
+
     /// The server turned down `used`, the password of `account` a run went with: it is forgotten
     /// from memory, unless the owner typed another since, which hasn't been tried and is kept for
-    /// the next run (#1556 review). `None` (not known which went): the one in memory goes.
-    pub(crate) fn forget_password_turned_down(&mut self, account: Id, used: Option<&str>) {
-        match (used, self.passwords.get(&account)) {
-            (Some(used), Some(now)) if now != used => log::info!("sign-in: a password typed after the one turned down is kept, to be tried next"),
-            _ => {
-                self.passwords.remove(&account);
-            }
+    /// the next run (#1556 review). `None` (not known which went): the one in memory goes. Answers
+    /// whether the refusal is the account's: with another typed since it isn't, so nothing is
+    /// marked or held back for it.
+    pub(crate) fn forget_password_turned_down(&mut self, account: Id, used: Option<&str>) -> bool {
+        if self.password_typed_since(account, used) {
+            log::info!("sign-in: a password typed after the one turned down is kept, to be tried next");
+            return false;
         }
+        self.passwords.remove(&account);
+        true
     }
 
     /// The accounts that have to be signed in again, in the folder pane's order, with the name

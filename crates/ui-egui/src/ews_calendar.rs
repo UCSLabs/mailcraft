@@ -238,7 +238,8 @@ impl MailApp {
         let account = job.account;
         if result.auth_refused {
             // As a Send/Receive does: the next one asks for the password again.
-            self.ews_password_refused(account, Some(&job.secret));
+            // (Only the password it went with: one typed meanwhile is the owner's newer word.)
+            self.ews_password_refused_with(account, &(job.signer.clone(), job.secret.to_string()));
             return;
         }
         if !result.untrusted.is_empty() {

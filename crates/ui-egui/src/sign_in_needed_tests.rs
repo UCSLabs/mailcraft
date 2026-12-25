@@ -1134,9 +1134,9 @@ fn a_quiet_sign_in_s_end_is_said_in_the_window_s_language() {
     }
 }
 
-/// The same sign-in, a password typed while the run was under way: the refusal was of the one the
-/// run went with, so the new one is kept to be tried next, and the account is marked all the same
-/// (#1556 review). What the run signed in as is let go of at its end, so nothing after it reads it.
+/// The same sign-in, a password typed after the server said no, before the run's end: the refusal was
+/// of the one the run went with, so the new one is kept to be tried next, and the mark the refusal
+/// made stays until a sign-in goes through (#1556 review). What the run signed in as is let go of at its end, so nothing after it reads it.
 #[test]
 fn a_password_typed_during_a_refused_run_is_kept() {
     for early in [false, true] {
@@ -1193,10 +1193,38 @@ fn a_password_typed_during_a_refused_run_is_kept() {
     assert!(!a.passwords.contains_key(&id) && needed(&a, id));
 }
 
+/// A new password given before the server's refusal of the one the run went with came: it hasn't been
+/// tried, so the account isn't marked, for the incoming server's as for the outgoing one's own
+/// (#1556 review).
+#[test]
+fn an_imap_or_smtp_password_turned_down_after_a_new_one_was_given_marks_nothing() {
+    for (outgoing, typed) in [(false, true), (false, false), (true, true), (true, false)] {
+        let label = format!("outgoing: {outgoing}, typed: {typed}");
+        let mut a = app();
+        let held = held_runs(&mut a);
+        let id = own_outgoing(&mut a);
+        a.passwords.insert(id, TYPED.into());
+        a.outgoing_passwords.insert(id, TYPED.into());
+        a.execute("ui.sync", json!({"account": id})).unwrap();
+        let tx = held.lock().unwrap().take().unwrap();
+        if typed {
+            let given = if outgoing { &mut a.outgoing_passwords } else { &mut a.passwords };
+            given.insert(id, "new-password".into());
+        }
+        let turned_down = SyncResult { account: id, auth_refused: Some(!outgoing), smtp_auth_refused: Some(outgoing), ..Default::default() };
+        tx.send(turned_down).unwrap();
+        settle(&mut a);
+        assert!(!a.syncing(), "{label}");
+        assert_eq!(needed(&a, id), !typed, "{label}");
+        let kept = if outgoing { a.outgoing_passwords.get(&id) } else { a.passwords.get(&id) };
+        assert_eq!(kept.map(|p| p.as_str()), typed.then_some("new-password"), "{label}");
+    }
+}
+
 /// A password typed while a JMAP or an Exchange first run was under way is not the one the server
-/// turned down: it is kept to be tried, the account is marked all the same; the one the run went
-/// with is forgotten when nothing was typed (#2555 review). An Exchange run is tried at its end
-/// and when it stops early; a JMAP run is one piece.
+/// turned down: it is kept to be tried, and the account is neither marked nor held back, nor is its
+/// password asked for again; the one the run went with is forgotten when nothing was typed (#2555
+/// review). An Exchange run is tried at its end and when it stops early; a JMAP run is one piece.
 #[test]
 fn a_password_typed_during_a_refused_jmap_or_exchange_run_is_kept() {
     for (jmap, early, typed) in
@@ -1245,7 +1273,9 @@ fn a_password_typed_during_a_refused_jmap_or_exchange_run_is_kept() {
         settle(&mut a);
         let want = typed.then_some("new-password");
         assert_eq!(a.passwords.get(&id).map(|p| p.as_str()), want, "{label}");
-        assert!(needed(&a, id), "{label}");
+        assert_eq!(needed(&a, id), !typed, "{label}");
+        assert_eq!(a.can_sync_quietly(id), typed, "{label}");
+        assert!(!typed || a.dialog.is_none(), "{label}");
     }
 }
 

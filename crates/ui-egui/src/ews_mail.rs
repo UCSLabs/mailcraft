@@ -263,20 +263,24 @@ impl MailApp {
     /// and no round by itself (nor a read of the calendar, [`crate::ews_calendar`]) goes back until
     /// then. What the system remembered is no good either. The window says so until a sign-in goes
     /// through (#1556). `used` is the password that was turned down, when known: one the owner
-    /// typed since is kept for the next run ([`MailApp::forget_password_turned_down`]); the
-    /// system's copy goes all the same, which only ever holds one a server took before.
-    pub(crate) fn ews_password_refused(&mut self, account: Id, used: Option<&str>) {
-        let account = self.ews_credential_account(account);
+    /// typed since is kept for the next run, and none of the rest is so then
+    /// ([`MailApp::forget_password_turned_down`], whose answer this gives); the system's copy goes
+    /// all the same, which only ever holds one a server took before.
+    pub(crate) fn ews_password_refused(&mut self, account: Id, used: Option<&str>) -> bool {
         // (An online archive's sign-in is its owner's, so the owner is the one marked, #1818.)
-        self.note_sign_in_needed(account, true);
-        self.forget_password_turned_down(account, used);
-        self.jmap_refused.insert(account);
-        self.ews_refused.insert(account);
+        let account = self.ews_credential_account(account);
+        let counts = self.forget_password_turned_down(account, used);
+        if counts {
+            self.note_sign_in_needed(account, true);
+            self.jmap_refused.insert(account);
+            self.ews_refused.insert(account);
+        }
         if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
             let key = Self::secret_key("password", a);
             store.delete(&key);
             self.secret_cache.remove(&key);
         }
+        counts
     }
 
     /// Who a look-up of `account` that goes with the password `secret` signs in as: noted when it
@@ -560,13 +564,14 @@ impl MailApp {
                     log::info!("ews mail: the sign-in turned down was the one the account had before an edit; nothing forgotten");
                 } else {
                     let used = self.sync_sent.clone();
-                    self.ews_password_refused(account, used.as_deref());
+                    let counts = self.ews_password_refused(account, used.as_deref());
                     // A run the owner asked for asks for the password again at once, rather than only
                     // say it was turned down (#971); a question already open (Add Account's last page,
                     // say) is left as it is, and the password is asked for once it is closed. A round
                     // by itself asks nothing: the status bar offers Sign In Again. (An online archive's
-                    // password is its owner's, #1818.)
+                    // password is its owner's, #1818. Not when another was typed meanwhile.)
                     let holder = self.ews_credential_account(account);
+                    let asked = asked && counts;
                     if asked && self.dialog.is_none() {
                         let dialog = dialogs::Dialog::open("password", self, &json!({"account": holder}));
                         self.set_dialog(dialog);
