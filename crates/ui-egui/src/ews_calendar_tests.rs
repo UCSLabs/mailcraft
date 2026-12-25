@@ -245,6 +245,17 @@ fn an_answer_for_the_user_name_the_account_had_before_is_dropped() {
     assert!(a.passwords.contains_key(&account));
 }
 
+/// Nor what a read that began with another trusted certificate says of the sign-in (#1556 review).
+#[test]
+fn a_password_turned_down_with_another_certificate_is_kept() {
+    let (mut a, account, _) = app(|request| EwsDirectoryResult { account: request.account, auth_refused: true, ..Default::default() });
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.session.mailbox.account_mut(account).unwrap().ews.as_mut().unwrap().trusted = "ab".repeat(32);
+    a.poll_ews_calendar(1.0);
+    assert!(a.passwords.contains_key(&account));
+    assert!(!a.session.mailbox.account(account).unwrap().sign_in_needed);
+}
+
 /// A result dropped as another server's or user's is a read that failed: it waits as one does, and
 /// is not asked again on every tick (#962).
 #[test]

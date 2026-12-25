@@ -6449,12 +6449,23 @@ impl MailApp {
             self.session.sync_status.clear();
             return;
         }
-        // And whether every setting it went with is still the account's (#1556): a refusal of others
-        // says nothing of the sign-in it has now.
+        // Nor is an answer the account's when any other setting that decides a sign-in changed, the
+        // application in File › Options among them (#1556): whether the owner signed in or not, it
+        // says nothing of the sign-in the account has now. It ends as one that was called off.
         let same_settings = snapshot.as_ref().zip(self.session.mailbox.account(account)).is_some_and(|(before, after)| {
             use mailcraft_engine::cmd::account::sign_in_identity;
-            sign_in_identity(before) == sign_in_identity(after) && after.oauth.clone().is_some_and(|o| self.effective_oauth(o).client_id == client)
+            sign_in_identity(before) == sign_in_identity(after) && after.oauth.clone().is_none_or(|o| self.effective_oauth(o).client_id == client)
         });
+        if !same_settings {
+            log::info!("sign-in, account {account}: its settings changed meanwhile; the answer is let go of");
+            let said = tl!("Sign-in cancelled").to_string();
+            self.token_retried.remove(&account);
+            if for_sync {
+                self.sync_page_for_nobody(account, said.clone(), for_shared);
+            }
+            self.session.sync_status = if asked_for { said } else { String::new() };
+            return;
+        }
         // Signed in on the page: what it now covers may let the automatic replies be read.
         if on_the_page && answer.is_ok() {
             self.auto_replies_signed_in_on_page(account);
@@ -6465,6 +6476,13 @@ impl MailApp {
             && !self.signed_in_as_other(account, tokens)
         {
             self.microsoft_signed_in_with(account, client, &tokens.tenant);
+            // Signed in on the page, as themselves: the account is (#1556), whichever page it was
+            // and whatever it then allows. A token renewed by itself is no proof the mail server
+            // takes it: the run that goes with it says so, and the mark of an account whose server
+            // turns every new token down doesn't come and go.
+            if on_the_page {
+                self.note_sign_in_needed(account, false);
+            }
         }
         // The one page for an older sign-in: everything that waited for it goes on now (a shared
         // mailbox that was to be read is read), or why not is said.
@@ -6484,8 +6502,6 @@ impl MailApp {
             // "Connect calendar and contacts": the token is Graph's; the next run uses it.
             match answer {
                 Ok(tokens) => {
-                    // Signed in on the page: the account is (#1556).
-                    self.note_sign_in_needed(account, false);
                     if !tokens.refresh.is_empty() {
                         self.remember("refresh", account, &tokens.refresh);
                         if let Some(mail) = self.tokens.get_mut(&account) {
@@ -6531,12 +6547,6 @@ impl MailApp {
         }
         match answer {
             Ok(tokens) => {
-                // Signed in on the page: the account is (#1556). A token renewed by itself is no
-                // proof the mail server takes it: the run that goes with it says so, and the mark
-                // of an account whose server turns every new token down doesn't come and go.
-                if on_the_page {
-                    self.note_sign_in_needed(account, false);
-                }
                 self.remember("refresh", account, &tokens.refresh);
                 self.tokens.insert(account, tokens);
                 // (A renewal nobody asked for goes on as quietly as it began: no page opens for
@@ -6568,7 +6578,7 @@ impl MailApp {
                 // through (#1556), however the page after that ended. (Not a page closed by
                 // itself, nor the provider out of reach.)
                 let email = self.session.mailbox.account(account).map(|a| a.email.clone()).unwrap_or_default();
-                if same_settings && (refresh_refused || approval::needs_sign_in(&e, &email, !asked_for, !on_the_page)) {
+                if refresh_refused || approval::needs_sign_in(&e, &email, !asked_for, !on_the_page) {
                     self.note_sign_in_needed(account, true);
                 }
                 self.session.sync_status.clear();

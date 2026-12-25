@@ -198,6 +198,12 @@ fn a_run_beside_the_first_says_whether_its_account_has_to_be_signed_in_again() {
     pipes.lock().unwrap()[&second].send(answer()).unwrap();
     a.poll_sync();
     assert!(!needed(&a, second));
+    // Nor by a run that began with another trusted certificate.
+    a.note_sign_in_needed(second, true);
+    a.session.mailbox.account_mut(second).unwrap().ews.as_mut().unwrap().trusted = "ab".repeat(32);
+    pipes.lock().unwrap()[&second].send(answer()).unwrap();
+    a.poll_sync();
+    assert!(needed(&a, second));
 }
 
 /// A run whose thread ends early is over: nothing more comes, and it isn't started again at once.

@@ -41,6 +41,7 @@ use mailcraft_model::Id;
 use mailcraft_model::sync::{EwsFetchRequest, EwsMailRequest, EwsMailResult, EwsScope, SyncPhase};
 use serde_json::{Value, json};
 
+use crate::graph_fetch::SignedInWith;
 use crate::{MailApp, MailRun, dialogs};
 
 /// What the host is asked to run ([`crate::Services::ews`]).
@@ -278,12 +279,18 @@ impl MailApp {
         }
     }
 
-    /// The server of `account` turned down `used`, the password a look-up went with: forgotten as
-    /// [`Self::ews_password_refused`] says, unless the owner has given another meanwhile, which is
-    /// kept.
-    pub(crate) fn ews_password_refused_with(&mut self, account: Id, used: &str) {
-        if self.ews_secret(account).as_deref() == Some(used) {
-            self.ews_password_refused(account, Some(used));
+    /// Who a look-up of `account` that goes with the password `secret` signs in as: noted when it
+    /// starts, for [`Self::ews_password_refused_with`].
+    pub(crate) fn ews_signs_in_with(&self, account: Id, secret: &str) -> SignedInWith {
+        (self.signer(self.ews_credential_account(account)), secret.to_string())
+    }
+
+    /// The server of `account` turned down `used`, what a look-up went with: its password is
+    /// forgotten as [`Self::ews_password_refused`] says, unless the owner has given another
+    /// meanwhile, which is kept, or changed how the account signs in (#1556).
+    pub(crate) fn ews_password_refused_with(&mut self, account: Id, used: &SignedInWith) {
+        if self.ews_secret(account).as_deref() == Some(&*used.1) && self.ews_signs_in_with(account, &used.1) == *used {
+            self.ews_password_refused(account, Some(&used.1));
         }
     }
 
@@ -458,7 +465,8 @@ impl MailApp {
             }
             // (A piece of a run for the address or server the account had before, edited while the
             // run was under way, says nothing of its sign-in: the engine doesn't take it in either.)
-            let ours = mailcraft_engine::cmd::ews_mail::run_is_for(&self.session.mailbox, account, &piece.email, &piece.url, &piece.username);
+            let ours = self.runs_sign_in(self.ews_credential_account(account))
+                && mailcraft_engine::cmd::ews_mail::run_is_for(&self.session.mailbox, account, &piece.email, &piece.url, &piece.username);
             self.sync_refused |= ours && piece.auth_refused;
             // New mail may be waiting to be fetched whole: the background looks again.
             if !piece.pages.is_empty() {

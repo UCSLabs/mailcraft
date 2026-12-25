@@ -1343,6 +1343,84 @@ fn a_renewal_turned_down_for_other_settings_than_the_accounts_marks_nothing() {
     }
 }
 
+/// A sign-in on a page that comes back for an application changed since (in File › Options, while
+/// the page was open) is let go of whole, whichever page it was: the mark stays, as it does for an
+/// account edited meanwhile, and nothing of the answer is kept (#1556 review).
+#[test]
+fn a_page_that_comes_back_for_an_application_changed_since_leaves_the_mark() {
+    for page in ["mail", "calendar", "sync"] {
+        for changed in [true, false] {
+            let what = format!("{page}, changed: {changed}");
+            let mut a = app();
+            let (tx, rx) = mpsc::channel();
+            let waiting = Mutex::new(Some(rx));
+            a.services.sign_in = Some(Box::new(move |_req| waiting.lock().unwrap().take().unwrap()));
+            let silent: Arc<Mutex<Vec<mpsc::Sender<SyncResult>>>> = Arc::default();
+            a.services.sync = Some(Box::new(move |_req| {
+                let (tx, rx) = mpsc::channel();
+                silent.lock().unwrap().push(tx);
+                rx
+            }));
+            let silent: Arc<Mutex<Vec<mpsc::Sender<GraphResult>>>> = Arc::default();
+            a.services.graph = Some(Box::new(move |_req| {
+                let (tx, rx) = mpsc::channel();
+                silent.lock().unwrap().push(tx);
+                rx
+            }));
+            let (id, email) = if page == "mail" {
+                (add_google(&mut a), "ada@gmail.example")
+            } else {
+                let add = json!({"email": "noor@example.org", "kind": "microsoft"});
+                (a.execute("account.add", add).unwrap()["id"].as_u64().unwrap(), "noor@example.org")
+            };
+            a.note_sign_in_needed(id, true);
+            if page == "sync" {
+                a.begin_sync_sign_in(id).unwrap();
+            } else {
+                let oauth = a.session.mailbox.account(id).unwrap().oauth.clone().unwrap();
+                a.begin_sign_in(id, oauth, email, String::new(), false, page == "calendar").unwrap();
+            }
+            if changed {
+                let command = if page == "mail" { "ui.googleClientId" } else { "ui.microsoftClientId" };
+                a.execute(command, json!({"value": "another-application"})).unwrap();
+            }
+            tx.send(Ok(Tokens { email: email.into(), ..tokens("new") })).unwrap();
+            settle(&mut a);
+            assert!(!a.signing_in() && !a.sync_asking.contains(&id), "{what}");
+            assert_eq!(needed(&a, id), changed, "{what}");
+            let kept = |held: Option<&Tokens>| held.is_some_and(|t| t.refresh.as_str() == "new");
+            assert_eq!(kept(a.tokens.get(&id)) || kept(a.graph_tokens.get(&id)), !changed, "{what}");
+        }
+    }
+}
+
+/// An Exchange run that began with another trusted certificate neither marks the account nor takes
+/// its mark away (#1556 review).
+#[test]
+fn an_exchange_run_for_another_certificate_leaves_the_mark_as_it_is() {
+    for refused in [true, false] {
+        let mut a = app();
+        let held: Arc<Mutex<Option<mpsc::Sender<EwsMailResult>>>> = Default::default();
+        let keep = held.clone();
+        a.services.ews = Some(Box::new(move |_job| {
+            let (tx, rx) = mpsc::channel();
+            *keep.lock().unwrap() = Some(tx);
+            rx
+        }));
+        let add = json!({"email": "cy@example.org", "kind": "exchange", "ews": {"url": EWS}});
+        let id = a.execute("account.add", add).unwrap()["id"].as_u64().unwrap();
+        a.note_sign_in_needed(id, !refused);
+        a.execute("ui.sync", json!({"account": id, "password": TYPED})).unwrap();
+        let tx = held.lock().unwrap().take().unwrap();
+        a.session.mailbox.account_mut(id).unwrap().ews.as_mut().unwrap().trusted = "ab".repeat(32);
+        let folders = (!refused).then(EwsFolderDeltas::default);
+        tx.send(EwsMailResult { account: id, email: "cy@example.org".into(), url: EWS.into(), auth_refused: refused, folders, ..Default::default() })
+            .unwrap();
+        settle(&mut a);
+        assert_eq!(needed(&a, id), !refused, "refused: {refused}");
+    }
+}
+
 /// An account with an outgoing sign-in of its own, a message waiting to go.
 fn own_outgoing(a: &mut MailApp) -> Id {
     let id = a

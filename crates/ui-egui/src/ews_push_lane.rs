@@ -404,7 +404,8 @@ impl MailApp {
         let (last, whole) = (!piece.partial, piece.whole);
         // (A piece for the address or server the account had before says nothing of its sign-in,
         // as for the first run's, #1556.)
-        let ours = mailcraft_engine::cmd::ews_mail::run_is_for(&self.session.mailbox, account, &piece.email, &piece.url, &piece.username);
+        let ours = self.ews_extra[at].signer == self.signer(self.ews_credential_account(account))
+            && mailcraft_engine::cmd::ews_mail::run_is_for(&self.session.mailbox, account, &piece.email, &piece.url, &piece.username);
         self.ews_extra[at].refused |= ours && piece.auth_refused;
         // The server answered with its folders or its mail: it took the password (#802), and the
         // sign-in went through (#1556).

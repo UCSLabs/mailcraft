@@ -68,6 +68,8 @@ struct Job {
     rx: Receiver<EwsDirectoryResult>,
     /// The password the read went with (memory only): a refusal forgets this one, not one typed since.
     secret: mailcraft_model::secret::Secret,
+    /// Who the account signed in as when it started ([`MailApp::signer`]).
+    signer: Option<String>,
 }
 
 /// The job in flight, the stretches each account's calendar was read for and when, and the reads
@@ -147,8 +149,9 @@ impl MailApp {
             let cancel = Arc::new(AtomicBool::new(false));
             let stretch = (request.from, request.to);
             let secret: mailcraft_model::secret::Secret = secret.into();
+            let signer = self.signer(self.ews_credential_account(account));
             let rx = run(EwsCalendarJob { request, secret: secret.clone(), cancel: cancel.clone() });
-            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, cancel, rx, secret });
+            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, cancel, rx, secret, signer });
             return true;
         }
         false
@@ -227,7 +230,8 @@ impl MailApp {
         // Nor what the server or user name the account had before it was changed brings: not
         // even a sign-in it turned down (#962 review). It counts as a read that failed, so that
         // it isn't asked again on every tick.
-        if !mailcraft_engine::cmd::ews_directory::read_as_now(&self.session.mailbox, job.account, &result) {
+        let changed = result.auth_refused && job.signer != self.signer(self.ews_credential_account(job.account));
+        if changed || !mailcraft_engine::cmd::ews_directory::read_as_now(&self.session.mailbox, job.account, &result) {
             self.ews_calendar_failed(job.account, now);
             return;
         }

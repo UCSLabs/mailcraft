@@ -144,9 +144,9 @@ fn imap_secret(app: &MailApp, account: Id) -> Option<String> {
     app.passwords.get(&account).cloned().or_else(|| app.remembered("password", account)).map(|p| p.to_string())
 }
 
-/// Who an IMAP account's fetch signs in as ([`MailApp::signer`]) and with which secret: only while
+/// Who an account's fetch or look-up signs in as ([`MailApp::signer`]) and with which secret: only while
 /// both are the account's does a refusal say something of it (#1556). Never logged.
-type SignedInWith = (Option<String>, String);
+pub(crate) type SignedInWith = (Option<String>, String);
 
 fn signed_in_with(app: &MailApp, account: Id, way: &Way) -> Option<SignedInWith> {
     if let Way::Imap(secret) = way { Some((app.signer(account), secret.clone())) } else { None }
