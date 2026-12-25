@@ -671,6 +671,64 @@ fn one_day_of_a_series_is_the_owners_own_and_not_a_public_folders() {
     assert_eq!((info["event"].as_u64(), &info["answerable"]), (Some(mine), &json!(true)), "{info}");
 }
 
+/// The public folder's copy of a series is the meeting on the day the mail is about, also when that day
+/// was changed there; another day of the series is on beside it (CodeRabbit on #3184).
+#[test]
+fn a_public_folders_series_is_no_conflict_on_the_day_the_mail_is_about() {
+    for uid in [EXCHANGE_UID, "uid-1"] {
+        // (The day the mail's meeting is on, and how the public folder has the series: whole, with the 15th
+        // changed, or as days of their own, its rule being one that can't be said here.)
+        for (on, has) in [(15, "whole"), (15, "changed"), (16, "whole"), (15, "days"), (16, "days")] {
+            let (mut s, a) = session();
+            let ex = exchange(&mut s, "ada@example.net");
+            mirror_row(&mut s, ex, 9_001);
+            s.mailbox.calendars[0].visible = true;
+            let series = in_public(&mut s, ex, 9_001, uid);
+            let event = s.mailbox.event_mut(series).unwrap();
+            event.recurrence = Some(mailcraft_model::Recurrence::every(mailcraft_model::Freq::Daily));
+            event.origin.id = "pf-series".into();
+            let mut public = series;
+            if has == "days" {
+                event.recurrence = None;
+                (event.origin.id, event.origin.series) = ("pf-day".into(), "pf-series".into());
+                (event.start, event.end) = (clock(on, 14), clock(on, 15));
+            }
+            if has == "changed" {
+                event.exceptions.push(clock(15, 14).date);
+                public = in_public(&mut s, ex, 9_001, "");
+                let day = s.mailbox.event_mut(public).unwrap();
+                (day.origin.series, day.origin.occurrence) = ("pf-series".into(), Some(clock(15, 14).date));
+            }
+            let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
+            let ics = format!(
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1\r\nSUMMARY:Design review\r\n\
+                 RECURRENCE-ID:20261015T140000Z\r\nDTSTART:202610{on}T140000Z\r\nDTEND:202610{on}T150000Z\r\nORGANIZER;CN=Org:mailto:bo@example.org\r\n\
+                 ATTENDEE;CN=Ada:mailto:ada@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            );
+            s.mailbox.message_mut(request).unwrap().attachments = vec![Attachment::new("invite.ics", "text/calendar", ics.into_bytes())];
+            let info = run(&mut s, "calendar.invitation", json!({"message": request}));
+            let theirs = |list: &str| info[list].as_array().unwrap().iter().filter(|o| o["id"] == public).cloned().collect::<Vec<_>>();
+            let beside = usize::from(on == 16);
+            assert_eq!(theirs("conflicts").len(), beside, "{uid} {on} {has}: {info}");
+            assert_eq!(theirs("day").iter().map(|o| o["self"] == true).collect::<Vec<_>>(), [on == 15], "{uid} {on} {has}: {info}");
+            assert_eq!(info["event"], Value::Null, "and it is not the owner's");
+        }
+    }
+}
+
+/// A damaged file can leave a copy of a calendar on the web first under the number of the owner's: the
+/// owner's own meeting is found, and called off, all the same (CodeRabbit on #3184).
+#[test]
+fn a_calendar_on_the_web_under_the_same_number_does_not_judge_the_owners_meeting() {
+    let (mut s, a) = with_cys_calendar();
+    let mine = bring(&mut s, a, "", "g-1", "uid-1");
+    let number = s.mailbox.event(mine).unwrap().calendar;
+    let web = mailcraft_model::Calendar { id: number, name: "Web".into(), subscription: Some(Default::default()), ..Default::default() };
+    s.mailbox.calendars.insert(0, web);
+    let cancel = mail(&mut s, a, "bo@example.org", "CANCEL", "uid-1", "bo@example.org");
+    assert_eq!(run(&mut s, "calendar.removeCancelled", json!({"message": cancel}))["removed"].as_u64(), Some(mine));
+}
+
 /// What a public folder's calendar holds is the organisation's: it isn't reminded of, and it goes
 /// into no message as the owner's. The owner's own calendar under the same number, which a damaged
 /// file can leave, is still the owner's.

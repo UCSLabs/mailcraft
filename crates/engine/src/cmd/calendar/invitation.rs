@@ -323,7 +323,7 @@ fn with_uid<'a>(s: &'a Session, uid: &str, account: Id, dav: bool) -> Vec<&'a Ev
     // removed here, and says nothing of the owner's own.)
     let same = |event: &&Arc<Event>| {
         matches_uid(s, event, uid, account)
-            && !s.mailbox.calendar(event.calendar).is_some_and(|c| c.is_subscribed())
+            && !remote::row_of(&s.mailbox, event.calendar, event.origin.account).is_some_and(|c| c.is_subscribed())
             && !holds_on_mirror(&s.mailbox, event)
     };
     let mut found: Vec<&Event> =
@@ -417,23 +417,7 @@ fn about_among(s: &Session, invitation: &Invitation, found: &[&Event], own: &[&E
     let Some(series) = series else {
         return shown_occurrence(s, found, written, *day, &invitation.event).map_or(About::Nothing, About::Event);
     };
-    // The day as the series here names its days: a series that repeats in a zone of its own
-    // has the day written there on the day here that its first occurrence is apart; a time in
-    // UTC is the occurrence that starts on that day here.
-    let here = remote::offset_of(s);
-    let day = &match series.zone().filter(|_| !series.all_day) {
-        Some(_) if written.ends_with(['Z', 'z']) => series.series_day_on(*day, &here).unwrap_or(*day),
-        Some(zone) => day.add_days(zone.wall(series.instants(&here).0).date.days_until(series.start.date)),
-        // (A whole day named by midnight UTC is that day wherever it is read, as the reader has it.)
-        None if series.all_day && written.to_ascii_uppercase().ends_with("T000000Z") => {
-            invitation.event.origin.original.map_or(*day, |at| DateTime::from_timestamp(at, 0).date)
-        }
-        None => *day,
-    };
-    // (Named by another zone's clock, it is the occurrence at that instant.)
-    let at = invitation.event.origin.original.filter(|_| !series.all_day && !invitation.event.all_day);
-    let by_instant = at.and_then(|at| Some(series.occurrence_day(at, &here)).filter(|day| series.occurrence_instant(*day, &here) == at));
-    let day = &if at.is_some_and(|at| series.occurrence_instant(*day, &here) == at) { *day } else { by_instant.unwrap_or(*day) };
+    let day = &day_in_series(s, invitation, series, written, *day);
     // On a server, an occurrence that was changed is an event of its own that says which day of
     // which series it stands for.
     if remote::keeper(&s.mailbox, &series.origin).is_some() && !series.origin.id.is_empty() {
@@ -448,6 +432,27 @@ fn about_among(s: &Session, invitation: &Invitation, found: &[&Event], own: &[&E
         }
     }
     if super::happens_on(s, series, *day) { About::Occurrence(series.id, *day) } else { About::Nothing }
+}
+
+/// The day of `series` that the message's `RECURRENCE-ID` (`written`, read as `day`) names.
+fn day_in_series(s: &Session, invitation: &Invitation, series: &Event, written: &str, day: Date) -> Date {
+    // The day as the series here names its days: a series that repeats in a zone of its own
+    // has the day written there on the day here that its first occurrence is apart; a time in
+    // UTC is the occurrence that starts on that day here.
+    let here = remote::offset_of(s);
+    let day = match series.zone().filter(|_| !series.all_day) {
+        Some(_) if written.ends_with(['Z', 'z']) => series.series_day_on(day, &here).unwrap_or(day),
+        Some(zone) => day.add_days(zone.wall(series.instants(&here).0).date.days_until(series.start.date)),
+        // (A whole day named by midnight UTC is that day wherever it is read, as the reader has it.)
+        None if series.all_day && written.to_ascii_uppercase().ends_with("T000000Z") => {
+            invitation.event.origin.original.map_or(day, |at| DateTime::from_timestamp(at, 0).date)
+        }
+        None => day,
+    };
+    // (Named by another zone's clock, it is the occurrence at that instant.)
+    let at = invitation.event.origin.original.filter(|_| !series.all_day && !invitation.event.all_day);
+    let by_instant = at.and_then(|at| Some(series.occurrence_day(at, &here)).filter(|day| series.occurrence_instant(*day, &here) == at));
+    if at.is_some_and(|at| series.occurrence_instant(day, &here) == at) { day } else { by_instant.unwrap_or(day) }
 }
 
 /// One occurrence of a series as a calendar that is only read here shows it (a JMAP account's,
@@ -541,7 +546,7 @@ pub(crate) fn merge_answered_copies(s: &mut Session, account: Id) -> usize {
     let here = remote::offset_of(s);
     let invited = |event: &Event| {
         remote::keeper(&s.mailbox, &event.origin).is_none()
-            && !s.mailbox.calendar(event.calendar).is_some_and(|c| c.is_subscribed())
+            && !remote::row_of(&s.mailbox, event.calendar, event.origin.account).is_some_and(|c| c.is_subscribed())
             && event.organizer.as_ref().is_some_and(|who| !who.email.trim().is_empty() && !is_mine(s, who))
             && event.attendees.iter().any(|who| is_mine(s, &who.address))
     };
@@ -842,19 +847,41 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
         About::Event(id) => o.event == id,
         About::Occurrence(series, day) => o.event == series && o.day == day,
     };
+    // (A public folder's copy is the meeting too, also under Exchange's wrapped ID, though it is never
+    // taken for the owner's. Of a series, that is the day the message is about: any other is on
+    // beside it. A changed day names its series, and which day of it it was.)
+    let has_uid = |other: &Event| other.uid.trim().eq_ignore_ascii_case(event.uid.trim()) || exchange_uid_matches(other.uid.trim(), event.uid.trim());
+    let public_days: std::collections::HashMap<(Id, &str), Date> = match &invitation.instance {
+        Some((written, day)) if !event.uid.trim().is_empty() => {
+            let series = s.mailbox.events.values().filter(|e| e.recurrence.is_some() && has_uid(e) && holds_on_mirror(&s.mailbox, e)).take(1_000);
+            series.map(|e| ((e.origin.account, e.origin.id.as_str()), day_in_series(s, &invitation, e, written, *day))).collect()
+        }
+        _ => std::collections::HashMap::new(),
+    };
+    let in_public = |o: &Occurrence, other: &Event| {
+        let Some((_, day)) = &invitation.instance else { return has_uid(other) && holds_on_mirror(&s.mailbox, other) };
+        let repeats = other.recurrence.is_some();
+        let series = if repeats { &other.origin.id } else { &other.origin.series };
+        // (One of a series whose rule can't be said here is on the day it is on, and says no more.)
+        let of_day = if repeats { Some(o.day) } else { other.origin.occurrence.or_else(|| (!series.is_empty()).then_some(o.day)) };
+        let same = match public_days.get(&(other.origin.account, series.as_str())) {
+            Some(named) if !series.is_empty() => of_day == Some(*named),
+            _ => has_uid(other) && of_day.is_none_or(|of_day| of_day == *day),
+        };
+        same && holds_on_mirror(&s.mailbox, other)
+    };
     // (A calendar server's copy of a meeting answered here is no other meeting, whichever of its
     // occurrences the message is about.)
-    let same_uid = |other: &Event| {
+    let same_uid = |o: &Occurrence, other: &Event| {
         let is = |uid: &str| uid.trim().eq_ignore_ascii_case(&event.uid);
         // (An occurrence has the series' `UID`, `#` and its `RECURRENCE-ID`, with the instant that
         // names; any other `#` is the `UID`'s own.)
         let one_of = || other.origin.original.is_some() && other.uid.rsplit_once('#').is_some_and(|(uid, _)| is(uid));
         let dav = of_dav(s, other);
-        // (A public folder's copy under Exchange's wrapped ID, which is never taken for the owner's.)
-        let public =
-            || invitation.instance.is_none() && exchange_uid_matches(other.uid.trim(), event.uid.trim()) && holds_on_mirror(&s.mailbox, other);
         !event.uid.is_empty()
-            && (public() || (matches_uid(s, other, &event.uid, invitation.account) && (dav || invitation.instance.is_none())) || (dav && one_of()))
+            && (in_public(o, other)
+                || (matches_uid(s, other, &event.uid, invitation.account) && (dav || invitation.instance.is_none()))
+                || (dav && one_of()))
     };
     let listed = |o: &Occurrence| {
         let other = s.mailbox.event(o.event)?;
@@ -866,7 +893,7 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     let (first, last) = (event.start.date, event.end.date.max(event.start.date));
     let last = if first.days_until(last) > 31 { first.add_days(31) } else { last };
     let around = super::occurrences(s, first.add_days(-1), last);
-    let others = || around.iter().filter(|o| !itself(o) && s.mailbox.event(o.event).is_some_and(|other| !same_uid(other)));
+    let others = || around.iter().filter(|o| !itself(o) && s.mailbox.event(o.event).is_some_and(|other| !same_uid(o, other)));
     let conflicts: Vec<Value> = others().filter(|o| o.start < event.end && o.end > event.start).filter_map(listed).take(MAX_CONFLICTS).collect();
     // What ends as it starts, or starts as it ends.
     let touches = |o: &&Occurrence| (o.end == event.start && o.start < o.end) || (o.start == event.end && o.start < o.end);
@@ -877,7 +904,7 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
         .filter(|o| o.start.date <= first && o.end.date >= first && (o.end > DateTime::at_midnight(first) || o.start.date == first))
         .filter_map(|o| {
             let mut one = listed(o)?;
-            one["self"] = json!(itself(o) || s.mailbox.event(o.event).is_some_and(same_uid));
+            one["self"] = json!(itself(o) || s.mailbox.event(o.event).is_some_and(|other| same_uid(o, other)));
             Some(one)
         })
         .take(MAX_DAY)
