@@ -54,12 +54,6 @@ internal fun GoogleNotices(texts: Texts, ui: AccountsUi, accounts: List<AccountI
         TextButton(onClick = actions.onDismissGoogleAccess) { Text(texts.t("OK")) }
     }
     val (renamed, over) = accounts.filter { it.id in ui.googleNeeded }.partition { it.id in ui.googleRenamed }
-    if (renamed.isNotEmpty()) {
-        NoticeCard(
-            texts.t("Google now has another address for {address}, so nothing is sent or received. Remove the account and add it again.")
-                .replace("{address}", renamed.joinToString { it.email }),
-        )
-    }
     if (over.isNotEmpty()) {
         NoticeCard(
             texts.t("Google no longer lets MailCraft in for {address}. Nothing is sent or received until you sign in again.")
@@ -68,6 +62,12 @@ internal fun GoogleNotices(texts: Texts, ui: AccountsUi, accounts: List<AccountI
         over.forEach { account ->
             TextButton(onClick = { actions.onSignInAgain(account); onRestart() }) { Text(signInAgainTo(texts, account)) }
         }
+    }
+    if (renamed.isNotEmpty()) {
+        NoticeCard(
+            texts.t("Google now has another address for {address}, so nothing is sent or received. Remove the account and add it again.")
+                .replace("{address}", renamed.joinToString { it.email }),
+        )
     }
 }
 
