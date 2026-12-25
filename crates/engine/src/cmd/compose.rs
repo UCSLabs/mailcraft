@@ -90,7 +90,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .when_writing(needs_compose),
         CommandSpec::new("compose.suggest", "Suggest Recipients", "Message › Names", suggest_command)
             .pure()
-            .params(r#"{"query": string, "limit"?: 1-20} — answers who the start of a name or address could be, those written to most lately first (each message in Sent Items and the Outbox counts 1, halved for every 90 days since it; an incoming From is not a send), then favourites and other contacts before anyone only seen in mail. The owner's own addresses are included. An address a delivery report says doesn't exist (status 5.1.1 or 5.1.10, for a message the owner sent there) is left out until, after the report, mail comes from it or it is written to without another. Junk E-mail and Drafts are left out, and a date after now counts as now. It goes by the mail and the contacts alone: an organisation's address list the window holds, which the window's own suggestions go by as well, is neither read nor told here"#),
+            .params(r#"{"query": string, "limit"?: 1-20} — answers who the start of a name or address could be, those written to most lately first (each message in Sent Items and the Outbox counts 1, halved for every 90 days since it; an incoming From is not a send), then favourites and other contacts before anyone only seen in mail. The owner's own addresses are included. An address a delivery report says doesn't exist (status 5.1.1 or 5.1.10, for a message the owner sent there within a week of the report) comes last until, after the report, mail comes from it or it is written to without another. Junk E-mail and Drafts are left out, and a date after now counts as now. It goes by the mail and the contacts alone: an organisation's address list the window holds, which the window's own suggestions go by as well, is neither read nor told here"#),
         CommandSpec::new("compose.replyTo", "Direct Replies To", "Options › More Options", reply_to)
             .pure()
             .params(r#"{"value": string} — the addresses replies to the message being written go to (its `Reply-To` line), separated by `;` or `,`, at most 20; "" sends replies to the sender again. Each must be an e-mail address"#)
@@ -2893,7 +2893,7 @@ impl Typed {
 /// sum comes first; then by the latest of those, then favourites and other contacts before anyone
 /// only seen in mail that arrived, then by the latest message, then by name. The owner's own
 /// addresses are included, on that same footing ([`suggest_excluding_own`] leaves them out before
-/// the list is cut). An address a delivery report says doesn't exist is left out
+/// the list is cut). An address a delivery report says doesn't exist comes after all of them
 /// ([`super::undeliverable`]). Junk E-mail and Drafts are not a source, a date after now counts as
 /// now, and an incoming `From` is never counted as a send. What is worked out from the messages is
 /// kept per mailbox revision, so it can run on every key press.
@@ -2913,6 +2913,8 @@ pub fn suggest(s: &Session, query: &str, limit: usize) -> Vec<Suggestion> {
 ///   speaks for its domain ([`Held::speaks_for`]) and no list has it as anybody's: they have
 ///   left. Not the owner's own, and not one that mail came from in the last 90 days
 ///   ([`writes_still`]): a working mailbox can be hidden from the list.
+/// - An address a delivery report says doesn't exist doesn't come last when a list that is fresh
+///   has it.
 ///
 /// With no list it is [`suggest`].
 pub fn suggest_beside(s: &Session, query: &str, limit: usize, lists: &[Held]) -> Vec<Suggestion> {
@@ -2921,8 +2923,8 @@ pub fn suggest_beside(s: &Session, query: &str, limit: usize, lists: &[Held]) ->
 
 /// Who the search box offers: [`suggest`], without the owner's own addresses (each account's
 /// address and the sender addresses it sends from), which are dropped before the list is cut to
-/// `limit`, so they take none of its places; and with those a delivery report says don't exist,
-/// whose mail is still to be found.
+/// `limit`, so they take none of its places; and with those a delivery report says don't exist in
+/// the place their mail gives them, as it is still to be found.
 pub(crate) fn suggest_excluding_own(s: &Session, query: &str, limit: usize) -> Vec<Suggestion> {
     rank_suggestions(s, query, limit, false, &[])
 }
@@ -3057,12 +3059,13 @@ fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool, li
     let limit = limit.clamp(1, 20);
     let (facts, account_names, mut people) = seed_candidates(s, &typed);
     let counts = read_messages(s, &typed, &facts, &account_names, &mut people, lists);
-    add_colleagues(&typed, limit, &facts, &counts.unknown, &mut people, lists);
+    // (The server's own list that has the address stands over a report.)
+    let unknown = |key: &str| recipients && counts.unknown.contains(key) && !lists.iter().any(|l| l.fresh && l.list.whose(key).is_some());
+    add_colleagues(&typed, limit, &facts, &unknown, &mut people, lists);
     let own = if recipients && lists.is_empty() { HashSet::new() } else { own_keys(s) };
     let mut ranked: Vec<Ranked> = Vec::new();
     for (key, person) in people {
-        let hidden = if recipients { counts.unknown.contains(&key) } else { own.contains(&key) };
-        if hidden {
+        if !recipients && own.contains(&key) {
             continue;
         }
         let tier = match (person.contact, person.favorite) {
@@ -3072,6 +3075,7 @@ fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool, li
         };
         ranked.push(Ranked {
             suggestion: Suggestion { name: person.name.clone(), email: person.email.clone(), contact: person.contact },
+            unknown: unknown(&key),
             sent: person.sent,
             last_sent: person.last_sent,
             tier,
@@ -3081,8 +3085,9 @@ fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool, li
         });
     }
     ranked.sort_by(|a, b| {
-        b.sent
-            .cmp(&a.sent)
+        a.unknown
+            .cmp(&b.unknown)
+            .then(b.sent.cmp(&a.sent))
             .then(b.last_sent.cmp(&a.last_sent))
             .then(b.tier.cmp(&a.tier))
             .then(b.last_seen.cmp(&a.last_seen))
@@ -3127,17 +3132,17 @@ fn writes_still(s: &Session, counts: &SendCounts, key: &str) -> bool {
 
 /// The people of the lists `typed` fits who are in neither the mail nor the contacts: the first
 /// `limit` by name of each list, and no more, for they come last. Somebody already there under any
-/// of their addresses isn't added under another, unless that one is `unknown` and so not offered.
+/// of their addresses isn't added under another, unless that one is `unknown` and so comes last.
 fn add_colleagues(
     typed: &Typed,
     limit: usize,
     facts: &HashMap<String, ContactFact>,
-    unknown: &HashSet<String>,
+    unknown: &dyn Fn(&str) -> bool,
     people: &mut HashMap<String, Candidate>,
     lists: &[Held],
 ) {
     for held in lists {
-        let there: HashSet<u32> = people.keys().filter(|key| !unknown.contains(*key)).filter_map(|key| held.list.whose(key)).collect();
+        let there: HashSet<u32> = people.keys().filter(|key| !unknown(key)).filter_map(|key| held.list.whose(key)).collect();
         // (By name is the order they are in.)
         let mut first: BTreeSet<u32> = BTreeSet::new();
         let mut before = u32::MAX;
@@ -3168,6 +3173,9 @@ fn add_colleagues(
 
 struct Ranked {
     suggestion: Suggestion,
+    /// A delivery report says the address doesn't exist, and no fresh list has it: after everybody
+    /// else.
+    unknown: bool,
     sent: u128,
     last_sent: Option<i64>,
     tier: u8,
@@ -3575,7 +3583,7 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
         counts.seen.insert(key, Seen { email: row.email, name, last: row.last });
     }
     counts.ahead |= reports.ahead;
-    counts.unknown = reports.unknown(s, junk, outgoing);
+    counts.unknown = reports.unknown(s, junk, drafts, outgoing);
     let counts = Arc::new(counts);
     if let Some(guard) = kept.as_mut() {
         **guard = Some((key, counts.clone()));

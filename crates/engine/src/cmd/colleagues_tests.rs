@@ -206,16 +206,21 @@ fn the_places_are_filled_from_below_when_somebody_is_left_out() {
 }
 
 #[test]
-fn an_address_that_bounced_does_not_hide_the_persons_other_one() {
-    // (What the list lacks is told apart by the address; a bounce of one is about that one.)
+fn a_bounced_address_comes_last_unless_a_fresh_list_has_it() {
     let mut s = session();
+    sent(&mut s, "love@elsewhere.example", 200);
     let m = message(&mut s, FolderKind::Sent, "avery@example.org", "a.byron@example.org", now() - 5 * DAY);
-    s.mailbox.add_message(Message { message_id: "m1@example.org".into(), ..m }).unwrap();
+    let to = vec![Address::new("Ada Lovelace", "a.byron@example.org")];
+    s.mailbox.add_message(Message { message_id: "m1@example.org".into(), to, ..m }).unwrap();
     let status = "Reporting-MTA: dns; mx.example.org\n\nFinal-Recipient: rfc822; a.byron@example.org\nAction: failed\nStatus: 5.1.1\n";
     let m = message(&mut s, FolderKind::Inbox, "postmaster@example.org", "avery@example.org", now() - 4 * DAY);
     let part = mailcraft_model::Attachment::new("status.txt", "message/delivery-status", status.as_bytes().to_vec());
     s.mailbox.add_message(Message { in_reply_to: "m1@example.org".into(), attachments: vec![part], ..m }).unwrap();
-    assert_eq!(found(&s, "love", &held(staff())), ["ada@example.org"]);
+    // The server's own list has it as Ada's: in its place, and she isn't there twice.
+    assert_eq!(found(&s, "love", &held(staff())), ["a.byron@example.org", "love@elsewhere.example"]);
+    // One not confirmed lately doesn't stand over the report: her other address goes before it.
+    let stale: Vec<Held> = held(staff()).into_iter().map(|h| Held { fresh: false, ..h }).collect();
+    assert_eq!(found(&s, "love", &stale), ["love@elsewhere.example", "ada@example.org", "a.byron@example.org"]);
 }
 
 /// What a list is asked is what [`Typed::fits`] says, person by person.
