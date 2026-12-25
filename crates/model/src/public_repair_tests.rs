@@ -2791,6 +2791,8 @@ fn an_appointment_no_mirror_can_answer_for_moves_off_both_mirrors() {
     let ada_mirror = mb.calendars.iter().find(|c| c.group == PUBLIC_GROUP && c.origin.account == ada_id).expect("Ada's mirror stands").id;
     assert_eq!(mb.event(hers).expect("Ada's appointment follows her mirror").calendar, ada_mirror);
     let held = mb.event(held).expect("the held-back appointment stands");
+    assert_eq!(ada_id, 47, "Ada's account has the number the appointment names");
+    assert!(held.origin.is_local() && held.origin.id.is_empty(), "and yet it isn't taken for hers (CodeRabbit on #3184): {:?}", held.origin);
     let home = mb.calendars.iter().find(|c| c.id == held.calendar).expect("its calendar stands");
     assert_ne!(home.group, PUBLIC_GROUP, "the appointment no mirror could answer for stays off both mirrors: {:?}", home.group);
     assert_eq!(home.origin.account, 0, "and its calendar belongs to no account's folder");
@@ -2937,6 +2939,41 @@ fn a_local_appointment_does_not_follow_a_renumbered_public_mirror() {
         mb.calendars.iter().find(|c| c.id == kept.calendar).is_some_and(|c| c.group != PUBLIC_GROUP),
         "it lives on an ordinary calendar the pick's closing leaves alone"
     );
+}
+
+/// An appointment made for an account whose mirror isn't under the shared number, and still waiting
+/// to go up, is recovered as that account's: what waits to send it stays (CodeRabbit on #3184).
+#[test]
+fn an_unsent_appointment_recovered_off_shared_mirrors_still_goes_up() {
+    use crate::remote::{EventChange, EventChangeKind};
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    for (id, email) in [(7, "ada@example.org"), (8, "bob@example.org")] {
+        let mut a = Account { id, email: email.into(), kind: AccountKind::Exchange, ..Default::default() };
+        a.opened_public.push(PublicFolder { id: "pf-x".into(), name: "X".into(), kind: PublicFolderKind::Calendar });
+        mb.accounts.push(a);
+        mb.calendars.push(Calendar {
+            id: 46,
+            name: "X".into(),
+            group: PUBLIC_GROUP.into(),
+            rights: Rights::Read,
+            origin: Origin { account: id, id: "pf-x".into(), ..Default::default() },
+            ..Default::default()
+        });
+    }
+    // (The default calendar is Ada's, and the appointment is for Cy's account.)
+    mb.accounts.push(Account { id: 9, email: "cy@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    for account in [7, 9] {
+        let origin = Origin { account, ..Default::default() };
+        mb.calendars.push(Calendar { id: 50 + account, name: "Calendar".into(), origin, ..Default::default() });
+    }
+    let appt = mb.add_event(Event { calendar: 46, origin: Origin { account: 9, ..Default::default() }, ..Default::default() }).unwrap();
+    mb.event_changes.push(EventChange { account: 9, kind: EventChangeKind::Create, event: appt, token: "t-1".into(), ..Default::default() });
+    mb.repair();
+    let kept = mb.event(appt).expect("the appointment stands");
+    assert_eq!(kept.origin.account, 9, "it is still Cy's");
+    assert!(mb.calendars.iter().any(|c| c.id == kept.calendar && c.group != PUBLIC_GROUP), "off the mirrors");
+    assert!(mb.event_changes.iter().any(|c| c.event == appt && c.account == 9), "and still waits to go up: {:?}", mb.event_changes);
 }
 
 /// Two picked mirrors of one account under one number are not told apart, and that guard only

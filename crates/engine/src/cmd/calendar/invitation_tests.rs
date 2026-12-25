@@ -660,6 +660,10 @@ fn a_public_folders_appointments_neither_remind_nor_go_out_as_the_owners() {
         s.mailbox.calendars[0].visible = true;
         let public = in_public(&mut s, ex, number, "uid-1");
         s.mailbox.event_mut(public).unwrap().reminder_minutes = Some(60);
+        // (One of a server's that names no account, which a damaged file can leave there, may be the
+        // public folder's as well.)
+        let nobodys = in_public(&mut s, 0, number, "uid-2");
+        s.mailbox.event_mut(nobodys).unwrap().reminder_minutes = Some(60);
 
         let due: Vec<String> = crate::cmd::view::due_reminders(&s, clock(15, 13)).into_iter().map(|r| r.title).collect();
         assert_eq!(due, ["Dentist"], "shared number: {shared_number}");

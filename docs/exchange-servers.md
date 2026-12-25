@@ -10,26 +10,28 @@ tried with made-up mail on a server running on the same computer; no real mailbo
 
 The calendars and address books of the organisation's public folders (#1263) are listed only when
 the owner asks for the list (Public Folders, on the Calendar's and People's Home tabs): the next
-Send/Receive walks the public folder tree from its top one level at a time (`FindFolder`,
-`Shallow`, within caps on the folders, the depth and the requests) and keeps the folders whose
-class is a calendar or an address book, with the names of the folders they lie in; the listing is
-kept on this computer only. The calendars the owner ticks (at most 20) are read at each
-Send/Receive beside the account's own, read-only, listed under Public Folders; nothing in them is
-written, nothing in them is reminded of or put in a calendar summary for a message, and a meeting's
-copy in one is never the one an answer or a cancellation goes to. A public calendar is read from three months back to a year ahead at a Send/Receive, with
-the stretch on screen added when both together stay under two years (a month further away is read
-alone); when the calendar is read by itself as the owner moves (#1274), a public calendar is read
-for the same days as the account's own. Public address books are listed but can't be ticked yet:
-they come in a later step. Requests about the public folder tree carry the `X-AnchorMailbox` and
-`X-PublicFolderMailbox` routing headers, and requests about a ticked calendar's items those of the
-mailbox that holds them, when the server says where they are. Autodiscover is asked at the host of
-the account's Exchange Web Services address and nowhere else: `GetUserSettings` for the
-hierarchy's two values, then the folder's replica list and a second Autodiscover request for its
-items. A server that doesn't say is asked without the headers; one that is busy and says for how
-long is waited for first. The routing has been tried against the stand-in server only. A public
-folder tree, or a ticked calendar, that turns down a sign-in the same run's other requests were
-answered with fails the listing, or the reading of the ticked calendars, only: the password is
-kept and the rest of the run goes on.
+Send/Receive walks the public folder tree from its top one level at a time (`FindFolder`, `Shallow`,
+within caps on the folders, the depth and the requests) and keeps the folders whose class is a
+calendar or an address book, with the names of the folders they lie in; the listing is kept on this
+computer only. The calendars the owner ticks (at most 20) are read at each Send/Receive beside the
+account's own, read-only, listed under Public Folders; nothing in them is written, nothing in them
+is reminded of or put in a calendar summary for a message, and a meeting's copy in one is never the
+one an answer or a cancellation goes to. A public calendar is read from three months back to a year
+ahead at a Send/Receive, with the stretch on screen added when both together stay under two years (a
+month further away is read alone); when the calendar is read by itself as the owner moves (#1274), a
+public calendar is read for the same days as the account's own. An older version of MailCraft that
+opens such a mailbox takes a public calendar for one of the account's until its next whole list of
+the account's calendars, and may remind of what is in it until then. Public address books are listed
+but can't be ticked yet: they come in a later step. Requests about the public folder tree carry the
+`X-AnchorMailbox` and `X-PublicFolderMailbox` routing headers, and requests about a ticked
+calendar's items those of the mailbox that holds them, when the server says where they are.
+Autodiscover is asked at the host of the account's Exchange Web Services address and nowhere else:
+`GetUserSettings` for the hierarchy's two values, then the folder's replica list and a second
+Autodiscover request for its items. A server that doesn't say is asked without the headers; one that
+is busy and says for how long is waited for first. The routing has been tried against the stand-in
+server only. A public folder tree, or a ticked calendar, that turns down a sign-in the same run's
+other requests were answered with fails the listing, or the reading of the ticked calendars, only:
+the password is kept and the rest of the run goes on.
 
 ## Grommunio
 

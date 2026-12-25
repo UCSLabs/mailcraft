@@ -7771,11 +7771,15 @@ impl Mailbox {
                             visible: true,
                             ..Default::default()
                         });
-                        for id in homeless {
-                            if let Ok(e) = self.event_mut(id) {
-                                e.calendar = fresh;
-                            }
-                        }
+                        // (One that names an account that can't be told is this computer's from
+                        // now on, as beside a mirror alone below: the number it names may be
+                        // another account's by now, whose next read would take it for a copy of
+                        // its own (CodeRabbit on #3184). One of a known account keeps it, and what
+                        // waits to send it.)
+                        let untold = |id: &Id| self.events.get(id).is_some_and(|e| split_meant(e).is_none());
+                        let (untold, told): (Vec<Id>, Vec<Id>) = homeless.into_iter().partition(untold);
+                        self.file_under(&untold, fresh, true);
+                        self.file_under(&told, fresh, false);
                         rehomed += 1;
                     }
                 }
