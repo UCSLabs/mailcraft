@@ -1308,6 +1308,92 @@ fn a_run_for_other_settings_than_the_accounts_leaves_the_mark_as_it_is() {
     }
 }
 
+/// An account with an outgoing sign-in of its own, a message waiting to go.
+fn own_outgoing(a: &mut MailApp) -> Id {
+    let id = a
+        .execute(
+            "account.add",
+            json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}, "outgoing": {"host": "smtp.mail.example"}, "outgoingOwnSignIn": true, "outgoingUsername": "relay@mail.example"}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    let folder = a.session.mailbox.folder_of_kind(id, mailcraft_model::FolderKind::Outbox).unwrap();
+    let to = vec![mailcraft_model::Address::new("Bob", "bob@example.org")];
+    a.session.mailbox.add_message(mailcraft_model::Message { account: id, folder, to, subject: "Waiting".into(), ..Default::default() }).unwrap();
+    id
+}
+
+/// The outgoing server turning down the password of its own marks the account as well, though the
+/// incoming server lets the same run in and its password stays: until the outgoing one is taken,
+/// and not while mail waits for want of it (#1556 review).
+#[test]
+fn an_outgoing_password_of_its_own_turned_down_marks_the_account_until_one_is_taken() {
+    let mut a = app();
+    let runs = imap_host(&mut a);
+    let id = own_outgoing(&mut a);
+    let mut refused = let_in();
+    refused.insert(
+        0,
+        SyncResult {
+            partial: true,
+            errors: vec![SMTP_REFUSED.into()],
+            smtp_auth_refused: Some(true),
+            auth_refused: Some(false),
+            ..Default::default()
+        },
+    );
+    runs.lock().unwrap().push_back(refused);
+    a.execute("ui.sync", json!({"account": id, "password": TYPED, "smtpPassword": "wrong"})).unwrap();
+    settle(&mut a);
+    assert!(needed(&a, id));
+    assert!(a.passwords.contains_key(&id), "the incoming server took its own");
+    // A round by itself goes without it: the mail comes, the message waits, the mark stays.
+    runs.lock().unwrap().push_back(let_in());
+    a.execute("ui.sync", json!({"account": id, "quiet": true})).unwrap();
+    settle(&mut a);
+    assert!(needed(&a, id) && a.dialog.is_none());
+    // Sign in again asks for that password alone; the server takes it, and the mark goes.
+    assert_eq!(a.execute("ui.sync", json!({"account": id})).unwrap()["pending"], "outgoingPassword");
+    a.dialog = None;
+    let mut taken = let_in();
+    taken.insert(0, SyncResult { partial: true, smtp_signed_in: Some(true), auth_refused: Some(false), ..Default::default() });
+    runs.lock().unwrap().push_back(taken);
+    a.execute("ui.sync", json!({"account": id, "smtpPassword": "the-right-one"})).unwrap();
+    settle(&mut a);
+    assert!(!needed(&a, id));
+}
+
+/// An account that only sends has no incoming server to be let in by: its outgoing server taking
+/// the password takes the mark away (#1556 review). With an incoming server, that one's word is
+/// waited for.
+#[test]
+fn an_account_that_only_sends_is_signed_in_once_its_outgoing_server_takes_the_password() {
+    for only_sends in [true, false] {
+        let mut a = app();
+        let runs = imap_host(&mut a);
+        let mut add = json!({"email": "avery@mail.example", "outgoing": {"host": "smtp.mail.example"}});
+        if !only_sends {
+            add["incoming"] = json!({"host": "imap.mail.example"});
+        }
+        let id = a.execute("account.add", add).unwrap()["id"].as_u64().unwrap();
+        runs.lock().unwrap().push_back(turned_down(SMTP_REFUSED));
+        a.execute("ui.sync", json!({"account": id, "password": "wrong"})).unwrap();
+        settle(&mut a);
+        assert!(needed(&a, id));
+        let sent = SyncResult {
+            step: Some(SyncStep::new(SyncStage::Sending, "", 1, 1)),
+            smtp_signed_in: Some(true),
+            auth_refused: Some(false),
+            ..Default::default()
+        };
+        runs.lock().unwrap().push_back(vec![sent]);
+        a.execute("ui.sync", json!({"account": id, "password": TYPED})).unwrap();
+        settle(&mut a);
+        assert_eq!(needed(&a, id), !only_sends, "only sends: {only_sends}");
+    }
+}
+
 /// A JMAP secret no request can carry (a line break in it) never reaches the server: it is asked
 /// for again, and the account isn't marked as turned down (#1556 review).
 #[test]

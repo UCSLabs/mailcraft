@@ -6928,15 +6928,24 @@ impl MailApp {
             // Said as soon as it is known, even when the run ends without its last piece (#1556).
             // (Not of an access token this program can renew: it ran out, and the owner has
             // nothing to do. The renewal says so when the provider turns that down too.)
-            if refused && !self.token_may_be_renewed(account) {
+            // (The outgoing server's refusal of a sign-in of its own is said apart, for only that
+            // password is forgotten; the account has one to give again all the same.)
+            let (own_outgoing, only_sends) =
+                self.session.mailbox.account(account).map_or((false, false), |a| (a.outgoing_own_sign_in, a.incoming.is_none()));
+            let outgoing_refused = ours
+                && own_outgoing
+                && (self.sync_totals.smtp_auth_refused == Some(true) || pieces.iter().any(|piece| piece.smtp_auth_refused == Some(true)));
+            if (refused && !self.token_may_be_renewed(account)) || outgoing_refused {
                 self.note_sign_in_needed(account, true);
             }
             if signed_in {
                 self.keep_accepted_password(account);
-                // The server let the run in: the sign-in went through (#1556).
-                if ours && !self.sync_refused {
-                    self.note_sign_in_needed(account, false);
-                }
+            }
+            // The server let the run in: the sign-in went through (#1556). For an account that only
+            // sends, that is the outgoing server; and not while mail waits for want of its password.
+            let let_in = signed_in || (only_sends && pieces.iter().any(|piece| piece.smtp_signed_in == Some(true)));
+            if let_in && ours && !self.sync_refused && !outgoing_refused && !self.sync_outbox_left {
+                self.note_sign_in_needed(account, false);
             }
             for piece in &pieces {
                 self.note_said_problems(account, piece.problems(), false);
@@ -7019,7 +7028,6 @@ impl MailApp {
             // With an outgoing sign-in of its own the run's refusal is the incoming server's
             // alone (the outgoing one's is `smtp_auth_refused`), so both are forgotten when both
             // refused; otherwise an outgoing refusal never forgets the account's password.
-            let own_outgoing = self.session.mailbox.account(account).is_some_and(|a| a.outgoing_own_sign_in);
             let refused = std::mem::take(&mut self.sync_refused);
             if refused {
                 // Forgotten: the password so the next try asks again, and the access
