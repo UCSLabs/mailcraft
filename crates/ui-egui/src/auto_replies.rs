@@ -26,6 +26,13 @@
 //! id): when another takes its place, all of it is forgotten, and an answer still on its way is
 //! thrown away.
 //!
+//! **Exchange server accounts** (#2110) have the same dialog, line and status bar: their host
+//! ([`crate::Services::ews_auto_replies`]) reads them with EWS `GetUserOofSettings` and changes
+//! them with `SetUserOofSettings` of what it has just read (`mailcraft_ews::oof`), at the
+//! account's own server and with its password, which the window has (typed for Send/Receive, or
+//! remembered): no sign-in page and no permission to ask for. A password the server turns down is
+//! forgotten as for Send/Receive.
+//!
 //! **What a server says** is the engine's to make text of: the replies are shown as plain text in
 //! plain text fields, never as a page, and what the owner types goes up as simple HTML.
 
@@ -34,9 +41,9 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
 
 use egui::{RichText, Ui, vec2};
-use mailcraft_engine::cmd::auto_replies::{Known, reply_accounts};
+use mailcraft_engine::cmd::auto_replies::{Known, is_ews, reply_accounts};
 use mailcraft_engine::sync_driver::{RepliesCame, RepliesFacts, auto_replies::Change as AutoChange};
-use mailcraft_model::auto_replies::{AutoReplies, AutoReplyStatus, ExternalAudience};
+use mailcraft_model::auto_replies::{AutoReplies, AutoReplyStatus, EwsAutoRepliesRequest, ExternalAudience};
 use mailcraft_model::{Account, Id};
 use serde_json::{Value, json};
 
@@ -64,7 +71,18 @@ pub struct AutoRepliesJob {
     pub cancel: Arc<AtomicBool>,
 }
 
-/// What an [`AutoRepliesJob`] came to. Never an error as a whole: every trouble is said.
+/// What the host of an Exchange server account is asked to do with its automatic replies
+/// ([`crate::Services::ews_auto_replies`]).
+pub struct EwsAutoRepliesJob {
+    /// Where the account's server is, whose mailbox it is, and the change to make first.
+    pub request: EwsAutoRepliesRequest,
+    /// The account's password, as for a run ([`crate::ews_mail::EwsJob::secret`]): it goes only
+    /// to the request's server.
+    pub secret: mailcraft_model::secret::Secret,
+    pub cancel: Arc<AtomicBool>,
+}
+
+/// What an [`AutoRepliesJob`] (or an [`EwsAutoRepliesJob`]) came to. Never an error as a whole: every trouble is said.
 #[derive(Default)]
 pub struct AutoRepliesResult {
     pub account: Id,
@@ -84,6 +102,8 @@ pub struct AutoRepliesResult {
     pub consent_needed: bool,
     /// The sign-in itself is no longer taken.
     pub sign_in_refused: bool,
+    /// An Exchange server account's password was turned down by its server.
+    pub auth_refused: bool,
     /// What went wrong otherwise, in a few words; empty when nothing did.
     pub error: String,
 }
@@ -96,6 +116,9 @@ pub struct AutoRepliesSync {
     /// The job under way: for which account, the change it makes, the [`fingerprint`] of the
     /// refresh token it was given, and the answer to come.
     rx: Option<(Id, Option<AutoReplies>, u64, Receiver<AutoRepliesResult>)>,
+    /// The password an Exchange server account's job went with: only that one is forgotten when
+    /// the server turns it down.
+    used: Option<String>,
     /// The mailbox opening all of this is about ([`mailcraft_engine::Session::openings`]).
     opening: u64,
 }
@@ -166,6 +189,17 @@ impl AutoRepliesSync {
 }
 
 impl MailApp {
+    /// Whether this build can reach any server's automatic replies (none in the browser).
+    pub(crate) fn auto_replies_hosted(&self) -> bool {
+        self.services.graph_auto_replies.is_some() || self.services.ews_auto_replies.is_some()
+    }
+
+    /// Whether this build can reach `account`'s automatic replies: an Exchange server account's
+    /// through its EWS host, a Microsoft account's through Graph's.
+    pub(crate) fn auto_replies_hosted_for(&self, account: Id) -> bool {
+        if is_ews(&self.session.mailbox, account) { self.services.ews_auto_replies.is_some() } else { self.services.graph_auto_replies.is_some() }
+    }
+
     /// What is known of `account`'s automatic replies.
     pub(crate) fn auto_replies_known(&self, account: Id) -> Option<&Known> {
         self.session.auto_replies.get(&account)
@@ -174,7 +208,7 @@ impl MailApp {
     /// The refresh token a job for `account` is given.
     fn auto_replies_refresh(&self, account: &Account) -> String {
         let kept = self.tokens.get(&account.id).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
-        kept.or_else(|| self.remembered("refresh", account.id)).unwrap_or_default()
+        kept.or_else(|| self.remembered("refresh", account.id)).unwrap_or_default().to_string()
     }
 
     /// Read every account's automatic replies when they are due, and start a change the owner
@@ -183,10 +217,9 @@ impl MailApp {
     pub fn auto_replies_tick_at(&mut self, now: f64) -> bool {
         self.auto_replies_forget_if_replaced();
         self.auto_replies_ask_tick();
-        let facts =
-            RepliesFacts { reachable: self.services.graph_auto_replies.is_some(), running: self.auto_replies.rx.is_some(), busy: self.job_busy() };
+        let facts = RepliesFacts { reachable: self.auto_replies_hosted(), running: self.auto_replies.rx.is_some(), busy: self.job_busy() };
         let tokens = &self.tokens;
-        let look = self.session.auto_replies_due(&facts, |account| tokens.get(&account).map(|t| t.refresh.clone()), now);
+        let look = self.session.auto_replies_due(&facts, |account| tokens.get(&account).map(|t| t.refresh.to_string()), now);
         if look.dropped {
             // Nothing goes up later that the owner asked for before working offline.
             self.status(Unchanged::Offline.said());
@@ -208,6 +241,9 @@ impl MailApp {
 
     /// Hand the host a job for `account`: read its replies, after changing them as `change` says.
     fn start_auto_replies_job(&mut self, account: Id, change: Option<AutoReplies>, now: f64) -> bool {
+        if is_ews(&self.session.mailbox, account) {
+            return self.start_ews_auto_replies_job(account, change, now);
+        }
         let Some(owner) = self.session.mailbox.account(account).cloned() else { return false };
         let Some(oauth) = owner.oauth.clone() else { return false };
         let refresh = self.auto_replies_refresh(&owner);
@@ -223,6 +259,39 @@ impl MailApp {
         let job = AutoRepliesJob { account: owner, oauth: self.effective_oauth(oauth), refresh, change: change.clone(), cancel: Default::default() };
         let Some(host) = self.services.graph_auto_replies.as_ref() else { return false };
         self.auto_replies.rx = Some((account, change, given, host(job)));
+        self.note_job_sign_in(crate::jobs::JobKind::AutoReplies, account);
+        self.session.auto_replies_started(account, now);
+        if changing {
+            self.session.sync_status = tl!("Changing your automatic replies…").to_string();
+        }
+        true
+    }
+
+    /// Hand the EWS host a job for the Exchange server account `account`, with its password: none
+    /// at hand, nothing goes (Send/Receive asks for it).
+    fn start_ews_auto_replies_job(&mut self, account: Id, change: Option<AutoReplies>, now: f64) -> bool {
+        if self.services.ews_auto_replies.is_none() {
+            return false;
+        }
+        let Some(secret) = self.ews_secret(account).filter(|secret| !secret.is_empty()) else {
+            if change.is_some() {
+                self.status(tl!("Type the account's password with Send/Receive first, then change your automatic replies."));
+            }
+            return false;
+        };
+        let request = match mailcraft_engine::cmd::auto_replies::ews_request(&self.session, account, change.clone()) {
+            Ok(request) => request,
+            Err(e) => {
+                log::warn!("automatic replies: {e}");
+                return false;
+            }
+        };
+        let changing = change.is_some();
+        let job = EwsAutoRepliesJob { request, secret: secret.clone().into(), cancel: Default::default() };
+        let Some(host) = self.services.ews_auto_replies.as_ref() else { return false };
+        self.auto_replies.rx = Some((account, change, 0, host(job)));
+        self.note_job_sign_in(crate::jobs::JobKind::AutoReplies, account);
+        self.auto_replies.used = Some(secret);
         self.session.auto_replies_started(account, now);
         if changing {
             self.session.sync_status = tl!("Changing your automatic replies…").to_string();
@@ -264,7 +333,7 @@ impl MailApp {
     /// the permission is known to be missing, the owner is asked for it first and the change
     /// waits for the answer.
     pub(crate) fn auto_replies_change(&mut self, account: Id, change: AutoReplies) -> Result<(), String> {
-        if self.services.graph_auto_replies.is_none() {
+        if !self.auto_replies_hosted_for(account) {
             return Err(tl!("This build can't reach the server to change automatic replies. Use the desktop app.").to_string());
         }
         match self.session.auto_replies_change(account, change.clone()) {
@@ -290,7 +359,7 @@ impl MailApp {
         self.auto_replies_forget_if_replaced();
         let Some((account, change, given, rx)) = &self.auto_replies.rx else { return };
         let (account, given) = (*account, *given);
-        let result = match rx.try_recv() {
+        let mut result = match rx.try_recv() {
             Ok(result) => result,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -299,8 +368,20 @@ impl MailApp {
         };
         let change = change.clone();
         self.auto_replies.rx = None;
+        let used = self.auto_replies.used.take();
+        if result.auth_refused
+            && let Some(used) = used
+        {
+            // (Only the password the job went with: one typed meanwhile is the owner's newer word.)
+            self.ews_password_refused_with(account, &used);
+        }
         if change.is_some() {
             self.session.sync_status.clear();
+        }
+        // Only for the sign-in the job was started with (GHSA-m8gv-9w82-whgj): else the tokens go
+        // before anything looks at them, so that no renewal is counted that wasn't kept.
+        if !self.job_sign_in_held(crate::jobs::JobKind::AutoReplies, account) {
+            result.tokens = None;
         }
         if let Some(tokens) = &result.tokens
             && !tokens.refresh.is_empty()
@@ -340,14 +421,22 @@ impl MailApp {
         if change.is_none() || asked {
             return;
         }
-        // A change the owner asked for: said whichever way it went.
+        // A change the owner asked for: said whichever way it went. When the read after it failed,
+        // what is known is from before it: what was set is the change's (#2255 review).
+        let set = change.as_ref().and_then(|c| c.status).filter(|_| result.setting.is_none());
         let said = if result.changed {
-            match self.auto_replies_known(account).map(|k| k.on_at(self.session.now())) {
-                Some(true) => tl!("Automatic replies are on").to_string(),
-                Some(false) if self.auto_replies_known(account).is_some_and(|k| k.status == AutoReplyStatus::Scheduled) => {
-                    tl!("Automatic replies are set for the time range you chose").to_string()
-                }
-                _ => tl!("Automatic replies are off").to_string(),
+            let known = self.auto_replies_known(account);
+            let on = match set {
+                Some(status) => status == AutoReplyStatus::AlwaysEnabled,
+                None => known.is_some_and(|k| k.on_at(self.session.now())),
+            };
+            let scheduled = set.or(known.map(|k| k.status)) == Some(AutoReplyStatus::Scheduled);
+            if on {
+                tl!("Automatic replies are on").to_string()
+            } else if scheduled {
+                tl!("Automatic replies are set for the time range you chose").to_string()
+            } else {
+                tl!("Automatic replies are off").to_string()
             }
         } else {
             let unchanged = if result.write_consent_needed {
@@ -454,7 +543,9 @@ impl MailApp {
     /// whether MailCraft may change them. `None` while nothing is known of it.
     pub(crate) fn auto_replies_sync_part(&self, account: Id) -> Option<(String, bool, crate::server_sync::Perm)> {
         use crate::server_sync::Perm;
-        self.services.graph_auto_replies.as_ref()?;
+        if !self.auto_replies_hosted_for(account) {
+            return None;
+        }
         if !reply_accounts(&self.session.mailbox).contains(&account) {
             return None;
         }
@@ -482,10 +573,22 @@ impl MailApp {
         Ok(answer)
     }
 
+    /// Whether `account` is an Exchange server account whose replies wait to be read for want of
+    /// its password (none typed for Send/Receive, none remembered): said where they are shown,
+    /// never by itself (#2255 review).
+    pub(crate) fn auto_replies_need_password(&self, account: Id) -> bool {
+        is_ews(&self.session.mailbox, account)
+            && self.auto_replies_known(account).is_none()
+            && self.auto_replies.busy_for(account).is_none()
+            && self.ews_secret(account).is_none_or(|secret| secret.is_empty())
+    }
+
     /// What File › Info says of `account`'s automatic replies, and the way back it offers.
     /// `None` for an account that has none here.
     pub(crate) fn auto_replies_line(&self, account: Id) -> Option<(String, Option<Again>)> {
-        self.services.graph_auto_replies.as_ref()?;
+        if !self.auto_replies_hosted_for(account) {
+            return None;
+        }
         if !reply_accounts(&self.session.mailbox).contains(&account) {
             return None;
         }
@@ -511,6 +614,10 @@ impl MailApp {
                     let line = match self.auto_replies_known(account) {
                         Some(known) => summary(self, known),
                         None if self.auto_replies.busy_for(account).is_some() => tl!("Automatic replies: reading…").to_string(),
+                        None if self.auto_replies_need_password(account) => crate::i18n::fmt(
+                            tl!("Automatic replies: couldn't be read ({why})"),
+                            &[("why", tl!("The account's password is needed first: press Send/Receive and type it"))],
+                        ),
                         None => tl!("Automatic replies: not read yet").to_string(),
                     };
                     if given.is_some() {
@@ -536,7 +643,11 @@ impl MailApp {
         let params = json!({"account": account, "setting": setting});
         let answer = self.session.run("sync.applyAutomaticReplies", &params).map_err(|e| e.to_string())?;
         // (A host that never answers, so that File › Info and the status bar have them.)
-        if self.services.graph_auto_replies.is_none() {
+        if is_ews(&self.session.mailbox, account) {
+            if self.services.ews_auto_replies.is_none() {
+                self.services.ews_auto_replies = Some(Box::new(|_| std::sync::mpsc::channel().1));
+            }
+        } else if self.services.graph_auto_replies.is_none() {
             self.services.graph_auto_replies = Some(Box::new(|_| std::sync::mpsc::channel().1));
         }
         let driver = &mut self.session.driver.auto_replies;
@@ -746,7 +857,9 @@ impl Draft {
             };
             notice(ui, &t, &text, |_| {});
         }
-        if !self.filled && trouble.is_none() {
+        if !self.filled && trouble.is_none() && app.auto_replies_need_password(self.account) {
+            notice(ui, &t, tl!("The account's password is needed first: press Send/Receive and type it"), |_| {});
+        } else if !self.filled && trouble.is_none() {
             ui.label(RichText::new(tl!("Reading your automatic replies from the server…")).color(t.text_dim));
         } else if app.offline() {
             ui.label(RichText::new(crate::send_receive::said()).color(t.text_dim));
@@ -876,10 +989,7 @@ fn notice(ui: &mut Ui, t: &Tokens, text: &str, add: impl FnOnce(&mut Ui)) {
 /// File › Info's Automatic Replies: a tile for each account that has them here, filled while
 /// replies go out, as Outlook's is; a click opens the dialog. Nothing for a mailbox without one.
 pub(crate) fn info_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    if app.services.graph_auto_replies.is_none() {
-        return;
-    }
-    let accounts = reply_accounts(&app.session.mailbox);
+    let accounts: Vec<Id> = reply_accounts(&app.session.mailbox).into_iter().filter(|a| app.auto_replies_hosted_for(*a)).collect();
     if accounts.is_empty() {
         return;
     }

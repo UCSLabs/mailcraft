@@ -33,7 +33,12 @@ internal data class MailQuery(
     val search: String = "",
     /** A search looks through every account, not the folder alone. */
     val everywhere: Boolean = false,
+    val unified: UnifiedFolder? = null,
 ) {
+    val acrossAccounts: Boolean get() = unified != null || (everywhere && search.isNotBlank())
+
+    fun sameFolder(other: MailQuery?): Boolean = folder == other?.folder && unified == other.unified
+
     /** Whether anything narrows the list: what an empty result is then said to be about. */
     val narrowed: Boolean get() = filter != ListFilter.All || search.isNotBlank() || split.isNotEmpty()
 
@@ -41,7 +46,10 @@ internal data class MailQuery(
         /** Kept across a change of configuration; what can't be read is the start (folder 0: the Inbox). */
         val Saver: Saver<MailQuery, Any> = listSaver(
             save = {
-                listOf(it.folder.toLong(), it.filter.ordinal, it.split, it.conversations, it.search, it.everywhere)
+                listOf(
+                    it.folder.toLong(), it.filter.ordinal, it.split, it.conversations,
+                    it.search, it.everywhere, it.unified?.code.orEmpty(),
+                )
             },
             restore = { fromSaved(it) },
         )
@@ -53,6 +61,7 @@ internal data class MailQuery(
             conversations = saved.getOrNull(AT_CONVERSATIONS) as? Boolean ?: false,
             search = (saved.getOrNull(AT_SEARCH) as? String).orEmpty(),
             everywhere = saved.getOrNull(AT_EVERYWHERE) as? Boolean ?: false,
+            unified = UnifiedFolder.entries.firstOrNull { it.code == saved.getOrNull(AT_UNIFIED) },
         )
 
         private const val AT_FOLDER = 0
@@ -61,6 +70,7 @@ internal data class MailQuery(
         private const val AT_CONVERSATIONS = 3
         private const val AT_SEARCH = 4
         private const val AT_EVERYWHERE = 5
+        private const val AT_UNIFIED = 6
     }
 }
 

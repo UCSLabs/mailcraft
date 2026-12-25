@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! New mail the moment it arrives, on IMAP accounts (#276): while the window is open and
-//! Send/Receive runs by itself, each account whose server can do IDLE has a connection kept open
-//! to its own server, in its Inbox, by the host ([`Services::idle`]). When the server says there
+//! New mail the moment it arrives, on IMAP accounts (#276) and on Exchange server accounts: while
+//! the window is open and Send/Receive runs by itself, each account whose server can do IDLE (an
+//! Exchange server: send notifications) has a connection kept open to its own server, in its
+//! Inbox, by the host ([`Services::idle`]). When the server says there
 //! is more mail, the account's Send/Receive is queued, quietly, as a change made here is: it is
 //! cheap (the Inbox is read first, and folders that haven't changed are passed over), and it
 //! brings the mail through the one way mail comes in.
@@ -55,7 +56,7 @@ pub(crate) struct IdleWatches {
     keys: HashMap<Id, u64>,
     /// The JMAP secret each running watch signed in with (memory only), so that a refusal forgets
     /// that one and keeps one typed since (#2555 review).
-    used: HashMap<Id, String>,
+    used: HashMap<Id, mailcraft_model::secret::Secret>,
     /// When (the session's clock, seconds) an account may be watched again, and, for a JMAP account,
     /// what its watch was started with: once its server, its address or its secret change, the wait
     /// is over.
@@ -148,19 +149,28 @@ impl MailApp {
             self.idle.running.remove(&id);
             let key = self.idle.keys.remove(&id);
             let used = self.idle.used.remove(&id);
-            let jmap = self.session.mailbox.account(id).is_some_and(|a| a.kind == AccountKind::Jmap);
-            // A JMAP account whose server turned its secret down is treated as a run that was turned
-            // down: the secret is forgotten, the owner is told as a run tells them, and the account
-            // waits for the owner's Send/Receive, which asks for it again (the host for its own), and
-            // for nothing else: once that clears it, it is listened to again.
-            if jmap && end == Some(IdleEnd::Refused) {
+            let kind = self.session.mailbox.account(id).map(|a| a.kind);
+            let jmap = kind == Some(AccountKind::Jmap);
+            // A JMAP or Exchange server account whose server turned its secret down is treated as a
+            // run that was turned down: the secret is forgotten, the owner is told as a run tells
+            // them, and the account waits for the owner's Send/Receive, which asks for it again (the
+            // host for its own), and for nothing else: once that clears it, it is listened to again.
+            // (An Exchange password that was not forgotten would be sent again every ten minutes:
+            // failed sign-ins that lock an account out.)
+            let exchange = kind == Some(AccountKind::Exchange);
+            if (jmap || exchange) && end == Some(IdleEnd::Refused) {
                 self.idle.retry.remove(&id);
-                // (Without a secret of its own to name, fail closed: the one in memory goes.)
-                self.jmap_secret_refused(id, used.as_deref());
-                let name = self.session.mailbox.account(id).map(|a| a.name.clone()).unwrap_or_default();
-                let said = mailcraft_i18n::said!("The server turned down the sign-in for {name}: sign in again", name);
-                self.status(said.in_lang(crate::i18n::current()));
-                self.note_said_problems(id, vec![said], true);
+                if jmap {
+                    // (Without a secret of its own to name, fail closed: the one in memory goes.)
+                    self.jmap_secret_refused(id, used.as_deref());
+                } else if key.is_some() && key == self.idle_key(id) {
+                    // (The password the watch went with: one typed meanwhile is kept.)
+                    self.ews_password_refused(id, used.as_deref());
+                } else {
+                    // (A guard only: the `gone` filter above has already stopped a watch whose key changed.)
+                    continue;
+                }
+                self.say_turned_down(id);
                 continue;
             }
             if let Some(wait) = end.map_or(Some(600), retry_after) {
@@ -200,7 +210,7 @@ impl MailApp {
             };
             if let Some(watch) = watch {
                 if jmap && let Some(secret) = self.jmap_secret(id).filter(|s| !s.is_empty()) {
-                    self.idle.used.insert(id, secret);
+                    self.idle.used.insert(id, secret.into());
                 }
                 self.idle.running.insert(id, watch);
                 self.idle.keys.insert(id, key);
@@ -222,6 +232,14 @@ impl MailApp {
             AccountKind::Imap => self.services.idle.is_some() && a.incoming.is_some(),
             // (One whose server turned its secret down waits for the owner, as its runs do.)
             AccountKind::Jmap => self.services.jmap_push.is_some() && a.jmap.is_some() && !self.jmap_refused.contains(&a.id),
+            // An Exchange server account (its server's notifications, `mailcraft_ews::events`): not one
+            // its server turned down, and not an online archive, which its owner's watch stands for.
+            AccountKind::Exchange => {
+                self.services.idle.is_some()
+                    && a.ews.is_some()
+                    && !self.jmap_refused.contains(&a.id)
+                    && self.session.mailbox.archive_owner(a.id).is_none()
+            }
             _ => false,
         };
         self.session.mailbox.accounts.iter().filter(|a| !a.is_shared()).filter(watched).map(|a| a.id).collect()
@@ -234,6 +252,13 @@ impl MailApp {
         use std::hash::{Hash, Hasher};
         let a = self.session.mailbox.account(account)?;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        if a.kind == AccountKind::Exchange {
+            // The server, the user name, the certificate trusted and the password in memory.
+            let server = a.ews.as_ref()?;
+            (&server.url, &server.username, &server.trusted).hash(&mut hasher);
+            self.ews_secret(account).filter(|p| !p.is_empty())?.hash(&mut hasher);
+            return Some(hasher.finish());
+        }
         if a.kind == AccountKind::Jmap {
             // The session, the address, the kind of secret, and the secret (empty when the host holds it).
             let server = a.jmap.as_ref()?;
@@ -258,7 +283,7 @@ impl MailApp {
         let secret = self.jmap_secret(account)?;
         let request =
             JmapMailRequest { account, email: a.email.clone(), session: server.session.clone(), bearer: server.bearer, ..Default::default() };
-        Some(JmapJob { request, secret, cancel: Arc::new(AtomicBool::new(false)) })
+        Some(JmapJob { request, secret: secret.into(), cancel: Arc::new(AtomicBool::new(false)) })
     }
 
     /// What the watch of `account` signs in with: the password the owner entered, or a token
@@ -266,8 +291,12 @@ impl MailApp {
     fn idle_request(&self, account: Id) -> Option<SyncRequest> {
         let a = self.session.mailbox.account(account)?;
         let mut request = SyncRequest { account: a.clone(), ..Default::default() };
+        if a.kind == AccountKind::Exchange {
+            request.password = self.ews_secret(account).filter(|p| !p.is_empty())?.into();
+            return Some(request);
+        }
         if a.oauth.is_some() {
-            let token = self.tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now() + 600))?;
+            let token = self.tokens.get(&account).filter(|t| t.fresh_for(mailcraft_time::now(), 600))?;
             request.access_token = token.access.clone();
         } else {
             request.password = self.passwords.get(&account).filter(|p| !p.is_empty())?.clone();

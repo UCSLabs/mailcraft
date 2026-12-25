@@ -663,8 +663,19 @@ pub fn picture(url: &str, cache: Option<&Arc<Cache>>, keep: bool) -> Result<Vec<
     picture_with(url, cache, keep, |url| mailcraft_net::pictures::fetch(url).map_err(|e| e.to_string()))
 }
 
+/// [`picture`] for one that couldn't be had over `https` and that the owner, told so, said yes to
+/// having over plain `http` ([`mailcraft_net::pictures::fetch_unencrypted`]).
+pub fn picture_unencrypted(url: &str, cache: Option<&Arc<Cache>>, keep: bool) -> Result<Vec<u8>, String> {
+    picture_with(url, cache, keep, |url| mailcraft_net::pictures::fetch_unencrypted(url).map_err(|e| e.to_string()))
+}
+
 /// [`picture`], downloading with `fetch`.
-fn picture_with(url: &str, cache: Option<&Arc<Cache>>, keep: bool, fetch: impl FnOnce(&str) -> Result<Vec<u8>, String>) -> Result<Vec<u8>, String> {
+pub(crate) fn picture_with<E>(
+    url: &str,
+    cache: Option<&Arc<Cache>>,
+    keep: bool,
+    fetch: impl FnOnce(&str) -> Result<Vec<u8>, E>,
+) -> Result<Vec<u8>, E> {
     let cache = cache.filter(|_| keep);
     if let Some(bytes) = cache.and_then(|cache| cache.get(url)) {
         return Ok(bytes);

@@ -116,24 +116,25 @@ pub fn refresh_google_at(endpoints: &Endpoints, oauth: &OAuth, client_secret: &s
     exchange(&endpoint, &fields, refresh_token, id, &[refresh_token, secret], false).map_err(|refused| refused.error)
 }
 
-/// Revoke a Google refresh token at Google (RFC 7009), over TLS, at Google's one revocation
-/// address (no other can be given). Only the token is sent, as the form field `token`.
+/// Revoke a Google refresh token or access token at Google (RFC 7009; an access token's refresh
+/// token goes with it), over TLS, at Google's one revocation address (no other can be given).
+/// Only the token is sent, as the form field `token`.
 ///
 /// Done: HTTP 200, or 400 `invalid_token` (the grant is already gone, which is what was wanted).
 /// Everything else is an error that says nothing of what the server wrote, and nothing of the
 /// token: a hostile answer is never shown, and the token is never in an error or a log.
-pub fn revoke_google(refresh_token: &str) -> Result<(), NetError> {
-    revoke_within(GOOGLE_REVOKE, refresh_token, TOKEN_TIMEOUT)
+pub fn revoke_google(token: &str) -> Result<(), NetError> {
+    revoke_within(GOOGLE_REVOKE, token, TOKEN_TIMEOUT)
 }
 
 /// [`revoke_google`] at `endpoint` (a stand-in on this machine, in tests; a plain address that
 /// is not this machine is refused unsent), waiting no longer than `patience`.
-pub(super) fn revoke_within(endpoint: &str, refresh_token: &str, patience: Duration) -> Result<(), NetError> {
+pub(super) fn revoke_within(endpoint: &str, token: &str, patience: Duration) -> Result<(), NetError> {
     let endpoint = Url::parse(endpoint)?;
-    if refresh_token.is_empty() || !usable(refresh_token) {
+    if token.is_empty() || !usable(token) {
         return Err(NetError::Config("there is no sign-in to revoke".into()));
     }
-    let answer = http::post_form(&endpoint, &[("token", refresh_token)], patience).map_err(|e| e.without(refresh_token))?;
+    let answer = http::post_form(&endpoint, &[("token", token)], patience).map_err(|e| e.without(token))?;
     let code = || serde_json::from_slice::<Value>(&answer.body).ok().and_then(|v| v.get("error").and_then(Value::as_str).map(str::to_owned));
     match answer.status {
         200 => Ok(()),
@@ -155,7 +156,8 @@ fn exchange(endpoint: &Url, fields: &[(&str, &str)], previous: &str, id: &str, s
     if !identify && parsed.as_ref().and_then(|data| data.get("error")).and_then(Value::as_str) == Some("invalid_grant") {
         return Err(NetError::Proto(ProtoError::Auth(GOOGLE_REFRESH_REVOKED.into())).into());
     }
-    let tokens = tokens_from(&answer, previous, Expected { provider: OAuthProvider::Google, client_id: id }, mailcraft_time::now(), secrets)?;
+    let tokens =
+        tokens_from(&answer, previous, Expected { provider: OAuthProvider::Google, client_id: id, issuer: "" }, mailcraft_time::now(), secrets)?;
     let scopes = parsed.as_ref().and_then(|data| data.get("scope")).and_then(Value::as_str);
     // OAuth 2.0 permits scope omission when the grant matches what was requested (RFC 6749
     // section 5.1). A returned narrower scope must explicitly include Gmail access.

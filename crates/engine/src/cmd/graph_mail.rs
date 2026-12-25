@@ -85,6 +85,7 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
         bcc_keep: full_sweep_due(s, account).then(|| outbox_message_ids(s, account)).flatten(),
         clear_copies: super::graph_drafts::clear_copies(&s.mailbox, account, s.now()),
         sends,
+        send_by_smtp: super::graph_send::sends_by_smtp(a),
         // Mail moved or copied here from another mailbox of the same owner's (#70).
         places: super::graph_place::place_changes(s, account, MAX_PLACES).0,
         inbox_pass: None,
@@ -96,6 +97,18 @@ pub fn graph_mail_request(s: &Session, account: Id) -> Result<GraphMailRequest, 
         // A category renamed here, for the mail that isn't kept here (#851).
         rename: s.mailbox.mail_rename(account),
     })
+}
+
+/// [`graph_mail_request`] for a run that is to be handed to a host. What a personal Microsoft
+/// account sends over SMTP is kept in Sent Items once it has gone, as it went (#2952): whether
+/// each message goes neither Signed nor Encrypted is recorded now, as for an Exchange server
+/// account ([`super::graph_send::note_sends`]).
+pub fn graph_mail_request_noted(s: &mut Session, account: Id) -> Result<GraphMailRequest, CmdError> {
+    let request = graph_mail_request(s, account)?;
+    if request.send_by_smtp {
+        super::graph_send::note_sends(s, &request.sends);
+    }
+    Ok(request)
 }
 
 /// The Message-IDs of what waits in `account`'s Outbox: the messages whose Bcc copies' drafts are
@@ -116,14 +129,22 @@ pub const FULL_SWEEP_EVERY: i64 = 60 * 60;
 
 /// Whether the next Graph run of `account` reads every folder, passing none over for having the
 /// counts it had (#276): the first run after the mailbox is opened, one an hour after the last
-/// whole one, and one while a message the server said left its folder waits for a whole run (a
-/// folder passed over might be where it went). Counts that match can hide a change (one message
+/// whole one, and one while a message the server said left its folder, or mail set aside with a
+/// folder it deleted, waits for a whole run (a folder passed over might be where it went). Counts that match can hide a change (one message
 /// in and one out, one read and another unread, a flag or a category): the sweep is what brings
 /// those, late but never lost.
 fn full_sweep_due(s: &Session, account: Id) -> bool {
     let due = s.graph_swept.get(&account).is_none_or(|at| s.now().saturating_sub(*at) >= FULL_SWEEP_EVERY);
     due || s.mailbox.messages.values().any(|m| m.account == account && m.server.as_ref().is_some_and(|server| server.gone))
+        // Mail set aside with a folder the server deleted may be in a folder passed over (#2401).
+        // (Not for ever: a folder that never finishes would force a full run every time, #2401.)
+        || (s.graph_aside_full.get(&account).copied().unwrap_or(0) < MAX_ASIDE_FULL_RUNS
+            && s.mailbox.gone_with_folders.keys().any(|(a, _)| *a == account))
 }
+
+/// How many full runs in a row that didn't finish every folder mail set aside may force (#2401);
+/// the hourly full sweep still comes, and the mail stays set aside either way.
+const MAX_ASIDE_FULL_RUNS: u8 = 3;
 
 /// The Inbox pass of `account` (#276): only its Inbox's delta, from the link kept for it, to be
 /// run before anything else of a Send/Receive. `None` for an account with no Inbox pass: not one
@@ -270,7 +291,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind == AccountKind::Microsoft).map(|a| a.id))
         .ok_or_else(|| fail("no account is kept in step through Microsoft Graph"))?;
     super::graph_send::hold_kept_encrypted(s, account);
-    serde_json::to_value(graph_mail_request(s, account)?).map_err(|e| fail(e.to_string()))
+    serde_json::to_value(graph_mail_request_noted(s, account)?).map_err(|e| fail(e.to_string()))
 }
 
 /// Which messages of `account` a host should fetch whole: `message` at once (the owner opened it,
@@ -323,6 +344,7 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     let clock = s.rule_clock();
     let alerted = |s: &Session, id: Id| s.mailbox.message(id).is_some_and(|m| m.rule_alert);
     let mut alerts = Vec::new();
+    let last = super::last_message(&s.mailbox);
     for id in &taken {
         let before = alerted(s, *id);
         s.mailbox.run_rules_due(*id, &clock);
@@ -335,6 +357,11 @@ fn take_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
     let window = mailcraft_model::OfflineWindow::of(&s.mailbox, s.now());
     let outside: Vec<Id> = taken.iter().copied().filter(|id| s.mailbox.message(*id).is_some_and(|m| !window.within(m))).collect();
     s.kept_for_now.extend(outside);
+    // Counted against the memory budget, with what the rules copied of it: a long download
+    // doesn't hold all it brought (#2616).
+    let copies: Vec<Id> = super::made_after(&s.mailbox, last).collect();
+    s.took_whole(&taken);
+    s.took_whole(&copies);
     let taken = taken.len();
     // Gone before it could be fetched: a message being moved out of the account stays as it is.
     let incomplete = graph_up::missing(&mut s.mailbox, account, &result.missing);
@@ -401,8 +428,13 @@ pub(super) fn mark_own(mb: &mut Mailbox, account: Id, own: &[String]) {
 /// reached it yet. The undo history stays: undoing a change that reached the server is another
 /// change, which the next run sends (R3.5, [`crate::undo`]).
 pub fn apply_graph_mail(s: &mut Session, result: GraphMailResult) -> CmdResult {
+    // Mail a listing sets aside is in no mailbox file while it waits: its content is held here as
+    // in a command ([`Session::run`]), as this path is taken without one (#2400).
+    let before = s.mailbox.gone_with_folders.clone();
     // (The rules read bodies within a budget: `with_rule_work`.)
     let mut taken = super::with_rule_work(s, |s| apply_graph_news(s, result));
+    s.hold_set_aside(&before);
+    s.protect_restored(&before);
     let said = super::snooze::after(s);
     super::snooze::tell(&mut taken, said);
     taken
@@ -537,7 +569,22 @@ fn apply_graph_news(s: &mut Session, result: GraphMailResult) -> CmdResult {
         if !result.partial && result.timings.skipped == 0 {
             let now = s.now();
             s.graph_swept.insert(account, now);
+            // What was set aside with a folder the server no longer lists and wasn't seen in
+            // another; not after a run that passed a folder over, which may be where it went.
+            down.removed += s.mailbox.forget_gone_with_folders(account);
+            s.graph_aside_full.remove(&account);
         }
+    }
+    // A full run that ended without every folder read counts against the mail set aside.
+    // lean: in memory, one count per account; a persisted back-off if sessions get long.
+    if !result.partial
+        && !result.inbox_pass
+        && !result.whole
+        && result.timings.skipped == 0
+        && s.mailbox.gone_with_folders.keys().any(|(a, _)| *a == account)
+    {
+        let n = s.graph_aside_full.entry(account).or_insert(0);
+        *n = n.saturating_add(1);
     }
     // A shared mailbox is named as its server names it, once its Sent Items say so (#70).
     let named = s.mailbox.name_shared_from_sent(account);
@@ -689,9 +736,20 @@ pub(super) fn change_done(
             if !mine(mb, *folder) || mb.folder_by_server(account, &there.id).is_some() {
                 return None;
             }
+            // Made where it is now: a move made here before it was made waits on nothing (#1960).
+            let made_here = mb.folder(*folder).and_then(|f| parent_on_server(mb, f)).as_deref() == Some(there.parent.as_str());
             let f = mb.folder_mut(*folder).ok()?;
             if f.server.is_some() {
                 return None;
+            }
+            if made_here {
+                f.forget_move();
+            } else {
+                // (Made where it was sent, and moved here since: that move waits. A place kept from
+                // before the folder was sent lay among other folders, so a refusal puts it back
+                // among the server's by its name, #1960.)
+                f.place_before_move = None;
+                f.move_waiting = true;
             }
             // Named as the server named it (a folder it had already, in another case), unless it
             // was renamed here meanwhile: that goes up next time.
@@ -724,7 +782,7 @@ pub(super) fn change_done(
                 FolderChange::Rename { .. } => server.name = there.name.clone(),
                 _ => {
                     server.parent = there.parent.clone();
-                    f.place_before_move = None;
+                    f.forget_move();
                 }
             }
             taken.pushed += 1;
@@ -753,18 +811,27 @@ pub(super) fn change_done(
                 f.name = server.name.clone();
             }
             let was = if matches!(change, FolderChange::Rename { .. }) { asked } else { shown(&f.name) };
+            let mut put_back = None;
             let said = match change {
                 FolderChange::Rename { .. } => {
                     f.name = server.name.clone();
                     format!("Couldn't rename the folder \"{was}\" on the server: {why}")
                 }
                 _ => {
+                    // (Back in its old place too, #1514, as it was before the first move: the
+                    // place it has now is its new siblings', #1960.)
+                    let saved = f.place_before_move.take();
+                    if f.parent != back {
+                        put_back = Some(saved);
+                    }
                     f.set_parent(back);
-                    // (Back in its old place too, #1514.)
-                    f.place = f.place_before_move.take().or(f.place);
+                    f.forget_move();
                     format!("Couldn't move the folder \"{was}\" on the server: {why}")
                 }
             };
+            if let Some(saved) = put_back {
+                mb.put_back_in_place(*folder, saved);
+            }
             taken.updated += 1;
             Some(said)
         }
@@ -857,6 +924,14 @@ pub(super) fn take_listing(mb: &mut Mailbox, account: Id, listing: &FolderListin
         // Mail moved in that the server wasn't given yet isn't in the folder there: it goes back
         // to where it came from, not with the folder (#451).
         super::graph_place::put_back_waiting(mb, |mb, a, message| a == account && mb.message(message).is_some_and(|m| gone.contains(&m.folder)));
+        // Its mail the server knows is set aside, not dropped: moved into another folder before
+        // this one was deleted (a mailbox sorted anew), it is seen there later in the run and
+        // is the same message, not a new one to download again; the rest goes at the end of it.
+        // Only a Microsoft account's: JMAP accounts and Exchange archives take their listings
+        // here too, but their runs end in sweeps of their own, which would never let go of it.
+        if mb.account(account).is_some_and(|a| a.kind == AccountKind::Microsoft) {
+            mb.set_aside_gone_with_folders(account, &gone);
+        }
         mb.remove_folders(&gone);
         taken.removed += super::graph_switch::sweep_unlisted(mb, account);
     }
@@ -988,6 +1063,17 @@ fn update(mb: &mut Mailbox, id: Id, there: &GraphFolder, name: &str, parent_here
     }
     if !moved_here && can_go {
         f.set_parent(parent_here);
+        // (No move of this computer's is waiting on the server: nothing to put back, #1960.)
+        f.forget_move();
+    } else if moved_here && can_go && f.parent == parent_here {
+        // (The server has the move made here, though its answer was lost: nothing waits, #1960.)
+        f.forget_move();
+    } else if moved_here && there.parent != last.parent {
+        // (The server moved it elsewhere meanwhile: the place kept was among other folders, so a
+        // refusal puts it among the new ones by its name, #1960. The move made here still waits,
+        // so a later move here doesn't keep a place among folders of this computer's either.)
+        f.place_before_move = None;
+        f.move_waiting = true;
     }
     if f.kind == FolderKind::Custom && there.kind != FolderKind::Custom {
         f.kind = there.kind;
@@ -1027,6 +1113,10 @@ mod delete_shown_tests;
 #[cfg(test)]
 #[path = "graph_sweep_tests.rs"]
 mod sweep_tests;
+
+#[cfg(test)]
+#[path = "graph_folder_gone_tests.rs"]
+mod folder_gone_tests;
 
 #[cfg(test)]
 #[path = "graph_inbox_first_tests.rs"]

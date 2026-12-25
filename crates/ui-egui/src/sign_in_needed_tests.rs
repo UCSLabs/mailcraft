@@ -77,7 +77,7 @@ fn asks_password(a: &MailApp, id: Id) -> bool {
 }
 
 fn tokens(refresh: &str) -> Tokens {
-    Tokens { access: format!("access-{refresh}"), refresh: refresh.into(), expires_at: mailcraft_time::now() + 3_600, ..Default::default() }
+    Tokens { access: format!("access-{refresh}").into(), refresh: refresh.into(), expires_at: mailcraft_time::now() + 3_600, ..Default::default() }
 }
 
 /// A sign-in host that answers each sign-in with what comes next, and notes whether each went
@@ -210,12 +210,13 @@ fn a_revoked_google_token_marks_the_account_and_sign_in_again_fixes_it() {
     a.execute("ui.sync", json!({"account": id})).unwrap();
     settle(&mut a);
     assert!(needed(&a, id));
-    assert!(asked.lock().unwrap().is_empty(), "nothing was asked of Google by itself");
+    // (Its one renewal by itself, #1844, came to nothing.)
+    assert_eq!(*asked.lock().unwrap(), [(false, false)]);
     answers.lock().unwrap().push_back(Ok(Tokens { email: "ada@gmail.example".into(), ..tokens("google-2") }));
     runs.lock().unwrap().push_back(let_in());
     a.execute("ui.sync", json!({"account": id})).unwrap();
     settle(&mut a);
-    assert_eq!(*asked.lock().unwrap(), [(false, false)]);
+    assert_eq!(*asked.lock().unwrap(), [(false, false), (false, false)]);
     assert!(!needed(&a, id));
 }
 
@@ -622,6 +623,25 @@ fn the_folder_panes_mark_signs_in_again() {
     assert!(asks_password(h.state(), id), "{:?}", h.state().dialog.as_ref().map(dialogs::Dialog::name));
 }
 
+/// The mark stands right after the account's name, clear of the unread count of a folded account
+/// (#1950) and of the dot of its colour, however long the name is.
+#[test]
+fn the_folder_panes_mark_leaves_room_for_the_count_and_the_colour() {
+    for name in ["Cy", "An account with a name that is far too long for the folder pane to show"] {
+        let mut a = app();
+        let id = a.execute("account.add", json!({"email": "cy@example.org", "name": name, "color": "#123456"})).unwrap()["id"].as_u64().unwrap();
+        a.session.mailbox.account_mut(id).unwrap().kind = mailcraft_model::AccountKind::Imap;
+        let folder = a.session.mailbox.folder_of_kind(id, mailcraft_model::FolderKind::Inbox).unwrap();
+        a.session.mailbox.add_message(mailcraft_model::Message { folder, date: NOW - 60, ..Default::default() }).unwrap();
+        mailcraft_engine::cmd::account::note_sign_in_needed(&mut a.session, id, true);
+        a.execute("ui.toggleFolder", json!({"id": id})).unwrap();
+        let h = window(a);
+        let rect = |kind| h.state().hit.rect(kind, id).unwrap_or_else(|| panic!("no {kind}: {name}"));
+        let (mark, count, dot) = (rect("accountSignInNeeded"), rect("headingCount"), rect("accountColor"));
+        assert!(mark.max.x <= count.min.x && mark.max.x <= dot.min.x, "{name}: {mark:?} {count:?} {dot:?}");
+    }
+}
+
 /// Signed in again for a shared mailbox, as its owner: the owner's mark goes at once, whatever
 /// reading the shared mailbox then comes to.
 #[test]
@@ -760,7 +780,7 @@ fn an_address_edited_after_its_refusal_keeps_its_new_password() {
         }
         settle(&mut a);
         assert!(!a.syncing(), "early: {early}");
-        assert_eq!(a.passwords.get(&id).map(String::as_str), Some("new-password"), "early: {early}");
+        assert_eq!(a.passwords.get(&id).map(|p| p.as_str()), Some("new-password"), "early: {early}");
     }
 }
 
@@ -853,7 +873,7 @@ fn a_jmap_run_for_the_session_before_an_edit_leaves_the_mark_as_it_is() {
         tx.send(piece).unwrap();
         settle(&mut a);
         assert_eq!(needed(&a, id), !refused, "refused: {refused}");
-        assert_eq!(a.passwords.get(&id).map(String::as_str), Some("new-secret"), "refused: {refused}");
+        assert_eq!(a.passwords.get(&id).map(|p| p.as_str()), Some("new-secret"), "refused: {refused}");
     }
 }
 
@@ -909,7 +929,7 @@ fn a_password_typed_during_a_refused_run_is_kept() {
         }
         settle(&mut a);
         assert!(!a.syncing(), "early: {early}");
-        assert_eq!(a.passwords.get(&id).map(String::as_str), Some("new-password"), "early: {early}");
+        assert_eq!(a.passwords.get(&id).map(|p| p.as_str()), Some("new-password"), "early: {early}");
         assert!(needed(&a, id), "early: {early}");
         assert!(a.sync_signer.is_none() && a.sync_sent.is_none(), "early: {early}");
     }
@@ -982,7 +1002,7 @@ fn a_password_typed_during_a_refused_jmap_or_exchange_run_is_kept() {
         }
         settle(&mut a);
         let want = typed.then_some("new-password");
-        assert_eq!(a.passwords.get(&id).map(String::as_str), want, "{label}");
+        assert_eq!(a.passwords.get(&id).map(|p| p.as_str()), want, "{label}");
         assert!(needed(&a, id), "{label}");
     }
 }

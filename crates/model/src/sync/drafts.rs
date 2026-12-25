@@ -359,6 +359,11 @@ pub struct SendUp {
     /// server build it again), and the draft is taken away once it has gone. Empty otherwise.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub discard: String,
+    /// A personal Microsoft account's message sent over SMTP (#2603) whose draft on the server was
+    /// made and its id never came back: the draft's marker, by which the run finds it in Drafts
+    /// before the message goes, to take it away after. Empty otherwise.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub discard_marker: String,
 }
 
 /// What became of a message sent.
@@ -380,6 +385,11 @@ pub enum SendOutcome {
 /// was written in, nor on its behalf (Graph's `ErrorSendAsDenied`, #70). Said with the mailbox's
 /// address where the owner reads it; nothing is ever sent from another address instead.
 pub const SEND_AS_DENIED: &str = "you don't have permission to send as this shared mailbox";
+
+/// Why a personal Microsoft account's mail didn't go when Microsoft has turned off sending by SMTP
+/// for that mailbox (#2603, `535 5.7.139 … SmtpClientAuthentication is disabled`): nothing the owner
+/// or MailCraft can change. The engine says what to do instead where the message is read.
+pub const SMTP_SENDING_OFF: &str = "Microsoft has turned off sending from mail programs for this account";
 
 /// What stands for a draft of an Exchange server account in a delete that is queued when its
 /// server id is not known (its make was not answered): the draft's marker, found in Drafts by
@@ -413,4 +423,10 @@ pub struct SendDone {
     /// (#30 part 7), whatever became of the rest: a send again gives them nothing more.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub blind_sent: Vec<String>,
+    /// The Message-ID the server gave the message as it took it, when it said one (#2952 review):
+    /// Outlook.com's SMTP server writes its own in place of the message's, and files its copy in
+    /// Sent Items under it. Empty when it said none, and for any other way of sending. A server's
+    /// word: held to size where it is taken in.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub filed_as: String,
 }

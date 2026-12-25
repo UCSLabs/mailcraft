@@ -37,17 +37,20 @@ use mailcraft_model::sync::{
 };
 use mailcraft_model::{FolderKind, Id, Importance};
 
-use crate::changes::{CreateFolder, DeleteFolder, DeleteItem, DeleteMode, GetItemNow, ItemUpdate, MoveFolder, MoveItem, RenameFolder, UpdateItem};
+use crate::changes::{
+    CreateFolder, DeleteFolder, DeleteItem, DeleteMode, FolderKey, GetItemNow, ItemUpdate, MoveFolder, MoveItem, RenameFolder, UpdateItem,
+};
 use crate::compose::{AddAttachments, CreateDraft, DraftContent, FindDraft, RemoveAttachments, SendMessage};
 use crate::delete_check::Found;
-use crate::error::ResponseCode;
+use crate::error::{Error, ResponseCode};
+use crate::folder::Store;
 use crate::http::HttpExchange;
-use crate::run::{Asked, Run, base};
+use crate::run::{Asked, BUSY_TRIES, Run, Stop, base};
 
-/// Codes a server gives when it doesn't have a property (the flag, here).
 /// Most markers one run looks for clear copies of (the engine asks for no more).
 const MAX_CLEAR_COPIES: usize = 10;
 
+/// Codes a server gives when it doesn't have a property (the flag, here).
 const LACKS_PROPERTY: [&str; 3] = ["ErrorInvalidPropertyRequest", "ErrorInvalidPropertyForOperation", "ErrorInvalidPropertySet"];
 
 /// Most moves asked in one request.
@@ -86,18 +89,32 @@ fn refused_status(code: &ResponseCode) -> u16 {
     if *code == ResponseCode::AccessDenied { 403 } else { 400 }
 }
 
-/// Why a folder change was refused, in words that name nothing.
-fn why(code: &ResponseCode) -> String {
+/// Why a folder change was refused, in words that name nothing of the folder. A code these words
+/// don't cover is named as the short identifier it is, and the log says the refusal with the kind
+/// of change, naming the code only when it is one of the service's published list
+/// ([`ResponseCode::logged`], #2682).
+fn why(code: &ResponseCode, change: &FolderChange) -> String {
     let text = match code.to_string().as_str() {
         "ErrorAccessDenied" => "the server doesn't allow it",
         "ErrorFolderExists" => "a folder of that name is there already",
         "ErrorCannotDeleteObject" | "ErrorDeleteDistinguishedFolder" => "the server doesn't let that folder be deleted",
         "ErrorMoveDistinguishedFolder" => "the server doesn't let that folder be moved",
-        _ => "the server won't do it",
+        _ => {
+            let kind = match change {
+                FolderChange::Create { .. } => "Create",
+                FolderChange::Rename { .. } => "Rename",
+                FolderChange::Move { .. } => "Move",
+                FolderChange::Delete { .. } => "Delete",
+            };
+            log::warn!("ews up: the server refused a folder change ({kind}) with {}", code.logged());
+            return Error::Server(code.clone()).to_string();
+        }
     };
     text.to_owned()
 }
 
+/// Why a send was turned away before anything was done with it ([`NOT_SENT`]), in plain words; a
+/// code these words don't cover is named, and said in the log, as [`why`] does (#2682).
 fn plain(code: &ResponseCode) -> String {
     match code.to_string().as_str() {
         "ErrorSendAsDenied" => mailcraft_model::sync::SEND_AS_DENIED.to_owned(),
@@ -106,7 +123,10 @@ fn plain(code: &ResponseCode) -> String {
         "ErrorInvalidRecipients" | "ErrorMessageDispositionRequired" | "ErrorRecipientNotFound" => {
             "a recipient's address isn't one the server accepts".to_owned()
         }
-        _ => "the server won't take it".to_owned(),
+        _ => {
+            log::warn!("ews sending: the server turned a send away with {}", code.logged());
+            Error::Server(code.clone()).to_string()
+        }
     }
 }
 
@@ -149,7 +169,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 piece.changes.push(FolderChangeDone { change: change.clone(), outcome: ChangeOutcome::Refused { why } });
                 continue;
             }
-            if let Some(outcome) = self.folder_change(change, &mut made).await? {
+            if let Some(outcome) = self.folder_change(change, request.list_folders, &mut made).await? {
                 piece.changes.push(FolderChangeDone { change: change.clone(), outcome });
             }
         }
@@ -159,9 +179,8 @@ impl<E: HttpExchange> Run<'_, E> {
             match change {
                 MessageChange::Move { .. } => moves += 1,
                 MessageChange::Copy { .. } => copies += 1,
-                MessageChange::Delete { .. } => deletes += 1,
+                MessageChange::Delete { .. } | MessageChange::MovedOut { .. } => deletes += 1,
                 MessageChange::Update { .. } => updates += 1,
-                _ => {}
             }
         }
         if !changes.is_empty() {
@@ -261,7 +280,8 @@ impl<E: HttpExchange> Run<'_, E> {
 
     // ---- folders ----
 
-    async fn folder_change(&mut self, change: &FolderChange, made: &mut HashMap<Id, String>) -> Result<Option<ChangeOutcome>, Asked> {
+    /// Asks for one change. `lists`: the run reads the folder list after what goes up.
+    async fn folder_change(&mut self, change: &FolderChange, lists: bool, made: &mut HashMap<Id, String>) -> Result<Option<ChangeOutcome>, Asked> {
         let folder = |id: &str, name: &str, parent: &str| GraphFolder {
             id: id.to_owned(),
             name: name.to_owned(),
@@ -288,32 +308,65 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             FolderChange::Rename { id, name, .. } => {
                 let op = RenameFolder::new(id, name);
+                let mut renamed = self.ask(&op.element(), &|reply| op.answer(reply)).await;
+                // (Exchange wants the folder's change key: asked for, and the rename made once more.)
+                if matches!(renamed, Err(Asked::Code(ResponseCode::ChangeKeyRequired))) {
+                    let now = FolderKey::new(id);
+                    renamed = match self.ask(&now.element(), &|reply| now.answer(reply)).await {
+                        Ok(key) if !key.is_empty() => {
+                            let op = op.keyed(&key);
+                            self.ask(&op.element(), &|reply| op.answer(reply)).await
+                        }
+                        Ok(_) => renamed,
+                        Err(error) => Err(error),
+                    };
+                }
                 // (The server's parent is kept as it was: the caller reads only the name.)
-                self.ask(&op.element(), &|reply| op.answer(reply)).await.map(|()| folder(id, name, ""))
+                renamed.map(|()| folder(id, name, ""))
             }
             FolderChange::Move { id, parent, .. } => {
                 let op = MoveFolder::new(id, parent).in_store(self.store);
                 self.ask_once(&op.element(), &|reply| op.answer(reply)).await.map(|id| folder(&id, "", parent))
             }
             FolderChange::Delete { id, shown } => {
-                // Only what the owner was shown goes with it (AU3-H7): the server is asked what it
-                // holds there first, and anything more keeps the folder (and the folder list is read
-                // afresh, so that it comes back here).
-                match self.unshown(id, shown).await? {
-                    Found::Gone => return Ok(Some(ChangeOutcome::Gone)),
-                    Found::Unshown(0) => {}
-                    Found::Unshown(items) => {
-                        self.reread_folders = true;
-                        return Ok(Some(ChangeOutcome::NotShown { items }));
+                let op = DeleteFolder::new(id, DeleteMode::SoftDelete);
+                // (How many times the check was made again: at most as often as one request is, #3141.)
+                let mut again = 0u32;
+                loop {
+                    // Only what the owner was shown goes with it (AU3-H7): the server is asked what it
+                    // holds there first, and anything more keeps the folder (and the folder list is read
+                    // afresh, so that it comes back here).
+                    match self.unshown(id, shown).await? {
+                        Found::Gone => return Ok(Some(ChangeOutcome::Gone)),
+                        Found::Unshown(0) => {}
+                        Found::Unshown(items) => {
+                            self.reread_folders = true;
+                            return Ok(Some(ChangeOutcome::NotShown { items }));
+                        }
+                        Found::Stale if again < BUSY_TRIES => {
+                            again = again.saturating_add(1);
+                            continue;
+                        }
+                        // (A server that has to be waited for in every check: none of them says what
+                        // it holds now.)
+                        Found::Stale | Found::Unknown => {
+                            self.reread_folders = true;
+                            let why = "what the server holds in it couldn't be checked first, so nothing was deleted".to_owned();
+                            return Ok(Some(ChangeOutcome::Refused { why }));
+                        }
                     }
-                    Found::Unknown => {
-                        self.reread_folders = true;
-                        let why = "what the server holds in it couldn't be checked first, so nothing was deleted".to_owned();
-                        return Ok(Some(ChangeOutcome::Refused { why }));
+                    match self.ask_now(&op.element(), &|reply| op.answer(reply)).await {
+                        // (A busy server may ask for minutes, and mail may come in meanwhile: what it
+                        // holds is checked again before it is asked again, #3141.)
+                        Err(Asked::Stop(Stop::Busy(seconds))) if again < BUSY_TRIES => {
+                            again = again.saturating_add(1);
+                            if !(self.wait)(seconds.saturating_mul(1000)) {
+                                return Err(Asked::Stop(Stop::Cancelled));
+                            }
+                        }
+                        asked => break asked.map(|()| GraphFolder::default()),
                     }
                 }
-                let op = DeleteFolder::new(id, DeleteMode::SoftDelete);
-                self.ask(&op.element(), &|reply| op.answer(reply)).await.map(|()| GraphFolder::default())
             }
         };
         match asked {
@@ -330,13 +383,19 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (A folder deleted here that the server keeps: a delta of the folder list wouldn't
                 // bring it back, so the list is read afresh.)
                 self.reread_folders |= matches!(change, FolderChange::Delete { .. });
+                let name = code.to_string();
+                // A folder to make that is there already isn't known here, and a delta wouldn't
+                // bring it either (#2797): read from its start, the list says which it is. Only
+                // where the list is read anyway: one it never brings (no folder of mail) then
+                // costs a longer answer in a run of every folder, not a list of its own.
+                self.reread_folders |=
+                    lists && self.store == Store::Primary && matches!(change, FolderChange::Create { .. }) && name == "ErrorFolderExists";
                 // One of the server's own folders that no distinguished name asked for tells
                 // apart (RSS Feeds, say; #1069): put back, and never offered for it again.
-                let name = code.to_string();
                 if mailcraft_model::sync::OWN_FOLDER_CODES.iter().any(|own| own.eq_ignore_ascii_case(&name)) {
-                    return Ok(Some(ChangeOutcome::OwnFolder { why: why(&code) }));
+                    return Ok(Some(ChangeOutcome::OwnFolder { why: why(&code, change) }));
                 }
-                Ok(Some(ChangeOutcome::Refused { why: why(&code) }))
+                Ok(Some(ChangeOutcome::Refused { why: why(&code, change) }))
             }
             Err(Asked::Bad | Asked::Unreadable | Asked::TooLarge) => {
                 self.reread_folders |= matches!(change, FolderChange::Delete { .. });
@@ -371,7 +430,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     done(&target, new)
                 })
             }
-            MessageChange::Delete { id } => {
+            // (Moved out of the account, whole and saved where it is now: a message kept as sent
+            // whose copy was listed since, #2964 review.)
+            MessageChange::Delete { id } | MessageChange::MovedOut { id, .. } => {
                 // (A draft only known by its marker is found first; none found is gone.)
                 let target = match marker_of(id) {
                     Some(marker) => {
@@ -387,8 +448,6 @@ impl<E: HttpExchange> Run<'_, E> {
                 let op = DeleteItem::new(&target, DeleteMode::SoftDelete);
                 self.ask(&op.element(), &|reply| op.answer(reply)).await.map(|()| done("", ""))
             }
-            // (A message moved out of the account is not one of an Exchange server account's.)
-            MessageChange::MovedOut { .. } => return Ok(None),
         };
         match asked {
             Ok(outcome) => Ok(Some(outcome)),
@@ -623,6 +682,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     return Ok(());
                 }
                 Err(Asked::Code(code)) => {
+                    // (The owner has the status; the log has the code when it is one of
+                    // the service's published list, #2682.)
+                    log::warn!("ews up: the server refused a draft's change with {}", code.logged());
                     done.refused = Some(refused_status(&code));
                     return Ok(());
                 }
@@ -672,6 +734,7 @@ impl<E: HttpExchange> Run<'_, E> {
             }
             Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
             Err(Asked::Code(code)) => {
+                log::warn!("ews up: the server refused a new draft with {}", code.logged());
                 done.refused = Some(refused_status(&code));
                 return Ok(());
             }
@@ -775,8 +838,14 @@ impl<E: HttpExchange> Run<'_, E> {
     /// One message sent (a saved draft is brought up to date and sent as the draft; one never saved
     /// goes as its MIME). Never twice: a lost answer is held.
     pub(crate) async fn send(&mut self, send: &SendUp) -> (SendDone, Result<(), Asked>) {
-        let mut done =
-            SendDone { message: send.message, outcome: SendOutcome::Waits, draft: None, draft_left: String::new(), blind_sent: Vec::new() };
+        let mut done = SendDone {
+            message: send.message,
+            outcome: SendOutcome::Waits,
+            draft: None,
+            draft_left: String::new(),
+            blind_sent: Vec::new(),
+            filed_as: String::new(),
+        };
         let ended = self.send_into(send, &mut done).await;
         (done, ended)
     }
@@ -865,7 +934,8 @@ impl<E: HttpExchange> Run<'_, E> {
             Asked::Stop(stop) => Err(Asked::Stop(stop)),
             other => {
                 done.outcome = words(&other);
-                if done.outcome == (SendOutcome::Held { lost: true, why: String::new() }) {
+                // (A code is no lost answer: [`plain_or_lost`] says it.)
+                if !matches!(other, Asked::Code(_)) && done.outcome == (SendOutcome::Held { lost: true, why: String::new() }) {
                     log::info!("ews sending: the answer to a send was lost; the message is held, not sent again by itself");
                 }
                 Ok(())
@@ -892,6 +962,16 @@ const NOT_SENT: [&str; 10] = [
 fn plain_or_lost(error: &Asked) -> SendOutcome {
     match error {
         Asked::Code(code) if NOT_SENT.contains(&code.to_string().as_str()) => SendOutcome::Held { lost: false, why: plain(code) },
+        // (Any other code may follow the server having sent it: held as "may have been sent" all
+        // the same, and said in the log, its code when it is one of the service's published list,
+        // #2682.)
+        Asked::Code(code) => {
+            log::warn!(
+                "ews sending: a send was answered with {}, which may follow its being sent; it is held, not sent again by itself",
+                code.logged()
+            );
+            SendOutcome::Held { lost: true, why: String::new() }
+        }
         // (An answer that is none the service gives, a fault that may follow processing, or none
         // at all: it may have gone, and it is held as "may have been sent", never as "wasn't".)
         _ => SendOutcome::Held { lost: true, why: String::new() },
@@ -907,7 +987,7 @@ fn settle(error: Asked) -> Result<Option<MessageOutcome>, Asked> {
     match error {
         Asked::Code(ResponseCode::ItemNotFound) => Ok(Some(MessageOutcome::Gone)),
         Asked::Code(code) => {
-            log::warn!("ews up: the server refused a message change with {code}");
+            log::warn!("ews up: the server refused a message change with {}", code.logged());
             Ok(Some(MessageOutcome::Refused { status: refused_status(&code) }))
         }
         Asked::Bad | Asked::Unreadable | Asked::TooLarge => {

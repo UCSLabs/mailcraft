@@ -111,6 +111,7 @@ Home|Find|Find Related Messages|mail.findRelated
 Home|Find|Messages from Sender|mail.findFromSender
 Home|Actions|Add Sender to Contacts|people.fromMessage
 Home|Actions|View Source|mail.viewSource
+Home|Actions|Message Details|mail.details
 Home|Actions|Translate|mail.translate
 Home|Actions|Read Aloud|mail.readAloud
 Home|Actions|Resend Message|mail.resend
@@ -163,6 +164,7 @@ Navigation|Modules|Mail|view.mail
 Navigation|Modules|Calendar|view.calendar
 Navigation|Modules|People|view.people
 Navigation|Modules|Tasks|view.tasks
+Navigation|Modules|Folders|view.folders
 Navigation|Modules|Notes|view.notes
 Message|Clipboard|Paste|edit.paste
 Message|Clipboard|Cut|edit.cut

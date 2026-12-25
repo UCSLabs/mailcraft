@@ -45,6 +45,8 @@ zeroize = "1"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # Colour emoji from the system's emoji face, drawn in its own colours (#832).
 epaint = { workspace = true, features = ["color_fonts"] }
+# The part of the settings file that names people and places is encrypted (`private_settings`).
+ring = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The browser clock (the std clocks panic on wasm32).
@@ -56,6 +58,7 @@ serde_json = { workspace = true }
 toml = "1"
 
 [dev-dependencies]
+proptest = { workspace = true }
 tempfile = { workspace = true }
 toml = "1"
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot"] }
@@ -64,5 +67,7 @@ mailcraft-mime-model = { workspace = true }
 # Errors as the host says them (#872): a real check and Send/Receive against a server on this
 # machine, for the tests that show them in the interface's language.
 mailcraft-net = { workspace = true }
+# A strict in-process calendar server, read through the window (#209).
+mailcraft-dav = { workspace = true, features = ["stand-in"] }
 # Synthetic .pst files for Import a .pst File's tests (the writer is a dev-only feature).
 mailcraft-pst = { workspace = true, features = ["test-writer"] }

@@ -220,6 +220,119 @@ impl Connection {
         self.open = reusable;
         Ok(response(reply))
     }
+
+    /// [`Connection::send`] for an answer that goes on for a long time (Exchange's
+    /// `GetStreamingEvents`, which says what happens as it happens): when it is a `200` in
+    /// chunks, each chunk goes to `on_data` as it arrives (at most 64 KB each) until `on_data` says
+    /// `false`, the server ends the answer, or `total` has gone by since the request. The wait for
+    /// the server to speak is `poll` at a time; after each, and after each read that brings bytes,
+    /// `stop` is looked at (`true` ends the
+    /// wait: the call ends with an error that the caller, who set the flag, knows). Any other
+    /// answer is whole, as `send` gives it. The connection can't be used again.
+    pub fn send_streaming(
+        &mut self,
+        request: &Request<'_>,
+        poll: Duration,
+        total: Duration,
+        stop: &dyn Fn() -> bool,
+        on_data: &mut dyn FnMut(&[u8]) -> bool,
+    ) -> Result<Response, NetError> {
+        if !self.open {
+            return Err(http::closed());
+        }
+        let url = Url::parse(request.url)?;
+        if !url.same_server(&self.url) {
+            return Err(NetError::Config("a held connection carries requests to its own server alone".into()));
+        }
+        let http_request = HttpRequest {
+            method: request.method,
+            headers: request.fields,
+            body: Some(request.body),
+            patience: PATIENCE,
+            max_body: request.max_response,
+        };
+        self.open = false;
+        // Reads give up after `poll` of silence, so that `stop` and the clock are looked at; the
+        // connection is good for `total` after the request.
+        self.stream.wait_for_news(poll, total).map_err(|e| NetError::Config(format!("the connection can't wait: {e}").into()))?;
+        let started = std::time::Instant::now();
+        let mut tick = || !stop() && started.elapsed() < total;
+        let reply = http::exchange_streaming(&mut self.stream, &url, &http_request, total, &mut tick, on_data)?;
+        Ok(response(reply))
+    }
+}
+
+/// The body of an answer that has no end to wait for ([`listen`]): read a chunk at a time as it
+/// comes. Dropped, the connection is closed.
+pub struct Listening {
+    flow: http::listen::Flow,
+}
+
+impl std::fmt::Debug for Listening {
+    /// Nothing of what came over it.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Listening").finish_non_exhaustive()
+    }
+}
+
+impl Listening {
+    /// The next octets of the body as they come (at most 64 KB at a time), `None` once the server
+    /// ends it. A body that says nothing for `within` is called off ([`is_silent`]), and so is one
+    /// whose `stop` says so, within a fraction of a second ([`is_stopped`]); one cut off before
+    /// the end it said it has is [`is_closed`].
+    pub fn next(&mut self, within: Duration, stop: &dyn Fn() -> bool) -> Result<Option<Vec<u8>>, NetError> {
+        self.flow.next(within, stop)
+    }
+}
+
+/// A `GET` whose answer goes on for as long as the server likes (an event stream, RFC 8620 §7.3): the
+/// head of the answer, with no body, and the body to read as it comes ([`Listening::next`]). The rules
+/// are [`send`]'s (TLS checked by the system's verifier or the owner's one certificate, plain `http`
+/// only to this machine, no redirect followed: a `3xx` is given back as it is, no cookie), and
+/// [`Request::method`] must be `GET`, with no body. Connecting and the head of the answer have
+/// `within` (at most [`MOST_PATIENCE`]); the body has no time limit but its silences. While it
+/// waits, `stop` is looked at a few times a second, and once it says so the call ends ([`is_stopped`]).
+pub fn listen(request: &Request<'_>, within: Duration, stop: &dyn Fn() -> bool) -> Result<(Response, Listening), NetError> {
+    if request.method != "GET" || !request.body.is_empty() {
+        return Err(NetError::Config("a stream is listened to with a GET alone".into()));
+    }
+    let url = Url::parse(request.url)?;
+    let pin = pin_of(request.trusted)?;
+    let within = within.min(MOST_PATIENCE);
+    if stop() {
+        return Err(http::listen::stopped());
+    }
+    let mut stream = if url.secure {
+        let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
+        match http::connect_with(&url, within, Some(config)) {
+            Ok(stream) => stream,
+            Err(error @ NetError::Tls { .. }) => {
+                return Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem))));
+            }
+            Err(other) => return Err(other),
+        }
+    } else {
+        http::connect(&url, within)?
+    };
+    // Reads give up after a moment of silence, so that `stop` and the clock are looked at; the
+    // connection itself is good for as long as the stream goes on.
+    stream.wait_for_news(http::listen::LOOK, Duration::MAX).map_err(|e| NetError::Config(format!("the connection can't wait: {e}").into()))?;
+    // A stop heard while connecting (the TLS handshake is not watched): the request doesn't go.
+    if stop() {
+        return Err(http::listen::stopped());
+    }
+    let (head, flow) = http::listen::open(stream, &url, request.fields, within, stop)?;
+    Ok((response(head), Listening { flow }))
+}
+
+/// Whether an error of [`listen`] or [`Listening::next`] says that its `stop` ended it.
+pub fn is_stopped(error: &NetError) -> bool {
+    http::listen::is_stopped(error)
+}
+
+/// Whether an error of [`Listening::next`] says that the body said nothing for as long as it was given.
+pub fn is_silent(error: &NetError) -> bool {
+    http::listen::is_silent(error)
 }
 
 /// Whether `error` says that the server closed the connection (or never took the request): a

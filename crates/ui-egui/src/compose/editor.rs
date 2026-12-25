@@ -57,6 +57,22 @@ fn indent_of(p: &Paragraph) -> f32 {
     INDENT * (f32::from(p.level) + marker)
 }
 
+/// How large the text of `which` is drawn, as a factor: the message being written follows the
+/// owner's zoom (`view.zoom`, #2484), as the message being read does; a signature in File ›
+/// Signatures is drawn as it comes. The zoom is the screen's alone: what is sent keeps its sizes.
+fn zoom_of(app: &MailApp, which: Which) -> f32 {
+    match which {
+        Which::Message => f32::from(app.session.prefs.zoom_percent()) / 100.0,
+        Which::Signature => 1.0,
+    }
+}
+
+/// `format` drawn `zoom` times as large.
+fn zoomed(mut format: TextFormat, zoom: f32) -> TextFormat {
+    format.font_id.size *= zoom;
+    format
+}
+
 /// Longest text an input method is shown composing.
 const MAX_PREEDIT: usize = 256;
 
@@ -70,6 +86,14 @@ const MOST_LAYOUTS: usize = 32;
 
 /// How wide the sliver is that shows a paragraph's break selected.
 const SLIVER: f32 = 5.0;
+
+/// The room between a signature's picture and the text beside it, as it goes out
+/// (`padding-right` of the picture's cell, #2068).
+const BESIDE_GAP: f32 = 12.0;
+
+/// The narrowest the text beside a signature's picture is drawn: in a narrower body the signature
+/// is drawn as it stands in the text, the picture above it.
+const MIN_BESIDE: f32 = 120.0;
 
 /// Which text the editor shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -214,6 +238,8 @@ pub(super) fn text_format(style: &Style, plain: bool, t: &Tokens, fonts: &mut Ch
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct LayoutKey {
     width: u32,
+    /// The zoom the text is drawn at ([`zoom_of`]), as the bits of its factor.
+    zoom: u32,
     dark: bool,
     scale: u32,
     plain: bool,
@@ -224,6 +250,17 @@ struct LayoutKey {
     /// Which message and document fonts egui has: a family read for a font arrives a frame after
     /// it was asked for, and what is drawn in it is laid out again ([`crate::fonts::generation`]).
     fonts: u64,
+    /// The palette's colours the text and pasted tables are laid out in ([`ink_key`]): turning High
+    /// Contrast on or off, or another accent, lays every paragraph out again in the new ones (#2172).
+    ink: u64,
+}
+
+#[cfg(test)]
+impl LayoutKey {
+    /// A key for laying out one paragraph `plain` or not, with the marks shown or not, unzoomed.
+    pub(super) fn at(plain: bool, marks: bool) -> Self {
+        Self { width: 0, zoom: 1f32.to_bits(), dark: false, scale: 1f32.to_bits(), plain, pictures: 0, marks, fonts: 0, ink: 0 }
+    }
 }
 
 /// A picture in a paragraph, laid out: where it stands in the paragraph's text and where it is
@@ -234,6 +271,10 @@ struct PictureBox {
     id: u32,
     rect: Rect,
 }
+
+/// How thick the strips that add a row or a column to a table are, and their gap from it.
+const GROW_STRIP: f32 = 14.0;
+const GROW_GAP: f32 = 2.0;
 
 struct TableBox {
     local: usize,
@@ -248,6 +289,8 @@ struct Para {
     /// Its number in a numbered list (0 otherwise).
     number: u32,
     galley: Arc<Galley>,
+    /// How far its text stands in, at the zoom it was laid out at.
+    indent: f32,
     /// How wide the room its rows stand in is (epaint wraps them at that width rounded to a whole
     /// point, `galley.job.wrap.max_width`).
     room: f32,
@@ -259,6 +302,11 @@ struct Para {
     spelling: Option<spelling::Checked>,
     spelling_retry_at: f64,
     tables: Vec<TableBox>,
+    /// How far right of its indent it is drawn: beside a signature's picture (#2068), else 0.
+    left: f32,
+    /// It holds a signature's picture alone, drawn left of the rest of the signature (#2068): it
+    /// takes no height of its own in the body, the paragraphs beside it do.
+    lead: bool,
 }
 
 impl Para {
@@ -280,11 +328,17 @@ impl Para {
     }
 
     fn indent(&self) -> f32 {
-        indent_of(&self.source)
+        self.indent + self.left
     }
 
     fn height(&self) -> f32 {
         self.galley.size().y.max(1.0)
+    }
+
+    /// How far it moves what follows it down: nothing for a signature's picture with the text
+    /// beside it (#2068).
+    fn flow(&self) -> f32 {
+        if self.lead { 0.0 } else { self.height() }
     }
 
     fn end(&self) -> usize {
@@ -335,12 +389,25 @@ pub(crate) struct Layout {
     /// The scroll area's visible clip from the last paint, in screen coordinates.
     /// `None` until the body has been painted.
     visible: Option<Rect>,
+    /// The paragraph holding a signature's picture drawn beside the rest of it (#2068).
+    lead: Option<usize>,
 }
 
 impl Layout {
     /// Bring the layout up to `doc`: the paragraphs that changed (and only those) are laid out
-    /// again. Whether anything did.
-    fn sync(&mut self, ctx: &egui::Context, paragraphs: &[Paragraph], pictures: &[Picture], key: LayoutKey, t: &Tokens, width: f32) -> bool {
+    /// again. Whether anything did. `beside`: the paragraph holding a signature's picture to draw
+    /// left of the rest of the signature ([`beside`]).
+    #[allow(clippy::too_many_arguments)]
+    fn sync(
+        &mut self,
+        ctx: &egui::Context,
+        paragraphs: &[Paragraph],
+        pictures: &[Picture],
+        beside: Option<usize>,
+        key: LayoutKey,
+        t: &Tokens,
+        width: f32,
+    ) -> bool {
         let atlas = ctx.fonts(|f| f.font_atlas_fill_ratio());
         if self.key != Some(key) || atlas < self.atlas {
             self.paras.clear();
@@ -348,7 +415,24 @@ impl Layout {
         }
         self.atlas = atlas;
         let numbers = numbers(paragraphs);
-        let same = |new: usize, old: usize| matches!((paragraphs.get(new), numbers.get(new), self.paras.get(old)), (Some(p), Some(n), Some(o)) if o.number == *n && o.source == *p);
+        // A signature laid out with its picture beside the text (#2068): the picture's paragraph,
+        // and the rest of the signature after it right of the picture, as it goes out. Where the
+        // body is too narrow for the text beside it, it is drawn as it stands.
+        let column = beside.and_then(|lead| {
+            let p = paragraphs.get(lead)?;
+            let id = p.runs.iter().find_map(|r| r.picture)?;
+            let picture = pictures.iter().find(|x| x.id == id)?;
+            let left = size_of(ctx, picture, (width - indent_of(p) * f32::from_bits(key.zoom)).max(24.0)).x + BESIDE_GAP;
+            let end = lead + 1 + paragraphs.get(lead + 1..)?.iter().take_while(|p| p.signature).count();
+            (end > lead + 1 && width - left >= MIN_BESIDE).then_some((lead, end, left))
+        });
+        let place = |i: usize| match column {
+            Some((lead, _, _)) if i == lead => (0.0, true),
+            Some((lead, end, left)) if i > lead && i < end => (left, false),
+            _ => (0.0, false),
+        };
+        self.lead = column.map(|(lead, ..)| lead);
+        let same = |new: usize, old: usize| matches!((paragraphs.get(new), numbers.get(new), self.paras.get(old)), (Some(p), Some(n), Some(o)) if o.number == *n && o.source == *p && (o.left, o.lead) == place(new));
         let (n_new, n_old) = (paragraphs.len(), self.paras.len());
         let shorter = n_new.min(n_old);
         let prefix = (0..shorter).take_while(|&i| same(i, i)).count();
@@ -361,19 +445,31 @@ impl Layout {
         let mut fonts = Chooser::new(ctx);
         let fresh: Vec<Para> = (prefix..n_new - suffix)
             .filter_map(|i| {
-                Some(self.lay(ctx, paragraphs.get(i)?, numbers.get(i).copied().unwrap_or(0), key.plain, key.marks, pictures, t, width, &mut fonts))
+                let (left, lead) = place(i);
+                let mut p = self.lay(ctx, paragraphs.get(i)?, numbers.get(i).copied().unwrap_or(0), key, pictures, t, width - left, &mut fonts);
+                p.left = left;
+                p.lead = lead;
+                Some(p)
             })
             .collect();
         fonts.finish(ctx);
         self.paras.splice(prefix..n_old - suffix, fresh);
-        let (mut start, mut top) = (0, 0.0);
+        // A signature's picture drawn beside the text takes no height of its own: the text beside
+        // it starts at its top, and what follows the signature under the taller of the two.
+        let (mut start, mut top, mut picture_bottom) = (0, 0.0, 0.0_f32);
         for p in &mut self.paras {
+            if p.left == 0.0 {
+                top = f32::max(top, picture_bottom);
+            }
             p.start = start;
             p.top = top;
             start += p.chars + 1;
-            top += p.height();
+            if p.lead {
+                picture_bottom = top + p.height();
+            }
+            top += p.flow();
         }
-        self.height = top;
+        self.height = f32::max(top, picture_bottom);
         true
     }
 
@@ -382,14 +478,16 @@ impl Layout {
         ctx: &egui::Context,
         p: &Paragraph,
         number: u32,
-        plain: bool,
-        marks: bool,
+        key: LayoutKey,
         pictures: &[Picture],
         t: &Tokens,
         width: f32,
         fonts: &mut Chooser,
     ) -> Para {
-        let indent = indent_of(p);
+        let LayoutKey { plain, marks, .. } = key;
+        // The text is zoomed, and the indents with it; pictures and tables keep their own sizes.
+        let zoom = f32::from_bits(key.zoom);
+        let indent = indent_of(p) * zoom;
         let room = (width - indent).max(24.0);
         // A picture is a gap in the line as wide as the picture before an unseen character, in a
         // line as tall as the picture; it is painted into the gap.
@@ -407,8 +505,16 @@ impl Layout {
                 let glued = last.is_some_and(|c| !c.is_whitespace() || c == '\u{A0}');
                 sized.push((r, local, Some(id), size, glued));
             } else if let Some(source) = &run.table {
-                let grid = if plain { table::TableLayout::plain(ctx, source, t, room) } else { table::TableLayout::new(ctx, source, t, room, marks) };
-                sized.push((r, local, None, grid.size, true));
+                // Room is kept at its right and under it for the strips that grow it (`grow_table`),
+                // so that they never lie over text: a press there is always the strip's. The grid
+                // is laid out narrower by as much, so that the strip at its right stays in the body.
+                let strips = if plain { Vec2::ZERO } else { Vec2::splat(GROW_GAP + GROW_STRIP) };
+                let grid = if plain {
+                    table::TableLayout::plain(ctx, source, t, room)
+                } else {
+                    table::TableLayout::new(ctx, source, t, (room - strips.x).max(24.0), marks)
+                };
+                sized.push((r, local, None, grid.size + strips, true));
                 tables.insert(r, grid);
             }
             local += run.text.chars().count();
@@ -451,13 +557,13 @@ impl Layout {
                         // A manual line break is one character, laid out as a line break, so the
                         // caret's positions stay the text's.
                         let laid = layout_text(&run.text);
-                        job.append(&laid, carry, text_format(&run.style, plain, t, fonts));
+                        job.append(&laid, carry, zoomed(text_format(&run.style, plain, t, fonts), zoom));
                         carry = 0.0;
                     }
                 }
             }
             if job.sections.is_empty() {
-                job.append("", 0.0, text_format(&Style::default(), plain, t, fonts));
+                job.append("", 0.0, zoomed(text_format(&Style::default(), plain, t, fonts), zoom));
             }
             galley = ctx.fonts_mut(|f| f.layout_job(job));
             passes += 1;
@@ -494,6 +600,8 @@ impl Layout {
                 if let Some(id) = id {
                     pictures.push((row, PictureBox { local, id, rect }));
                 } else if let Some(grid) = tables.remove(&run) {
+                    // (The table itself, at the top left of the room kept for it.)
+                    let rect = Rect::from_min_size(rect.min, grid.size);
                     grids.push((row, TableBox { local, rect, grid }));
                 }
             }
@@ -501,7 +609,8 @@ impl Layout {
         // A plain-text message goes out left, and is drawn as it goes.
         if !plain {
             let reach: Vec<(usize, f32)> =
-                pictures.iter().map(|(row, b)| (*row, b.rect.max.x)).chain(grids.iter().map(|(row, g)| (*row, g.rect.max.x))).collect();
+                // (A table reaches as far as the room kept at its right for its strip.)
+                pictures.iter().map(|(row, b)| (*row, b.rect.max.x)).chain(grids.iter().map(|(row, g)| (*row, g.rect.max.x + GROW_GAP + GROW_STRIP))).collect();
             let shifts = align_rows(&mut galley, p.align, room, ctx.pixels_per_point(), &reach);
             let shift = |row: usize| vec2(shifts.get(row).copied().unwrap_or(0.0), 0.0);
             for (row, b) in &mut pictures {
@@ -516,6 +625,7 @@ impl Layout {
             source: p.clone(),
             number,
             galley,
+            indent,
             room,
             start: 0,
             top: 0.0,
@@ -523,6 +633,8 @@ impl Layout {
             tables: grids.into_iter().map(|(_, g)| g).collect(),
             spelling: None,
             spelling_retry_at: 0.0,
+            left: 0.0,
+            lead: false,
         }
     }
 
@@ -533,8 +645,34 @@ impl Layout {
 
     /// The paragraph a height in the body is in (the nearest one above or below it).
     fn para_at_y(&self, y: f32) -> Option<&Para> {
-        let i = self.paras.partition_point(|p| p.top + p.height() <= y);
+        let i = self.paras.partition_point(|p| p.top + p.flow() <= y);
         self.paras.get(i.min(self.paras.len().saturating_sub(1)))
+    }
+
+    /// The paragraph a point of the body is in: a signature's picture drawn beside the text where
+    /// the point is on it or left of the text (#2068), otherwise by its height.
+    fn para_at_point(&self, at: Vec2) -> Option<&Para> {
+        self.para_toward(at, false)
+    }
+
+    /// As [`Self::para_at_point`], for a point the caret moves to: `up` from below. Right of a
+    /// picture taller than the text beside it and under that text, Up goes to the text's last
+    /// paragraph, so it reaches the text from what follows the signature rather than finding
+    /// that line again; Down (and the pointer) goes on to what follows, as before.
+    fn para_toward(&self, at: Vec2, up: bool) -> Option<&Para> {
+        let beside = self.lead.filter(|&i| self.paras.get(i).is_some_and(|p| p.lead && at.y >= p.top && at.y < p.top + p.height()));
+        if let Some(i) = beside {
+            let p = self.paras.get(i)?;
+            let right = p.indent() + p.pictures.first().map_or(0.0, |b| b.rect.max.x) + BESIDE_GAP / 2.0;
+            if at.x < right {
+                return Some(p);
+            }
+            let last = self.paras.get(i + 1..)?.iter().take_while(|q| q.left > 0.0).last();
+            if let Some(last) = last.filter(|q| up && at.y >= q.top + q.height()) {
+                return Some(last);
+            }
+        }
+        self.para_at_y(at.y)
     }
 
     /// The paragraph a position is in.
@@ -554,7 +692,25 @@ impl Layout {
 
     /// The position nearest to a point of the body.
     fn hit(&self, at: Vec2) -> usize {
-        let Some(p) = self.para_at_y(at.y) else { return 0 };
+        self.para_at_point(at).map_or(0, |p| Self::hit_in(p, at))
+    }
+
+    /// As [`Self::hit`], for the caret moving `up` or down to the point ([`Self::para_toward`]).
+    /// A point in the gap beside a tall signature picture is off the rows of the paragraph it
+    /// goes to, so it is taken to that paragraph's nearest row, keeping the caret's column.
+    fn hit_toward(&self, at: Vec2, up: bool) -> usize {
+        let Some(p) = self.para_toward(at, up) else { return 0 };
+        let gap = !p.lead && self.lead.and_then(|i| self.paras.get(i)).is_some_and(|l| l.lead && at.y >= l.top && at.y < l.top + l.height());
+        let rows = p.galley.rows.first().zip(p.galley.rows.last()).map(|(a, b)| (a.rect().center().y, b.rect().center().y));
+        let at = match rows {
+            Some((first, last)) if gap => vec2(at.x, (at.y - p.top).clamp(first, last.max(first)) + p.top),
+            _ => at,
+        };
+        Self::hit_in(p, at)
+    }
+
+    /// The position nearest to a point of the body in one paragraph.
+    fn hit_in(p: &Para, at: Vec2) -> usize {
         let local = vec2(at.x - p.indent(), at.y - p.top);
         if let Some(b) = p.pictures.iter().find(|b| b.rect.contains(local.to_pos2())) {
             return p.start + b.local + usize::from(local.x > b.rect.center().x);
@@ -568,7 +724,7 @@ impl Layout {
     /// The character under a point of the body, when it is on one (not the nearest gap, as for
     /// the caret): what a double click takes the word of.
     fn char_under(&self, at: Vec2) -> Option<usize> {
-        let p = self.para_at_y(at.y)?;
+        let p = self.para_at_point(at)?;
         let local = vec2(at.x - p.indent(), at.y - p.top);
         if let Some(b) = p.pictures.iter().find(|b| b.rect.contains(local.to_pos2())) {
             return Some(p.start + b.local);
@@ -578,14 +734,55 @@ impl Layout {
 
     /// The picture under a point of the body: its place in the text, its id and where it is.
     fn picture_hit(&self, at: Vec2) -> Option<(usize, u32, Rect)> {
-        let p = self.para_at_y(at.y)?;
+        let p = self.para_at_point(at)?;
         let local = vec2(at.x - p.indent(), at.y - p.top);
         let b = p.pictures.iter().find(|b| b.rect.contains(local.to_pos2()))?;
         Some((p.start + b.local, b.id, b.rect.translate(vec2(p.indent(), p.top))))
     }
 
-    fn table_hit(&self, at: Vec2) -> Option<usize> {
+    /// The table cell at `at`: the table's place, and the cell.
+    fn cell_hit(&self, at: Vec2) -> Option<(usize, (usize, usize))> {
         let p = self.para_at_y(at.y)?;
+        let local = pos2(at.x - p.indent(), at.y - p.top);
+        let b = p.tables.iter().find(|b| b.rect.contains(local))?;
+        Some((p.start + b.local, b.grid.cell_at(pos2(local.x - b.rect.min.x, local.y - b.rect.min.y))?))
+    }
+
+    /// Where the cell `cell` of the table at `place` is, and the one Tab goes to.
+    fn cell_box(&self, place: usize, cell: (usize, usize), back: bool) -> Option<(Rect, Option<(usize, usize)>)> {
+        self.paras.iter().find_map(|p| {
+            let b = p.tables.iter().find(|b| p.start + b.local == place)?;
+            let rect = b.grid.cell_rect(cell)?.translate(b.rect.min.to_vec2() + vec2(p.indent(), p.top));
+            Some((rect, b.grid.next_cell(cell, back)))
+        })
+    }
+
+    /// The two strips that grow the table at `place`: one at its right that adds a column, one
+    /// under it that adds a row.
+    fn grow_strips(&self, place: usize) -> Option<(Rect, Rect)> {
+        self.paras.iter().find_map(|p| {
+            let b = p.tables.iter().find(|b| p.start + b.local == place)?;
+            let r = b.rect.translate(vec2(p.indent(), p.top));
+            let right = Rect::from_min_size(pos2(r.max.x + GROW_GAP, r.min.y), vec2(GROW_STRIP, r.height()));
+            let below = Rect::from_min_size(pos2(r.min.x, r.max.y + GROW_GAP), vec2(r.width(), GROW_STRIP));
+            Some((right, below))
+        })
+    }
+
+    /// The table the pointer at `at` is over, or over one of its strips.
+    fn table_near(&self, at: Vec2) -> Option<usize> {
+        let at = at.to_pos2();
+        self.paras.iter().find_map(|p| {
+            p.tables.iter().find_map(|b| {
+                let r = b.rect.translate(vec2(p.indent(), p.top));
+                let near = Rect::from_min_max(r.min, r.max + vec2(GROW_GAP + GROW_STRIP, GROW_GAP + GROW_STRIP));
+                near.contains(at).then_some(p.start + b.local)
+            })
+        })
+    }
+
+    fn table_hit(&self, at: Vec2) -> Option<usize> {
+        let p = self.para_at_point(at)?;
         let local = pos2(at.x - p.indent(), at.y - p.top);
         p.tables.iter().find(|b| b.rect.contains(local)).map(|b| p.start + b.local)
     }
@@ -831,6 +1028,15 @@ fn pictures_key(pictures: &[Picture]) -> u64 {
     h.finish()
 }
 
+/// A key for the colours of `t` that a paragraph's laid-out text keeps ([`text_format`] and the
+/// pasted tables'), so a layout made in other colours isn't drawn on.
+fn ink_key(t: &Tokens) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (t.dark, t.high_contrast, t.text, t.accent_text, t.surface, t.border).hash(&mut h);
+    h.finish()
+}
+
 /// The layout of the body, kept from frame to frame.
 fn store(ctx: &egui::Context, id: egui::Id) -> Arc<Mutex<Layout>> {
     ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Layout>>>(id.with("layout")).clone())
@@ -969,6 +1175,9 @@ struct State {
     spelling_typed_until: f64,
     /// Where the caret goes up and down from (the column it was in before it went up or down).
     column: Option<f32>,
+    /// The zoom [`State::column`] was measured at: a new zoom lays the lines out anew, and the
+    /// column is measured again from where the caret is then.
+    column_zoom: u32,
     /// What the pointer took where it went down, for dragging a selection from there.
     anchor: Option<Anchor<usize>>,
     /// What an input method is composing, not yet typed.
@@ -980,6 +1189,23 @@ struct State {
     mine: bool,
     /// What was last put in the primary selection, `[from, to)`; `None` once nothing is selected.
     told: Option<(usize, usize)>,
+    /// The table cell being typed in.
+    cell: Option<CellEdit>,
+    /// What was typed after a Tab, an undo or a redo in its frame: it goes into the cell open in
+    /// the next frame, after the Tab or the undo did its part.
+    carried: Vec<egui::Event>,
+}
+
+/// Typing in a cell: the table's place in the text, the cell (row, place in it), whether it has
+/// changed the text yet (further changes are one step with that one), and, until the box has
+/// shown once, where the pointer pressed.
+#[derive(Clone, Copy)]
+struct CellEdit {
+    place: usize,
+    cell: (usize, usize),
+    changed: bool,
+    new: bool,
+    click: Option<egui::Pos2>,
 }
 
 /// What the keyboard and the pointer do to the text, as the command that does it.
@@ -1025,10 +1251,16 @@ pub(crate) fn html_signature(app: &MailApp) -> Option<&str> {
     app.session.compose.as_ref()?.signature_html_shown()
 }
 
+/// Whether the signature is drawn under the text as its HTML, not laid out in the text: the one
+/// test for it, so that the room kept under the text and the signature drawn there agree.
+pub(crate) fn signature_below_text(app: &MailApp) -> bool {
+    html_signature(app).is_some()
+}
+
 /// Whether the message being written has a signature laid out in its text (not one drawn under it
 /// as its HTML).
 pub(crate) fn signature_in_text(app: &MailApp) -> bool {
-    app.session.compose.as_ref().is_some_and(|c| c.body.text().paragraphs().iter().any(|p| p.signature)) && html_signature(app).is_none()
+    app.session.compose.as_ref().is_some_and(|c| c.body.text().paragraphs().iter().any(|p| p.signature)) && !signature_below_text(app)
 }
 
 /// The signature's own HTML while it is still unedited: an HTML signature that ends an HTML
@@ -1039,6 +1271,32 @@ pub(crate) fn unedited_html_signature(app: &MailApp) -> Option<&str> {
     let paragraphs = c.body.text().paragraphs();
     let ends = paragraphs.first().is_some_and(|p| !p.signature) && paragraphs.last().is_some_and(|p| p.signature);
     (c.format == mailcraft_engine::BodyFormat::Html && ends && c.signature_unedited()).then_some(html)
+}
+
+/// The paragraph holding a signature's picture to draw left of the rest of the signature, as it
+/// goes out (#2068): in a message in HTML whose signature is laid out with its picture beside the
+/// text, the signature's first paragraph when it holds that picture alone and more of the
+/// signature follows it.
+fn beside(app: &MailApp, which: Which, plain: bool, all: &[Paragraph]) -> Option<usize> {
+    if which != Which::Message || plain {
+        return None;
+    }
+    let inserted = app.session.compose.as_ref()?.signature.as_ref()?;
+    if inserted.layout != mailcraft_model::signature::Layout::PictureLeft {
+        return None;
+    }
+    let lead = all.iter().position(|p| p.signature)?;
+    let p = all.get(lead)?;
+    // The picture alone in its paragraph and first in it: no other picture, table or text, no
+    // manual line break (whitespace to `trim`, but a line of its own beside the picture), and no
+    // spaces before it (they would push it into the text beside it; they go out in the text).
+    let alone = p.runs.first().is_some_and(|r| r.picture.is_some())
+        && p.runs.iter().filter(|r| r.picture.is_some()).count() == 1
+        && p.runs.iter().all(|r| r.picture.is_some() || (r.table.is_none() && !r.text.contains(LINE_BREAK) && r.text.trim().is_empty()));
+    // And at the left margin, where it goes out (the first cell of the table): a centred,
+    // right-aligned or indented picture paragraph is drawn as it stands.
+    let at_margin = p.align == Align::Left && indent_of(p) == 0.0;
+    (alone && at_margin && all.get(lead + 1).is_some_and(|n| n.signature)).then_some(lead)
 }
 
 /// The selection, the caret and whether the text is plain.
@@ -1059,21 +1317,25 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     // Once a frame, as the reading pane does: what the threads brought in is taken in and given
     // to egui, so a font chosen here is drawn in a frame or two.
     crate::fonts::tick(&ctx);
-    let t = Tokens::get(&ctx);
+    // On a light page, in the light theme's colours, when the owner asked for one (#2172).
+    let t = if crate::reading::on_light_page(app, crate::reading::Place::Quote) { Tokens::light_of(&ctx) } else { Tokens::get(&ctx) };
     let id = which.id(app);
     ctx.data_mut(|d| d.insert_temp(id.with(BODY), true));
     let width = ui.available_width().max(40.0);
     let Some((_, plain)) = now(app, which) else { return };
     let editable = which == Which::Signature || app.session.signature_edit.is_none();
     let shown = pictures(app, which);
+    let zoom = zoom_of(app, which);
     let key = LayoutKey {
         width: width as u32,
+        zoom: zoom.to_bits(),
         dark: t.dark,
         scale: ctx.pixels_per_point().to_bits(),
         plain,
         pictures: pictures_key(&shown),
         marks: app.ui.show_formatting_marks,
         fonts: crate::fonts::generation(&ctx),
+        ink: ink_key(&t),
     };
     let store = store(&ctx, id);
     let mut layout = store.lock().unwrap_or_else(|e| e.into_inner());
@@ -1081,19 +1343,28 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         if let Some((b, _)) = body(app, which) {
             let all = b.text().paragraphs();
             // An HTML signature drawn as it goes out is not in the text laid out here.
-            let html = which == Which::Message && html_signature(app).is_some();
+            let html = which == Which::Message && signature_below_text(app);
             let end = if html { all.iter().position(|p| p.signature).unwrap_or(all.len()) } else { all.len() };
-            layout.sync(&ctx, all.get(..end).unwrap_or(all), &shown, key, &t, width);
+            let all = all.get(..end).unwrap_or(all);
+            layout.sync(&ctx, all, &shown, beside(app, which, plain, all), key, &t, width);
         }
     };
     resync(&mut layout, app);
 
     let (rect, _) = ui.allocate_exact_size(vec2(width, layout.height.max(min_height)), Sense::hover());
+    // Ctrl with the wheel over the message being written zooms it, as over one being read (#2484):
+    // the next frame lays it out at the new size.
+    if which == Which::Message && ui.rect_contains_pointer(rect) {
+        crate::reading::wheel_zoom(app, ui);
+    }
     let resp = ui.interact(rect, id, if editable { Sense::click_and_drag() } else { Sense::hover() });
     app.hit.add(if which == Which::Message { "composeBody" } else { "signatureBody" }, 0, rect);
     let origin = rect.min;
     let state_id = id.with("state");
     let mut st: State = ctx.data(|d| d.get_temp(state_id)).unwrap_or_default();
+    if st.column_zoom != key.zoom {
+        (st.column, st.column_zoom) = (None, key.zoom);
+    }
     // Changed since the last frame, by a command from elsewhere (an agent's or a script's
     // `compose.select`, the ribbon's): not selected by the owner here.
     own(app, which, &mut st, None);
@@ -1191,6 +1462,13 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     // by words or paragraphs, keeping that one; Shift and a click selects from where the
     // selection started. Asked in every pass, so that every click is counted.
     let unit = crate::clicks::pressed(&ctx).unwrap_or(Unit::Char);
+    // The table whose strips show: the one the pointer is over (or over its strips), only then,
+    // so that a table being typed in looks as it will be sent.
+    let grow = if editable && body(app, which).is_some_and(|(_, plain)| !plain) {
+        ctx.pointer_hover_pos().and_then(|p| layout.table_near(p - origin))
+    } else {
+        None
+    };
     if editable
         && st.resizing.is_none()
         && let Some(pointer) = resp.interact_pointer_pos()
@@ -1199,7 +1477,28 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         let at = layout.hit(pointer - origin);
         let on = layout.char_under(pointer - origin).unwrap_or(at);
         let (pressed, shift) = ui.input(|i| (i.pointer.primary_pressed(), i.modifiers.shift));
-        let object = if pressed && !shift {
+        // A press on a strip that grows a table is the strip's (`grow_table`).
+        let local = (pointer - origin).to_pos2();
+        let on_strip = grow.and_then(|place| layout.grow_strips(place)).is_some_and(|(right, below)| right.contains(local) || below.contains(local));
+        let pressed = pressed && !on_strip;
+        // A press in a table's cell types in it; one on its outline takes the whole table.
+        if pressed
+            && !shift
+            && let Some((place, cell)) = layout.cell_hit(pointer - origin)
+        {
+            st.cell = Some(CellEdit { place, cell, changed: false, new: true, click: Some(pointer) });
+            st.carried.clear();
+            st.anchor = None;
+            // (The table is selected for the commands that act on it, not for the owner: the
+            // primary selection is not given the whole table for a click in a cell.)
+            let _ = app.execute("compose.select", json!({"from": place, "to": place + 1}));
+            own(app, which, &mut st, None);
+        } else if pressed {
+            st.cell = None;
+            st.carried.clear();
+        }
+        let in_cell = st.cell.is_some();
+        let object = if pressed && !shift && !in_cell {
             layout.picture_hit(pointer - origin).map(|(place, _, _)| place).or_else(|| layout.table_hit(pointer - origin))
         } else {
             None
@@ -1209,7 +1508,9 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             Unit::Word => layout.word_ends(on),
             Unit::Paragraph => layout.paragraph_ends(at),
         };
-        let asked = if let Some(place) = object {
+        let asked = if in_cell {
+            None
+        } else if let Some(place) = object {
             st.anchor = None;
             resp.request_focus();
             select(place, place + 1)
@@ -1261,7 +1562,18 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     if resp.hovered() && editable {
         ctx.set_cursor_icon(egui::CursorIcon::Text);
         if let Some(url) = ui.input(|i| i.pointer.hover_pos()).and_then(|p| layout.link_at(p - origin)) {
-            resp.clone().on_hover_text(url);
+            // A plain click edits the link's text, so the link is followed with the command key
+            // held, as in Outlook and Word; the tip says so under the address.
+            let (held, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+            if held {
+                ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if held && !shift && resp.clicked() {
+                ctx.open_url(egui::OpenUrl::new_tab(url.clone()));
+            }
+            let key = if ctx.os() == egui::os::OperatingSystem::Mac { "\u{2318}" } else { "Ctrl" };
+            let how = crate::i18n::fmt(tl!("{key}+click to open the link"), &[("key", key)]);
+            resp.clone().on_hover_text(format!("{url}\n{how}"));
         }
     }
     // A right click: the caret goes where it is, unless that is on the selection; then the text's
@@ -1320,7 +1632,18 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     }
 
     // The keyboard.
-    let focused = editable && (resp.has_focus() || ctx.memory(|m| m.has_focus(id)));
+    // (While a cell is being written in, the keyboard is the cell's, from the frame its press
+    // began it: the body never takes what is typed for it, which would replace the table.)
+    let focused = editable && st.cell.is_none() && (resp.has_focus() || ctx.memory(|m| m.has_focus(id)));
+    // What was typed after an undo that took the table away, in the frame of the undo: the
+    // message's, before what this frame brings.
+    if focused && !st.carried.is_empty() {
+        let carried = std::mem::take(&mut st.carried);
+        ui.input_mut(|i| {
+            let now = std::mem::replace(&mut i.events, carried);
+            i.events.extend(now);
+        });
+    }
     // Coming back to the window: the system's input method is armed again (some desktops leave
     // it off after the window was left, and then nothing typed arrives), and what it was
     // composing when the window was left is forgotten.
@@ -1347,7 +1670,9 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             let mut gif_html: Option<String> = None;
             let asked = match event {
                 // (A space may start a list, #973: the engine looks at the paragraph.)
-                Event::Text(text) if text == " " => ask("compose.type", json!({"text": text, "autoList": true, "autoCapitalize": true})),
+                Event::Text(text) if text == " " => {
+                    ask("compose.type", json!({"text": text, "autoList": true, "autoLink": true, "autoCapitalize": true}))
+                }
                 Event::Text(text) if !text.is_empty() => ask("compose.type", json!({"text": text})),
                 Event::Ime(egui::ImeEvent::Commit(text)) => {
                     st.preedit.clear();
@@ -1467,7 +1792,8 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                         crate::web_gif::start(app, &ctx, compose, picture, &html);
                     }
                 }
-                st.spelling_typed_until = if command == "compose.type" { spelling_time + spelling::TYPING_PAUSE } else { 0.0 };
+                st.spelling_typed_until =
+                    if matches!(command, "compose.type" | "compose.delete") { spelling_time + spelling::TYPING_PAUSE } else { 0.0 };
                 own(app, which, &mut st, Some(command));
             }
         }
@@ -1490,7 +1816,10 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     layout.visible = Some(clip);
     let fill = ui.visuals().selection.bg_fill;
     let fill = if focused { fill } else { fill.gamma_multiply(0.55) };
-    let first = layout.paras.partition_point(|p| origin.y + p.top + p.height() < clip.min.y);
+    let first = layout.paras.partition_point(|p| origin.y + p.top + p.flow() < clip.min.y);
+    // A signature's picture beside the text takes no height of its own: drawn while any of it shows.
+    let first =
+        layout.lead.filter(|&l| l < first && layout.paras.get(l).is_some_and(|p| origin.y + p.top + p.height() >= clip.min.y)).unwrap_or(first);
     let mut checks = 0;
     let mut marks = 0;
     let as_you_type = app.ui.check_spelling_as_you_type;
@@ -1509,7 +1838,11 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         }
         // As-you-type off: no squiggles and no background checks. Find next and the menu check on demand.
         if as_you_type && let Some(locale) = spelling_locale.as_deref() {
-            if p.needs_spelling(locale, spelling_time, spelling_rev) {
+            // The paragraph being typed in waits for a pause in the typing: checked whole at
+            // every key, a long one held each key back (#2907). A frame is due when the pause
+            // ends (`spelling_typed_until`), and it is checked then.
+            let typed_in = typing && sel.head >= p.start && sel.head <= p.end();
+            if !typed_in && p.needs_spelling(locale, spelling_time, spelling_rev) {
                 if checks < 8 {
                     p.ensure(app, locale, spelling_time);
                     checks += 1;
@@ -1535,8 +1868,14 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             let rect = table.rect.translate(at.to_vec2());
             table.grid.paint(painter, rect.min, &t, app.ui.show_formatting_marks.then_some(t.blue));
             let index = p.start + table.local;
-            if sel.start() <= index && sel.end() > index {
-                painter.rect_stroke(rect, 0.0, Stroke::new(2.0, fill), egui::StrokeKind::Inside);
+            // A selected table is tinted all over and outlined, in the colours of a selection (a
+            // table a cell of which is being typed in is selected only for the commands on it).
+            let typed_in = st.cell.is_some_and(|c| c.place == index);
+            if sel.start() <= index && sel.end() > index && !typed_in {
+                let (tint, edge) =
+                    if focused { (t.text_selection, t.selection_edge) } else { (t.text_selection.gamma_multiply(0.55), t.selection_edge_unfocused) };
+                painter.rect_filled(rect, 0.0, tint);
+                painter.rect_stroke(rect, 0.0, Stroke::new(2.0, edge), egui::StrokeKind::Inside);
             }
         }
         for b in &p.pictures {
@@ -1561,15 +1900,16 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         }
         let row = p.galley.rows.first().map_or(Rect::from_min_size(at, vec2(0.0, p.height())), |r| r.rect().translate(at.to_vec2()));
         let ink = if plain { t.text } else { p.source.runs.first().map_or(t.text, |r| if r.style.link.is_some() { t.accent_text } else { t.text }) };
-        let size = if plain { BASE_SIZE } else { on_screen(p.source.runs.first().and_then(|r| r.style.size)) };
+        let size = zoom * if plain { BASE_SIZE } else { on_screen(p.source.runs.first().and_then(|r| r.style.size)) };
         // The marker stands in the last step of the indent: a bullet of the level's kind (filled
         // circle, open circle, square, and round again), or the item's number.
-        let step = origin.x + p.indent() - INDENT;
+        let last_step = INDENT * zoom;
+        let step = origin.x + p.indent() - last_step;
         match p.source.list {
             ListKind::None => {}
             ListKind::Bullet => {
-                let c = pos2(step + INDENT * 0.45, row.center().y);
-                let r = (size * 0.19).clamp(2.0, 5.0);
+                let c = pos2(step + last_step * 0.45, row.center().y);
+                let r = (size * 0.19).clamp(2.0, 5.0 * zoom.max(1.0));
                 match p.source.level % 3 {
                     0 => {
                         painter.circle_filled(c, r, ink);
@@ -1583,7 +1923,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 }
             }
             ListKind::Numbered => {
-                painter.text(pos2(step + INDENT - 7.0, row.center().y), Align2::RIGHT_CENTER, format!("{}.", p.number), regular(size), ink);
+                painter.text(pos2(step + last_step - 7.0 * zoom, row.center().y), Align2::RIGHT_CENTER, format!("{}.", p.number), regular(size), ink);
             }
         }
     }
@@ -1591,7 +1931,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     layout.spelling_marks = marks;
     if layout.len() == 0 && !focused {
         let hint = if which == Which::Message { tl!("Write your message") } else { tl!("Write your signature") };
-        painter.text(origin, Align2::LEFT_TOP, hint, regular(BASE_SIZE), t.text_disabled);
+        painter.text(origin, Align2::LEFT_TOP, hint, regular(BASE_SIZE * zoom), t.text_disabled);
     }
     // The selected picture: a frame, and the corners that size it.
     if let Some((pid, r)) = layout.selected_picture(sel) {
@@ -1613,7 +1953,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
             painter.line_segment([caret.center_top(), caret.center_bottom()], Stroke::new(1.5, t.text));
         } else {
             // What the input method is composing, over the text at the caret until it is typed.
-            let galley = ctx.fonts_mut(|f| f.layout_no_wrap(st.preedit.clone(), regular(BASE_SIZE), t.text));
+            let galley = ctx.fonts_mut(|f| f.layout_no_wrap(st.preedit.clone(), regular(BASE_SIZE * zoom), t.text));
             let r = Rect::from_min_size(caret.left_top(), galley.size());
             painter.rect_filled(r.expand(1.0), 2.0, t.input);
             painter.galley(r.min, galley, t.text);
@@ -1632,12 +1972,200 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     if reveal {
         ui.scroll_to_rect(caret.expand2(vec2(2.0, 6.0)), None);
     }
+    if editable {
+        type_in_cell(app, ui, which, &mut st, &layout, origin, &resp);
+        if let Some(place) = grow {
+            grow_table(app, ui, which, &mut st, &layout, origin, place, resp.id);
+        }
+    } else {
+        st.cell = None;
+        st.carried.clear();
+    }
     drop(layout);
     if editable {
         own(app, which, &mut st, None);
         settle(app, ui, which, &mut st);
     }
     ctx.data_mut(|d| d.insert_temp(state_id, st));
+}
+
+/// The strips at the right of the table at `place` and under it, with a + on each: a click adds
+/// a column or a row there, as one step of undo. A cell being typed in stays so.
+#[allow(clippy::too_many_arguments)]
+fn grow_table(app: &mut MailApp, ui: &mut Ui, which: Which, st: &mut State, layout: &Layout, origin: egui::Pos2, place: usize, body: egui::Id) {
+    let Some((right, below)) = layout.grow_strips(place) else { return };
+    let ctx = ui.ctx().clone();
+    let t = Tokens::get(&ctx);
+    for (rect, column) in [(right, true), (below, false)] {
+        let rect = rect.translate(origin.to_vec2());
+        let resp = ui.interact(rect, body.with(("grow", place, column)), Sense::click());
+        let resp = resp.on_hover_text(if column { tl!("Add a column") } else { tl!("Add a row") });
+        let fill = if resp.hovered() { t.accent_soft } else { t.hover_subtle };
+        let ink = if resp.hovered() { t.accent_soft_text } else { t.text };
+        ui.painter().rect(rect, 2.0, fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "+", egui::FontId::proportional(13.0), ink);
+        if resp.clicked() {
+            let command = if column { "compose.addTableColumn" } else { "compose.addTableRow" };
+            if app.execute(command, json!({"at": place})).is_ok() {
+                own(app, which, st, Some(command));
+                ctx.request_repaint();
+            }
+        }
+    }
+}
+
+/// What ends a run of typing in a cell: a Tab (`true`: with Shift), or the message's undo or
+/// redo.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum CellStop {
+    Tab(bool),
+    History(&'static str),
+}
+
+/// What `event` is, when it ends a run of typing in a cell. (Redo is asked first: the chord for
+/// undo would take Shift with it.)
+fn cell_stop(event: &egui::Event) -> Option<CellStop> {
+    let egui::Event::Key { key, pressed: true, modifiers, .. } = event else { return None };
+    match key {
+        Key::Tab if !modifiers.command && !modifiers.alt && !modifiers.ctrl => Some(CellStop::Tab(modifiers.shift)),
+        Key::Z if modifiers.matches_logically(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT) => Some(CellStop::History("compose.redo")),
+        Key::Y if modifiers.matches_logically(egui::Modifiers::COMMAND) => Some(CellStop::History("compose.redo")),
+        Key::Z if modifiers.matches_logically(egui::Modifiers::COMMAND) => Some(CellStop::History("compose.undo")),
+        _ => None,
+    }
+}
+
+/// The input of a frame in a cell, cut at the first Tab, undo or redo: that one is taken out
+/// and given back, what came before it stays for the cell, and what typing came after it is
+/// taken out too, in its order, for the frames after (each one to the cell that is open then).
+fn cut_at_stop(events: &mut Vec<egui::Event>) -> (Option<CellStop>, Vec<egui::Event>) {
+    let Some((at, stop)) = events.iter().enumerate().find_map(|(at, e)| Some((at, cell_stop(e)?))) else { return (None, Vec::new()) };
+    let after = events.split_off(at.saturating_add(1));
+    events.truncate(at);
+    let typing = |e: &egui::Event| {
+        matches!(
+            e,
+            egui::Event::Text(_) | egui::Event::Key { .. } | egui::Event::Paste(_) | egui::Event::Copy | egui::Event::Cut | egui::Event::Ime(_)
+        )
+    };
+    let (later, others): (Vec<_>, Vec<_>) = after.into_iter().partition(typing);
+    events.extend(others);
+    (Some(stop), later)
+}
+
+/// The box of the table cell being typed in, over that cell, and what is typed there.
+fn type_in_cell(app: &mut MailApp, ui: &mut Ui, which: Which, st: &mut State, layout: &Layout, origin: egui::Pos2, body_resp: &egui::Response) {
+    let Some(mut edit) = st.cell else {
+        st.carried.clear();
+        return;
+    };
+    let ctx = ui.ctx().clone();
+    let t = Tokens::get(&ctx);
+    let id = body_resp.id.with(("cell", edit.place, edit.cell));
+    let found = layout.cell_box(edit.place, edit.cell, false);
+    let table = body(app, which).filter(|(_, plain)| !plain).and_then(|(b, _)| b.text().table_at(edit.place).cloned());
+    let (Some((rect, _)), Some(table)) = (found, table) else {
+        let (stop, _) = ui.input_mut(|i| cut_at_stop(&mut i.events));
+        cell_history(app, which, st, if let Some(CellStop::History(command)) = stop { Some(command) } else { None }, &ctx);
+        // The table is gone (an undo took it away): the writing goes on in the message.
+        st.cell = None;
+        st.carried.clear();
+        body_resp.request_focus();
+        return;
+    };
+    if edit.new {
+        ctx.memory_mut(|m| m.request_focus(id));
+    }
+    // What was typed after a Tab, an undo or a redo in a frame before, once the box has the
+    // keyboard: before what this frame brings, in the order it was typed.
+    let replay = !st.carried.is_empty() && ctx.memory(|m| m.has_focus(id));
+    let carried = if replay { std::mem::take(&mut st.carried) } else { Vec::new() };
+    // Tab and Shift+Tab go from cell to cell, and undo and redo are the message's (the box's own
+    // history never sees them), once what came before them was typed in this cell: one of them
+    // a frame, and what comes after it waits for the next frame.
+    let (stop, later) = ui.input_mut(|i| {
+        if !carried.is_empty() {
+            let now = std::mem::replace(&mut i.events, carried);
+            i.events.extend(now);
+        }
+        cut_at_stop(&mut i.events)
+    });
+    let history = if let Some(CellStop::History(command)) = stop { Some(command) } else { None };
+    let tab = if let Some(CellStop::Tab(back)) = stop { Some(back) } else { None };
+    let click = edit.click.take();
+    let Some((typed, resp)) = table::edit_cell(ui, id, &table, edit.cell, rect.translate(origin.to_vec2()), click, &t) else {
+        cell_history(app, which, st, history, &ctx);
+        st.cell = None;
+        st.carried.clear();
+        return;
+    };
+    // (Escape is the cell's: it leaves the cell, not the message.)
+    crate::keys::hold_escape(&ctx, ui.layer_id(), id);
+    let (row, cell) = edit.cell;
+    // Only a change of the text is a change: a frame whose typing left it as it was does not
+    // make the next one join the step of an earlier visit to this cell.
+    if let Some(text) = typed.filter(|text| table.cell_text(row, cell).as_ref() != Some(text)) {
+        let params = json!({"at": edit.place, "row": row, "cell": cell, "text": text, "more": edit.changed});
+        if app.execute("compose.setTableCell", params).is_ok() {
+            edit.changed = true;
+            own(app, which, st, Some("compose.setTableCell"));
+            ctx.request_repaint();
+        }
+    }
+    st.carried.extend(later);
+    if !st.carried.is_empty() {
+        ctx.request_repaint();
+    }
+    // Undo and redo after what was typed before them in the frame, so that they undo it too.
+    if cell_history(app, which, st, history, &ctx) {
+        // (What is typed next is a step of its own.)
+        edit.changed = false;
+        // An undo that took the table or the cell away: the message has the keyboard at once.
+        let there = body(app, which)
+            .filter(|(_, plain)| !plain)
+            .and_then(|(b, _)| b.text().table_at(edit.place).map(|t| t.rows().get(row).and_then(|r| r.get(cell)).is_some()))
+            .unwrap_or(false);
+        if !there {
+            // (What was typed after the undo goes into the message in the next frame.)
+            st.cell = None;
+            body_resp.request_focus();
+            ctx.request_repaint();
+            return;
+        }
+    }
+    if let Some(back) = tab
+        && let Some((_, Some(cell))) = layout.cell_box(edit.place, edit.cell, back)
+    {
+        st.cell = Some(CellEdit { place: edit.place, cell, changed: false, new: true, click: None });
+        ctx.request_repaint();
+        return;
+    }
+    if !edit.new && resp.lost_focus() {
+        st.cell = None;
+        st.carried.clear();
+        if crate::keys::take_escape_any(&ctx, ui.layer_id()) {
+            body_resp.request_focus();
+        }
+        return;
+    }
+    // (The press that began it went down before the box was there: it holds on to the keyboard
+    // until the button is up again and the box has it.)
+    if edit.new && resp.has_focus() && ctx.input(|i| !i.pointer.primary_down() && !i.pointer.primary_released()) {
+        edit.new = false;
+    } else if edit.new {
+        ctx.request_repaint();
+    }
+    st.cell = Some(edit);
+}
+
+/// Run the message's undo or redo pressed in a cell (`command`); whether one was pressed.
+fn cell_history(app: &mut MailApp, which: Which, st: &mut State, command: Option<&str>, ctx: &egui::Context) -> bool {
+    let Some(command) = command else { return false };
+    if app.execute(command, json!({})).is_ok() {
+        own(app, which, st, Some(command));
+    }
+    ctx.request_repaint();
+    true
 }
 
 /// Whose the selection is, after the body ran `command` for the pointer or the keys (`None`:
@@ -1821,8 +2349,27 @@ fn paint_selection(painter: &egui::Painter, p: &Para, at: egui::Pos2, sel: Selec
             (None, true) => Some(sliver(x1)),
             (r, false) => r,
         };
-        if let Some(r) = shown {
-            painter.rect_filled(r, 0.0, fill);
+        let Some(r) = shown else { continue };
+        // A selected table is marked over itself when it is drawn: neither it nor the room kept
+        // at its right for its strip is painted here, so no bar of the selection stands beside it.
+        let mut skip: Vec<(f32, f32)> = p
+            .tables
+            .iter()
+            .filter(|b| (lo..hi).contains(&b.local))
+            .map(|b| b.rect.translate(at.to_vec2()))
+            .filter(|t| t.min.y < r.max.y && t.max.y > r.min.y)
+            .map(|t| (t.min.x, t.max.x + GROW_GAP + GROW_STRIP))
+            .collect();
+        skip.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut from = r.min.x;
+        for (start, end) in skip {
+            if start > from {
+                painter.rect_filled(Rect::from_min_max(pos2(from, r.min.y), pos2(start.min(r.max.x), r.max.y)), 0.0, fill);
+            }
+            from = from.max(end);
+        }
+        if r.max.x > from {
+            painter.rect_filled(Rect::from_min_max(pos2(from, r.min.y), r.max), 0.0, fill);
         }
     }
 }
@@ -1868,7 +2415,7 @@ fn key_press(layout: &Layout, st: &mut State, sel: Selection, plain: bool, key: 
         let caret = layout.caret(head);
         let column = *st.column.get_or_insert(caret.center().x);
         let y = if dy < 0.0 { caret.min.y + dy } else { caret.max.y + dy };
-        layout.hit(vec2(column, y))
+        layout.hit_toward(vec2(column, y), dy < 0.0)
     };
     let asked = match key {
         Key::B | Key::I | Key::U if chord && !m.shift => {
@@ -1926,8 +2473,10 @@ fn key_press(layout: &Layout, st: &mut State, sel: Selection, plain: bool, key: 
         Key::Home => to(if m.ctrl || m.command { 0 } else { layout.line_ends(head).0 }),
         Key::End => to(if m.ctrl || m.command { len } else { layout.line_ends(head).1 }),
         // Shift+Enter is a line break inside the paragraph; Enter starts another paragraph.
-        Key::Enter if m.shift && !m.command && !m.alt => ask("compose.type", json!({"text": LINE_BREAK.to_string(), "autoCapitalize": true})),
-        Key::Enter if !m.command && !m.alt => ask("compose.type", json!({"text": "\n", "autoCapitalize": true})),
+        Key::Enter if m.shift && !m.command && !m.alt => {
+            ask("compose.type", json!({"text": LINE_BREAK.to_string(), "autoLink": true, "autoCapitalize": true}))
+        }
+        Key::Enter if !m.command && !m.alt => ask("compose.type", json!({"text": "\n", "autoLink": true, "autoCapitalize": true})),
         Key::Backspace if sel.is_empty() && word && head > 0 => ask("compose.delete", json!({"from": layout.word_left(head), "to": head})),
         Key::Backspace => ask("compose.delete", json!({})),
         // (At the end, nothing: not the paragraph break before a signature that isn't shown.)
@@ -1972,6 +2521,18 @@ mod spreadsheet_tests;
 #[cfg(test)]
 #[path = "formatting_marks_tests.rs"]
 mod formatting_marks_tests;
+
+#[cfg(test)]
+#[path = "signature_beside_tests.rs"]
+mod signature_beside_tests;
+
+#[cfg(test)]
+#[path = "light_page_tests.rs"]
+mod light_page_tests;
+
+#[cfg(test)]
+#[path = "zoom_tests.rs"]
+mod zoom_tests;
 
 /// The HTML is one picture and nothing else that reads (a browser's Copy Image, #1217). A table
 /// or a rule (whose words `Block::text` doesn't hold) or a second picture is more than the one

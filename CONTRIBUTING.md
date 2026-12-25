@@ -1,6 +1,6 @@
 # Contributing to MailCraft
 
-> **Status:** current · **Written:** 2026-10-15 · **Last updated:** 2026-11-23 · **Change:** patch
+> **Status:** current · **Written:** 2026-10-15 · **Last updated:** 2026-12-08 · **Change:** patch
 
 Thank you for wanting to help. MailCraft holds people's mail, so the way work comes in matters as
 much as the work.
@@ -76,6 +76,17 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
 - **Security fixes: a fix for a security finding comes with a test that covers every site of its
   root cause**, not only the one that was reported: a table over every command, reader or writer
   of that kind, built so that one added later without the fix fails it.
+- **Every change meets CASA and DASA at least, and checking that is the job of whoever raises the
+  pull request**, before a reviewer sees it. Go through the security baseline gate in
+  [`AGENTS.md`](AGENTS.md#security-baseline-gate) against
+  [`docs/casa-requirements.md`](docs/casa-requirements.md) (sign-in, secrets, connections,
+  anything read from outside, the control port or MCP, dependencies, logs, packaging and the rest
+  of its table), update the rows when how they are met changes, and put the gate's report in the
+  pull request. A change may not erode the floor: no row's status lowered, no evidence removed, no
+  N/A widened, no new way to turn a control off
+  ([Before you raise a pull request](docs/casa-requirements.md#before-you-raise-a-pull-request)).
+  Leaving one unmet in what the change introduces blocks it. A problem that was there before
+  doesn't: highlight it in the report.
 - **Tests go in files of their own**: `tests.rs`, `<name>_tests.rs` or a `tests/` directory,
   brought in with `#[cfg(test)] mod <name>_tests;`, not an inline `mod tests { … }` in a source
   file. Code scanning ([`.github/codeql/codeql-config.yml`](.github/codeql/codeql-config.yml))
@@ -95,19 +106,26 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
 
 `ci-ok` is the check a pull request must pass (with `cla`). CI runs in tiers:
 
+- **Every run** scans the tree for secrets (`secrets`: gitleaks, `.gitleaks.toml`), and a pull request's
+  `quick` also refuses a security baseline status that got worse, unless the baseline records it
+  as found in code that was already there. A secret that was there before is a warning, not a
+  failure. A pull request is held to the
+  exceptions already on `main` as well as its own, so a new one is merged first, by itself.
 - **A pull request** runs `quick` at once: the cheap checks of `cargo xtask ci` (formatting, SPDX
   lines, the catalogues, the fragments…), so a stale `.po` or a fragment that won't join fails in
   a few minutes. Beside it, the tests of the packages it changes and of every package that depends
-  on them, on Linux, macOS and Windows (`cargo xtask affected` turns the changed files into a
+  on them, on Linux and Windows (`cargo xtask affected` turns the changed files into a
   nextest filter; the run's log and summary say what it selected and why). A translation alone
   (`crates/i18n/po/` and documentation) runs on Linux only; the Android app's own files run its job
   and no Rust tests; documentation alone runs `quick` only. The check of the phone binding for
   Android runs when something it is built from changes.
-- **The whole suite** runs on every system when the pull request changes what every package is
+- **The whole suite** runs on Linux and Windows when the pull request changes what every package is
   built from (`Cargo.lock`, the root `Cargo.toml`, the toolchain, `.cargo/`, `.config/`, `xtask/`,
   `.github/workflows/`, `.github/scripts/`) or a file outside every package, on every push to
-  `main`, and on a run by hand. The merge queue runs the whole suite on Linux alone: macOS's
-  runners are scarce, and the push to `main` after the merge runs every system.
+  `main`, and on a run by hand. **macOS runs in the merge queue alone**, which runs the whole suite
+  on Linux, macOS and Windows before anything reaches `main`: macOS's runners are few and shared by
+  every UCSLabs repository, so a busy pull request queue here can't hold up another repository's
+  release. A change that breaks only macOS is caught there and leaves the queue.
 - **Label a pull request `full-ci`** to run the whole suite on it: adding the label starts the run.
 - **On a schedule:** coverage (nightly and on `main`, no longer on pull requests), FreeBSD and
   Windows on Arm (nightly), fuzzing of every reader (weekly, and on a pull request that changes
@@ -156,6 +174,11 @@ issue the maintainers read. Don't press it to try the window out: build with
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-22 | minor | A change goes through the security baseline gate (CASA and DASA), and its report goes in the pull request |
+| 2026-12-19 | minor | Every change meets CASA, checked by whoever raises the pull request before review, which says which controls it touches; no change may erode the floor |
+| 2026-12-15 | minor | Security changes meet CASA at least: checked against `docs/casa-requirements.md`, their rows updated |
+| 2026-12-08 | patch | macOS runs in the merge queue alone, on the whole suite; pull requests and the push to `main` run Linux and Windows |
+| 2026-12-01 | minor | Commits and pull requests carry no AI co-author trailer and are never authored as an AI; AI help is credited with the line "Human-reviewed, AI-assisted, nobody's mailbox harmed." |
 | 2026-11-23 | patch | `cargo xtask ci` runs `text-part`: a message's text part read as it is only where `xtask/text-part-readers.txt` says why |
 | 2026-11-20 | minor | New interface texts in a pull request are translated in every catalogue and marked `#, fuzzy`; left empty, they don't block a review |
 | 2026-11-17 | patch | The merge queue runs the whole suite on Linux alone; the push to `main` runs every system |

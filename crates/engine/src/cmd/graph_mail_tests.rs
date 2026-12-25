@@ -341,7 +341,7 @@ fn answered_and_forwarded_set_here_survive_a_delta() {
     let (mut s, account) = session();
     take(&mut s, account, listed(server(), true));
     let page = |read: bool| {
-        let server = ServerMessage { id: "AAkM1".into(), folder: "in".into(), read, ..Default::default() };
+        let server = ServerMessage { id: "AAkM1".into(), folder: "in".into(), read: Some(read), ..Default::default() };
         let message = GraphMessage { server, subject: "Budget".into(), ..Default::default() };
         GraphMailResult {
             email: ACCOUNT_EMAIL.into(),
@@ -358,10 +358,10 @@ fn answered_and_forwarded_set_here_survive_a_delta() {
     assert_eq!((m.answered, m.forwarded, m.read), (true, true, true));
 }
 
-/// A folder moved under another parent there goes last there, not where it was among the old
-/// siblings (#1514).
+/// A folder moved under another parent there loses its place among the old siblings (#1514):
+/// it goes among the new ones by its name (#1960).
 #[test]
-fn a_folder_moved_there_goes_last_under_its_new_parent() {
+fn a_folder_moved_there_goes_among_its_new_siblings_by_name() {
     let (mut s, account) = session();
     take(&mut s, account, listed(server(), true));
     let projects = s.mailbox.folder_by_server(account, "pr").unwrap();

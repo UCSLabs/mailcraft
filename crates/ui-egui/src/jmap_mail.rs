@@ -53,7 +53,7 @@ pub struct JmapJob {
     pub request: JmapMailRequest,
     /// The password, or the bearer token when [`JmapMailRequest::bearer`] says so; empty when the
     /// host holds the credential itself.
-    pub secret: String,
+    pub secret: mailcraft_model::secret::Secret,
     /// Set when the owner stops the run (Cancel): it stops before its next request.
     pub cancel: Arc<AtomicBool>,
 }
@@ -62,8 +62,68 @@ pub struct JmapJob {
 pub struct JmapFetchJob {
     pub request: JmapFetchRequest,
     /// As for a run ([`JmapJob::secret`]).
-    pub secret: String,
+    pub secret: mailcraft_model::secret::Secret,
     pub cancel: Arc<AtomicBool>,
+}
+
+/// A picture a message of the account has on the web, which the host is to have the account's server
+/// fetch ([`crate::Services::jmap_pictures`], #1524).
+pub struct JmapPictureJob {
+    /// The account: its address, its session's, and how its secret is sent.
+    pub email: String,
+    pub session: String,
+    pub bearer: bool,
+    /// As for a run ([`JmapJob::secret`]); empty also when none was typed yet.
+    pub secret: mailcraft_model::secret::Secret,
+    /// The picture's address, as the message gave it.
+    pub url: String,
+    /// Whether the host may look in and keep it in its picture cache ([`crate::Services::pictures`]).
+    pub keep: bool,
+    /// Why the server is **not to be asked** now, when it isn't: it turned the credential down, or asked to
+    /// be left alone. The host then looks in its picture cache alone, and this is its answer otherwise.
+    pub hold: Option<NoPicture>,
+}
+
+/// Why a picture didn't come through the account's server. What each says reads on after
+/// "couldn't be downloaded:".
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoPicture {
+    /// No password or token at hand: nothing was sent.
+    SignIn,
+    /// The server turned the password or token down when the account's session was asked for: the account is
+    /// signed out, as when a run is turned down.
+    Refused,
+    /// It let the session be read, and answered the picture's own request as if the password or token were no
+    /// good. That may be what the picture's host said, passed on, so the account stays signed in: only its
+    /// pictures wait, until it has another secret or a Send/Receive went well with this one.
+    Denied,
+    /// The server asks to be left alone, for so many seconds when it said so.
+    Busy(Option<u32>),
+    TooLarge,
+    Unreachable,
+    /// The server couldn't, or wouldn't.
+    Failed,
+    /// The server doesn't offer to, and the host can't download pictures itself (the browser).
+    NotOffered,
+    /// The server doesn't offer to, and the host's own download failed: why, in the host's words.
+    Direct(String),
+}
+
+impl NoPicture {
+    /// In the window's language: our own words, nothing the server said, no address.
+    pub fn words(self) -> String {
+        match self {
+            NoPicture::Direct(why) => return why,
+            NoPicture::SignIn | NoPicture::Refused => tl!("the account isn't signed in: press Send/Receive, then try again"),
+            NoPicture::Denied => tl!("the account's server refused to download it: press Send/Receive, then try again"),
+            NoPicture::Busy(_) => tl!("the account's server is being asked too often just now: try again later"),
+            NoPicture::TooLarge => tl!("it is too large to show"),
+            NoPicture::Unreachable => tl!("the account's server couldn't be reached"),
+            NoPicture::Failed => tl!("the account's server couldn't download it"),
+            NoPicture::NotOffered => tl!("the account's server doesn't download pictures, and this build can't"),
+        }
+        .to_string()
+    }
 }
 
 impl MailApp {
@@ -74,7 +134,7 @@ impl MailApp {
         if held {
             return Some(String::new());
         }
-        self.passwords.get(&account).cloned()
+        self.passwords.get(&account).map(|p| p.to_string())
     }
 
     /// The server of the JMAP account `account` turned its secret down: it is forgotten, the next
@@ -87,13 +147,23 @@ impl MailApp {
         self.note_sign_in_needed(account, true);
         self.forget_password_turned_down(account, used);
         self.jmap_refused.insert(account);
+        self.remote_pictures.refusal_heard(account);
+    }
+
+    /// The owner is told that the server of `account` turned its sign-in down, in the status bar and in the
+    /// account's problems, when no run of its own says so.
+    pub(crate) fn say_turned_down(&mut self, account: Id) {
+        let name = self.session.mailbox.account(account).map(|a| a.name.clone()).unwrap_or_default();
+        let said = mailcraft_i18n::said!("The server turned down the sign-in for {name}: sign in again", name);
+        self.status(said.in_lang(crate::i18n::current()));
+        self.note_said_problems(account, vec![said], true);
     }
 
     /// A Send/Receive of the JMAP account `account`; `p` may carry the password the owner has
     /// just typed. Asks for it the first time, unless the host holds the credential.
     pub(crate) fn start_jmap_mail(&mut self, account: Id, quiet: bool, p: &Value) -> Result<Value, String> {
         if let Some(typed) = p.get("password").and_then(Value::as_str).filter(|typed| !typed.is_empty()) {
-            self.passwords.insert(account, typed.to_string());
+            self.passwords.insert(account, typed.into());
         }
         // The owner asked: a credential turned down before is tried again.
         if !quiet {
@@ -111,9 +181,10 @@ impl MailApp {
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
         self.services.sync_cancel.store(false, Ordering::Relaxed);
+        self.remote_pictures.run_started(account, &secret);
         // What it sends is marked so, on disk, before it leaves (AU3-26).
-        let secret_sent = secret.clone();
-        let pieces = self.hand_jmap(account, JmapJob { request, secret, cancel: self.services.sync_cancel.clone() })?;
+        let secret_sent: mailcraft_model::secret::Secret = secret.as_str().into();
+        let pieces = self.hand_jmap(account, JmapJob { request, secret: secret.into(), cancel: self.services.sync_cancel.clone() })?;
         self.sync_refused = false;
         self.sync_signer = self.signer(account);
         // (Empty when the host holds the credential: nothing of ours to forget.)
@@ -184,6 +255,7 @@ impl MailApp {
                 }
             };
             let (last, mut whole) = (!piece.partial, piece.whole);
+            let went_well = piece.whole;
             // Another mailbox took the place of the one the run was for: its accounts are other
             // accounts, whatever their ids and addresses, and what the run brings is nobody's. The
             // run is called off, and what comes of it until its end is thrown away.
@@ -248,11 +320,16 @@ impl MailApp {
                     let used = self.sync_sent.clone();
                     self.jmap_secret_refused(account, used.as_deref());
                 }
-            } else if whole {
-                // And nothing is left of the last run's problems, nor of a sign-in turned down.
-                self.note_sync_problems(account, &[], true);
-                if ours {
-                    self.note_sign_in_needed(account, false);
+            } else {
+                if went_well {
+                    self.remote_pictures.run_went_well(account);
+                }
+                if whole {
+                    // And nothing is left of the last run's problems, nor of a sign-in turned down.
+                    self.note_sync_problems(account, &[], true);
+                    if ours {
+                        self.note_sign_in_needed(account, false);
+                    }
                 }
             }
             self.sync_sign_in_over();

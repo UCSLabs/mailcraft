@@ -71,8 +71,21 @@ fn restore_access(p: &Path) {
     let _ = p;
 }
 
+/// [`Core::open`] with automatic Send/Receive off: the first round is due at once, and one that
+/// began during a test would hold what `fill` marked as sending.
 fn open(dir: &Dir) -> Arc<Core> {
-    Core::open(FakePlatform::new(), dir.path().to_string()).unwrap()
+    Core::start_stored(
+        FakePlatform::new(),
+        |keep| {
+            let mut s = Session::new(keep.unwrap().open());
+            s.prefs.sync_minutes = 0;
+            s
+        },
+        SendReceive::new(),
+        Some(dir.path().to_string()),
+        &[],
+    )
+    .unwrap()
 }
 
 fn drain(core: &Core) -> Vec<Event> {
@@ -258,6 +271,23 @@ fn a_failed_save_keeps_the_last_good_file_and_says_so() {
     walk(&blobs, 0o700);
     block_on(core.save_now()).unwrap();
     assert_eq!(on_disk(&dir.file()).len(), 4);
+}
+
+#[test]
+fn an_encrypted_mailbox_is_left_where_it_is_and_nothing_is_kept_over_it() {
+    use mailcraft_engine::store::{self, convert, seal};
+    let dir = Dir::new();
+    std::fs::create_dir_all(&dir.0).unwrap();
+    store::save(&dir.file(), &mailcraft_model::Mailbox::with_local_account("", "")).unwrap();
+    let (id, key) = (seal::MailboxId::random().unwrap(), seal::MailboxKey::random().unwrap());
+    convert::encrypt(&dir.file(), id, &key, &Default::default(), &Default::default()).unwrap();
+    store::lock_again(&dir.file()).unwrap();
+    let before = std::fs::read(dir.file()).unwrap();
+    let core = open(&dir);
+    assert!(drain(&core).iter().any(|e| matches!(e, Event::StorageNotice { notice: StorageNotice::NotKept, .. })));
+    fill(&core);
+    assert!(block_on(core.save_now()).is_err());
+    assert_eq!(std::fs::read(dir.file()).unwrap(), before);
 }
 
 #[test]

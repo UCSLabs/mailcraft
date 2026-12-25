@@ -92,15 +92,32 @@ impl MailApp {
             .filter(|a| a.kind != mailcraft_model::AccountKind::Jmap)
             .filter(|a| a.goa.is_none())
             .flat_map(|a| {
-                ["password", "refresh"].map(|kind| Ask {
-                    key: Self::secret_key(kind, a),
-                    // (An Exchange server account is newer than the old names: nothing moves to it;
-                    // nor to either of two accounts with one address: the old name doesn't say
-                    // whose it was, AU3-03.)
-                    old: (migrate && !self.address_shared(&a.email)).then(|| mailcraft_host::secrets::legacy_secret_key_for(kind, a)).flatten(),
+                // The outgoing server's own password is read only where the account has one
+                // (#1089): an account without it never asks the store for a name it can't have.
+                let kinds: &[&str] = if a.outgoing_own_sign_in { &["password", "refresh", "smtp"] } else { &["password", "refresh"] };
+                kinds.iter().map(|kind| {
+                    let kind = *kind;
+                    Ask {
+                        key: Self::secret_key(kind, a),
+                        // (An Exchange server account is newer than the old names: nothing moves to it;
+                        // nor to either of two accounts with one address: the old name doesn't say
+                        // whose it was, AU3-03.)
+                        old: (migrate && kind != "smtp" && !self.address_shared(&a.email))
+                            .then(|| mailcraft_host::secrets::legacy_secret_key_for(kind, a))
+                            .flatten(),
+                    }
                 })
             })
             .collect();
+        // The client secret of an account that signs in with an own identity provider and has one.
+        let clients = self
+            .session
+            .mailbox
+            .accounts
+            .iter()
+            .filter(|a| a.goa.is_none())
+            .filter(|a| a.oauth.as_ref().is_some_and(|o| o.has_secret && o.provider == mailcraft_model::OAuthProvider::Custom));
+        asks.extend(clients.map(|a| Ask { key: Self::secret_key(mailcraft_host::secrets::OAUTH_CLIENT, a), old: None }));
         // What an earlier version filed under a JMAP account's names (a password moved there from
         // its old name, before the filter above) is removed unread, so that none of it stays.
         let forget: Vec<String> = self
@@ -109,7 +126,7 @@ impl MailApp {
             .accounts
             .iter()
             .filter(|a| a.kind == mailcraft_model::AccountKind::Jmap)
-            .flat_map(|a| ["password", "refresh"].map(|kind| Self::secret_key(kind, a)))
+            .flat_map(|a| ["password", "refresh", "smtp"].map(|kind| Self::secret_key(kind, a)))
             .collect();
         // The addresses of the calendars subscribed to, which may hold a secret (#209): kept like a password.
         let subscribed = self
@@ -157,6 +174,7 @@ impl MailApp {
             Err(mpsc::TryRecvError::Disconnected) => None,
         };
         self.secret_read = None;
+        let forgotten = std::mem::take(&mut self.read_forgotten);
         // A mailbox took the place of the one it was started for: its accounts are not these.
         if opening == self.session.openings()
             && let Some(brought) = brought
@@ -165,13 +183,20 @@ impl MailApp {
             // brings anyway, started before its settings changed, is let go if no account's
             // settings give that name, as a password of the servers' own, any more.)
             let dav_now = self.dav_own_secret_keys();
+            let asked = !brought.answers.is_empty();
             for (key, secret) in brought.answers {
                 let stale = key.starts_with(mailcraft_host::secrets::DAV_PASSWORD) && !dav_now.contains(&key);
                 if let Some(secret) = secret.filter(|_| !stale) {
                     // Noted, as one written here is, so that Remove all data finds it whichever
                     // mailbox is open then (AU3-18).
-                    self.index_secret_key(key.clone());
-                    self.secret_cache.insert(key, secret);
+                    // (Forgotten since: gone, or kept by the store and then noted alone.)
+                    let overtaken = forgotten.get(&key);
+                    if matches!(overtaken, None | Some(crate::Overtaken::Stayed)) {
+                        self.index_secret_key(key.clone());
+                    }
+                    if overtaken.is_none() {
+                        self.secret_cache.insert(key, secret.into());
+                    }
                 }
             }
             for key in brought.moved {
@@ -182,6 +207,9 @@ impl MailApp {
             }
             if let Some(trouble) = brought.trouble {
                 self.note_secret_trouble(trouble);
+            } else if asked {
+                // (The store answers: what it said before is over.)
+                self.secrets_trouble = None;
             }
         }
         // The Send/Receive the owner pressed while it was out goes on, with the answer in.
@@ -209,9 +237,14 @@ impl MailApp {
         if a.kind == mailcraft_model::AccountKind::Jmap || a.goa.is_some() {
             return false;
         }
-        if a.oauth.is_some() {
+        if let Some(oauth) = &a.oauth {
             let kept = self.tokens.get(&account).or(self.graph_tokens.get(&account)).is_some_and(|t| !t.refresh.is_empty());
-            !kept && !self.secret_cache.contains_key(&Self::secret_key("refresh", a))
+            // An own provider's client secret is asked for too: a refresh token alone can't be used.
+            let client_missing = oauth.provider == mailcraft_model::OAuthProvider::Custom
+                && oauth.has_secret
+                && !self.client_secrets.contains_key(&account)
+                && !self.secret_cache.contains_key(&Self::secret_key(mailcraft_host::secrets::OAUTH_CLIENT, a));
+            client_missing || !kept && !self.secret_cache.contains_key(&Self::secret_key("refresh", a))
         } else {
             !self.passwords.contains_key(&account) && !self.secret_cache.contains_key(&Self::secret_key("password", a))
         }

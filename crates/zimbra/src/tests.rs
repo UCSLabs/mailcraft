@@ -64,7 +64,7 @@ fn a_first_read_lists_the_folders_of_mail_and_reads_each_from_its_start() {
     assert_eq!((m.subject.as_str(), m.from.email.as_str(), m.server.folder.as_str()), ("Second", "bob@example.org", "2"));
     assert_eq!(
         (m.server.read, m.server.flag, m.message_id.as_str()),
-        (true, mailcraft_model::FlagStatus::Flagged, format!("{second}@example.org").as_str())
+        (Some(true), mailcraft_model::FlagStatus::Flagged, format!("{second}@example.org").as_str())
     );
     assert!(!inbox.iter().flat_map(|p| &p.messages).any(|m| m.subject == "A chat"));
     // Every page went on from the token the run asked from, and the password went once.
@@ -96,8 +96,8 @@ fn a_delta_brings_what_changed_since_the_token_and_what_was_deleted() {
     assert_eq!(changes.len(), 1);
     let page = changes[0];
     assert!(page.last && !page.afresh);
-    let read: Vec<(&str, bool)> = page.messages.iter().map(|m| (m.server.id.as_str(), m.server.read)).collect();
-    assert!(read.contains(&(kept.to_string().as_str(), true)) && read.iter().any(|(id, _)| *id == new.to_string()));
+    let read: Vec<(&str, Option<bool>)> = page.messages.iter().map(|m| (m.server.id.as_str(), m.server.read)).collect();
+    assert!(read.contains(&(kept.to_string().as_str(), Some(true))) && read.iter().any(|(id, _)| *id == new.to_string()));
     assert!(page.removed.contains(&gone.to_string()) && page.removed.contains(&chat.to_string()));
     // Nothing changed: the next delta is empty and the token stays where it is.
     let again = whole(&run(&server, &request(&all.token), PASSWORD));
