@@ -246,8 +246,10 @@ fn a_flagged_message_is_selected_until_its_flag_is_cleared() {
     run(&mut s, "tasks.select", json!({"id": task}));
     run(&mut s, "todo.select", json!({"message": id}));
     assert_eq!((s.sel.task, todo::selected_message(&s)), (None, Some(id)));
+    // Under All a completed one keeps its row, and so stays selected.
+    run(&mut s, "view.taskFilter", json!({"value": "all"}));
     run(&mut s, "mail.complete", json!({"ids": [id]}));
-    assert_eq!(todo::selected_message(&s), Some(id), "a completed one stays selected");
+    assert_eq!(todo::selected_message(&s), Some(id), "a completed one stays selected while it is listed");
     run(&mut s, "mail.clearFlag", json!({"ids": [id]}));
     assert_eq!(s.sel.todo_message, None);
     // A message that isn't flagged, or isn't there, can't be selected.
@@ -337,6 +339,39 @@ fn a_message_the_filter_leaves_out_is_not_selected() {
         let expected = if listed { (None, Some(id)) } else { (Some(task), None) };
         assert_eq!((s.sel.task, s.sel.todo_message), expected, "{code}");
     }
+}
+
+#[test]
+fn a_selected_message_the_filter_hides_is_let_go_of() {
+    let mut s = session();
+    let id = flagged(&s)[0];
+    // Marked complete under Active, its row goes, and the selection with it.
+    assert_eq!(s.view.task_filter, TaskFilter::Active);
+    run(&mut s, "todo.select", json!({"message": id}));
+    run(&mut s, "mail.complete", json!({"ids": [id]}));
+    assert!(!listed_messages(&s, TaskFilter::Active).contains(&id));
+    assert_eq!((s.sel.todo_message, todo::selected_message(&s)), (None, None));
+    // Undo brings back the flag, and the selection there was before.
+    assert!(s.undo());
+    assert_eq!(todo::selected_message(&s), Some(id));
+    run(&mut s, "mail.complete", json!({"ids": [id]}));
+    // Listed again under another filter, it isn't selected again by itself.
+    run(&mut s, "view.taskFilter", json!({"value": "completed"}));
+    assert!(listed_messages(&s, TaskFilter::Completed).contains(&id));
+    assert_eq!((s.sel.todo_message, todo::selected_message(&s)), (None, None));
+    // Another filter chosen lets go of it as well, and going back doesn't select it.
+    run(&mut s, "todo.select", json!({"message": id}));
+    assert_eq!(todo::selected_message(&s), Some(id));
+    run(&mut s, "view.taskFilter", json!({"value": "active"}));
+    assert_eq!((s.sel.todo_message, todo::selected_message(&s)), (None, None));
+    run(&mut s, "view.taskFilter", json!({"value": "completed"}));
+    assert_eq!((s.sel.todo_message, todo::selected_message(&s)), (None, None));
+    // One the filter still shows stays.
+    let other = flagged(&s)[0];
+    run(&mut s, "view.taskFilter", json!({"value": "active"}));
+    run(&mut s, "todo.select", json!({"message": other}));
+    run(&mut s, "view.taskFilter", json!({"value": "all"}));
+    assert_eq!(todo::selected_message(&s), Some(other));
 }
 
 #[test]

@@ -35,7 +35,7 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         CommandSpec::new("todo.select", "Select To-Do Item", "Tasks", select)
             .pure()
-            .params(r#"{"message": number | null} — selects a flagged message in the To-Do List (null selects nothing); a message that isn't flagged, or that the list in view doesn't show (its filter and its account count too), is refused. One marked complete afterwards stays selected, as a task does, though the filter may leave it out"#),
+            .params(r#"{"message": number | null} — selects a flagged message in the To-Do List (null selects nothing); a message that isn't flagged, or that the list in view doesn't show (its filter and its account count too), is refused. One the list stops showing (marked complete under Active, another filter chosen) is no longer selected"#),
         CommandSpec::new("view.todoList", "To-Do List", "Tasks › Current View", todo_list)
             .reads()
             .params(r#"{"value"?: bool (default: toggle)} — true: Tasks shows the To-Do List, the tasks and the flagged messages; false: the tasks alone"#),
@@ -121,15 +121,28 @@ fn listable(s: &Session, m: &Message) -> bool {
     m.flag != FlagStatus::None && !in_left_out_folder(s, m.folder) && !s.mailbox.account(m.account).is_some_and(|a| a.is_shared())
 }
 
-/// Whether the To-Do List in view can list the message `id`, whatever the filter: Tasks shows the flagged messages, of its
-/// account, and [`flagged_of`] takes it. What Space, Enter and the details pane act on, so that a
-/// message the list doesn't show (deleted, of another account, under Tasks only) is never changed
-/// unseen.
+/// Whether the To-Do List in view can list the message `id`, whatever the filter: Tasks shows the
+/// flagged messages, of its account, and [`flagged_of`] takes it. With the filter
+/// ([`shows_message`]) it is what Space, Enter and the details pane act on, so that a message the
+/// list doesn't show (deleted, of another account, under Tasks only) is never changed unseen.
 pub fn lists_message(s: &Session, id: Id) -> bool {
     shows_mail(s)
         && s.mailbox
             .message(id)
             .is_some_and(|m| shows_account(shown_account(s), m.account) && listable(s, m) && !s.mailbox.tasks.values().any(|t| t.message == Some(id)))
+}
+
+/// Whether the To-Do List in view has a row for the message `id`: it can list it
+/// ([`lists_message`]) and its filter lets it through. A message has to have a row to be the
+/// selection, or the details pane would show one the list doesn't (#2369).
+pub fn shows_message(s: &Session, id: Id) -> bool {
+    lists_message(s, id) && passes_filter(s, id)
+}
+
+/// Whether the filter in view lets the flagged message `id` through.
+fn passes_filter(s: &Session, id: Id) -> bool {
+    let (filter, today) = (s.view.task_filter, s.today());
+    s.mailbox.message(id).and_then(|m| flagged_of(s, m, &HashSet::new())).is_some_and(|f| f.passes(filter, today))
 }
 
 /// Whether `folder` is Deleted Items or Junk Email, or lies anywhere under one: a folder the owner
@@ -251,9 +264,10 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
     Ok(json!({"filter": filter, "account": account.code(), "items": items}))
 }
 
-/// The flagged message the To-Do List has selected, while the list in view shows it ([`lists_message`]).
+/// The flagged message the To-Do List has selected, while the list in view has a row for it
+/// ([`shows_message`]).
 pub fn selected_message(s: &Session) -> Option<Id> {
-    s.sel.todo_message.filter(|id| lists_message(s, *id))
+    s.sel.todo_message.filter(|id| shows_message(s, *id))
 }
 
 fn select(s: &mut Session, v: &Value) -> CmdResult {
@@ -271,9 +285,7 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
     }
     // A row the filter leaves out can't be picked, by a script or an agent either: the details
     // pane would show a message the list has no row for.
-    let (filter, today) = (s.view.task_filter, s.today());
-    let shown = s.mailbox.message(id).and_then(|m| flagged_of(s, m, &HashSet::new())).is_some_and(|f| f.passes(filter, today));
-    if !shown {
+    if !passes_filter(s, id) {
         return Err(bad("the To-Do List's filter leaves that message out"));
     }
     s.sel.todo_message = Some(id);
