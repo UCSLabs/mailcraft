@@ -1169,6 +1169,7 @@ pub(crate) mod testing {
     use mailcraft_engine::Session;
     use serde_json::json;
 
+    use crate::testing::TestWindow;
     use crate::{MailApp, Services};
 
     pub type Window = Harness<'static, MailApp>;
@@ -1186,22 +1187,9 @@ pub(crate) mod testing {
 
     /// The window on `mailbox`. Frames are 1/60 s apart, so a double click is one.
     pub fn window_on(mailbox: mailcraft_model::Mailbox, module: &str) -> Harness<'static, MailApp> {
-        let mut app = MailApp::new(Session::at(mailbox, now(), 0), Services::default());
-        app.autosave = false;
-        app.execute(module, json!({})).unwrap();
-        let mut window = Harness::builder()
-            .with_accessibility_check(false)
-            .allow_missing_glyphs()
-            .with_size(egui::vec2(1280.0, 800.0))
-            .with_step_dt(1.0 / 60.0)
-            .build_ui_state(
-                |ui, app: &mut MailApp| {
-                    let ctx = ui.ctx().clone();
-                    app.logic(&ctx);
-                    app.ui(ui);
-                },
-                app,
-            );
+        let mut window = TestWindow::new(1280.0, 800.0).frame_time(1.0 / 60.0).open(Session::at(mailbox, now(), 0), Services::default(), |app| {
+            app.execute(module, json!({})).unwrap();
+        });
         window.run_steps(5);
         window
     }

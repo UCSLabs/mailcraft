@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use egui::{Event, Key, Modifiers, PointerButton, vec2};
+use egui::{Event, Key, Modifiers, PointerButton};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use mailcraft_spell::{EN_US_TAG, HostChecker};
@@ -75,13 +75,7 @@ fn hosted() -> MailApp {
 }
 
 fn window(app: MailApp) -> Harness<'static, MailApp> {
-    let mut harness = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(vec2(1280.0, 860.0)).build_ui_state(
-        |ui, app: &mut MailApp| {
-            app.logic(ui.ctx());
-            app.ui(ui);
-        },
-        app,
-    );
+    let mut harness = crate::testing::TestWindow::new(1280.0, 860.0).show(app);
     harness.run_steps(4);
     harness
 }
