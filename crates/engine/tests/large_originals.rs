@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
 use mailcraft_engine::cmd::graph_down;
-use mailcraft_engine::decrypt::{Decryption, Plain};
+use mailcraft_engine::decrypt::{Decryption, Failure, Plain};
 use mailcraft_engine::{Part, Session};
 use mailcraft_model::digital_signature::{SignatureFormat, Verdict, Why};
 use mailcraft_model::sync::ServerMessage;
@@ -335,6 +335,76 @@ fn the_largest_pgp_mime_encrypted_message_an_exchange_server_gives_is_opened() {
 #[test]
 fn a_large_encrypted_text_is_opened() {
     encrypted_message_is_kept_and_opened("inline", SignatureFormat::OpenPgp, LARGE);
+}
+
+/// An OpenPGP packet of `tag` holding `body` (RFC 9580 section 4.2).
+fn packet(tag: u8, body: &[u8]) -> Vec<u8> {
+    let len = u32::try_from(body.len()).unwrap().to_be_bytes();
+    [&[0xc0 | tag, 0xff][..], &len, body].concat()
+}
+
+/// What `data`, compressed inside an Encrypted message, opens to, and how many bytes it was
+/// compressed to: read as the host reads what it decrypted.
+fn compressed(data: &[u8], inline: bool) -> (Plain, usize) {
+    use std::io::Write;
+    // (Literal data: binary, no file name, no date. ZIP: 1, and raw DEFLATE.)
+    let literal = packet(11, &[&[b'b', 0, 0, 0, 0, 0][..], data].concat());
+    let mut deflate = flate2::write::DeflateEncoder::new(vec![1u8], flate2::Compression::best());
+    deflate.write_all(&literal).unwrap();
+    let small = packet(8, &deflate.finish().unwrap());
+    let opened = mailcraft_openpgp::read_opened(&small).unwrap();
+    assert!(opened.data.as_slice() == data);
+    (Plain { data: opened.data, inline, signatures: opened.signatures, authenticated: true }, small.len())
+}
+
+/// What a small message opening to `plain` ends as.
+fn opened_small(kind: &str, plain: Plain) -> (Session, Id) {
+    let dir = Temp::new(kind);
+    let (mut s, account, id) = session(&dir);
+    download(&mut s, account, &encrypted(kind, 6 << 20));
+    let token = s.begin_decrypt(id).unwrap().token;
+    s.finish_decrypt(id, token, Ok(plain));
+    (s, id)
+}
+
+/// A few hundred kilobytes that open to a hundred megabytes of text, which anyone who has the
+/// owner's public key can send, are refused as too large, however the text comes; nothing of it is
+/// kept.
+#[test]
+fn a_small_message_that_opens_to_a_very_large_text_is_refused() {
+    let _one = one_at_a_time();
+    let words = b"All work and no play makes Jack a dull boy.\r\n".repeat((100 << 20) / 45);
+    let half = words.get(..words.len() / 2).unwrap();
+    let part = |kind: &str, text: &[u8]| [format!("--b\r\nContent-Type: text/{kind}\r\n\r\n").as_bytes(), text, b"\r\n"].concat();
+    let mixed = |parts: &[Vec<u8>]| [&b"Content-Type: multipart/mixed; boundary=b\r\n\r\n"[..], &parts.concat(), b"--b--\r\n"].concat();
+    let cases = [
+        ("inline", words.clone()),
+        ("pgp", [&b"Content-Type: text/plain\r\n\r\n"[..], &words].concat()),
+        ("pgp", [&b"Content-Type: text/html\r\n\r\n"[..], &words].concat()),
+        ("pgp", mixed(&[part("plain", half), part("html", half)])),
+    ];
+    for (kind, data) in cases {
+        let (plain, size) = compressed(&data, kind == "inline");
+        assert!(size < 1 << 20, "{size}");
+        let (mut s, id) = opened_small(kind, plain);
+        assert_eq!(s.decryption(id), Decryption::Failed(SignatureFormat::OpenPgp, Failure::TooLarge), "{kind}");
+        assert!(s.decrypted_message(id).is_none());
+    }
+}
+
+/// The same size in a file is opened, and so is as much text as the reading pane shows: HTML with
+/// pictures written into it.
+#[test]
+fn a_small_message_that_opens_to_a_large_file_or_a_long_text_is_opened() {
+    let _one = one_at_a_time();
+    let (plain, size) = compressed(&entity(100 << 20), false);
+    assert!(size < 1 << 20, "{size}");
+    let (s, id) = opened_small("pgp", plain);
+    assert!(s.decrypted_message(id).unwrap().attachments.iter().any(|a| a.name == "survey.bin"));
+
+    let picture = [&b"Content-Type: text/html\r\n\r\n<p>The site.</p><img src=\"data:image/png;base64,"[..], &vec![b'Q'; 50 << 20], b"\">"].concat();
+    let (s, id) = opened_small("pgp", compressed(&picture, false).0);
+    assert!(s.decrypted_message(id).unwrap().body.html.as_deref().is_some_and(|html| html.len() > 50 << 20));
 }
 
 /// One an earlier build read: its parts are here, and the bytes it came as were over the cap

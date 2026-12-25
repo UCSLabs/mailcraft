@@ -81,14 +81,31 @@ pub fn parse(bytes: &[u8]) -> Message {
     parse_opening(bytes, MAX_OPAQUE_BYTES)
 }
 
+/// [`parse`] for a message that may be many times smaller where it came from than it is here (what
+/// an Encrypted message opened to, compressed): `None` when its text and HTML, as they are read,
+/// come to more than `most_text` bytes. That is said before copies of such a text are made: a file
+/// is copied once, a text several times over. Files don't count.
+pub fn parse_within(bytes: &[u8], most_text: usize) -> Option<Message> {
+    read(bytes, Walk::new(MAX_OPAQUE_BYTES, most_text))
+}
+
 /// [`parse`], opening at most `opaque_limit` bytes of opaque signed parts (for the tests, which
 /// have no 64 MB to spare).
 pub(crate) fn parse_opening(bytes: &[u8], opaque_limit: usize) -> Message {
+    read(bytes, Walk::new(opaque_limit, usize::MAX)).unwrap_or_default()
+}
+
+/// The message `bytes` are, its parts read by `walk`; `None` when it has more text than that reads.
+fn read(bytes: &[u8], mut walk: Walk) -> Option<Message> {
     let (headers, body) = header::split(bytes, true);
     let mut message = Message::default();
     read_headers(&headers, &mut message);
-    let mut walk = Walk { opaque_limit, ..Walk::default() };
     walk.part(&headers, body, 0, Parent::None);
+    // (A winmail.dat's text, and a footer written into the HTML, only show here.)
+    let read = [&walk.text, &walk.html, &walk.tnef_text].into_iter().flatten().map(String::len).fold(0, usize::saturating_add);
+    if walk.too_long || read > walk.most_text {
+        return None;
+    }
     // The HTML is read once: its text (when there is no plain part to use) and the words it hides.
     let (html_text, hidden) = walk.html.as_deref().map(mailcraft_html::text_and_hidden).unzip();
     message.hidden_text = hidden.unwrap_or_default();
@@ -107,7 +124,7 @@ pub(crate) fn parse_opening(bytes: &[u8], opaque_limit: usize) -> Message {
     };
     message.body.html = walk.html;
     message.attachments = walk.attachments;
-    message
+    Some(message)
 }
 
 fn read_headers(headers: &Headers, m: &mut Message) {
@@ -332,11 +349,25 @@ struct Walk {
     /// TNEF streams opened so far ([`MAX_TNEF`]), and the text of the first that had one.
     tnef: usize,
     tnef_text: Option<String>,
+    /// The most bytes of text and HTML read, those read so far, and whether there was more.
+    most_text: usize,
+    text_bytes: usize,
+    too_long: bool,
 }
 
 impl Walk {
+    fn new(opaque_limit: usize, most_text: usize) -> Walk {
+        Walk { opaque_limit, most_text, ..Walk::default() }
+    }
+
+    /// Whether `more` bytes of text can be read beside those read so far.
+    fn has_room(&mut self, more: usize) -> bool {
+        self.too_long |= self.text_bytes.saturating_add(more) > self.most_text;
+        !self.too_long
+    }
+
     fn part(&mut self, headers: &Headers, body: &[u8], depth: usize, parent: Parent) {
-        if self.parts >= MAX_PARTS {
+        if self.parts >= MAX_PARTS || self.too_long {
             return;
         }
         self.parts += 1;
@@ -350,7 +381,10 @@ impl Walk {
             }
             let Some(boundary) = content_type.get("boundary").filter(|b| !b.is_empty()) else {
                 // Nothing to split on: show what is there rather than nothing.
-                self.add_text(charset::unix_lines(&charset::guess(body)), parent);
+                if self.has_room(body.len()) {
+                    self.text_bytes = self.text_bytes.saturating_add(body.len());
+                    self.add_text(charset::unix_lines(&charset::guess(body)), parent);
+                }
                 return;
             };
             let kind = match subtype {
@@ -373,7 +407,21 @@ impl Walk {
         if !attached && (media_type == "text/plain" || media_type == "text/html") {
             // The line end that closes a message is not part of its text.
             let raw = if depth == 0 { body.strip_suffix(b"\r\n").or_else(|| body.strip_suffix(b"\n")).unwrap_or(body) } else { body };
-            let text = shown_text(&decode(raw, &encoding), &content_type);
+            // (Asked before each copy is made: an encoding that is not mostly padding leaves a third
+            // at the least, and the character set may make a text longer.)
+            let least = if matches!(encoding.as_str(), "base64" | "quoted-printable") { raw.len() / 3 } else { raw.len() };
+            if !self.has_room(least) {
+                return;
+            }
+            let decoded = decode(raw, &encoding);
+            if !self.has_room(decoded.len()) {
+                return;
+            }
+            let text = shown_text(&decoded, &content_type);
+            if !self.has_room(text.len()) {
+                return;
+            }
+            self.text_bytes = self.text_bytes.saturating_add(text.len());
             if media_type == "text/html" {
                 self.add_html(text, parent)
             } else {

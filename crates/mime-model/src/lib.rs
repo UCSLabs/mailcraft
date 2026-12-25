@@ -30,6 +30,12 @@ pub fn parse(bytes: &[u8]) -> Message {
     to_model(mime::parse(bytes))
 }
 
+/// [`parse`], when the message has no more than `most_text` bytes of text and HTML
+/// ([`mailcraft_mime::parse_within`]).
+pub fn parse_within(bytes: &[u8], most_text: usize) -> Option<Message> {
+    mime::parse_within(bytes, most_text).map(to_model)
+}
+
 /// [`parse`] for a message as its server or a file gave it: a Digitally signed or Encrypted one
 /// keeps the bytes it came as ([`mailcraft_mime::parse_fetched`]).
 pub fn parse_fetched(bytes: &[u8]) -> Message {

@@ -43,9 +43,19 @@ use crate::{Part, Session};
 pub const MAX_KEPT: usize = 16;
 /// How many bytes of plaintext are kept in all, and the largest one message may open to (one that
 /// takes all of it is kept alone). Never less than what the readers open: a message they give
-/// back whole is never refused here for its size.
+/// back whole is refused here only for its text ([`MAX_OPENED_TEXT`]).
 pub const MAX_KEPT_BYTES: usize = 256 << 20;
+/// How many bytes of text and HTML one message may open to. A few hundred kilobytes, compressed,
+/// open to all that the readers let through, and a text costs several times its size (read, checked,
+/// kept, and shown from a copy), where a file is held once: files have the whole of
+/// [`MAX_KEPT_BYTES`], text this. It is what the reading pane reads of a message at the most, HTML
+/// with the pictures written into it ([`mailcraft_html::MAX_INPUT_WITH_PICTURES`]); words alone,
+/// however long the message, are a few megabytes.
+pub const MAX_OPENED_TEXT: usize = 64 << 20;
 const _: () = {
+    assert!(MAX_OPENED_TEXT >= mailcraft_html::MAX_INPUT_WITH_PICTURES);
+    // (Counted twice in what is kept.)
+    assert!(MAX_KEPT_BYTES / 2 >= MAX_OPENED_TEXT);
     assert!(MAX_KEPT_BYTES >= mailcraft_openpgp::MAX_PLAINTEXT);
     assert!(MAX_KEPT_BYTES >= mailcraft_smime::MAX_CMS);
     // The OpenPGP reader can't name the mailbox's limits: it reads every original kept (#30).
@@ -503,15 +513,13 @@ impl Session {
         let entry = match result {
             Err(why) => Entry::Failed(format, why, basis),
             Ok(plain) => match self.open_plain(&stored, format, &plain) {
-                // (By its plaintext, which bounds what is kept of it: the text is counted twice
-                // there, and one with more text than half the budget would never be opened.)
+                // (By its plaintext, which with the cap on its text bounds what is kept of it.)
                 Some(decrypted) if plain.data.len() <= MAX_KEPT_BYTES => {
                     self.decryptions.keep(id, decrypted);
                     self.list_due();
                     return;
                 }
-                Some(_) => Entry::Failed(format, Failure::TooLarge, basis),
-                None => Entry::Failed(format, Failure::Failed, basis),
+                _ => Entry::Failed(format, Failure::TooLarge, basis),
             },
         };
         self.decryptions.note(id, entry);
@@ -680,8 +688,12 @@ impl Session {
     }
 
     /// Read what the host opened `stored` to, check what is signed inside, and keep what is to be
-    /// read. What is beside what was encrypted is not kept, only said.
+    /// read. What is beside what was encrypted is not kept, only said. `None` when it opened to more
+    /// text than [`MAX_OPENED_TEXT`], before anything is made of it.
     fn open_plain(&mut self, stored: &Message, format: SignatureFormat, plain: &Plain) -> Option<Decrypted> {
+        if plain.inline && plain.data.len() > MAX_OPENED_TEXT {
+            return None;
+        }
         // (A message that is MIME is read from the bytes as they are: no second copy of them.)
         // (The character set the text part the block was in names in its own header.)
         let charset = plain.inline.then(|| {
@@ -697,7 +709,7 @@ impl Session {
             Zeroizing::new(entity)
         });
         let entity: &[u8] = inline_entity.as_ref().map_or(plain.data.as_slice(), |e| e.as_slice());
-        let read = mailcraft_mime_model::parse(entity);
+        let read = mailcraft_mime_model::parse_within(entity, MAX_OPENED_TEXT)?;
         // (What an inline text is shown as is made in a character set nobody signed.)
         let inline = charset.as_deref().map(|charset| (&read, charset));
         let outside_files = outside_files(stored, plain.inline);
