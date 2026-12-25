@@ -2479,6 +2479,9 @@ pub struct MailApp {
     /// Pieces of the Graph mail run under way taken in so far: when there were some, the mail
     /// came that way, and the job's own answer has none of it.
     pub(crate) graph_pieces_taken: usize,
+    /// One of them held something Microsoft Graph answered with
+    /// ([`mailcraft_model::sync::GraphMailResult::answered`]): the sign-in went through (#1556).
+    pub(crate) graph_answered: bool,
     /// The account whose Graph mail run follows a sign-in for it that just went through: when
     /// that run is refused too, the owner is told rather than sent to Microsoft's page again (#124).
     graph_after_sign_in: Option<Id>,
@@ -2967,6 +2970,7 @@ impl MailApp {
             graph_pieces: None,
             graph_problems: Vec::new(),
             graph_pieces_taken: 0,
+            graph_answered: false,
             graph_after_sign_in: None,
             fetching: Default::default(),
             server_searching: Default::default(),
@@ -5712,7 +5716,7 @@ impl MailApp {
         let rx = self.hand_graph(account, ask)?;
         self.graph_pieces = Some(taken);
         self.graph_problems.clear();
-        self.graph_pieces_taken = 0;
+        (self.graph_pieces_taken, self.graph_answered) = (0, false);
         self.sync_run = Some((account, None, false, quiet));
         self.graph_rx = Some((account, quiet, false, opening, rx));
         self.graph_signer = self.signer(account);
@@ -6057,6 +6061,7 @@ impl MailApp {
             }
             for piece in taken {
                 self.graph_pieces_taken = self.graph_pieces_taken.saturating_add(1);
+                self.graph_answered |= piece.answered();
                 // New mail may be waiting to be fetched whole: the background looks again.
                 if !piece.pages.is_empty() {
                     self.session.driver.fetch.wake();
@@ -6126,10 +6131,13 @@ impl MailApp {
             result.tokens = None;
             result.token_refused = false;
         }
+        // Whether Graph answered with anything of the mail, in a piece or in the job's answer.
+        let graph_answered =
+            std::mem::take(&mut self.graph_answered) || result.mail.as_ref().is_some_and(mailcraft_model::sync::GraphMailResult::answered);
         // The Inbox pass is over: the round goes on (#276).
         if self.inbox_run.take() == Some(account) {
-            let streamed = std::mem::take(&mut self.graph_pieces_taken) > 0;
-            return self.finish_inbox_pass(account, result, streamed, signer.as_deref());
+            self.graph_pieces_taken = 0;
+            return self.finish_inbox_pass(account, result, graph_answered, signer.as_deref());
         }
         // What was handed to Microsoft and whose answer was lost may have gone: held for the
         // owner, never sent again by itself (AU3-26).
@@ -6184,7 +6192,7 @@ impl MailApp {
         let after_sign_in = self.graph_after_sign_in.take() == Some(account);
         // A shared mailbox's run is its mail alone (#70).
         if self.session.mailbox.account(account).is_some_and(|a| a.is_shared()) {
-            return self.finish_shared_mail(account, quiet, result, streamed, signer.as_deref());
+            return self.finish_shared_mail(account, quiet, result, graph_answered, signer.as_deref());
         }
         // The Favorites as Outlook has them, when they came along ([`favorites_sync`]).
         self.take_in_favorites(account, &mut result);
@@ -6280,11 +6288,12 @@ impl MailApp {
                 self.graph_mail_needs_sign_in(account, quiet, after_sign_in, result.consent_needed);
                 return;
             }
-            // The mail came, and no sign-in was refused on its way (a renewal part-way, #306): the
-            // sign-in went through (#1556). Mail that came before a refusal is no proof of it.
+            // Graph answered, and no sign-in was refused on its way (a renewal part-way, #306): the
+            // sign-in went through (#1556). Mail that came before a refusal is no proof of it, and
+            // a run that brought only what went wrong is none either.
             if result.sign_in_refused {
                 self.note_sign_in_needed_as(account, signer.as_deref(), true);
-            } else if result.mail.is_some() || streamed {
+            } else if graph_answered {
                 self.note_sign_in_needed_as(account, signer.as_deref(), false);
             }
             let status = self.session.sync_status.clone();

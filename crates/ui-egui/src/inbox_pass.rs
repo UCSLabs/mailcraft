@@ -159,7 +159,7 @@ impl MailApp {
         }
         self.graph_pieces = None;
         self.inbox_run = None;
-        self.graph_pieces_taken = 0;
+        (self.graph_pieces_taken, self.graph_answered) = (0, false);
         self.graph_problems.clear();
     }
 
@@ -250,7 +250,7 @@ impl MailApp {
         let job = graph(ask);
         self.graph_pieces = Some(taken);
         self.graph_problems.clear();
-        self.graph_pieces_taken = 0;
+        (self.graph_pieces_taken, self.graph_answered) = (0, false);
         self.inbox_run = Some(account);
         if check {
             // Quiet: no row of Send/Receive Progress, no word in the status line.
@@ -315,9 +315,10 @@ impl MailApp {
     /// The Inbox pass's job came back (its pieces are in already): keep the tokens it got and
     /// let the account wait for the rest of its run. Whatever went wrong is the run's to meet
     /// again, and to ask about.
-    /// `streamed`: mail came a piece at a time; `signer`: who the account signed in as when the
-    /// pass started ([`MailApp::signer`]).
-    pub(crate) fn finish_inbox_pass(&mut self, account: Id, result: GraphResult, streamed: bool, signer: Option<&str>) {
+    /// `answered`: Graph answered the pass
+    /// ([`GraphMailResult::answered`](mailcraft_model::sync::GraphMailResult::answered)); `signer`:
+    /// who the account signed in as when it started ([`MailApp::signer`]).
+    pub(crate) fn finish_inbox_pass(&mut self, account: Id, result: GraphResult, answered: bool, signer: Option<&str>) {
         // (Its last piece let go of what the account had, unless the job ended without it.)
         self.session.end_run_unfinished(account);
         let check = self.inbox_check.running.take() == Some(account);
@@ -326,12 +327,12 @@ impl MailApp {
         // A sign-in turned down in it is said as a whole run's is (#1556), the quiet check's too:
         // the round may end before another run of the account's says it. (A permission still to
         // be given is no sign-in that ran out.)
-        // Mail that came with no refusal on its way is a sign-in that went through, as a whole
-        // run's is; an empty, failed or called-off check says nothing of it. Either only for the
+        // An answer of Graph's with no refusal on its way is a sign-in that went through, as a whole
+        // run's is; a failed or called-off check says nothing of it. Either only for the
         // sign-in the pass started with (an address edited meanwhile is another's).
         if result.sign_in_refused && !result.consent_needed {
             self.note_sign_in_needed_as(account, signer, true);
-        } else if (result.mail.is_some() || streamed) && !result.consent_needed {
+        } else if answered && !result.consent_needed {
             self.note_sign_in_needed_as(account, signer, false);
         }
         let problems: Vec<String> = std::mem::take(&mut self.graph_problems).into_iter().chain(result.errors).collect();

@@ -1885,6 +1885,15 @@ pub struct FolderChangeDone {
     pub outcome: ChangeOutcome,
 }
 
+impl GraphMailResult {
+    /// Whether Microsoft Graph answered the sign-in this was asked with: it listed the folders, or
+    /// gave a page of a folder's mail (an empty one too). A result with nothing but what went
+    /// wrong says nothing of the sign-in (#1556).
+    pub fn answered(&self) -> bool {
+        self.listing.is_some() || !self.pages.is_empty()
+    }
+}
+
 /// What a Graph run for a Microsoft account brought back.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

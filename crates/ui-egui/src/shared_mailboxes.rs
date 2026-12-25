@@ -136,7 +136,7 @@ impl MailApp {
         let rx = self.hand_graph(account, ask)?;
         self.graph_pieces = Some(taken);
         self.graph_problems.clear();
-        self.graph_pieces_taken = 0;
+        (self.graph_pieces_taken, self.graph_answered) = (0, false);
         // Asked for: the owner wants to know whether the server opens it now.
         // (And whether its mail may be sent from it now.)
         if !quiet {
@@ -154,9 +154,10 @@ impl MailApp {
     /// A shared mailbox's run came back (its pieces are in already): keep the owner's refresh
     /// token as his and the access token for this mailbox, ask for the permission when it is
     /// missing, and say what went wrong.
-    /// `streamed`: its mail came a piece at a time; `signer`: who the owner signed in as when the
-    /// run started ([`MailApp::signer`]).
-    pub(crate) fn finish_shared_mail(&mut self, account: Id, quiet: bool, mut result: GraphResult, streamed: bool, signer: Option<&str>) {
+    /// `answered`: Graph answered the run
+    /// ([`GraphMailResult::answered`](mailcraft_model::sync::GraphMailResult::answered)); `signer`:
+    /// who the owner signed in as when it started ([`MailApp::signer`]).
+    pub(crate) fn finish_shared_mail(&mut self, account: Id, quiet: bool, mut result: GraphResult, answered: bool, signer: Option<&str>) {
         let owner = self.session.mailbox.owner_of(account).map(|o| (o.id, o.email.clone()));
         let mut errors = std::mem::take(&mut result.errors);
         errors.append(&mut self.graph_problems);
@@ -175,7 +176,6 @@ impl MailApp {
             let now = mailcraft_time::now();
             self.graph_tokens.insert(account, Tokens { expires_at: tokens.expires_at.clamp(now, now.saturating_add(86_400)), ..tokens });
         }
-        let came = result.mail.is_some() || streamed;
         if let Some(mail) = result.mail.take() {
             if let Some(why) = mail.refused {
                 self.shared_refused.insert(account, why);
@@ -203,7 +203,7 @@ impl MailApp {
             errors.push(
                 tl!("The sign-in of the account this shared mailbox is opened through was refused: sign in again with Send/Receive").to_string(),
             );
-        } else if came && !result.consent_needed && !refused {
+        } else if answered && !result.consent_needed && !refused {
             // Its mail came with the owner's sign-in, nothing refused on the way: the owner's
             // sign-in went through, as their own run's does (#1556 review). (Not for a mailbox the
             // server won't open, a permission still to be given, or a run that brought nothing.)

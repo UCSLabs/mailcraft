@@ -375,7 +375,8 @@ fn a_revoked_microsoft_token_marks_the_account_and_sign_in_again_fixes_it() {
             tx.send(GraphResult { account, sign_in_refused: true, ..Default::default() }).unwrap();
         } else {
             if let Some(pieces) = req.mail_pieces.clone() {
-                pieces.send(GraphMailResult { account, email, ..Default::default() }).unwrap();
+                let listing = Some(mailcraft_model::sync::FolderListing::default());
+                pieces.send(GraphMailResult { account, email, listing, ..Default::default() }).unwrap();
             }
             tx.send(GraphResult { account, ..Default::default() }).unwrap();
         }
@@ -430,6 +431,73 @@ fn mail_that_came_before_a_refusal_part_way_doesnt_take_the_mark_away() {
         a.execute("ui.sync", json!({"account": id, "quiet": true})).unwrap();
         settle(&mut a);
         assert!(needed(&a, id), "a piece at a time: {pieces}");
+    }
+}
+
+/// A Graph run (or the Inbox pass before it, or a shared mailbox's) that brought nothing but what
+/// went wrong is no sign-in that went through: the mark stays until Graph answers with its
+/// folders or a page of mail, an empty one too.
+#[test]
+fn a_graph_run_that_brought_only_errors_leaves_the_mark() {
+    use mailcraft_model::sync::{FolderListing, MessagePage};
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Whose {
+        Own,
+        Shared,
+        Inbox,
+    }
+    for whose in [Whose::Own, Whose::Shared, Whose::Inbox] {
+        for in_pieces in [true, false] {
+            let mut a = MailApp::new(Session::empty(), Services::default());
+            a.autosave = false;
+            a.session.driver.set_auto_sync(false);
+            let owner = a.execute("account.add", json!({"email": "noor@example.org", "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+            a.tokens.insert(owner, tokens("ms-1"));
+            let shared =
+                a.execute("account.addSharedMailbox", json!({"account": owner, "address": "team@example.org"})).unwrap()["id"].as_u64().unwrap();
+            let answers = Arc::new(Mutex::new(0));
+            let now = answers.clone();
+            a.services.graph = Some(Box::new(move |req: GraphRequest| {
+                let (tx, rx) = mpsc::channel();
+                let (account, email) = (req.account.id, req.account.email.clone());
+                let mail = GraphMailResult { account, email, ..Default::default() };
+                let mail = match *now.lock().unwrap() {
+                    0 => GraphMailResult { errors: vec!["Couldn't list the folders: the server answered 503".into()], ..mail },
+                    1 => GraphMailResult { listing: Some(FolderListing::default()), ..mail },
+                    _ => GraphMailResult { pages: vec![MessagePage::default()], ..mail },
+                };
+                let mail = match req.mail_pieces.clone().filter(|_| in_pieces) {
+                    Some(pieces) => pieces.send(mail).map(|()| None).unwrap(),
+                    None => Some(mail),
+                };
+                tx.send(GraphResult { account, mail, ..Default::default() }).unwrap();
+                rx
+            }));
+            a.services.sync = Some(Box::new(|_req: SyncRequest| mpsc::channel().1));
+            for (step, stays) in [(0, true), (1, false), (0, true), (2, false)] {
+                *answers.lock().unwrap() = step;
+                a.note_sign_in_needed(owner, true);
+                match whose {
+                    Whose::Inbox => {
+                        let result = |mail| GraphResult { account: owner, mail, ..Default::default() };
+                        let empty = GraphMailResult { account: owner, ..Default::default() };
+                        let mail = match step {
+                            0 => GraphMailResult { errors: vec!["the server answered 503".into()], ..empty },
+                            1 => GraphMailResult { listing: Some(FolderListing::default()), ..empty },
+                            _ => GraphMailResult { pages: vec![MessagePage::default()], ..empty },
+                        };
+                        let signer = a.signer(owner);
+                        a.finish_inbox_pass(owner, result((!in_pieces).then_some(mail)), step != 0, signer.as_deref());
+                    }
+                    _ => {
+                        let account = if whose == Whose::Own { owner } else { shared };
+                        a.execute("ui.sync", json!({"account": account, "quiet": true})).unwrap();
+                        settle(&mut a);
+                    }
+                }
+                assert_eq!(needed(&a, owner), stays, "{whose:?}, in pieces: {in_pieces}, answer {step}");
+            }
+        }
     }
 }
 

@@ -110,7 +110,7 @@ fn window(links: (bool, bool)) -> (MailApp, Id, Id, Shared) {
             };
             GraphMailResult { account, email, pages: vec![page], partial: true, inbox_pass: true, timings, ..Default::default() }
         } else {
-            GraphMailResult { account, email, timings, ..Default::default() }
+            GraphMailResult { account, email, listing: Some(FolderListing::default()), timings, ..Default::default() }
         };
         pieces.send(piece).unwrap();
         drop(pieces);
