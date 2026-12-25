@@ -839,3 +839,23 @@ fn a_send_that_couldnt_be_signed_is_held_with_its_reason_said_once() {
     let end = took(&mut s, account, mailcraft_model::sync::EwsMailResult { partial: false, ..piece(account) });
     assert_eq!(end["errors"].to_string().matches("couldn't be Digitally signed").count(), 1, "{end}");
 }
+
+/// #3296: over a limit that passes, a send waits and the run reads the mail all the same: what the
+/// run said of it while going up is what the owner is told at its end, not that all is up to date.
+#[test]
+fn a_send_that_waits_over_a_limit_is_told_at_the_end_of_a_run_that_read_everything() {
+    use mailcraft_model::sync::{EwsMailResult, SendDone};
+    let (mut s, account, ..) = setup();
+    s.run("mail.new", &json!({"account": account, "to": "kit@example.org", "subject": "One too many"})).unwrap();
+    s.run("compose.send", &json!({})).unwrap();
+    let message = ews_mail_request(&s, account, false).unwrap().sends[0].message;
+    let why = "The server takes no more messages from this account for now";
+    let waits = SendDone { message, ..SendDone::default() };
+    took(&mut s, account, EwsMailResult { sent: vec![waits], errors: vec![why.into()], partial: true, ..piece(account) });
+    let end = took(&mut s, account, EwsMailResult { whole: true, ..piece(account) });
+    assert!(s.sync_status.starts_with(why), "{}", s.sync_status);
+    assert_eq!((&end["errors"], &end["readFailed"], &end["busyFor"]), (&json!([why]), &json!(false), &Value::Null), "{end}");
+    // Said once: the next run, with nothing in its way, is up to date.
+    took(&mut s, account, EwsMailResult { whole: true, ..piece(account) });
+    assert!(s.sync_status.starts_with("Up to date"), "{}", s.sync_status);
+}

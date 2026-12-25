@@ -580,6 +580,11 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     // What became of what went up, as for a Microsoft account: the folders, the messages (a
     // refusal is said once per kind and reason), the drafts, and what was sent.
     let mut errors = result.errors.clone();
+    if result.partial {
+        // Said at the run's end too, as what was refused is: a send that waits over a limit that
+        // passes (#3296) is told while the changes go up, and the read after it may go well.
+        s.graph_said.extend(result.errors.iter().cloned());
+    }
     for done in &result.changes {
         if let Some(said) = graph_mail::change_done(&mut s.mailbox, account, &done.change, &done.outcome, s.interface_language, &mut taken) {
             errors.push(said);
