@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! `send_message` when the window doesn't answer the send: the message goes to Drafts, never
-//! nowhere.
+//! nowhere. (Over the control port, to the window's own gate: `send_unanswered_flow` of the app.)
 
+use mailcraft_engine::agent::Unanswered;
 use mailcraft_engine::model::FolderKind;
 use mailcraft_engine::{Session, sample};
 use serde_json::{Value, json};
@@ -14,15 +15,20 @@ use crate::tools::{Policy, call_tool};
 struct Busy {
     session: Session,
     over: &'static [&'static str],
+    unanswered: Option<Unanswered>,
 }
 
 impl Backend for Busy {
     fn call(&mut self, _: &str, params: Value) -> Result<Value, String> {
         let id = params["command"].as_str().unwrap_or_default().to_string();
-        if self.over.contains(&id.as_str()) {
-            return Err("timeout: it was not carried out".into());
+        self.unanswered = self.over.contains(&id.as_str()).then_some(Unanswered::NotTakenIn);
+        if self.unanswered.is_some() {
+            return Err("it was not carried out".into());
         }
         self.session.run(&id, &params["params"]).map_err(|e| e.to_string())
+    }
+    fn unanswered(&self) -> Option<Unanswered> {
+        self.unanswered
     }
     fn has_ui(&self) -> bool {
         true
@@ -33,7 +39,7 @@ impl Backend for Busy {
 }
 
 fn send(over: &'static [&'static str]) -> (Busy, String) {
-    let mut window = Busy { session: Session::new(sample::mailbox(1_791_993_600, 0)), over };
+    let mut window = Busy { session: Session::new(sample::mailbox(1_791_993_600, 0)), over, unanswered: None };
     let message = json!({"to": "ines@example.org", "subject": "Half past two", "body": "At the usual place."});
     let answer = call_tool(&mut window, &Policy::default(), "send_message", &message);
     assert!(answer.is_error, "{answer:?}");

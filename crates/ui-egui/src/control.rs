@@ -20,6 +20,7 @@
 use std::borrow::Cow;
 use std::sync::mpsc::Sender;
 
+use mailcraft_engine::agent::Unanswered;
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -58,9 +59,11 @@ impl Ticket {
 
 /// What the control channel answers when the window didn't: `ticket` is the request's, `closed`
 /// whether MailCraft closed (else the time it waits went by). It says whether the request was, or
-/// may have been, carried out.
+/// may have been, carried out; of a window that is still there also by a code ([`Unanswered`]),
+/// for a caller to act on. (Closing puts what was being written in Drafts itself.)
 pub fn unanswered(ticket: &Ticket, closed: bool) -> Value {
-    let error = match (closed, ticket.give_up()) {
+    let not_taken_in = ticket.give_up();
+    let error = match (closed, not_taken_in) {
         (false, true) => "timeout: MailCraft's window didn't take the request in within 60 s. It was not carried out, and won't be",
         (false, false) => {
             "timeout: MailCraft took the request in and hasn't answered for 60 s. It may have been carried out, or still be: look before you ask again"
@@ -68,7 +71,11 @@ pub fn unanswered(ticket: &Ticket, closed: bool) -> Value {
         (true, true) => NOT_BEFORE_CLOSING,
         (true, false) => "MailCraft closed before it answered: the request may have been carried out. Look before you ask again",
     };
-    json!({"ok": false, "error": error})
+    let mut answer = json!({"ok": false, "error": error});
+    if !closed {
+        answer["reason"] = json!(if not_taken_in { Unanswered::NotTakenIn } else { Unanswered::MaybeDone }.as_str());
+    }
+    answer
 }
 
 /// What a request that the window hadn't taken in when it closed is answered.

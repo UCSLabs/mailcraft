@@ -72,6 +72,7 @@ fn a_request_whose_caller_stopped_waiting_is_left_alone() {
     let (now, now_answer) = ControlRequest::new("engine.execute", json!({"command": "mail.new", "params": {"subject": "Now"}}));
     let said = crate::control::unanswered(late.ticket(), false);
     assert!(said["error"].as_str().unwrap().contains("was not carried out"), "{said}");
+    assert_eq!(said["reason"], json!("notTakenIn"));
     asked(&mut r.app, vec![late, now]);
     r.app.logic(&r.ctx);
     assert!(late_answer.try_recv().is_err());

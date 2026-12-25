@@ -3578,6 +3578,7 @@ dependencies = [
  "mailcraft-i18n",
  "mailcraft-jmap",
  "mailcraft-link",
+ "mailcraft-mcp",
  "mailcraft-mime",
  "mailcraft-mime-model",
  "mailcraft-model",

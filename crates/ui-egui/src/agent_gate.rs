@@ -14,7 +14,7 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::mpsc::Sender;
 
 use egui::vec2;
-use mailcraft_engine::agent::{self, Class, Verdict};
+use mailcraft_engine::agent::{self, Class, Unanswered, Verdict};
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -508,7 +508,8 @@ pub fn forget(app: &mut MailApp) {
 pub fn expire(app: &mut MailApp, now: f64) {
     while app.asking.front().is_some_and(|a| now >= a.deadline) {
         if let Some(a) = app.asking.pop_front() {
-            let _ = a.reply.send(json!({"ok": false, "error": format!("the owner didn't answer about `{}` in time: nothing was done", a.id)}));
+            let error = format!("the owner didn't answer about `{}` in time: nothing was done", a.id);
+            let _ = a.reply.send(json!({"ok": false, "error": error, "reason": Unanswered::OwnerSilent.as_str()}));
         }
     }
 }

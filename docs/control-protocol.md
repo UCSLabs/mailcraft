@@ -65,12 +65,17 @@ and set `MAILCRAFT_CONTROL_KEY` to that app's key.
 ## Requests the window doesn't answer
 
 The control channel waits 60 s for the window's answer. After that the reply is `{"ok": false,
-"error": "timeout: ..."}`, which says which of two things holds:
+"error": "timeout: ...", "reason": "..."}`. The `reason` is a code, for a program to go by rather
+than the words:
 
-- the window hadn't taken the request in (it was busy, say): it was not carried out, and never
-  will be, so it can be asked again;
-- the window took it in and hasn't answered: it may have been carried out, or still be. Look before
-  you ask again.
+- `notTakenIn`: the window hadn't taken the request in (it was busy, say). It was not carried out,
+  and never will be, so it can be asked again;
+- `maybeDone`: the window took it in and hasn't answered. It may have been carried out, or still
+  be. Look before you ask again;
+- `ownerSilent`: an agent's request the owner was asked about and didn't answer in time
+  ([Agents](#agents)). It was not carried out.
+
+An error without a `reason` is an answer: the command failed, or it was refused.
 
 When MailCraft closes, a request it hadn't taken in is answered that it was not carried out, and so
 is one the owner was still being asked about. A message that was being written is in Drafts, and one
@@ -87,8 +92,8 @@ sends, with what the owner allowed with `--allow` (`send`, `delete`, `accounts`,
 - a command not for agents, or a param that names a file, is refused;
 - a command that needs the owner and isn't allowed is asked about over the window (Don't is the
   default); the reply comes when the owner answers (`{"ok": false, "error": "the owner said no
-  …"}` for no, or after 50 s without an answer; the control channel waits 60 s for the window's
-  answer, then answers an error that starts with `timeout`
+  …"}` for no, and one with the `reason` `ownerSilent` after 50 s without an answer; the control
+  channel waits 60 s for the window's answer, then answers an error that starts with `timeout`
   ([Requests the window doesn't answer](#requests-the-window-doesnt-answer))); a `mail.delete`,
   `mail.deletePermanently` or `mail.move` that names a message not in the mailbox is refused,
   never asked about (#503);

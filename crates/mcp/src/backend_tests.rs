@@ -183,6 +183,7 @@ fn a_request_without_an_answer_is_never_sent_twice() {
     let mut r = Remote::connect_with(&format!("127.0.0.1:{port}"), fixed_key("k1")).unwrap();
     let e = r.call("engine.execute", json!({"command": "mail.delete", "params": {"id": 7}})).unwrap_err();
     assert!(e.contains("may have run") && e.contains("not sent again"), "{e}");
+    assert_eq!(r.unanswered(), Some(mailcraft_engine::agent::Unanswered::MaybeDone));
     std::thread::sleep(Duration::from_millis(200));
     let sent: Vec<Value> = seen.try_iter().collect();
     assert_eq!(sent.len(), 1, "{sent:?}");
