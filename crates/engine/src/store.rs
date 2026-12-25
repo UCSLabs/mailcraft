@@ -4461,7 +4461,9 @@ fn write_index(st: &mut State, path: &Path, mailbox: &Mailbox, held: &[Ref], pro
         for hash in &repairs.done {
             st.lost.remove(hash);
         }
-        st.look = st.look && repairs.stopped;
+        // (Also when it only wrote what a message has again since the mailbox was opened: that
+        // message is taken for saved from here, and only a look finds what of it is not.)
+        st.look = repairs.stopped;
     }
     // What was worked out of attachments no longer in memory is no use to anybody.
     st.hashes.retain(|_, (of, _)| of.strong_count() > 0);

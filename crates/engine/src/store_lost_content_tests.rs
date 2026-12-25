@@ -577,3 +577,31 @@ fn a_part_whose_file_is_damaged_is_not_let_go_of() {
     save(&path, &now).unwrap();
     assert_eq!(fs::read(&damaged).unwrap(), m.body.text.as_bytes());
 }
+
+/// The same of content found gone as the mailbox was opened: once its message has it again, a save
+/// that couldn't write it is made up for by a later one, though nobody changes the message.
+#[test]
+fn content_found_gone_at_opening_is_written_once_its_folder_can_be() {
+    let mb = on_server(24, AccountKind::Exchange);
+    let (text, file) = text_and_file(&mb);
+    let tmp = Temp::new("lost-opened-out-of-reach");
+    let path = tmp.file();
+    save(&path, &mb).unwrap();
+    clear_cache();
+    lose(&path, &mb, text, file);
+    let mut now = opened_as(&path, Launch::default()).mailbox;
+    let body = mb.message(text).unwrap().body.text.clone();
+    assert!(still_lost(&path).contains(&Digest::of(body.as_bytes())), "found gone at the opening");
+    // Its server sent it once more.
+    now.messages.insert(text, mb.messages.get(&text).unwrap().clone());
+    let dir = blob_dir(&path);
+    let away = path.with_file_name("away");
+    fs::rename(&dir, &away).unwrap();
+    fs::write(&dir, b"x").unwrap();
+    save_changed(&path, &mut now, text);
+    fs::remove_file(&dir).unwrap();
+    fs::rename(&away, &dir).unwrap();
+    let other = *newest_first(&mb).iter().find(|id| **id != text && **id != file).unwrap();
+    save_changed(&path, &mut now, other);
+    assert_eq!(fs::read(blob_file(&path, body.as_bytes())).unwrap(), body.as_bytes());
+}
