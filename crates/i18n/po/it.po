@@ -21145,8 +21145,8 @@ msgstr "Impossibile aggiungere l'account"
 msgid "The account couldn't be set up. Check the details, or type the server's address in Server settings."
 msgstr "Non è stato possibile configurare l'account. Controlla i dati, oppure scrivi l'indirizzo del server in Impostazioni server."
 
-#. what a command says
-#: crates/mobile/src/fetch.rs
+#. interface, what a command says
+#: crates/mobile/src/fetch.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The account has to be signed in again."
 msgstr "È necessario accedere di nuovo con l'account."

@@ -21145,8 +21145,8 @@ msgstr "无法添加账户"
 msgid "The account couldn't be set up. Check the details, or type the server's address in Server settings."
 msgstr "无法设置该账户。请检查详细信息，或在“服务器设置”中输入服务器地址。"
 
-#. what a command says
-#: crates/mobile/src/fetch.rs
+#. interface, what a command says
+#: crates/mobile/src/fetch.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The account has to be signed in again."
 msgstr "该账户需要重新登录。"

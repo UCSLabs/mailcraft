@@ -20154,8 +20154,8 @@ msgstr "Das Konto konnte nicht hinzugefügt werden"
 msgid "The account couldn't be set up. Check the details, or type the server's address in Server settings."
 msgstr "Das Konto konnte nicht eingerichtet werden. Überprüfen Sie die Angaben oder geben Sie die Serveradresse in den Servereinstellungen ein."
 
-#. what a command says
-#: crates/mobile/src/fetch.rs
+#. interface, what a command says
+#: crates/mobile/src/fetch.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The account has to be signed in again."
 msgstr "Das Konto muss erneut angemeldet werden."

@@ -21220,8 +21220,8 @@ msgstr "Účet se nepodařilo přidat"
 msgid "The account couldn't be set up. Check the details, or type the server's address in Server settings."
 msgstr "Účet se nepodařilo nastavit. Zkontrolujte údaje, nebo zadejte adresu serveru v Nastavení serveru."
 
-#. what a command says
-#: crates/mobile/src/fetch.rs
+#. interface, what a command says
+#: crates/mobile/src/fetch.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The account has to be signed in again."
 msgstr "Účet se musí znovu přihlásit."

@@ -20597,8 +20597,8 @@ msgstr "Het account kon niet worden toegevoegd"
 msgid "The account couldn't be set up. Check the details, or type the server's address in Server settings."
 msgstr "Het account kon niet worden ingesteld. Controleer de gegevens, of typ het adres van de server bij Serverinstellingen."
 
-#. what a command says
-#: crates/mobile/src/fetch.rs
+#. interface, what a command says
+#: crates/mobile/src/fetch.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The account has to be signed in again."
 msgstr "Het account moet opnieuw worden aangemeld."

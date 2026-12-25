@@ -21190,8 +21190,8 @@ msgstr "לא ניתן להוסיף את החשבון"
 msgid "The account couldn't be set up. Check the details, or type the server's address in Server settings."
 msgstr "לא ניתן היה להגדיר את החשבון. יש לבדוק את הפרטים, או להקליד את כתובת השרת בהגדרות שרת."
 
-#. what a command says
-#: crates/mobile/src/fetch.rs
+#. interface, what a command says
+#: crates/mobile/src/fetch.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The account has to be signed in again."
 msgstr "יש להתחבר מחדש לחשבון."

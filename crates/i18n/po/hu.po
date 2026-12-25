@@ -21156,8 +21156,8 @@ msgstr "Nem sikerült hozzáadni a fiókot"
 msgid "The account couldn't be set up. Check the details, or type the server's address in Server settings."
 msgstr "A fiókot nem sikerült beállítani. Ellenőrizze a részleteket, vagy írja be a szerver címét a kiszolgáló beállításaiba."
 
-#. what a command says
-#: crates/mobile/src/fetch.rs
+#. interface, what a command says
+#: crates/mobile/src/fetch.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The account has to be signed in again."
 msgstr "A fiókba újra be kell jelentkezni."
