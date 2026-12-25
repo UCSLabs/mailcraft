@@ -131,11 +131,11 @@ pub struct Imap<S> {
     text_cap: usize,
     /// Literal bytes still allowed in the current batched body fetch.
     body_batch_left: Option<usize>,
-    /// Untagged lines too long to take are read past instead of ending the session, for the
-    /// current command alone (a Gmail search, #911, and SELECT/EXAMINE, whose `* FLAGS` or
-    /// `* OK [PERMANENTFLAGS …]` line can exceed 64 KB on mailboxes with many custom keywords);
-    /// `skipped` says one was.
-    skip_long: bool,
+    /// Untagged lines matching this predicate that are too long to take are read past instead of
+    /// ending the session, for the current command alone (a Gmail search, #911, and SELECT/EXAMINE
+    /// flag lists, whose `* FLAGS` or `* OK [PERMANENTFLAGS …]` line can exceed 64 KB on mailboxes
+    /// with many custom keywords); `skipped` says one was.
+    skip_long: Option<fn(&[u8]) -> bool>,
     skipped: bool,
     /// The tag of the IDLE command the server is waiting in, if it is ([`Imap::idle_begin`]).
     idle_tag: Option<String>,
@@ -577,6 +577,25 @@ fn is_set(set: &str) -> bool {
     !set.is_empty() && set.len() <= MAX_QUOTED && set.bytes().all(|b| b.is_ascii_digit() || matches!(b, b':' | b',' | b'*'))
 }
 
+fn starts_with_ignore_ascii_case(haystack: &[u8], prefix: &[u8]) -> bool {
+    haystack.get(..prefix.len()).is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+}
+
+fn is_untagged(line: &[u8]) -> bool {
+    line.starts_with(b"* ")
+}
+
+/// Flag-list lines in a SELECT/EXAMINE response whose contents MailCraft does not use: only these
+/// may be skipped when longer than [`MAX_LINE`](crate::MAX_LINE), so `UIDVALIDITY`, `UIDNEXT`, and
+/// `EXISTS` are never silently dropped.
+fn is_select_flags(line: &[u8]) -> bool {
+    let Some(rest) = line.strip_prefix(b"* ") else { return false };
+    starts_with_ignore_ascii_case(rest, b"FLAGS ")
+        || starts_with_ignore_ascii_case(rest, b"FLAGS(")
+        || starts_with_ignore_ascii_case(rest, b"OK [PERMANENTFLAGS ")
+        || starts_with_ignore_ascii_case(rest, b"OK [PERMANENTFLAGS(")
+}
+
 /// A flag or keyword: `\Seen`, `$Forwarded`.
 fn is_flag(flag: &str) -> bool {
     let word = flag.strip_prefix('\\').unwrap_or(flag);
@@ -795,7 +814,7 @@ impl<S: Read + Write> Imap<S> {
             response_cap: MAX_RESPONSES,
             text_cap: MAX_COMMAND_TEXT,
             body_batch_left: None,
-            skip_long: false,
+            skip_long: None,
             skipped: false,
             idle_tag: None,
             go_ahead: Vec::new(),
@@ -1070,15 +1089,17 @@ impl<S: Read + Write> Imap<S> {
 
     /// EXAMINE (read-only) or SELECT.
     ///
-    /// Untagged lines longer than [`MAX_LINE`](crate::MAX_LINE) — such as `* FLAGS` or
-    /// `* OK [PERMANENTFLAGS …]` on a mailbox with many custom keywords — are read past (within
-    /// the command's byte cap) so the mailbox can still be opened.
+    /// Over-long `* FLAGS` and `* OK [PERMANENTFLAGS …]` lines — which can exceed
+    /// [`MAX_LINE`](crate::MAX_LINE) on mailboxes with many custom keywords — are read past
+    /// (within the command's byte cap) so the mailbox can still be opened without ever skipping
+    /// `UIDVALIDITY`, `UIDNEXT`, or `EXISTS`.
     pub fn select(&mut self, raw_name: &str, read_only: bool) -> Result<Selected, ProtoError> {
         self.selected = Selected::default();
         let command = Command::new(if read_only { "EXAMINE" } else { "SELECT" }).string(raw_name.as_bytes());
-        (self.skip_long, self.skipped) = (true, false);
+        self.skip_long = Some(is_select_flags);
+        self.skipped = false;
         let answer = self.run(command, &mut ignore);
-        self.skip_long = false;
+        self.skip_long = None;
         self.skipped = false;
         answer?;
         Ok(self.selected.clone())
@@ -1363,7 +1384,8 @@ impl<S: Read + Write> Imap<S> {
         let mut found = BTreeSet::new();
         // Messages marked as deleted aren't shown, so they aren't asked about either.
         let command = Command::new("UID SEARCH UID").arg(set).arg("UNDELETED X-GM-RAW").string(query.as_bytes());
-        (self.skip_long, self.skipped) = (true, false);
+        self.skip_long = Some(is_untagged);
+        self.skipped = false;
         let answer = self.run(command, &mut |values| {
             if values.first().and_then(Value::atom).is_some_and(|word| word.eq_ignore_ascii_case("SEARCH")) {
                 let uids = values.iter().skip(1).filter_map(Value::number).filter(|uid| *uid != 0);
@@ -1376,7 +1398,7 @@ impl<S: Read + Write> Imap<S> {
             }
         });
         let skipped = std::mem::take(&mut self.skipped);
-        self.skip_long = false;
+        self.skip_long = None;
         answer?;
         // An answer too long to read is no answer: the session goes on without it.
         if skipped {
@@ -1585,7 +1607,10 @@ impl<S: Read + Write> Imap<S> {
     /// A line of the server's text, counted against what one command may take.
     fn read_text(&mut self, allow_skip: bool) -> Result<Vec<u8>, ProtoError> {
         loop {
-            let line = if allow_skip && self.skip_long { self.wire.read_line_or_skip()? } else { Line::Complete(self.wire.read_line()?) };
+            let line = match self.skip_long {
+                Some(can_skip) if allow_skip => self.wire.read_line_or_skip(can_skip)?,
+                _ => Line::Complete(self.wire.read_line()?),
+            };
             match line {
                 Line::Complete(line) => {
                     self.text_seen = self.text_seen.saturating_add(line.len()).saturating_add(2);

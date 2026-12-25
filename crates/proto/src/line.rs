@@ -97,20 +97,20 @@ impl<S: Read + Write> Wire<S> {
 
     /// The next line without its line ending (CRLF, or a bare LF).
     pub(crate) fn read_line(&mut self) -> Result<Vec<u8>, ProtoError> {
-        match self.next_line(false)? {
+        match self.next_line(None)? {
             Line::Complete(line) => Ok(line),
             Line::Skipped(_) => Err(too_long()),
         }
     }
 
-    /// The next line, or [`Line::Skipped`] for an untagged one (`* …`) longer than [`MAX_LINE`],
-    /// which is read past to its end (at most [`MAX_SKIPPED`] bytes of it) so that the session goes
-    /// on. Any other line that long is an error, as for [`Wire::read_line`].
-    pub(crate) fn read_line_or_skip(&mut self) -> Result<Line, ProtoError> {
-        self.next_line(true)
+    /// The next line, or [`Line::Skipped`] for a line longer than [`MAX_LINE`] that `can_skip`
+    /// allows to be read past to its end (at most [`MAX_SKIPPED`] bytes of it) so that the session
+    /// goes on. Any other line that long is an error, as for [`Wire::read_line`].
+    pub(crate) fn read_line_or_skip(&mut self, can_skip: fn(&[u8]) -> bool) -> Result<Line, ProtoError> {
+        self.next_line(Some(can_skip))
     }
 
-    fn next_line(&mut self, skip: bool) -> Result<Line, ProtoError> {
+    fn next_line(&mut self, can_skip: Option<fn(&[u8]) -> bool>) -> Result<Line, ProtoError> {
         // How much of the pending bytes has been searched for a line feed already.
         let mut scanned = 0usize;
         // Bytes of an over-long line dropped so far, when one is being read past.
@@ -129,7 +129,7 @@ impl<S: Read + Write> Wire<S> {
                     Line::Skipped(total)
                 } else if line.len() > MAX_LINE {
                     let total = end.saturating_add(1);
-                    if !(skip && line.starts_with(b"* ")) || total > MAX_SKIPPED {
+                    if !can_skip.is_some_and(|ok| ok(line)) || total > MAX_SKIPPED {
                         return Err(too_long());
                     }
                     Line::Skipped(total)
@@ -144,7 +144,7 @@ impl<S: Read + Write> Wire<S> {
             if scanned > MAX_LINE + 1 {
                 let dropped = match skipped {
                     Some(n) => n,
-                    None if skip && pending.starts_with(b"* ") => 0,
+                    None if can_skip.is_some_and(|ok| ok(pending)) => 0,
                     None => return Err(too_long()),
                 };
                 let dropped = dropped.saturating_add(scanned);

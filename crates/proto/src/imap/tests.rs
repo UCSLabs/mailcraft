@@ -317,6 +317,23 @@ fn opening_a_mailbox_skips_overlong_untagged_lines() {
     assert_eq!(imap.select("INBOX", true).unwrap(), Selected { exists: 172, uid_validity: 3_857_529_045, uid_next: 4392 });
     assert!(matches!(imap.uid_search_header("Message-ID", "x"), Err(ProtoError::Protocol(_))));
 
+    // Lowercase flag lines are skipped too.
+    let mut lower = String::new();
+    lower += &format!("* flags (\\Seen{keywords})\r\n");
+    lower += &format!("* ok [permanentflags (\\Seen{keywords})] ok\r\n");
+    lower += "* 5 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n* OK [UIDNEXT 9] ok\r\nA0001 OK done\r\n";
+    let mut s = Script::whole(lower);
+    assert_eq!(Imap::resume(&mut s).select("INBOX", true).unwrap(), Selected { exists: 5, uid_validity: 7, uid_next: 9 });
+
+    // An over-long UIDVALIDITY (or any non-flag untagged line) is never skipped, so select cannot
+    // silently succeed with uid_validity = 0 and trigger a false FolderSync reset.
+    let mut long_uv = String::new();
+    long_uv += "* 172 EXISTS\r\n";
+    long_uv += &format!("* OK [UIDVALIDITY 3857529045]{keywords}\r\n");
+    long_uv += "* OK [UIDNEXT 4392] Predicted next UID\r\nA0001 OK done\r\n";
+    let mut s = Script::whole(long_uv);
+    assert!(matches!(Imap::resume(&mut s).select("INBOX", true), Err(ProtoError::Protocol(_))));
+
     // A tagged response longer than MAX_LINE is never skipped.
     let mut s = Script::whole(format!("A0001 OK{keywords}\r\n"));
     assert!(matches!(Imap::resume(&mut s).select("INBOX", true), Err(ProtoError::Protocol(_))));
