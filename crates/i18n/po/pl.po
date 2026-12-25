@@ -21489,6 +21489,12 @@ msgstr[0] "Serwer kalendarzy nie przyjął \"{title}\": pozostaje w kalendarzu n
 msgstr[1] "Serwer kalendarzy nie przyjął {n} nowych wydarzeń: pozostają w kalendarzu na tym komputerze."
 msgstr[2] "Serwer kalendarzy nie przyjął {n} nowych wydarzeń: pozostają w kalendarzu na tym komputerze."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "Serwer kalendarza ma więcej, niż pokazuje MailCraft (bardzo długi tekst lub bardzo wiele kategorii), a zmiana tutaj spowodowałaby utratę reszty: zmień to na serwerze."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy

@@ -179,9 +179,8 @@ impl<E: HttpExchange> Run<'_, E> {
             match change {
                 MessageChange::Move { .. } => moves += 1,
                 MessageChange::Copy { .. } => copies += 1,
-                MessageChange::Delete { .. } => deletes += 1,
+                MessageChange::Delete { .. } | MessageChange::MovedOut { .. } => deletes += 1,
                 MessageChange::Update { .. } => updates += 1,
-                _ => {}
             }
         }
         if !changes.is_empty() {
@@ -431,7 +430,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     done(&target, new)
                 })
             }
-            MessageChange::Delete { id } => {
+            // (Moved out of the account, whole and saved where it is now: a message kept as sent
+            // whose copy was listed since, #2964 review.)
+            MessageChange::Delete { id } | MessageChange::MovedOut { id, .. } => {
                 // (A draft only known by its marker is found first; none found is gone.)
                 let target = match marker_of(id) {
                     Some(marker) => {
@@ -447,8 +448,6 @@ impl<E: HttpExchange> Run<'_, E> {
                 let op = DeleteItem::new(&target, DeleteMode::SoftDelete);
                 self.ask(&op.element(), &|reply| op.answer(reply)).await.map(|()| done("", ""))
             }
-            // (A message moved out of the account is not one of an Exchange server account's.)
-            MessageChange::MovedOut { .. } => return Ok(None),
         };
         match asked {
             Ok(outcome) => Ok(Some(outcome)),
@@ -839,8 +838,14 @@ impl<E: HttpExchange> Run<'_, E> {
     /// One message sent (a saved draft is brought up to date and sent as the draft; one never saved
     /// goes as its MIME). Never twice: a lost answer is held.
     pub(crate) async fn send(&mut self, send: &SendUp) -> (SendDone, Result<(), Asked>) {
-        let mut done =
-            SendDone { message: send.message, outcome: SendOutcome::Waits, draft: None, draft_left: String::new(), blind_sent: Vec::new() };
+        let mut done = SendDone {
+            message: send.message,
+            outcome: SendOutcome::Waits,
+            draft: None,
+            draft_left: String::new(),
+            blind_sent: Vec::new(),
+            filed_as: String::new(),
+        };
         let ended = self.send_into(send, &mut done).await;
         (done, ended)
     }
