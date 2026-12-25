@@ -60,3 +60,32 @@ fn a_big_move_that_is_let_go_on_is_done_once_and_nothing_comes_down_again() {
     assert_eq!((sent(&imap, "UID MOVE"), server_uids(&imap, "INBOX").len(), server_uids(&imap, "Trash").len()), (3, 0, 1_200));
     assert_eq!(downloads(&imap), downloaded);
 }
+
+/// What comes after a move (asking whether the server really took the originals away, deleting
+/// other messages of the mailbox) can take a server long: what was moved is known here by then.
+#[test]
+fn what_was_moved_is_handed_over_before_anything_else_is_asked() {
+    let imap = full_inbox(true);
+    let folders = without(synced_folders_of(&imap), "INBOX", &[1, 2, 3]);
+    let ops = vec![moving(9_001, "INBOX", 1, "Trash", DELETED), moving(9_002, "INBOX", 2, "Trash", DELETED), deleting("INBOX", 3)];
+    let request = pushing(&imap, &folders, ops);
+    let looked = sent(&imap, "UID FETCH");
+    let cancel = AtomicBool::new(false);
+    let (mut told, mut gone, mut stopped) = (Vec::new(), 0, false);
+    sync_as(&request, Limits::in_pieces(), Host::default(), &cancel, &mut |piece| {
+        assert_eq!(piece.errors, Vec::<String>::new());
+        if told.is_empty() && !piece.moved.is_empty() {
+            // (Which of the three are there was asked before the move; nothing was after it.)
+            assert_eq!((sent(&imap, "UID MOVE"), sent(&imap, "UID FETCH") - looked, sent(&imap, "UID STORE")), (1, 1, 0));
+            cancel.store(true, Ordering::Relaxed);
+        }
+        told.extend(piece.moved.iter().map(|m| (m.uid, m.new_uid)));
+        gone += piece.deleted.len();
+        stopped = piece.stopped;
+    });
+    told.sort_unstable();
+    assert_eq!(told, [(1, 1), (2, 2)]);
+    // Called off there, it deletes nothing any more: that waits for the next run.
+    assert_eq!((gone, stopped, sent(&imap, "UID STORE")), (0, true, 0));
+    assert!(server_uids(&imap, "INBOX").contains(&3));
+}

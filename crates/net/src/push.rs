@@ -500,6 +500,9 @@ impl<'a> Push<'a> {
             }
         }
         self.moves(run, imap, remote, name, ops, &present)?;
+        if run.cancelled() {
+            return Err(true);
+        }
         self.deletes(imap, remote, name, ops, &present, &mut run.out)
     }
 
@@ -540,10 +543,12 @@ impl<'a> Push<'a> {
     }
 
     /// Move the messages that are still there, one command per destination, or more where they are
-    /// many. What each command moved is handed over before the next one: only the server's answer
-    /// says where a message is now, and one whose new place isn't heard of is downloaded again
-    /// (tens of thousands of them, when the program closed in the middle of a big move). A run
-    /// that was called off stops between two of them, the originals of the last one gone.
+    /// many. What each command moved is handed over before the server is asked for anything else:
+    /// only its answer says where a message is now, and one whose new place isn't heard of is
+    /// downloaded again (tens of thousands of them, when the program closed in the middle of a big
+    /// move). Where they are copied, that is once the originals are gone: until then the move isn't
+    /// done, and the next run has to see to it. A run that was called off stops between two
+    /// commands, the originals of the last one gone.
     fn moves(
         &mut self,
         run: &mut Run<'_>,
@@ -590,13 +595,10 @@ impl<'a> Push<'a> {
             }
             let uids: Vec<u32> = by_uid.keys().copied().collect();
             for (set, uids) in uid_sets(&uids) {
-                if !result.moved.is_empty() {
-                    hand_over(run, imap, remote);
-                    if run.cancelled() {
-                        return Err(true);
-                    }
-                    result = &mut run.out;
+                if run.cancelled() {
+                    return Err(true);
                 }
+                result = &mut run.out;
                 let went = if self.can_move { imap.uid_move(&set, &destination.raw) } else { imap.uid_copy(&set, &destination.raw) };
                 let copied = match went {
                     Ok(copied) => copied.unwrap_or_default(),
@@ -607,6 +609,10 @@ impl<'a> Push<'a> {
                 };
                 // They are in their new mailbox, whatever comes next.
                 self.note_moved(&by_uid, &uids, &copied, &destination, result);
+                if self.can_move || source_all {
+                    hand_over(run, imap, remote);
+                    result = &mut run.out;
+                }
                 if self.can_move {
                     // Gmail's MOVE removes the source label and keeps the message in All Mail;
                     // its expunge semantics are label-based, so the source check is skipped.
@@ -666,6 +672,8 @@ impl<'a> Push<'a> {
                 if fatal {
                     return Err(false);
                 }
+                hand_over(run, imap, remote);
+                result = &mut run.out;
             }
         }
         Ok(())
