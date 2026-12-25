@@ -660,7 +660,7 @@ fn graph_sending_reserving(
             *renewed.borrow_mut() = Some(got.tokens);
             Ok(access)
         };
-        graph::sync_mail_routed(&access, &again, smtp.as_ref(), mail, cancel, &mut |piece| match pieces {
+        let new_refused = graph::sync_mail_routed(&access, &again, smtp.as_ref(), mail, cancel, &mut |piece| match pieces {
             Some(to) => {
                 let summary = (piece.listing.as_ref().map(|l| l.folders.len()), piece.errors.len());
                 // Nobody is listening any more (the window closed): stop.
@@ -678,9 +678,11 @@ fn graph_sending_reserving(
         });
         // (What came before it came with a sign-in that worked, and is kept; the run says the
         // sign-in was refused all the same, so nothing takes the mail that came as proof it went
-        // through.)
-        if refused_renewal.get() {
-            log::info!("graph mail: the sign-in was refused when the token was renewed part-way");
+        // through. A renewed token turned down as well is such a refusal, while it is still good by
+        // its own clock: past that, a very long run only ran it out too.)
+        let still_good = renewed.borrow().as_ref().is_some_and(|tokens| tokens.fresh(mailcraft_time::now()));
+        if refused_renewal.get() || (new_refused && still_good) {
+            log::info!("graph mail: the sign-in was refused part-way, when the token was renewed or right after");
             out.sign_in_refused = true;
         }
         if let Some(result) = result {

@@ -465,6 +465,8 @@ fn a_stop_partway_through_halving_keeps_what_went_and_the_rest_waits() {
         assert!(result.gmail_refused.is_empty() && result.gmail_unsent == 0, "{status}");
         assert_eq!(api.requests().len(), 4, "{status}");
         assert_eq!(result.errors.len(), 1, "{status}: {:?}", result.errors);
+        // Gmail turning the token down is the sign-in's refusal, said so; the others are not (#1556).
+        assert_eq!(result.auth_refused, Some(status == 401), "{status}");
         let said = &result.errors[0];
         assert!(said.contains("2 messages") && !said.contains(crate::gmail::standin::TOKEN), "{status}: {said}");
         assert_eq!(api.state().categories(GMAIL_IDS + 3), ["CATEGORY_PERSONAL"], "{status}");

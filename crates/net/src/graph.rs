@@ -391,11 +391,15 @@ pub(crate) struct Bearer<'a> {
     token: std::cell::RefCell<String>,
     renew: Option<Renew<'a>>,
     renewed: std::cell::Cell<bool>,
+    /// Whether `token` is the renewed one, and whether Graph turned that one down as well (#1556).
+    is_new: std::cell::Cell<bool>,
+    new_refused: std::cell::Cell<bool>,
 }
 
 impl<'a> Bearer<'a> {
     pub(crate) fn new(token: &str, renew: Option<Renew<'a>>) -> Bearer<'a> {
-        Bearer { token: std::cell::RefCell::new(token.to_string()), renew, renewed: std::cell::Cell::new(false) }
+        let token = std::cell::RefCell::new(token.to_string());
+        Bearer { token, renew, renewed: Default::default(), is_new: Default::default(), new_refused: Default::default() }
     }
 
     /// The token as it is now.
@@ -407,12 +411,14 @@ impl<'a> Bearer<'a> {
     fn renew_once(&self) -> bool {
         let Some(renew) = self.renew else { return false };
         if self.renewed.replace(true) {
+            self.new_refused.set(self.is_new.get());
             return false;
         }
         match renew() {
             Ok(token) if usable_token(&token) => {
                 log::info!("graph: Microsoft Graph stopped taking the sign-in part-way; it was renewed and the request is asked again");
                 *self.token.borrow_mut() = token;
+                self.is_new.set(true);
                 true
             }
             Ok(_) => {

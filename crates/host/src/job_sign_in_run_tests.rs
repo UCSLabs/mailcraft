@@ -449,3 +449,46 @@ fn a_mail_run_whose_renewal_part_way_is_refused_says_the_sign_in_was_refused() {
     // The start's renewal, whose sign-in worked, is still the account's.
     assert_eq!(out.tokens.as_ref().map(|t| t.email.as_str()), Some(OWNER));
 }
+
+#[test]
+fn a_mail_run_whose_renewed_token_is_turned_down_too_says_the_sign_in_was_refused() {
+    // The renewal part-way works and Graph turns the new token down as well: while that one is good
+    // by its own clock, it is the sign-in that is refused (#1556); once it has run out as well (a
+    // very long run), it only wants renewing by the next.
+    for (lives, refused) in [(3_600, true), (-60, false)] {
+        let server = stand_in();
+        let _route = server.route();
+        let renew = |_: &OAuth, _: &str, _: bool| {
+            let mut got = signed_in_as(OWNER)?;
+            got.tokens.expires_at = mailcraft_time::now() + lives;
+            Ok(got)
+        };
+        let request = GraphRequest {
+            account: ada(),
+            oauth: OAuth { client_id: "app".into(), ..Default::default() },
+            refresh: "refresh".into(),
+            access: String::new(),
+            outbox: Vec::new(),
+            directory: false,
+            calendar: None,
+            changes: None,
+            asks: Vec::new(),
+            settings: false,
+            favorites: false,
+            favorites_scopes: false,
+            mail: Some(GraphMailRequest { account: 4, email: OWNER.into(), ..Default::default() }),
+            mail_pieces: None,
+            cancel: Default::default(),
+            signer: Some(ada()),
+            contacts: None,
+        };
+        let inbox = server.state().well_known("inbox");
+        for _ in 0..2 {
+            server.state().fail_next.push((format!("GET /v1.0/me/mailFolders/{inbox}/messages/delta"), 401, "InvalidAuthenticationToken".into()));
+        }
+        let out = graph_sending_with(request, "UTC", &renew, &|o, r| renew(o, r, false));
+        assert!(server.state().fail_next.is_empty(), "asked again with the new token");
+        assert_eq!(out.sign_in_refused, refused, "lives {lives}");
+        assert!(out.mail.is_some(), "what was read before it is kept");
+    }
+}

@@ -1633,6 +1633,7 @@ fn gmail_moves(run: &mut Run, host: Host) {
             // Nothing was sent (it can't be, for a batch made here): it waits.
             Err(NetError::Config(_)) => run.out.gmail_unsent = run.out.gmail_unsent.saturating_add(ids.len()),
             Err(e) => {
+                run.note_auth_error(&e);
                 // Counted by Gmail's message: two copies here are one message there.
                 let failed = batch.iter().chain(work.iter().flatten()).map(|m| m.id).collect::<std::collections::BTreeSet<u64>>().len();
                 let what = if failed > 1 { format!("{failed} messages") } else { "a message".to_string() };
