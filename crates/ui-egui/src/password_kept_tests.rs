@@ -164,7 +164,7 @@ fn an_imap_password_is_kept_only_when_the_owner_lets_it_be() {
     send(&mut a, &pipe, piece(id, SyncStage::Listed, &[]));
     send(&mut a, &pipe, SyncResult { account: id, ..Default::default() });
     assert!(store.kept.lock().unwrap().is_empty());
-    assert_eq!(a.passwords.get(&id).map(String::as_str), Some(TYPED), "kept in memory for the session");
+    assert_eq!(a.passwords.get(&id).map(|s| s.as_str()), Some(TYPED), "kept in memory for the session");
 
     // Switched on while a run goes on: its next piece keeps the password.
     a.execute("ui.sync", json!({"account": id, "password": TYPED})).unwrap();
@@ -185,7 +185,7 @@ fn only_the_password_the_run_went_with_is_kept() {
     send(&mut a, &pipe, piece(id, SyncStage::Listed, &[]));
     send(&mut a, &pipe, SyncResult { account: id, ..Default::default() });
     assert_eq!(kept(&a, &store, id), None);
-    assert_eq!(a.passwords.get(&id).map(String::as_str), Some("typed in settings"));
+    assert_eq!(a.passwords.get(&id).map(|s| s.as_str()), Some("typed in settings"));
 
     // Typed after it: the one the server took stays kept, and the new one isn't written over it.
     let store = Store::default();
@@ -418,7 +418,7 @@ fn a_verdict_on_the_outgoing_sign_in_is_for_the_name_the_run_used() {
     let refused =
         SyncResult { account: id, auth_refused: Some(false), smtp_auth_refused: Some(true), errors: vec!["refused".into()], ..Default::default() };
     send(&mut a, &pipe, refused);
-    assert_eq!(a.outgoing_passwords.get(&id).map(String::as_str), Some("relay-secret"), "the new name's password is not the refused one's");
+    assert_eq!(a.outgoing_passwords.get(&id).map(|s| s.as_str()), Some("relay-secret"), "the new name's password is not the refused one's");
 }
 
 #[test]
@@ -436,6 +436,6 @@ fn undoing_an_outgoing_name_change_keeps_the_incoming_password() {
     a.execute("account.edit", json!({"id": id, "outgoingUsername": "other@mail.example"})).unwrap();
     a.adopt_outgoing_password(id, "other-secret".into());
     a.execute("edit.undo", json!({})).unwrap();
-    assert_eq!(a.passwords.get(&id).map(String::as_str), Some(TYPED));
+    assert_eq!(a.passwords.get(&id).map(|s| s.as_str()), Some(TYPED));
     assert!(!a.outgoing_passwords.contains_key(&id));
 }

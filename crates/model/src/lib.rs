@@ -58,6 +58,7 @@ mod report_tests;
 pub mod rich;
 mod rule;
 pub mod search;
+pub mod secret;
 pub mod send_warnings;
 pub mod sender_warnings;
 pub mod senders;
@@ -90,8 +91,8 @@ pub use calendar::{
 };
 pub use contact::{Contact, ContactKey, KeyKind, Labeled, PostalAddress};
 pub use dav_down::{
-    DavAsk, DavAskCollection, DavCalendar, DavChange, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState, DavWrite, DavWriteKind,
-    DavWriteResult, DavWritten,
+    DavAsk, DavAskCollection, DavCalendar, DavChange, DavCreate, DavCreated, DavDelete, DavDeleted, DavDownload, DavGone, DavKnown, DavListing,
+    DavProblem, DavPut, DavPutOver, DavRead, DavReadState, DavUpdate, DavUpdated, DavWrite, DavWriteKind, DavWriteResult, DavWritten,
 };
 pub use dav_find::{DavFindFailure, DavFindQuestion, DavFound};
 pub use dav_server::{DavCollectionState, DavServer, origin_of};

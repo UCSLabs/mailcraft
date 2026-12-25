@@ -127,9 +127,14 @@ pub struct Message {
     pub fresh_stamps: bool,
     /// A field not kept in `headers` (read into the message, like `Subject`, `From`, `Content-Type`…,
     /// or left out by a cap, an `Authentication-Results` too) came right after an
-    /// `Authentication-Results` kept there: where that run of them ended can't
-    /// be told from `headers`, and a sender's below it would seem to go on with it (#2393).
+    /// `Authentication-Results` kept there, in the topmost run of them (the one read as the
+    /// server's): where that run ended can't be told from `headers`, and a sender's below it
+    /// would seem to go on with it (#2393).
     pub results_end_dropped: bool,
+    /// The same, after a line the server writes among its results ([`crate::RESULTS_ASIDE`])
+    /// that stood in the topmost run of them (#2706): that run can't be read past such lines,
+    /// though one whole before them still can. A run further down is not read as the server's.
+    pub results_aside_end_dropped: bool,
     /// The bytes a Digitally signed or Encrypted message came as, in CRLF lines
     /// ([`crate::parse_fetched`]), which [`crate::write()`] writes its body from.
     pub original: Option<Arc<Vec<u8>>>,

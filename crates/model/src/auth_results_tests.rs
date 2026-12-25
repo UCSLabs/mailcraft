@@ -1156,3 +1156,104 @@ fn a_line_ending_a_run_of_results_stays_when_a_file_is_read() {
     assert!(read.get(&m.id).is_some_and(|r| std::sync::Arc::ptr_eq(r, &m)), "split again on load");
     assert!(read.values().all(|r| r.headers == headers));
 }
+
+/// #2706: iCloud writes lines of its own among its results (`X-ARC-Info` before its `arc`,
+/// `X-DMARC-Policy` and `X-DMARC-Info` after its `dmarc`, `Received-SPF` before its `spf`), in the
+/// order a tester's mail has them. Its run is read past them, so its mail vouches; before, the
+/// first of them ended the run and no iCloud message ever did.
+fn icloud_as_it_comes() -> Vec<(String, String)> {
+    vec![
+        h("Return-Path", "<alerts@bank.example>"),
+        h("Received", "from p00-icloudmta-asmtp.me.example by p151-mailgateway.icloud.example with SMTP; Tue, 5 Dec 2026 10:00:02 +0000"),
+        h("X-Apple-UUID", "00000000-0000-0000-0000-000000000000"),
+        h("Received", "from mail.bank.example by p00-icloudmta-asmtp.me.example with ESMTPS; Tue, 5 Dec 2026 10:00:01 +0000"),
+        h("X-ICL-Score", "3.3"),
+        h("Authentication-Results", "bimi.icloud.com; bimi=none"),
+        h("X-ARC-Info", "policy=fail; arc=none"),
+        h("Authentication-Results", "arc.icloud.com; arc=none"),
+        h("Authentication-Results", "dmarc.icloud.com; dmarc=pass header.from=bank.example"),
+        h("X-DMARC-Policy", "v=DMARC1; p=reject"),
+        h("X-DMARC-Info", "pass=pass; dmarc-policy=reject; s=r1; d=r1; pdomain=bank.example"),
+        h("Authentication-Results", "dkim-verifier.icloud.com; dkim=pass header.d=bank.example header.i=@bank.example"),
+        h("Received-SPF", "pass (spf.icloud.com: domain of alerts@bank.example designates 192.0.2.1 as permitted sender)"),
+        h("Authentication-Results", "spf.icloud.com; spf=pass smtp.mailfrom=alerts@bank.example"),
+        h("X-Mailer-Ref", "abc"),
+        h("Received", "from relay.bank.example by mail.bank.example with ESMTPSA; Tue, 5 Dec 2026 10:00:00 +0000"),
+        h("X-Spam-Info", "clean"),
+    ]
+}
+
+fn split_icloud(all: Vec<(String, String)>, asides_kept: bool) -> Message {
+    let (headers, header_block) = crate::headers::split(all);
+    Message {
+        uid: 7,
+        results_ends_kept: true,
+        results_asides_kept: asides_kept,
+        hops_kept: true,
+        from: Address { name: String::new(), email: "alerts@bank.example".into() },
+        headers,
+        header_block,
+        ..Message::default()
+    }
+}
+
+#[test]
+fn icloud_results_with_its_own_lines_among_them_vouch_for_the_sender() {
+    let m = split_icloud(icloud_as_it_comes(), true);
+    assert!(vouched(Some(&icloud_account()), &m), "{:?}", m.headers);
+    // What the server says of the three checks is read from its whole block, not from its topmost
+    // header (`bimi`) alone (#3107 review).
+    let said = summary(Some(&icloud_account()), &m).unwrap();
+    assert_eq!((said.spf.as_deref(), said.dkim.as_deref(), said.dmarc.as_deref()), (Some("pass"), Some("pass"), Some("pass")));
+    // And whose signature passed comes from the same block: two signatures, the first failing.
+    assert_eq!(said.dkim_domain.as_deref(), Some("bank.example"));
+    let mut two = icloud_as_it_comes();
+    two[11].1 = "dkim-verifier.icloud.com; dkim=fail header.d=mailer.example header.i=@mailer.example".into();
+    two.insert(12, h("Authentication-Results", "dkim-verifier.icloud.com; dkim=pass header.d=bank.example header.i=@bank.example"));
+    let said = summary(Some(&icloud_account()), &split_icloud(two, true)).unwrap();
+    assert_eq!((said.dkim.as_deref(), said.dkim_domain.as_deref()), (Some("pass"), Some("bank.example")));
+    // Its DMARC failure is read there too, and warns.
+    let mut failed = icloud_as_it_comes();
+    failed[8].1 = "dmarc.icloud.com; dmarc=fail header.from=bank.example".into();
+    let m = split_icloud(failed, true);
+    assert!(!vouched(Some(&icloud_account()), &m));
+    assert_eq!(failed_check(Some(&icloud_account()), &m), Some(Failed::Dmarc));
+    // Mail split by a version that let the line after them go to the block is not read past them.
+    assert!(!vouched(Some(&icloud_account()), &split_icloud(icloud_as_it_comes(), false)));
+}
+
+/// #2706: a line of the server's among its results doesn't let a sender finish a run the server
+/// left short. The line after it stays on the message as the message is split, and ends the run.
+#[test]
+fn a_line_among_the_results_does_not_let_a_sender_complete_the_run() {
+    // iCloud's run without its `spf`; the sender's own line, then the `spf` it supplies.
+    let mut short = icloud_as_it_comes();
+    short.remove(13);
+    short.insert(13, h("X-Foo", "bar"));
+    short.insert(14, h("Authentication-Results", "spf.icloud.com; spf=pass smtp.mailfrom=alerts@bank.example"));
+    let m = split_icloud(short, true);
+    assert!(m.headers.iter().any(|(name, _)| name == "X-Foo"), "the line after the server's stays: {:?}", m.headers);
+    assert!(!vouched(Some(&icloud_account()), &m));
+    // A line that is not the server's ends the run where it stands, as before.
+    let mut foreign = icloud_as_it_comes();
+    foreign[12] = h("X-Foo", "bar");
+    assert!(!vouched(Some(&icloud_account()), &split_icloud(foreign, true)));
+    // A sender who writes one of those lines itself below a run the server left short gains
+    // nothing (#3107 review): the same results written right below the server's, with no line
+    // between, read the same, as they did before #2706: both complete the run and vouch.
+    // What keeps a sender from doing either is an assumption about the provider, not this
+    // reader: iCloud strips results under its own `*.icloud.com` ids from mail as it comes in,
+    // so any it carries are its own (`provider::authserv_ids`).
+    let short_run = || {
+        let mut all = icloud_as_it_comes();
+        all.truncate(12);
+        all
+    };
+    let spf = h("Authentication-Results", "spf.icloud.com; spf=pass smtp.mailfrom=alerts@bank.example");
+    let mut bare = short_run();
+    bare.push(spf.clone());
+    let mut with_aside = short_run();
+    with_aside.extend([h("X-DMARC-Policy", "v=DMARC1; p=none"), spf]);
+    assert!(vouched(Some(&icloud_account()), &split_icloud(bare, true)));
+    assert!(vouched(Some(&icloud_account()), &split_icloud(with_aside, true)));
+}

@@ -152,8 +152,8 @@ impl Touched {
 
     /// What the change did, with none of the events of the calendars subscribed in `now` among the
     /// events it made, changed or took away: an undo or redo puts every one back as `now` has it
-    /// ([`subscribed_stay`]). After a move of the clock, each one the step's clock changes is put
-    /// back as a copy by it, for the settle to move, and would otherwise count as changed (#1709).
+    /// ([`subscribed_stay`], [`subscribed_as_now`]). Where the settle after a move of the clock
+    /// can't bring both sides to one, they are copies by another and would otherwise count (#1709).
     pub(crate) fn without_subscribed(mut self, now: &Mailbox) -> Self {
         let subscribed = |id: &Id| now.event(*id).is_some_and(|e| now.calendar(e.calendar).is_some_and(Calendar::is_subscribed));
         self.changed_events.retain(|id| !subscribed(id));
@@ -533,7 +533,8 @@ fn sent_copies_in_step(out: &mut Mailbox, now: &Mailbox) {
     let used_up: Vec<Id> = out
         .messages
         .values()
-        .filter(|m| m.sent_clear && m.server.is_none() && !now.messages.contains_key(&m.id))
+        // (Deleted for good, or moved to another account: #2952 review.)
+        .filter(|m| m.sent_clear && m.server.is_none() && now.message(m.id).is_none_or(|n| n.account != m.account))
         .filter(|m| out.folder(m.folder).is_none_or(|f| f.kind != FolderKind::Outbox))
         .filter(|m| !waiting.contains(&(m.account, m.message_id.as_str())))
         .map(|m| m.id)
@@ -933,7 +934,10 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
 /// brought into the others. Not one the change itself made or took away, nor one of an account that
 /// `out` has not or has under other settings, nor one `out` has no room for.
 fn dav_staying<'a>(out: &Mailbox, touched: &Touched, now: &'a Mailbox) -> Vec<&'a Calendar> {
-    let server = |mb: &Mailbox, id: Id| mb.account(id).and_then(|a| a.dav.as_ref().map(|d| d.identity(&a.email)));
+    let same = |id: Id| {
+        let (Some(was), Some(is)) = (out.account(id), now.account(id)) else { return false };
+        was.dav.as_ref().zip(is.dav.as_ref()).is_some_and(|(a, b)| !a.is_another_place(&was.email, b, &is.email))
+    };
     let of = |c: &Calendar| (c.origin.account, c.origin.id.clone());
     let have: HashSet<(Id, String)> = out.calendars.iter().map(of).collect();
     let since = |c: &&Calendar| {
@@ -941,7 +945,7 @@ fn dav_staying<'a>(out: &Mailbox, touched: &Touched, now: &'a Mailbox) -> Vec<&'
             && !touched.changed_calendars.contains(&c.id)
             && out.calendar(c.id).is_none()
             && !have.contains(&of(c))
-            && server(out, c.origin.account) == server(now, c.origin.account)
+            && same(c.origin.account)
     };
     let room = crate::cmd::dav_sync::MAX_CALENDARS.saturating_sub(out.calendars.len());
     now.calendars.iter().filter(since).take(room).collect()

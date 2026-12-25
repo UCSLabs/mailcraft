@@ -152,7 +152,7 @@ impl MailApp {
         if a.mail_secret_never_to_dav() {
             return None;
         }
-        self.passwords.get(&account).cloned().or_else(|| self.remembered("password", account)).filter(|p| !p.is_empty())
+        self.passwords.get(&account).cloned().or_else(|| self.remembered("password", account)).filter(|p| !p.is_empty()).map(|p| p.to_string())
     }
 
     /// The password of the servers' own the account has for `origin`, held this session or
@@ -194,10 +194,10 @@ impl MailApp {
             return None;
         }
         if let Some(held) = self.dav_passwords.get(&(account, origin.to_string())) {
-            return Some((held.clone(), false));
+            return Some((held.to_string(), false));
         }
         if let Some(stored) = Self::dav_secret_key(a, origin).and_then(|key| self.secret_cache.get(&key).cloned()) {
-            return Some((stored, false));
+            return Some((stored.to_string(), false));
         }
         // (Never an Exchange server account's: its servers always want their own, #1971.)
         if a.dav_may_use_mail_password(origin) {
@@ -233,7 +233,7 @@ impl MailApp {
         if self.dav_forget_pending(&key) || password.is_empty() {
             return false;
         }
-        self.dav_passwords.insert((account, origin.to_string()), password.to_string());
+        self.dav_passwords.insert((account, origin.to_string()), password.into());
         true
     }
 
@@ -424,6 +424,28 @@ impl MailApp {
                 Value::Null
             }
         };
+        // New events the server wouldn't take are kept on this computer (D6): the owner is told.
+        let refused: Vec<&str> =
+            applied.get("refused").and_then(Value::as_array).map(|r| r.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        if let Some(first) = refused.first() {
+            let text = tln!(
+                refused.len(),
+                "The calendar server didn't take \"{title}\": it is kept in a calendar on this computer.",
+                "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
+            );
+            self.status(crate::i18n::fmt(&text, &[("title", first)]));
+        }
+        // Events changed or deleted here that the server kept (changed there since, or refused): they come
+        // back with the next read, and the owner is told why.
+        let kept: Vec<&str> = applied.get("kept").and_then(Value::as_array).map(|r| r.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        if let Some(first) = kept.first() {
+            let text = tln!(
+                kept.len(),
+                "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again.",
+                "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
+            );
+            self.status(crate::i18n::fmt(&text, &[("title", first)]));
+        }
         // A password the server took is held for the session (the one that was sent, not what
         // would be found now), and remembered when the owner lets it be, unless it is the mail
         // password: that one is looked up at every job, by the rule as it stands.

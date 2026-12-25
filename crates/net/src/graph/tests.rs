@@ -931,6 +931,7 @@ fn contacts_come_page_by_page() {
                     region: String::new(),
                     postal_code: "N1 9GU".into(),
                     country: "United Kingdom".into(),
+                    ..Default::default()
                 },
                 PostalAddress { label: "other".into(), city: "Lynton".into(), region: "Devon".into(), ..Default::default() },
             ],
