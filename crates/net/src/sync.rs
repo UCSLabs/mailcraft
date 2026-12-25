@@ -356,12 +356,14 @@ impl Run<'_> {
         self.handed_over = Instant::now();
     }
 
-    /// Say what the outgoing server's no to the shared password comes to: the password is wrong,
-    /// unless the incoming server has just taken it. Then only sending waits (#2804).
+    /// Say what the outgoing server's no to the shared password comes to. The incoming server is the
+    /// one to say that it is wrong: until it does (it may have taken it, been out of reach or not been
+    /// asked) only sending waits, and the owner is asked unless it took it (#2804). An account
+    /// without one has the outgoing server's word alone.
     fn settle_outgoing_no(&mut self) {
         let Some(said) = self.outgoing_no.take() else { return };
-        if self.let_in {
-            self.out.smtp_sign_in_unclear = Some(SignInNo { said: said.to_string(), ask: false });
+        if self.request.account.incoming.is_some() {
+            self.out.smtp_sign_in_unclear = Some(SignInNo { said: said.to_string(), ask: !self.let_in });
         } else {
             self.out.auth_refused = Some(true);
         }

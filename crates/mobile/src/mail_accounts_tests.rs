@@ -1142,8 +1142,9 @@ fn an_outgoing_server_that_never_took_the_password_is_not_checked() {
     smtp.world().auth = true;
     let account = added(&core, &imap, &smtp);
     smtp.world().auth = false;
+    // (Typed again it is kept: the incoming server took it, and mail comes in.)
     let again = |password: &str| block_on(core.enter_password(account, password.into())).unwrap();
-    assert!(matches!(again(PASSWORD), MailAccountOutcome::Failed { .. }));
+    assert_eq!(again(PASSWORD), MailAccountOutcome::Ready { account });
     // One the owner said takes mail without a sign-in is not asked for one.
     run(&core, "account.edit", json!({"id": account, "outgoingWithoutSignIn": true}));
     assert_eq!(again(PASSWORD), MailAccountOutcome::Ready { account });
@@ -1151,7 +1152,7 @@ fn an_outgoing_server_that_never_took_the_password_is_not_checked() {
     smtp.world().auth = true;
     run(&core, "account.edit", json!({"id": account, "outgoingWithoutSignIn": false, "outgoingOwnSignIn": true, "outgoingUsername": "relay"}));
     let asked = smtp.world().connections;
-    assert!(matches!(again(PASSWORD), MailAccountOutcome::Failed { .. }));
+    assert_eq!(again(PASSWORD), MailAccountOutcome::Ready { account });
     assert_eq!(smtp.world().connections, asked);
 }
 
@@ -1417,4 +1418,52 @@ fn a_check_is_not_about_another_outgoing_sign_in() {
     ] {
         assert!(!checked_as(&before, &now));
     }
+}
+
+/// The outgoing server can't be reached, as where a network blocks its port: the password the
+/// incoming one took is kept all the same, and nothing waits for a no that was never said.
+#[test]
+fn an_outgoing_server_out_of_reach_does_not_cost_the_password_typed_again() {
+    let (imap, smtp) = servers(vec![arrived(1, "", "One", now() - DAY, "Hello")]);
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    imap.world().password = "the new one".into();
+    drop(smtp);
+    assert_eq!(block_on(core.enter_password(account, "the new one".into())).unwrap(), MailAccountOutcome::Ready { account });
+    assert_eq!(secrets(&platform), ["the new one"]);
+    assert!(block_on(core.call(move |s| Ok(s.sign_in_trouble(account, true).is_none()))).unwrap());
+    round(&core);
+    assert_eq!(listed(&core, FolderKind::Inbox).len(), 1);
+}
+
+/// The outgoing server says 535 while the incoming one can't be reached: nobody said that the
+/// password is wrong, so it stays, and mail comes once that server is back.
+#[test]
+fn an_outgoing_no_while_the_incoming_server_says_nothing_keeps_the_password() {
+    let (imap, smtp) = servers(vec![arrived(1, "", "One", now() - DAY, "Hello")]);
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    smtp.world().refused_sign_in = "535 5.7.139 sending is switched off".into();
+    waits_in_the_outbox(&core, account);
+    imap.world().password_replies = vec!["NO [UNAVAILABLE] Try later".into()];
+    round(&core);
+    assert_eq!(secrets(&platform), [PASSWORD]);
+    round(&core);
+    assert_eq!(listed(&core, FolderKind::Inbox).len(), 1);
+    assert!(block_on(core.sync_status()).unwrap().needs_sign_in.is_empty());
+}
+
+/// With no incoming server to take it, a password the outgoing one refuses is not kept.
+#[test]
+fn a_refused_password_is_not_kept_for_an_account_that_only_sends() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    block_on(core.call(move |s| {
+        s.mailbox.account_mut(account).map_err(|_| crate::CoreError::Internal)?.incoming = None;
+        Ok(())
+    }))
+    .unwrap();
+    assert!(matches!(block_on(core.enter_password(account, "wrong".into())).unwrap(), MailAccountOutcome::PasswordRefused { .. }));
+    assert!(!secrets(&platform).contains(&"wrong".to_string()));
 }

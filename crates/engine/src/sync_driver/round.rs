@@ -155,11 +155,14 @@ impl RoundDriver {
     /// A round of `accounts`, in this order, begins at `now`, nobody having asked for it.
     pub fn begin_auto_round(&mut self, accounts: &[Id], now: f64) {
         self.last_auto = now;
+        // (A run that was left out before it began took no mark away: this round brings the mail.)
+        self.push_only_next.clear();
         self.queue = accounts.iter().map(|a| (*a, true)).collect();
     }
 
     /// A round the owner asked for: `accounts` in this order, `quiet` as the caller says.
     pub fn begin_round(&mut self, accounts: &[Id], quiet: bool) {
+        self.push_only_next.clear();
         self.queue = accounts.iter().map(|a| (*a, quiet)).collect();
     }
 

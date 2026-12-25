@@ -719,8 +719,9 @@ impl SyncHost {
                     return self.job_failed(inner, session, account, what, FetchFailure::SignInNeeded, &result.errors);
                 }
                 session.note_download(account, SignInFor::Background, &result);
-                // (It was let in: the sign-in that was missing, or couldn't be read, is there.)
-                if !result.fetched.is_empty() {
+                // (It was let in: the password that was missing, or couldn't be read, is there. A token
+                // that reads mail may still lack what the owner is asked for.)
+                if job.password.is_some() && !result.fetched.is_empty() {
                     inner.needs_sign_in.remove(&account);
                 }
                 self.took_messages(inner, session, account, what, result);

@@ -400,8 +400,8 @@ impl Core {
 
     /// The password of `account` (one over IMAP that signs in with one) typed again: both servers
     /// are asked first, and only one they took replaces what was kept. One that the incoming server
-    /// took and the outgoing one turned away is kept too: mail comes in, and only sending waits, with
-    /// what that server said. Run `sync_now` after it.
+    /// took is kept whatever the outgoing one says or doesn't: mail comes in, and only sending waits,
+    /// with what that server said. Run `sync_now` after it.
     pub async fn enter_password(&self, account: u64, password: String) -> Result<MailAccountOutcome, CoreError> {
         let (lang, password) = (self.lang(), Secret::from(password));
         if password.is_empty() || password.len() > MOST_PASSWORD {
@@ -415,10 +415,14 @@ impl Core {
             .await?;
         let asked = Asked::default();
         let _call_off = CallOff(asked.clone());
+        // (With no incoming server, the outgoing one's word is all there is.)
+        let took = before.incoming.is_some();
         let outgoing_no = match self.check_servers(before.clone(), password.clone(), asked.clone()).await {
             (_, Checked::Good) => None,
-            (true, Checked::Refused(reason) | Checked::Unclear(reason)) => Some(format!("{}: {reason}", lang.t(words("Couldn't send mail")))),
-            (false, Checked::Refused(reason)) => return Ok(MailAccountOutcome::PasswordRefused { reason }),
+            (true, Checked::Refused(reason) | Checked::Unclear(reason)) if took => Some(format!("{}: {reason}", lang.t(words("Couldn't send mail")))),
+            // (Not reached, or it asks for no password: it said nothing of this one, and sending finds out.)
+            (true, Checked::Failed(_)) if took => None,
+            (_, Checked::Refused(reason)) => return Ok(MailAccountOutcome::PasswordRefused { reason }),
             (_, Checked::Unclear(reason) | Checked::Failed(reason)) => return Ok(MailAccountOutcome::Failed { reason }),
         };
         let sync = self.sync.clone();
