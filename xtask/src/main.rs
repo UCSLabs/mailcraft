@@ -5,9 +5,12 @@
 //! Pure Rust (std + serde_json). `cargo` and `git` are invoked through `std::process::Command`.
 
 mod affected;
+mod alone;
 mod assets;
+mod baseline;
 mod docs_log;
 mod doctests;
+mod forks;
 mod i18n;
 mod i18n_kotlin;
 mod ico;
@@ -39,6 +42,11 @@ commands:
                   the tests a pull request's CI runs: the changed packages and what depends on them,
                   as a nextest filter, or the whole suite (and why); CI passes it to `ci` as XTASK_TEST_FILTER
   assets          check that every icon/image/font/asset is attributed in ATTRIBUTION.md
+  baseline [--base <rev>] [--results <file> [--released <rev>]]
+                  the security baseline (docs/casa-requirements.md) has every CASA and DASA requirement once, with a
+                  valid status and evidence that exists; --base: no status is worse than at <rev>; --results:
+                  what the release artifact checks found agrees with it (--released: the release they were run on,
+                  when it is older than this tree: what it was known to fail only warns)
   spdx [--fix]    check that every Rust file starts with its SPDX copyright and licence lines
   test-files      tests live in files of their own: no new inline `#[cfg(test)] mod … { }` (CONTRIBUTING.md)
   text-part       a message's text part is read as it is (`body.text`) only where xtask/text-part-readers.txt
@@ -54,10 +62,12 @@ commands:
   web-manifest <folder> --version <X.Y.Z> [--check]
                   write <folder>/manifest.json (every file's SHA-256, sorted, plus the version) for the
                   browser build and print its SHA-256; --check fails on an unlisted, missing or changed file
-  deny            cargo deny check (advisories, licences, bans, sources; see deny.toml)
-  ci              the cheap checks first (fmt --check, assets, spdx, test-files, text-part, workflows, layers, wasm-clock,
+  deny            cargo deny check (advisories, licences, bans, sources; see deny.toml), and the advisories
+                  of the crates taken from our forks, at the version each starts from (xtask/forks)
+  ci              the cheap checks first (fmt --check, assets, baseline, spdx, test-files, text-part, workflows, layers, wasm-clock,
                   i18n --check, release-notes, docs-log), then clippy -D warnings, test, wasm, deny
-                  (stops at first failure; XTASK_CI_ONLY=a,b runs only those steps, XTASK_CI_SKIP=a,b skips them)
+                  (stops at first failure; XTASK_CI_ONLY=a,b runs only those steps, XTASK_CI_SKIP=a,b skips them,
+                  XTASK_CI_NO_WAIT=1 runs the tests without waiting for another checkout's)
   stats [--exact] count tests and lines per crate (--exact: ask the test harness via `-- --list`)
   i18n [--check] [--lenient]
                   gather the interface's English into crates/i18n/po/messages.pot and merge it into
@@ -91,6 +101,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("affected") => metadata().and_then(|m| affected::run(&root(), &m, &rest)),
         Some("assets") => assets::run(&root()),
+        Some("baseline") => baseline::run(&root(), &rest),
         Some("spdx") => spdx::run(&root(), rest.contains(&"--fix")),
         Some("test-files") => test_files::run(&root()),
         Some("text-part") => text_part::run(&root()),
@@ -259,7 +270,11 @@ fn cmd_wasm() -> Result<(), String> {
 
 /// `cargo deny check` against deny.toml. cargo-deny is a separate install: without it the step
 /// says how to get it and passes on a developer's machine, and fails where `CI` is set.
+///
+/// It sees no advisory for a crate that comes from git, so our forks are checked as the crates.io
+/// versions they start from (`forks.rs`).
 fn cmd_deny() -> Result<(), String> {
+    forks::check(&root())?;
     let installed = cargo().args(["deny", "--version"]).output().map(|o| o.status.success()).unwrap_or(false);
     if !installed {
         let hint = "cargo-deny is not installed: `cargo install cargo-deny --locked`";
@@ -271,7 +286,10 @@ fn cmd_deny() -> Result<(), String> {
     }
     let mut c = cargo();
     c.args(["deny", "--locked", "check"]);
-    run(c, "cargo deny --locked check")
+    run(c, "cargo deny --locked check")?;
+    let mut c = cargo();
+    c.args(["deny", "--manifest-path", forks::MANIFEST, "--locked", "check", "advisories"]);
+    run(c, &format!("cargo deny --manifest-path {} --locked check advisories", forks::MANIFEST))
 }
 
 /// The workspace's tests. With cargo-nextest installed (CI installs it) the test binaries run side
@@ -281,7 +299,28 @@ fn cmd_deny() -> Result<(), String> {
 /// tests it selects, a nextest filter such as `rdeps(=mailcraft-model)`; empty or unset, all of
 /// them. nextest doesn't run doc-tests, and the workspace has none: `cargo test --doc` runs only
 /// when one appears (`doctests.rs`), so a new one is never silently skipped.
+///
+/// One checkout's tests at a time on a machine: two side by side use up its ports (`alone.rs`).
 fn cmd_test() -> Result<(), String> {
+    // `XTASK_CI_NO_WAIT=1`: several checkouts tested side by side on purpose. Such a
+    // run still takes the lock when it is free, for those that do wait.
+    let wait = !alone::no_wait(std::env::var("XTASK_CI_NO_WAIT").ok().as_deref());
+    let _alone = match alone::hold(&alone::path(), wait, |holder| {
+        let who = holder.map_or("it left no process id".to_string(), |id| format!("the last run to leave its process id: {id}"));
+        eprintln!(
+            "test: waiting for another checkout's tests on this machine to finish, as they would share its ports ({who}; XTASK_CI_NO_WAIT=1 doesn't wait)"
+        );
+    }) {
+        Ok(Some(lock)) => Some(lock),
+        Ok(None) => {
+            eprintln!("test: not waiting for another checkout's tests on this machine (XTASK_CI_NO_WAIT)");
+            None
+        }
+        Err(why) => {
+            eprintln!("test: running without the lock that keeps one checkout's tests at a time ({why})");
+            None
+        }
+    };
     let nextest = cargo().args(["nextest", "--version"]).output().map(|o| o.status.success()).unwrap_or(false);
     if !nextest {
         let mut c = cargo();
@@ -326,6 +365,7 @@ fn cmd_ci() -> Result<(), String> {
             }),
         ),
         ("assets", Box::new(|| assets::run(&root()))),
+        ("baseline", Box::new(|| baseline::run(&root(), &[]))),
         ("spdx", Box::new(|| spdx::run(&root(), false))),
         ("test-files", Box::new(|| test_files::run(&root()))),
         ("text-part", Box::new(|| text_part::run(&root()))),
@@ -386,3 +426,6 @@ fn cmd_ci() -> Result<(), String> {
 #[cfg(test)]
 #[path = "main_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod forks_tests;

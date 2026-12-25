@@ -134,6 +134,10 @@ fn folder_id(graph: &Graph<'_>, asked: &str) -> Result<Looked, NetError> {
             Ok(if valid_id(id) { Looked::Is(id.to_string()) } else { Looked::NotKnown })
         }
         Ok(reply) if reply.status == 401 => Err(graph.refusal(Doing::Rules, &reply, "")),
+        Ok(reply) if reply.status == 403 => {
+            super::log_refusal(Doing::Rules, reply.status, &reply.body, &[&graph.token(), asked]);
+            Ok(Looked::NotKnown)
+        }
         Ok(reply) if reply.status == 429 || reply.status >= 500 => Ok(Looked::NoAnswer),
         Ok(_) => Ok(Looked::NotKnown),
         Err(e) if e.is_refused_sign_in() => Err(e),
@@ -565,6 +569,7 @@ pub(super) fn push_rules_at(base: &str, token: &str, upload: &RulesUpload) -> Ru
                 false
             }
             403 => {
+                super::log_refusal(Doing::Rules, reply.status, &reply.body, &[token, sent, &op.id]);
                 done.result = RuleResult::Denied;
                 done.error = "this account may not change its rules".into();
                 true
