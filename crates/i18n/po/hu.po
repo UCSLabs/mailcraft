@@ -16210,8 +16210,8 @@ msgstr "Érkezés ideje"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "Az Érkezés ideje egy vagy két napot vár (ÉÉÉÉ-HH-NN), a korábbit elöl."
+msgid "Received between takes one day or two, the earlier first."
+msgstr "Az Érkezés ideje egy vagy két napot vár, a korábbit elöl."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25811,12 +25811,6 @@ msgid "Use Voting Buttons"
 msgstr "Szavazógombok használata"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "ÉÉÉÉ-HH-NN formátum használata"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use a Google app password, not your everyday Google account password."
@@ -25899,6 +25893,12 @@ msgstr "Inkább saját identitásszolgáltató használata…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "{address} használata"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Use {format}"
+msgstr "Használja: {format}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -26653,12 +26653,6 @@ msgstr "Írja ide az aláírást"
 #, fuzzy
 msgid "Writing the mailbox in the clear…"
 msgstr "A postafiók kiírása titkosítatlanul…"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "YYYY-MM-DD"
-msgstr "ÉÉÉÉ-HH-NN"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -34355,6 +34349,17 @@ msgid "−Lines"
 msgstr "−Sorok"
 
 #, fuzzy
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "ÉÉÉÉ-HH-NN"
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "Az Érkezés ideje egy vagy két napot vár (ÉÉÉÉ-HH-NN), a korábbit elöl."
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "ÉÉÉÉ-HH-NN formátum használata"
+
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "Itt egy titkosított postafiók volt, és a titkosított tartalma még mellette van. A fájlja viszont hiányzik, vagy egy másik, nem titkosított fájl van a helyén. Lehet, hogy egy felhőmeghajtó még nem hozta ide, vagy valaki kicserélte."
 

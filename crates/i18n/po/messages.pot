@@ -13466,7 +13466,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+msgid "Received between takes one day or two, the earlier first."
 msgstr ""
 
 #. interface
@@ -21433,11 +21433,6 @@ msgid "Use Voting Buttons"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-msgid "Use YYYY-MM-DD"
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Use a Google app password, not your everyday Google account password."
 msgstr ""
@@ -21505,6 +21500,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Use {address}"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+msgid "Use {format}"
 msgstr ""
 
 #. interface
@@ -22133,11 +22133,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 msgid "Writing the mailbox in the clear…"
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-msgid "YYYY-MM-DD"
 msgstr ""
 
 #. name

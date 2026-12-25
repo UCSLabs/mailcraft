@@ -15789,8 +15789,8 @@ msgstr "Ontvangen tussen"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "„Ontvangen tussen” vraagt één of twee dagen (YYYY-MM-DD), de eerdere eerst."
+msgid "Received between takes one day or two, the earlier first."
+msgstr "„Ontvangen tussen” vraagt één of twee dagen, de eerdere eerst."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25223,12 +25223,6 @@ msgid "Use Voting Buttons"
 msgstr "Stemknoppen gebruiken"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "YYYY-MM-DD gebruiken"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use a Google app password, not your everyday Google account password."
@@ -25310,6 +25304,12 @@ msgstr "In plaats daarvan uw eigen identiteitsprovider gebruiken…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "{address} gebruiken"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Use {format}"
+msgstr "Gebruik {format}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -26048,12 +26048,6 @@ msgstr "Schrijf uw handtekening"
 #, fuzzy
 msgid "Writing the mailbox in the clear…"
 msgstr "Het postvak wordt onversleuteld geschreven…"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "YYYY-MM-DD"
-msgstr "YYYY-MM-DD"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -33729,6 +33723,10 @@ msgid "−Lines"
 msgstr "−Regels"
 
 #, fuzzy
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "YYYY-MM-DD"
+
+#, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "Hier werd een versleuteld postvak bewaard en de versleutelde inhoud staat er nog naast. Maar het bestand is weg, of er staat een ander, niet versleuteld bestand op die plek. Misschien heeft een cloudstation het nog niet hierheen gebracht, of heeft iemand het vervangen."
 
@@ -33843,6 +33841,14 @@ msgstr "−Regels"
 #, fuzzy
 #~ msgid "Use a {service} app password, not your everyday account password."
 #~ msgstr "Gebruik een app-wachtwoord van {service}, niet het gewone wachtwoord van je account."
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "„Ontvangen tussen” vraagt één of twee dagen (YYYY-MM-DD), de eerdere eerst."
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "YYYY-MM-DD gebruiken"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

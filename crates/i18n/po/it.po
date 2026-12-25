@@ -16205,8 +16205,8 @@ msgstr "Ricevuto tra"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "«Ricevuto tra» richiede uno o due giorni (AAAA-MM-GG), il precedente per primo."
+msgid "Received between takes one day or two, the earlier first."
+msgstr "«Ricevuto tra» richiede uno o due giorni, il precedente per primo."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25794,12 +25794,6 @@ msgid "Use Voting Buttons"
 msgstr "Usa pulsanti di voto"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "Usare AAAA-MM-GG"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Use a Google app password, not your everyday Google account password."
 msgstr "Usa una password per le app di Google, non la normale password del tuo account."
@@ -25879,6 +25873,12 @@ msgstr "Usa invece il tuo provider di identità…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "Usa {address}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Use {format}"
+msgstr "Usa {format}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -26635,12 +26635,6 @@ msgstr "Scrivere la firma"
 #, fuzzy
 msgid "Writing the mailbox in the clear…"
 msgstr "Scrittura della cassetta postale senza crittografia in corso…"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "YYYY-MM-DD"
-msgstr "AAAA-MM-GG"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -34330,6 +34324,17 @@ msgid "−Lines"
 msgstr "−Righe"
 
 #, fuzzy
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "AAAA-MM-GG"
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "«Ricevuto tra» richiede uno o due giorni (AAAA-MM-GG), il precedente per primo."
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "Usare AAAA-MM-GG"
+
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "Qui era conservata una cassetta postale crittografata, e il suo contenuto crittografato è ancora accanto. Ma il suo file non c'è più, oppure al suo posto ce n'è un altro non crittografato. Forse un'unità cloud non l'ha ancora portato qui, o qualcuno l'ha sostituito."
 

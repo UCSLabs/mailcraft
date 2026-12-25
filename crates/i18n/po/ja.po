@@ -16208,8 +16208,8 @@ msgstr "受信日時の範囲"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "「受信日時の範囲」には 1 日または 2 日 (YYYY-MM-DD) を指定し、早い方を先に書きます。"
+msgid "Received between takes one day or two, the earlier first."
+msgstr "「受信日時の範囲」には 1 日または 2 日を指定し、早い方を先に書きます。"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25784,12 +25784,6 @@ msgid "Use Voting Buttons"
 msgstr "投票ボタンを使用"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "YYYY-MM-DD の形式で入力してください"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use a Google app password, not your everyday Google account password."
@@ -25872,6 +25866,12 @@ msgstr "代わりに独自の ID プロバイダーを使用…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "{address}を使用"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Use {format}"
+msgstr "{format} を使用"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -26626,12 +26626,6 @@ msgstr "署名を作成"
 #, fuzzy
 msgid "Writing the mailbox in the clear…"
 msgstr "メールボックスを暗号化せずに書き込んでいます…"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "YYYY-MM-DD"
-msgstr "YYYY-MM-DD"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -34171,6 +34165,17 @@ msgid "−Lines"
 msgstr "−行"
 
 #, fuzzy
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "YYYY-MM-DD"
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "「受信日時の範囲」には 1 日または 2 日 (YYYY-MM-DD) を指定し、早い方を先に書きます。"
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "YYYY-MM-DD の形式で入力してください"
+
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "ここには暗号化されたメールボックスが保管されており、暗号化された内容はまだ隣にあります。しかし、そのファイルがないか、暗号化されていない別のファイルに置き換わっています。クラウド ドライブがまだここに届けていないか、誰かが置き換えた可能性があります。"
 

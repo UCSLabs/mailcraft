@@ -15702,8 +15702,8 @@ msgstr "Reçu entre"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "« Reçu entre » demande un ou deux jours (AAAA-MM-JJ), le plus ancien d'abord."
+msgid "Received between takes one day or two, the earlier first."
+msgstr "« Reçu entre » demande un ou deux jours, le plus ancien d'abord."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25224,12 +25224,6 @@ msgid "Use Voting Buttons"
 msgstr "Utiliser les boutons de vote"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "Utilisez AAAA-MM-JJ"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Use a Google app password, not your everyday Google account password."
 msgstr "Utilisez un mot de passe d'application Google, pas le mot de passe habituel de votre compte."
@@ -25309,6 +25303,12 @@ msgstr "Utiliser plutôt votre propre fournisseur d'identité…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "Utiliser {address}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Use {format}"
+msgstr "Utilisez {format}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -26048,11 +26048,6 @@ msgstr "Rédigez votre signature"
 #, fuzzy
 msgid "Writing the mailbox in the clear…"
 msgstr "Écriture de la boîte aux lettres sans chiffrement…"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-msgid "YYYY-MM-DD"
-msgstr "AAAA-MM-JJ"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -33712,6 +33707,9 @@ msgstr "−Bin"
 msgid "−Lines"
 msgstr "−Lignes"
 
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "AAAA-MM-JJ"
+
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "Une boîte aux lettres chiffrée était conservée ici, et son contenu chiffré est toujours à côté. Mais son fichier a disparu, ou un autre qui n'est pas chiffré est à sa place. Un lecteur cloud ne l'a peut-être pas encore apporté ici, ou quelqu'un l'a peut-être remplacé."
@@ -33773,6 +33771,13 @@ msgstr "−Lignes"
 #~ msgstr "Autres adresses d’envoi"
 
 #, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "« Reçu entre » demande un ou deux jours (AAAA-MM-JJ), le plus ancien d'abord."
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "Utilisez AAAA-MM-JJ"
+
 #~ msgid "{service} didn't accept the password. {service} wants an app password: make one on its security page (the steps are below), then paste it here in place of your usual password."
 #~ msgstr "{service} n'a pas accepté le mot de passe. {service} exige un mot de passe d'application : créez-en un sur sa page de sécurité (les étapes sont ci-dessous), puis collez-le ici à la place de votre mot de passe habituel."
 

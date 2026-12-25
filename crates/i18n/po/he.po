@@ -16235,8 +16235,8 @@ msgstr "התקבל בין"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "״התקבל בין״ מקבל יום אחד או שניים (YYYY-MM-DD), המוקדם קודם."
+msgid "Received between takes one day or two, the earlier first."
+msgstr "״התקבל בין״ מקבל יום אחד או שניים, המוקדם קודם."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25847,12 +25847,6 @@ msgid "Use Voting Buttons"
 msgstr "שימוש בלחצני הצבעה"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "שימוש בתבנית YYYY-MM-DD"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use a Google app password, not your everyday Google account password."
@@ -25935,6 +25929,12 @@ msgstr "שימוש בספק זהויות עצמאי במקום זאת…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "שימוש ב־{address}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Use {format}"
+msgstr "השתמש ב-{format}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -26695,12 +26695,6 @@ msgstr "כתיבת החתימה"
 #, fuzzy
 msgid "Writing the mailbox in the clear…"
 msgstr "תיבת הדואר נכתבת ללא הצפנה…"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "YYYY-MM-DD"
-msgstr "YYYY-MM-DD"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -34397,6 +34391,17 @@ msgid "−Lines"
 msgstr "−שורות"
 
 #, fuzzy
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "YYYY-MM-DD"
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "״התקבל בין״ מקבל יום אחד או שניים (YYYY-MM-DD), המוקדם קודם."
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "שימוש בתבנית YYYY-MM-DD"
+
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "כאן נשמרה תיבת דואר מוצפנת, והתוכן המוצפן שלה עדיין לצידה. אבל הקובץ שלה איננו, או שבמקומו נמצא קובץ אחר שאינו מוצפן. ייתכן שכונן ענן עדיין לא הביא אותו לכאן, או שמישהו החליף אותו."
 

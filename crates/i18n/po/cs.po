@@ -16261,8 +16261,8 @@ msgstr "Přijato mezi"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
-msgstr "Přijato mezi bere jeden nebo dva dny (RRRR-MM-DD), dřívější první."
+msgid "Received between takes one day or two, the earlier first."
+msgstr "Přijato mezi bere jeden nebo dva dny, dřívější první."
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -25907,12 +25907,6 @@ msgid "Use Voting Buttons"
 msgstr "Použít hlasovací tlačítka"
 
 #. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Use YYYY-MM-DD"
-msgstr "Použijte RRRR-MM-DD"
-
-#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Use a Google app password, not your everyday Google account password."
@@ -25995,6 +25989,12 @@ msgstr "Použít místo toho vlastního zprostředkovatele identity…"
 #, fuzzy
 msgid "Use {address}"
 msgstr "Použít {address}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Use {format}"
+msgstr "Použijte {format}"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
@@ -26755,12 +26755,6 @@ msgstr "Napište podpis"
 #, fuzzy
 msgid "Writing the mailbox in the clear…"
 msgstr "Zapisuji poštovní schránku nešifrovaně…"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "YYYY-MM-DD"
-msgstr "RRRR-MM-DD"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -34613,6 +34607,17 @@ msgid "−Lines"
 msgstr "−Řádky"
 
 #, fuzzy
+#~ msgid "YYYY-MM-DD"
+#~ msgstr "RRRR-MM-DD"
+
+#, fuzzy
+#~ msgid "Received between takes one day or two (YYYY-MM-DD), the earlier first."
+#~ msgstr "Přijato mezi bere jeden nebo dva dny (RRRR-MM-DD), dřívější první."
+
+#, fuzzy
+#~ msgid "Use YYYY-MM-DD"
+#~ msgstr "Použijte RRRR-MM-DD"
+
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
 #~ msgstr "Byla tu zašifrovaná poštovní schránka a její zašifrovaný obsah je stále vedle ní. Její soubor však chybí, nebo je na jeho místě jiný, který není zašifrovaný. Cloudový disk ho sem možná ještě nepřenesl, nebo ho někdo nahradil."
 
