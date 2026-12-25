@@ -202,6 +202,52 @@ fn a_report_counts_within_a_week_of_the_message() {
     }
 }
 
+/// Whether Rex is last after messages with one `Message-ID`, each to somebody and sent that long
+/// from now, and two reports about it: one now, one eight hours on.
+fn last_after(copies: &[(&str, i64)]) -> bool {
+    let mut s = session();
+    for (to, date) in copies {
+        sent(&mut s, "one@lumen.example", &[*to], now() + date);
+    }
+    for at in [now(), now() + 8 * HOUR] {
+        put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, "5.1.1"), at));
+    }
+    !offered(&s, REX)
+}
+
+/// Several messages in Sent Items can carry one `Message-ID`: whichever comes first, an old one
+/// takes nothing from the one that failed.
+#[test]
+fn a_report_counts_for_any_message_of_its_id() {
+    let (old, new) = ((REX, -30 * 24 * HOUR), (REX, -HOUR));
+    assert!(last_after(&[old, new]) && last_after(&[new, old]));
+    // The later report is out of time for this one, the earlier is not.
+    assert!(last_after(&[(REX, 4 * HOUR - 7 * 24 * HOUR)]));
+}
+
+/// One message has to answer for both: not the date of one and the recipient of another.
+#[test]
+fn a_report_needs_the_date_and_the_recipient_of_one_message() {
+    let (old, mallory) = ((REX, -30 * 24 * HOUR), ("mallory@example.net", -HOUR));
+    assert!(!last_after(&[mallory, old]));
+    assert!(!last_after(&[old, mallory]));
+}
+
+/// A report that doesn't count takes nothing away either: a message it is about is still a sign that
+/// the address works; one with a report that does count isn't, nor is another copy of it.
+#[test]
+fn a_report_out_of_time_does_not_undo_a_later_message() {
+    let day = 24 * HOUR;
+    let mut s = session();
+    sent(&mut s, "one@lumen.example", &[REX], now() - 30 * day);
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, "5.1.1"), now() - 29 * day));
+    sent(&mut s, "one@lumen.example", &[REX], now() - 15 * day);
+    assert!(!offered(&s, REX), "a copy of the message that failed");
+    sent(&mut s, "two@lumen.example", &[REX], now() - 20 * day);
+    put(&mut s, FolderKind::Inbox, report("two@lumen.example", &failed(REX, "5.1.1"), now() - HOUR));
+    assert!(offered(&s, REX));
+}
+
 /// A report dated further ahead than is believed counts once the clock has come near enough, with
 /// nothing changed in the mailbox.
 #[test]
@@ -264,6 +310,9 @@ fn mail_from_the_address_after_the_report_brings_it_back() {
     put(&mut s, FolderKind::Inbox, from(REX, now() - 5 * HOUR));
     put(&mut s, FolderKind::Junk, from(REX, now() - HOUR));
     assert!(!offered(&s, REX), "mail from before the report, or in Junk E-mail");
+    // Moved into Drafts by hand, which doesn't make a draft of it.
+    put(&mut s, FolderKind::Drafts, from(REX, now() - HOUR));
+    assert!(!offered(&s, REX), "mail in Drafts");
     // When it arrived counts, not the date its sender wrote.
     put(&mut s, FolderKind::Inbox, Message { date: now() - HOUR, ..from(REX, now() - 5 * HOUR) });
     assert!(!offered(&s, REX));

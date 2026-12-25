@@ -26,7 +26,7 @@
 //! opened again. A report without `In-Reply-To` or `References`, or with a larger part, is not
 //! counted.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mailcraft_model::{FolderKind, Id, Message, is_valid_email};
 
@@ -74,55 +74,85 @@ impl<'a> Reports<'a> {
     }
 
     /// The addresses to put last, in lower case. One pass over the messages when a report came,
-    /// and another when one answers a message in Sent Items; each report is read once at most.
-    pub(crate) fn unknown(mut self, s: &Session, junk: &HashSet<Id>, outgoing: &HashSet<Id>) -> HashSet<String> {
+    /// and another when one answers a message in Sent Items; each report is read once at most, and
+    /// each message looks only at the one report that could count for it, however many there are.
+    pub(crate) fn unknown(mut self, s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: &HashSet<Id>) -> HashSet<String> {
         if self.about.is_empty() {
             return HashSet::new();
         }
         let sent: HashSet<Id> = s.mailbox.folders.iter().filter(|f| f.kind == FolderKind::Sent).map(|f| f.id).collect();
-        // By the address reported as unknown, when the latest report about each message sent came.
-        let mut by_address: HashMap<String, HashMap<&str, i64>> = HashMap::new();
+        let mut by_address: HashMap<String, Reported> = HashMap::new();
         for m in s.mailbox.messages.values().filter(|m| !m.draft && sent.contains(&m.folder)) {
             let Some((about, reports)) = self.about.remove_entry(m.message_id.as_str()) else { continue };
-            for (at, part) in reports.into_iter().filter(|(at, _)| at.abs_diff(m.date) <= REPORT_WITHIN) {
+            for (at, part) in reports {
                 for address in unknown_recipients(part) {
-                    raise(by_address.entry(address).or_default(), about, at);
+                    by_address.entry(address).or_default().about.entry(about).or_default().came.insert(at);
                 }
             }
         }
         if by_address.is_empty() {
             return HashSet::new();
         }
-        // By address: the latest report that counts, and the latest sign that it works after all.
-        let mut reported: HashMap<&str, i64> = HashMap::new();
-        let mut works: HashMap<&str, i64> = HashMap::new();
         for m in s.mailbox.messages.values() {
-            if m.draft || junk.contains(&m.folder) {
+            if m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder) {
                 continue;
             }
             if sent.contains(&m.folder) {
                 for_each_sent_address(m, |lower| {
-                    let Some((address, about)) = by_address.get_key_value(lower) else { return };
-                    // The message that failed is no sign that the address works, whatever the
-                    // clocks of the two computers say.
-                    match about.get(m.message_id.as_str()) {
-                        Some(at) => raise(&mut reported, address, *at),
-                        None => raise(&mut works, address, m.date),
+                    let Some(reported) = by_address.get_mut(lower) else { return };
+                    match reported.about.get_mut(m.message_id.as_str()) {
+                        Some(about) => about.sent(m.date),
+                        None => reported.works = reported.works.max(Some(m.date)),
                     }
                 });
             } else if !outgoing.contains(&m.folder)
-                && let Some((address, _)) = by_address.get_key_value(&m.from.email.trim().to_lowercase())
+                && let Some(reported) = by_address.get_mut(&m.from.email.trim().to_lowercase())
             {
-                raise(&mut works, address, crate::list::when(m));
+                reported.works = reported.works.max(Some(crate::list::when(m)));
             }
         }
-        reported.into_iter().filter(|(address, at)| works.get(address).is_none_or(|w| w <= at)).map(|(address, _)| address.to_string()).collect()
+        by_address.into_iter().filter(|(_, reported)| reported.is_unknown()).map(|(address, _)| address).collect()
     }
 }
 
-fn raise<'k>(of: &mut HashMap<&'k str, i64>, address: &'k str, at: i64) {
-    let latest = of.entry(address).or_insert(at);
-    *latest = (*latest).max(at);
+/// What the mailbox says of an address that a report calls unknown.
+#[derive(Default)]
+struct Reported<'a> {
+    /// By the `Message-ID` of what was sent.
+    about: HashMap<&'a str, About>,
+    /// The latest sign that the address works after all.
+    works: Option<i64>,
+}
+
+impl Reported<'_> {
+    /// Whether the latest report that counts came after every sign that the address works.
+    fn is_unknown(&self) -> bool {
+        // A message whose reports don't count is such a sign. One that failed is not, whatever the
+        // clocks of the two computers say, nor is another copy of it.
+        let sent = self.about.values().filter(|about| about.counts.is_none()).filter_map(|about| about.sent).max();
+        let counts = self.about.values().filter_map(|about| about.counts).max();
+        counts.is_some() && counts >= self.works.max(sent)
+    }
+}
+
+/// The reports about one `Message-ID`, which several messages in Sent Items may carry.
+#[derive(Default)]
+struct About {
+    /// When each came.
+    came: BTreeSet<i64>,
+    /// The latest that came within [`REPORT_WITHIN`] of a message sent to the address.
+    counts: Option<i64>,
+    /// When the latest message was sent to the address.
+    sent: Option<i64>,
+}
+
+impl About {
+    /// Takes in a message sent to the address at `date`.
+    fn sent(&mut self, date: i64) {
+        self.sent = self.sent.max(Some(date));
+        let latest = self.came.range(..=date.saturating_add_unsigned(REPORT_WITHIN)).next_back().copied();
+        self.counts = self.counts.max(latest.filter(|at| at.abs_diff(date) <= REPORT_WITHIN));
+    }
 }
 
 /// The recipients, in lower case, that a `message/delivery-status` part says failed for good as

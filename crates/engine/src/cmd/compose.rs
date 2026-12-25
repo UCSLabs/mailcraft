@@ -3450,7 +3450,7 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
         counts.seen.insert(key, Seen { email: row.email, name, last: row.last });
     }
     counts.ahead |= reports.ahead;
-    counts.unknown = reports.unknown(s, junk, outgoing);
+    counts.unknown = reports.unknown(s, junk, drafts, outgoing);
     let counts = Arc::new(counts);
     if let Some(guard) = kept.as_mut() {
         **guard = Some((key, counts.clone()));
