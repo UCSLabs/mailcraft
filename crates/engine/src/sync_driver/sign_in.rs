@@ -11,7 +11,8 @@
 //!   A round tries again when a wait is over; downloads in the background and the watch for new mail
 //!   stay away while there is any trouble at all, so that one try is one. What waits in the Outbox goes
 //!   while the outgoing server has no trouble, whatever the incoming one has.
-//! - What the owner asks for goes at once, and so does a message they send; the count goes on.
+//! - What the owner asks for goes at once, and so does a message they send
+//!   ([`Session::message_sent`]); the count goes on.
 //! - It ends when the server lets the password in, and when the owner types one
 //!   ([`Session::password_typed`]). A changed server or user name, and a sign-in without a password,
 //!   end it by themselves.
@@ -152,8 +153,9 @@ impl Session {
         (server, self.driver.sign_ins.typed.get(&(account, outgoing)).copied().unwrap_or(0))
     }
 
-    /// Whether what a job for `by` heard is about what the account has now.
-    fn still_so(&self, account: Id, by: SignInFor, outgoing: bool) -> bool {
+    /// Whether what a job for `by` heard is about what the account has now: the same server and user,
+    /// and no password typed since the job began, not even the same one again.
+    pub fn still_so(&self, account: Id, by: SignInFor, outgoing: bool) -> bool {
         let with = self.driver.sign_ins.with.get(&(account, by));
         with.is_none_or(|with| with[usize::from(outgoing)] == self.sign_in_with(account, outgoing))
     }
@@ -240,13 +242,17 @@ impl Session {
     /// wait still was. The next one is as long as it would have been.
     fn allow_sign_in(&mut self, account: Id) {
         let now = self.now();
-        let Ok(a) = self.mailbox.account_mut(account) else { return };
-        let mut held = false;
-        for w in a.sign_in_waits.iter_mut().filter(|w| now < w.until) {
-            (w.until, held) = (w.since, true);
-        }
-        if held {
+        if self.mailbox.account_mut(account).is_ok_and(|a| let_try(a, now, false)) {
             self.mailbox_changed();
+        }
+    }
+
+    /// The owner sent a message, which is in `account`'s Outbox now: its outgoing server is asked at
+    /// once, likewise. (Within a command, which notes the change of the mailbox.)
+    pub(crate) fn message_sent(&mut self, account: Id) {
+        let now = self.now();
+        if let Ok(a) = self.mailbox.account_mut(account) {
+            let_try(a, now, true);
         }
     }
 
@@ -326,13 +332,31 @@ impl Session {
             *over = true;
         }
         // The incoming server took the very password the outgoing one said no to: it isn't wrong.
+        // (Not a password typed since, nor another server's no.)
+        let mut answered = false;
         if result.signed_in
+            && [false, true].into_iter().all(|outgoing| self.still_so(account, SignInFor::Round, outgoing))
             && let Ok(a) = self.mailbox.account_mut(account)
             && !a.outgoing_own_sign_in
         {
-            a.sign_in_waits.iter_mut().filter(|w| w.outgoing).for_each(|w| w.ask = false);
+            for w in a.sign_in_waits.iter_mut().filter(|w| w.outgoing && w.ask) {
+                (w.ask, answered) = (false, true);
+            }
+        }
+        if answered {
+            self.mailbox_changed();
         }
     }
+}
+
+/// What still waits at `now` may be tried, once: of both of `a`'s servers, or the outgoing one alone.
+/// Whether anything did.
+fn let_try(a: &mut Account, now: i64, outgoing_alone: bool) -> bool {
+    let mut held = false;
+    for w in a.sign_in_waits.iter_mut().filter(|w| now < w.until && (w.outgoing || !outgoing_alone)) {
+        (w.until, held) = (w.since, true);
+    }
+    held
 }
 
 /// An undo step (`now` is the mailbox it is taken in) brings back no wait that is over, and ends none.

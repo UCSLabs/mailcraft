@@ -2638,7 +2638,9 @@ pub(super) fn send_now(s: &mut Session) -> CmdResult {
     {
         sd.marker = super::graph_drafts::marker(&tag, id, now);
     }
-    if !queued {
+    if queued {
+        s.message_sent(account.id);
+    } else {
         s.mailbox.mark_answered(id);
     }
     if let Some(d) = c.draft {
