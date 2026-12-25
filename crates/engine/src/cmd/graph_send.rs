@@ -159,17 +159,22 @@ pub const UNREADABLE_HELD: &str = "Its text or an attachment can't be read on th
 /// A run of `account` begins: hold what of its Outbox is never sent as it is, with why
 /// ([`hold_kept_encrypted`], [`hold_unreadable`]). What to tell the owner, when something is newly held.
 pub fn hold_what_cannot_go(s: &mut Session, account: Id) -> Option<&'static str> {
-    let kept = hold_kept_encrypted(s, account);
-    let unreadable = hold_unreadable(s, account);
+    let mut kept = hold_kept_encrypted(s, account);
+    let (unreadable, back) = hold_unreadable(s, account);
+    // (What can be read again was passed over while it was held: it is looked at as the rest was.)
+    if back {
+        kept |= hold_kept_encrypted(s, account);
+    }
     kept.then_some(KEPT_ENCRYPTED_HELD).or(unreadable.then_some(UNREADABLE_HELD))
 }
 
 /// Hold every message of `account`'s Outbox whose text, files or bytes can't be read here
 /// ([`Session::loaded_to_send`]): it is never sent without them, and the owner is told why it
 /// stays. One held so that can be read again (its file is back) waits to go as it did. Not one
-/// handed to a server already, whose answer decides ([`hold_unanswered`]). Whether one was held.
-pub fn hold_unreadable(s: &mut Session, account: Id) -> bool {
-    let Some(outbox) = s.mailbox.folder_of_kind(account, FolderKind::Outbox) else { return false };
+/// handed to a server already, whose answer decides ([`hold_unanswered`]). Whether one was held, and
+/// whether one can be read again.
+fn hold_unreadable(s: &mut Session, account: Id) -> (bool, bool) {
+    let Some(outbox) = s.mailbox.folder_of_kind(account, FolderKind::Outbox) else { return (false, false) };
     let now = s.now();
     let here = |m: &mailcraft_model::Message| m.is_loaded() && !m.kept.as_deref().is_some_and(|k| k.failed);
     let looked: Vec<(Id, bool)> = s
@@ -179,7 +184,7 @@ pub fn hold_unreadable(s: &mut Session, account: Id) -> bool {
         .filter(|m| m.held == UNREADABLE_HELD || (m.held.is_empty() && !m.waits_until(now) && !here(m)))
         .map(|m| (m.id, m.held.is_empty()))
         .collect();
-    let mut newly = false;
+    let (mut newly, mut back) = (false, false);
     for (id, goes) in looked {
         let readable = s.loaded_to_send(id).is_ok();
         if goes == readable {
@@ -192,9 +197,10 @@ pub fn hold_unreadable(s: &mut Session, account: Id) -> bool {
             m.held = if readable { String::new() } else { UNREADABLE_HELD.to_string() };
             s.dirty = true;
             newly |= !readable;
+            back |= readable;
         }
     }
-    newly
+    (newly, back)
 }
 
 /// What a message kept as Encrypted bytes that was put in an Outbox is held with (#30 part 7).

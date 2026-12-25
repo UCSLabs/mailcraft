@@ -9,7 +9,7 @@ use mailcraft_model::sync::{SendUp, ServerDraft, ServerMessage};
 use mailcraft_model::{AccountKind, FolderKind, Original};
 
 use super::*;
-use crate::cmd::graph_send::UNREADABLE_HELD;
+use crate::cmd::graph_send::{KEPT_ENCRYPTED_HELD, UNREADABLE_HELD};
 
 const KINDS: [AccountKind; 4] = [AccountKind::Imap, AccountKind::Microsoft, AccountKind::Exchange, AccountKind::Jmap];
 
@@ -307,5 +307,11 @@ fn a_note_is_never_taken_for_the_message_whose_bytes_cannot_be_read() {
         assert!(goes(&s, a).is_empty(), "{kind:?}");
         assert_eq!(s.send_hold_unanswered(a).as_deref(), Some(UNREADABLE_HELD), "{kind:?}");
         assert_eq!(s.mailbox.message(id).unwrap().held, UNREADABLE_HELD, "{kind:?}");
+        // Its bytes are back: it isn't sent still, and says why from the same run on.
+        put_back(&s, &stored);
+        assert_eq!(s.send_hold_unanswered(a).as_deref(), Some(KEPT_ENCRYPTED_HELD), "{kind:?}");
+        assert_eq!(s.mailbox.message(id).unwrap().held, KEPT_ENCRYPTED_HELD, "{kind:?}");
+        assert!(goes(&s, a).is_empty(), "{kind:?}");
+        assert_eq!(s.send_hold_unanswered(a), None, "{kind:?}");
     }
 }
