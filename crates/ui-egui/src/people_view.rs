@@ -970,12 +970,14 @@ fn card_kept_in(app: &MailApp, ui: &mut Ui, c: &Contact) {
     let Some(place) = kept_in(app, c) else { return };
     ui.add_space(10.0);
     let line = crate::i18n::fmt(tl!("Kept in: {folder}"), &[("folder", &place)]);
+    // (Whole on hover: a narrow card cuts it off, and what tells two accounts with one address apart
+    // comes last, CodeRabbit on #3243.)
     if read_only_here(app, c) {
-        field(ui, "account", &line, tl!("(read only)"), false).on_hover_text(tl!(
+        field(ui, "account", &line, tl!("(read only)"), false).on_hover_text(&line).on_hover_text(tl!(
             "This contacts folder can only be read, so this contact can't be edited or deleted here. Favorite is kept on this computer."
         ));
     } else {
-        field(ui, "account", &line, "", false);
+        field(ui, "account", &line, "", false).on_hover_text(&line);
     }
     if let Some(change) = app.session.mailbox.contact_changes.iter().find(|change| change.contact == c.id && change.wanted(&app.session.mailbox)) {
         if change.unconfirmed != 0 {

@@ -5495,6 +5495,19 @@ fn closing_one_of_two_picks_sharing_a_number_clears_the_ambiguous_cache() {
         mailcraft_model::PUBLIC_GROUP,
         "it lands on a calendar of the mailbox's own"
     );
+    // (The open pick's next read has its appointment back, #2754.)
+    let mut next = result(account, None, true);
+    let row = next.calendars.as_mut().unwrap().calendars.iter_mut().find(|c| c.id == "pf-holidays").unwrap();
+    (row.id, row.name) = ("pf-b".into(), "pf-b days".into());
+    let read = next.events.iter_mut().find(|e| e.calendar == "pf-holidays").unwrap();
+    read.calendar = "pf-b".into();
+    read.events[0].id = "e-b".into();
+    next.public_selection = s.public_closes.number();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &next).unwrap();
+    let open = s.mailbox.calendars.iter().find(|c| c.origin.id == "pf-b").unwrap().id;
+    let held: Vec<&str> = s.mailbox.events.values().filter(|e| e.calendar == open).map(|e| e.origin.id.as_str()).collect();
+    assert_eq!(held, ["e-b"], "the next read has the open pick whole");
+    assert!(s.mailbox.event(local).is_some(), "and the mailbox's own appointment still stands");
 }
 
 /// A repaired file can hold a picked mirror and an ordinary row under one number, account and
