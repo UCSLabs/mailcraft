@@ -15536,7 +15536,7 @@ msgid "Pending development"
 msgstr "V razvoju"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Ljudje"
@@ -16577,6 +16577,12 @@ msgstr ""
 msgid "Remove Account"
 msgstr "Odstrani račun"
 
+#. command label
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "Remove Address Kept Beside Contact"
+msgstr "Odstrani naslov, shranjen ob stiku"
+
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs
 #, fuzzy
@@ -16832,7 +16838,7 @@ msgid "Remove this action"
 msgstr "Odstrani to dejanje"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove this address"
 msgstr "Odstrani ta naslov"
@@ -29814,6 +29820,12 @@ msgstr "ta račun ni spletni arhiv"
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
 #, fuzzy
+msgid "that address isn't kept beside the contact"
+msgstr "ta naslov ni shranjen ob stiku"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "that contact doesn't go by the sender's name"
 msgstr "ta stik nima imena pošiljatelja"
 
@@ -31856,6 +31868,12 @@ msgstr "to sporočilo nima pošiljatelja, ki bi mu poslali odziv"
 #, fuzzy
 msgid "this message has no subject to look for"
 msgstr "to sporočilo nima zadeve za iskanje"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "this message is in Junk E-mail: move it out of there first"
+msgstr "to sporočilo je med neželeno pošto: najprej ga premaknite od tam"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

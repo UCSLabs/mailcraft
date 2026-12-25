@@ -15504,7 +15504,7 @@ msgid "Pending development"
 msgstr "În dezvoltare"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Persoane"
@@ -16544,6 +16544,12 @@ msgstr ""
 msgid "Remove Account"
 msgstr "Eliminare cont"
 
+#. command label
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "Remove Address Kept Beside Contact"
+msgstr "Elimină adresa păstrată lângă contact"
+
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs
 #, fuzzy
@@ -16799,7 +16805,7 @@ msgid "Remove this action"
 msgstr "Eliminați această acțiune"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove this address"
 msgstr "Eliminare adresă"
@@ -29740,6 +29746,12 @@ msgstr "acel cont nu este o arhivă online"
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
 #, fuzzy
+msgid "that address isn't kept beside the contact"
+msgstr "acea adresă nu este păstrată lângă contact"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "that contact doesn't go by the sender's name"
 msgstr "acel contact nu poartă numele expeditorului"
 
@@ -31781,6 +31793,12 @@ msgstr "acest mesaj nu are expeditor căruia să i se trimită o reacție"
 #, fuzzy
 msgid "this message has no subject to look for"
 msgstr "acest mesaj nu are un subiect de căutat"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "this message is in Junk E-mail: move it out of there first"
+msgstr "acest mesaj este în poșta nedorită: mutați-l mai întâi de acolo"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

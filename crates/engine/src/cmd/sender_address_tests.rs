@@ -130,6 +130,29 @@ fn never_beside_another_warning_nor_for_the_owners_own_name() {
     assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org"]);
 }
 
+/// Not in Junk E-mail nor in a folder under it, where what a server or the owner took for junk is:
+/// the message is moved out first, and then it is as before.
+#[test]
+fn not_in_junk_mail_until_the_message_is_moved_out() {
+    let mut s = session(vec![mail("Ana Example", "ana.example@work.example", "Monday")]);
+    let id = id_of(&s, "Monday");
+    let inbox = s.mailbox.message(id).unwrap().folder;
+    let junk = s.mailbox.folder_of_kind(s.mailbox.message(id).unwrap().account, FolderKind::Junk).unwrap();
+    let under = s.run("folder.new", &json!({"name": "Sorted", "parent": junk})).unwrap()["id"].as_u64().unwrap();
+    for folder in [junk, under] {
+        s.run("mail.move", &json!({"id": id, "folder": folder})).unwrap();
+        assert!(kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()), "still warned of");
+        let m = s.mailbox.message(id).unwrap().clone();
+        let why = "this message is in Junk E-mail: move it out of there first";
+        assert_eq!(super::sender_address::contact_for(&mut s, &m, None).unwrap_err().to_string(), why, "what the window asks");
+        assert_eq!(s.run("people.addSenderAddress", &json!({"id": id})).unwrap_err().to_string(), why);
+        assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org"]);
+    }
+    s.run("mail.move", &json!({"id": id, "folder": inbox})).unwrap();
+    s.run("people.addSenderAddress", &json!({"id": id})).unwrap();
+    assert!(!kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+}
+
 #[test]
 fn of_several_contacts_by_the_name_the_one_named_is_taken() {
     let mut s = session(vec![mail("Ana Example", "ana.example@work.example", "Monday")]);
@@ -377,6 +400,74 @@ fn a_refused_change_keeps_the_address_here_and_the_warning_answered() {
     assert!(beside(&s).is_empty());
     assert_eq!(addresses(&s, "Ana Example"), THREE[..2]);
     assert!(kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+}
+
+/// What is kept beside a contact is listed with it, and removed on the owner's word: the warning is
+/// back, the contact and its server know nothing of it, and undo keeps it again.
+#[test]
+fn an_address_kept_beside_a_contact_is_seen_and_removed() {
+    let (mut s, a) = exchange(vec![mail("Ana Example", "ana.example@work.example", "Monday")], &THREE, true);
+    s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    let ana = contact(&s, "Ana Example").id;
+    assert_eq!(s.run("people.get", &json!({"id": ana})).unwrap()["keptAddresses"], json!(["ana.example@work.example"]));
+    // Only one that is kept there: not another, nor one of the contact itself.
+    for other in ["bo@work.example", THREE[0]] {
+        let before = s.mailbox.clone();
+        let r = s.run("people.removeKeptAddress", &json!({"id": ana, "address": other}));
+        assert_eq!(r.unwrap_err().to_string(), "that address isn't kept beside the contact");
+        assert!(s.mailbox == before);
+    }
+    let params = json!({"id": ana, "address": " Ana.Example@work.example"});
+    // The owner's alone, as It's them is.
+    assert_eq!(access("people.removeKeptAddress"), Some(Access::Never));
+    s.agent = Some(vec![Class::Settings]);
+    assert!(s.run("people.removeKeptAddress", &params).is_err());
+    s.agent = None;
+    assert_eq!(s.run("people.removeKeptAddress", &params).unwrap(), json!({"contact": ana, "address": "ana.example@work.example"}));
+    assert!(beside(&s).is_empty());
+    assert!(s.run("people.get", &json!({"id": ana})).unwrap().get("keptAddresses").is_none());
+    assert_eq!(addresses(&s, "Ana Example"), THREE);
+    assert!(upload(&mut s, a).ops.is_empty());
+    assert!(kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+    assert!(s.undo());
+    assert_eq!(beside(&s), [("ana.example@work.example".to_string(), false)]);
+    assert!(!kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+    assert!(s.redo());
+    assert!(kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+}
+
+/// One of a folder that can only be read is removed too: it is this computer's, not the folder's.
+#[test]
+fn an_address_kept_beside_a_contact_that_can_only_be_read_is_removed() {
+    let (mut s, _) = exchange(vec![mail("Ana Example", "ana.example@work.example", "Monday")], &["ana@example.org"], false);
+    s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    let ana = contact(&s, "Ana Example").id;
+    s.run("people.removeKeptAddress", &json!({"id": ana, "address": "ana.example@work.example"})).unwrap();
+    assert!(beside(&s).is_empty() && kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+}
+
+/// An address the contact itself took is removed by editing the contact, before its server has it
+/// or after, and the warning is back. A server that refuses the change then brings it back nowhere.
+#[test]
+fn an_address_the_contact_took_is_removed_by_editing_it() {
+    for taken in [false, true] {
+        let (mut s, a) = exchange(vec![mail("Ana Example", "ana.example@work.example", "Monday")], &THREE[..1], true);
+        s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+        if taken {
+            let up = upload(&mut s, a);
+            answer(&mut s, a, &up, ContactResult::Done);
+        }
+        assert!(!kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()), "{taken}");
+        let ana = contact(&s, "Ana Example").id;
+        s.run("people.edit", &json!({"id": ana, "emails": [{"label": "work", "value": THREE[0]}]})).unwrap();
+        assert!(kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()), "{taken}");
+        if !taken {
+            let up = upload(&mut s, a);
+            answer(&mut s, a, &up, ContactResult::Refused);
+            assert!(!beside(&s).iter().any(|(_, sent)| !sent), "removed is removed: {:?}", beside(&s));
+            assert!(kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+        }
+    }
 }
 
 /// Taken by the server, the address is the contact's, and no longer marked as on its way.

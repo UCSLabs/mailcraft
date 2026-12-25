@@ -3716,7 +3716,8 @@ impl MailApp {
         // "It's them" (#2959): whose an address is decides whom MailCraft trusts, so it is the
         // owner's own word. Never a request of the control channel's, marked as an agent's or not,
         // nor input it put in: a click on the banner, or keys that pick it in Search Commands.
-        if id == "people.addSenderAddress" && (self.driven || self.control_recent()) {
+        // Nor is taking it back, on the contact's card.
+        if matches!(id, "people.addSenderAddress" | "people.removeKeptAddress") && (self.driven || self.control_recent()) {
             return Err(tl!("Only you say whose an address is, yourself, in the window").to_string());
         }
         // Whatever replaces the mailbox gives up one being read in the background, which would

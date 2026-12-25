@@ -104,6 +104,7 @@ fn table(s: &Session) -> Vec<(&'static str, Reads, Value)> {
     }
     // The rule commands (#566): Always Move's message, the rule to switch, the one rule to run.
     t.push(("rules.fromMessage", Reads::Message, json!({"folder": folder})));
+    t.push(("people.removeKeptAddress", Reads::Item, json!({"address": "ana@work.example"})));
     t.push(("rules.enable", Reads::Item, json!({})));
     t.push(("rules.run", Reads::Item, json!({})));
     t

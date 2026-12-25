@@ -15508,7 +15508,7 @@ msgid "Pending development"
 msgstr "W przygotowaniu"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Osoby"
@@ -16548,6 +16548,12 @@ msgstr ""
 msgid "Remove Account"
 msgstr "Usuń konto"
 
+#. command label
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "Remove Address Kept Beside Contact"
+msgstr "Usuń adres zachowany przy kontakcie"
+
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs
 #, fuzzy
@@ -16803,7 +16809,7 @@ msgid "Remove this action"
 msgstr "Usuń tę akcję"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove this address"
 msgstr "Usuń ten adres"
@@ -29747,6 +29753,12 @@ msgstr "to konto nie jest archiwum online"
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
 #, fuzzy
+msgid "that address isn't kept beside the contact"
+msgstr "ten adres nie jest zachowany przy kontakcie"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "that contact doesn't go by the sender's name"
 msgstr "ten kontakt nie nosi nazwiska nadawcy"
 
@@ -31789,6 +31801,12 @@ msgstr "ta wiadomość nie ma nadawcy, do którego można wysłać reakcję"
 #, fuzzy
 msgid "this message has no subject to look for"
 msgstr "ta wiadomość nie ma tematu do wyszukania"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "this message is in Junk E-mail: move it out of there first"
+msgstr "ta wiadomość jest w wiadomościach-śmieciach: najpierw przenieś ją stamtąd"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

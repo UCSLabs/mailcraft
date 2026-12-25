@@ -15449,7 +15449,7 @@ msgid "Pending development"
 msgstr "待开发"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "联系人"
@@ -16485,6 +16485,12 @@ msgstr ""
 msgid "Remove Account"
 msgstr "移除账户"
 
+#. command label
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "Remove Address Kept Beside Contact"
+msgstr "移除保存在联系人旁的地址"
+
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs
 #, fuzzy
@@ -16740,7 +16746,7 @@ msgid "Remove this action"
 msgstr "移除此操作"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove this address"
 msgstr "移除此地址"
@@ -29602,6 +29608,12 @@ msgstr "该账户不是在线存档"
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
 #, fuzzy
+msgid "that address isn't kept beside the contact"
+msgstr "该地址未保存在联系人旁"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "that contact doesn't go by the sender's name"
 msgstr "该联系人的名称与发件人的名称不同"
 
@@ -31644,6 +31656,12 @@ msgstr "此邮件没有可以发送回应的发件人"
 #, fuzzy
 msgid "this message has no subject to look for"
 msgstr "此邮件没有可查找的主题"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "this message is in Junk E-mail: move it out of there first"
+msgstr "该邮件在垃圾邮件中：请先将其移出"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

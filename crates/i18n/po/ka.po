@@ -15481,7 +15481,7 @@ msgid "Pending development"
 msgstr "დამუშავების მოლოდინში"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "ადამიანები"
@@ -16520,6 +16520,12 @@ msgstr ""
 msgid "Remove Account"
 msgstr "ანგარიშის წაშლა"
 
+#. command label
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "Remove Address Kept Beside Contact"
+msgstr "კონტაქტთან შენახული მისამართის წაშლა"
+
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs
 #, fuzzy
@@ -16775,7 +16781,7 @@ msgid "Remove this action"
 msgstr "ამ მოქმედების წაშლა"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove this address"
 msgstr "ამ მისამართის წაშლა"
@@ -29679,6 +29685,12 @@ msgstr "ეს ანგარიში ონლაინ არქივი �
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
 #, fuzzy
+msgid "that address isn't kept beside the contact"
+msgstr "ეს მისამართი კონტაქტთან შენახული არ არის"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "that contact doesn't go by the sender's name"
 msgstr "ამ კონტაქტს გამგზავნის სახელი არ აქვს"
 
@@ -31721,6 +31733,12 @@ msgstr "ამ წერილს არ აქვს გამგზავნ�
 #, fuzzy
 msgid "this message has no subject to look for"
 msgstr "ამ წერილს საძიებელი თემა არ აქვს"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "this message is in Junk E-mail: move it out of there first"
+msgstr "ეს წერილი არასასურველ ფოსტაშია: ჯერ იქიდან გადაიტანეთ"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

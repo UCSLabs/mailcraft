@@ -15484,7 +15484,7 @@ msgid "Pending development"
 msgstr "Geliştirilme aşamasında"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Kişiler"
@@ -16523,6 +16523,12 @@ msgstr ""
 msgid "Remove Account"
 msgstr "Hesabı Kaldır"
 
+#. command label
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "Remove Address Kept Beside Contact"
+msgstr "Kişinin yanında tutulan adresi kaldır"
+
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs
 #, fuzzy
@@ -16778,7 +16784,7 @@ msgid "Remove this action"
 msgstr "Bu eylemi kaldır"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove this address"
 msgstr "Bu adresi kaldır"
@@ -29680,6 +29686,12 @@ msgstr "bu hesap bir çevrimiçi arşiv değil"
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
 #, fuzzy
+msgid "that address isn't kept beside the contact"
+msgstr "bu adres kişinin yanında tutulmuyor"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "that contact doesn't go by the sender's name"
 msgstr "bu kişi gönderenin adını taşımıyor"
 
@@ -31722,6 +31734,12 @@ msgstr "bu iletinin tepki gönderilecek bir göndereni yok"
 #, fuzzy
 msgid "this message has no subject to look for"
 msgstr "bu iletide aranacak bir konu yok"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "this message is in Junk E-mail: move it out of there first"
+msgstr "bu ileti gereksiz e-postada: önce onu oradan taşıyın"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs

@@ -261,6 +261,23 @@ fn its_them_adds_the_address_to_the_contact_and_the_warning_goes() {
     assert!(says(&harness, "The name of someone you know."));
 }
 
+/// In Junk E-mail the warning stands and has no answer; moved out, the message has it again.
+#[test]
+fn its_them_is_not_offered_in_junk_mail() {
+    let mut harness = window();
+    let hidden = id(&harness, "Hidden");
+    let account = harness.state().session.mailbox.message(hidden).unwrap().account;
+    let folder = |harness: &Window, kind| harness.state().session.mailbox.folder_of_kind(account, kind).unwrap();
+    for (kind, offered) in [(FolderKind::Inbox, true), (FolderKind::Junk, false), (FolderKind::Inbox, true)] {
+        let to = folder(&harness, kind);
+        harness.state_mut().execute("mail.move", json!({"id": hidden, "folder": to})).unwrap();
+        harness.state_mut().execute("folder.select", json!({"id": to})).unwrap();
+        open(&mut harness, "Hidden");
+        assert!(says(&harness, "The name of someone you know."), "{kind:?}");
+        assert_eq!(says(&harness, "It's them"), offered, "{kind:?}");
+    }
+}
+
 /// Offered only where the name is all the banner warns of, and only for the owner's own click.
 #[test]
 fn its_them_is_offered_only_for_a_known_name_alone_and_only_to_the_owners_hand() {

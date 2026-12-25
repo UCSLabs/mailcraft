@@ -453,3 +453,45 @@ fn a_home_number_reads_as_home_not_as_the_ribbon_tab() {
     assert_eq!(label_text("home"), "Privat");
     assert_eq!(tl!("Home"), "Start");
 }
+
+/// An address kept on this computer beside a contact (#2959) is on its card, after its own, and one
+/// click on the cross beside it removes it; undo brings it back.
+#[test]
+fn an_address_kept_beside_a_contact_is_on_its_card_and_removed_with_a_click() {
+    use egui_kittest::kittest::Queryable as _;
+    const KEPT: &str = "ana.example@work.example";
+    let mut mailbox = mailcraft_model::Mailbox::with_local_account("Avery Quinn", "avery@lumen.example");
+    let emails = ["ana@example.org", "ana@home.example", "ana@old.example"].map(|e| Labeled::new("home", e)).to_vec();
+    let ana = mailbox.add_contact(Contact { emails, ..contact("Ana", "Example") });
+    mailbox.known_aliases.push(mailcraft_model::KnownAlias { contact: ana, address: KEPT.into(), sent: false });
+    // One on its way to the server is on the contact itself, not here.
+    mailbox.known_aliases.push(mailcraft_model::KnownAlias { contact: ana, address: "ana@old.example".into(), sent: true });
+    let mut window = testing::window_on(mailbox, "view.people");
+    window.state_mut().execute("people.select", json!({"id": ana})).unwrap();
+    window.run_steps(5);
+    // A shot of the card in each theme when `MAILCRAFT_SHOTS_DIR` says where.
+    if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+        for theme in ["dark", "light"] {
+            window.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+            window.run_steps(5);
+            window.render().unwrap().save(std::path::Path::new(&dir).join(format!("kept-address-{theme}.png"))).unwrap();
+        }
+    }
+    let kept = |window: &testing::Window| window.state().session.mailbox.kept_aliases(ana).map(str::to_string).collect::<Vec<_>>();
+    assert_eq!(kept(&window), [KEPT]);
+    let crosses = window.query_all_by_label("Remove this address").map(|n| n.rect().center()).collect::<Vec<_>>();
+    assert_eq!(crosses.len(), 1, "the contact's own are changed by editing it");
+    testing::click(&mut window, crosses[0], egui::PointerButton::Primary, 1);
+    assert!(kept(&window).is_empty());
+    assert!(window.state().dialog.is_none());
+    assert_eq!(window.query_all_by_label("Remove this address").count(), 0);
+    window.state_mut().execute("edit.undo", json!({})).unwrap();
+    window.run_steps(3);
+    assert_eq!(kept(&window), [KEPT]);
+    assert_eq!(window.query_all_by_label("Remove this address").count(), 1);
+    // The owner's own click alone: not one the control channel put in, which is told why.
+    window.state_mut().driven = true;
+    testing::click(&mut window, crosses[0], egui::PointerButton::Primary, 1);
+    window.state_mut().driven = false;
+    assert_eq!(kept(&window), [KEPT]);
+}

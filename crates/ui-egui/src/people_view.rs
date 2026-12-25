@@ -1014,11 +1014,13 @@ fn marked(label: &str, tip: &str, why: Option<&str>) -> (String, String) {
     }
 }
 
-/// E-mail addresses (a click writes to that address) and phone numbers.
+/// E-mail addresses (a click writes to that address), those kept on this computer beside the
+/// contact after its own, each with a cross that removes it (#2959), and phone numbers.
 fn card_contact(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
     let emails: Vec<_> = c.emails.iter().enumerate().filter(|(_, e)| !e.value.trim().is_empty()).take(100).collect();
     let phones: Vec<_> = c.phones.iter().enumerate().filter(|(_, p)| !p.value.trim().is_empty()).take(100).collect();
-    if emails.is_empty() && phones.is_empty() {
+    let kept: Vec<String> = app.session.mailbox.kept_aliases(c.id).map(str::to_string).collect();
+    if emails.is_empty() && phones.is_empty() && kept.is_empty() {
         return;
     }
     let local = local_only(app, c);
@@ -1035,6 +1037,22 @@ fn card_contact(app: &mut MailApp, ui: &mut Ui, c: &Contact) {
             // The address as it is stored, not as it is shown.
             let _ = app.run("mail.new", json!({"to": recipient(c, &e.value)}));
         }
+    }
+    for address in kept {
+        let shown = one_line(&address, 300);
+        ui.horizontal(|ui| {
+            let line = vec2(ui.available_width() - 26.0, 26.0);
+            let tip = crate::i18n::fmt(tl!("Write to {address}"), &[("address", &shown)]);
+            if ui.allocate_ui(line, |ui| field(ui, "mail", &shown, tl!("On this computer only"), true)).inner.on_hover_text(tip).clicked() {
+                let _ = app.run("mail.new", json!({"to": recipient(c, &address)}));
+            }
+            let remove = tl!("Remove this address");
+            let cross = widgets::icon_button(ui, "close", remove, 10.0, true);
+            cross.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, remove));
+            if cross.clicked() {
+                let _ = app.run("people.removeKeptAddress", json!({"id": c.id, "address": address}));
+            }
+        });
     }
     for (at, p) in phones {
         let why = local

@@ -15481,7 +15481,7 @@ msgid "Pending development"
 msgstr "בפיתוח"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "אנשי קשר"
@@ -16520,6 +16520,12 @@ msgstr ""
 msgid "Remove Account"
 msgstr "הסרת חשבון"
 
+#. command label
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "Remove Address Kept Beside Contact"
+msgstr "הסרת כתובת השמורה לצד איש הקשר"
+
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs
 #, fuzzy
@@ -16775,7 +16781,7 @@ msgid "Remove this action"
 msgstr "הסרת פעולה זו"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove this address"
 msgstr "הסרת כתובת זו"
@@ -29681,6 +29687,12 @@ msgstr "החשבון הזה אינו ארכיון מקוון"
 #. what a command says
 #: crates/engine/src/cmd/sender_address.rs
 #, fuzzy
+msgid "that address isn't kept beside the contact"
+msgstr "כתובת זו אינה שמורה לצד איש הקשר"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
 msgid "that contact doesn't go by the sender's name"
 msgstr "שמו של איש הקשר הזה אינו שם השולח"
 
@@ -31723,6 +31735,12 @@ msgstr "להודעה זו אין שולח שאפשר לשלוח אליו תגו�
 #, fuzzy
 msgid "this message has no subject to look for"
 msgstr "להודעה זו אין נושא שניתן לחפש לפיו"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "this message is in Junk E-mail: move it out of there first"
+msgstr "הודעה זו נמצאת בדואר זבל: יש להעביר אותה משם תחילה"
 
 #. what a command says
 #: crates/model/src/mailbox_snooze.rs
