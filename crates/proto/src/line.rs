@@ -115,21 +115,25 @@ impl<S: Read + Write> Wire<S> {
         let mut scanned = 0usize;
         // Bytes of an over-long line dropped so far, when one is being read past.
         let mut skipped: Option<usize> = None;
+        // Last two bytes of the most recently dropped chunk, so a literal marker (`{n}`) at the
+        // end of a skipped line is still caught even if `\r` and `\n` fall in different reads.
+        let mut prev_tail = [0u8; 2];
+        let mut prev_len = 0usize;
         loop {
             let pending = self.buf.get(self.start..).unwrap_or(&[]);
             if let Some(i) = pending.get(scanned..).and_then(|rest| rest.iter().position(|b| *b == b'\n')) {
                 let end = scanned.saturating_add(i);
-                let line = pending.get(..end).unwrap_or(&[]);
-                let line = line.strip_suffix(b"\r").unwrap_or(line);
+                let raw = pending.get(..end).unwrap_or(&[]);
+                let line = raw.strip_suffix(b"\r").unwrap_or(raw);
                 let out = if let Some(dropped) = skipped {
                     let total = dropped.saturating_add(end).saturating_add(1);
-                    if total > MAX_SKIPPED {
+                    if total > MAX_SKIPPED || last_before_eol(prev_tail.get(..prev_len).unwrap_or(&[]), raw) == Some(b'}') {
                         return Err(too_long());
                     }
                     Line::Skipped(total)
                 } else if line.len() > MAX_LINE {
                     let total = end.saturating_add(1);
-                    if !can_skip.is_some_and(|ok| ok(line)) || total > MAX_SKIPPED {
+                    if !can_skip.is_some_and(|ok| ok(line)) || total > MAX_SKIPPED || line.ends_with(b"}") {
                         return Err(too_long());
                     }
                     Line::Skipped(total)
@@ -150,6 +154,11 @@ impl<S: Read + Write> Wire<S> {
                 let dropped = dropped.saturating_add(scanned);
                 if dropped > MAX_SKIPPED {
                     return Err(too_long());
+                }
+                let keep = pending.get(pending.len().saturating_sub(2)..).unwrap_or(&[]);
+                prev_len = keep.len();
+                if let Some(dst) = prev_tail.get_mut(..prev_len) {
+                    dst.copy_from_slice(keep);
                 }
                 skipped = Some(dropped);
                 self.start = self.buf.len();
@@ -239,6 +248,22 @@ impl<S: Read + Write> Wire<S> {
 
 fn too_long() -> ProtoError {
     ProtoError::Protocol(said!("the server sent a line longer than {kb} KB", kb = MAX_LINE / 1024))
+}
+
+/// The last byte before `\r?\n`, given the tail of a dropped chunk and the final chunk before `\n`.
+fn last_before_eol(prev: &[u8], cur: &[u8]) -> Option<u8> {
+    let mut both = [0u8; 4];
+    let mut len = 0usize;
+    for chunk in [prev, cur] {
+        let take = chunk.get(chunk.len().saturating_sub(2)..).unwrap_or(&[]);
+        if let Some(dst) = both.get_mut(len..len + take.len()) {
+            dst.copy_from_slice(take);
+            len += take.len();
+        }
+    }
+    let slice = both.get(..len).unwrap_or(&[]);
+    let slice = slice.strip_suffix(b"\r").unwrap_or(slice);
+    slice.last().copied()
 }
 
 /// One read of at least one byte; the end of the stream is an error.

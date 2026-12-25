@@ -334,6 +334,13 @@ fn opening_a_mailbox_skips_overlong_untagged_lines() {
     let mut s = Script::whole(long_uv);
     assert!(matches!(Imap::resume(&mut s).select("INBOX", true), Err(ProtoError::Protocol(_))));
 
+    // An over-long FLAGS line ending in a literal marker (`{n}`) is rejected rather than skipped,
+    // so literal bytes cannot be smuggled in as a fake tagged OK completion.
+    let mut smuggle = format!("* FLAGS (\\Seen{keywords} {{16}}\r\nA0001 OK inner\r\n");
+    smuggle += ")\r\nA0001 OK real\r\n";
+    let mut s = Script::whole(smuggle);
+    assert!(matches!(Imap::resume(&mut s).select("INBOX", true), Err(ProtoError::Protocol(_))));
+
     // A tagged response longer than MAX_LINE is never skipped.
     let mut s = Script::whole(format!("A0001 OK{keywords}\r\n"));
     assert!(matches!(Imap::resume(&mut s).select("INBOX", true), Err(ProtoError::Protocol(_))));
