@@ -2305,8 +2305,8 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
 
 /// A password no server called wrong, that the owner typed another in place of (#2804).
 struct OlderPassword {
-    /// What it was for: the credential store's name of it.
-    key: String,
+    /// What it was for: the credential store's name of it, and the server and the user name.
+    key: (String, String),
     password: mailcraft_model::secret::Secret,
     /// The waits its servers' noes had begun.
     waits: Vec<mailcraft_model::SignInWait>,
@@ -5390,7 +5390,7 @@ impl MailApp {
     /// Exchange or JMAP server's account, where nothing gives it back).
     fn type_password(&mut self, account: Id, outgoing: bool, password: mailcraft_model::secret::Secret) {
         let kind = if outgoing { "smtp" } else { "password" };
-        let key = self.session.mailbox.account(account).map(|a| Self::secret_key(kind, a)).unwrap_or_default();
+        let key = self.session.mailbox.account(account).map(|a| (Self::secret_key(kind, a), a.sign_in_server(outgoing))).unwrap_or_default();
         let held = if outgoing { &self.outgoing_passwords } else { &self.passwords };
         let before = held.get(&account).cloned().or_else(|| self.remembered(kind, account)).filter(|before| **before != *password);
         let waits = self.session.password_typed(account, outgoing);
@@ -5412,14 +5412,16 @@ impl MailApp {
     /// which no server called wrong, is the account's again.
     fn forget_wrong_password(&mut self, account: Id, outgoing: bool, wrong: &str) {
         let kind = if outgoing { "smtp" } else { "password" };
-        let Some(key) = self.session.mailbox.account(account).map(|a| Self::secret_key(kind, a)) else { return };
+        let Some((key, server)) = self.session.mailbox.account(account).map(|a| (Self::secret_key(kind, a), a.sign_in_server(outgoing))) else {
+            return;
+        };
         if self.secret_cache.get(&key).is_none_or(|stored| **stored == *wrong) {
             if let Some(store) = &self.services.secrets {
                 store.delete(&key);
             }
             self.secret_cache.remove(&key);
         }
-        if self.older_passwords.get(&(account, outgoing)).is_some_and(|older| older.key != key || *older.password == *wrong) {
+        if self.older_passwords.get(&(account, outgoing)).is_some_and(|older| older.key != (key, server) || *older.password == *wrong) {
             self.older_passwords.remove(&(account, outgoing));
         }
         let held = if outgoing { &mut self.outgoing_passwords } else { &mut self.passwords };
