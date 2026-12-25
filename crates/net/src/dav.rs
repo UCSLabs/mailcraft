@@ -21,8 +21,9 @@
 //!   ([`crate::https`]); a certificate the system doesn't trust is refused before any request.
 //! - **Redirects** are followed one at a time, at most [`MAX_REDIRECTS`], to an address on the
 //!   same origin only (the address is resolved against it, [`mailcraft_dav::href::Origin::resolve`]):
-//!   a redirect to another origin ends the run with [`DavProblem::Redirected`] and the credential
-//!   goes nowhere.
+//!   a redirect to another origin ends the run with [`DavProblem::Redirected`] (but one that
+//!   answers a change of an event, which waits: [`Run::sent_elsewhere`]) and the credential goes
+//!   nowhere.
 //! - **Every address the server names** is resolved against the collection it came in, must be on
 //!   the origin and inside the collection, or it is left unread and counted.
 //! - **Microsoft's and Google's hosts** are never contacted ([`mailcraft_model::DavServer::check_home`],
@@ -360,6 +361,12 @@ pub fn run(ask: &DavAsk, passwords: Passwords<'_>, x: &dyn HttpExchange, now: i6
     out
 }
 
+/// Whether a 4xx to a change of an event refuses it for good. Not a server that gave up waiting
+/// (408), an event locked just now (423) or a request that came too early (425): it goes again.
+fn refuses(code: u16) -> bool {
+    (400..500).contains(&code) && !matches!(code, 408 | 423 | 425)
+}
+
 impl Run<'_> {
     fn add_site(&mut self, url: &str) -> bool {
         let Some(key) = mailcraft_model::origin_of(url) else { return false };
@@ -433,7 +440,7 @@ impl Run<'_> {
                         Verdict::PreconditionFailed => DavPut::Exists,
                         // (Gone: the calendar itself isn't there any more.)
                         Verdict::Gone | Verdict::Forbidden | Verdict::InsufficientStorage | Verdict::PreconditionRequired => DavPut::Refused,
-                        Verdict::Other(code) if (400..500).contains(&code) => DavPut::Refused,
+                        Verdict::Other(code) if refuses(code) => DavPut::Refused,
                         // (The server failed: said, as it is tried again.)
                         _ => {
                             self.errors = true;
@@ -490,7 +497,7 @@ impl Run<'_> {
                         Verdict::Done | Verdict::Gone => DavGone::Deleted,
                         Verdict::PreconditionFailed => DavGone::Changed,
                         Verdict::Forbidden | Verdict::PreconditionRequired => DavGone::Refused,
-                        Verdict::Other(code) if (400..500).contains(&code) => DavGone::Refused,
+                        Verdict::Other(code) if refuses(code) => DavGone::Refused,
                         // (The server failed: said, as it is tried again.)
                         _ => {
                             self.errors = true;
@@ -541,7 +548,7 @@ impl Run<'_> {
                         Verdict::Done => DavPutOver::Done,
                         Verdict::PreconditionFailed | Verdict::Gone => DavPutOver::Conflict,
                         Verdict::Forbidden | Verdict::InsufficientStorage | Verdict::PreconditionRequired => DavPutOver::Refused,
-                        Verdict::Other(code) if (400..500).contains(&code) => DavPutOver::Refused,
+                        Verdict::Other(code) if refuses(code) => DavPutOver::Refused,
                         // (The server failed: said, as it is tried again.)
                         _ => {
                             self.errors = true;
@@ -745,14 +752,14 @@ impl Run<'_> {
                     // (303: look there for what came of it. It is not sent there again.)
                     if status == 303 && !request.is_repeatable() {
                         self.unsure = true;
-                        return Err(Fail::Stop(DavProblem::Redirected));
+                        return Err(self.sent_elsewhere(&request));
                     }
                     let Some(held) = self.sites.get(site) else { return Err(Fail::Skip) };
                     let next = response.header("location").and_then(|location| held.origin.resolve(&target, location).ok());
                     match next {
                         Some(next) if redirects <= MAX_REDIRECTS => target = next,
                         // Another origin, an address that is none, or too many: nothing goes there.
-                        _ => return Err(Fail::Stop(DavProblem::Redirected)),
+                        _ => return Err(self.sent_elsewhere(&request)),
                     }
                 }
                 Verdict::Wait(seconds) => {
@@ -772,6 +779,12 @@ impl Run<'_> {
                 }
             }
         }
+    }
+
+    /// A redirect that isn't followed ends the run. Not when it answers a change of an event: that
+    /// one waits, as one the server failed at, and what the server has is read all the same.
+    fn sent_elsewhere(&self, request: &HttpRequest) -> Fail {
+        if self.kind == Kind::Calendar && !request.is_repeatable() { Fail::Skip } else { Fail::Stop(DavProblem::Redirected) }
     }
 
     /// The origin challenged with `Basic`: the credential for it, asked for now and for this origin
@@ -820,12 +833,30 @@ impl Run<'_> {
             return Ok(Listed { found: Vec::new(), whole: false, no_home: true });
         }
         let mut ms = self.multistatus(site, &response, home)?;
+        // (The server may spell the home itself otherwise than it was typed, `%40` for `@`: what is
+        // in it is spelled that way too, #2956. An address relative to the one that was asked comes
+        // out in the typed spelling, and is kept in the server's like the others.)
+        let mut home = home.to_owned();
+        if !has_base(&ms)
+            && let Some(held) = self.sites.get(site)
+            && let Some(own) = ms.entries.iter_mut().find(|e| held.origin.is_same(&home, &e.href))
+        {
+            own.is_base = true;
+            let folder = |url: &str| format!("{}/", url.split('?').next().unwrap_or(url).trim_end_matches('/'));
+            let (typed, spelled) = (folder(&home), folder(&own.href));
+            home = own.href.clone();
+            for e in ms.entries.iter_mut().filter(|e| !e.is_base) {
+                if let Some(rest) = e.href.strip_prefix(&typed) {
+                    e.href = format!("{spelled}{rest}");
+                }
+            }
+        }
         self.skip(ms.skipped);
         let understood = ms.entries.iter().filter(|e| !e.is_base).all(|e| (200..300).contains(&e.status) && e.typed);
         let mut whole = !redirected && understood && has_base(&ms) && ms.skipped == 0 && !ms.capped && !ms.truncated;
         // Only what is inside the home is one of its calendars.
         let before = ms.entries.len();
-        ms.entries.retain(|e| e.is_base || self.inside(site, home, &e.href));
+        ms.entries.retain(|e| e.is_base || self.inside(site, &home, &e.href));
         if ms.entries.len() != before {
             self.skip(before - ms.entries.len());
             whole = false;
