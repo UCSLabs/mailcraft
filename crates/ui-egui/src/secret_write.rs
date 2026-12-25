@@ -364,6 +364,7 @@ impl MailApp {
     /// lets sign-ins be remembered.
     pub(crate) fn keep_in_store(&mut self, key: String, secret: &str, refresh_of: Option<Id>) {
         let Some(store) = self.services.secrets.clone() else { return };
+        self.no_longer_refused(&key, secret);
         self.secret_cache.insert(key.clone(), secret.into());
         // (A read of the store under way may bring the one from before.)
         if self.secret_read.is_some() {

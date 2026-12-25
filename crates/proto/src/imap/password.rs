@@ -30,7 +30,7 @@ impl<S: Read + Write> Imap<S> {
     /// `login_fallback` is set: a host retrying after a refusal turns it off so the mechanism
     /// never changes on the retry.
     pub fn authenticate_password_with(&mut self, user: &str, password: &str, login_fallback: bool) -> Result<(), ProtoError> {
-        self.password_refused = false;
+        (self.password_refused, self.password_sent) = (false, false);
         if password.is_empty() {
             return Err(ProtoError::Auth(said!("enter a password to sign in")));
         }
@@ -54,6 +54,7 @@ impl<S: Read + Write> Imap<S> {
         let tag = self.tag();
         let command = if inline { format!("{tag} AUTHENTICATE PLAIN {response}\r\n") } else { format!("{tag} AUTHENTICATE PLAIN\r\n") };
         log::trace!("C: {tag} AUTHENTICATE PLAIN{}", if inline { " ***" } else { "" });
+        self.password_sent = inline;
         self.wire.write(command.as_bytes())?;
         self.wire.flush()?;
         let mut sent = inline;
@@ -69,7 +70,7 @@ impl<S: Read + Write> Imap<S> {
                 cancelled = true;
                 "*"
             } else {
-                sent = true;
+                (sent, self.password_sent) = (true, true);
                 response.as_str()
             };
             log::trace!("C: ***");
@@ -77,7 +78,7 @@ impl<S: Read + Write> Imap<S> {
             self.wire.flush()?;
         };
         match verdict.status {
-            _ if cancelled => Err(ProtoError::Auth(said!("the server requested more than one PLAIN response"))),
+            _ if cancelled => Err(ProtoError::SignInBusy(said!("the server requested more than one PLAIN response"))),
             Status::Ok if !sent => Err(ProtoError::Protocol(said!("the server accepted a password that was not sent"))),
             Status::Ok => self.signed_in(&verdict),
             Status::No => Err(self.password_refusal(&verdict)),
@@ -86,6 +87,7 @@ impl<S: Read + Write> Imap<S> {
             // LOGIN is tried then. Once the password was sent (inline with SASL-IR or after a `+`)
             // BAD is about the response, so LOGIN would only send the password again.
             Status::Bad if !sent && login_fallback => self.login(user, password),
+            _ if sent => Err(ProtoError::NotSignedIn(self.refusal(&verdict))),
             _ => Err(ProtoError::Rejected(self.refusal(&verdict))),
         }
     }

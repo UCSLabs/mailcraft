@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! What an Exchange server run signed in with, and having the system forget a password it was
-//! refused with (#1270).
+//! What an Exchange server run signed in with, and having the system forget a password a mail server
+//! refused, of any kind of account (#1270, #3285).
 //!
 //! The entry in the credential store may hold another password by then: another window, with the
 //! same account, has one a server accepted. So the entry goes only while it holds the refused one.
@@ -22,6 +22,13 @@ pub(crate) struct RunSignIn {
     password: Secret,
 }
 
+impl RunSignIn {
+    /// `password`, which the system may keep under `key`.
+    pub(crate) fn new(key: String, password: &str) -> Self {
+        Self { key, password: Secret::new(password) }
+    }
+}
+
 /// A refused sign-in the store is asked to forget.
 pub(crate) struct Forgetting {
     refused: RunSignIn,
@@ -39,7 +46,7 @@ pub(crate) mod tests;
 impl MailApp {
     /// What a run of `account` signs in with: `password`, for the sign-in the settings name now.
     pub(crate) fn ews_run_sign_in(&self, account: Id, password: &str) -> Option<RunSignIn> {
-        Some(RunSignIn { key: self.ews_password_name(account)?, password: Secret::new(password) })
+        Some(RunSignIn::new(self.ews_password_name(account)?, password))
     }
 
     /// The name the password of `account` is kept under, with the settings it has now.
@@ -104,15 +111,10 @@ impl MailApp {
         self.refused_sign_ins.iter().any(|f| f.refused.key == key && f.refused.password.as_str() == secret)
     }
 
-    /// A server accepted `sent`, the password of `account` kept under `key`: it is remembered. A
-    /// refused one of that name the store is still to forget goes first.
-    pub(crate) fn remember_accepted_password(&mut self, account: Id, key: &str, sent: &str) {
-        if !self.ui.remember_sign_in || self.data_removed || self.unconfirmed || self.services.secrets.is_none() {
-            return;
-        }
-        // (The very one that was refused is good again.)
-        self.refused_sign_ins.retain(|f| f.refused.key != key || f.refused.password.as_str() != sent);
-        self.remember("password", account, sent);
+    /// `secret` is to be kept under `key`: where it is one the store was asked to forget, it is good
+    /// again, and a read may bring it.
+    pub(crate) fn no_longer_refused(&mut self, key: &str, secret: &str) {
+        self.refused_sign_ins.retain(|f| f.refused.key != key || f.refused.password.as_str() != secret);
     }
 
     /// Once a frame, before what a read of the store brought is taken in: what the store answered.

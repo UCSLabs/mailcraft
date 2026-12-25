@@ -94,6 +94,35 @@ fn a_password_accepted_while_the_refused_one_is_forgotten_is_remembered() {
     }
 }
 
+/// The owner mistypes the password of an account over IMAP while the store hasn't been read yet, and
+/// the server refuses it: the good one the store holds stays, that of the outgoing server as well.
+/// One that is the refused one goes, and is good again once a server accepts it.
+#[test]
+fn a_slip_does_not_cost_a_good_password_that_was_not_read_yet() {
+    for (outgoing, kind) in [(false, "password"), (true, "smtp")] {
+        let store = Arc::new(Kept::default());
+        let (mut a, account, _) = app(&store);
+        let first = &mut a.session.mailbox.accounts[0];
+        (first.kind, first.ews) = (mailcraft_model::AccountKind::Imap, None);
+        first.outgoing_own_sign_in = outgoing;
+        let key = MailApp::secret_key(kind, first);
+        store.0.lock().unwrap().insert(key.clone(), "good".into());
+        a.type_password(account, outgoing, "slip".into());
+        a.forget_wrong_password(account, outgoing, "slip");
+        settle(&mut a);
+        assert_eq!(store.get(&key).as_deref(), Some("good"), "{kind}");
+        a.forget_wrong_password(account, outgoing, "good");
+        settle(&mut a);
+        assert_eq!(store.get(&key), None, "{kind}");
+        a.type_password(account, outgoing, "good".into());
+        a.forget_wrong_password(account, outgoing, "good");
+        a.remember(kind, account, "good");
+        assert!(!a.is_refused_sign_in(&key, "good"), "{kind}: a read may bring it");
+        crate::secret_write::tests::settle(&mut a);
+        assert_eq!(store.get(&key).as_deref(), Some("good"), "{kind}");
+    }
+}
+
 /// A read of the store that was under way brings the refused password: it isn't taken in, and any
 /// other is.
 #[test]
