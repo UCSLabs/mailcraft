@@ -146,22 +146,33 @@ impl Mailbox {
     }
 
     /// [`Mailbox::put_back_moves_into_archives`] for the archive `only` alone, when one is named
-    /// (the one being taken away: the others' moves go on, #1834 review).
+    /// (the one being taken away: the others' moves go on, #1834 review), or for the shared mailbox
+    /// `only` opened through an Exchange server account (#482) being taken away: mail moved into
+    /// it from another mailbox (its owner's, another shared mailbox) keeps that one's server id until
+    /// the server moves it, and goes back where that one still has it, as for an archive (#2153
+    /// review). Its own mail stays to go with it: only a message its record says another mailbox
+    /// holds ([`crate::sync::ServerMessage::held_by`]) goes back, whatever its folder's server id is.
     pub(crate) fn put_back_moves_into(&mut self, only: Option<Id>) -> bool {
         let back: Vec<(Id, Id, Id)> = self
             .messages
             .values()
             .filter(|m| only.is_none_or(|archive| m.account == archive))
             .filter_map(|m| {
-                let owner = self.archive_owner(m.account)?.id;
                 // (Not mail the server no longer has: it would come back here, #1834 review.)
                 let server = m.server.as_ref().filter(|s| !s.gone)?;
-                self.folder_by_server(owner, &server.folder).map(|folder| (m.id, owner, folder))
+                // (An archive's comes from its owner, whatever the record says; it says who else.)
+                let archive = self.archive_owner(m.account).map(|owner| owner.id);
+                let held_by = server.held_by.filter(|holder| *holder != m.account && self.account(*holder).is_some());
+                let holder = if archive.is_some() || only.is_some() { held_by.or(archive) } else { None }?;
+                self.folder_by_server(holder, &server.folder).map(|folder| (m.id, holder, folder))
             })
             .collect();
-        for (id, owner, folder) in &back {
+        for (id, holder, folder) in &back {
             if let Ok(m) = self.message_mut(*id) {
-                m.lies_in(*folder, *owner, 0, None);
+                if let Some(server) = m.server.as_mut() {
+                    server.held_by = None;
+                }
+                m.lies_in(*folder, *holder, 0, None);
             }
         }
         !back.is_empty()

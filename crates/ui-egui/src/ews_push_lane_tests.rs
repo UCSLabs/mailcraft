@@ -159,6 +159,45 @@ fn a_run_beside_the_first_is_called_off_for_what_the_owner_did_and_made_again() 
     assert_eq!(a.session.driver.round.queue.front().map(|(account, _)| *account), Some(second));
 }
 
+/// The certificate question of an account is over once a run beside the first that signs in as it
+/// goes through: the question and what it held both go, so rounds read the account again (#2153
+/// review).
+#[test]
+fn a_whole_run_beside_the_first_ends_the_certificate_question_and_what_it_held() {
+    let (mut a, _, pipes, _, second) = two_together();
+    let shared = a.execute("account.addSharedMailbox", json!({"account": second, "address": "team@example.org"})).unwrap()["id"].as_u64().unwrap();
+    a.note_ews_certificate(shared, "an invented certificate");
+    a.jmap_refused.extend([second, shared]);
+    assert!(a.ews_certificate.contains_key(&second), "kept under the account it signs in as");
+    pipes.lock().unwrap()[&second].send(EwsMailResult { partial: false, whole: true, ..piece(second, "bo@example.org") }).unwrap();
+    a.poll_sync();
+    assert!(a.ews_certificate.is_empty() && a.ews_certificate_run.is_empty());
+    assert!(a.jmap_refused.is_empty(), "neither is held any more: {:?}", a.jmap_refused);
+    assert!(a.sync_rx.is_some(), "the first run goes on");
+}
+
+/// A shared mailbox added while two accounts are read together waits for both to stop, rather than
+/// being removed again because Send/Receive is running (#2153 review).
+#[test]
+fn a_shared_mailbox_added_while_runs_go_together_is_read_once_they_have_stopped() {
+    let (mut a, jobs, pipes, first, beside) = two_together();
+    let shared = a.execute("account.addSharedMailbox", json!({"account": first, "address": "team@example.org"})).unwrap()["id"].as_u64().unwrap();
+    a.begin_shared_check(shared).unwrap();
+    let email = |a: &MailApp, id: u64| a.session.mailbox.account(id).unwrap().email.clone();
+    for account in [first, beside] {
+        let end = EwsMailResult { partial: false, stopped: true, ..piece(account, &email(&a, account)) };
+        pipes.lock().unwrap()[&account].send(end).unwrap();
+        a.shared_check_tick();
+        assert!(a.session.mailbox.account(shared).is_some() && a.shared_checking.contains(&shared), "it waits");
+        a.poll_sync();
+    }
+    a.shared_check_tick();
+    assert!(a.session.mailbox.account(shared).is_some(), "kept");
+    assert_eq!(jobs.lock().unwrap().last(), Some(&(shared, false)), "its own run is the next");
+    let waits: Vec<u64> = a.session.driver.round.queue.iter().map(|(id, _)| *id).collect();
+    assert!(waits.contains(&first) && waits.contains(&beside), "both go on after: {waits:?}");
+}
+
 /// A password the server turned down is forgotten at the end of the run, as the first run's is.
 #[test]
 fn a_run_beside_the_first_whose_password_is_turned_down_forgets_it() {

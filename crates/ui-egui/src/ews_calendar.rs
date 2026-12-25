@@ -236,7 +236,7 @@ impl MailApp {
         }
         if !result.untrusted.is_empty() {
             // The certificate question comes first (File › Info).
-            self.ews_certificate.insert(account, result.untrusted.clone());
+            self.note_ews_certificate(account, &result.untrusted);
             self.jmap_refused.insert(account);
             return;
         }

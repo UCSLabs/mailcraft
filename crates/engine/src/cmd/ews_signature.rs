@@ -92,7 +92,8 @@ pub(crate) fn take(mb: &mut Mailbox, account: Id, found: &EwsSignature) -> Optio
     if found.is_empty() || !found.within_bounds() {
         return None;
     }
-    let a = mb.account(account)?;
+    // (A shared mailbox's run never asks for it, #482: whatever came is no signature of its.)
+    let a = mb.account(account).filter(|a| !a.is_shared())?;
     let server = a.ews.as_ref()?;
     let fingerprint = seen(found);
     if server.signature_seen == fingerprint {

@@ -2413,6 +2413,10 @@ pub struct MailApp {
     /// The fingerprint of the certificate an Exchange server account's server showed that needs
     /// the owner's say (its last run stopped at it), for File › Info. Not saved.
     pub(crate) ews_certificate: std::collections::HashMap<Id, String>,
+    /// The shared mailbox (#482) whose run stopped at the certificate question of
+    /// `ews_certificate`, by the account it signs in as, which the question is kept under: the run
+    /// that goes on once it is answered. None for that account's own run.
+    pub(crate) ews_certificate_run: std::collections::HashMap<Id, Id>,
     /// [`mailcraft_engine::Session::openings`] when the secrets in memory were last checked
     /// against the mailbox they belong to.
     secrets_opening: u64,
@@ -2539,6 +2543,9 @@ pub struct MailApp {
     /// A shared mailbox being added whose first run waits for the Send/Receive under way, which
     /// was called off for it: it starts as soon as that one has stopped.
     shared_check_next: Option<Id>,
+    /// The shared mailbox opened through an Exchange server account (#482) whose Send/Receive asked
+    /// for its owner's password: the password typed goes with its run, not the owner's.
+    pub(crate) ews_password_then: Option<Id>,
     /// The next sign-in asks for mail alone (account setup's "mail only").
     mail_only_next: bool,
     /// A sign-in the host is waiting on (the owner is in the browser).
@@ -2873,8 +2880,11 @@ pub(crate) enum MailRun {
     Imap { account: Id, opening: u64, rx: Receiver<SyncResult> },
     /// `opening`: the mailbox opening it was started under ([`Session::openings`]).
     Jmap { account: Id, opening: u64, pieces: Receiver<mailcraft_model::sync::JmapMailResult> },
-    /// An Exchange server account's run ([`ews_mail`]).
-    Ews { account: Id, opening: u64, pieces: Receiver<mailcraft_model::sync::EwsMailResult> },
+    /// An Exchange server account's run ([`ews_mail`]). `signer`: the account whose password it
+    /// went with, as it was when the run started (a shared mailbox's owner, #482, or an online
+    /// archive's, #1818): a shared mailbox being added may be removed again before the run ends,
+    /// and its owner can't be found from it then.
+    Ews { account: Id, signer: Id, opening: u64, pieces: Receiver<mailcraft_model::sync::EwsMailResult> },
 }
 
 impl MailApp {
@@ -2929,6 +2939,7 @@ impl MailApp {
             ews_unreadable: Default::default(),
             ews_signed_in: Default::default(),
             ews_certificate: Default::default(),
+            ews_certificate_run: Default::default(),
             secrets_opening: 0,
             secret_cache: Default::default(),
             client_secrets: Default::default(),
@@ -2979,6 +2990,7 @@ impl MailApp {
             archive_failed: Default::default(),
             shared_checking: Default::default(),
             shared_check_next: None,
+            ews_password_then: None,
             mail_only_next: false,
             signing_in: None,
             revoking: Vec::new(),
@@ -3329,6 +3341,7 @@ impl MailApp {
         self.windows.dialog_gen = self.windows.dialog_gen.wrapping_add(1);
         self.windows.dialog_for = None;
         self.let_go_of_pin_question();
+        self.let_go_of_password_question(next.as_ref());
         self.dialog = next;
     }
 
@@ -3858,6 +3871,7 @@ impl MailApp {
             self.ews_unreadable.remove(&account);
             self.ews_signed_in.remove(&account);
             self.ews_certificate.remove(&account);
+            self.ews_certificate_run.remove(&account);
             // Then the one the credential store holds, read just before it is deleted; all are
             // sent to be revoked, and the removal goes on whatever comes of that (#2196).
             let (stored, unattributed) = self.google_grants_stored(&gone, &held);
@@ -3907,6 +3921,7 @@ impl MailApp {
                 self.ews_refused.remove(&before.id);
                 self.ews_signed_in.remove(&before.id);
                 self.ews_certificate.remove(&before.id);
+                self.ews_certificate_run.remove(&before.id);
             } else if outgoing_key_changed {
                 self.forget_outgoing_secret(&before);
                 self.outgoing_passwords.remove(&before.id);
@@ -5633,7 +5648,8 @@ impl MailApp {
             return Err(tl!("This build can't connect to Microsoft").to_string());
         }
         // A shared mailbox is read with its owner's sign-in, at its own address (#70).
-        if self.session.mailbox.account(account).is_some_and(|a| a.is_shared()) {
+        // (A shared mailbox opened through an Exchange server account is read as any Exchange account is.)
+        if self.session.mailbox.account(account).is_some_and(|a| a.is_shared() && a.kind == mailcraft_model::AccountKind::Microsoft) {
             return self.start_shared_mail(account, quiet);
         }
         use mailcraft_engine::sync_driver::{MailRefusal, MailStart, plan_graph_mail};
@@ -5806,6 +5822,7 @@ impl MailApp {
             self.ews_unreadable.clear();
             self.ews_signed_in.clear();
             self.ews_certificate.clear();
+            self.ews_certificate_run.clear();
             // (Another mailbox's accounts may have the same ids, #503.)
             self.archive_reads.clear();
             self.archive_failed.clear();
@@ -5846,10 +5863,11 @@ impl MailApp {
     fn can_sync_quietly(&self, account: Id) -> bool {
         // A shared mailbox the server wouldn't open waits for the owner to ask (#70); one that
         // can be read is read with its owner's sign-in.
-        if self.shared_refused.contains_key(&account) {
+        // (Nor one whose own run stopped at the certificate question: that is its own.)
+        if self.shared_refused.contains_key(&account) || self.jmap_refused.contains(&account) {
             return false;
         }
-        let account = self.session.mailbox.owner_of(account).map_or(account, |owner| owner.id);
+        let account = self.session.mailbox.opened_through(account).map_or(account, |owner| owner.id);
         let Some(a) = self.session.mailbox.account(account) else { return false };
         if a.goa.is_some() {
             return self.services.gnome_discovery().is_some();

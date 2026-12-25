@@ -1757,11 +1757,35 @@ fn never_on_its_jmap_server(now: &Mailbox, m: &Message) -> bool {
     m.server.is_none() && m.moving_out.is_none() && now.account(m.account).is_some_and(|a| a.kind == AccountKind::Jmap)
 }
 
+/// Whether a message moved between two mailboxes of Exchange server accounts (into a shared mailbox,
+/// #482, or an online archive, or out of one), or between one and a folder on this computer, is
+/// still where it was on its server: by the same id in the same folder, which it keeps until the
+/// server makes the move. Either way round, as Undo and Redo ask it.
+fn still_where_it_was(t: &Message, c: &Message, now: &Mailbox) -> bool {
+    let kind = |id: Id| now.account(id).map(|a| a.kind);
+    let exchange_or_here = |kind| matches!(kind, Some(AccountKind::Exchange | AccountKind::Local));
+    let (there, here) = (kind(t.account), kind(c.account));
+    (exchange_or_here(there) && exchange_or_here(here))
+        && (there == Some(AccountKind::Exchange) || here == Some(AccountKind::Exchange))
+        && c.moving_out.is_none()
+        && match (&t.server, &c.server) {
+            (Some(then), Some(server)) => !server.gone && !server.id.is_empty() && (&then.id, &then.folder) == (&server.id, &server.folder),
+            _ => false,
+        }
+}
+
 /// A message here before the change, after it and now: as it is now, but for what the change
 /// changed, which is as it was before.
 fn fields(t: &Message, a: &Message, c: &Arc<Message>, now: &Mailbox, g: &BTreeSet<Id>, said: &mut Said) -> Option<Arc<Message>> {
     let mut m = c.as_ref().clone();
-    if t.account != c.account {
+    if t.account != c.account && still_where_it_was(t, c, now) {
+        // The server was told nothing yet: the message goes back with the record it has of it, and
+        // whose mailbox that is, as before the change (#2153 review).
+        if let (Some(server), Some(then)) = (m.server.as_mut(), t.server.as_ref()) {
+            server.held_by = then.held_by;
+        }
+        (m.account, m.uid, m.synced) = (t.account, t.uid, t.synced);
+    } else if t.account != c.account {
         let placed = c.server.as_ref().filter(|s| !s.gone && !s.id.is_empty() && g.contains(&c.account));
         // A message its JMAP server never had (a draft written here, one brought in from a file):
         // nothing of it was removed there, so it goes back as one of an account with no server would.

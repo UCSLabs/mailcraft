@@ -157,6 +157,12 @@ pub fn has_address_list(mb: &Mailbox, account: Id) -> bool {
 /// The account `account` and the server it is reached at, when it is an Exchange server account
 /// whose server settings may be used ([`EwsServer::problem`]: a mailbox file can say anything).
 /// An online archive is reached at its owner's server, with its owner's sign-in (#1818).
+///
+/// A shared mailbox opened through an Exchange server account (#482) goes with its owner's
+/// settings as they are now, and with no others: the password it signs in with is the owner's, so
+/// it goes only to the server the owner chose. When the owner's can't be used (or the owner is
+/// gone) it is refused, whatever its own copy says; that copy is only where its own sync state is
+/// kept (the `own` settings of [`ews_mail_request`]).
 pub(crate) fn ews_account(mb: &Mailbox, account: Id) -> Result<(&Account, &EwsServer), CmdError> {
     let a = mb.account(account).ok_or_else(|| failed!("no account with id {id}", id = account))?;
     if a.kind != AccountKind::Exchange {
@@ -164,23 +170,43 @@ pub(crate) fn ews_account(mb: &Mailbox, account: Id) -> Result<(&Account, &EwsSe
     }
     let holder = if a.is_archive() {
         mb.archive_owner(account).ok_or_else(|| failed!("the account {name} is the online archive of is gone", name = a.name))?
+    } else if a.is_shared() {
+        // (A shared mailbox with no address of its own would be read as its owner's own mailbox,
+        // which a run would take in as the shared one's: a mailbox file can say that, #2153 review.)
+        if a.email.trim().is_empty() {
+            return Err(failed!("{name} is a shared mailbox with no address: remove it and add it again", name = a.name));
+        }
+        mb.ews_owner_of(account)
+            .ok_or_else(|| failed!("{name} is a shared mailbox whose account is gone: remove it and add it again", name = a.name))?
     } else {
         a
     };
+    // (A shared mailbox is refused by its owner's name: it is the owner's settings that can't be used.)
+    let named = if a.is_shared() { holder } else { a };
     let server = holder.ews.as_ref().filter(|server| server.problem().is_none());
-    let server = server.ok_or_else(|| failed!("{name} has no Exchange server address that can be used", name = a.name))?;
+    let server = server.ok_or_else(|| failed!("{name} has no Exchange server address that can be used", name = named.name))?;
     Ok((a, server))
+}
+
+/// Where the server is for `account`, the name it signs in with and the certificate it trusts,
+/// from `server` as [`ews_account`] gave it: a shared mailbox (#482) signs in as its owner does
+/// ([`Account::sign_in_name`]), never with its own address.
+fn connection(mb: &Mailbox, a: &Account, server: &EwsServer) -> (String, String, String) {
+    let username = mb.ews_owner_of(a.id).map_or_else(|| server.username.clone(), Account::sign_in_name);
+    (server.url.clone(), username, server.trusted.clone())
 }
 
 /// The request for `account` with what every run says: where the server is, whose mailbox it is.
 fn base(s: &Session, account: Id) -> Result<EwsMailRequest, CmdError> {
     let (a, server) = ews_account(&s.mailbox, account)?;
+    let (url, username, trusted) = connection(&s.mailbox, a, server);
     Ok(EwsMailRequest {
         account,
         email: a.email.clone(),
-        url: server.url.clone(),
-        username: server.username.clone(),
-        trusted: server.trusted.clone(),
+        url,
+        username,
+        trusted,
+        mailbox: a.shared_mailbox().unwrap_or_default(),
         archive: a.is_archive(),
         ..Default::default()
     })
@@ -201,7 +227,8 @@ fn base(s: &Session, account: Id) -> Result<EwsMailRequest, CmdError> {
 pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMailRequest, CmdError> {
     let mut request = base(s, account)?;
     let mb = &s.mailbox;
-    // (Where the account's own folder list goes on from: an archive's is its own, #1818.)
+    // (Where the account's own folder list goes on from: an archive's is its own, #1818, and so is
+    // a shared mailbox's, kept in its copy of its owner's settings, #482.)
     let own = mb.account(account).and_then(|a| a.ews.clone()).unwrap_or_default();
     let listed = mb.folders.iter().any(|f| f.account == account && f.server.is_some());
     let server_id = |folder: Id| mb.folder(folder).filter(|f| f.account == account).and_then(|f| f.server.as_ref()).map(|server| server.id.clone());
@@ -238,8 +265,12 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
     // last answer lies ahead of the clock. One that has an archive is asked in every such run, so
     // that an archive taken away there doesn't stay here.
     let rests = own.archive_absent >= 2 && (0..ARCHIVE_ABSENT_REST).contains(&s.now().saturating_sub(own.archive_absent_at));
-    request.probe_archive =
-        ((request.list_folders && !rests) || own.archive_recheck) && !request.archive && !own.archive_hidden && !own.cloud_archive;
+    // (Only of the account's own mailbox: a shared mailbox's archive isn't asked about, #482.)
+    request.probe_archive = ((request.list_folders && !rests) || own.archive_recheck)
+        && !request.archive
+        && !own.archive_hidden
+        && !own.cloud_archive
+        && request.mailbox.is_empty();
     request.archive_asked = own.archive_asked;
     let wanted = |id: &str| match &request.scope {
         EwsScope::All => true,
@@ -266,8 +297,10 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
     if !light {
         request.threads = super::thread_ids::to_ask(mb, account);
         // And the owner's signature, which Outlook on the web keeps in the mailbox (#484): only in a
-        // run of the mailbox itself, as an online archive (#1818) has no options of its own.
-        request.signature = !request.archive;
+        // run of the mailbox itself, as an online archive (#1818) has no options of its own. Not in
+        // a shared mailbox's run (#482): the options it would read are the owner's own, signed in
+        // as the owner, and they are taken in by the owner's run.
+        request.signature = !request.archive && request.mailbox.is_empty();
     }
     Ok(request)
 }
@@ -351,15 +384,8 @@ pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: us
             .filter(|id| ews_down::is_id(id))
             .collect(),
     };
-    Ok(EwsFetchRequest {
-        account,
-        email: a.email.clone(),
-        url: server.url.clone(),
-        username: server.username.clone(),
-        trusted: server.trusted.clone(),
-        ids,
-        background: message.is_none(),
-    })
+    let (url, username, trusted) = connection(&s.mailbox, a, server);
+    Ok(EwsFetchRequest { account, email: a.email.clone(), url, username, trusted, ids, background: message.is_none() })
 }
 
 /// The names `texts` to look up in the address list of the account the message being written goes
@@ -388,16 +414,9 @@ pub fn ews_resolve_request_for(s: &Session, account: Id, texts: &[String]) -> Re
             asked.push(text);
         }
     }
-    Ok(EwsResolveRequest {
-        account,
-        email: a.email.clone(),
-        url: server.url.clone(),
-        username: server.username.clone(),
-        trusted: server.trusted.clone(),
-        texts: asked,
-        address_list: false,
-        address_list_held: None,
-    })
+    // (A shared mailbox's address list is its owner's server's, asked as the owner.)
+    let (url, username, trusted) = connection(&s.mailbox, a, server);
+    Ok(EwsResolveRequest { account, email: a.email.clone(), url, username, trusted, texts: asked, address_list: false, address_list_held: None })
 }
 
 /// What the host is to download the whole address list of `account` with (#1393): its Offline
@@ -437,12 +456,14 @@ fn receiving(mb: &Mailbox, account: Id, email: &str, url: &str, username: &str) 
     if !email.is_empty() && !a.email.trim().eq_ignore_ascii_case(email.trim()) {
         return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.name));
     }
-    if !url.is_empty() && server.url.trim() != url.trim() {
+    if !url.is_empty() && connection(mb, a, server).0.trim() != url.trim() {
         return Err(failed!("this Send/Receive was for the server {name} named before", name = a.name));
     }
     // (Compared as `account.edit` compares the name: in lower case, so that a name it takes as
-    // the same mailbox is never another account here.)
-    let signs_in_as = Some(server.username.trim()).filter(|name| !name.is_empty()).unwrap_or(a.email.trim());
+    // the same mailbox is never another account here. A shared mailbox's run signs in as its owner,
+    // #482: with the owner's address when the owner has no user name, never with its own.)
+    let named = connection(mb, a, server).1;
+    let signs_in_as = Some(named.trim()).filter(|name| !name.is_empty()).unwrap_or(a.email.trim());
     if !username.trim().is_empty() && signs_in_as.to_lowercase() != username.trim().to_lowercase() {
         return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.name));
     }

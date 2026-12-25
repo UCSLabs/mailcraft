@@ -468,6 +468,13 @@ pub struct ServerMessage {
     /// asked again; moved anywhere else, it goes up as any move (#1928).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refused_move: Option<Id>,
+    /// The account here whose mailbox its server has it in, while that is another than the account
+    /// it lies in: moved here to another account (a shared mailbox of an Exchange server account,
+    /// #482, its online archive, this computer), and its server told nothing of it yet. `None`: the
+    /// account it lies in, as for any mail a server listed. `folder` alone doesn't say it: two
+    /// accounts may name a folder by one id (#2153 review). Never a server's to say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held_by: Option<Id>,
 }
 
 /// Most runs a message's server may refuse to say its conversation before it isn't asked again.

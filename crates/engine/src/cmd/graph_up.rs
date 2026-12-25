@@ -383,7 +383,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
             match &done.outcome {
                 MessageOutcome::Done { folder, id: now, .. } => {
                     server.folder = if folder.is_empty() { to.clone() } else { folder.clone() };
-                    server.refused_move = None;
+                    (server.refused_move, server.held_by) = (None, None);
                     // An Exchange server gives a moved message an id of its own in its new folder
                     // (a Microsoft account's ids stay: it says none).
                     if !now.is_empty() {
@@ -449,7 +449,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
                                 ..Default::default()
                             });
                             // (A refusal was the source's move's, not the copy's: #1928 review.)
-                            m.server = Some(ServerMessage { id: made.clone(), folder, gone: false, refused_move: None, ..base });
+                            m.server = Some(ServerMessage { id: made.clone(), folder, gone: false, refused_move: None, held_by: None, ..base });
                         }
                         // Gone here meanwhile (or moved out of the account): the server's copy goes too.
                         _ => mb.queued.push(Queued::DeleteMessage { account, id: made.clone(), kept: None }),

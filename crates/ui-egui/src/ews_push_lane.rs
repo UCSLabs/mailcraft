@@ -113,6 +113,15 @@ impl MailApp {
         }
     }
 
+    /// Call off every whole run beside the first for a shared mailbox being added, at its next safe
+    /// place: it loses nothing, and goes on after ([`MailApp::begin_shared_check`]).
+    pub(crate) fn ews_extras_make_way(&mut self) {
+        for run in self.ews_extra.iter_mut().filter(|run| !run.push_only && !run.called_off && !run.stopped) {
+            run.cancel();
+            run.called_off = true;
+        }
+    }
+
     /// Stop every run beside the first at its next safe place: what it brought stays.
     pub(crate) fn stop_ews_extras(&mut self) {
         for run in &mut self.ews_extra {
@@ -132,6 +141,7 @@ impl MailApp {
             && !self.unconfirmed
             && !self.data_removed
             && self.signing_in.is_none()
+            && self.shared_check_next.is_none()
             && !self.approving()
             && self.secret_read.is_none()
     }
@@ -451,7 +461,7 @@ impl MailApp {
             self.ews_signed_in.insert(account, piece.signed_in_with.clone());
         }
         if !piece.untrusted.is_empty() {
-            self.ews_certificate.insert(account, piece.untrusted.clone());
+            self.note_ews_certificate(account, &piece.untrusted);
             self.ews_extra[at].untrusted = true;
         }
     }
@@ -478,7 +488,11 @@ impl MailApp {
             self.jmap_refused.insert(account);
         } else if whole && !push_only {
             self.keep_extra_password(at);
-            self.ews_certificate.remove(&account);
+            // (What was held with the account it signs in as is read by itself again, as after the
+            // first run, #2153 review.)
+            let signer = self.ews_credential_account(account);
+            self.ews_certificate_fine(signer);
+            self.ews_password_accepted(signer);
             self.note_sync_problems(account, &[], true);
         }
         self.note_pushed(account);

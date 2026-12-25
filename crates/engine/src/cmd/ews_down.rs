@@ -60,7 +60,7 @@ fn bounded_message(m: &mut GraphMessage, folder: &str) -> bool {
     m.cut |= to.len() < m.to.len() || cc.len() < m.cc.len() || line(&m.subject, MAX_TEXT + 2).chars().count() > MAX_TEXT;
     let server = &mut m.server;
     server.folder = folder.to_owned();
-    server.gone = false;
+    (server.gone, server.held_by) = (false, None);
     (server.answered, server.forwarded) = (false, false);
     // (Its conversation, as an opaque id or none, #795; it is never asked for by itself.)
     server.thread = mailcraft_model::sync::thread_id(&server.thread);
