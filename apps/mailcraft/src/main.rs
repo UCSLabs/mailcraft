@@ -271,6 +271,8 @@ impl eframe::App for App {
         }
         // Pages to open, with the browser brought in front (`browser`).
         open_pages(ctx, frame);
+        // A click on an alert brings the window in front with the desktop's token (#959).
+        activate(frame, mailcraft_ui_egui::alerts::take_activation(&mut self.0));
         // Leaving (the close button, Quit, the Dock): a message being written asks first, then
         // the platform's own way out (`quit`). Last in `logic`, which runs while minimized too.
         self.6.pump(ctx, &mut self.0);
@@ -753,6 +755,21 @@ fn open_pages(ctx: &egui::Context, _frame: &eframe::Frame) {
         let _ = std::thread::Builder::new().name("browser".into()).spawn(move || browser::system_open(&url));
     }
 }
+
+/// Bring the window in front with a token the desktop gave for it (a click on an alert): under
+/// Wayland a window may raise itself only so (xdg-activation), and `ViewportCommand::Focus` does
+/// nothing there (#959). A token the compositor doesn't take leaves the window where it was.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn activate(frame: &eframe::Frame, token: Option<String>) {
+    use winit::platform::startup_notify::WindowExtStartupNotify as _;
+    if let (Some(window), Some(token)) = (frame.winit_window(), token) {
+        window.activate_with_token(winit::window::ActivationToken::from_raw(token));
+    }
+}
+
+/// Elsewhere, asking for the focus is enough (`alerts::open`).
+#[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+fn activate(_frame: &eframe::Frame, _token: Option<String>) {}
 
 /// eframe's own handling of winit's events, and the activation tokens the window asked for
 /// (`open_pages`), which eframe would drop, handed to the pages waiting for them.
@@ -1690,6 +1707,11 @@ fn services(
         // folder and opened with the system's program for its kind (#126).
         open_file: opened_files()
             .map(|opened| Box::new(move |name: &str, bytes: &[u8]| opened.open(name, bytes)) as Box<dyn Fn(&str, &[u8]) -> Result<(), String>>),
+        // Open With (#288): the same, with the program the owner picks in the system's own window;
+        // only where the system has one.
+        open_file_with: opened_files()
+            .filter(|_| file_launcher::can_choose_program())
+            .map(|opened| Box::new(move |name: &str, bytes: &[u8]| opened.open_with(name, bytes)) as Box<dyn Fn(&str, &[u8]) -> Result<(), String>>),
         attachment_preview,
         // File › Print (#32): the system's printers, and a PDF sent to one.
         print: opened_files().and_then(printers::host),
@@ -1878,7 +1900,14 @@ fn main() -> eframe::Result {
         // (This copy runs from the data folder, not from where the installer put MailCraft.)
         let folders = mailcraft_control_key::settings_dir().filter(|_| prefs_enabled()).map(self_update::Folders::new);
         let code = match (self_update::Job::parse(&all), folders) {
-            (Some(job), Some(folders)) => self_update::finish(&job, &folders),
+            (Some(job), Some(folders)) => {
+                // Its own log, beside the installer's: the program's own log is another process's
+                // file, and nothing said here would be kept without one (#3045).
+                if let Some(Err(e)) = logger.map(|l| l.attach_dir(&folders.helper())) {
+                    log::warn!("the update has no log file: {e}");
+                }
+                self_update::finish(&job, &folders)
+            }
             _ => 2,
         };
         std::process::exit(code);

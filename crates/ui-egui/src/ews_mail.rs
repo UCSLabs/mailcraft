@@ -377,6 +377,7 @@ impl MailApp {
         };
         (self.sync_refused, self.sync_password, self.ews_run_trouble, self.ews_run_stopped) = (false, sent, false, false);
         self.ews_run_password = used;
+        self.sync_password_kept = false;
         self.ews_run_said = false;
         self.ews_run_follows = follows;
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
