@@ -21501,6 +21501,12 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] "El servidor de calendarios no aceptó \"{title}\": se guarda en un calendario de este equipo."
 msgstr[1] "El servidor de calendarios no aceptó {n} eventos nuevos: se guardan en un calendario de este equipo."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "El servidor de calendario tiene más de lo que MailCraft muestra (un texto muy largo o muchísimas categorías), y al cambiarlo aquí se perdería el resto: cámbielo en el servidor."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy

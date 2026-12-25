@@ -21528,6 +21528,12 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] "שרת לוח השנה לא קיבל את \"{title}\": האירוע נשמר בלוח שנה במחשב זה."
 msgstr[1] "שרת לוח השנה לא קיבל {n} אירועים חדשים: הם נשמרים בלוח שנה במחשב זה."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "בשרת היומן יש יותר ממה ש-MailCraft מציג (טקסט ארוך מאוד או קטגוריות רבות מאוד), ושינוי מכאן היה מאבד את השאר: יש לשנות זאת בשרת."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
