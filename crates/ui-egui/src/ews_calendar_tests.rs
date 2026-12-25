@@ -191,6 +191,29 @@ fn a_password_turned_down_is_forgotten_and_a_failed_read_waits() {
     assert!(a.passwords.contains_key(&account));
 }
 
+/// A read is turned down after the owner gave another password (in Account Settings, say): that one
+/// is kept and read with next, and the refused one leaves the credential store.
+#[test]
+fn a_password_given_while_a_read_is_turned_down_is_kept() {
+    let (mut a, account, asked) = app(|request| EwsDirectoryResult { account: request.account, auth_refused: true, ..Default::default() });
+    let store = Arc::new(crate::refused_sign_in::tests::Kept::default());
+    a.services.secrets = Some(store.clone());
+    let used = a.session.mailbox.account(account).map(|kept| MailApp::secret_key("password", kept)).unwrap();
+    store.0.lock().unwrap().insert(used, "not-a-real-password".into());
+    assert!(a.ews_calendar_tick_at(0.0));
+    a.passwords.insert(account, "another-made-up-one".into());
+    a.poll_ews_calendar(1.0);
+    assert_eq!(a.passwords.get(&account).map(|kept| kept.as_str()), Some("another-made-up-one"));
+    assert!(!a.jmap_refused.contains(&account), "it hasn't been tried yet");
+    crate::refused_sign_in::tests::settle(&mut a);
+    assert!(store.0.lock().unwrap().is_empty(), "the refused one isn't read again at the next start");
+    assert!(a.ews_calendar_tick_at(2.0), "read again at once");
+    assert_eq!(asked.borrow().len(), 2);
+    a.poll_ews_calendar(3.0);
+    assert!(!a.passwords.contains_key(&account) && a.jmap_refused.contains(&account), "the new one was tried, and refused");
+    assert!(!a.ews_calendar_tick_at(4.0), "and nothing is tried again by itself");
+}
+
 /// What another mailbox's read brings is nobody's.
 #[test]
 fn an_answer_for_a_mailbox_no_longer_open_is_dropped() {
