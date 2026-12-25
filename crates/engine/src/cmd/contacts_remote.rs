@@ -541,7 +541,7 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
         .filter(|c| c.folder == folder && c.kind == ContactChangeKind::Delete)
         .map(|c| (c.remote.clone(), c.base.as_deref().map(|base| base.origin.change_key.clone()).unwrap_or_default()))
         .collect();
-    let mut newer_passed_over = false;
+    let (mut newer_passed_over, mut put_off) = (false, false);
     let mut seen: HashSet<String> = HashSet::new();
     for remote in download.contacts.iter().take(MAX_CONTACTS) {
         let mut remote = remote.clone();
@@ -599,6 +599,7 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                 // are taken.
                 let promoted = mine.is_none() && server != fresh;
                 let deferred = promoted && !can_note(mailbox, old.id);
+                put_off |= deferred && !has_room(mailbox);
                 let new = match &mine {
                     Some(fields) => {
                         let mut new = ContactField::merged(&old, &fresh, fields);
@@ -767,9 +768,10 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
     // has: the next read is whole again, not from a position it forgot. In an Exchange server's
     // folder, which is found unchanged from its position, that stays where it is while a newer
     // version of a contact deleted here was passed over: should the deletion be refused, the
-    // folder is to be found changed since, and that version read, #3027 review.)
+    // folder is to be found changed since, and that version read, #3027 review. So while a change
+    // to send waits for room in the queue: only a read makes it.)
     if whole
-        && !(ews && newer_passed_over && !position.is_empty())
+        && !(ews && (newer_passed_over || put_off) && !position.is_empty())
         && (!position.is_empty() || download.complete)
         && let Some(f) = mailbox.contact_folders.iter_mut().find(|f| f.id == folder)
         && f.delta != position

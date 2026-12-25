@@ -668,3 +668,41 @@ fn a_calendar_put_right_by_a_run_that_found_nothing_changed_is_saved() {
     assert!(!s.mailbox.calendars.iter().any(|c| c.id == id));
     assert!(s.dirty && s.rev() > rev);
 }
+
+fn states(states: &[EwsFolderState]) -> Vec<&str> {
+    states.iter().map(|kept| kept.state.as_str()).collect()
+}
+
+/// An address kept here for want of a place takes one the server let go, but with no room in the
+/// queue the change isn't noted, and the next read is to try again: there is one only while the
+/// folder stays at the position it was at (#3027 review).
+#[test]
+fn an_address_that_waits_for_room_in_the_queue_goes_up_though_nothing_more_changes_there() {
+    use mailcraft_model::Labeled;
+    use mailcraft_model::contact_sync::{ContactChange, MAX_CONTACT_CHANGES};
+    let (mut s, account) = session();
+    let addresses: Vec<String> = (1..=4).map(|n| format!("kit{n}@example.org")).collect();
+    let there = |held: &[usize], key: &str| {
+        let emails = held.iter().map(|at| Labeled::new("", addresses[*at].as_str())).collect();
+        vec![RemoteContact { id: "contact-1".into(), display_name: "Kit Lee".into(), change_key: key.into(), emails, ..Default::default() }]
+    };
+    let mut first = result(account, false, "S1", 1_000, 9_000);
+    first.contacts[0].contacts = there(&[0, 1, 2], "CK1");
+    apply_ews_directory(&mut s, &first).unwrap();
+    // A fourth, which an Exchange server has no place for.
+    let id = s.mailbox.contacts.keys().copied().next().unwrap();
+    s.mailbox.contact_mut(id).unwrap().emails.push(Labeled::new("", addresses[3].as_str()));
+    // The server lets the first go while nothing can be noted.
+    let filler = ContactChange { account, contact: 9_999_999, next_try: i64::MAX, ..Default::default() };
+    s.mailbox.contact_changes = vec![filler; MAX_CONTACT_CHANGES];
+    let asked = asks(&s, account);
+    apply_ews_directory(&mut s, &answer(&asked, "S2", there(&[1, 2], "CK2"))).unwrap();
+    let waits = |s: &Session| s.mailbox.contact_changes.iter().any(|c| c.contact == id);
+    assert!(!waits(&s) && s.mailbox.contact(id).unwrap().emails.iter().any(|e| e.value == addresses[3]));
+    // Room again, and nothing more changes on the server.
+    s.mailbox.contact_changes.clear();
+    let asked = asks(&s, account);
+    apply_ews_directory(&mut s, &answer(&asked, "S2", there(&[1, 2], "CK2"))).unwrap();
+    assert!(waits(&s), "the address goes up");
+    assert_eq!(states(&asks(&s, account).contact_states), ["S2"]);
+}
