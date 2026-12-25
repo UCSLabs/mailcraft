@@ -256,13 +256,28 @@ impl<E: HttpExchange> Run<'_, E> {
         for send in request.sends.iter().take(MAX_SENDS) {
             hand_over(request, piece, emit);
             let (done, ended) = self.send(send).await;
+            let left = done.draft_left.clone();
             if done.draft.is_some() || done.outcome != SendOutcome::Waits || !done.blind_sent.is_empty() {
                 piece.sent.push(done);
             }
             ended?;
+            if left.is_empty() {
+                continue;
+            }
+            // It went, whatever becomes of its draft: told of first, with the draft as one the next
+            // run is to delete, which this one does now if it can (a soft delete, kept
+            // recoverable; gone already is as good). One the server won't delete stays for the
+            // next run; the send is not made again.
+            hand_over(request, piece, emit);
+            let change = MessageChange::Delete { id: left };
+            match self.message_change(&change, &made).await? {
+                Some(outcome @ (MessageOutcome::Done { .. } | MessageOutcome::Gone)) => {
+                    piece.messages.push(MessageChangeDone { change, outcome, there: None });
+                }
+                _ => log::info!("ews sending: the draft of a message sent stays on the server for now; it is taken away next run"),
+            }
         }
-        // (Told of together with the last message sent: what is found is said of a message by its
-        // subject only while it still waits here.)
+        hand_over(request, piece, emit);
         // The clear copies a save whose answer was lost may have left of a message sent or kept
         // Encrypted (#30 part 7): found in Drafts by the marker and moved to Deleted Items, as for
         // a Microsoft account. One that can't be looked for is looked for next run.
@@ -914,44 +929,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(error) => return self.sent(error, done, plain_or_lost),
             }
         }
-        // The draft it was saved as goes only after a clear success, as a soft delete (kept
-        // recoverable); never a hard one. Gone already is as good. A draft whose make was not
-        // answered has no id here: it is found by its marker first. One that could not be
-        // found or taken away is named (by its id, or its marker), and goes with the next run as
-        // an ordinary delete: the send is not made again.
-        let Some(draft) = send.draft.as_ref().filter(|d| !d.id.is_empty() || !d.marker.is_empty()) else { return Ok(()) };
-        let id = if draft.id.is_empty() {
-            let find = FindDraft::new(None, &draft.marker);
-            match self.ask(&find.element(), &|reply| find.answer(reply)).await {
-                Ok(Some(found)) => found.id,
-                // (None: it was never made.)
-                Ok(None) => return Ok(()),
-                Err(Asked::Stop(stop)) => {
-                    done.draft_left = marker_id(&draft.marker);
-                    return Err(Asked::Stop(stop));
-                }
-                Err(_) => {
-                    done.draft_left = marker_id(&draft.marker);
-                    log::info!("ews sending: the draft of a message sent could not be looked for; it is taken away next run");
-                    return Ok(());
-                }
-            }
-        } else {
-            draft.id.clone()
-        };
-        let op = DeleteItem::new(&id, DeleteMode::SoftDelete);
-        match self.ask(&op.element(), &|reply| op.answer(reply)).await {
-            Ok(()) | Err(Asked::Code(ResponseCode::ItemNotFound)) => Ok(()),
-            Err(Asked::Stop(stop)) => {
-                done.draft_left = id;
-                Err(Asked::Stop(stop))
-            }
-            Err(_) => {
-                done.draft_left = id;
-                log::info!("ews sending: the draft of a message sent stays on the server for now; it is taken away next run");
-                Ok(())
-            }
+        // The draft it was saved as goes only after a clear success, and once the send is told of
+        // ([`Run::push_into`]): named here as one that is left, by its id, or by its marker where
+        // its make was not answered.
+        if let Some(draft) = send.draft.as_ref().filter(|d| !d.id.is_empty() || !d.marker.is_empty()) {
+            done.draft_left = if draft.id.is_empty() { marker_id(&draft.marker) } else { draft.id.clone() };
         }
+        Ok(())
     }
 
     /// What an error of a send means: held (the answer was lost, or the server refused it), or the

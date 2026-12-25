@@ -250,6 +250,51 @@ fn what_was_done_is_told_of_before_the_next_draft_or_message_goes_up() {
     assert_eq!(steps, [(2, 0, 0), (2, 1, 0), (2, 2, 0), (2, 2, 1), (2, 2, 2)]);
 }
 
+/// A message that went is told of before anything that is done after it: taking its draft away
+/// (found by its marker or not), and looking for clear copies. The draft is told of as left with
+/// it, and then as deleted, so that one the run doesn't get to is deleted by the next.
+#[test]
+fn a_message_that_went_is_told_of_before_its_draft_is_taken_away() {
+    for case in ["saved", "unknown", "clear copies"] {
+        let standin = StandIn::new();
+        let (send, clear_copies, left) = match case {
+            "saved" => {
+                let send = saved_draft_to_send(&standin);
+                let id = send.draft.as_ref().unwrap().id.clone();
+                (send, Vec::new(), id)
+            }
+            "unknown" => (draft_made_but_unknown(&standin), Vec::new(), mailcraft_model::sync::marker_id("mark-9")),
+            _ => {
+                run(&standin, &EwsMailRequest { drafts: vec![draft("mark-7", "Hello")], ..base() });
+                let send = SendUp { message: 5, mime: Some(message("zoe@example.org", "")), ..Default::default() };
+                (send, vec!["mark-7".to_string()], String::new())
+            }
+        };
+        let request = EwsMailRequest { sends: vec![send], clear_copies, push_only: true, ..base() };
+        let drafts = || {
+            let state = standin.state();
+            let folder = state.folder_id("drafts").unwrap();
+            state.items.iter().filter(|i| i.folder == folder).count()
+        };
+        let (mut told, mut deleted) = (Vec::new(), Vec::new());
+        block_on(sync_mail(&client(), &standin, &request, &AtomicBool::new(false), &mut |_| true, &mut |piece: EwsMailResult| {
+            if !piece.sent.is_empty() {
+                assert_eq!((drafts(), piece.cleared.len()), (1, 0), "{case}");
+            }
+            told.extend(piece.sent);
+            deleted.extend(piece.messages);
+        }))
+        .unwrap();
+        assert_eq!((told.len(), &told[0].outcome, &told[0].draft_left), (1, &SendOutcome::Sent, &left), "{case}");
+        assert_eq!(
+            deleted.iter().map(|d| d.change.id().to_string()).collect::<Vec<_>>(),
+            Vec::from_iter(Some(left).filter(|l| !l.is_empty())),
+            "{case}"
+        );
+        assert_eq!(drafts(), 0, "{case}");
+    }
+}
+
 #[test]
 fn moves_into_different_folders_are_asked_one_by_one() {
     let standin = StandIn::new();
@@ -813,7 +858,7 @@ fn a_saved_draft_is_sent_once_as_its_mime_with_one_copy_in_sent_items_and_no_dra
     let send = saved_draft_to_send(&standin);
     let result = run(&standin, &EwsMailRequest { sends: vec![send], ..base() });
     assert_eq!(result.sent[0].outcome, SendOutcome::Sent);
-    assert!(result.sent[0].draft_left.is_empty());
+    assert!(matches!(done(&result, 0), MessageOutcome::Done { .. }), "its draft is deleted");
     let state = standin.state();
     assert_eq!(state.outgoing.len(), 1);
     let out = String::from_utf8_lossy(&state.outgoing[0]).into_owned();
@@ -849,7 +894,7 @@ fn a_draft_whose_make_was_lost_is_found_by_its_marker_and_taken_away_after_the_s
     let send = draft_made_but_unknown(&standin);
     let result = run(&standin, &EwsMailRequest { sends: vec![send], ..base() });
     assert_eq!(result.sent[0].outcome, SendOutcome::Sent);
-    assert!(result.sent[0].draft_left.is_empty());
+    assert!(matches!(done(&result, 0), MessageOutcome::Done { .. }), "its draft is deleted");
     let state = standin.state();
     assert_eq!(state.outgoing.len(), 1);
     let (sent, drafts) = (state.folder_id("sentitems").unwrap(), state.folder_id("drafts").unwrap());
