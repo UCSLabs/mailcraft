@@ -246,6 +246,8 @@ impl MailApp {
         }
         let opening = self.session.openings();
         let job = graph(ask);
+        // (It only reads: what an earlier run left with is not this one's.)
+        self.left_with_changes.remove(&account);
         self.graph_pieces = Some(taken);
         self.graph_problems.clear();
         self.graph_pieces_taken = 0;

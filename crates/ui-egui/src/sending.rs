@@ -56,6 +56,12 @@ impl MailApp {
             log::info!("send/receive: MailCraft is closing; no other run starts");
             return Saved::Failed(String::new());
         }
+        // (What it goes with can be taken back while it is under way.)
+        if self.waiting_to_go(account) > 0 {
+            self.left_with_changes.insert(account, self.session.undo_steps_moved());
+        } else {
+            self.left_with_changes.remove(&account);
+        }
         // What this tab has isn't kept in the browser's storage: no mark can be either, so nothing
         // goes (asked before anything is marked: a retry marks nothing new).
         if self.autosave

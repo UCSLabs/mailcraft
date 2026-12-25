@@ -2776,6 +2776,9 @@ pub struct MailApp {
     signature_held: bool,
     /// The window is going away ([`leaving`]): no Send/Receive starts any more.
     leaving: bool,
+    /// The accounts whose last run left with changes for the server, and the step to undo or redo
+    /// ([`Session::undo_steps_moved`]) that was the last one then.
+    left_with_changes: std::collections::BTreeMap<Id, u64>,
     /// File › New or File › Open, asked for while the saver had the open mailbox to write: it
     /// runs once the saver is done with the file ([`MailApp::through_saver`]).
     pub(crate) after_save: Option<(String, Value)>,
@@ -3077,6 +3080,7 @@ impl MailApp {
             close_anyway: false,
             signature_held: false,
             leaving: false,
+            left_with_changes: Default::default(),
             after_save: None,
             after_search: None,
             copy_hint: calendar_view::CopyHint::default(),

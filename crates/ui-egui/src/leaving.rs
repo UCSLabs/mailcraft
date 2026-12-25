@@ -47,7 +47,7 @@ impl MailApp {
         loop {
             self.poll_graph();
             self.poll_sync();
-            if !self.running_accounts().iter().any(|account| self.waiting_to_go(*account) > 0) {
+            if !self.running_accounts().iter().any(|account| self.still_telling(*account)) {
                 return;
             }
             if started.so_far() >= RUN_WAIT {
@@ -57,6 +57,14 @@ impl MailApp {
             // wasm-clock: the browser build returned at the top.
             std::thread::sleep(LOOK_AGAIN);
         }
+    }
+
+    /// Whether the run of `account` may have more to say of what it was to tell the server: changes
+    /// wait to go, or the owner has done something since it left with some. A move that was taken
+    /// back meanwhile doesn't wait here any more, but the server makes it all the same, and only
+    /// its answer has it moved back there.
+    fn still_telling(&self, account: Id) -> bool {
+        self.waiting_to_go(account) > 0 || self.left_with_changes.get(&account).is_some_and(|step| *step != self.session.undo_steps_moved())
     }
 
     /// The accounts whose mail a run is under way for.

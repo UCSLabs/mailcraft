@@ -107,17 +107,9 @@ impl Rig {
     }
 }
 
-/// Two commands of a big move: one was answered, the other is on its way when the window closes.
-/// Both are known in the file, and the run asks for no third.
-#[test]
-fn what_a_move_did_until_the_window_closed_is_in_the_file() {
-    let mut r = rig("move");
-    let ids: Vec<Id> = r.app.session.mailbox.messages.values().filter(|m| m.uid != 0).map(|m| m.id).collect();
-    r.app.execute("mail.move", json!({"ids": ids, "folder": r.trash})).unwrap();
-    r.sync();
-    let (request, tx) = r.last_run();
-    let (account, cancel) = (r.account, r.app.services.sync_cancel.clone());
-    let moved: Vec<Moved> = request
+/// The server's answer to every move `request` asks for.
+fn all_moved(request: &SyncRequest) -> Vec<Moved> {
+    request
         .ops
         .iter()
         .filter_map(|op| match op {
@@ -132,7 +124,20 @@ fn what_a_move_did_until_the_window_closed_is_in_the_file() {
             }),
             _ => None,
         })
-        .collect();
+        .collect()
+}
+
+/// Two commands of a big move: one was answered, the other is on its way when the window closes.
+/// Both are known in the file, and the run asks for no third.
+#[test]
+fn what_a_move_did_until_the_window_closed_is_in_the_file() {
+    let mut r = rig("move");
+    let ids: Vec<Id> = r.app.session.mailbox.messages.values().filter(|m| m.uid != 0).map(|m| m.id).collect();
+    r.app.execute("mail.move", json!({"ids": ids, "folder": r.trash})).unwrap();
+    r.sync();
+    let (request, tx) = r.last_run();
+    let (account, cancel) = (r.account, r.app.services.sync_cancel.clone());
+    let moved = all_moved(&request);
     assert_eq!(moved.len(), 3);
     let piece = move |n: usize, partial| SyncResult { account, moved: vec![moved[n].clone()], partial, ..Default::default() };
     tx.send(piece(0, true)).unwrap();
@@ -153,6 +158,39 @@ fn what_a_move_did_until_the_window_closed_is_in_the_file() {
     uids.sort_unstable();
     assert_eq!(uids, [0, 101, 102], "where the server has them now");
     assert_eq!(mailbox.pending.len(), 1, "the third still waits");
+}
+
+/// A move is on its way when the owner takes it back, and closes: nothing waits to go here then,
+/// but the server moves the messages all the same. Its answer is waited for, so that the next run
+/// moves them back there; without it they would be found gone from the Inbox, and stay moved.
+#[test]
+fn a_move_taken_back_while_it_was_on_its_way_is_moved_back_by_the_next_run() {
+    for by_undo in [true, false] {
+        let mut r = rig(if by_undo { "undone" } else { "moved-back" });
+        let inbox = r.app.session.mailbox.folder_of_kind(r.account, FolderKind::Inbox).unwrap();
+        let ids: Vec<Id> = r.app.session.mailbox.messages.values().filter(|m| m.uid != 0).map(|m| m.id).collect();
+        r.app.execute("mail.move", json!({"ids": ids, "folder": r.trash})).unwrap();
+        r.sync();
+        let (request, tx) = r.last_run();
+        if by_undo {
+            r.app.execute("edit.undo", json!({})).unwrap();
+        } else {
+            r.app.execute("mail.move", json!({"ids": ids, "folder": inbox})).unwrap();
+        }
+        assert_eq!(r.app.waiting_to_go(r.account), 0);
+        let (account, moved) = (r.account, all_moved(&request));
+        let run = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            let _ = tx.send(SyncResult { account, moved, stopped: true, ..Default::default() });
+        });
+        r.app.save_on_exit().unwrap();
+        run.join().unwrap();
+        let mailbox = r.on_disk();
+        let mut back: Vec<(&str, u32)> = mailbox.pending.iter().map(|p| p.source()).collect();
+        back.sort_unstable();
+        assert_eq!(back, [("Trash", 101), ("Trash", 102), ("Trash", 103)], "undone: {by_undo}");
+        assert_eq!(mailbox.messages.values().filter(|m| m.folder == inbox && m.uid == 0).count(), 3);
+    }
 }
 
 /// A message that is being sent as the window closes: when the server's answer comes, it is filed
