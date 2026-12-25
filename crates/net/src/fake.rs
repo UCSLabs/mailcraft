@@ -515,6 +515,9 @@ pub(crate) struct SmtpWorld {
     pub(crate) busy_sign_in: bool,
     /// What to answer an XOAUTH2 sign-in that isn't taken, in place of the usual `535 5.7.3`.
     pub(crate) refused_sign_in: String,
+    /// What to say after `250 2.0.0 OK` once a message is taken (`<id> [Hostname=…]`, as Microsoft's
+    /// servers name the Message-ID they gave it); nothing more when empty.
+    pub(crate) queued_as: String,
     /// Take a message in, and hang up without answering: the client can't know whether it went.
     pub(crate) hang_up_after_data: bool,
     /// Hang up on MAIL FROM, before any of the message is asked for.
@@ -1505,8 +1508,10 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             }
             if world.after_data.is_empty() {
                 world.delivered.push(delivery);
+                let taken =
+                    if world.queued_as.is_empty() { "250 2.0.0 queued\r\n".to_string() } else { format!("250 2.0.0 OK {}\r\n", world.queued_as) };
                 drop(world);
-                let _ = reader.get_mut().write_all(b"250 2.0.0 queued\r\n");
+                let _ = reader.get_mut().write_all(taken.as_bytes());
             } else {
                 let refusal = format!("{}\r\n", world.after_data);
                 drop(world);

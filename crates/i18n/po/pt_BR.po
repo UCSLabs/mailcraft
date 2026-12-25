@@ -21425,6 +21425,12 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] "O servidor de calendário não aceitou \"{title}\": o evento fica num calendário neste computador."
 msgstr[1] "O servidor de calendário não aceitou {n} eventos novos: ficam num calendário neste computador."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "O servidor de calendário tem mais do que o MailCraft mostra (um texto muito longo ou muitas categorias), e alterar aqui faria perder o resto: altere no servidor."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
@@ -22256,6 +22262,12 @@ msgstr "A mensagem não pôde ser baixada. Tente de novo em alguns minutos."
 #, fuzzy
 msgid "The message for your administrator could not be made."
 msgstr "A mensagem para o seu administrador não pôde ser criada."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "A mensagem tem mais partes do que o MailCraft lê: alguns arquivos podem estar faltando."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24646,6 +24658,12 @@ msgstr "Esta mensagem baixa quando as mensagens que estão baixando agora chegar
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "Esta mensagem tem aviso sobre o remetente: mova para o Lixo Eletrônico em vez de cancelar a assinatura."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Esta mensagem tem mais partes do que o MailCraft lê. Alguns de seus arquivos ou parte do texto podem estar faltando aqui."
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs

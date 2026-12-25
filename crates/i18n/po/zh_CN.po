@@ -21380,6 +21380,12 @@ msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on 
 msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
 msgstr[0] "日历服务器未接受“{title}”：它保留在此计算机上的日历中。"
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "日历服务器上的内容多于 MailCraft 所显示的内容（文本很长或类别很多），在此处更改会丢失其余内容：请在服务器上更改。"
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
@@ -22206,6 +22212,12 @@ msgstr "无法下载该邮件。请几分钟后重试。"
 #, fuzzy
 msgid "The message for your administrator could not be made."
 msgstr "无法生成给管理员的消息。"
+
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "该邮件的部分数量超过 MailCraft 能读取的数量：部分文件可能缺失。"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24580,6 +24592,12 @@ msgstr "当前正在下载的邮件完成后，会下载此邮件。"
 #, fuzzy
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
 msgstr "此邮件有关于其发件人的警告：请将其移到垃圾邮件，而不是退订。"
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "该邮件的部分数量超过 MailCraft 能读取的数量。其部分文件或文字可能在此缺失。"
 
 #. interface
 #: crates/ui-egui/src/send_warnings.rs
