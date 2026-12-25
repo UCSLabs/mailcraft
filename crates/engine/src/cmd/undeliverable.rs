@@ -1,18 +1,20 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Addresses a mail server said don't exist, which recipient suggestions leave out (#3178).
+//! Addresses a mail server said don't exist, which recipient suggestions put last (#3178).
 //!
 //! A delivery report (RFC 3464) comes as mail with a `message/delivery-status` part. One that says
-//! a recipient failed for good as unknown (status 5.1.1, or 5.1.10, Exchange's for the same) takes
-//! that address off the suggestions, until mail from it arrives after the report, or it is written
-//! to after the report without another. (A message sent before the report came is no sign that the
-//! address works: its own may still be on the way.)
+//! a recipient failed for good as unknown (status 5.1.1, or 5.1.10, Exchange's for the same) puts
+//! that address after every other suggestion, until mail from it arrives after the report, or it is
+//! written to after the report without another. (A message sent before the report came is no sign
+//! that the address works: its own may still be on the way.)
 //!
 //! **A report can be forged** (RFC 3464 section 4.1). One counts only when it answers a message
-//! that is in Sent Items and was addressed to the recipient it names; one in Junk E-mail never
-//! does. So only somebody who has seen a message the owner sent can say so of the people on it,
-//! and all it does is leave them off a list: they can still be typed, and mail from them, or to
-//! them, puts them back.
+//! that is in Sent Items, was addressed to the recipient it names and went out within a week of it
+//! ([`REPORT_WITHIN`]); one in Junk E-mail never does. That still leaves everybody who saw the
+//! message in that week, another of its recipients above all, free to say so of the people on it.
+//! So nobody is hidden by a report: they are only last, and mail from them, or to them, puts them
+//! back. Whether the report itself passed a sender check is not asked: such a forger writes from
+//! an address of their own, which passes, and a real report often fails, as few servers sign one.
 //!
 //! Two limits, for so small an effect: what is in Sent Items is taken as sent by the owner, a file
 //! they imported there too; and mail that puts an address back is taken by its From line, which can
@@ -38,6 +40,12 @@ pub(crate) const MAX_STATUS_PART: usize = 1024;
 /// How far ahead of this computer's clock a report may have come, in seconds: one from later than
 /// that isn't believed, as no mail could be later still.
 const MAX_AHEAD: i64 = 24 * 3600;
+
+/// How long after a message was sent (or, by clocks that differ, before) a report about it may
+/// come and count, in seconds: a week. A server that can't reach the recipient's keeps trying for
+/// some 4 to 5 days before it says so (RFC 5321 section 4.5.4.1), and one on the way may do the
+/// same after it. A real report comes in that time; one about older mail is somebody's who kept it.
+const REPORT_WITHIN: u64 = 7 * 24 * 3600;
 
 /// The delivery reports of a mailbox: when each came and its status part, by the `Message-ID` of
 /// the message it answers.
@@ -65,7 +73,7 @@ impl<'a> Reports<'a> {
         self.about.entry(about).or_default().push((at, part.data.as_slice()));
     }
 
-    /// The addresses to leave out, in lower case. One pass over the messages when a report came,
+    /// The addresses to put last, in lower case. One pass over the messages when a report came,
     /// and another when one answers a message in Sent Items; each report is read once at most.
     pub(crate) fn unknown(mut self, s: &Session, junk: &HashSet<Id>, outgoing: &HashSet<Id>) -> HashSet<String> {
         if self.about.is_empty() {
@@ -76,7 +84,7 @@ impl<'a> Reports<'a> {
         let mut by_address: HashMap<String, HashMap<&str, i64>> = HashMap::new();
         for m in s.mailbox.messages.values().filter(|m| !m.draft && sent.contains(&m.folder)) {
             let Some((about, reports)) = self.about.remove_entry(m.message_id.as_str()) else { continue };
-            for (at, part) in reports {
+            for (at, part) in reports.into_iter().filter(|(at, _)| at.abs_diff(m.date) <= REPORT_WITHIN) {
                 for address in unknown_recipients(part) {
                     raise(by_address.entry(address).or_default(), about, at);
                 }
