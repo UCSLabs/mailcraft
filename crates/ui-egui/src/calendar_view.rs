@@ -2562,14 +2562,16 @@ fn opens(resp: &Response) -> bool {
 
 /// Whether an event is a meeting somebody else organizes, to which the mailbox's owner is
 /// invited (its server says so, or its organizer is none of the owner's accounts); and what the
-/// owner has answered so far, when the owner is among the people invited.
+/// owner has answered so far, when the owner is among the people invited: for a meeting an
+/// account's server keeps, that account's answer, as an answer from here writes it (CodeRabbit on
+/// #2809).
 pub(crate) fn invitation(app: &MailApp, ev: &Event) -> (bool, Option<Reply>) {
     let own = |address: &mailcraft_model::Address| {
         let email = address.email.trim();
         !email.is_empty() && app.session.mailbox.accounts.iter().take(50).any(|account| account.email.trim().eq_ignore_ascii_case(email))
     };
     let invited = ev.is_meeting() && (ev.origin.guest || ev.organizer.as_ref().is_some_and(|who| !own(who)));
-    (invited, ev.attendees.iter().take(500).find(|a| own(&a.address)).map(|a| a.response))
+    (invited, mailcraft_engine::cmd::calendar::owners_answer(&app.session, ev))
 }
 
 /// Clicks on a drawn event: select (an ordinary click replaces the set, Command toggles one item,

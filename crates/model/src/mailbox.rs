@@ -5897,7 +5897,11 @@ impl Mailbox {
             f(&mut Arc::make_mut(c).categories);
         }
         for e in self.events.values_mut().filter(|e| !e.categories.is_empty() && uses_calendar(e.calendar)) {
-            f(&mut Arc::make_mut(e).categories);
+            let e = Arc::make_mut(e);
+            // (Its server may have more of them, which the list as changed no longer shows, #209.)
+            let cut = (!e.origin.id.is_empty() && crate::dav_down::categories_cut(e)).then(|| e.categories.clone());
+            f(&mut e.categories);
+            e.categories_cut |= cut.is_some_and(|was| was != e.categories);
         }
         for t in self.tasks.values_mut().filter(|t| !t.categories.is_empty() && uses(t.origin.account)) {
             f(&mut Arc::make_mut(t).categories);
