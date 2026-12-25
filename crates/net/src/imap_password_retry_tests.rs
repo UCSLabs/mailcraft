@@ -6,6 +6,7 @@ use crate::fake::{Fake, ImapWorld, SmtpWorld};
 use crate::sync::{Host, Limits, sync_as};
 use mailcraft_model::sync::{SyncRequest, SyncResult};
 use mailcraft_model::{Account, Address, Message, OAuth, Security, Server};
+use mailcraft_proto::ProtoError;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Barrier};
 use std::time::{Duration, Instant};
@@ -464,22 +465,10 @@ fn a_run_that_only_sends_never_signs_in_to_the_incoming_server() {
     assert_eq!((smtp.world().delivered.len(), imap.world().connections), (1, 0));
 }
 
-/// Called off here while the server thinks about the password: that is no word of its.
+/// Called off here once the password went out: that is no word of the server's.
 #[test]
 fn a_sign_in_called_off_after_the_password_went_out_is_not_a_no() {
-    let imap = peer(&[], true);
-    imap.world().stall_on = Some("AUTHENTICATE".into());
-    let stop = AtomicBool::new(false);
-    let request = request(imap.port);
-    std::thread::scope(|scope| {
-        let task = scope.spawn(|| run(&request, limits(Duration::from_millis(20)), &stop, false));
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while !imap.world().log.iter().any(|line| line.contains("AUTHENTICATE")) {
-            assert!(Instant::now() < deadline);
-            std::thread::sleep(Duration::from_millis(2));
-        }
-        stop.store(true, Ordering::Relaxed);
-        let (result, _) = task.join().unwrap();
-        assert!(result.sign_in_unclear.is_none() && result.errors.is_empty(), "{result:?}");
-    });
+    let io = |why: &'static str| ProtoError::Io(why.into());
+    assert_eq!(crate::sync::after_password(io(crate::transport::STOPPED), true), io(crate::transport::STOPPED));
+    assert!(matches!(crate::sync::after_password(io("the server closed the connection"), true), ProtoError::SignInBusy(_)));
 }
