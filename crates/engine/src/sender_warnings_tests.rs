@@ -259,6 +259,79 @@ fn a_later_authentication_result_reworks_the_warnings() {
 }
 
 #[test]
+fn a_result_grown_past_the_hashed_byte_cap_reworks_the_warnings() {
+    // The fingerprint hashes a leading byte window of each result and its length. Two values that
+    // share the window but differ in length must still refresh the row: in the field, a value of
+    // 4,000 four-byte characters fills the window and the parser reads it whole, while one more
+    // character reads as truncated (`clauses`' `whole`) with the same 16,000 leading bytes, which
+    // can change the verdict (#2198 review). This exercises the length with the window held equal;
+    // 16,000 is MAX_RESULTS_HASHED.
+    let lead = "mx.lumen.example; ";
+    let at_cap = format!("{lead}{}", "x".repeat(16_000 - lead.len()));
+    assert_eq!(at_cap.len(), 16_000);
+    let base = Message { headers: vec![("Authentication-Results".into(), at_cap.clone())], ..mail("Lin", "lin@harborworks.example", "Cap") };
+    let (mut s, _) = imap(vec![base]);
+    let m = s.mailbox.messages.get(&id_of(&s, "Cap")).cloned().unwrap();
+    let first = s.sender_warnings(&m, false);
+    assert!(std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&m, false)));
+    // One byte longer: the hashed window is identical, only the length differs.
+    let mut changed = m.clone();
+    if let Some(h) = std::sync::Arc::make_mut(&mut changed).headers.iter_mut().find(|(n, _)| n.eq_ignore_ascii_case("Authentication-Results")) {
+        h.1 = format!("{at_cap}x");
+    }
+    assert_eq!(changed.headers[0].1.as_bytes()[..16_000], m.headers[0].1.as_bytes()[..16_000], "same hashed window");
+    assert!(!std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&changed, false)));
+}
+
+#[test]
+fn a_result_added_past_the_hashed_cap_reworks_the_warnings() {
+    // The fingerprint reads the text of only the first MAX_RESULTS_HEADERS_HASHED (64) results but
+    // hashes their full number, so a 66th result is told from a 65th even though neither's text is
+    // read (#2198 review): adding or removing one past the cap must refresh the row.
+    let many: Vec<(String, String)> = (0..65).map(|i| ("Authentication-Results".into(), format!("mx{i}.lumen.example; none"))).collect();
+    let base = Message { headers: many, ..mail("Lin", "lin@harborworks.example", "Many") };
+    let (mut s, _) = imap(vec![base]);
+    let m = s.mailbox.messages.get(&id_of(&s, "Many")).cloned().unwrap();
+    assert_eq!(m.header_values("Authentication-Results").count(), 65);
+    let first = s.sender_warnings(&m, false);
+    assert!(std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&m, false)));
+    // A 66th result, past the text cap; the first 64 are unchanged.
+    let mut changed = m.clone();
+    std::sync::Arc::make_mut(&mut changed).headers.push(("Authentication-Results".into(), "mx66.lumen.example; none".into()));
+    assert!(!std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&changed, false)));
+}
+
+#[test]
+fn a_header_removed_between_two_results_reworks_the_warnings() {
+    // Answering a meeting invite removes its X-MailCraft-Meeting-Response header; if that header
+    // sat between two Authentication-Results, removing it joins their run with no change to any
+    // value or to their number, so the fingerprint hashes each result's place to catch it (#2198
+    // review). (Only a layout change: a sender's copy sits below the named hop, never in the run.)
+    let base = Message {
+        headers: vec![
+            ("Authentication-Results".into(), "mx.lumen.example; spf=pass smtp.mailfrom=harborworks.example".into()),
+            ("X-MailCraft-Meeting-Response".into(), "accepted 0 0000000000000000".into()),
+            ("Authentication-Results".into(), "mx.lumen.example; dmarc=pass header.from=harborworks.example".into()),
+        ],
+        ..mail("Lin", "lin@harborworks.example", "Join")
+    };
+    let (mut s, _) = imap(vec![base]);
+    let m = s.mailbox.messages.get(&id_of(&s, "Join")).cloned().unwrap();
+    let first = s.sender_warnings(&m, false);
+    assert!(std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&m, false)));
+    // Remove the separator (as note_answer does when the block is loaded): the two results become
+    // adjacent — their values and their number unchanged, only their places shift.
+    let mut changed = m.clone();
+    std::sync::Arc::make_mut(&mut changed).headers.retain(|(n, _)| !n.eq_ignore_ascii_case("X-MailCraft-Meeting-Response"));
+    assert_eq!(
+        changed.header_values("Authentication-Results").collect::<Vec<_>>(),
+        m.header_values("Authentication-Results").collect::<Vec<_>>(),
+        "same values and same count: only the place changed"
+    );
+    assert!(!std::sync::Arc::ptr_eq(&first, &s.sender_warnings(&changed, false)));
+}
+
+#[test]
 fn the_knowledge_follows_another_mailbox() {
     let (mut s, _) = imap(vec![]);
     s.run("people.new", &json!({"displayName": "Lin Zhao", "email": "lin.zhao@harborworks.example"})).unwrap();

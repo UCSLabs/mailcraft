@@ -193,9 +193,10 @@ fn forget(written_to: &mut HashMap<String, u32>, addresses: Vec<String>) -> bool
 /// characters are one byte, is far shorter and costs no more. Hashed for every row.
 const MAX_RESULTS_HASHED: usize = 16_000;
 
-/// How many `Authentication-Results` headers a fingerprint reads, in order: a named run and
-/// `dmarc_failed` read past the first, so a change in a later one must refresh the row too. A
-/// message with more is marked as such, so adding one past the cap still refreshes it.
+/// How many `Authentication-Results` headers a fingerprint reads in full, in order: a named run
+/// and `dmarc_failed` read past the first, so a change in a later one must refresh the row too.
+/// Their full number is hashed as well (below the read bound), so adding or removing one past this
+/// cap refreshes the row even though its text is not read.
 const MAX_RESULTS_HEADERS_HASHED: usize = 64;
 
 /// What a message's warnings were worked out from: who sent it, where it is and the server of
@@ -211,16 +212,21 @@ fn fingerprint(m: &Message, account: Option<&Account>) -> u64 {
     // [`internal`] reads `fresh_stamps`): a message re-synced with any of these changed must refresh
     // its warnings, or a stale vouch could outlast the reason for it.
     (m.hops_kept, m.results_hop_kept, m.results_ends_kept, m.results_asides_kept, m.fresh_stamps, m.headers_cut).hash(&mut hasher);
-    // Every Authentication-Results header the checks read, in order, each bounded — not only the
-    // first: a named run and `dmarc_failed` read later ones, so a change there must refresh the row.
-    let mut results = m.header_values("Authentication-Results");
+    // Every Authentication-Results header the checks read — its text (bounded), its length and its
+    // place among the headers — in order, not only the first: a named run and `dmarc_failed` read
+    // later ones; a value longer than the bound changes where the parser stops reading it (`whole`)
+    // with the same leading bytes; and a line taken out between two results (a meeting answer,
+    // #2198) joins their run without touching any value. A change in any of these must refresh the
+    // row, or a stale verdict could outlast its reason.
+    let mut results = m.header_entries("Authentication-Results");
     let mut count = 0usize;
-    for v in results.by_ref().take(MAX_RESULTS_HEADERS_HASHED) {
+    for (at, v) in results.by_ref().take(MAX_RESULTS_HEADERS_HASHED) {
         count = count.saturating_add(1);
-        v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes()).hash(&mut hasher);
+        (at, v.len(), v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes())).hash(&mut hasher);
     }
-    // The count, and whether there are more than were hashed, so adding one still refreshes the row.
-    (count, results.next().is_some()).hash(&mut hasher);
+    // The full number of results within the read bound, so adding or removing one past the hashed
+    // cap refreshes the row too (two counts above the cap are told apart, not only cap vs cap+1).
+    count.saturating_add(results.count()).hash(&mut hasher);
     (m.body.html.as_ref().map(String::len), m.body_is_kept()).hash(&mut hasher);
     hasher.finish()
 }

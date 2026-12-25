@@ -395,6 +395,19 @@ impl Message {
             .map(|(_, value)| value.as_str())
     }
 
+    /// Each header line named `name` that stays on the message, with its place among the message's
+    /// headers, within the bound the verdict rules read ([`auth_results::MAX_HEADERS_READ`]). The
+    /// place tells a result whose run-separator was taken out in a session (a line removed between
+    /// two of them joins their run) from one whose run is unchanged (`engine::sender_warnings`).
+    pub fn header_entries<'a>(&'a self, name: &'a str) -> impl Iterator<Item = (usize, &'a str)> + 'a {
+        self.headers
+            .iter()
+            .take(crate::auth_results::MAX_HEADERS_READ)
+            .enumerate()
+            .filter(move |(_, (have, _))| have.eq_ignore_ascii_case(name))
+            .map(|(at, (_, value))| (at, value.as_str()))
+    }
+
     /// Whether a header line named `name` stays on the message.
     pub fn has_header(&self, name: &str) -> bool {
         self.header(name).is_some()

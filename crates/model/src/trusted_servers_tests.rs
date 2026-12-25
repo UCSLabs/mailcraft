@@ -247,6 +247,23 @@ fn only_the_exact_name_is_believed() {
 }
 
 #[test]
+fn a_meeting_answer_separator_among_the_senders_lines_does_not_change_the_vouch() {
+    // note_answer (engine::cmd::calendar::invitation) removes X-MailCraft-Meeting-Response when the
+    // owner answers an invite; a sender's forged copy of it lies below the filter's hop, among the
+    // sender's own lines, so removing it cannot join two of the filter's results, which stand above
+    // that hop. The vouch is the same with the separator and without it (#2198 review): a join can
+    // only touch the sender's region, never promote a result into the named run.
+    let named = account(&[NAMED]);
+    let sep = h("X-MailCraft-Meeting-Response", "accepted 0 0000000000000000");
+    let forged = result(NAMED, "dmarc=pass header.from=sender.example");
+    let top = result(NAMED, "spf=pass smtp.mailfrom=sender.example");
+    let before = message(vec![top.clone(), own_hop(), filter_hop(), sep, forged.clone()]);
+    let after = message(vec![top, own_hop(), filter_hop(), forged]);
+    assert!(!pass(&named, &before), "spf alone, above the hop, does not vouch");
+    assert_eq!(pass(&named, &before), pass(&named, &after), "removing a sender-region separator must not change the vouch");
+}
+
+#[test]
 fn a_dmarc_failure_of_the_run_or_of_the_accounts_server_takes_the_vouching_away() {
     let named = account(&[NAMED]);
     let both = message(vec![own_hop(), result(NAMED, DMARC), result(NAMED, DMARC_FAIL), filter_hop()]);
