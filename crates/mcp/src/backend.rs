@@ -315,7 +315,10 @@ impl Remote {
                 Ok(()) if self.send_key && !self.verified => match self.authenticate() {
                     Ok(()) => Ok(()),
                     Err(Auth::Io(e)) => Err(e),
-                    Err(Auth::Refused(why)) => return Err(why),
+                    Err(Auth::Refused(why)) => {
+                        self.unanswered = Some(Unanswered::NotTakenIn);
+                        return Err(why);
+                    }
                 },
                 other => other,
             };
@@ -332,6 +335,7 @@ impl Remote {
                 Err(Trip::NotSent(e)) => {
                     self.conn = None;
                     if !first {
+                        self.unanswered = Some(Unanswered::NotTakenIn);
                         return Err(unreachable(&self.addr, e));
                     }
                     first = false;

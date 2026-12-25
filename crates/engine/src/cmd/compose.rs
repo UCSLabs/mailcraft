@@ -176,10 +176,17 @@ pub fn closed_by<'a>(s: &'a Session, id: &str, params: &Value) -> Vec<&'a Compos
     }
 }
 
-/// Whether what is written in `c` isn't all in Drafts: changed since it was saved, or, for an
-/// agent, its draft is gone (#494).
-fn unsaved_for(s: &Session, c: &Compose) -> bool {
-    c.dirty || (s.agent.is_some() && draft_gone(s, c))
+/// Whether what is written in `c` isn't all in Drafts: changed since it was saved, begun with its
+/// text and never saved (#3298), or, for an agent, its draft is gone (#494). One an agent began and
+/// closes itself (`id`), untouched, is its to let go, as `send_message` does when the owner says no.
+fn unsaved_for(s: &Session, id: &str, c: &Compose) -> bool {
+    c.dirty || (c.begun && (s.agent.is_none() || !LEAVING.contains(&id))) || (s.agent.is_some() && draft_gone(s, c))
+}
+
+/// Whether something written in `c` is in no draft: changed since it was saved, begun with its text
+/// and never saved (#3298), or its draft is gone (#494). Whatever closes it unasked saves it first.
+pub fn to_save(s: &Session, c: &Compose) -> bool {
+    c.dirty || c.begun || draft_gone(s, c)
 }
 
 /// The messages being written that running `id` saves to Drafts first (#442), by their ids: those
@@ -200,7 +207,7 @@ pub fn saves_first(s: &Session, id: &str, params: &Value) -> Vec<u64> {
     if p::bool(params, "discard") == Some(true) {
         return Vec::new();
     }
-    closed_by(s, id, params).into_iter().filter(|c| unsaved_for(s, c)).map(|c| c.id).collect()
+    closed_by(s, id, params).into_iter().filter(|c| unsaved_for(s, id, c)).map(|c| c.id).collect()
 }
 
 /// Whether the draft the message being written was last saved as is no longer there (#494): an
@@ -210,10 +217,10 @@ pub fn draft_gone(s: &Session, c: &Compose) -> bool {
     c.draft.is_some_and(|d| s.mailbox.message(d).is_none())
 }
 
-/// Whether the owner is asked before `c` is closed: changed since it was saved, its draft gone
-/// (#494), or in Drafts only by the background saves, which Don't Save takes out again (#286).
+/// Whether the owner is asked before `c` is closed: not all in Drafts ([`to_save`]), or there only
+/// by the background saves, which Don't Save takes out again (#286).
 pub fn unsaved(s: &Session, c: &Compose) -> bool {
-    c.dirty || c.autosaved || draft_gone(s, c)
+    to_save(s, c) || c.autosaved
 }
 
 fn compose_mut(s: &mut Session) -> Result<&mut Compose, CmdError> {
@@ -2815,6 +2822,7 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     c.autosaved = autosaved;
     // (Whoever saved it, what the owner wrote in it stays theirs until it is closed, #494.)
     c.dirty = false;
+    c.begun = false;
     match earlier_copy {
         // A copy saved before Encrypt was on, in the clear, is still on the server (#30 part 7).
         Some(false) => Ok(json!({"draft": id, "clearCopyLeft": true})),

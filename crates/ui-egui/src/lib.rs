@@ -2776,9 +2776,6 @@ pub struct MailApp {
     /// The signature open in File › Signatures couldn't be kept when the window was closed: the
     /// window stayed open on that page saying why, and the next close leaves it as it is (#1746).
     signature_held: bool,
-    /// The messages the control channel began with something written in them, by their ids: kept
-    /// in Drafts when MailCraft closes ([`MailApp::note_written`]).
-    written_for: std::collections::BTreeSet<u64>,
     /// File › New or File › Open, asked for while the saver had the open mailbox to write: it
     /// runs once the saver is done with the file ([`MailApp::through_saver`]).
     pub(crate) after_save: Option<(String, Value)>,
@@ -3079,7 +3076,6 @@ impl MailApp {
             close_ready: false,
             close_anyway: false,
             signature_held: false,
-            written_for: Default::default(),
             after_save: None,
             after_search: None,
             copy_hint: calendar_view::CopyHint::default(),
@@ -7479,7 +7475,7 @@ impl MailApp {
     fn report_dirty(&self) {
         if let Some(f) = &self.services.on_dirty {
             // (A message being written keeps its changes to itself until it is saved to Drafts.)
-            f((self.session.dirty && self.session.rev() != self.saved_rev) || self.session.all_composing().any(|c| c.dirty));
+            f((self.session.dirty && self.session.rev() != self.saved_rev) || self.session.all_composing().any(|c| c.dirty || c.begun));
         }
     }
 
@@ -7494,7 +7490,7 @@ impl MailApp {
     /// message an agent is writing doesn't become the owner's by being saved (#577).
     pub(crate) fn draft_autosave_tick(&mut self, ctx: &egui::Context) {
         const EVERY_SECS: i64 = 5 * 60;
-        let due: Vec<u64> = self.session.all_composing().filter(|c| c.dirty).map(|c| c.id).collect();
+        let due: Vec<u64> = self.session.all_composing().filter(|c| c.dirty || c.begun).map(|c| c.id).collect();
         if due.is_empty() {
             // The five minutes start again with the next change.
             self.draft_saved_at = None;

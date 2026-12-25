@@ -3,32 +3,23 @@
 //! Closing MailCraft while whoever drives it through the control channel still waits: every request
 //! is answered, and a message they began is in Drafts.
 
-use mailcraft_engine::Compose;
 use serde_json::{Value, json};
 
 use crate::{ControlRequest, MailApp};
 
 impl MailApp {
-    /// `answer` is what the control channel's `req` came to. A message it began with something
-    /// written in it (`mail.new` with a subject and a body) counts as unchanged, since nobody has
-    /// touched it since; if MailCraft closes before it is sent it is still kept in Drafts
-    /// ([`MailApp::begun_and_unsaved`]).
+    /// `answer` is what the control channel's `req` came to: a message it began with something
+    /// written in it is kept, whatever closes it before it is sent
+    /// ([`mailcraft_engine::Session::note_begun`]).
     pub(crate) fn note_written(&mut self, req: &ControlRequest, answer: &Value) {
-        let Some(id) = answer.pointer("/result/compose").and_then(Value::as_u64) else { return };
-        let params = req.params.get("params").unwrap_or(&Value::Null);
-        let written = |key: &str| params.get(key).and_then(Value::as_str).is_some_and(|text| !text.trim().is_empty());
-        if ["to", "cc", "bcc", "subject", "body", "mailto"].iter().any(|key| written(key)) {
-            // (Only those still open are kept in mind.)
-            let session = &self.session;
-            self.written_for.retain(|id| session.composing_by_id(*id).is_some());
-            self.written_for.insert(id);
-        }
-    }
-
-    /// Whether `c` was begun through the control channel with something written in it, and was
-    /// never saved.
-    pub(crate) fn begun_and_unsaved(&self, c: &Compose) -> bool {
-        c.draft.is_none() && self.written_for.contains(&c.id)
+        let Some(result) = answer.get("result") else { return };
+        // (A command is named in the params, with params of its own, or is the method itself, as
+        // `control::handle` reads a request.)
+        let params = match req.method.as_str() {
+            "engine.execute" | "command" => req.params.get("params").unwrap_or(&Value::Null),
+            _ => &req.params,
+        };
+        self.session.note_begun(params, result);
     }
 
     /// Whoever drives the window through the control channel is told what became of what it asked:

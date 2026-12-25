@@ -77,6 +77,10 @@ than the words:
 
 An error without a `reason` is an answer: the command failed, or it was refused.
 
+A message whose `compose.send` wasn't answered stays open in the window, unless it was sent; save it
+with `compose.saveDraft`, or ask again after `notTakenIn`. (The MCP server's `send_message` saves it
+by itself.)
+
 When MailCraft closes, a request it hadn't taken in is answered that it was not carried out, and so
 is one the owner was still being asked about. A message that was being written is in Drafts, and one
 that was to be sent and hasn't gone is in the Outbox.
@@ -246,7 +250,10 @@ the one put aside last current again. An agent's call (the MCP bridge, `--agent`
 name one while more than one is open is refused; one an agent starts while the owner is writing
 opens behind, not current. `compose.close` saves only the message it closes first; `file.new` and
 `file.open` save every one (the window asks once about all), and closing the window saves every one
-to Drafts, unasked. `ui.inspect` lists them under `beingWritten`.
+to Drafts, unasked. A message begun over the control channel with something written in it
+(`mail.new` with a `subject` or a `body`, say) is kept as one with changes is, though nobody has
+changed it since, whatever closes it; only an agent's own `compose.close` lets it go. `ui.inspect`
+lists them under `beingWritten`.
 
 Where each is shown: in a window of its own, in the reading pane (one at most), or nowhere for now
 (one put aside for another in the reading pane, saved to Drafts first; it shows again once it is
