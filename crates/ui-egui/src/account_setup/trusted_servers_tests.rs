@@ -73,6 +73,62 @@ fn a_host_that_takes_no_servers_is_refused_before_anything_is_saved() {
 }
 
 #[test]
+fn a_list_for_the_old_host_is_refused_when_the_account_was_moved_elsewhere() {
+    // The dialog opened at one incoming host; another caller then moved the account to a different
+    // one (which cleared its list, #2198). The owner edits the list but not the host, so Save would
+    // send the list and not the host, landing a list chosen for the old route on the new one. Save
+    // must refuse before anything is written (#2198 review).
+    let (mut a, imap, _) = app();
+    let mut w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();
+    a.session.run("account.edit", &json!({"id": imap, "incoming": {"host": "imap.elsewhere.example"}})).unwrap();
+    w.name = "Renamed".into();
+    w.trusted_servers.as_mut().unwrap().text = "filter.gateway.example".into();
+    assert!(!w.act(&mut a, Action::Go), "Save is refused: {}", w.error);
+    assert!(kept(&a, imap).is_empty(), "the list for the old host is not installed on the new one");
+    assert_eq!(host(&a, imap), "imap.elsewhere.example", "the move stands; nothing half-applied");
+    assert_ne!(a.session.mailbox.account(imap).unwrap().display_name, "Renamed", "no other field was saved");
+}
+
+#[test]
+fn a_host_and_list_changed_together_land_the_list_on_the_shown_host() {
+    // When the owner changes the host in the dialog too, Save sends the host, so the list lands on
+    // the server the owner is looking at even though another caller had moved the account meanwhile.
+    let (mut a, imap, _) = app();
+    let mut w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();
+    a.session.run("account.edit", &json!({"id": imap, "incoming": {"host": "imap.elsewhere.example"}})).unwrap();
+    w.incoming.host = "imap.shown.example".into();
+    w.trusted_servers.as_mut().unwrap().text = "filter.gateway.example".into();
+    assert!(w.act(&mut a, Action::Go), "{}", w.error);
+    assert_eq!(host(&a, imap), "imap.shown.example", "the host the owner set in the dialog is saved");
+    assert_eq!(kept(&a, imap), ["filter.gateway.example"], "the list lands on the host shown");
+}
+
+#[test]
+fn the_list_is_saved_when_the_live_host_is_unchanged() {
+    // The ordinary case: nothing moved the account, so the list saves against the host shown.
+    let (mut a, imap, _) = app();
+    let mut w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();
+    w.trusted_servers.as_mut().unwrap().text = "filter.gateway.example".into();
+    assert!(w.act(&mut a, Action::Go), "{}", w.error);
+    assert_eq!(kept(&a, imap), ["filter.gateway.example"]);
+    assert_eq!(host(&a, imap), "imap.mail.example");
+}
+
+#[test]
+fn clearing_the_list_is_allowed_even_when_the_account_was_moved_elsewhere() {
+    // Clearing only withdraws trust, so it is safe on any route: the guard lets it through even when
+    // another caller moved the account's incoming host while the page was open.
+    let (mut a, imap, _) = app();
+    a.session.run("account.setTrustedServers", &json!({"id": imap, "servers": ["filter.gateway.example"]})).unwrap();
+    let mut w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();
+    a.session.run("account.edit", &json!({"id": imap, "incoming": {"host": "imap.elsewhere.example"}})).unwrap();
+    w.trusted_servers.as_mut().unwrap().text.clear();
+    assert!(w.act(&mut a, Action::Go), "clearing is allowed: {}", w.error);
+    assert!(kept(&a, imap).is_empty(), "the list is cleared");
+    assert_eq!(host(&a, imap), "imap.elsewhere.example");
+}
+
+#[test]
 fn the_names_can_be_cleared_as_the_host_changes() {
     let (mut a, imap, _) = app();
     a.session.run("account.setTrustedServers", &json!({"id": imap, "servers": ["filter.gateway.example"]})).unwrap();

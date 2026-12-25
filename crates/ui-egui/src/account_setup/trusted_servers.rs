@@ -83,6 +83,17 @@ impl TrustedServers {
         !self.changed() && !names(&self.text).is_empty() && proposed != self.was_host
     }
 
+    /// Why Save must not store the names: another caller moved the account's incoming host while the
+    /// page was open, so the host the account will end up with differs from the one the page shows,
+    /// and a list the owner chose for the shown server would land on a different route. `shown` is the
+    /// host the page displays; `after` is the host the account will have once Save runs (the page's
+    /// host when Save sends it, otherwise the live one). Only while a non-empty list would be sent:
+    /// clearing withdraws trust and is safe on any route. Matches `account.edit`'s host comparison
+    /// (#2198).
+    pub(crate) fn host_moved(&self, shown: Option<&str>, after: Option<&str>) -> bool {
+        self.changed() && !self.cleaned().is_empty() && after.and_then(host_key) != shown.and_then(host_key)
+    }
+
     /// Why `account.setTrustedServers` would refuse what the page has, checked before Save
     /// changes anything else.
     pub(crate) fn problem(&self) -> Option<String> {

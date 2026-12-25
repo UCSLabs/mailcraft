@@ -1897,6 +1897,23 @@ impl AccountSetup {
             self.error = problem;
             return false;
         }
+        // The names are trusted for the incoming server the page shows. If another caller moved the
+        // account's host while the page was open, Save would send the list but not the host
+        // (`account.edit` carries only the fields the page itself changed), landing a list chosen for
+        // the shown server on a different route (#2198 review). Work out the host the account will end
+        // up with and refuse before anything is written when it differs from the one shown.
+        if let Some(trusted) = self.trusted_servers.as_ref() {
+            let sends_host = self.edit_command().is_some_and(|(_, params)| params.get("incoming").is_some());
+            let after = if sends_host {
+                self.incoming.host.clone()
+            } else {
+                app.session.mailbox.account(id).and_then(|a| a.incoming.as_ref()).map_or_else(String::new, |server| server.host.clone())
+            };
+            if trusted.host_moved(Some(&self.incoming.host), Some(&after)) {
+                self.error = tl!("The incoming server was changed elsewhere while these settings were open. Reopen the account settings before choosing servers to trust for it.").to_string();
+                return false;
+            }
+        }
         // (As it was: a client secret kept under settings that change goes with them, #1844 review.)
         let before = app.session.mailbox.account(id).cloned();
         if let Some((command, params)) = self.edit_command()

@@ -22055,6 +22055,11 @@ msgid "The incoming mail server isn't a host name (letters, digits, dots and das
 msgstr "Strežnik za dohodno pošto ni ime gostitelja (črke, števke, pike in vezaji)"
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+msgid "The incoming server was changed elsewhere while these settings were open. Reopen the account settings before choosing servers to trust for it."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The interface fonts are Inter, Source Sans 3 and JetBrains Mono (SIL Open Font License 1.1). Every icon is drawn in code and is original work. No artwork, fonts or text from other mail programs are included."
