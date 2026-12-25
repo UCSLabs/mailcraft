@@ -14710,7 +14710,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "Samo vi izberete, kako ta račun podpisuje, v oknu"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "Odpri"
@@ -14736,6 +14736,12 @@ msgstr "Odpri & izvozi"
 #, fuzzy
 msgid "Open Attachment"
 msgstr "Odpri prilogo"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Open Attachment With…"
+msgstr "Odpri prilogo z…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14803,6 +14809,12 @@ msgstr "Odpri datoteko nabiralnika"
 msgid "Open Microsoft's page"
 msgstr "Odpri Microsoftovo stran"
 
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Open Picture"
+msgstr "Odpri sliko"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -14832,6 +14844,12 @@ msgstr "Odpri koledar v skupni rabi"
 #, fuzzy
 msgid "Open Shared Calendar…"
 msgstr "Odpri koledar v skupni rabi…"
+
+#. interface
+#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open With…"
+msgstr "Odpri z…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -16236,7 +16254,7 @@ msgstr ""
 "za branje"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reading Pane"
 msgstr "Podokno za branje"
@@ -21525,6 +21543,12 @@ msgstr[1] "Koledarski strežnik ni sprejel {n} novih dogodkov: hranita se v kole
 msgstr[2] "Koledarski strežnik ni sprejel {n} novih dogodkov: hranijo se v koledarju na tem računalniku."
 msgstr[3] "Koledarski strežnik ni sprejel {n} novih dogodkov: hranijo se v koledarju na tem računalniku."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "Strežnik koledarja ima več, kot prikazuje MailCraft (zelo dolgo besedilo ali zelo veliko kategorij), in s spremembo tukaj bi se preostalo izgubilo: spremenite to na strežniku."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
@@ -22366,6 +22390,12 @@ msgstr "Sporočila ni bilo mogoče prenesti. Čez nekaj minut poskusite znova."
 #, fuzzy
 msgid "The message for your administrator could not be made."
 msgstr "Sporočila za vašega skrbnika ni bilo mogoče ustvariti."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "Sporočilo ima več delov, kot jih MailCraft prebere: nekatere datoteke morda manjkajo."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24820,6 +24850,12 @@ msgid "This message has a warning about its sender: move it to Junk E-mail inste
 msgstr "To sporočilo ima opozorilo o pošiljatelju: premaknite ga v mapo Neželena pošta, namesto da se odjavite."
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "To sporočilo ima več delov, kot jih MailCraft prebere. Nekatere njegove datoteke ali del besedila tu morda manjkajo."
+
+#. interface
 #: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "This message has more recipients than MailCraft checks: only the first one was looked at."
@@ -25006,6 +25042,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "Te slike ni bilo mogoče prenesti: {why}."
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "Ta slika je v šifriranem sporočilu. Da jo odpre, MailCraft pusti njeno dešifrirano kopijo v tem računalniku, v svoji mapi odprtih datotek, dokler je ne more izbrisati, običajno ob zaprtju MailCrafta. Jo vseeno odprem?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -25106,6 +25148,12 @@ msgstr "Ta sinhronizacija potrebuje približno {needed}. Ta telefon ima {free} p
 #, fuzzy
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
 msgstr "Ta sistem nima mesta, ki ga MailCraft pozna za potrdila S/MIME z zasebnim ključem."
+
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This system has no window to pick the program a file opens with."
+msgstr "Ta sistem nima okna za izbiro programa, s katerim se datoteka odpre."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

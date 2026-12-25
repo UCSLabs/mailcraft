@@ -74,6 +74,8 @@ mod attachment_preview_rtl_tests;
 #[cfg(test)]
 mod keep_pictures_tests;
 #[cfg(test)]
+mod open_with_tests;
+#[cfg(test)]
 mod refused_documents_tests;
 #[cfg(test)]
 mod rtl_dialogs_tests;
@@ -331,6 +333,8 @@ pub mod rtl;
 pub mod rule_sync;
 #[cfg(test)]
 mod rule_sync_tests;
+#[cfg(test)]
+mod saved_search_count_tests;
 pub mod scheduling;
 mod search_marks;
 #[cfg(test)]
@@ -533,6 +537,10 @@ pub struct Services {
     /// programs and scripts and asked about macros. An error means nothing was opened. Absent in
     /// the browser (the file is downloaded instead) and the tests.
     pub open_file: Option<Box<dyn Fn(&str, &[u8]) -> Result<(), String>>>,
+    /// Desktop: [`open_file`](Self::open_file), but the system asks the owner which program to open
+    /// it with (Open With, #288). Absent where the system has no window for that (the entry is then
+    /// left out of the menus), in the browser and in the tests.
+    pub open_file_with: Option<Box<dyn Fn(&str, &[u8]) -> Result<(), String>>>,
     pub attachment_preview: Option<attachment_preview::Host>,
     /// Desktop: list the system's printers and send a PDF to one (File › Print, #32). Absent in
     /// the browser and where the host can't print: the PDF then opens in the system's viewer, or
@@ -2083,6 +2091,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Open Draft Attachment",
         "Message › Include",
         r#"{"compose": id, "index": zero-based, "confirmed"?: bool} — open a copy of the attachment in that draft, or download it in the browser"#,
+    ),
+    (
+        "ui.openPicture",
+        "Open Picture",
+        "Reading Pane",
+        r#"{"src"?: string (a `cid:` address), "id"?: number, "data"?: string (base64), "with"?: bool} — open a picture the message shows with the computer's program for pictures, or with `"with": true` with the program the owner picks in the system's window (where it has one); in the MailCraft window only, never for an agent"#,
     ),
     ("ui.toggleFolder", "Expand or Collapse Folder", "Folder", r#"{"id": number}"#),
     (
@@ -5630,7 +5644,7 @@ impl MailApp {
         use mailcraft_engine::sync_driver::{MailRefusal, MailStart, plan_graph_mail};
         let kept = self.tokens.get(&account).or(self.graph_tokens.get(&account)).map(|t| t.refresh.clone());
         let refresh = mailcraft_engine::sync_driver::refresh_token(kept.as_deref(), self.remembered("refresh", account).map(|r| r.to_string()));
-        let plan = match plan_graph_mail(&self.session, account, quiet, refresh) {
+        let plan = match plan_graph_mail(&mut self.session, account, quiet, refresh) {
             Ok(MailStart::Run(plan)) => *plan,
             // Nobody asked for this run: no page is put in front of the owner.
             Ok(MailStart::Quiet { address }) => return Err(i18n::fmt(tl!("Use Send/Receive to sign in to {address}"), &[("address", &address)])),
@@ -7891,12 +7905,16 @@ impl MailApp {
             send_later::undo_bar(self, ui);
             nav::module_bar(self, ui);
             ribbon::show(self, ui);
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| match self.session.view.module {
-                mailcraft_engine::Module::Mail => mail_view::show(self, ui),
-                mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
-                mailcraft_engine::Module::People => people_view::show(self, ui),
-                mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
-            });
+            // The panes keep the ribbon's gap (8) from the window's left and right edges.
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(egui::Margin::symmetric(8, 0))).show(
+                ui,
+                |ui| match self.session.view.module {
+                    mailcraft_engine::Module::Mail => mail_view::show(self, ui),
+                    mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
+                    mailcraft_engine::Module::People => people_view::show(self, ui),
+                    mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
+                },
+            );
         }
         windows::compose_window::back(self, fronted);
         sync_panel::show(self, &ctx);
@@ -8258,7 +8276,9 @@ const MAX_PROBLEM: usize = 600;
 pub(crate) fn refusal_worth_a_box(id: &str, error: &str) -> bool {
     let quiet = ["not available:", "unknown command", "bad parameters:", "nothing "];
     let lower = error.trim_start().to_lowercase();
-    (!id.starts_with("ui.") || id == attachment_open::OPEN_DRAFT) && !error.trim().is_empty() && !quiet.iter().any(|q| lower.starts_with(q))
+    (!id.starts_with("ui.") || [attachment_open::OPEN_DRAFT, attachment_open::OPEN_PICTURE].contains(&id))
+        && !error.trim().is_empty()
+        && !quiet.iter().any(|q| lower.starts_with(q))
 }
 
 fn feedback(id: &str, v: &Value) -> Option<String> {

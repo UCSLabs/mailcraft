@@ -862,6 +862,10 @@ fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, t: &Tokens, pictures:
     if m.forwarded {
         lines.push(("forward", tl!("You forwarded this message.").to_string()));
     }
+    // A message past what MailCraft reads of one: its list of files ends early, and says nothing (#3139).
+    if m.parts_cut {
+        lines.push(("warning", tl!("This message has more parts than MailCraft reads. Some of its files or text may be missing here.").to_string()));
+    }
     for (icon, text) in lines {
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
@@ -1104,6 +1108,10 @@ pub(super) fn attachment_menu(ui: &mut Ui, app: &mut MailApp, id: u64, index: us
         ui.close();
     }
     crate::widgets::mi(ui, app, "Open", "mail.openAttachment", json!({"id": id, "index": index}));
+    // (Only where the system has a window to pick the program in, #288.)
+    if app.services.open_file_with.is_some() {
+        crate::widgets::mi(ui, app, "Open With…", "mail.openAttachmentWith", json!({"id": id, "index": index}));
+    }
     crate::widgets::mi(ui, app, "Save As…", "mail.saveAttachment", json!({"id": id, "index": index}));
     crate::widgets::mi(ui, app, "Save All Attachments…", "mail.saveAllAttachments", json!({"id": id}));
     crate::widgets::mi(ui, app, "Remove Attachment", "mail.removeAttachment", json!({"id": id, "index": index}));

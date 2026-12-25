@@ -14654,7 +14654,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "Só você escolhe como esta conta assina, na janela"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "Abrir"
@@ -14680,6 +14680,12 @@ msgstr "Abrir e Exportar"
 #, fuzzy
 msgid "Open Attachment"
 msgstr "Abrir Anexo"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Open Attachment With…"
+msgstr "Abrir Anexo com…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14747,6 +14753,12 @@ msgstr "Abrir Ficheiro de Caixa de Correio"
 msgid "Open Microsoft's page"
 msgstr "Abrir a página da Microsoft"
 
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Open Picture"
+msgstr "Abrir imagem"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -14776,6 +14788,12 @@ msgstr "Abrir Calendário Partilhado"
 #, fuzzy
 msgid "Open Shared Calendar…"
 msgstr "Abrir Calendário Partilhado…"
+
+#. interface
+#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open With…"
+msgstr "Abrir com…"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -16178,7 +16196,7 @@ msgstr ""
 "Leitura"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reading Pane"
 msgstr "Painel de Leitura"
@@ -21455,6 +21473,12 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] "O servidor de calendário não aceitou \"{title}\": o evento fica num calendário neste computador."
 msgstr[1] "O servidor de calendário não aceitou {n} eventos novos: ficam num calendário neste computador."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "O servidor de calendário tem mais do que o MailCraft mostra (um texto muito longo ou muitas categorias) e alterar aqui faria perder o resto: altere-o no servidor."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
@@ -22286,6 +22310,12 @@ msgstr "A mensagem não pôde ser transferida. Tente de novo em alguns minutos."
 #, fuzzy
 msgid "The message for your administrator could not be made."
 msgstr "A mensagem para o seu administrador não pôde ser criada."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "A mensagem tem mais partes do que o MailCraft lê: podem faltar alguns ficheiros."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -24708,6 +24738,12 @@ msgid "This message has a warning about its sender: move it to Junk E-mail inste
 msgstr "Esta mensagem tem aviso sobre o remetente: mova para o Lixo Eletrônico em vez de cancelar a assinatura."
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Esta mensagem tem mais partes do que o MailCraft lê. Podem faltar aqui alguns dos seus ficheiros ou parte do texto."
+
+#. interface
 #: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "This message has more recipients than MailCraft checks: only the first one was looked at."
@@ -24888,6 +24924,12 @@ msgid "This picture couldn't be downloaded: {why}."
 msgstr "Esta imagem não pôde ser transferida: {why}."
 
 #. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "Esta imagem está numa mensagem encriptada. Para a abrir, o MailCraft deixa uma cópia desencriptada dela neste computador, na sua pasta de ficheiros abertos, até a conseguir eliminar, normalmente quando o MailCraft é fechado. Abrir mesmo assim?"
+
+#. interface
 #: crates/ui-egui/src/reading/view.rs
 #, fuzzy
 msgid "This picture is missing from the message, or can't be shown."
@@ -24988,6 +25030,12 @@ msgstr "Esta sincronização precisa de cerca de {needed}. Este telefone tem {fr
 #, fuzzy
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
 msgstr "Este sistema não tem lugar que o MailCraft conheça para certificados S/MIME com chave privada."
+
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This system has no window to pick the program a file opens with."
+msgstr "Este sistema não tem uma janela para escolher o programa com que um ficheiro é aberto."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt

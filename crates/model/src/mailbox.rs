@@ -1886,10 +1886,12 @@ pub struct Mailbox {
     /// Reminders of mail sent whose copy the server files in Sent Items ([`PendingFollowUp`], #948).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub follow_ups_pending: Vec<PendingFollowUp>,
-    /// Messages kept here as sent ([`Message::sent_clear`]) that were deleted for good before
-    /// their server's copy was listed (#2211), by account, Message-ID and when a listing first
+    /// Messages kept here as sent ([`Message::sent_clear`]) that were deleted for good (#2211), or
+    /// moved to another account (#2952 review), before their server's copy was listed, by account, Message-ID and when a listing first
     /// looked for it (0 until then), the oldest first: that copy, when it is listed, is deleted
-    /// there too rather than brought back. At most [`MAX_SENT_COPIES_UNWANTED`], each for
+    /// there too rather than brought back; that of one moved goes as any original moved out of its
+    /// account does ([`Message::moving_out`]), once the message is whole and saved where it is now.
+    /// At most [`MAX_SENT_COPIES_UNWANTED`], each for
     /// [`SENT_COPY_UNWANTED_KEPT`] after that.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub sent_copies_unwanted: Vec<(Id, String, crate::time::Timestamp)>,
@@ -3054,6 +3056,14 @@ impl Mailbox {
                         *p = Pending::Delete { account: *account, from: std::mem::take(from), uid: *uid, message_id, seen };
                     }
                 }
+                // A message kept as sent whose server's copy is still to be listed goes with them
+                // for good: that copy is deleted when it is, as for one deleted on its own
+                // (CodeRabbit on #2964).
+                let copies: Vec<(Id, String)> =
+                    self.messages.values().filter(|m| gone.contains(&m.folder)).filter_map(|m| self.copy_to_come(m.id)).collect();
+                for copy in copies {
+                    self.sent_copy_unwanted(copy);
+                }
                 self.folders.retain(|f| !gone.contains(&f.id));
                 self.messages.retain(|_, m| !gone.contains(&m.folder));
                 for saved in &mut self.search_favorites {
@@ -3370,10 +3380,18 @@ impl Mailbox {
             self.message_mut(id)?.rules_waiting = None;
         }
         let into_outbox = self.holds_what_is_moved_in(folder);
+        // Kept as sent by the account it leaves, its server's copy still to be listed (#2952
+        // review): that copy is deleted when it is, not brought down beside the message moved.
+        // Only when the move is done once it is here: not into an account whose server is to be
+        // given it, which may refuse it and send it back, its copy then still the one it has
+        // (CodeRabbit on #2964). There the copy comes down beside it rather than be lost.
+        let came_from = self.message(id).map(|m| m.account);
+        let copy_to_come = self.copy_to_come(id).filter(|(from, _)| *from != account && !self.puts_on_server(account));
         if self.move_between_accounts(id, folder, account, &remote, waits)? {
             let m = self.message_mut(id)?;
             hold_if_put_in_outbox(m, into_outbox);
             moved_on(m);
+            self.sent_copy_follows(id, came_from, copy_to_come);
             return Ok(());
         }
         // Moved within its account, a message whose copy of what was sent was given up on stays
@@ -3390,6 +3408,7 @@ impl Mailbox {
         }
         hold_if_put_in_outbox(m, into_outbox);
         moved_on(m);
+        self.sent_copy_follows(id, came_from, copy_to_come);
         Ok(())
     }
 
@@ -3813,7 +3832,9 @@ impl Mailbox {
             m.lies_in(folder, to_account, uid, synced);
             return Ok(true);
         }
-        if self.is_graph(to_account)
+        // (An Exchange server account's too: a message kept as sent, whose copy was listed while it
+        // was elsewhere, CodeRabbit on #2964.)
+        if self.keeps_changes_for_server(to_account)
             && let Some(out) = m.moving_out.clone().filter(|out| out.account == to_account && !out.left)
         {
             // Where the server has it isn't known here when it wasn't said: the next run moves it
@@ -3989,7 +4010,7 @@ impl Mailbox {
             copy.left_gmail_inbox();
             crate::auth_results::forget_stamps(&mut copy);
             // (A copy is not the message sent, whose server's copy is to come.)
-            copy.sent_clear = false;
+            (copy.sent_clear, copy.sent_kept, copy.sent_moved_from) = (false, false, None);
             hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
             let new = self.add_message(copy)?;
             let marker = self.place_marker(new, &source);
@@ -4034,7 +4055,7 @@ impl Mailbox {
         copy.vanished = false;
         copy.left_gmail_inbox();
         // (A copy is not the message sent, whose server's copy is to come.)
-        copy.sent_clear = false;
+        (copy.sent_clear, copy.sent_kept, copy.sent_moved_from) = (false, false, None);
         hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
         let new = self.add_message(copy)?;
         if let Some(server) = server {
@@ -5558,7 +5579,11 @@ impl Mailbox {
             f(&mut Arc::make_mut(c).categories);
         }
         for e in self.events.values_mut().filter(|e| !e.categories.is_empty() && uses_calendar(e.calendar)) {
-            f(&mut Arc::make_mut(e).categories);
+            let e = Arc::make_mut(e);
+            // (Its server may have more of them, which the list as changed no longer shows, #209.)
+            let cut = (!e.origin.id.is_empty() && crate::dav_down::categories_cut(e)).then(|| e.categories.clone());
+            f(&mut e.categories);
+            e.categories_cut |= cut.is_some_and(|was| was != e.categories);
         }
         for t in self.tasks.values_mut().filter(|t| !t.categories.is_empty() && uses(t.origin.account)) {
             f(&mut Arc::make_mut(t).categories);

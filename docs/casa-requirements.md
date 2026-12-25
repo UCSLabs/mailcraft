@@ -682,4 +682,21 @@ requirements by number.
 | Date | Change | Summary |
 |---|---|---|
 | 2026-12-23 | minor | CASA-6.1.1 evidence: Dependabot opens one grouped pull request for actions and none for crates: its alerts cover crates, not actions pinned by SHA |
+| 2026-12-23 | patch | V15: a contributor's runs of v0.18.0 on Windows with two accounts, with a mailbox and the program's named objects, in CASA-3.1.2, DASA-1.7.1, DASA-1.7.2, DASA-1.9.1 and DASA-2.3.1, with what each still waits for; no status changed |
+| 2026-12-23 | patch | DASA-1.2.1 and DASA-1.3.2: tests that a store which is shut keeps the settings' key, and that no sealing key is taken for a sign-in |
+| 2026-12-23 | patch | DASA-1.2.2: what a crash leaves in the clear stays until the owner removes it, and is told; DASA-1.8.1: the encryption pages name files only |
+| 2026-12-23 | patch | CASA-4.1.1, DASA-1.1.1, 1.2.1 and 1.2.2: evidence and tests for pictures over plain `http`, a store left locked, and a file put in an encrypted mailbox's place |
+| 2026-12-23 | patch | CASA-4.1.1, DASA-1.1.1, DASA-1.2.1, DASA-1.2.2 and DASA-1.3.2: evidence after the fifth review; DASA-1.2.1 says when an owner who left the store locked is asked again; no status changed |
+| 2026-12-23 | patch | CASA-2.2.1: what happens to an account's sign-ins when the credential store is locked (#3186) |
+| 2026-12-22 | patch | 6.1.1: the crates taken from our own forks (winit, wgpu) are checked for advisories as the crates.io versions they start from (`xtask/forks`), since cargo-deny matches none to a crate from git |
+| 2026-12-22 | minor | B11: gaps of the first assessment closed or narrowed: CASA-6.6.1 PASS, DASA-1.8.1 UNKNOWN; what was changed, and what stays open and why, in G1, G2, D1 to D10 |
+| 2026-12-22 | major | The security baseline now covers DASA beside CASA, both pinned at ASA-WG v2.2.0: scope and components (the report relay is in), one row for each of the 89 requirements with PASS, FAIL, UNKNOWN or N/A, verification runs, gaps D1 to D10, exceptions, and every CASA status checked again, and the gate judges what a change introduces: a problem that was there before is highlighted (Found, not caused) and blocks nothing; one that can be exploited stays out of the document until its fix is published |
+| 2026-12-22 | patch | DASA-1.2.2: what stays in the clear and how its owner is told, with the tests; DASA-1.3.2: a test; no status changed |
+| 2026-12-22 | patch | DASA-1.3.2: the test that sign-ins named only in sealed settings are forgotten too; no status changed |
+| 2026-12-22 | patch | DASA-1.2.1: a test that settings sealed with a key the store has not got are kept |
+| 2026-12-22 | patch | CASA-2.2.1, CASA-4.1.1, DASA-1.1.1, DASA-1.2.2 and DASA-1.6.3: evidence follows the review of #3159 (administrator approval, when plain `http` is offered, what stays after encrypting, the GPG rehearsal); no status changed |
+| 2026-12-20 | patch | Before you raise a pull request: an Owner row lowered to Gap counts as erosion too |
+| 2026-12-19 | patch | GHSA-m8gv-9w82-whgj: DASA-1.3.2 says a token a background job renewed is kept only while the account's sign-in is still the one the job started with |
+| 2026-12-19 | minor | Before you raise a pull request: whoever raises it checks it against this list first and is responsible for it not eroding the floor; what counts as erosion |
+| 2026-12-19 | minor | #984: the CASA assessment passed at AL1 in December 2026, revalidation due December 2027; the gaps stay open |
 | 2026-12-15 | major | First version: the 48 requirements of CASA v2.1.1 as MailCraft's security floor, where each is met, the gaps, MailCraft's own minimums beyond it, and how every security review uses the list |
