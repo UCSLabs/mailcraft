@@ -726,6 +726,38 @@ fn a_yes_to_a_server_change_does_not_reach_another_login_when_none_is_named() {
 }
 
 #[test]
+fn a_yes_to_trust_a_server_does_not_reach_an_account_whose_host_changed() {
+    // The trust is for the server the account's mail comes in through. If the incoming host is
+    // changed while the question is up (which clears the list, #2198), the yes must be cancelled,
+    // or the owner's approval for one route would install the list on another (#2198 review).
+    let mut a = app();
+    let account =
+        a.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.h1.example"}})).unwrap()["id"].as_u64().unwrap();
+    let (now, rx) = agent(&mut a, "account.setTrustedServers", json!({"id": account, "servers": ["filter.h1.example"]}));
+    assert!(now.is_none(), "it is asked about: {now:?}");
+    a.execute("account.edit", json!({"id": account, "incoming": {"host": "imap.h2.example"}})).unwrap();
+    answer(&mut a, true);
+    let r = rx.try_recv().unwrap();
+    assert!(r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains("changed since the owner was asked")), "{r}");
+    assert!(a.session.mailbox.account(account).unwrap().trusted_servers.is_empty(), "the list stays cleared on the new host");
+}
+
+#[test]
+fn a_yes_to_trust_a_server_whose_host_is_unchanged_stores_the_list() {
+    // The control for the row above: nothing changed under the question, so the owner's yes stores
+    // the list on the route they were asked about.
+    let mut a = app();
+    let account =
+        a.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.h1.example"}})).unwrap()["id"].as_u64().unwrap();
+    let (now, rx) = agent(&mut a, "account.setTrustedServers", json!({"id": account, "servers": ["filter.h1.example"]}));
+    assert!(now.is_none(), "asked: {now:?}");
+    answer(&mut a, true);
+    let r = rx.try_recv().unwrap();
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(a.session.mailbox.account(account).unwrap().trusted_servers, vec!["filter.h1.example".to_string()]);
+}
+
+#[test]
 fn a_yes_that_clears_the_user_name_does_not_reach_another_address() {
     // The request asks for no user name, so it would sign in as the account's address: an address
     // changed while the question is up changes what was approved, though the stored name didn't.

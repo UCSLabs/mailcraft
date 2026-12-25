@@ -109,6 +109,18 @@ fn an_agent_is_asked_before_it_names_a_server_and_told_which() {
     assert!(none.contains("none"), "{none}");
 }
 
+#[test]
+fn the_question_to_trust_a_server_names_the_incoming_host() {
+    // The trust is for the server the account's mail comes in through, so the question names that
+    // host: it binds the yes to the route (`bind` re-reads the text) and tells the owner which
+    // server the trust is for (#2198 review). Clearing withdraws trust on any route and names none.
+    let (s, id) = session();
+    let said = crate::agent::describe(&s, "account.setTrustedServers", &json!({"id": id, "servers": [NAMED]}));
+    assert!(said.contains("imap.mail.example"), "{said}");
+    let none = crate::agent::describe(&s, "account.setTrustedServers", &json!({"id": id, "servers": []}));
+    assert!(none.contains("none") && !none.contains("imap.mail.example"), "{none}");
+}
+
 /// The question for `servers`, and what the command then keeps.
 fn asked_and_stored(servers: Value) -> (String, Result<Value, String>) {
     let (mut s, id) = session();
