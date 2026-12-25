@@ -1418,6 +1418,8 @@ fn serve_smtp(stream: TcpStream, shared: Arc<Mutex<SmtpWorld>>) {
             continue;
         } else if world.busy_sign_in && upper.starts_with("AUTH ") {
             "454 4.7.0 Temporary authentication failure".to_string()
+        } else if world.refused_sign_in == "DROP" && upper.starts_with("AUTH PLAIN ") {
+            return;
         } else if !world.refused_sign_in.is_empty() && upper.starts_with("AUTH PLAIN ") {
             world.refused_sign_in.clone()
         } else if let Some(payload) = line.strip_prefix("AUTH PLAIN ") {

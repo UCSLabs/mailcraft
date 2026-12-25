@@ -113,6 +113,8 @@ pub struct Imap<S> {
     authenticated: bool,
     /// An actual tagged NO to the last password authentication, excluding service outages.
     password_refused: bool,
+    /// The last password sign-in put the password on the wire.
+    password_sent: bool,
     /// What the mailbox being opened has said about itself so far.
     selected: Selected,
     /// Every `COPYUID` answer since the last copy or move was sent (`None` for one that couldn't
@@ -785,6 +787,7 @@ impl<S: Read + Write> Imap<S> {
             capabilities: None,
             authenticated: false,
             password_refused: false,
+            password_sent: false,
             selected: Selected::default(),
             copied: Vec::new(),
             appended: Vec::new(),
@@ -839,7 +842,7 @@ impl<S: Read + Write> Imap<S> {
     /// `ProtoError::Auth`; a NO for another reason by its code is `ProtoError::SignInBusy`, and one
     /// that doesn't say is `ProtoError::NotSignedIn`.
     pub fn login(&mut self, user: &str, password: &str) -> Result<(), ProtoError> {
-        self.password_refused = false;
+        (self.password_refused, self.password_sent) = (false, false);
         if user.contains('\0') || password.contains('\0') {
             return Err(ProtoError::Auth(said!("the user name or password has a character that can't be sent")));
         }
@@ -848,12 +851,14 @@ impl<S: Read + Write> Imap<S> {
             return Err(ProtoError::SignInBusy(said!("the server doesn't take a password on this connection")));
         }
         self.secrets.add(password);
+        self.password_sent = true;
         let command = Command::new("LOGIN").string(user.as_bytes()).string(password.as_bytes()).shown_as("LOGIN ***");
         let line = self.exchange(command, &mut ignore)?;
         match line.status {
             Status::Ok => self.signed_in(&line),
             Status::No => Err(self.password_refusal(&line)),
-            _ => Err(ProtoError::Rejected(self.refusal(&line))),
+            // (Some say BAD of a wrong password: it was shown, and it wasn't taken.)
+            _ => Err(ProtoError::NotSignedIn(self.refusal(&line))),
         }
     }
 
@@ -1680,6 +1685,11 @@ impl<S: Read + Write> Imap<S> {
     /// about the password do not count. No error text is inspected by the caller.
     pub fn password_was_refused(&self) -> bool {
         self.password_refused
+    }
+
+    /// Whether the last password sign-in put the password on the wire, whatever came back.
+    pub fn password_was_sent(&self) -> bool {
+        self.password_sent
     }
 
     fn password_refusal(&mut self, line: &StatusLine) -> ProtoError {

@@ -74,6 +74,17 @@ impl ProtoError {
         matches!(self, ProtoError::Auth(why) if why.template == oauthbearer::scope_missing_said().template)
     }
 
+    /// What a sign-in that ended with this error came to once the password was `sent`: anything but
+    /// a yes is a sign-in turned away. A connection that was cut off there may be the network's
+    /// doing, so nobody is asked for the password; it waits all the same before it is shown again.
+    pub fn after_password(self, sent: bool) -> ProtoError {
+        match self {
+            ProtoError::Io(why) if sent => ProtoError::SignInBusy(why),
+            ProtoError::Protocol(why) | ProtoError::Rejected(why) if sent => ProtoError::NotSignedIn(why),
+            other => other,
+        }
+    }
+
     /// Why, without the kind of trouble before it.
     pub fn reason(&self) -> &Text {
         match self {

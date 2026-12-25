@@ -681,7 +681,7 @@ pub struct Account {
     pub outgoing_own_sign_in: bool,
     /// The servers that turned the password away lately without saying it is wrong, the incoming
     /// one's and the outgoing one's ([`crate::SignInWait`], #2804). Never the password.
-    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sign_in_wait::read")]
     pub sign_in_waits: Vec<crate::SignInWait>,
     /// Leave filing sent messages to the provider instead of uploading a copy with IMAP APPEND.
     #[serde(skip_serializing_if = "is_false", deserialize_with = "crate::sync::lenient_or_default")]

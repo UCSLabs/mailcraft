@@ -67,7 +67,7 @@ fn a_bad_plain_response_after_a_continuation_is_not_retried_with_login() {
     let mut stream = Script::new(greeting("AUTH=PLAIN", "+ continue\r\nA0001 BAD invalid response\r\n"));
     let mut imap = Imap::connect(&mut stream).unwrap();
     let error = imap.authenticate_password("user@example.org", "invented").unwrap_err();
-    assert!(matches!(error, ProtoError::Rejected(_)));
+    assert!(matches!(error, ProtoError::NotSignedIn(_)));
     assert!(!imap.is_authenticated());
     assert!(!imap.password_was_refused());
     assert_eq!(stream.sent(), format!("A0001 AUTHENTICATE PLAIN\r\n{payload}\r\n"));
@@ -82,7 +82,7 @@ fn a_bad_answer_to_an_inline_password_is_not_retried_with_login() {
     let mut stream = Script::new(greeting("AUTH=PLAIN SASL-IR", "A0001 BAD invalid response\r\n"));
     let mut imap = Imap::connect(&mut stream).unwrap();
     let error = imap.authenticate_password("user@example.org", "invented").unwrap_err();
-    assert!(matches!(error, ProtoError::Rejected(_)));
+    assert!(matches!(error, ProtoError::NotSignedIn(_)));
     assert!(!imap.is_authenticated());
     assert_eq!(stream.sent(), format!("A0001 AUTHENTICATE PLAIN {payload}\r\n"));
 }

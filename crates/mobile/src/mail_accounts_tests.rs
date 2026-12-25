@@ -1001,7 +1001,7 @@ fn each_account_keeps_its_own_trouble() {
     assert!(of(&core, ada).contains("Ada's") && !of(&core, ada).contains("Bea's") && of(&core, bea).contains("Bea's"));
     // Bea's wait is over, and her server lets her in: Ada's trouble stays, hers goes.
     block_on(core.call(move |s| {
-        s.allow_sign_in(bea);
+        s.end_sign_in_wait(bea, false);
         Ok(())
     }))
     .unwrap();
@@ -1028,4 +1028,69 @@ fn there_is_more_on_the_server_when_mail_left_the_phone_and_not_when_it_was_move
     round(&core);
     let there = block_on(core.call(|s| Ok(s.mailbox.messages.values().any(|m| m.subject == "Old")))).unwrap();
     assert_eq!(more_kinds(&core, account).is_empty(), there, "older than the phone keeps");
+}
+
+// ---- third review ----
+
+/// While the incoming server turns the sign-in away, neither a download in the background nor a
+/// background run shows it the password again, and what the owner sends still goes.
+#[test]
+fn only_the_outgoing_server_is_asked_while_the_incoming_one_says_no() {
+    let (imap, smtp) = servers(vec![long(1, "Recent", now() - DAY)]);
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    round(&core);
+    let no = mailcraft_model::sync::SignInNo { said: "LOGIN failed.".into(), ask: true };
+    block_on(core.call(move |s| {
+        s.note_sign_in_no(account, false, &no);
+        Ok(())
+    }))
+    .unwrap();
+    *platform.net.lock().unwrap() = NetworkKind::Online { metered: false, data_saving: false };
+    let connections = imap.world().connections;
+    for _ in 0..20 {
+        core.enqueue_tick();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let _ = block_on(core.background_sync(5_000));
+    assert_eq!(imap.world().connections, connections);
+    let delivered = smtp.world().delivered.len();
+    block_on(core.call(move |s| {
+        let folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+        let to = vec![mailcraft_model::Address::new("Bob", "bob@example.org")];
+        let m = mailcraft_model::Message { account, folder, to, subject: "Goes".into(), ..Default::default() };
+        s.mailbox.add_message(m).map(|_| ()).map_err(|_| crate::CoreError::Internal)
+    }))
+    .unwrap();
+    let _ = block_on(core.background_sync(5_000));
+    assert_eq!((smtp.world().delivered.len(), imap.world().connections), (delivered + 1, connections));
+    let status = block_on(core.sync_status()).unwrap();
+    assert!(status.messages.iter().any(|m| m.contains("LOGIN failed.")), "{:?}", status.messages);
+}
+
+/// The owner puts the password right while a message is fetched with the old one: that no isn't to it.
+#[test]
+fn a_password_typed_during_a_download_does_not_wait_for_the_old_one_s_sake() {
+    let (imap, smtp) = servers(vec![long(1, "Recent", now() - DAY)]);
+    let (core, _) = core();
+    let account = added(&core, &imap, &smtp);
+    round(&core);
+    let gate = Arc::new(std::sync::Barrier::new(2));
+    imap.world().greeting_barrier_after_first = Some(gate.clone());
+    imap.world().password_replies = vec!["NO LOGIN failed.".into(); 2];
+    let recent = id_of(&core, "Recent");
+    assert_eq!(block_on(core.open_message(recent)).unwrap(), OpenState::Fetching);
+    block_on(core.call(move |s| {
+        s.password_typed(account, false);
+        Ok(())
+    }))
+    .unwrap();
+    gate.wait();
+    until(&core, |e| matches!(e, Event::FetchFailed { .. }));
+    assert!(block_on(core.call(move |s| Ok(s.sign_in_trouble(account, false).is_none()))).unwrap());
+    // The same with nothing typed meanwhile.
+    block_on(core.open_message(recent)).unwrap();
+    gate.wait();
+    until(&core, |e| matches!(e, Event::FetchFailed { .. }));
+    assert!(block_on(core.call(move |s| Ok(s.sign_in_trouble(account, false).is_some()))).unwrap());
 }

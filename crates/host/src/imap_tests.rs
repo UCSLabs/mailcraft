@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::account::SyncTotals;
-use mailcraft_engine::sync_driver::ClientIds;
-use mailcraft_model::sync::{SyncResult, Tokens};
+use mailcraft_engine::sync_driver::{ClientIds, SignInFor};
+use mailcraft_model::sync::{SignInNo, SyncResult, Tokens};
 use mailcraft_model::{AccountKind, FolderKind, Id, Mailbox, OAuth, Security, Server};
 use mailcraft_net::fake::{Fake, FakeImap, FakeMailbox, FakeMessage, FakeSmtp, ImapWorld, SmtpWorld};
 use serde_json::json;
@@ -120,7 +120,7 @@ fn until_over(sr: &mut SendReceive, s: &mut Session, c: &Context) -> Taken {
 
 /// A Send/Receive the owner asked for, to its end.
 fn round(sr: &mut SendReceive, s: &mut Session, c: &Context, id: Id) -> Taken {
-    assert!(sr.start_round(s, c, &[id]));
+    assert!(sr.start_round(s, c, &[id], false));
     let step = sr.what_to_run(&host(), s, c);
     assert!(matches!(step, Step::Started { account } if account == id), "{step:?}");
     until_over(sr, s, c)
@@ -188,7 +188,7 @@ fn the_password_is_in_the_store_and_nowhere_else() {
     assert_eq!(sr.take_written_keys(), [key]);
     done(round(&mut sr, &mut s, &c, id));
     assert!(!serde_json::to_string(&s.mailbox).unwrap().contains(PASSWORD));
-    assert!(!format!("{sr:?} {:?}", sr.imap_access(&s, &c, id)).contains(PASSWORD));
+    assert!(!format!("{sr:?} {:?}", sr.imap_access(&s, &c, id, SignInFor::Owner)).contains(PASSWORD));
 
     // Another process (Android ended this one) goes by the store.
     let mut later = SendReceive::new();
@@ -204,7 +204,7 @@ fn a_password_the_store_wont_keep_is_kept_nowhere() {
     let mut sr = SendReceive::new();
     let c = ctx(&store, 10_000.0);
     assert_eq!(sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None), PasswordKept::NotStored);
-    assert!(sr.imap_access(&s, &c, id).is_none() && sr.take_written_keys().is_empty());
+    assert!(sr.imap_access(&s, &c, id, SignInFor::Owner).is_none() && sr.take_written_keys().is_empty());
     // Nor one of an account that isn't there, or an empty one.
     store.full.store(false, Ordering::Relaxed);
     assert_eq!(sr.adopt_password(&mut s, &c, id + 100, PASSWORD.into(), None), PasswordKept::Refused);
@@ -233,7 +233,7 @@ fn a_refused_password_is_forgotten_at_once_and_never_tried_again_by_itself() {
     // The clock's next round leaves the account out; one the owner asks for asks for the password.
     let later = ctx(&store, 10_000_000.0);
     assert!(matches!(sr.what_to_run(&host(), &mut s, &later), Step::LeftOut { why: Left::NoSignIn, .. }));
-    assert!(sr.start_round(&mut s, &later, &[id]));
+    assert!(sr.start_round(&mut s, &later, &[id], false));
     assert!(matches!(sr.what_to_run(&host(), &mut s, &later), Step::Password { account } if account == id));
     assert_eq!(imap.world().connections, connections, "no server was asked");
     // The right one puts it right.
@@ -251,7 +251,7 @@ fn a_removed_accounts_password_never_comes_back() {
     let c = ctx(&store, 10_000.0);
     let mut sr = SendReceive::new();
     sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
-    assert!(sr.start_round(&mut s, &c, &[id]));
+    assert!(sr.start_round(&mut s, &c, &[id], false));
     assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::Started { .. }));
     // Removed while its run is under way.
     let key = secret_key("password", s.mailbox.account(id).unwrap());
@@ -259,7 +259,7 @@ fn a_removed_accounts_password_never_comes_back() {
     store.delete(&key);
     assert!(!sr.busy());
     assert_eq!(sr.take_result(&mut s, &c), Taken::Nothing);
-    assert!(sr.imap_access(&s, &c, id).is_none());
+    assert!(sr.imap_access(&s, &c, id, SignInFor::Owner).is_none());
     assert!(store.kept.lock().unwrap().is_empty());
 }
 
@@ -279,7 +279,7 @@ fn a_run_that_dies_never_sends_a_message_twice() {
     // The message goes, and nothing of the answer is ever taken in.
     let mut sr = SendReceive::new();
     sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
-    assert!(sr.start_round(&mut s, &c, &[id]));
+    assert!(sr.start_round(&mut s, &c, &[id], false));
     assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::Started { .. }));
     for _ in 0..5_000 {
         if !smtp.world().delivered.is_empty() {
@@ -309,7 +309,7 @@ fn nothing_is_sent_when_the_mark_cant_be_written() {
     write(&mut s, id, "Waits");
     let mut sr = SendReceive::new();
     sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
-    assert!(sr.start_round(&mut s, &c, &[id]));
+    assert!(sr.start_round(&mut s, &c, &[id], false));
     assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::LeftOut { why: Left::NotSaved, .. }));
     assert_eq!((smtp.world().connections, imap.world().connections), (0, 0));
     assert_eq!(subjects(&s, FolderKind::Outbox), ["Waits"]);
@@ -347,7 +347,7 @@ fn an_unencrypted_server_or_one_without_starttls_is_never_given_the_password() {
         other => panic!("{other:?}"),
     }
     assert!(!imap.world().log.iter().any(|line| line.contains("LOGIN") || line.contains("AUTHENTICATE")));
-    assert!(sr.imap_access(&s, &c, id).is_some());
+    assert!(sr.imap_access(&s, &c, id, SignInFor::Owner).is_some());
 }
 
 #[test]
@@ -377,7 +377,7 @@ fn an_access_token_goes_the_same_way_renewed_first_and_somebody_elses_stops_the_
         })
     });
     // With no sign-in at all, the owner is asked for one: the provider's page, never a password.
-    assert!(sr.start_round(&mut s, &c, &[id]));
+    assert!(sr.start_round(&mut s, &c, &[id], false));
     assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::SignIn { address, .. } if address == "ada@example.org"));
     assert_eq!(sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None), PasswordKept::Refused);
 
@@ -448,4 +448,69 @@ fn a_sign_in_that_says_nothing_of_the_password_keeps_it_and_the_clocks_rounds_wa
     assert!(matches!(sr.what_to_run(&host(), &mut s, &later), Step::Started { .. }));
     done(until_over(&mut sr, &mut s, &later));
     assert!(s.sign_in_trouble(id, false).is_none());
+}
+
+/// While the incoming server turns the sign-in away, what the owner sends goes all the same, and
+/// nothing else shows it the password; while the outgoing one does, mail comes in and the Outbox waits.
+#[test]
+fn trouble_with_one_server_does_not_hold_up_the_other() {
+    let (imap, smtp) = servers();
+    let (mut s, id) = session(&imap, &smtp);
+    let store = Store::default();
+    let mut sr = SendReceive::new();
+    let c = ctx(&store, 10_000.0);
+    sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
+    done(round(&mut sr, &mut s, &c, id));
+    let no = SignInNo { said: "LOGIN failed.".into(), ask: true };
+    s.note_sign_in_no(id, false, &no);
+    let connections = imap.world().connections;
+    assert!(sr.imap_access(&s, &c, id, SignInFor::Background).is_none(), "nor does a download");
+    // A round it was put in line for before the no is left out.
+    assert!(sr.start_round(&mut s, &c, &[id], true));
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::LeftOut { why: Left::Held, .. }));
+    write(&mut s, id, "Goes at once");
+    let mut later = ctx(&store, 10_000.0 + 60_000.0);
+    later.minutes = 0.0;
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &later), Step::Waiting));
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &later), Step::Started { .. }));
+    done(until_over(&mut sr, &mut s, &later));
+    assert_eq!((smtp.world().delivered.len(), imap.world().connections), (1, connections));
+    assert!(s.sign_in_waits(id, false), "the outgoing server's yes is not the incoming one's");
+    // The other way round.
+    s.end_sign_in_wait(id, false);
+    write(&mut s, id, "Waits");
+    s.clock.now = Some(s.now() + 1);
+    s.note_sign_in_no(id, true, &no);
+    let connections = (imap.world().connections, smtp.world().connections);
+    assert!(sr.start_round(&mut s, &c, &[id], true));
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::Started { .. }));
+    done(until_over(&mut sr, &mut s, &c));
+    assert_eq!((imap.world().connections, smtp.world().connections), (connections.0 + 1, connections.1));
+    assert!(s.sign_in_waits(id, true));
+    // The owner's own Send/Receive goes whole.
+    done(round(&mut sr, &mut s, &c, id));
+    assert_eq!(smtp.world().delivered.len(), 2);
+    assert!(s.sign_in_trouble(id, true).is_none());
+}
+
+/// The owner puts the password right while a run still goes with the old one: its no isn't to the new.
+#[test]
+fn a_password_typed_during_a_run_does_not_wait_for_the_old_one_s_sake() {
+    let (imap, smtp) = servers();
+    let (mut s, id) = session(&imap, &smtp);
+    let store = Store::default();
+    let c = ctx(&store, 10_000.0);
+    let mut sr = SendReceive::new();
+    sr.adopt_password(&mut s, &c, id, "the old one".into(), None);
+    imap.world().password_replies = vec!["NO Login failed".into()];
+    assert!(sr.start_round(&mut s, &c, &[id], false));
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::Started { .. }));
+    sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
+    done_with_errors(until_over(&mut sr, &mut s, &c));
+    assert!(s.sign_in_trouble(id, false).is_none());
+    done(round(&mut sr, &mut s, &c, id));
+}
+
+fn done_with_errors(taken: Taken) {
+    assert!(matches!(&taken, Taken::Done { errors, .. } if !errors.is_empty()), "{taken:?}");
 }

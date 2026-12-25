@@ -804,9 +804,9 @@ impl SyncHost {
         let mut accounts = Vec::new();
         for a in &session.mailbox.accounts {
             let mut messages = inner.last_errors.get(&a.id).cloned().unwrap_or_default();
-            for w in [session.sign_in_trouble(a.id, false), session.outbox_held_by_sign_in(a.id)].into_iter().flatten() {
-                if !w.said.is_empty() && !messages.contains(&w.said) {
-                    add_error(&mut messages, w.said.clone());
+            for said in session.sign_in_troubles(a.id) {
+                if !messages.contains(&said) {
+                    add_error(&mut messages, said);
                 }
             }
             // (The phone has no field for an outgoing password of its own.)
@@ -870,9 +870,7 @@ impl SyncHost {
         for id in accounts {
             // A server that turned the sign-in away, without saying the password is wrong, isn't
             // shown it again by a background run until the wait is over; for the owner it is.
-            if release {
-                session.allow_sign_in(id);
-            } else if session.sign_in_waits(id, false) {
+            if !release && session.quiet_run(id).is_none() {
                 held = true;
                 continue;
             }
@@ -895,7 +893,7 @@ impl SyncHost {
         if !inner.sr.busy() && session.driver.round.queue.is_empty() {
             let secrets = self.host.platform().secrets();
             let ctx = self.context(session, secrets.as_deref());
-            if !inner.sr.start_round(session, &ctx, &supported) {
+            if !inner.sr.start_round(session, &ctx, &supported, !release) {
                 return refused("Send/Receive isn't available now.");
             }
             // A round still open (waiting for its calendar's or to-dos' job) keeps what it found:

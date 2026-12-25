@@ -34,6 +34,8 @@ pub struct Smtp<S> {
     /// The last [`send`](Smtp::send) got as far as writing the message after `DATA`: from then on
     /// the server may have it, whatever comes back (or doesn't).
     handed_over: bool,
+    /// The last [`auth`](Smtp::auth) put the password on the wire.
+    password_sent: bool,
 }
 
 /// What the server offered in its answer to EHLO.
@@ -94,6 +96,7 @@ impl<S: Read + Write> Smtp<S> {
             sasl_failure: None,
             refusal: None,
             handed_over: false,
+            password_sent: false,
         }
     }
 
@@ -153,11 +156,13 @@ impl<S: Read + Write> Smtp<S> {
             return Err(ProtoError::Auth(said!("the user name or password has a character that can't be sent")));
         }
         self.secrets.add(password);
+        self.password_sent = false;
         if self.ext.auth_plain {
             let payload = STANDARD.encode(format!("\0{user}\0{password}"));
             self.secrets.add(&payload);
             let line = format!("AUTH PLAIN {payload}");
             let reply = if line.len() <= MAX_COMMAND {
+                self.password_sent = true;
                 self.secret_command(&line, "AUTH PLAIN ***")?
             } else {
                 // Too long for one line: wait for the server to ask (RFC 4954 §4).
@@ -165,6 +170,7 @@ impl<S: Read + Write> Smtp<S> {
                 if ask.code != 334 {
                     return Err(self.password_refused(&ask));
                 }
+                self.password_sent = true;
                 self.secret_command(&payload, "***")?
             };
             return self.password_verdict(&reply);
@@ -180,10 +186,16 @@ impl<S: Read + Write> Smtp<S> {
             }
             let encoded = STANDARD.encode(password);
             self.secrets.add(&encoded);
+            self.password_sent = true;
             let reply = self.secret_command(&encoded, "***")?;
             return self.password_verdict(&reply);
         }
         Err(ProtoError::SignInBusy(said!("the server offers no way to sign in with a password")))
+    }
+
+    /// Whether the last [`auth`](Self::auth) put the password on the wire, whatever came back.
+    pub fn password_was_sent(&self) -> bool {
+        self.password_sent
     }
 
     /// AUTH XOAUTH2: an OAuth access token in place of a password. A server that doesn't offer

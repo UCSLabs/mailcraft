@@ -412,3 +412,54 @@ fn an_outgoing_server_that_says_no_for_another_reason_holds_up_only_what_is_sent
     assert!(result.sent.is_empty() && smtp.world().delivered.is_empty());
     assert_eq!((result.errors.len(), smtp.world().connections, imap.world().connections), (1, 1, 1), "{:?}", result.errors);
 }
+
+/// Third review: the server answers a password with BAD (or anything but NO). Is the run's answer one
+/// that makes the next automatic try wait?
+#[test]
+fn r3_a_password_answered_with_bad_is_an_unclear_sign_in_too() {
+    for plain in [false, true] {
+        let imap = peer(&["BAD Invalid user name or password"], plain);
+        let (result, _) = run(&request(imap.port), limits(Duration::from_millis(20)), &AtomicBool::new(false), false);
+        assert!(result.auth_refused == Some(true) || result.sign_in_unclear.is_some(), "{:?} {:?}", result.auth_refused, result.errors);
+    }
+}
+
+/// The server hangs up on the password, or the network does: it may be good, so nobody is asked for
+/// another, and it waits before it is shown again. Before the password went out it is only trouble with
+/// the connection.
+#[test]
+fn hanging_up_on_a_password_is_a_sign_in_turned_away_that_asks_nobody() {
+    for plain in [false, true] {
+        let imap = peer(&["DROP"], plain);
+        let (result, _) = run(&request(imap.port), limits(Duration::from_millis(20)), &AtomicBool::new(false), false);
+        let no = result.sign_in_unclear.unwrap();
+        assert_eq!((result.auth_refused, no.ask, imap.world().connections), (Some(false), false, 1), "{:?}", result.errors);
+    }
+    let imap = peer(&[], true);
+    imap.world().sasl_ir = false;
+    imap.world().hang_up_on = Some("AUTHENTICATE".into());
+    let (result, _) = run(&request(imap.port), limits(Duration::from_millis(20)), &AtomicBool::new(false), false);
+    assert!(result.sign_in_unclear.is_none() && !result.errors.is_empty(), "{result:?}");
+    // The outgoing server.
+    let imap = peer(&[], false);
+    let smtp = Fake::smtp(SmtpWorld { auth: true, refused_sign_in: "DROP".into(), ..Default::default() });
+    let mut request = request(imap.port);
+    request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+    request.outbox = vec![Message { id: 41, to: vec![Address::new("", "recipient@example.org")], subject: "Waits".into(), ..Default::default() }];
+    let (result, _) = run(&request, limits(Duration::from_millis(20)), &AtomicBool::new(false), true);
+    assert_eq!(result.smtp_sign_in_unclear.map(|no| no.ask), Some(false), "{:?}", result.errors);
+}
+
+/// A run that only sends leaves the incoming server alone, and the copy for Sent goes up with a later one.
+#[test]
+fn a_run_that_only_sends_never_signs_in_to_the_incoming_server() {
+    let imap = peer(&[], false);
+    let smtp = Fake::smtp(SmtpWorld { user: "user@example.org".into(), password: PASSWORD.into(), auth: true, ..Default::default() });
+    let mut request = request(imap.port);
+    request.send_only = true;
+    request.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+    request.outbox = vec![Message { id: 41, to: vec![Address::new("", "recipient@example.org")], subject: "Goes".into(), ..Default::default() }];
+    let (result, _) = run(&request, limits(Duration::from_millis(20)), &AtomicBool::new(false), false);
+    assert_eq!((result.errors, result.sent, result.unfiled, result.signed_in), (vec![], vec![41], vec![], false));
+    assert_eq!((smtp.world().delivered.len(), imap.world().connections), (1, 0));
+}

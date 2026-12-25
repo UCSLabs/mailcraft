@@ -34,13 +34,26 @@ pub struct SignInWait {
     pub said: String,
     /// The password may be the reason: the owner is asked for it.
     pub ask: bool,
-    /// The owner was asked already.
-    pub asked: bool,
     /// How many times in a row.
     pub tries: u32,
     /// When it last said so, and until when nothing shows it the password by itself (Unix seconds).
     pub since: i64,
     pub until: i64,
+}
+
+/// How long the wait is after `tries` before it, `most` at most.
+pub fn wait_after(tries: u32, most: i64) -> i64 {
+    FIRST_WAIT.saturating_mul(1 << tries.min(10)).min(most)
+}
+
+/// The waits of an account read from a file, which can say anything: the owner is shown their words.
+pub(crate) fn read<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<SignInWait>, D::Error> {
+    let mut waits: Vec<SignInWait> = crate::sync::lenient_list(from)?;
+    waits.truncate(2);
+    for w in &mut waits {
+        w.said = mailcraft_names::shown(&w.said, MOST_SAID);
+    }
+    Ok(waits)
 }
 
 impl SignInWait {
@@ -52,6 +65,11 @@ impl SignInWait {
 }
 
 impl Account {
+    /// Whether the account's mail servers are shown a password, and no token.
+    pub fn signs_in_with_password(&self) -> bool {
+        self.oauth.is_none() && self.goa.is_none()
+    }
+
     /// The incoming server, or the `outgoing` one, and the name it knows the owner by.
     pub fn sign_in_server(&self, outgoing: bool) -> String {
         let (server, login) = if outgoing { (&self.outgoing, self.outgoing_login()) } else { (&self.incoming, self.login()) };
@@ -61,7 +79,8 @@ impl Account {
     /// What the incoming server, or the `outgoing` one, last said to the password, while it hasn't
     /// let it in since.
     pub fn sign_in_trouble(&self, outgoing: bool) -> Option<&SignInWait> {
-        self.sign_in_waits.iter().find(|w| w.outgoing == outgoing).filter(|w| w.server == self.sign_in_server(outgoing))
+        let wait = self.sign_in_waits.iter().find(|w| w.outgoing == outgoing);
+        wait.filter(|_| self.signs_in_with_password()).filter(|w| w.server == self.sign_in_server(outgoing))
     }
 
     /// Whether nothing that starts by itself may show that server the password at `now`.
@@ -72,18 +91,16 @@ impl Account {
     /// The server turned the password away again, saying `no`.
     pub fn note_sign_in_no(&mut self, outgoing: bool, no: &SignInNo, now: i64) {
         let before = self.sign_in_trouble(outgoing);
-        let (tries, asked) = before.map_or((0, false), |w| (w.tries, w.asked));
+        let tries = before.map_or(0, |w| w.tries);
         let most = if outgoing || !no.ask { MOST_WAIT_SHORT } else { MOST_WAIT };
-        let wait = FIRST_WAIT.saturating_mul(1 << tries.min(10)).min(most);
         let wait = SignInWait {
             outgoing,
             server: self.sign_in_server(outgoing),
-            said: no.said.chars().take(MOST_SAID).collect(),
+            said: mailcraft_names::shown(&no.said, MOST_SAID),
             ask: no.ask,
-            asked,
             tries: tries.saturating_add(1),
             since: now,
-            until: now.saturating_add(wait),
+            until: now.saturating_add(wait_after(tries, most)),
         };
         self.end_sign_in_wait(outgoing);
         self.sign_in_waits.push(wait);

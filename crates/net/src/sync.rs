@@ -194,6 +194,7 @@ pub(crate) fn sync_as(request: &SyncRequest, limits: Limits, host: Host, cancel:
         asked: 0,
         counted: 0,
         reconnects: 0,
+        let_in: false,
         body_batches: true,
         room: request.device,
         unread: 0,
@@ -241,6 +242,8 @@ pub(crate) struct Run<'a> {
     counted: u32,
     /// How many times the run replaced a broken connection (#1581).
     pub(crate) reconnects: usize,
+    /// The incoming server took the password in this run.
+    let_in: bool,
     /// Whether this server has accepted batched message fetches so far this run.
     body_batches: bool,
     /// What a device that can't hold a whole mailbox still has room for ([`SyncRequest::device`]).
@@ -358,7 +361,7 @@ impl Run<'_> {
             if self.out.auth_refused != Some(true) {
                 self.out.auth_refused = Some(false);
             }
-        } else if error.is_refused_sign_in() {
+        } else if error.is_refused_sign_in() && !self.let_in {
             self.out.auth_refused = Some(true);
         }
     }
@@ -371,8 +374,12 @@ impl Run<'_> {
         } else {
             self.note_auth_error(error);
             let said = because(what, error);
+            // (A password the server took earlier in the run is not what it says no to now.)
+            if self.let_in && error.is_refused_sign_in() {
+                self.out.sign_in_unclear = Some(SignInNo { said: said.to_string(), ask: false });
+            }
             if let Some(ask) = error.unclear_sign_in() {
-                self.out.sign_in_unclear = Some(SignInNo { said: said.to_string(), ask });
+                self.out.sign_in_unclear = Some(SignInNo { said: said.to_string(), ask: ask && !self.let_in });
             }
             self.out.problem(said);
         }
@@ -836,10 +843,16 @@ fn open_imap_attempt<'a>(
             // Only the first attempt may fall back to LOGIN: a retry after a refusal keeps the mechanism.
             let result = imap.authenticate_password_with(user, secret, expected_plain.is_none());
             *password_refused = imap.password_was_refused().then_some(plain);
-            result?;
+            result.map_err(|e| after_password(e, imap.password_was_sent()))?;
         }
     }
     Ok(imap)
+}
+
+/// [`ProtoError::after_password`], but for a sign-in that was called off here.
+pub(crate) fn after_password(error: ProtoError, sent: bool) -> ProtoError {
+    let stopped = matches!(&error, ProtoError::Io(why) if why.to_string() == transport::STOPPED);
+    error.after_password(sent && !stopped)
 }
 
 /// How a token from an own identity provider is given to a server that offers OAUTHBEARER
@@ -1177,11 +1190,17 @@ fn exchange<'a>(run: &mut Run<'a>, sent: &[Message], host: Host) -> Option<Imap<
     if run.cancelled() && owed.is_empty() {
         return None;
     }
+    // (That server isn't to be signed in to: it is as when it can't be reached.)
+    if request.send_only {
+        run.out.unfiled.extend(lost);
+        return None;
+    }
     run.hand_over(SyncStep::new(SyncStage::Connecting, "", 0, 0));
     let watched = owed.is_empty().then_some(run.cancel);
     let mut imap = match open_initial_imap(request, &run.limits, watched, run.cancel) {
         Ok(imap) => {
             run.out.signed_in = true;
+            run.let_in = request.account.oauth.is_none();
             imap
         }
         Err(e) => {
@@ -2419,7 +2438,7 @@ impl FolderSync<'_> {
         if delta.complete {
             let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
             let (gaps, from) = (merged_gaps(delta.uid_gaps.clone().unwrap_or_default()), delta.uid_from);
-            let not_here = present.keys().copied().filter(|uid| !known.contains(uid) && !came.contains(uid) && !self.given_up(*uid));
+            let not_here = present.keys().copied().filter(|uid| !known.contains(uid) && !came.contains(uid) && (reset || !self.given_up(*uid)));
             let waits = |uid: &u32| oldest.is_some_and(|oldest| *uid >= oldest) && (*uid < from || in_gaps(&gaps, *uid));
             delta.not_here = Some((count(not_here.clone().count()), count(not_here.filter(waits).count())));
         }

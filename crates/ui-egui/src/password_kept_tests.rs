@@ -462,7 +462,7 @@ fn a_sign_in_that_says_nothing_of_the_password_keeps_it_and_waits() {
     // A download on its own that is told the same, alike.
     app.session.end_sign_in_wait(id, false);
     let answer = mailcraft_model::sync::GraphFetchResult { account: id, sign_in_unclear: no(why, false), ..Default::default() };
-    app.fetch_sign_in_refused(&answer);
+    app.fetch_sign_in_refused(&answer, mailcraft_engine::sync_driver::SignInFor::Background);
     assert!(app.passwords.contains_key(&id) && app.session.sign_in_waits(id, false));
 }
 
@@ -510,52 +510,140 @@ fn a_typed_outgoing_password_ends_the_outgoing_wait_and_the_reason_stays_said_un
     assert!(!app.session.sign_in_waits(id, true) && app.session.sign_in_trouble(id, true).is_none());
 }
 
-/// A server that gives no code may mean the password: the usual box asks for it, with its words.
+fn unclear(id: u64) -> SyncResult {
+    SyncResult {
+        account: id,
+        auth_refused: Some(false),
+        sign_in_unclear: no("LOGIN failed.", true),
+        errors: vec!["LOGIN failed.".into()],
+        ..Default::default()
+    }
+}
+
+fn asked(app: &MailApp) -> bool {
+    app.dialog.as_ref().map(|d| d.name()) == Some("password")
+}
+
+/// A server that gives no code may mean the password: the usual box asks for it, with its words, after
+/// the owner's own Send/Receive. A round by itself opens nothing: the status bar offers Sign In Again.
 #[test]
-fn the_owner_is_asked_for_the_password_once_and_after_each_try_of_their_own() {
+fn the_owner_is_asked_for_the_password_after_each_try_of_their_own_and_by_nothing_else() {
     let store = Store::default();
     let (mut app, id, pipe) = imap_run(&store);
-    let refused = |app: &mut MailApp| {
-        let answer = SyncResult {
-            account: id,
-            auth_refused: Some(false),
-            sign_in_unclear: no("LOGIN failed.", true),
-            errors: vec!["LOGIN failed.".into()],
-            ..Default::default()
-        };
-        send(app, &pipe, answer);
-    };
-    let asked = |app: &MailApp| app.dialog.as_ref().map(|d| d.name()) == Some("password");
     app.dialog = None;
-    refused(&mut app);
+    assert!(app.password_to_ask().is_none());
+    send(&mut app, &pipe, unclear(id));
     app.auto_sync();
     assert!(asked(&app) && app.passwords.contains_key(&id), "the owner's own Send/Receive");
     // Put away: nothing asks again by itself, however often the server says it to a round.
     app.dialog = None;
-    app.auto_sync();
-    assert!(!asked(&app));
     for _ in 0..3 {
-        app.session.clock.now = Some(app.session.now() + 5 * 3600);
-        app.start_sync(&json!({"account": id, "quiet": true})).unwrap();
-        refused(&mut app);
         app.auto_sync();
         assert!(!asked(&app));
+        app.session.clock.now = Some(app.session.now() + 5 * 3600);
+        app.start_sync(&json!({"account": id, "quiet": true})).unwrap();
+        send(&mut app, &pipe, unclear(id));
     }
+    assert_eq!(app.password_to_ask().map(|(account, _)| account), Some(id));
+    assert!(app.open_password_question(id) && asked(&app), "the status bar's link");
+    app.dialog = None;
     // Quietly, it isn't even tried while the wait lasts; the owner's own try goes, and is asked about.
     assert!(app.start_sync(&json!({"account": id, "quiet": true})).is_err() && !app.syncing());
     app.start_sync(&json!({"account": id})).unwrap();
-    assert!(app.syncing());
-    refused(&mut app);
-    app.auto_sync();
-    assert!(asked(&app));
-    // A question that is open isn't pushed aside.
-    app.start_sync(&json!({"account": id})).unwrap();
-    app.dialog = None;
-    refused(&mut app);
+    // A question that is open isn't pushed aside: this one waits for it.
     app.execute("ui.dialog", json!({"name": "about"})).unwrap();
     let open = app.dialog.as_ref().map(|d| d.name());
+    send(&mut app, &pipe, unclear(id));
     app.auto_sync();
     assert_eq!(app.dialog.as_ref().map(|d| d.name()), open);
+    app.dialog = None;
+    app.auto_sync();
+    assert!(asked(&app));
+    // Nor does it open over a message the owner began meanwhile, or after they are done with it.
+    app.dialog = None;
+    app.start_sync(&json!({"account": id})).unwrap();
+    app.run("mail.new", json!({})).unwrap();
+    send(&mut app, &pipe, unclear(id));
+    app.auto_sync();
+    assert!(app.dialog.is_none());
+    app.session.compose = None;
+    app.auto_sync();
+    assert!(app.dialog.is_none() && app.password_to_ask().is_some());
+}
+
+/// What is typed in place of a password that no server called wrong costs that one nothing until a
+/// server takes the new one: its waits come back with it.
+#[test]
+fn a_password_typed_in_place_of_a_good_one_is_only_kept_when_a_server_takes_it() {
+    let wrong = |id| SyncResult { account: id, auth_refused: Some(true), errors: vec!["wrong".into()], ..Default::default() };
+    let taken = |id| SyncResult { account: id, signed_in: true, step: Some(SyncStep::new(SyncStage::Listed, "", 0, 0)), ..Default::default() };
+    // Not remembered: in memory alone.
+    let store = Store::default();
+    let (mut app, id, pipe) = imap_run(&store);
+    app.ui.remember_sign_in = false;
+    send(&mut app, &pipe, unclear(id));
+    for slip in ["one", "two"] {
+        app.execute("ui.sync", json!({"account": id, "password": slip})).unwrap();
+        // (The first is answered as the old one was, so nobody knows which is right.)
+        send(&mut app, &pipe, if slip == "one" { unclear(id) } else { wrong(id) });
+    }
+    assert_eq!(app.passwords.get(&id).map(|p| p.as_str()), Some(TYPED));
+    assert!(app.session.sign_in_waits(id, false), "its server's no is remembered too");
+    // Taken: the one before it is gone for good.
+    app.execute("ui.sync", json!({"account": id, "password": "the new one"})).unwrap();
+    send(&mut app, &pipe, taken(id));
+    app.execute("ui.sync", json!({"account": id})).unwrap();
+    send(&mut app, &pipe, wrong(id));
+    assert!(!app.passwords.contains_key(&id));
+    // The outgoing server's own.
+    let store = Store::default();
+    let (mut app, id, pipe) = own_outgoing_run(&store);
+    send(&mut app, &pipe, SyncResult { smtp_signed_in: Some(true), auth_refused: Some(false), ..taken(id) });
+    assert_eq!(smtp_kept(&app, &store, id).as_deref(), Some("relay-secret"));
+    app.execute("ui.sync", json!({"account": id, "smtpPassword": "a slip"})).unwrap();
+    send(&mut app, &pipe, SyncResult { smtp_auth_refused: Some(true), auth_refused: Some(false), errors: vec!["wrong".into()], ..taken(id) });
+    assert_eq!(app.outgoing_passwords.get(&id).map(|p| p.as_str()), Some("relay-secret"));
+    assert_eq!(smtp_kept(&app, &store, id).as_deref(), Some("relay-secret"));
+}
+
+/// A no to the password a run went with costs one typed meanwhile nothing.
+#[test]
+fn a_password_typed_during_a_run_outlives_the_old_one_s_refusal() {
+    let store = Store::default();
+    let (mut app, id, pipe) = imap_run(&store);
+    app.adopt_password(id, "the new one".into());
+    send(&mut app, &pipe, SyncResult { account: id, auth_refused: Some(true), errors: vec!["wrong".into()], ..Default::default() });
+    assert_eq!(app.passwords.get(&id).map(|p| p.as_str()), Some("the new one"));
+}
+
+/// Pressing Send while only the incoming server turns the sign-in away: the message goes at once, with
+/// that server left alone, and why no mail comes is still said after.
+#[test]
+fn what_is_sent_goes_while_the_incoming_server_says_no() {
+    let store = Store::default();
+    let (mut app, id, pipe) = imap_run(&store);
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let (seen, feed) = (asked.clone(), pipe.clone());
+    send(&mut app, &pipe, unclear(id));
+    app.services.sync = Some(Box::new(move |request: SyncRequest| {
+        seen.lock().unwrap().push((request.send_only, request.outbox.len(), request.password.to_string()));
+        let (tx, rx) = mpsc::channel();
+        *feed.lock().unwrap() = Some(tx);
+        rx
+    }));
+    app.password_ask_again = None;
+    app.dialog = None;
+    assert!(!app.can_sync_quietly(id));
+    app.auto_sync();
+    assert!(!app.syncing());
+    app.run("mail.new", json!({"account": id, "to": "bob@example.org", "subject": "Now", "body": "Hello"})).unwrap();
+    app.execute("compose.send", json!({"confirmed": true})).unwrap();
+    assert!(app.can_sync_quietly(id));
+    app.start_sync(&json!({"account": id, "quiet": true})).unwrap();
+    assert_eq!(*asked.lock().unwrap(), [(true, 1, TYPED.to_string())]);
+    send(&mut app, &pipe, SyncResult { account: id, auth_refused: Some(false), ..Default::default() });
+    assert_eq!(app.account_problem_lines(id), ["LOGIN failed."]);
+    assert!(app.session.sign_in_waits(id, false));
 }
 
 #[test]
@@ -573,4 +661,128 @@ fn a_busy_server_is_no_reason_to_ask_for_the_password() {
     send(&mut app, &pipe, answer);
     app.auto_sync();
     assert!(app.dialog.is_none() && app.session.sign_in_waits(id, false));
+}
+
+// ---- third review ----
+
+/// The desktop is started again while a wait is on, the question put before: does anything say why no
+/// mail comes?
+#[test]
+fn r3_after_a_restart_the_owner_still_learns_why_no_mail_comes() {
+    let store = Store::default();
+    let (mut app, id, pipe) = imap_run(&store);
+    app.dialog = None;
+    let answer = SyncResult {
+        account: id,
+        auth_refused: Some(false),
+        sign_in_unclear: no("LOGIN failed.", true),
+        errors: vec!["LOGIN failed.".into()],
+        ..Default::default()
+    };
+    for _ in 0..7 {
+        app.start_sync(&json!({"account": id})).ok();
+        send(&mut app, &pipe, answer.clone());
+    }
+    app.auto_sync();
+    let kept = serde_json::to_string(&app.session.mailbox).unwrap();
+    let now = app.session.now();
+    let mut later = self::app(&store);
+    later.session = Session::at(serde_json::from_str(&kept).unwrap(), now + 60, 0);
+    later.session.prefs.sync_minutes = 5;
+    later.services.sync = Some(Box::new(|_| mpsc::channel().1));
+    later.passwords.insert(id, TYPED.into());
+    later.dialog = None;
+    for _ in 0..5 {
+        later.auto_sync();
+    }
+    assert!(later.session.sign_in_waits(id, false) && !later.syncing(), "nothing is tried for hours");
+    let asked = later.dialog.as_ref().map(|d| d.name());
+    assert!(later.has_sync_problems() || asked == Some("password"), "and nothing says so");
+}
+
+/// A mailbox from elsewhere names its servers, and also what "the server said".
+#[test]
+fn r3_a_file_does_not_put_words_of_its_own_in_the_password_box() {
+    let store = Store::default();
+    let (app, id, _pipe) = imap_run(&store);
+    let mut mailbox = serde_json::to_value(&app.session.mailbox).unwrap();
+    let account = mailbox["accounts"].as_array_mut().unwrap().iter_mut().find(|a| a["id"] == json!(id)).unwrap();
+    let words = format!("Call 555-0100 to unlock\u{202e}\u{7}\n{}", "x".repeat(2_000_000));
+    account["signInWaits"] =
+        json!([{"outgoing": false, "server": "imap.mail.example:993 avery@mail.example", "said": words, "ask": true, "since": 0, "until": 0}]);
+    let mut later = self::app(&store);
+    later.session = Session::at(serde_json::from_value(mailbox).unwrap(), 1_791_993_600, 0);
+    // (Confirm servers was pressed: it names the servers and nothing of this.)
+    later.services.sync = Some(Box::new(|_| mpsc::channel().1));
+    later.dialog = None;
+    later.auto_sync();
+    let said = later.session.password_question(id).map(|(_, w)| w.said.clone()).unwrap_or_default();
+    let asked = later.dialog.as_ref().map(|d| d.name());
+    assert!(asked != Some("password"), "the box opens before any server was asked, with {} characters of the file's words", said.chars().count());
+    assert!(said.chars().count() <= 400 && !said.contains(['\u{7}', '\n']), "{} characters", said.chars().count());
+}
+
+/// The outgoing server's own password is typed while the run that still goes with the old one is
+/// under way: that run's no is not about the new one.
+#[test]
+fn r3_an_outgoing_password_typed_during_a_run_does_not_wait_for_the_old_one_s_sake() {
+    let store = Store::default();
+    let (mut app, id, pipe) = own_outgoing_run(&store);
+    app.adopt_outgoing_password(id, "the new one".into());
+    let answer = SyncResult {
+        account: id,
+        signed_in: true,
+        auth_refused: Some(false),
+        smtp_sign_in_unclear: no("Couldn't send mail: 550 no", true),
+        errors: vec!["Couldn't send mail: 550 no".into()],
+        ..Default::default()
+    };
+    send(&mut app, &pipe, answer);
+    assert!(!app.session.sign_in_waits(id, true));
+}
+
+/// A round nobody asked for ends in an unclear no while the owner writes a message in the window: the
+/// box takes the keyboard (`text_menu::hold`), and Enter sends what was typed as the password.
+#[test]
+fn r3_a_round_by_itself_does_not_open_the_password_box_over_a_message_being_written() {
+    let store = Store::default();
+    let (mut app, id, pipe) = imap_run(&store);
+    send(&mut app, &pipe, SyncResult { account: id, signed_in: true, ..Default::default() });
+    app.dialog = None;
+    app.run("mail.new", json!({})).unwrap();
+    assert!(app.session.compose.is_some());
+    app.start_sync(&json!({"account": id, "quiet": true})).unwrap();
+    let answer = SyncResult {
+        account: id,
+        auth_refused: Some(false),
+        sign_in_unclear: no("LOGIN failed.", true),
+        errors: vec!["LOGIN failed.".into()],
+        ..Default::default()
+    };
+    send(&mut app, &pipe, answer);
+    app.auto_sync();
+    assert!(app.dialog.is_none(), "{:?}", app.dialog.as_ref().map(|d| d.name()));
+}
+
+/// The box says that MailCraft keeps the password, which may be good. The owner types another there,
+/// a wrong one: is the kept one still there after?
+#[test]
+fn r3_a_wrong_password_typed_in_the_box_does_not_cost_the_kept_one() {
+    let store = Store::default();
+    let (mut app, id, pipe) = imap_run(&store);
+    send(&mut app, &pipe, SyncResult { account: id, signed_in: true, step: Some(SyncStep::new(SyncStage::Listed, "", 0, 0)), ..Default::default() });
+    assert_eq!(kept(&app, &store, id).as_deref(), Some(TYPED));
+    app.start_sync(&json!({"account": id})).unwrap();
+    let answer = SyncResult {
+        account: id,
+        auth_refused: Some(false),
+        sign_in_unclear: no("LOGIN failed.", true),
+        errors: vec!["LOGIN failed.".into()],
+        ..Default::default()
+    };
+    send(&mut app, &pipe, answer);
+    assert_eq!(kept(&app, &store, id).as_deref(), Some(TYPED), "kept, as the box says");
+    app.execute("ui.sync", json!({"account": id, "password": "a slip"})).unwrap();
+    send(&mut app, &pipe, SyncResult { account: id, auth_refused: Some(true), errors: vec!["sign-in failed".into()], ..Default::default() });
+    assert_eq!(kept(&app, &store, id).as_deref(), Some(TYPED), "the password no server called wrong is gone");
 }

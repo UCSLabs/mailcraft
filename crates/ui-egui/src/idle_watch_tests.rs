@@ -671,9 +671,39 @@ fn r2_the_watch_minds_the_wait_after_an_unclear_sign_in() {
         }
     }
     assert_eq!(host.lock().unwrap().asked.len(), 1, "the watch signed in again");
-    assert_eq!(tried, [5, 15, 35, 75, 155, 315], "longer and longer");
+    // (The first at once: a no to the watch says nothing of a run.)
+    assert_eq!(tried, [1, 6, 16, 36, 76, 156, 316], "longer and longer");
     // Let in, it is watched again.
     app.session.end_sign_in_wait(account, false);
     app.idle_tick();
     assert_eq!(host.lock().unwrap().asked.len(), 2);
+}
+
+/// Third review: a server that allows one connection says no to the watch alone, and lets every
+/// Send/Receive in. How long do rounds and what the owner sends stand still for the watch's sake?
+#[test]
+fn r3_a_server_that_only_refuses_the_watch_does_not_hold_up_send_and_receive() {
+    let (mut app, account, host) = window();
+    app.session.clock.now = Some(1_791_993_600);
+    app.session.prefs.sync_minutes = 5;
+    app.services.sync = Some(Box::new(|_| mpsc::channel().1));
+    app.passwords.insert(account, "good".into());
+    let (began, mut held) = (app.session.now(), 0);
+    for minute in 0..6 * 60 {
+        app.session.clock.now = Some(began + minute * 60);
+        app.idle_tick();
+        let asked = host.lock().unwrap().asked.len();
+        if app.idle.watching(account) {
+            host.lock().unwrap().say.last().unwrap().0.send(IdleNote::Ended(IdleEnd::Refused)).unwrap();
+            app.idle_tick();
+        }
+        if app.can_sync_quietly(account) {
+            // The round goes, and the server lets it in.
+            app.session.end_sign_in_wait(account, false);
+        } else {
+            held += 1;
+        }
+        let _ = asked;
+    }
+    assert!(held == 0, "{held} of 360 minutes nothing was sent or received, {} watches", host.lock().unwrap().asked.len());
 }

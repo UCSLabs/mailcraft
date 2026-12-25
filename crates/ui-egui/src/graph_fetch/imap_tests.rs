@@ -137,14 +137,47 @@ fn a_password_the_imap_server_refused_is_not_tried_again_this_session() {
     assert!(app.jmap_refused.contains(&account) && !app.passwords.contains_key(&account));
     // Every round after it, the background and the opened message alike: no way to fetch, the
     // password the window still held or typed again before is no good either.
-    assert!(way(&app, account).is_none());
+    assert!(way(&app, account, SignInFor::Owner).is_none());
     app.passwords.insert(account, "hunter2".into());
-    assert!(way(&app, account).is_none());
+    assert!(way(&app, account, SignInFor::Owner).is_none());
     app.drive_fetch();
     assert!(jobs.lock().unwrap().is_empty());
     // The owner signs in again (a Send/Receive's password, or account setup's): it is asked anew.
     app.adopt_password(account, "hunter3".into());
-    assert!(matches!(way(&app, account), Some(Way::Imap(secret)) if secret == "hunter3"));
+    assert!(matches!(way(&app, account, SignInFor::Owner), Some(Way::Imap(secret)) if secret == "hunter3"));
+}
+
+/// The owner types another password while a message is fetched with the old one: its refusal costs the
+/// new one nothing.
+#[test]
+fn a_password_typed_during_a_download_outlives_the_old_one_s_refusal() {
+    let (mut app, waiting, jobs) = window(true);
+    let account = app.session.mailbox.message(waiting).unwrap().account;
+    app.session.sel.messages = vec![waiting];
+    app.drive_fetch();
+    app.adopt_password(account, "hunter3".into());
+    let (_, tx) = jobs.lock().unwrap().pop().unwrap();
+    tx.send(GraphFetchResult { account, email: "ada@mail.example".into(), auth_refused: true, ..Default::default() }).unwrap();
+    app.drive_fetch();
+    assert!(!app.jmap_refused.contains(&account));
+    assert_eq!(app.passwords.get(&account).map(|p| p.as_str()), Some("hunter3"));
+}
+
+/// After a no that doesn't call the password wrong (#2804), only what the owner opens shows it again:
+/// the background waits until a round was let in.
+#[test]
+fn the_background_waits_while_the_server_turns_the_sign_in_away() {
+    let (mut app, waiting, jobs) = window(true);
+    let account = app.session.mailbox.message(waiting).unwrap().account;
+    app.session.note_sign_in_no(account, false, &mailcraft_model::sync::SignInNo { said: "LOGIN failed.".into(), ask: true });
+    assert!(way(&app, account, SignInFor::Background).is_none());
+    assert!(matches!(way(&app, account, SignInFor::Owner), Some(Way::Imap(_))));
+    // Let in by what the owner opened, it goes on.
+    app.session.sel.messages = vec![waiting];
+    app.drive_fetch();
+    answer(&jobs);
+    app.drive_fetch();
+    assert!(matches!(way(&app, account, SignInFor::Background), Some(Way::Imap(_))));
 }
 
 /// A server that cannot be reached, or fails some other way, is no refusal: it is asked again.

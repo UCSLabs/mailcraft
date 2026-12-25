@@ -41,7 +41,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 
 use mailcraft_engine::Session;
-use mailcraft_engine::sync_driver::{ClientIds, MailRefusal, MailStart, Next, Waiting, plan_graph_mail};
+use mailcraft_engine::sync_driver::{ClientIds, MailRefusal, MailStart, Next, SignInFor, Waiting, plan_graph_mail};
 use mailcraft_model::secret::Secret;
 use mailcraft_model::sync::{GraphMailResult, SyncPhase, SyncResult, Tokens};
 use mailcraft_model::{Account, AccountKind, Id, OAuth};
@@ -562,18 +562,20 @@ impl SendReceive {
     /// What a job of an IMAP account signs in with: its password, or its provider's access token
     /// (one of this session that is good for the whole of a run, else the refresh token to renew
     /// it from, on the job's thread). `None` when there is nothing to sign in with, the account
-    /// isn't one a round may include, Work Offline is on, or the mailbox is unconfirmed or its data
-    /// removed.
-    pub fn imap_access(&mut self, session: &Session, ctx: &Context, account: Id) -> Option<Credential> {
+    /// isn't one a round may include, its server turned the sign-in away lately and may not be asked
+    /// for `by` yet, Work Offline is on, or the mailbox is unconfirmed or its data removed.
+    pub fn imap_access(&mut self, session: &Session, ctx: &Context, account: Id, by: SignInFor) -> Option<Credential> {
         self.follow_opening(session);
         if session.prefs.offline || ctx.held() || !self.eligible(session, account) {
             return None;
         }
-        self.imap_credential(session, ctx, account)
+        self.imap_credential(session, ctx, account, by)
     }
 
-    fn imap_credential(&self, session: &Session, ctx: &Context, account: Id) -> Option<Credential> {
-        let a = session.mailbox.account(account).filter(|a| over_imap(a))?;
+    /// The one place a password is taken out to sign in to a mail server with: nothing for one that
+    /// may not be shown it now ([`Session::may_sign_in`], #2804).
+    fn imap_credential(&self, session: &Session, ctx: &Context, account: Id, by: SignInFor) -> Option<Credential> {
+        let a = session.mailbox.account(account).filter(|a| over_imap(a) && session.may_sign_in(account, by))?;
         let Some(oauth) = a.oauth.clone() else {
             let outgoing = if a.outgoing_own_sign_in { self.password_for(ctx, a, "smtp") } else { None };
             return Some(Credential::Password { incoming: self.password_for(ctx, a, "password")?, outgoing });
@@ -588,13 +590,13 @@ impl SendReceive {
         Some(Credential::Token(crate::fetch::Access::Renew { oauth, refresh }))
     }
 
-    /// Start a round for `accounts` now, the owner having asked for it. Refused (false) while
-    /// Work Offline is on or the mailbox is unconfirmed or its data removed.
-    pub fn start_round(&mut self, session: &mut Session, ctx: &Context, accounts: &[Id]) -> bool {
+    /// Start a round for `accounts` now, the owner having asked for it, or nobody (`quiet`). Refused
+    /// (false) while Work Offline is on or the mailbox is unconfirmed or its data removed.
+    pub fn start_round(&mut self, session: &mut Session, ctx: &Context, accounts: &[Id], quiet: bool) -> bool {
         if session.prefs.offline || ctx.held() {
             return false;
         }
-        session.driver.round.begin_round(accounts, false);
+        session.driver.round.begin_round(accounts, quiet);
         session.sync_progress.begin(accounts);
         true
     }
@@ -629,9 +631,7 @@ impl SendReceive {
             if !session.driver.round.round_due(auto, ctx.minutes, ctx.now_ms) {
                 return Step::Idle;
             }
-            // (Without those whose sign-in waits, #2804.)
-            let round: Vec<Id> = self.round_accounts(session).into_iter().filter(|a| !session.sign_in_waits(*a, false)).collect();
-            session.driver.round.begin_auto_round(&round, ctx.now_ms);
+            let round = session.begin_auto_round(self.round_accounts(session), ctx.now_ms);
             if round.is_empty() {
                 return Step::Idle;
             }
@@ -652,7 +652,7 @@ impl SendReceive {
     fn can_start_quietly(&self, session: &Session, ctx: &Context, account: Id) -> bool {
         let Some(a) = session.mailbox.account(account) else { return false };
         if over_imap(a) {
-            return !session.sign_in_waits(account, false) && self.imap_credential(session, ctx, account).is_some();
+            return session.quiet_run(account).is_some_and(|by| self.imap_credential(session, ctx, account, by).is_some());
         }
         own_microsoft(a) && self.refresh_for(session, ctx, account).is_some()
     }
@@ -800,11 +800,13 @@ impl SendReceive {
             session.sync_progress.leave_out(account);
             Step::LeftOut { account, why }
         };
-        // (A round it was put in line for before its server turned the sign-in away.)
-        if quiet && session.sign_in_waits(account, false) {
-            return left_out(session, Left::Held);
-        }
-        let Some(credential) = self.imap_credential(session, ctx, account) else {
+        let by = match session.quiet_run(account) {
+            _ if !quiet => SignInFor::Owner,
+            Some(by) => by,
+            // (A round it was put in line for before its server turned the sign-in away.)
+            None => return left_out(session, Left::Held),
+        };
+        let Some(credential) = self.imap_credential(session, ctx, account, by) else {
             if quiet {
                 return left_out(session, Left::NoSignIn);
             }
@@ -819,7 +821,7 @@ impl SendReceive {
                 None => Step::Password { account },
             };
         };
-        let mut request = match mailcraft_engine::cmd::account::sync_request(session, account) {
+        let mut request = match session.run_request(account, by) {
             Ok(request) => request,
             Err(e) => {
                 log::warn!("send/receive: the run couldn't be planned: {e}");
@@ -834,11 +836,6 @@ impl SendReceive {
         // go waits (#1089).
         // lean: a host with no window has no question for that password yet; its Outbox says it waits.
         if request.account.outgoing_own_sign_in && request.account.oauth.is_none() && outgoing.is_none() {
-            request.outbox.clear();
-        }
-        // Nor is a server that let the password in nowhere lately shown it again so soon, unless the
-        // owner asked ([`Session::allow_sign_in`]).
-        if session.sign_in_waits(account, true) {
             request.outbox.clear();
         }
         // A run that only tells the server what changed here, when that is all it was started for.
@@ -1066,10 +1063,6 @@ impl SendReceive {
         let Some(a) = session.mailbox.account(account).filter(|a| crate::job_sign_in::same_sign_in_identity(&leg.started, a)).cloned() else {
             return Taken::Done { account, errors };
         };
-        // (The owner typed another password while the run was under way: the no wasn't to that one.)
-        if leg.incoming.is_some() && self.password_for(ctx, &a, "password").is_some_and(|now| leg.incoming.as_ref() != Some(&now)) {
-            session.password_typed(account, false);
-        }
         let verdict = Verdict::of(leg.refused, &leg.totals, a.outgoing_own_sign_in);
         if verdict.forget_outgoing && same(self.outgoing_passwords.get(&account), leg.outgoing.as_ref()) {
             self.outgoing_passwords.remove(&account);

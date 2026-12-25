@@ -334,7 +334,9 @@ fn a_refused_replacement_sign_in_stops_group_download_retries() {
         result.absorb(piece);
     });
 
-    assert_eq!(result.auth_refused, Some(true), "{:?}", result.errors);
+    // (The server took the password moments before: it is kept, and the next run finds out, #2804.)
+    assert_eq!(result.auth_refused, Some(false), "{:?}", result.errors);
+    assert_eq!(result.sign_in_unclear.as_ref().map(|no| no.ask), Some(false));
     assert_eq!(imap.world().connections, 2);
     let inbox = delta(&result, "INBOX");
     assert_eq!(uids(&inbox.new), [12]);
@@ -3084,7 +3086,9 @@ fn a_server_that_stops_answering_ends_the_run_with_an_error() {
         let started = Instant::now();
         let result = sync_within(&request(ada.clone(), local_folders()), patient_for(200));
         assert!(started.elapsed() < Duration::from_secs(5), "{silent_at}: {:?}", started.elapsed());
-        assert_eq!(result.errors, [format!("{said}: connection problem: the server took too long to answer")], "{silent_at}");
+        // (Once the password went out, it is the sign-in that failed, #2804.)
+        let kind = if silent_at == "LOGIN" { "sign-in failed" } else { "connection problem" };
+        assert_eq!(result.errors, [format!("{said}: {kind}: the server took too long to answer")], "{silent_at}");
         assert_eq!(result.new_count(), 0, "{silent_at}");
     }
     // While changes go up: what was done is said, the rest waits.

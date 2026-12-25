@@ -172,6 +172,10 @@ pub struct SyncRequest {
     /// change that should reach the server at once, without reading every folder for it.
     #[serde(skip_serializing_if = "is_false")]
     pub push_only: bool,
+    /// Only what waits in the Outbox goes: the incoming server is left alone, since it turned the
+    /// sign-in away lately (#2804).
+    #[serde(skip_serializing_if = "is_false")]
+    pub send_only: bool,
     /// Changes made here since the server last heard, to push before anything is downloaded.
     /// A change is only ever made in a mailbox whose `UIDVALIDITY` is still the one `folders`
     /// has for it.
@@ -303,6 +307,9 @@ pub enum IdleEnd {
     /// The server wouldn't have the sign-in, or there was nothing to sign in with: asking again
     /// with the same credentials changes nothing.
     Refused,
+    /// The server turned the watch's sign-in away and named a reason that isn't the password (too
+    /// many connections, say), or hung up on it: a run may well be let in.
+    Busy,
     /// The connection kept dropping: the watch gave up for now, not to make a server's life hard.
     TooOften,
 }

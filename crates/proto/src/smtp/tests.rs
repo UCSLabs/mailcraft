@@ -107,6 +107,29 @@ fn a_wrong_password_is_an_auth_error_that_never_shows_it() {
     assert_eq!(smtp.auth("ada", "hunter2"), Err(ProtoError::Auth("535 bad *** / ***".into())));
 }
 
+/// #2804: whatever comes back once the password went out, it was shown.
+#[test]
+fn the_password_is_known_to_have_been_sent_and_what_follows_is_a_sign_in_turned_away() {
+    for (offers, sent) in [("PLAIN", true), ("LOGIN", true)] {
+        let mut s = Script::new(format!("250-x\r\n250 AUTH {offers}\r\n334 VXNlcm5hbWU6\r\n334 UGFzc3dvcmQ6\r\n"));
+        let mut smtp = Smtp::resume(&mut s);
+        smtp.hello("localhost").unwrap();
+        assert!(smtp.auth("ada", "hunter2").is_err());
+        assert_eq!(smtp.password_was_sent(), sent, "{offers}");
+    }
+    let mut s = Script::new("250-x\r\n250 AUTH LOGIN\r\n334 VXNlcm5hbWU6\r\n");
+    let mut smtp = Smtp::resume(&mut s);
+    smtp.hello("localhost").unwrap();
+    assert!(smtp.auth("ada", "hunter2").is_err() && !smtp.password_was_sent(), "cut off before it");
+
+    let cut = || ProtoError::Io(said!("the server closed the connection"));
+    assert!(matches!(cut().after_password(true), ProtoError::SignInBusy(_)));
+    assert!(matches!(ProtoError::Rejected("what".into()).after_password(true), ProtoError::NotSignedIn(_)));
+    assert!(matches!(ProtoError::Protocol(said!("junk")).after_password(true), ProtoError::NotSignedIn(_)));
+    assert!(matches!(ProtoError::Auth("no".into()).after_password(true), ProtoError::Auth(_)));
+    assert!(matches!(cut().after_password(false), ProtoError::Io(_)));
+}
+
 #[test]
 fn sign_in_needs_a_method_and_sendable_text() {
     let mut s = Script::new("250-x\r\n250 AUTH XOAUTH2\r\n");
