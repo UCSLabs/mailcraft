@@ -479,8 +479,9 @@ impl Core {
     }
 
     /// Remove an account: its mail and what is kept for it on this phone (`account.remove`), and
-    /// its sign-in (or its password) from the platform's credential store. Nothing on the server is touched. The
-    /// sign-in is removed only once the account is.
+    /// its sign-in (or its password) from the platform's credential store. Nothing on the server is touched. A
+    /// Microsoft sign-in is removed only once the account is; an account with a password stays while the
+    /// store won't let go of that.
     pub async fn remove_account(&self, account: u64) -> Result<(), CoreError> {
         // One job: the account goes and, when no other account has its address, so does its sign-in,
         // whatever becomes of the caller (a shutdown between two calls would leave the credential).
@@ -494,13 +495,11 @@ impl Core {
                 .cloned()
                 .ok_or_else(|| CoreError::Failed { reason: "there is no such account".to_string() })?;
             let email = removed.email.clone();
-            s.run("account.remove", &json!({"id": account})).map_err(CoreError::from)?;
-            // What was being fetched for it is called off, as is its run, and nothing it brings is taken in.
-            sync.cancel_fetches(Some(account));
-            sync.forget_account(s, account);
             if removed.kind == AccountKind::Imap {
-                // (A name another account's sign-in is kept under stays.)
-                let others: std::collections::BTreeSet<String> = s.mailbox.accounts.iter().flat_map(crate::sync::secret_names).collect();
+                // Its password goes first: while the store won't let go of it the account stays, so
+                // that Remove can be tried again. (A name another account's sign-in is kept under stays.)
+                let others: std::collections::BTreeSet<String> =
+                    s.mailbox.accounts.iter().filter(|a| a.id != account).flat_map(crate::sync::secret_names).collect();
                 let store = mailcraft_host::Platform::secrets(platform.as_ref());
                 // (Every one is tried, whatever becomes of the others.)
                 let refused = crate::sync::secret_names(&removed)
@@ -508,7 +507,17 @@ impl Core {
                     .filter(|name| !others.contains(*name))
                     .filter(|name| store.as_ref().is_some_and(|store| store.remove(name).is_err()))
                     .count();
-                return if refused == 0 { Ok(()) } else { Err(kept_still()) };
+                if refused > 0 {
+                    let reason = "the account wasn't removed: its password couldn't be removed from this phone's secure store";
+                    return Err(CoreError::Failed { reason: reason.to_string() });
+                }
+            }
+            s.run("account.remove", &json!({"id": account})).map_err(CoreError::from)?;
+            // What was being fetched for it is called off, as is its run, and nothing it brings is taken in.
+            sync.cancel_fetches(Some(account));
+            sync.forget_account(s, account);
+            if removed.kind == AccountKind::Imap {
+                return Ok(());
             }
             // (Nothing else of the account's is held under its address: a mailbox with another account
             // of the same address keeps it.)

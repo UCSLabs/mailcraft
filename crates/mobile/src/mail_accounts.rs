@@ -247,7 +247,10 @@ impl Core {
         let lang = self.lang();
         let reply = Queue::<Checked>::new();
         let job_reply = reply.clone();
-        let job = move || match mailcraft_net::test_account_until(&account, &password, None, &asked.0.cancelled) {
+        // (The outgoing server has to take the password as well: one that offers no sign-in hasn't. Not
+        // asked of one that takes mail without, nor of one with a password of its own, which this isn't.)
+        let shown = !account.outgoing_own_sign_in && !account.outgoing_without_sign_in;
+        let job = move || match mailcraft_net::test_account_until(&account, &password, shown.then_some(&*password), &asked.0.cancelled) {
             Ok(()) => Checked::Good,
             Err(e) if e.is_refused_sign_in() => Checked::Refused(e.said().in_lang(lang)),
             Err(e) => Checked::Failed(e.said().in_lang(lang)),
@@ -353,20 +356,14 @@ impl Core {
                 if !asked.done() {
                     return Err(CoreError::Cancelled);
                 }
-                let limits_before = s.mailbox.device_limits;
-                let id = s.run("account.add", &params).map_err(CoreError::from)?.get("id").and_then(Value::as_u64).ok_or(CoreError::Internal)?;
-                let kept = crate::limits::apply_to(s, id, settings).map_err(CoreError::from).map(|()| sync.adopt_password(s, id, password));
-                if matches!(kept, Ok(PasswordKept::Kept)) {
-                    return Ok(MailAccountOutcome::Ready { account: id });
-                }
-                if s.run("account.remove", &json!({"id": id})).is_err() {
-                    log::warn!("accounts: an account whose password couldn't be kept couldn't be removed again");
-                }
-                if s.mailbox.device_limits != limits_before {
-                    s.mailbox.device_limits = limits_before;
-                    s.mailbox_changed();
-                }
-                kept.map(|_| failed(lang, NOT_STORED))
+                s.all_or_nothing(|s| {
+                    let id = s.run("account.add", &params).map_err(CoreError::from)?.get("id").and_then(Value::as_u64).ok_or(CoreError::Internal)?;
+                    crate::limits::apply_to(s, id, settings).map_err(CoreError::from)?;
+                    match sync.adopt_password(s, id, password) {
+                        PasswordKept::Kept => Ok(MailAccountOutcome::Ready { account: id }),
+                        PasswordKept::NotStored | PasswordKept::Refused => Err(CoreError::Failed { reason: lang.t(NOT_STORED).to_string() }),
+                    }
+                })
             })
             .await;
         match added {

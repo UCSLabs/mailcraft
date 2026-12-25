@@ -322,11 +322,14 @@ fn removing_the_account_and_forgetting_the_sign_ins_take_the_password() {
     let _ = drain(&core);
     let _ = round(&core);
     assert_eq!(block_on(core.sync_status()).unwrap().needs_sign_in, [again], "nothing to sign in with");
-    // A store that won't let go of it says so; the account is gone all the same.
+    // A store that won't let go of it says so, and the account stays: Remove again finishes it.
     assert!(matches!(block_on(core.enter_password(again, PASSWORD.into())).unwrap(), MailAccountOutcome::Ready { .. }));
     platform.secrets.stuck.store(true, Ordering::Relaxed);
     assert!(block_on(core.remove_account(again)).is_err());
-    assert_eq!(accounts(&core), 0);
+    assert_eq!((accounts(&core), secrets(&platform).len()), (1, 1));
+    platform.secrets.stuck.store(false, Ordering::Relaxed);
+    block_on(core.remove_account(again)).unwrap();
+    assert_eq!((accounts(&core), secrets(&platform).len()), (0, 0));
 }
 
 #[test]
@@ -1096,6 +1099,61 @@ fn a_password_typed_during_a_download_does_not_wait_for_the_old_one_s_sake() {
 }
 
 // ---- what costs a password, or keeps one ----
+
+/// A set-up whose password the store won't keep leaves everything as it was, the steps to undo and to
+/// do again among it.
+#[test]
+fn a_set_up_that_fails_at_the_store_costs_no_step_to_undo() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, platform) = core();
+    let form = setup(&core, &imap, &smtp);
+    for name in ["Plans", "Notes"] {
+        run(&core, "folder.new", json!({"name": name}));
+    }
+    run(&core, "edit.undo", json!({}));
+    let state = |core: &Core| block_on(core.call(|s| Ok((s.mailbox.clone(), s.undo_label(), s.redo_label())))).unwrap();
+    let before = state(&core);
+    assert!(before.1.is_some() && before.2.is_some());
+    platform.secrets.refuse.store(true, Ordering::Relaxed);
+    assert!(matches!(add(&core, form, PASSWORD), MailAccountOutcome::Failed { .. }));
+    assert!(state(&core) == before);
+    let folders = |core: &Core| {
+        let named = |f: &&mailcraft_model::Folder| ["Plans", "Notes"].contains(&f.name.as_str());
+        block_on(core.call(move |s| Ok(s.mailbox.folders.iter().filter(named).count()))).unwrap()
+    };
+    run(&core, "edit.redo", json!({}));
+    assert_eq!(folders(&core), 2);
+    for left in [1, 0] {
+        run(&core, "edit.undo", json!({}));
+        assert_eq!(folders(&core), left);
+    }
+}
+
+/// An outgoing server that takes no password never said yes to it.
+#[test]
+fn an_outgoing_server_that_never_took_the_password_is_not_checked() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, platform) = core();
+    let form = setup(&core, &imap, &smtp);
+    smtp.world().auth = false;
+    let answer = add(&core, form.clone(), PASSWORD);
+    assert!(matches!(&answer, MailAccountOutcome::Failed { reason } if reason.contains("sign-in")), "{answer:?}");
+    assert_eq!((accounts(&core), secrets(&platform).len()), (0, 0));
+    smtp.world().auth = true;
+    let account = added(&core, &imap, &smtp);
+    smtp.world().auth = false;
+    let again = |password: &str| block_on(core.enter_password(account, password.into())).unwrap();
+    assert!(matches!(again(PASSWORD), MailAccountOutcome::Failed { .. }));
+    // One the owner said takes mail without a sign-in is not asked for one.
+    run(&core, "account.edit", json!({"id": account, "outgoingWithoutSignIn": true}));
+    assert_eq!(again(PASSWORD), MailAccountOutcome::Ready { account });
+    // Nor is one with a sign-in of its own shown the account's password.
+    smtp.world().auth = true;
+    run(&core, "account.edit", json!({"id": account, "outgoingWithoutSignIn": false, "outgoingOwnSignIn": true, "outgoingUsername": "relay"}));
+    let asked = smtp.world().connections;
+    assert!(matches!(again(PASSWORD), MailAccountOutcome::Failed { .. }));
+    assert_eq!(smtp.world().connections, asked);
+}
 
 /// The store fails as a password is replaced: the one before stays kept, for the next start too.
 #[test]
