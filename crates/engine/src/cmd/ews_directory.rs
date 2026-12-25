@@ -216,12 +216,57 @@ pub fn ews_directory_request(
             .take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS)
             .map(|f| EwsFolderState { folder: f.remote.clone(), state: f.delta.clone() })
             .collect(),
+        // Those left out are read; where they are at now is still asked from where they were.
+        calendar_places: places(s, &a.email, account, |places| &places.calendars).filter(|place| !place.state.is_empty()).cloned().collect(),
+        contact_places: places(s, &a.email, account, |places| &places.contacts)
+            .cloned()
+            .chain(
+                own_folders(s, account)
+                    .filter(|f| !places(s, &a.email, account, |places| &places.contacts).any(|place| place.folder == f.remote))
+                    .map(|f| EwsFolderState { folder: f.remote.clone(), state: f.delta.clone() }),
+            )
+            .filter(|place| !place.state.is_empty())
+            .take(mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS)
+            .collect(),
     })
 }
 
 /// The account's own contacts folders whose server said where they are at.
 fn own_folders(s: &Session, account: Id) -> impl Iterator<Item = &ContactFolder> {
     s.mailbox.contact_folders.iter().filter(move |f| f.account == account && !f.delta.is_empty() && f.owner == FolderOwner::Own)
+}
+
+/// Where an Exchange server was when it was last asked about the calendars and the contacts
+/// folders of an account at `email` ([`EwsDirectoryRequest::calendar_places`]): only so that it
+/// isn't made to go through a folder from the start again. It says nothing of what is here, so
+/// it holds through an undo or another opening, and for a folder that is to be read anyway.
+#[derive(Default)]
+pub(crate) struct Places {
+    email: String,
+    /// (An empty state: the server wouldn't answer from where it was, nor is it asked again from
+    /// the position the mailbox keeps of a contacts folder.)
+    calendars: Vec<EwsFolderState>,
+    contacts: Vec<EwsFolderState>,
+}
+
+fn places<'a>(s: &'a Session, email: &str, account: Id, of: fn(&Places) -> &Vec<EwsFolderState>) -> std::slice::Iter<'a, EwsFolderState> {
+    s.ews_places.get(&account).filter(|places| places.email == email).map_or(&[][..], |places| of(places)).iter()
+}
+
+/// Keep where the server said each folder is now, in place of where it was.
+fn keep_places(s: &mut Session, result: &EwsDirectoryResult) {
+    let Some(email) = s.mailbox.account(result.account).map(|a| a.email.clone()) else { return };
+    let places = s.ews_places.entry(result.account).or_default();
+    if places.email != email {
+        *places = Places { email, ..Default::default() };
+    }
+    for (kept, now, most) in [
+        (&mut places.calendars, &result.calendar_places, mailcraft_model::remote::MAX_REMOTE_CALENDARS),
+        (&mut places.contacts, &result.contact_places, mailcraft_model::contact_sync::MAX_CONTACT_FOLDERS),
+    ] {
+        kept.retain(|place| !now.iter().any(|new| new.folder == place.folder));
+        kept.extend(now.iter().take(most.saturating_sub(kept.len())).cloned());
+    }
 }
 
 /// Which version of the mailbox where its calendars were read up to is kept for: its opening, and
@@ -337,6 +382,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         .filter(|kept| result.calendars_unchanged_since.iter().any(|since| since == *kept))
         .map(|kept| kept.calendar.clone())
         .collect();
+    keep_places(s, result);
     let mut said: Vec<String> = result.errors.clone();
     let mut counts = json!({"updated": 0, "calendars": 0, "events": 0, "contacts": 0, "contactsUpdated": 0});
     let mut uploaded = false;

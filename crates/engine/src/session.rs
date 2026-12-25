@@ -1660,6 +1660,9 @@ pub struct Session {
     /// (`cmd::ews_directory`, #2594): a calendar the server says nothing changed in since isn't
     /// read again. In memory only.
     pub(crate) ews_calendar_states: HashMap<Id, ((u64, u64), String, Vec<mailcraft_model::sync::EwsCalendarState>)>,
+    /// Where each Exchange server was when last asked about an account's calendars and contacts
+    /// folders (`cmd::ews_directory`, #2594). In memory only.
+    pub(crate) ews_places: HashMap<Id, crate::cmd::ews_directory::Places>,
     /// The current message being written, if one is open: the one a command acts on when it names
     /// none (#286), shown in the reading pane.
     pub compose: Option<Compose>,
@@ -2158,6 +2161,7 @@ impl Session {
             told_held: std::sync::Mutex::default(),
             send_counts: std::sync::Mutex::default(),
             ews_calendar_states: HashMap::new(),
+            ews_places: HashMap::new(),
             compose: None,
             composing: Vec::new(),
             compose_seq: 0,

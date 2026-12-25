@@ -214,6 +214,14 @@ pub struct EwsDirectoryRequest {
     /// nothing changed in since isn't read again (#2594).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub contact_states: Vec<EwsFolderState>,
+    /// Where the server was when it was last asked about each calendar and each contacts folder
+    /// (named as `calendar_states` and `contact_states` name them): one that isn't in those is
+    /// read whatever changed in it, and where it is at now is asked from here, not by going
+    /// through everything in it from the start. Nothing is said of what was read (#3027 review).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub calendar_places: Vec<EwsFolderState>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub contact_places: Vec<EwsFolderState>,
 }
 
 fn is_zero(value: &i64) -> bool {
@@ -282,6 +290,13 @@ pub struct EwsDirectoryResult {
     /// (#3027 review).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub contacts_unchanged_since: Vec<EwsFolderState>,
+    /// Where the server is now with each calendar and contacts folder asked about, for the next
+    /// request ([`EwsDirectoryRequest::calendar_places`], [`EwsDirectoryRequest::contact_places`]);
+    /// an empty state for one it wouldn't answer for from where it was asked.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub calendar_places: Vec<EwsFolderState>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub contact_places: Vec<EwsFolderState>,
 }
 
 impl EwsDirectoryResult {
@@ -330,6 +345,13 @@ impl EwsDirectoryResult {
             || self.contacts_unchanged_since.iter().any(|c| c.folder.len() > MAX_EWS_ID || c.state.is_empty() || !state_ok(&c.state))
         {
             return Err(TOO_MANY);
+        }
+        for (places, most) in
+            [(&self.calendar_places, crate::remote::MAX_REMOTE_CALENDARS), (&self.contact_places, crate::contact_sync::MAX_CONTACT_FOLDERS)]
+        {
+            if places.len() > most || places.iter().any(|c| c.folder.len() > MAX_EWS_ID || !state_ok(&c.state)) {
+                return Err(TOO_MANY);
+            }
         }
         // (One run reads one owner's books, and no more of them than a folder listing may hold.)
         if self.contact_listed.len() > 1 || self.contact_listed.iter().any(|p| p.books.len() > crate::contact_sync::MAX_CONTACT_FOLDERS) {

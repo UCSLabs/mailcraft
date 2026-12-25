@@ -684,7 +684,7 @@ fn states(states: &[EwsFolderState]) -> Vec<&str> {
 }
 
 /// What an earlier version read of a contacts folder lacks what this one reads besides: the folder
-/// is read again though nothing in it changed, once (#3027 review).
+/// is read again though nothing in it changed, once, and asked from where it was (#3027 review).
 #[test]
 fn a_folder_another_reader_read_is_read_again_though_nothing_in_it_changed() {
     let (mut s, account) = session();
@@ -695,6 +695,7 @@ fn a_folder_another_reader_read_is_read_again_though_nothing_in_it_changed() {
         book(&mut s, account).read_as = reader;
         let asked = asks(&s, account);
         assert!(asked.contact_states.is_empty(), "read by {reader}: read again");
+        assert_eq!(states(&asked.contact_places), ["S1"], "and not listed from the start for it");
         // Read again: a field the reader before didn't read is here, and it stands from then on.
         let mut again = result(account, false, "S1", 1_000, 9_000);
         again.contacts[0].contacts[0].title = format!("Planner {reader}");
@@ -724,6 +725,49 @@ fn a_folder_last_read_a_day_ago_is_read_again() {
     again.contacts[0].read_at = NOW + DAY;
     apply_ews_directory(&mut s, &again).unwrap();
     assert_eq!(states(&asks(&s, account).contact_states), ["S1"], "even at the same position, for another day");
+}
+
+/// Calendars and folders read whatever changed in them are still asked where they are at from
+/// where they were, not gone through from the start: after an undo, while a change is looked for,
+/// and while the read doesn't come whole (#3027 review).
+#[test]
+fn a_calendar_or_folder_to_read_anyway_is_asked_from_where_it_was() {
+    let (mut s, account) = session();
+    let at = |place: &str| vec![EwsFolderState { folder: String::new(), state: place.into() }];
+    let read = |s: &mut Session, place: &str, whole: bool| {
+        let mut r = result(account, false, place, 1_000, 9_000);
+        (r.calendar_places, r.contact_places) = (at(place), at(place));
+        if !whole {
+            r.events[0].complete = false;
+            r.calendar_states.clear();
+            (r.contacts[0].complete, r.contacts[0].delta) = (false, String::new());
+        }
+        apply_ews_directory(s, &r).unwrap();
+    };
+    // Never whole: nothing is kept as read, only where the server was.
+    read(&mut s, "S1", false);
+    let asked = asks(&s, account);
+    assert!(asked.calendar_states.is_empty() && asked.contact_states.is_empty());
+    assert_eq!((asked.calendar_places, asked.contact_places), (at("S1"), at("S1")));
+    // Something the owner does, and undoes.
+    s.run("folder.new", &json!({"name": "Projects"})).unwrap();
+    read(&mut s, "S2", true);
+    s.run("edit.undo", &json!({})).unwrap();
+    let asked = asks(&s, account);
+    assert!(asked.calendar_states.is_empty());
+    assert_eq!(asked.calendar_places, at("S2"));
+    // A change looked for.
+    read(&mut s, "S3", true);
+    s.mailbox.event_checks.push(mailcraft_model::remote::EventCheck { account, made: s.now(), ..Default::default() });
+    let asked = asks(&s, account);
+    assert!(asked.calendar_states.is_empty());
+    assert_eq!(asked.calendar_places, at("S3"));
+    // One the server wouldn't answer from is not asked from again, nor is the mailbox's.
+    let mut refused = result(account, false, "S3", 1_000, 9_000);
+    (refused.calendar_places, refused.contact_places) = (at(""), at(""));
+    apply_ews_directory(&mut s, &refused).unwrap();
+    let asked = asks(&s, account);
+    assert!(asked.calendar_places.is_empty() && asked.contact_places.is_empty());
 }
 
 /// An address kept here for want of a place takes one the server let go, but with no room in the

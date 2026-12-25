@@ -27,6 +27,9 @@ struct Versioned {
     answers: AtomicU32,
     /// `SyncFolderItems` is refused, as by a server that won't sync those folders.
     refuse: AtomicBool,
+    /// How many answers it takes to go through a folder's items from the start (each but the last
+    /// goes as far as `P{n}`).
+    pages: AtomicU32,
     bodies: Mutex<Vec<String>>,
 }
 
@@ -37,6 +40,7 @@ impl Versioned {
             version: AtomicU32::new(1),
             answers: AtomicU32::new(0),
             refuse: AtomicBool::new(false),
+            pages: AtomicU32::new(1),
             bodies: Mutex::new(Vec::new()),
         }
     }
@@ -59,6 +63,16 @@ impl crate::http::HttpExchange for Versioned {
                 return crate::standin::response(
                     "SyncFolderItems",
                     r#"<m:SyncFolderItemsResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorInvalidOperation</m:ResponseCode></m:SyncFolderItemsResponseMessage>"#,
+                );
+            }
+            let at = body.split("<m:SyncState>").nth(1).and_then(|rest| rest.split('<').next()).unwrap_or_default();
+            let through = at.strip_prefix('P').map_or(0, |n| n.parse::<u32>().unwrap()) + 1;
+            if !at.starts_with('S') && through < self.pages.load(Ordering::Relaxed) {
+                return crate::standin::response(
+                    "SyncFolderItems",
+                    &format!(
+                        r#"<m:SyncFolderItemsResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:SyncState>P{through}</m:SyncState><m:IncludesLastItemInRange>false</m:IncludesLastItemInRange><m:Changes><t:Create><t:CalendarItem><t:ItemId Id="any" /></t:CalendarItem></t:Create></m:Changes></m:SyncFolderItemsResponseMessage>"#
+                    ),
                 );
             }
             let version = format!("S{}.", self.version.load(Ordering::Relaxed));
@@ -174,6 +188,55 @@ fn a_server_that_cant_say_what_changed_is_read_whole_and_nothing_is_kept() {
     assert!(result.events.iter().all(|d| !d.unchanged && d.complete));
     assert!(result.calendar_states.is_empty());
     assert!(result.contacts.iter().all(|d| d.complete && d.delta.is_empty()));
+}
+
+/// `request` with no state of what was read, as while a change is looked for or after an undo, but
+/// with where the server said each folder was.
+fn read_anyway(last: &EwsDirectoryResult) -> EwsDirectoryRequest {
+    EwsDirectoryRequest {
+        calendar_places: last.calendar_places.clone(),
+        contact_places: last.contact_places.clone(),
+        ..request(Vec::new(), Vec::new(), FROM, TO)
+    }
+}
+
+#[test]
+fn a_folder_read_whatever_changed_isnt_gone_through_from_the_start_each_time() {
+    let server = Versioned::new();
+    server.pages.store(5, Ordering::Relaxed);
+    let first = run(&server, &request(Vec::new(), Vec::new(), FROM, TO));
+    let folders = first.events.len() + first.contacts.len();
+    assert_eq!(server.asked("<m:SyncFolderItems"), 5 * folders, "the first time there is no other way");
+    let second = run(&server, &read_anyway(&first));
+    assert_eq!(server.asked("<m:SyncFolderItems"), folders, "asked once of each, from where it was");
+    // Read whole all the same, though nothing had changed, and kept as read up to where it is.
+    assert!(second.events.iter().all(|d| !d.unchanged && d.complete) && second.contacts.iter().all(|d| d.complete));
+    assert!(second.contacts_unchanged_since.is_empty() && second.calendars_unchanged_since.is_empty());
+    assert_eq!((second.calendar_states.len(), kept(&second).1.len()), (first.events.len(), first.contacts.len()));
+}
+
+#[test]
+fn a_folder_with_more_in_it_than_one_run_goes_through_is_gone_on_with_by_the_next() {
+    let server = Versioned::new();
+    server.pages.store(250, Ordering::Relaxed);
+    let first = run(&server, &request(Vec::new(), Vec::new(), FROM, TO));
+    let folders = first.events.len() + first.contacts.len();
+    assert_eq!(server.asked("<m:SyncFolderItems"), 200 * folders);
+    assert!(first.calendar_states.is_empty() && kept(&first).1.is_empty(), "where it is at isn't known yet");
+    let second = run(&server, &read_anyway(&first));
+    assert_eq!(server.asked("<m:SyncFolderItems"), 50 * folders, "the rest, not all of it again");
+    assert_eq!((second.calendar_states.len(), kept(&second).1.len()), (first.events.len(), first.contacts.len()));
+}
+
+#[test]
+fn a_place_the_server_wont_answer_from_is_not_asked_from_again() {
+    let server = Versioned::new();
+    let first = run(&server, &request(Vec::new(), Vec::new(), FROM, TO));
+    server.refuse.store(true, Ordering::Relaxed);
+    let refused = run(&server, &read_anyway(&first));
+    let places = [refused.calendar_places, refused.contact_places].concat();
+    assert_eq!(places.len(), first.events.len() + first.contacts.len());
+    assert!(places.iter().all(|place| place.state.is_empty()));
 }
 
 /// What is asked for of a contact, by the reader that asks for it. When this fails, what a contact
