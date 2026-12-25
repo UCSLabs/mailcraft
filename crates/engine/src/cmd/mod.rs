@@ -199,6 +199,8 @@ mod open_conversation_tests;
 mod opened_file_tests;
 #[cfg(test)]
 mod outgoing_own_sign_in_tests;
+#[cfg(test)]
+mod parts_cut_tests;
 mod pasted_pictures;
 #[cfg(test)]
 mod pasted_pictures_tests;
@@ -819,6 +821,11 @@ pub fn message_json(s: &Session, m: &Message) -> Value {
                 .map(|(i, a)| json!({"index": i, "name": a.name, "mime": a.mime, "size": a.size(), "inline": !listed.contains(&i)}))
                 .collect(),
         );
+        // Parts past what the reader takes of one message (1,000 parts, 20 levels) weren't read:
+        // `attachments` and `body` are what was, not the whole message (#3139).
+        if m.parts_cut {
+            o.insert("partsCut".into(), json!(true));
+        }
         o.insert("conversation".into(), json!(s.mailbox.conversation(m.id)));
     }
     v
