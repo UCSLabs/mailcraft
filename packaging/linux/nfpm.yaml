@@ -1,6 +1,8 @@
 # .deb and .rpm packages (nfpm: https://nfpm.goreleaser.com). Run by package.sh, which stages
 # the file tree, substitutes its path for ${STAGE} (nfpm doesn't expand env vars in `src`) and
-# exports VERSION and NFPM_ARCH.
+# exports VERSION and NFPM_ARCH. The Arch package has its own file, nfpm-arch.yaml beside this
+# one: nfpm's overrides cannot rename a package per format, and its pacman name is the desktop
+# id, io.github.billsecond.mailcraft.
 #
 #   nfpm package -f packaging/linux/nfpm.yaml -p deb -t dist/release/
 name: mailcraft
