@@ -6457,7 +6457,7 @@ impl MailApp {
             sign_in_identity(before) == sign_in_identity(after) && after.oauth.clone().is_none_or(|o| self.effective_oauth(o).client_id == client)
         });
         if !same_settings {
-            log::info!("sign-in, account {account}: its settings changed meanwhile; the answer is let go of");
+            log::info!("sign-in: the account's settings changed meanwhile; the answer is let go of");
             let said = tl!("Sign-in cancelled").to_string();
             self.token_retried.remove(&account);
             if for_sync {
