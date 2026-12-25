@@ -2025,7 +2025,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     super::graph_send::hold_kept_encrypted(s, account);
     // One kept in step through Microsoft Graph has a request of its own (`sync.graphRequest`).
     if s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Microsoft) {
-        let mut req = serde_json::to_value(super::graph_mail::graph_mail_request(s, account)?).map_err(|e| fail(e.to_string()))?;
+        let mut req = serde_json::to_value(super::graph_mail::graph_mail_request_noted(s, account)?).map_err(|e| fail(e.to_string()))?;
         req["graph"] = json!(true);
         return Ok(req);
     }

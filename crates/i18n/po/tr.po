@@ -21429,6 +21429,12 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] "Takvim sunucusu \"{title}\" etkinliğini kabul etmedi: bu bilgisayardaki bir takvimde tutuluyor."
 msgstr[1] "Takvim sunucusu {n} yeni etkinliği kabul etmedi: bu bilgisayardaki bir takvimde tutuluyorlar."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "Takvim sunucusunda MailCraft'ın gösterdiğinden fazlası var (çok uzun bir metin veya çok sayıda kategori) ve burada değiştirmek geri kalanını kaybettirir: bunu sunucuda değiştirin."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
