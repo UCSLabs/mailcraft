@@ -38,19 +38,26 @@ impl MailApp {
         }
     }
 
-    /// Who `account` signs in as now ([`mailcraft_engine::cmd::account::signer`]): a run records
-    /// it when it starts.
+    /// Who `account` signs in as now ([`mailcraft_engine::cmd::account::signer`]), and through which
+    /// application when it names none of its own (the one in File › Options, or built in): whatever
+    /// goes to its server records it when it starts, and what it finds of the sign-in counts only
+    /// while it is the same.
     pub(crate) fn signer(&self, account: Id) -> Option<String> {
-        mailcraft_engine::cmd::account::signer(&self.session.mailbox, account)
+        let mb = &self.session.mailbox;
+        let signer = mailcraft_engine::cmd::account::signer(mb, account)?;
+        let oauth = mb.owner_of(account).or_else(|| mb.account(account)).and_then(|a| a.oauth.clone());
+        Some(match oauth {
+            Some(oauth) => format!("{signer} {}", self.effective_oauth(oauth).client_id),
+            None => signer,
+        })
     }
 
     /// [`Self::note_sign_in_needed`] for what a run that signed in as `signer` found: nothing
     /// changes once the account signs in as somebody else (edited while the run was under way),
     /// whose sign-in the run says nothing of.
     pub(crate) fn note_sign_in_needed_as(&mut self, account: Id, signer: Option<&str>, needed: bool) {
-        let Some(signer) = signer else { return };
-        if mailcraft_engine::cmd::account::note_sign_in_needed_as(&mut self.session, account, signer, needed) {
-            log::info!("sign-in: {}", if needed { "an account has to be signed in again" } else { "an account signed in again" });
+        if signer.is_some() && self.signer(account).as_deref() == signer {
+            self.note_sign_in_needed(account, needed);
         }
     }
 

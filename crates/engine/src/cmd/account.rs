@@ -1611,35 +1611,27 @@ fn marked(mb: &Mailbox, account: Id) -> Option<Id> {
 }
 
 /// Who the account `a` signs in as (#1556): its kind, address and user names, the servers the
-/// sign-in goes to, the outgoing one too (a refusal of its own counts for the account), and the
-/// provider and application of a sign-in on a page. Two accounts (or one before and after an edit)
+/// sign-in goes to with their ports and encryption, the outgoing one too (a refusal of its own
+/// counts for the account), whether a JMAP secret is a bearer token, and the provider and
+/// application of a sign-in on a page. Two accounts (or one before and after an edit)
 /// with the same are the same sign-in; what a server said of one is said of the other. Never
 /// written anywhere, nor logged: it names the address.
 pub fn sign_in_identity(a: &Account) -> String {
     let lower = |text: &str| text.trim().to_lowercase();
-    let incoming = a.incoming.as_ref().map(|server| lower(&server.host));
-    let outgoing = a.outgoing.as_ref().map(|server| (lower(&server.host), a.outgoing_own_sign_in, lower(a.outgoing_login())));
+    let at = |server: &Server| (lower(&server.host), server.port, server.security);
+    let incoming = a.incoming.as_ref().map(at);
+    let outgoing = a.outgoing.as_ref().map(|server| (at(server), a.outgoing_own_sign_in, lower(a.outgoing_login())));
     let ews = a.ews.as_ref().map(|server| (server.url.trim().to_string(), lower(&server.username)));
-    let jmap = a.jmap.as_ref().map(|server| server.session.trim().to_string());
+    let jmap = a.jmap.as_ref().map(|server| (server.session.trim().to_string(), server.bearer));
     let provider = a.oauth.as_ref().map(|oauth| (oauth.provider, oauth.client_id.trim(), oauth.tenant.trim(), oauth.binding()));
     format!("{:?}", (a.kind, lower(&a.email), lower(a.login()), incoming, outgoing, ews, jmap, provider))
 }
 
 /// Who a sign-in of `account` is for now: the [`sign_in_identity`] of the account that carries its
-/// mark. A run records it when it starts, and what it finds of the sign-in counts only while the
-/// account still signs in as that ([`note_sign_in_needed_as`]).
+/// mark. The host records it when a run starts, and what the run finds of the sign-in counts only
+/// while the account still signs in as that.
 pub fn signer(mb: &Mailbox, account: Id) -> Option<String> {
     marked(mb, account).and_then(|whose| mb.account(whose)).map(sign_in_identity)
-}
-
-/// [`note_sign_in_needed`] for what a run that signed in as `signer` ([`signer`], when it started)
-/// found: nothing changes when the account has signed in as somebody else since (its address,
-/// user name or server edited while the run was under way), whose sign-in the run says nothing of.
-pub fn note_sign_in_needed_as(s: &mut Session, account: Id, signer_then: &str, needed: bool) -> bool {
-    if signer(&s.mailbox, account).as_deref() != Some(signer_then) {
-        return false;
-    }
-    note_sign_in_needed(s, account, needed)
 }
 
 /// Most changes one synchronisation is asked to push; a longer backlog goes up over several runs.

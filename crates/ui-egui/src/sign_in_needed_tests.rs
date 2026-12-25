@@ -1074,7 +1074,9 @@ fn a_graph_run_for_the_address_before_an_edit_leaves_the_mark_as_it_is() {
         a.execute("ui.sync", json!({"account": id, "quiet": true})).unwrap();
         let tx = held.lock().unwrap().take().unwrap();
         a.execute("account.edit", json!({"id": id, "email": "noor.new@example.org"})).unwrap();
-        let mail = (!refused).then(|| GraphMailResult { account: id, email: "noor@example.org".into(), ..Default::default() });
+        // (With its folders listed: an answer of the server's, which would take the mark away.)
+        let listing = Some(mailcraft_model::sync::FolderListing::default());
+        let mail = (!refused).then(|| GraphMailResult { account: id, email: "noor@example.org".into(), listing, ..Default::default() });
         tx.send(GraphResult { account: id, sign_in_refused: refused, mail, ..Default::default() }).unwrap();
         settle(&mut a);
         assert_eq!(needed(&a, id), !refused, "refused: {refused}");
@@ -1244,5 +1246,64 @@ fn a_password_typed_during_a_refused_jmap_or_exchange_run_is_kept() {
         let want = typed.then_some("new-password");
         assert_eq!(a.passwords.get(&id).map(|p| p.as_str()), want, "{label}");
         assert!(needed(&a, id), "{label}");
+    }
+}
+
+/// A window whose IMAP host keeps each run's end for the test to answer.
+fn held_runs(a: &mut MailApp) -> Arc<Mutex<Option<mpsc::Sender<SyncResult>>>> {
+    let held: Arc<Mutex<Option<mpsc::Sender<SyncResult>>>> = Default::default();
+    let keep = held.clone();
+    a.services.sync = Some(Box::new(move |_req: SyncRequest| {
+        let (tx, rx) = mpsc::channel();
+        *keep.lock().unwrap() = Some(tx);
+        rx
+    }));
+    held
+}
+
+/// A run that began with another port, another encryption or another application (the one in File ›
+/// Options, for an account that names none) neither marks the account nor takes its mark away: the
+/// settings it has now were never tried (#1556 review).
+#[test]
+fn a_run_for_other_settings_than_the_accounts_leaves_the_mark_as_it_is() {
+    type Change = fn(&mut MailApp, Id);
+    let changes: [(&str, bool, Change); 5] = [
+        ("incoming port", false, |a, id| {
+            a.execute("account.edit", json!({"id": id, "incoming": {"host": "imap.mail.example", "port": 1993}})).unwrap();
+        }),
+        ("incoming encryption", false, |a, id| {
+            a.execute("account.edit", json!({"id": id, "incoming": {"host": "imap.mail.example", "port": 993, "security": "starttls"}})).unwrap();
+        }),
+        ("outgoing port", false, |a, id| {
+            a.execute("account.edit", json!({"id": id, "outgoing": {"host": "smtp.mail.example", "port": 1465}})).unwrap();
+        }),
+        ("the application", true, |a, _| a.ui.google_client_id = "another-application".into()),
+        ("nothing", false, |_, _| {}),
+    ];
+    for (what, google, change) in changes {
+        for refused in [true, false] {
+            let mut a = app();
+            let held = held_runs(&mut a);
+            let id = if google {
+                let id = add_google(&mut a);
+                a.adopt_tokens(id, Tokens { email: "ada@gmail.example".into(), ..tokens("google-1") });
+                id
+            } else {
+                let add = json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example", "port": 993}, "outgoing": {"host": "smtp.mail.example", "port": 465}});
+                let id = a.execute("account.add", add).unwrap()["id"].as_u64().unwrap();
+                a.passwords.insert(id, TYPED.into());
+                id
+            };
+            a.note_sign_in_needed(id, !refused);
+            a.execute("ui.sync", json!({"account": id, "quiet": true})).unwrap();
+            let tx = held.lock().unwrap().take().unwrap();
+            change(&mut a, id);
+            for piece in if refused { turned_down(REFUSED) } else { let_in() } {
+                tx.send(SyncResult { account: id, ..piece }).unwrap();
+            }
+            settle(&mut a);
+            // (Only a run for the settings the account still has is heard.)
+            assert_eq!(needed(&a, id), if what == "nothing" { refused } else { !refused }, "{what}, refused: {refused}");
+        }
     }
 }

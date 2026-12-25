@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use mailcraft_model::Id;
 use serde_json::{Value, json};
 
-use super::account::{note_sign_in_needed, note_sign_in_needed_as, signer};
+use super::account::{note_sign_in_needed, signer};
 use crate::Session;
 
 fn add(s: &mut Session, params: Value) -> Id {
@@ -189,27 +189,23 @@ fn the_last_word_on_a_sign_in_outlives_several_undos() {
     }
 }
 
-/// What a run found of a sign-in counts only while the account still signs in as it did when the
-/// run started: an edit of its address, user name or server meanwhile makes the run's word
-/// nobody's. A shared mailbox's run is its owner's sign-in.
+/// Who an account signs in as changes with its address and user name (what a run found of a sign-in
+/// counts only while it is the same). A shared mailbox's run is its owner's sign-in.
 #[test]
-fn a_run_marks_only_the_sign_in_it_started_with() {
+fn an_address_or_user_name_is_part_of_the_sign_in() {
     let mut s = Session::empty();
     let id = add(&mut s, json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}}));
     let then = signer(&s.mailbox, id).unwrap();
     assert!(!then.is_empty());
     s.run("account.edit", &json!({"id": id, "email": "bo@example.org"})).unwrap();
-    assert!(!note_sign_in_needed_as(&mut s, id, &then, true));
-    assert!(!needed(&s, id));
     let now = signer(&s.mailbox, id).unwrap();
-    assert!(note_sign_in_needed_as(&mut s, id, &now, true));
+    assert_ne!(now, then);
     s.run("account.edit", &json!({"id": id, "username": "bo-login"})).unwrap();
-    assert!(!note_sign_in_needed_as(&mut s, id, &now, false), "a run for the old user name clears nothing");
-    assert!(needed(&s, id));
+    assert_ne!(signer(&s.mailbox, id).unwrap(), now);
     // Case and spaces in the address are no other sign-in.
     let same = signer(&s.mailbox, id).unwrap();
     s.run("account.edit", &json!({"id": id, "email": " BO@example.org "})).unwrap();
-    assert!(note_sign_in_needed_as(&mut s, id, &same, false));
+    assert_eq!(signer(&s.mailbox, id).unwrap(), same);
     // A shared mailbox's signer is its owner's.
     let owner = add(&mut s, json!({"email": "cy@example.org", "kind": "microsoft"}));
     let shared = s.run("account.addSharedMailbox", &json!({"account": owner, "address": "team@example.org"})).unwrap()["id"].as_u64().unwrap();
@@ -217,31 +213,39 @@ fn a_run_marks_only_the_sign_in_it_started_with() {
     assert_eq!(signer(&s.mailbox, 9_999), None);
 }
 
-/// The outgoing server and its user name are part of the sign-in, and so are the settings of an
-/// identity provider: a run refused by the server or application the account had before an edit
-/// says nothing of the one it has now.
+/// Both servers whole (another port or another encryption is another server) and the outgoing user
+/// name are part of the sign-in, and so are the settings of an identity provider and whether a JMAP
+/// secret is a bearer token: a run refused by what the account had before an edit says nothing of
+/// what it has now.
 #[test]
-fn the_outgoing_server_and_the_providers_settings_are_part_of_the_sign_in() {
+fn the_servers_and_the_providers_settings_are_part_of_the_sign_in() {
     let mut s = Session::empty();
     let id = add(&mut s, json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}}));
-    let refused_after = |s: &mut Session, what: &str, edit: &dyn Fn(&mut mailcraft_model::Account)| {
+    let other = |s: &mut Session, what: &str, edit: &dyn Fn(&mut mailcraft_model::Account)| {
         let then = signer(&s.mailbox, id).unwrap();
         edit(s.mailbox.account_mut(id).unwrap());
-        assert!(!note_sign_in_needed_as(s, id, &then, true), "{what}");
-        assert!(!needed(s, id), "{what}");
+        assert_ne!(signer(&s.mailbox, id).unwrap(), then, "{what}");
     };
-    refused_after(&mut s, "outgoing server", &|a| a.outgoing.as_mut().unwrap().host = "mail.example.org".into());
-    refused_after(&mut s, "its own sign-in", &|a| a.outgoing_own_sign_in = true);
-    refused_after(&mut s, "its user name", &|a| a.outgoing_username = "relay".into());
-    refused_after(&mut s, "a sign-in on a page", &|a| {
+    other(&mut s, "incoming port", &|a| a.incoming.as_mut().unwrap().port = 1993);
+    other(&mut s, "incoming encryption", &|a| a.incoming.as_mut().unwrap().security = mailcraft_model::Security::StartTls);
+    other(&mut s, "outgoing server", &|a| a.outgoing.as_mut().unwrap().host = "mail.example.org".into());
+    other(&mut s, "outgoing port", &|a| a.outgoing.as_mut().unwrap().port = 1587);
+    other(&mut s, "outgoing encryption", &|a| a.outgoing.as_mut().unwrap().security = mailcraft_model::Security::StartTls);
+    other(&mut s, "its own sign-in", &|a| a.outgoing_own_sign_in = true);
+    other(&mut s, "its user name", &|a| a.outgoing_username = "relay".into());
+    other(&mut s, "a sign-in on a page", &|a| {
         a.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Custom, client_id: "one".into(), ..Default::default() });
     });
-    refused_after(&mut s, "the application", &|a| a.oauth.as_mut().unwrap().client_id = "two".into());
-    refused_after(&mut s, "the provider's address", &|a| a.oauth.as_mut().unwrap().issuer = "https://id.example.org".into());
+    other(&mut s, "the application", &|a| a.oauth.as_mut().unwrap().client_id = "two".into());
+    other(&mut s, "the provider's address", &|a| a.oauth.as_mut().unwrap().issuer = "https://id.example.org".into());
     // Case and spaces are no other server.
     let then = signer(&s.mailbox, id).unwrap();
     s.mailbox.account_mut(id).unwrap().outgoing.as_mut().unwrap().host = " MAIL.example.org".into();
-    assert!(note_sign_in_needed_as(&mut s, id, &then, true));
+    assert_eq!(signer(&s.mailbox, id).unwrap(), then);
+    let jmap = add(&mut s, json!({"email": "cy@example.org", "kind": "jmap", "jmap": {"session": "https://jmap.example.org/session"}}));
+    let then = signer(&s.mailbox, jmap).unwrap();
+    s.run("account.edit", &json!({"id": jmap, "jmap": {"bearer": true}})).unwrap();
+    assert_ne!(signer(&s.mailbox, jmap).unwrap(), then, "a password and a bearer token");
 }
 
 struct Temp(PathBuf);

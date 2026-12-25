@@ -149,19 +149,38 @@ fn a_password_the_imap_server_refused_is_not_tried_again_this_session() {
     assert!(matches!(way(&app, account), Some(Way::Imap(secret)) if secret == "hunter3"));
 }
 
-/// A download asked for with the address the account had before an edit says nothing of the
-/// sign-in it has now: the password stays, and the account isn't marked (#1556).
+/// A download is the sign-in it started with: one turned down by the server the account had before
+/// an edit, or with a password another has taken the place of since, forgets and marks nothing,
+/// whether the owner opened the message or the background fetched it (#1556).
 #[test]
-fn a_download_for_the_address_before_an_edit_forgets_and_marks_nothing() {
-    let (mut app, waiting, jobs) = window(true);
-    let account = app.session.mailbox.message(waiting).unwrap().account;
-    app.session.sel.messages = vec![waiting];
-    app.drive_fetch();
-    let (_, tx) = jobs.lock().unwrap().pop().unwrap();
-    tx.send(GraphFetchResult { account, email: "before@mail.example".into(), auth_refused: true, ..Default::default() }).unwrap();
-    app.drive_fetch();
-    assert!(!app.jmap_refused.contains(&account) && app.passwords.contains_key(&account));
-    assert!(!app.session.mailbox.account(account).unwrap().sign_in_needed);
+fn a_download_turned_down_for_another_server_or_password_forgets_and_marks_nothing() {
+    for (background, changed) in [false, true].into_iter().flat_map(|b| ["server", "address", "password"].map(|c| (b, c))) {
+        let label = format!("background: {background}, changed: {changed}");
+        let (mut app, waiting, jobs) = window(true);
+        let account = app.session.mailbox.message(waiting).unwrap().account;
+        if background {
+            app.execute("account.edit", json!({"id": account, "keepOffline": "all"})).unwrap();
+            app.resume_fetch();
+        } else {
+            app.session.sel.messages = vec![waiting];
+        }
+        app.drive_fetch();
+        let (job, tx) = jobs.lock().unwrap().pop().unwrap();
+        assert_eq!(job.request.background, background, "{label}");
+        // (An edit lets go of the password: the same one is typed for the new sign-in.)
+        let edit = match changed {
+            "server" => json!({"id": account, "incoming": {"host": "imap.mail.example", "port": 1993}}),
+            "address" => json!({"id": account, "email": "ada.new@mail.example"}),
+            _ => json!({"id": account}),
+        };
+        app.execute("account.edit", edit).unwrap();
+        let now = if changed == "password" { "hunter3" } else { "hunter2" };
+        app.passwords.insert(account, now.into());
+        tx.send(GraphFetchResult { account, email: "ada@mail.example".into(), auth_refused: true, ..Default::default() }).unwrap();
+        app.drive_fetch();
+        assert!(!app.session.mailbox.account(account).unwrap().sign_in_needed, "{label}");
+        assert!(!app.jmap_refused.contains(&account) && app.passwords.get(&account).is_some_and(|p| p == now), "{label}");
+    }
 }
 
 /// A server that cannot be reached, or fails some other way, is no refusal: it is asked again.

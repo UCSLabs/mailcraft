@@ -75,6 +75,9 @@ pub struct Fetching {
     /// What the background brought that isn't taken in yet, under which opening: taken in a few
     /// messages at a time over the next frames ([`MailApp::take_in_leftover`]).
     leftover: Option<(u64, GraphFetchResult)>,
+    /// What each of the two under way signed in with, for an IMAP account ([`signed_in_with`]).
+    now_with: Option<SignedInWith>,
+    background_with: Option<SignedInWith>,
 }
 
 impl Fetching {
@@ -139,6 +142,14 @@ fn imap_secret(app: &MailApp, account: Id) -> Option<String> {
         return app.tokens.get(&account).filter(|t| t.fresh(mailcraft_time::now() + 60)).map(|t| t.access.to_string());
     }
     app.passwords.get(&account).cloned().or_else(|| app.remembered("password", account)).map(|p| p.to_string())
+}
+
+/// Who an IMAP account's fetch signs in as ([`MailApp::signer`]) and with which secret: only while
+/// both are the account's does a refusal say something of it (#1556). Never logged.
+type SignedInWith = (Option<String>, String);
+
+fn signed_in_with(app: &MailApp, account: Id, way: &Way) -> Option<SignedInWith> {
+    if let Way::Imap(secret) = way { Some((app.signer(account), secret.clone())) } else { None }
 }
 
 fn way(app: &MailApp, account: Id) -> Option<Way> {
@@ -256,6 +267,7 @@ impl MailApp {
             self.session.driver.fetch.offline = true;
             return false;
         };
+        let with = signed_in_with(self, account, &way);
         let cancel = Arc::new(AtomicBool::new(false));
         let Some(answer) = self.hand_over(account, way, messages, 1, cancel.clone()) else { return false };
         // What these take the place of is called off: nobody waits for it now. The message open
@@ -264,6 +276,7 @@ impl MailApp {
             called_off.store(true, Ordering::Relaxed);
             self.session.fetch_replaced(&before, messages);
         }
+        self.fetching.now_with = with;
         true
     }
 
@@ -328,6 +341,7 @@ impl MailApp {
         }
         for account in self.session.fetch_background_accounts(|kind| self.fetched_kind(kind), now) {
             let Some(way) = way(self, account) else { continue };
+            self.fetching.background_with = signed_in_with(self, account, &way);
             let cancel = Arc::new(AtomicBool::new(false));
             // An IMAP request signs in once for all it brings: more at a time, so that a long
             // window isn't thousands of sign-ins (#653). What it brings is capped by size too.
@@ -361,7 +375,8 @@ impl MailApp {
             Err(std::sync::mpsc::TryRecvError::Disconnected) => GraphFetchResult { offline: true, ..Default::default() },
         };
         let messages = self.fetching.now.take().map(|(messages, ..)| messages).unwrap_or_default();
-        self.fetch_sign_in_refused(&result);
+        let with = self.fetching.now_with.take();
+        self.fetch_sign_in_refused(with, &result);
         // What came is taken in, and what the command that waits does next is the engine's to say.
         let answered = self.session.fetch_now_answered(&messages, opening, result);
         if let Some(said) = answered.refused {
@@ -401,7 +416,8 @@ impl MailApp {
         if opening != self.session.openings() {
             return;
         }
-        self.fetch_sign_in_refused(&result);
+        let with = self.fetching.background_with.take();
+        self.fetch_sign_in_refused(with, &result);
         // (Stopped by the owner, it is no server's doing: nothing to wait out.)
         let paused = self.session.sync_progress.full_paused;
         if let Some(stopped) = self.session.driver.fetch.background_came(account, paused, &result, now_ms()) {
@@ -475,13 +491,14 @@ impl MailApp {
     /// this session (as for a JMAP or Exchange server), the secret that was refused is let go
     /// and what the system remembered of it too, and the next Send/Receive the owner asks for
     /// signs in anew. An account that signs in with OAuth is only left without its access token,
-    /// which the next round renews through its refresh token.
-    fn fetch_sign_in_refused(&mut self, result: &GraphFetchResult) {
+    /// which the next round renews through its refresh token. A download that went `with` another
+    /// sign-in than the account's now (edited since), or another secret than the one at hand,
+    /// says nothing of it (#1556).
+    fn fetch_sign_in_refused(&mut self, with: Option<SignedInWith>, result: &GraphFetchResult) {
         let account = result.account;
         let Some(a) = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap) else { return };
-        // (A download asked for with the address the account had before an edit says nothing of the
-        // sign-in it has now.)
-        if !result.auth_refused || !(result.email.trim().is_empty() || a.email.trim().eq_ignore_ascii_case(result.email.trim())) {
+        let Some((signer, used)) = with else { return };
+        if !result.auth_refused || signer != self.signer(account) || imap_secret(self, account).is_some_and(|now| now != used) {
             return;
         }
         if a.oauth.is_some() {

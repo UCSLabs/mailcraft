@@ -131,6 +131,8 @@ struct FromServer {
     /// The secret it went with, empty for a credential the host holds. `None` when nothing it says is news:
     /// the server wasn't to be asked, or that secret is known to have been turned down already.
     secret: Option<String>,
+    /// Who the account signed in as ([`MailApp::signer`]).
+    signer: Option<String>,
 }
 
 impl Answer {
@@ -405,7 +407,7 @@ fn ask(app: &MailApp, message: Id, url: String, keep: bool, now: f64) -> Option<
     let asked = hold.is_none().then(|| secret.clone());
     let job = JmapPictureJob { email: account.email.clone(), session, bearer, secret: secret.into(), url, keep, hold };
     let answer = app.services.jmap_pictures.as_ref()?(job);
-    Some(Answer::Server(FromServer { answer, of, secret: asked }))
+    Some(Answer::Server(FromServer { answer, of, secret: asked, signer: app.signer(account.id) }))
 }
 
 /// Whether a server left alone until `until` still is. (One further off than it can have asked for is of a clock that
@@ -416,12 +418,12 @@ fn still_busy(until: f64, now: f64) -> bool {
 
 /// What an account's server said of it when asked for a picture. A credential turned down for the session is so
 /// for everything the account does, as for a run ([`MailApp::jmap_secret_refused`]), unless the owner has
-/// given another since. What it answers to the picture's own request, a sender may have had a hand in: that holds
-/// this account's pictures and nothing else.
+/// given another since, or changed how the account signs in. What it answers to the picture's own request, a
+/// sender may have had a hand in: that holds this account's pictures and nothing else.
 fn heed(app: &mut MailApp, from: FromServer, why: &NoPicture, now: f64) {
     let Some(secret) = from.secret else { return };
     let (opening, account, _) = from.of;
-    let current = opening == app.session.openings() && app.jmap_secret(account).as_ref() == Some(&secret);
+    let current = opening == app.session.openings() && app.jmap_secret(account).as_ref() == Some(&secret) && app.signer(account) == from.signer;
     match why {
         NoPicture::Refused if current && !app.jmap_refused.contains(&account) => {
             app.jmap_secret_refused(account, Some(&secret));
