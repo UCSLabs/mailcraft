@@ -135,6 +135,46 @@ fn a_sender_dmarc_pass_below_the_named_spf_failure_does_not_clear_it() {
 }
 
 #[test]
+fn a_named_value_too_long_to_read_whole_keeps_its_failure() {
+    // The filter's genuine `dmarc=fail` sits in a clause beyond the point where a header stops
+    // being read whole (`clauses` caps the characters it reads). The run is unplaced, hostile
+    // input, so a value cut short must not read as "no failure": fail closed and keep the warning,
+    // as the vouching path already does for a value it cannot read whole. Otherwise a long header
+    // would drop the failure from the reading-pane banner and let `sort_junk` move the mail.
+    let named = account(&[NAMED]);
+    // A comment on the first clause pushes the `dmarc=fail` clause past the read cap, so it is lost.
+    let long = format!("spf=pass smtp.mailfrom=sender.example ({}); dmarc=fail header.from=sender.example", "a".repeat(4_000));
+    let m = message(vec![result(NAMED, &long), own_hop(), filter_hop()]);
+    assert_eq!(failed_check(Some(&named), &m), Some(Failed::Dmarc));
+}
+
+#[test]
+fn a_named_value_too_long_to_read_whole_does_not_vouch() {
+    // An aligned `dmarc=pass` is read whole in its own clause; a later clause runs past the read
+    // cap, so the rest of the value, which may carry the filter's genuine `dmarc=fail`, is not read.
+    // A value that cannot be read whole must not vouch on the pass it did read: `dmarc_failed` fails
+    // closed, as the warning path does.
+    let named = account(&[NAMED]);
+    let long = format!("dmarc=pass header.from=sender.example; spf=pass smtp.mailfrom=sender.example {}", "a ".repeat(2_100));
+    let m = message(vec![result(NAMED, &long), own_hop(), filter_hop()]);
+    assert!(!pass(&named, &m));
+    // The same placement with a short, whole `dmarc=pass` does vouch, so the placement is sound.
+    assert!(pass(&named, &message(vec![result(NAMED, DMARC), own_hop(), filter_hop()])));
+}
+
+#[test]
+fn a_named_compauth_pass_does_not_vouch() {
+    // `compauth` is Microsoft's own composite verdict, read only on an Exchange Online account's
+    // own placed block. A named non-Microsoft filter is believed on what it says of DMARC (the
+    // setter so promises), so its `compauth=pass` must not confirm the sender on its own.
+    let named = account(&[NAMED]);
+    let compauth = result(NAMED, "compauth=pass header.from=sender.example");
+    assert!(!pass(&named, &message(vec![compauth, own_hop(), filter_hop()])));
+    // A `dmarc=pass` in that same placement does vouch: it is the verdict the owner delegated.
+    assert!(pass(&named, &message(vec![result(NAMED, DMARC), own_hop(), filter_hop()])));
+}
+
+#[test]
 fn the_filters_own_hop_below_its_results_must_be_a_plain_received_by() {
     let named = account(&[NAMED]);
     // Results on top, the account server's hop, then one hop below: the shape the filter reports in.

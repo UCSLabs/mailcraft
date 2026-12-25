@@ -467,9 +467,18 @@ fn own_results<'a>(account: Option<&Account>, m: &'a Message, for_failure: bool)
 }
 
 /// The clauses of every `Authentication-Results` header of `m` the server wrote ([`provider_block`]).
-fn own_clauses(account: Option<&Account>, m: &Message) -> Option<(Vec<Vec<String>>, bool)> {
+fn own_clauses(account: Option<&Account>, m: &Message) -> Option<(Vec<Vec<String>>, bool, bool)> {
     let (block, named) = own_block(account, m, true)?;
-    Some((block.iter().flat_map(|value| clauses(value).0).collect(), named))
+    // `whole` is false when any value was too long to read whole ([`clauses`]): its trailing
+    // clauses, a `dmarc=fail` among them, were dropped. The caller reads it to fail closed.
+    let mut whole = true;
+    let mut out = Vec::new();
+    for value in &block {
+        let (parsed, read_whole) = clauses(value);
+        whole = whole && read_whole;
+        out.extend(parsed);
+    }
+    Some((out, named, whole))
 }
 
 /// The `Authentication-Results` headers of `m` the account's server wrote, the topmost first:
@@ -656,8 +665,12 @@ fn dmarc_failed(account: Option<&Account>, m: &Message) -> bool {
         .filter(|value| {
             from_own_domain(account, value) || from_stamping_provider(account, value) || authserv_id(value).is_some_and(|id| named.contains(&id))
         })
-        .flat_map(|value| clauses(value).0)
-        .any(|words| result(&words).is_some_and(|(method, outcome)| method == "dmarc" && outcome == "fail"))
+        .any(|value| {
+            let (parsed, whole) = clauses(value);
+            // A value too long to read whole may hide a `dmarc=fail` past the cut; fail closed so a
+            // truncated trusted header cannot let a named run vouch ([`vouched`]).
+            !whole || parsed.iter().any(|words| result(words).is_some_and(|(method, outcome)| method == "dmarc" && outcome == "fail"))
+        })
 }
 
 /// Whether every clause of the header `value` is a check the authserv-id `id` names, so that a
@@ -738,7 +751,11 @@ pub fn vouched(account: Option<&Account>, m: &Message) -> bool {
         parsed.iter().any(|words| {
             let Some(result) = words.first() else { return false };
             let names = |wanted: &str| words.iter().any(|word| word.split_once('=').is_some_and(|(key, _)| key.eq_ignore_ascii_case(wanted)));
-            let property = if result.eq_ignore_ascii_case("dmarc=pass") || result.eq_ignore_ascii_case("compauth=pass") {
+            // A named server is believed on what it says of DMARC (the setter so promises): its
+            // `compauth` is read only on the account's own placed Exchange Online block (`named`
+            // false), never from a named non-Microsoft filter, where it is nobody's standard
+            // verdict and would grant more than the owner delegated.
+            let property = if result.eq_ignore_ascii_case("dmarc=pass") || (!named && result.eq_ignore_ascii_case("compauth=pass")) {
                 "header.from"
             } else if !verdict_given && result.eq_ignore_ascii_case("dkim=pass") {
                 if names("header.d") { "header.d" } else { "header.i" }
@@ -880,7 +897,15 @@ impl Failed {
 /// another service first ([`complex_routing`]), for a sender outside the account's own domain
 /// ([`own_organisation`]).
 pub fn failed_check(account: Option<&Account>, m: &Message) -> Option<Failed> {
-    let (clauses, named) = own_clauses(account, m)?;
+    let (clauses, named, whole) = own_clauses(account, m)?;
+    // A named server's run is unplaced, hostile input ([`named_run`] reads it without placement
+    // for a failure): a value too long to read whole may hide the filter's genuine `dmarc=fail` in
+    // the part [`clauses`] dropped, so fail closed and keep the warning rather than read a
+    // truncated run as a pass. The account's own placed block is the provider's well-formed header,
+    // which the vouching path already guards on the same flag.
+    if named && !whole {
+        return Some(Failed::Dmarc);
+    }
     // Unlike `vouched`, any address is read: a sender whose name is written in other letters
     // (`itd\u{435}sk@lumen.example`) must not slip by for it. Domains compare as letters, with
     // `xn--` labels read back into them, so `header.from` may be written either way.

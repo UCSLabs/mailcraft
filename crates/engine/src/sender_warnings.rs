@@ -198,6 +198,12 @@ fn fingerprint(m: &Message, account: Option<&Account>) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (m.id, m.account, m.folder, &m.from.name, &m.from.email, m.uid == 0 && m.server.is_none()).hash(&mut hasher);
     account.map(|a| (a.kind, a.incoming.as_ref().map(|server| &server.host), a.trusted_servers())).hash(&mut hasher);
+    // Whether a server's verdict and its hop can be read turns on how the message was split
+    // ([`auth_results::named_run`], [`above_named_hop`], [`provider_block`]) and on the stamp flags
+    // that gate the own-server and Exchange Online vouch ([`above_intake`] reads `headers_cut`,
+    // [`internal`] reads `fresh_stamps`): a message re-synced with any of these changed must refresh
+    // its warnings, or a stale vouch could outlast the reason for it.
+    (m.hops_kept, m.results_hop_kept, m.results_ends_kept, m.results_asides_kept, m.fresh_stamps, m.headers_cut).hash(&mut hasher);
     let results = m.header("Authentication-Results");
     results.map(|v| v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes())).hash(&mut hasher);
     (m.body.html.as_ref().map(String::len), m.body_is_kept()).hash(&mut hasher);
