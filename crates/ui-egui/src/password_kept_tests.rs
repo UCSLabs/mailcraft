@@ -604,6 +604,11 @@ fn a_password_typed_in_place_of_a_good_one_is_only_kept_when_a_server_takes_it()
     send(&mut app, &pipe, SyncResult { smtp_auth_refused: Some(true), auth_refused: Some(false), errors: vec!["wrong".into()], ..taken(id) });
     assert_eq!(app.outgoing_passwords.get(&id).map(|p| p.as_str()), Some("relay-secret"));
     assert_eq!(smtp_kept(&app, &store, id).as_deref(), Some("relay-secret"));
+    app.execute("ui.sync", json!({"account": id, "smtpPassword": "the new one"})).unwrap();
+    send(&mut app, &pipe, SyncResult { smtp_signed_in: Some(true), auth_refused: Some(false), ..taken(id) });
+    app.execute("ui.sync", json!({"account": id})).unwrap();
+    send(&mut app, &pipe, SyncResult { smtp_auth_refused: Some(true), auth_refused: Some(false), errors: vec!["wrong".into()], ..taken(id) });
+    assert!(!app.outgoing_passwords.contains_key(&id));
 }
 
 /// A no to the password a run went with costs one typed meanwhile nothing.
@@ -644,6 +649,7 @@ fn what_is_sent_goes_while_the_incoming_server_says_no() {
     send(&mut app, &pipe, SyncResult { account: id, auth_refused: Some(false), ..Default::default() });
     assert_eq!(app.account_problem_lines(id), ["LOGIN failed."]);
     assert!(app.session.sign_in_waits(id, false));
+    assert_eq!(kept(&app, &store, id), None, "the incoming server hasn't taken it");
 }
 
 #[test]

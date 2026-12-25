@@ -173,9 +173,7 @@ impl MailApp {
             // goes on in its turn: the watch alone waits (#2804).
             let password = self.session.mailbox.account(id).is_some_and(|a| a.signs_in_with_password());
             if kind == Some(AccountKind::Imap) && password && matches!(end, Some(IdleEnd::Refused | IdleEnd::Busy)) {
-                if key.is_some() && key == self.idle_key(id) {
-                    self.session.note_watch_no(id, end == Some(IdleEnd::Refused));
-                }
+                self.session.note_watch_no(id, end == Some(IdleEnd::Refused));
                 continue;
             }
             if let Some(wait) = end.map_or(Some(600), retry_after) {

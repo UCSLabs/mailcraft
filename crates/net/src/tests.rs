@@ -321,26 +321,27 @@ fn a_group_that_stalls_on_a_one_session_server_is_downloaded_one_by_one() {
 
 #[test]
 fn a_refused_replacement_sign_in_stops_group_download_retries() {
-    let imap = Fake::imap(batch_inbox());
-    imap.world().hang_up_on = Some("UID FETCH 1:11 (".into());
-    let ask = request(account(Some(&imap), None), local_folders());
-    let mut result = SyncResult::default();
-    sync_as(&ask, Limits::kept_whole(), Host::default(), &AtomicBool::new(false), &mut |piece| {
-        if piece.new_count() != 0 && result.new_count() == 0 {
-            // Refuse the replacement sign-in, then drop any further attempts.
-            imap.world().password_replies =
-                ["NO [AUTHENTICATIONFAILED] synthetic reconnect refusal", "DROP", "DROP", "DROP"].into_iter().map(str::to_owned).collect();
-        }
-        result.absorb(piece);
-    });
+    for refusal in ["NO [AUTHENTICATIONFAILED] synthetic reconnect refusal", "NO LOGIN failed."] {
+        let imap = Fake::imap(batch_inbox());
+        imap.world().hang_up_on = Some("UID FETCH 1:11 (".into());
+        let ask = request(account(Some(&imap), None), local_folders());
+        let mut result = SyncResult::default();
+        sync_as(&ask, Limits::kept_whole(), Host::default(), &AtomicBool::new(false), &mut |piece| {
+            if piece.new_count() != 0 && result.new_count() == 0 {
+                // Refuse the replacement sign-in, then drop any further attempts.
+                imap.world().password_replies = [refusal, "DROP", "DROP", "DROP"].into_iter().map(str::to_owned).collect();
+            }
+            result.absorb(piece);
+        });
 
-    // (The server took the password moments before: it is kept, and the next run finds out, #2804.)
-    assert_eq!(result.auth_refused, Some(false), "{:?}", result.errors);
-    assert_eq!(result.sign_in_unclear.as_ref().map(|no| no.ask), Some(false));
-    assert_eq!(imap.world().connections, 2);
-    let inbox = delta(&result, "INBOX");
-    assert_eq!(uids(&inbox.new), [12]);
-    assert!(!inbox.complete);
+        // (The server took the password moments before: it is kept, and the next run finds out, #2804.)
+        assert_eq!(result.auth_refused, Some(false), "{:?}", result.errors);
+        assert_eq!(result.sign_in_unclear.as_ref().map(|no| no.ask), Some(false));
+        assert_eq!(imap.world().connections, 2);
+        let inbox = delta(&result, "INBOX");
+        assert_eq!(uids(&inbox.new), [12]);
+        assert!(!inbox.complete);
+    }
 }
 
 #[test]

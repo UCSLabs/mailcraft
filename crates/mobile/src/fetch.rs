@@ -219,13 +219,6 @@ enum What {
     Search(SearchReply),
 }
 
-impl What {
-    /// Whom it signs in for.
-    fn by(&self) -> SignInFor {
-        if matches!(self, What::Background) { SignInFor::Background } else { SignInFor::Owner }
-    }
-}
-
 struct Job {
     what: What,
     /// The opening of the mailbox it was asked in ([`Session::openings`]).
@@ -642,7 +635,8 @@ impl SyncHost {
             Credential::Password { incoming, .. } => Some(incoming.clone()),
             Credential::Token(_) => None,
         };
-        session.sign_in_begins(account, what.by());
+        // (An account has one job at a time here, whoever asked for it.)
+        session.sign_in_begins(account, SignInFor::Background);
         let cancel = Arc::new(AtomicBool::new(false));
         let runner = self.fetch_runner.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let flag = cancel.clone();
@@ -717,7 +711,7 @@ impl SyncHost {
                     self.password_refused(inner, session, account, used);
                     return self.job_failed(inner, session, account, what, FetchFailure::SignInNeeded, &result.errors);
                 }
-                session.note_download(account, what.by(), &result);
+                session.note_download(account, SignInFor::Background, &result);
                 self.took_messages(inner, session, account, what, result);
             }
             (What::Search(reply), Answer::Messages(_)) => reply.push(Err(CoreError::Internal)),

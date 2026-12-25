@@ -172,6 +172,24 @@ fn the_background_waits_while_the_server_turns_the_sign_in_away() {
     app.session.note_sign_in_no(account, false, &mailcraft_model::sync::SignInNo { said: "LOGIN failed.".into(), ask: true });
     assert!(way(&app, account, SignInFor::Background).is_none());
     assert!(matches!(way(&app, account, SignInFor::Owner), Some(Way::Imap(_))));
+    // (The message is recent: the background's to bring.)
+    app.session.mailbox.message_mut(waiting).unwrap().received = NOW - 86_400;
+    app.session.sync_progress.full_paused = false;
+    app.drive_fetch();
+    assert!(jobs.lock().unwrap().is_empty());
+    app.session.end_sign_in_wait(account, false);
+    app.session.driver.fetch.wake();
+    app.drive_fetch();
+    let (job, tx) = jobs.lock().unwrap().pop().unwrap();
+    assert!(job.request.background);
+    // Its no is to the password it went with, not to one typed meanwhile.
+    app.adopt_password(account, "hunter2".into());
+    let no = mailcraft_model::sync::SignInNo { said: "LOGIN failed.".into(), ask: true };
+    tx.send(GraphFetchResult { account, email: "ada@mail.example".into(), sign_in_unclear: Some(no.clone()), ..Default::default() }).unwrap();
+    app.session.sync_progress.full_paused = true;
+    app.drive_fetch();
+    assert!(app.session.sign_in_trouble(account, false).is_none());
+    app.session.note_sign_in_no(account, false, &no);
     // Let in by what the owner opened, it goes on.
     app.session.sel.messages = vec![waiting];
     app.drive_fetch();

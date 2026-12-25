@@ -468,6 +468,13 @@ fn trouble_with_one_server_does_not_hold_up_the_other() {
     // A round it was put in line for before the no is left out.
     assert!(sr.start_round(&mut s, &c, &[id], true));
     assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::LeftOut { why: Left::Held, .. }));
+    // Nor does a change made here start a run that couldn't tell anybody.
+    let one = s.mailbox.messages.values().find(|m| m.subject == "Two").unwrap().id;
+    s.run("mail.markRead", &json!({"id": one})).unwrap();
+    assert!(mailcraft_engine::sync_driver::waiting_to_go(&s, id) > 0);
+    let mut later = ctx(&store, 10_000.0 + 30_000.0);
+    later.minutes = 0.0;
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &later), Step::Idle));
     write(&mut s, id, "Goes at once");
     let mut later = ctx(&store, 10_000.0 + 60_000.0);
     later.minutes = 0.0;

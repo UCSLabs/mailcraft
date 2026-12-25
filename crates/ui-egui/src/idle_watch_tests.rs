@@ -671,12 +671,15 @@ fn r2_the_watch_minds_the_wait_after_an_unclear_sign_in() {
         }
     }
     assert_eq!(host.lock().unwrap().asked.len(), 1, "the watch signed in again");
-    // (The first at once: a no to the watch says nothing of a run.)
-    assert_eq!(tried, [1, 6, 16, 36, 76, 156, 316], "longer and longer");
-    // Let in, it is watched again.
+    // A watch under way ends when a run is turned away meanwhile.
     app.session.end_sign_in_wait(account, false);
     app.idle_tick();
-    assert_eq!(host.lock().unwrap().asked.len(), 2);
+    assert!(app.idle.watching(account), "let in, it is watched again");
+    app.session.note_sign_in_no(account, false, &mailcraft_model::sync::SignInNo { said: "LOGIN failed.".into(), ask: true });
+    app.idle_tick();
+    assert!(!app.idle.watching(account));
+    // (The first at once: a no to the watch says nothing of a run.)
+    assert_eq!(tried, [1, 6, 16, 36, 76, 156, 316], "longer and longer");
 }
 
 /// Third review: a server that allows one connection says no to the watch alone, and lets every
