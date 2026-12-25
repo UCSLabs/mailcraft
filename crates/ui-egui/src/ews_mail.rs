@@ -549,7 +549,7 @@ impl MailApp {
             // the refusal came keeps its password and its mark.)
             if std::mem::take(&mut self.sync_refused) {
                 if !self.runs_sign_in(self.ews_credential_account(account)) {
-                    log::info!("ews mail, account {account}: the sign-in turned down was the one it had before an edit; nothing forgotten");
+                    log::info!("ews mail: the sign-in turned down was the one the account had before an edit; nothing forgotten");
                 } else {
                     let used = self.sync_sent.clone();
                     self.ews_password_refused(account, used.as_deref());

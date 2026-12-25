@@ -7063,7 +7063,7 @@ impl MailApp {
     /// (`keep_token` keeps the access token: a run called off after its one renewal goes on with it.)
     fn forget_refused_sign_in(&mut self, account: Id, keep_token: bool) {
         if !self.runs_sign_in(account) {
-            log::info!("send/receive, account {account}: the sign-in turned down was the one it had before an edit; nothing forgotten");
+            log::info!("send/receive: the sign-in turned down was the one the account had before an edit; nothing forgotten");
             return;
         }
         let used = self.sync_sent.clone();
