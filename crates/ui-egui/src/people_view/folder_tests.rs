@@ -110,30 +110,39 @@ fn a_narrow_card_says_on_hover_where_the_contact_is_kept() {
     twin.id = 9_100;
     twin.ews.as_mut().unwrap().url = "https://exch02.example.org/EWS/Exchange.asmx".into();
     w.state_mut().session.mailbox.accounts.push(twin);
-    for (writable, account, host) in [(false, first, "exch01.example.org"), (true, 9_100, "exch02.example.org")] {
-        let folder = mailcraft_model::contact_sync::ContactFolder {
-            id: 9_200 + account,
+    // (A public folder can only be read; one of the account's own can be written to.)
+    let own = ("Suppliers", FolderOwner::Own, first, "Suppliers (ada@example.org)");
+    let book = |account, host| ("Phone list", FolderOwner::Public, account, host);
+    for (name, owner, account, end) in [book(first, "exch01.example.org"), book(9_100, "exch02.example.org"), own] {
+        let writable = owner == FolderOwner::Own;
+        let id = w.state().session.mailbox.contact_folders.len() as u64 + 9_200;
+        if owner == FolderOwner::Public {
+            let kind = mailcraft_model::PublicFolderKind::Contacts;
+            let pick = mailcraft_model::PublicFolder { id: format!("remote-{id}"), name: name.into(), kind };
+            w.state_mut().session.mailbox.account_mut(account).unwrap().opened_public.push(pick);
+        }
+        w.state_mut().session.mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder {
+            id,
             account,
-            remote: "pf-phones".into(),
-            name: "Phone list".into(),
-            owner: FolderOwner::Public,
+            remote: format!("remote-{id}"),
+            name: name.into(),
+            owner,
             writable,
             ..Default::default()
-        };
-        let id = folder.id;
-        w.state_mut().session.mailbox.contact_folders.push(folder);
+        });
         let origin = mailcraft_model::Origin { account, id: "c-1".into(), ..Default::default() };
         let c = Contact { folder: id, display_name: "Front desk".into(), origin, ..Default::default() };
         let app = w.state();
+        assert_eq!(read_only_here(app, &c), !writable, "{end}");
         let mut card = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(vec2(160.0, 400.0)).build_ui(|ui| {
             card_kept_in(app, ui, &c);
         });
         card.run_steps(5);
-        assert!(card.query_by_label_contains(host).is_none(), "nothing is said before");
+        assert!(card.query_by_label_contains(end).is_none(), "nothing is said before");
         card.hover_at(pos2(60.0, 32.0));
         card.run_steps(60);
-        assert!(card.query_by_label_contains(host).is_some(), "{host}");
-        assert_eq!(card.query_by_label_contains("can only be read").is_some(), !writable, "{host}");
+        assert!(card.query_by_label_contains(end).is_some(), "{end}");
+        assert_eq!(card.query_by_label_contains("can only be read").is_some(), !writable, "{end}");
     }
 }
 
