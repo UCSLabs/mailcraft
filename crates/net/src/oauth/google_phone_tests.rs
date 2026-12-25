@@ -184,6 +184,10 @@ fn a_renewal_sends_no_secret_and_a_revoked_grant_is_a_sign_in_that_is_over() {
     let gone = FakeHttp::answering(json_answer("400 Bad Request", r#"{"error":"invalid_grant","error_description":"kept-refresh was revoked"}"#));
     let over = refresh_google_phone_at(&ends(&gone), &phone(), "kept-refresh").unwrap_err();
     assert!(over.is_refused_sign_in() && !format!("{over:?} {over}").contains("kept-refresh"), "{over:?}");
+    // Nor is a no to this program: the owner's sign-in may be good yet, and is kept.
+    let client =
+        FakeHttp::answering(json_answer("401 Unauthorized", r#"{"error":"invalid_client","error_description":"The OAuth client was not found."}"#));
+    assert!(!refresh_google_phone_at(&ends(&client), &phone(), "kept-refresh").unwrap_err().is_refused_sign_in());
     // A server's bad moment is not the end of a sign-in.
     let busy = FakeHttp::answering(json_answer("503 Service Unavailable", "{}"));
     assert!(!refresh_google_phone_at(&ends(&busy), &phone(), "kept-refresh").unwrap_err().is_refused_sign_in());

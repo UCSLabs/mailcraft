@@ -416,7 +416,7 @@ fn a_google_account_goes_by_the_phones_client_until_the_sign_in_is_taken_back() 
         world.mailboxes.push(FakeMailbox::new("[Gmail]/All Mail", "\\All", 41, vec![FakeMessage::new(1, "\\Seen", eml("One"))]));
     }
     let google = Arc::new(FakeHttp::start(|asked, _| match asked {
-        0 => json_answer(
+        0 | 1 | 3 => json_answer(
             "200 OK",
             r#"{"token_type":"Bearer","access_token":"access-1","expires_in":3599,"scope":"https://mail.google.com/ openid email"}"#,
         ),
@@ -442,13 +442,34 @@ fn a_google_account_goes_by_the_phones_client_until_the_sign_in_is_taken_back() 
     let kept = store.kept.lock().unwrap().clone();
     assert!(!format!("{kept:?}{}", serde_json::to_string(&s.mailbox).unwrap()).contains("access-1"), "an access token is stored nowhere");
 
+    // The access token is over an hour later: another is had, from the same sign-in.
+    let c = Context { now_s: 4_000_000_000, ..ctx(&store, 15_000.0) };
+    done(round(&mut sr, &mut s, &c, id));
+    assert_eq!((google.asked(), google.request(1).contains("refresh_token=refresh-1")), (2, true));
+
     // Taken back at Google: the owner is asked to sign in, and what was written waits.
-    let c = Context { now_s: 4_000_000_000, ..ctx(&store, 20_000.0) };
+    let c = Context { now_s: 4_100_000_000, ..ctx(&store, 20_000.0) };
     let message = write(&mut s, id, "Later");
     let over = round(&mut sr, &mut s, &c, id);
     assert!(matches!(over, Taken::SignInAgain { account, .. } if account == id), "{over:?}");
     assert_eq!(smtp.world().delivered.len(), 1);
     assert!(!s.mailbox.message(message).unwrap().sending);
+    // Asked for once: the dead sign-in is gone, and no round, download or later process shows it to Google again.
+    assert!(!store.kept.lock().unwrap().values().any(|v| v == "refresh-1"));
+    assert!(sr.start_round(&mut s, &c, &[id], true));
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::LeftOut { why: Left::NoSignIn, .. }));
+    assert!(sr.imap_access(&s, &c, id, SignInFor::Background).is_none());
+    assert!(SendReceive::new().imap_access(&s, &c, id, SignInFor::Round).is_none());
+    assert!(sr.start_round(&mut s, &c, &[id], false));
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::SignIn { .. }));
+    assert_eq!(google.asked(), 3);
+
+    // Signed in again: a no to the old one that comes late is about nothing, and the mail goes.
+    assert_eq!(sr.adopt_refresh(&s, &c, id, &Tokens { refresh: "refresh-2".into(), ..Default::default() }), Adopted::Kept);
+    assert!(!sr.grant_refused(&s, &c, id, &"refresh-1".into()));
+    done(round(&mut sr, &mut s, &c, id));
+    assert!(google.request(3).contains("refresh_token=refresh-2"));
+    assert_eq!(smtp.world().delivered.len(), 2);
 }
 
 #[test]

@@ -25,7 +25,7 @@ use crate::{Core, Event, FetchFailure, NetworkKind, OpenState};
 
 const EMAIL: &str = "ada@example.org";
 const PASSWORD: &str = "correct horse battery";
-const DAY: i64 = 86_400;
+pub(crate) const DAY: i64 = 86_400;
 
 /// The domains that were looked up (the tests' own stand-in for the look-up).
 static LOOKED_UP: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -69,11 +69,11 @@ fn arrived(uid: u32, flags: &str, subject: &str, at: i64, text: &str) -> FakeMes
 }
 
 /// A read one, larger than what a listing brings.
-fn long(uid: u32, subject: &str, at: i64) -> FakeMessage {
+pub(crate) fn long(uid: u32, subject: &str, at: i64) -> FakeMessage {
     arrived(uid, "\\Seen", subject, at, &format!("{subject} begins. {}\r\nThe last line of it.", "word ".repeat(8_000)))
 }
 
-fn servers(messages: Vec<FakeMessage>) -> (FakeImap, FakeSmtp) {
+pub(crate) fn servers(messages: Vec<FakeMessage>) -> (FakeImap, FakeSmtp) {
     let imap = Fake::imap(ImapWorld {
         user: EMAIL.into(),
         password: PASSWORD.into(),
@@ -123,7 +123,7 @@ fn added(core: &Core, imap: &FakeImap, smtp: &FakeSmtp) -> u64 {
     }
 }
 
-fn round(core: &Core) -> Vec<Event> {
+pub(crate) fn round(core: &Core) -> Vec<Event> {
     assert!(block_on(core.sync_now()).unwrap().started);
     let deadline = Instant::now() + Duration::from_secs(20);
     let mut all = Vec::new();
@@ -135,7 +135,7 @@ fn round(core: &Core) -> Vec<Event> {
     all
 }
 
-fn run(core: &Core, command: &'static str, params: serde_json::Value) -> serde_json::Value {
+pub(crate) fn run(core: &Core, command: &'static str, params: serde_json::Value) -> serde_json::Value {
     block_on(core.call(move |s| s.run(command, &params).map_err(crate::CoreError::from))).unwrap()
 }
 
@@ -150,7 +150,7 @@ fn listed(core: &Core, kind: FolderKind) -> Vec<(String, bool)> {
     all
 }
 
-fn id_of(core: &Core, subject: &'static str) -> u64 {
+pub(crate) fn id_of(core: &Core, subject: &'static str) -> u64 {
     block_on(core.call(move |s| Ok(s.mailbox.messages.values().find(|m| m.subject == subject).map(|m| m.id)))).unwrap().unwrap()
 }
 

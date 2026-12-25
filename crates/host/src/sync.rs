@@ -97,7 +97,7 @@ pub struct SendReceive {
     /// The passwords of this session's IMAP accounts, and their outgoing servers' own.
     passwords: HashMap<Id, Secret>,
     outgoing_passwords: HashMap<Id, Secret>,
-    /// Accounts whose password a server refused: what the credential store may still hold for them
+    /// Accounts whose password (or refresh token) a server refused: what the credential store may still hold for them
     /// (it wouldn't let go of it) isn't read again in this session.
     refused: HashSet<Id>,
     /// Set to stop the run under way at its next safe place.
@@ -183,6 +183,8 @@ struct ImapLeg {
     /// The passwords the run went with (none for a token).
     incoming: Option<Secret>,
     outgoing: Option<Secret>,
+    /// The refresh token its access token was to be renewed from.
+    refresh: Option<Secret>,
     totals: mailcraft_engine::cmd::account::SyncTotals,
     /// A piece said that the sign-in was refused.
     refused: bool,
@@ -437,6 +439,7 @@ impl SendReceive {
         }
         // The newest refresh token is the account's, for mail and Graph alike.
         if !tokens.refresh.is_empty() {
+            self.refused.remove(&account);
             self.remember(session, ctx, account, &tokens.refresh);
         }
         self.tokens.insert(account, mailcraft_engine::sync_driver::kept_for_session(tokens, ctx.now_s));
@@ -465,6 +468,7 @@ impl SendReceive {
         if tokens.refresh.is_empty() {
             return Adopted::Kept;
         }
+        self.refused.remove(&account);
         self.remember(session, ctx, account, &tokens.refresh);
         match self.tokens.get_mut(&account) {
             Some(kept) => kept.refresh.clone_from(&tokens.refresh),
@@ -538,6 +542,24 @@ impl SendReceive {
         true
     }
 
+    /// A provider said that the sign-in of an account over IMAP is over when a token was renewed from
+    /// `used`: it is forgotten, here and in the credential store, so that it is never shown again and
+    /// the owner is asked once. False when the owner signed in again meanwhile: the no is about
+    /// nothing then.
+    pub fn grant_refused(&mut self, session: &Session, ctx: &Context, account: Id, used: &Secret) -> bool {
+        let Some(a) = session.mailbox.account(account).filter(|a| over_imap(a) && a.oauth.is_some()) else { return true };
+        if self.refresh_for(session, ctx, account).is_some_and(|now| now.as_str() != &**used) {
+            return false;
+        }
+        self.tokens.remove(&account);
+        self.mail_covered.remove(&account);
+        self.refused.insert(account);
+        if let Some(store) = ctx.secrets {
+            store.delete(&secret_key("refresh", a));
+        }
+        true
+    }
+
     /// A password of `a`'s (`kind`: `password`, or `smtp` for the outgoing server's own): this
     /// session's, else the credential store's (only when the owner lets it be remembered).
     fn password_for(&self, ctx: &Context, a: &Account, kind: &str) -> Option<Secret> {
@@ -554,9 +576,9 @@ impl SendReceive {
         ctx.secrets?.get(&secret_key(kind, a)).filter(|p| !p.is_empty()).map(Secret::from)
     }
 
-    /// Whether this session holds the password of `account`.
-    pub fn holds_password(&self, account: Id) -> bool {
-        self.passwords.contains_key(&account)
+    /// Whether this session holds the password of `account`, or its provider's sign-in.
+    pub fn holds_sign_in(&self, account: Id) -> bool {
+        self.passwords.contains_key(&account) || self.tokens.get(&account).is_some_and(|t| !t.refresh.is_empty())
     }
 
     /// What a job of an IMAP account signs in with: its password, or its provider's access token
@@ -667,7 +689,7 @@ impl SendReceive {
         let kept = self.tokens.get(&account).map(|t| t.refresh.as_str());
         let stored = || {
             let (store, a) = (ctx.secrets?, session.mailbox.account(account)?);
-            if ctx.remember { store.get(&secret_key("refresh", a)) } else { None }
+            if ctx.remember && !self.refused.contains(&account) { store.get(&secret_key("refresh", a)) } else { None }
         };
         let found = mailcraft_engine::sync_driver::refresh_token(kept, None);
         if found.is_empty() { stored().filter(|r| !r.is_empty()) } else { Some(found) }
@@ -832,6 +854,7 @@ impl SendReceive {
             Credential::Password { incoming, outgoing } => (Some(incoming.clone()), outgoing.clone()),
             Credential::Token(_) => (None, None),
         };
+        let refresh = credential.refresh();
         // An outgoing server whose own password isn't here: the mail comes in, and what waits to
         // go waits (#1089).
         // lean: a host with no window has no question for that password yet; its Outbox says it waits.
@@ -857,6 +880,7 @@ impl SendReceive {
             started: request.account,
             incoming,
             outgoing,
+            refresh,
             totals: Default::default(),
             refused: false,
             last: false,
@@ -1055,6 +1079,12 @@ impl SendReceive {
             && self.adopt_tokens(session, ctx, account, tokens) == Adopted::WrongPerson
         {
             return Taken::WrongPerson { account };
+        }
+        if renewal.sign_in_refused
+            && let Some(used) = &leg.refresh
+            && !self.grant_refused(session, ctx, account, used)
+        {
+            return Taken::Done { account, errors };
         }
         if renewal.sign_in_refused || renewal.consent_needed {
             return Taken::SignInAgain { account, consent: renewal.consent_needed, errors };

@@ -28,7 +28,7 @@ const ORGANISATION: &str = "3a1c5e7b-9d2f-4a6c-8e0b-1d3f5a7c9e2b";
 
 /// A token endpoint on this machine: answers each request with what `answer` makes of its form.
 pub(crate) struct TokenServer {
-    port: u16,
+    pub(crate) port: u16,
     pub(crate) forms: Arc<Mutex<Vec<String>>>,
 }
 

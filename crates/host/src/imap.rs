@@ -49,6 +49,16 @@ pub struct ImapJob {
     pub cancel: Arc<AtomicBool>,
 }
 
+impl Credential {
+    /// The refresh token an access token is to be renewed from, when that is how it is had.
+    pub fn refresh(&self) -> Option<Secret> {
+        match self {
+            Credential::Token(Access::Renew { refresh, .. }) => Some(refresh.as_str().into()),
+            _ => None,
+        }
+    }
+}
+
 /// What a run came to, beside the pieces it handed over.
 #[derive(Debug, Default)]
 pub struct ImapAnswer {

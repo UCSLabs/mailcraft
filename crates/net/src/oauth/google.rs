@@ -125,6 +125,11 @@ pub fn refresh_google_at(endpoints: &Endpoints, oauth: &OAuth, client_secret: &s
 /// Everything else is an error that says nothing of what the server wrote, and nothing of the
 /// token: a hostile answer is never shown, and the token is never in an error or a log.
 pub fn revoke_google(token: &str) -> Result<(), NetError> {
+    // (The end-to-end build's made-up token goes to its stand-in.)
+    #[cfg(any(test, feature = "stand-in"))]
+    if let Some(base) = crate::graph::standin::routed_everywhere() {
+        return revoke_within(&format!("{base}/google/revoke"), token, TOKEN_TIMEOUT);
+    }
     revoke_within(GOOGLE_REVOKE, token, TOKEN_TIMEOUT)
 }
 
@@ -241,5 +246,12 @@ pub fn refresh_google_phone_at(endpoints: &Endpoints, oauth: &OAuth, refresh_tok
         return Err(NetError::Proto(ProtoError::Auth("there is no earlier sign-in to renew".into())));
     }
     let fields = [("grant_type", "refresh_token"), ("client_id", id), ("refresh_token", refresh_token)];
-    exchange(&endpoint, &fields, refresh_token, id, &[refresh_token], false).map_err(|refused| refused.error)
+    exchange(&endpoint, &fields, refresh_token, id, &[refresh_token], false).map_err(|refused| match refused.error {
+        // Only a word about the grant ends the sign-in, which is then deleted: one about this program's
+        // registration (`invalid_client`) is not the owner's to mend by signing in.
+        NetError::Proto(ProtoError::Auth(why)) if refused.about == About::Other && why.to_string() != GOOGLE_REFRESH_REVOKED => {
+            NetError::Proto(ProtoError::Rejected(why))
+        }
+        error => error,
+    })
 }

@@ -3,14 +3,24 @@
 //! Sign in with Google on the phone, through a fake platform, a page of our own and a token endpoint
 //! on this machine: Google is never asked anything, and every name is invented.
 
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use mailcraft_charset::base64::URL_SAFE_NO_PAD;
-use mailcraft_model::{AccountKind, OAuthProvider, Security};
+use mailcraft_engine::Session;
+use mailcraft_host::imap::{ImapJob, run_renewing, with_credential};
+use mailcraft_host::signin::{Endpoints, renew_with};
+use mailcraft_host::sync::SendReceive;
+use mailcraft_model::{AccountKind, FolderKind, Mailbox, OAuth, OAuthProvider, Security, Server};
+use mailcraft_net::graph::standin::allow_loopback_tokens;
 
 use crate::accounts_tests::{Rig, SCHEME, TokenServer, query_of};
-use crate::fake_tests::block_on;
-use crate::{CoreError, Event, SignInOutcome};
+use crate::fake_tests::{FakePlatform, block_on, now};
+use crate::fetch::{Answer, FetchDone, Work};
+use crate::fetch_tests::until;
+use crate::mail_accounts_tests::{DAY, id_of, long, run, servers};
+use crate::sync_tests::drain;
+use crate::{Core, CoreError, Event, FetchFailure, SignInOutcome};
 
 const CLIENT: &str = "0000-placeholder.apps.googleusercontent.com";
 const ADA: &str = "ada@gmail.example";
@@ -195,4 +205,119 @@ fn a_removal_google_does_not_confirm_stands_and_the_owner_is_told() {
     block_on(rig.core.remove_account(account)).unwrap();
     assert!(accounts(&rig).is_empty() && rig.secret(KEY).is_none());
     assert!(told_access_remains(&rig));
+}
+
+/// The core of a phone that has `mailbox`, its Google mail at the fake servers and its tokens at `google`.
+fn phone_with(platform: &Arc<FakePlatform>, mailbox: Mailbox, google: &TokenServer) -> Arc<Core> {
+    let at = format!("http://127.0.0.1:{}/token", google.port);
+    let renew = move |oauth: &OAuth, refresh: &str| {
+        renew_with(CLIENT, &Endpoints { authorize: at.clone(), token: at.clone(), ..Endpoints::of(oauth) }, oauth, refresh)
+    };
+    let fetching = renew.clone();
+    let runner = SendReceive::with_runner(|_| panic!("Microsoft was asked")).with_imap_runner(move |job: ImapJob| {
+        let _allowed = allow_loopback_tokens();
+        run_renewing(job, &renew)
+    });
+    let make = move || {
+        let mut s = Session::at(mailbox, now(), 0);
+        s.prefs.sync_minutes = 0;
+        s
+    };
+    let core = Core::start_with(platform.clone(), make, runner).unwrap();
+    core.sync.set_fetch_runner(Arc::new(move |credential, work, cancel| {
+        let _allowed = allow_loopback_tokens();
+        let Work::Imap(request) = work else { panic!("Microsoft was asked") };
+        let (answer, renewal) = with_credential(&request.account, credential, &fetching, |signed| {
+            Answer::Messages(mailcraft_net::fetch_imap(&request, signed.secret(), &cancel))
+        });
+        FetchDone { answer, renewal }
+    }));
+    core
+}
+
+fn asks(events: &[Event]) -> usize {
+    events.iter().filter(|e| matches!(e, Event::SignInNeeded { .. })).count()
+}
+
+/// The background worker sends and receives with a renewed token; once the owner has withdrawn the
+/// sign-in at Google, it is asked for once, and neither a round, a download nor a new process shows
+/// the dead one to Google again. The tokens are in no file and in nothing that is said.
+#[test]
+fn a_withdrawn_sign_in_is_asked_for_once_by_the_background_worker() {
+    let withdrawn = Arc::new(AtomicBool::new(false));
+    let gone = withdrawn.clone();
+    let google = TokenServer::start(move |_| match gone.load(Ordering::Relaxed) {
+        false => (200, answer("ada@example.org", "https://mail.google.com/ openid email", "refresh-1")),
+        true => (400, r#"{"error":"invalid_grant","error_description":"Token has been expired or revoked."}"#.to_string()),
+    });
+    let (imap, smtp) = servers(vec![long(1, "Recent", now() - DAY)]);
+    imap.world().token = "the-access-token".into();
+    smtp.world().token = "the-access-token".into();
+    let mut mailbox = Mailbox::with_local_account("Ada", "ada@example.org");
+    let server = |port| Some(Server { host: "127.0.0.1".into(), port, security: Security::None });
+    let a = &mut mailbox.accounts[0];
+    (a.kind, a.username) = (AccountKind::Imap, "ada@example.org".into());
+    (a.incoming, a.outgoing) = (server(imap.port), server(smtp.port));
+    a.oauth = Some(OAuth { provider: OAuthProvider::Google, ..Default::default() });
+    let (account, signed) = (a.id, a.clone());
+    let platform = FakePlatform::new();
+    platform.secrets.kept.lock().unwrap().push((mailcraft_host::secrets::secret_key("refresh", &signed), "refresh-1".into()));
+    let core = phone_with(&platform, mailbox, &google);
+
+    let send = |core: &Core| {
+        run(core, "mail.new", serde_json::json!({"account": account, "to": "bob@example.org", "subject": "Hello", "body": "Hi"}));
+        run(core, "compose.send", serde_json::json!({"confirmed": true}));
+    };
+    send(&core);
+    let mut told = Vec::new();
+    let first = block_on(core.background_sync(10_000)).unwrap();
+    told.extend(drain(&core));
+    assert!(first.finished && !first.sign_in_needed && first.errors.is_empty(), "{first:?}");
+    assert_eq!(smtp.world().delivered.len(), 1);
+    let recent = id_of(&core, "Recent");
+    assert!(google.asked() >= 1 && asks(&told) == 0);
+
+    // Withdrawn at Google while the app was closed: the worker starts it, and needs an access token.
+    let mailbox = block_on(core.call(|s| Ok(s.mailbox.clone()))).unwrap();
+    drop(core);
+    let core = phone_with(&platform, mailbox, &google);
+    withdrawn.store(true, Ordering::Relaxed);
+    send(&core);
+    let before = google.asked();
+    let over = block_on(core.background_sync(10_000)).unwrap();
+    told.extend(drain(&core));
+    assert!(over.sign_in_needed, "{over:?}");
+    assert_eq!((google.asked() - before, asks(&told)), (1, 1), "{told:?}");
+    let kept = platform.secrets.kept.lock().unwrap().clone();
+    assert!(!kept.iter().any(|(_, v)| v.contains("refresh-1")), "the dead sign-in is not kept");
+
+    // More rounds and an opened message: nothing goes to Google. Each round says so at most once (the
+    // app keeps one notice for it), and no page opens by itself.
+    for _ in 0..3 {
+        assert!(block_on(core.background_sync(5_000)).unwrap().sign_in_needed);
+        let round = drain(&core);
+        assert!(asks(&round) <= 1, "{round:?}");
+        told.extend(round);
+    }
+    let _ = block_on(core.open_message(recent)).unwrap();
+    told.extend(until(&core, |e| matches!(e, Event::FetchFailed { reason: FetchFailure::SignInNeeded, .. })));
+    told.extend(drain(&core));
+    assert_eq!(google.asked() - before, 1);
+    assert!(platform.opened.lock().unwrap().is_empty());
+    assert_eq!(smtp.world().delivered.len(), 1);
+    let mailbox = block_on(core.call(|s| Ok(s.mailbox.clone()))).unwrap();
+    let outbox = mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+    assert_eq!(mailbox.messages.values().filter(|m| m.folder == outbox).count(), 1, "what was written waits for the sign-in");
+
+    // Killed and started again: the status says who has to sign in, and still nothing is asked of Google.
+    drop(core);
+    let file = serde_json::to_string(&mailbox).unwrap();
+    let later = phone_with(&platform, mailbox, &google);
+    let status = block_on(later.sync_status()).unwrap();
+    assert_eq!(status.needs_sign_in, [account]);
+    let _ = block_on(later.background_sync(5_000));
+    assert_eq!(google.asked() - before, 1);
+    for secret in ["refresh-1", "the-access-token"] {
+        assert!(!file.contains(secret) && !format!("{told:?}{first:?}{over:?}{status:?}").contains(secret), "{secret}");
+    }
 }

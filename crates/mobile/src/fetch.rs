@@ -229,6 +229,8 @@ struct Job {
     most: (u64, u64),
     /// The password it signed in with, for a server that refuses it.
     password: Option<Secret>,
+    /// The refresh token its access token was renewed from, for a provider that refuses that.
+    refresh: Option<Secret>,
 }
 
 /// The last search on the server of an account, for its next page.
@@ -635,13 +637,14 @@ impl SyncHost {
             Credential::Password { incoming, .. } => Some(incoming.clone()),
             Credential::Token(_) => None,
         };
+        let refresh = access.refresh();
         // (An account has one job at a time here, whoever asked for it.)
         session.sign_in_begins(account, SignInFor::Background);
         let cancel = Arc::new(AtomicBool::new(false));
         let runner = self.fetch_runner.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let flag = cancel.clone();
         let answer = self.host.run_job("mailcraft-fetch", move |_| runner(access, work, flag), || {});
-        inner.fetch.running.insert(account, Job { what, opening: session.openings(), cancel, answer, most, password });
+        inner.fetch.running.insert(account, Job { what, opening: session.openings(), cancel, answer, most, password, refresh });
     }
 
     /// Take in the answers that came.
@@ -684,6 +687,16 @@ impl SyncHost {
                 // What a token of somebody else's mailbox brought is nobody's here.
                 self.no_sign_in(inner, account);
                 return self.job_failed(inner, session, account, job.what, FetchFailure::SignInNeeded, &[]);
+            }
+        }
+        if renewal.sign_in_refused
+            && let Some(used) = &job.refresh
+        {
+            let secrets = self.host.platform().secrets();
+            let ctx = self.context(session, secrets.as_deref());
+            if !inner.sr.grant_refused(session, &ctx, account, used) {
+                // (The owner signed in again meanwhile.)
+                return self.job_failed(inner, session, account, job.what, FetchFailure::Failed, &[]);
             }
         }
         if renewal.sign_in_refused || renewal.consent_needed {

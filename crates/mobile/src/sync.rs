@@ -784,15 +784,20 @@ impl SyncHost {
         let inner = self.lock();
         let lang = session.interface_language;
         let message = lang.t("This kind of account can't be sent and received on the phone yet.").to_string();
-        // An account whose password is kept nowhere waits for it whether or not a round has found
+        // An account whose password (or Google sign-in) is kept nowhere waits for it whether or not a round has found
         // so yet: the app may have opened after the event that said it, or in a new process. (A
         // store that can't be read now says nothing.)
         let mut needs_sign_in = inner.needs_sign_in.clone();
         let store = self.host.platform().secrets();
         let remember = self.remember.load(Ordering::Relaxed);
-        for a in session.mailbox.accounts.iter().filter(|a| crate::mail_accounts::with_password(a) && !inner.sr.holds_password(a.id)) {
+        for a in session.mailbox.accounts.iter().filter(|a| !inner.sr.holds_sign_in(a.id)) {
+            let kind = match a {
+                a if crate::mail_accounts::with_password(a) => "password",
+                a if crate::google::is_google(a) => "refresh",
+                _ => continue,
+            };
             let kept = match store.as_deref() {
-                Some(store) if remember => store.read(&secret_key("password", a)).map(|p| p.is_some_and(|p| !p.is_empty())),
+                Some(store) if remember => store.read(&secret_key(kind, a)).map(|p| p.is_some_and(|p| !p.is_empty())),
                 _ => Ok(false),
             };
             if matches!(kept, Ok(false)) {
