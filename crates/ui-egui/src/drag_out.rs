@@ -37,7 +37,7 @@ const EXIT_MARGIN: f32 = 24.0;
 const PREFIX: &str = "mailcraft-drag-";
 
 /// A drag-out folder this old is a leftover of a run that ended without taking it away (a crash):
-/// a running copy keeps its folder only while one drag lasts.
+/// a running copy's files are needed for about [`KEEP`], long before that.
 const STALE: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
 /// The folder of this run's drag outs: one for each running copy of the program, so that two never
@@ -114,11 +114,12 @@ fn pointer_left(ctx: &egui::Context) -> bool {
 }
 
 /// Takes away this run's drag-out folders older than [`KEEP`], and the stale ones of other runs: a
-/// new drag out starts.
+/// new drag out starts. One whose age can't be told (the clock was set back) stays until the window
+/// closes.
 fn forget_old() {
     if let Ok(entries) = std::fs::read_dir(folder()) {
         for entry in entries.flatten() {
-            let old = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|age| age > KEEP);
+            let old = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > KEEP);
             if old {
                 let _ = std::fs::remove_dir_all(entry.path());
             }
