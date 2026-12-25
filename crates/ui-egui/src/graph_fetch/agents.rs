@@ -9,7 +9,9 @@
 //!
 //! When it can't be downloaded (not signed in this session, working offline, the server unreachable
 //! or without it), `mail.get` answers with what is here, its `bodyWithheld` saying it is only the
-//! preview and `notDownloaded` why; the other commands do nothing and say why.
+//! preview and `notDownloaded` why; `mail.details`, which reads the header alone, answers from the
+//! header that is here, with the same `notDownloaded`; the other commands do nothing and say why.
+//! Work Offline calls off the downloads under way, and what they bring is let go of.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,8 +19,8 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
 use mailcraft_engine::agent::Class;
 use mailcraft_engine::sync_driver::fetch::agent_read_needs_whole;
-use mailcraft_model::Id;
 use mailcraft_model::sync::GraphFetchResult;
+use mailcraft_model::{AccountKind, Id};
 use serde_json::{Value, json};
 
 use super::{Way, take_in, way};
@@ -41,7 +43,12 @@ const STOPPED: &str = "the download stopped before it came";
 const UNREACHABLE: &str = "its server couldn't be reached";
 const SIGN_IN_REFUSED: &str = "its server turned the sign-in down";
 const GONE: &str = "its server no longer has it";
-const TOO_LARGE: &str = "it is larger than what is downloaded at a time";
+/// Larger than its host downloads whole: an Exchange server's at most 150 MB, a Microsoft
+/// account's 160 MB (`mailcraft_model::sync::MAX_EWS_MESSAGE` and `MAX_GRAPH_MESSAGE` once #2997 is
+/// in). No other kind of account says a message is too large.
+const TOO_LARGE_EXCHANGE: &str = "it is larger than 150 MB, the most MailCraft downloads from an Exchange server";
+const TOO_LARGE_MICROSOFT: &str = "it is larger than 160 MB, the most MailCraft downloads from a Microsoft account";
+const TOO_LARGE: &str = "it is larger than MailCraft downloads";
 const BUSY: &str = "its server asked for a wait before it sends more";
 const REFUSED: &str = "its server wouldn't send it";
 const NOT_SENT: &str = "its server didn't send it";
@@ -64,6 +71,12 @@ pub(crate) struct AgentRead {
 }
 
 impl AgentRead {
+    /// Work Offline was turned on: the download is called off now, and the next frame answers the
+    /// agent ([`MailApp::poll_agent_reads`]), whatever has come by then.
+    pub(crate) fn call_off(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+
     /// Another mailbox took the place of the one it was asked of: called off, and said to be. What
     /// its download's answer comes on, for it to be counted until it ends (`Fetching::agents_left`).
     pub(crate) fn forget(self) -> Receiver<GraphFetchResult> {
@@ -147,7 +160,11 @@ impl MailApp {
         still_running(&mut self.fetching.agents_left);
         let mut i = 0;
         while let Some(a) = self.fetching.agents.get(i) {
+            // (A download is called off while its agent still waits by Work Offline alone: what came
+            // of it is let go of, though the owner may be back online by now.)
+            let called_off = self.offline() || a.cancel.load(Ordering::Relaxed);
             let came = match a.answer.try_recv() {
+                _ if called_off => Err(WORKING_OFFLINE),
                 Ok(result) => Ok(result),
                 Err(TryRecvError::Disconnected) => Err(STOPPED),
                 Err(TryRecvError::Empty) if now >= a.deadline => Err(TOO_LONG),
@@ -163,7 +180,7 @@ impl MailApp {
 
     fn agent_read_came(&mut self, a: AgentRead, came: Result<GraphFetchResult, &'static str>) {
         if a.opening != self.session.openings() {
-            let gave_up = matches!(came, Err(why) if why == TOO_LONG);
+            let gave_up = matches!(came, Err(why) if why == TOO_LONG || why == WORKING_OFFLINE);
             let answer = a.forget();
             if gave_up {
                 self.fetching.agents_left.push(answer);
@@ -173,7 +190,8 @@ impl MailApp {
         let why = match came {
             Ok(result) => {
                 self.fetch_sign_in_refused(&a.way, &result);
-                let why = failure(&result);
+                let kind = self.session.mailbox.account(result.account).map(|account| account.kind);
+                let why = failure(&result, kind);
                 match take_in(self, result) {
                     Ok(_) => why,
                     Err(e) => {
@@ -185,7 +203,7 @@ impl MailApp {
             Err(why) => {
                 a.cancel.store(true, Ordering::Relaxed);
                 // (Called off, it may still be under way: counted until it ends.)
-                if why == TOO_LONG {
+                if why == TOO_LONG || why == WORKING_OFFLINE {
                     self.fetching.agents_left.push(a.answer);
                 }
                 Some(why)
@@ -206,8 +224,9 @@ impl MailApp {
     }
 }
 
-/// Why a download for an agent brought nothing, from what the host said of it.
-fn failure(result: &GraphFetchResult) -> Option<&'static str> {
+/// Why a download for an agent brought nothing, from what the host said of it, for an account of
+/// `kind`.
+fn failure(result: &GraphFetchResult, kind: Option<AccountKind>) -> Option<&'static str> {
     if result.auth_refused {
         Some(SIGN_IN_REFUSED)
     } else if result.offline {
@@ -215,7 +234,11 @@ fn failure(result: &GraphFetchResult) -> Option<&'static str> {
     } else if !result.missing.is_empty() {
         Some(GONE)
     } else if !result.too_large.is_empty() {
-        Some(TOO_LARGE)
+        Some(match kind {
+            Some(AccountKind::Exchange) => TOO_LARGE_EXCHANGE,
+            Some(AccountKind::Microsoft) => TOO_LARGE_MICROSOFT,
+            _ => TOO_LARGE,
+        })
     } else if result.busy_for.is_some() {
         Some(BUSY)
     } else if !result.failed.is_empty() || !result.errors.is_empty() {
@@ -226,9 +249,10 @@ fn failure(result: &GraphFetchResult) -> Option<&'static str> {
 }
 
 /// What command `id` says when its message couldn't be downloaded (`why`): `mail.get` answers with
-/// the headers and preview that are here, and says why there is no more; the others do nothing.
+/// the headers and preview that are here, `mail.details` with what the headers that are here say,
+/// and both say why there is no more; the others do nothing.
 fn without(app: &mut MailApp, id: &str, params: Value, allow: &[Class], message: Id, why: &str) -> Outcome {
-    if id != "mail.get" {
+    if !matches!(id, "mail.get" | "mail.details") {
         return Outcome::Done(json!({
             "ok": false,
             "error": format!("only the server's preview of message {message} is here, and the rest couldn't be downloaded: {why}. Nothing was done")
