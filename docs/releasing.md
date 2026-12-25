@@ -83,7 +83,7 @@ WordCraft does.
 |---|---|---|
 | macOS | universal `MailCraft.app` in a `.dmg`, universal CLI zip | Developer ID + notarization (`APPLE_*` secrets) |
 | Windows | x64, x86 and arm64 `.msi` + portable `.zip` | Azure Artifact Signing (`AZURE_*` secrets, OIDC sign-in) or a certificate (`WINDOWS_CERTIFICATE*`) |
-| Linux | x86_64 and aarch64 `.AppImage` (+ `.zsync` for AppImageUpdate), `.flatpak` bundle, `.deb`, `.rpm`, `.tar.gz` | checksums |
+| Linux | x86_64 and aarch64 `.AppImage` (+ `.zsync` for AppImageUpdate), `.flatpak` bundle, `.deb`, `.rpm`, `.pkg.tar.zst`, `.tar.gz` | checksums |
 | FreeBSD | x86_64 `.tar.gz` (built in a FreeBSD VM; tried on every release run, on a test build only when asked for; when the VM build fails, the release goes out without it and the run shows a warning) | checksums |
 | Web | `mailcraft-web-<version>.tar.gz` (static site: `index.html`, wasm, glue, `manifest.json`) | checksums; the manifest's SHA-256 is in the release notes |
 
@@ -528,7 +528,7 @@ MailCraft, and where each part stands:
   takes a type over from another program; only MailCraft's own `.mailcraft` opens with it by
   default. `mailcraft.exe` is a Windows program with no console window; `mailcraft-cli.exe` is the
   console program. The portable `.zip` holds the same two files and registers nothing.
-- **Linux (`.deb`, `.rpm`, `.AppImage`, `.tar.gz`):** `/usr/bin/mailcraft` and `mailcraft-cli`, a
+- **Linux (`.deb`, `.rpm`, `.pkg.tar.zst`, `.AppImage`, `.tar.gz`):** `/usr/bin/mailcraft` and `mailcraft-cli`, a
   desktop entry that offers MailCraft for `mailto:` links, messages, calendar files and contact
   cards, AppStream metadata and the icons. The binaries need glibc 2.35 or later.
 - **macOS (the app in a disk image):** `Info.plist` declares messages, calendar files and contact

@@ -5,11 +5,12 @@
 #   $DIST/mailcraft-<version>-linux-<arch>.AppImage.zsync  delta updates (needs zsyncmake)
 #   $DIST/mailcraft-<version>-linux-<arch>.deb       Debian, Ubuntu, Mint, Pop!_OS, ...
 #   $DIST/mailcraft-<version>-linux-<arch>.rpm       Fedora, openSUSE, RHEL, ...
+#   $DIST/mailcraft-<version>-linux-<arch>.pkg.tar.zst  Arch Linux and derivatives (pacman -U)
 #   $DIST/mailcraft-<version>-linux-<arch>.tar.gz    plain FHS-style tree (bin/, share/)
 #
-# Usage: packaging/linux/package.sh [--skip-build] [--formats "appimage deb rpm tar"]
+# Usage: packaging/linux/package.sh [--skip-build] [--formats "appimage deb rpm tar arch"]
 #
-# Needs: cargo; nfpm for deb/rpm (https://nfpm.goreleaser.com); appimagetool and its runtime for
+# Needs: cargo; nfpm for deb/rpm/arch (https://nfpm.goreleaser.com); appimagetool and its runtime for
 # the AppImage (pinned releases, downloaded into $CARGO_TARGET_DIR and checked against their
 # sha256 if APPIMAGETOOL / APPIMAGE_RUNTIME don't name them). Build on an old distro (CI:
 # Ubuntu 22.04, glibc 2.35) so the binaries run on newer ones. Optional: desktop-file-validate,
@@ -21,7 +22,7 @@ HERE="$ROOT/packaging/linux"
 APP_ID=io.github.billsecond.mailcraft
 
 SKIP_BUILD=0
-FORMATS="appimage deb rpm tar"
+FORMATS="appimage deb rpm tar arch"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --skip-build) SKIP_BUILD=1; shift ;;
@@ -88,8 +89,8 @@ if has tar; then
   echo "wrote $DIST/$BASENAME.tar.gz"
 fi
 
-# ---- .deb / .rpm --------------------------------------------------------------------------------
-if has deb || has rpm; then
+# ---- .deb / .rpm / Arch -------------------------------------------------------------------------
+if has deb || has rpm || has arch; then
   command -v nfpm >/dev/null || { echo "error: nfpm not found (https://nfpm.goreleaser.com/install/)" >&2; exit 1; }
   export VERSION
   export NFPM_ARCH="$DEB_ARCH"
@@ -98,6 +99,14 @@ if has deb || has rpm; then
   for fmt in deb rpm; do
     if has "$fmt"; then (cd "$ROOT" && nfpm package -f "$WORK/nfpm.yaml" -p "$fmt" -t "$DIST/$BASENAME.$fmt"); fi
   done
+  if has arch; then
+    sed "s|\${STAGE}|$STAGE|g" "$HERE/nfpm-arch.yaml" >"$WORK/nfpm-arch.yaml"
+    # pacman forbids '-' in pkgver (and nfpm drops a hyphenated suffix), so a pre-release
+    # version packs with '.' instead: 0.19.0-rc.1 becomes 0.19.0.rc.1. The file name keeps
+    # $VERSION, like the other formats'.
+    arch_version="${VERSION//-/.}"
+    (cd "$ROOT" && VERSION="$arch_version" nfpm package -f "$WORK/nfpm-arch.yaml" -p archlinux -t "$DIST/$BASENAME.pkg.tar.zst")
+  fi
 fi
 
 # ---- AppImage -----------------------------------------------------------------------------------

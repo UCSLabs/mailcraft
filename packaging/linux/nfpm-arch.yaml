@@ -1,0 +1,69 @@
+# The Arch Linux package (nfpm: https://nfpm.goreleaser.com). Run by package.sh for the arch
+# format, which substitutes its stage path for ${STAGE} (nfpm doesn't expand env vars in `src`)
+# and exports VERSION and NFPM_ARCH, as nfpm.yaml does for .deb and .rpm.
+#
+#   nfpm package -f packaging/linux/nfpm-arch.yaml -p archlinux -t dist/release/
+#
+# This is a separate file from nfpm.yaml because nfpm's per-format overrides cannot rename the
+# package: the pacman name has to be the desktop id, io.github.billsecond.mailcraft, or tools
+# that match an installed package against the app's bundle id (for one, ArtCraft Launcher) will
+# not treat this as MailCraft's own package and update it in place. Keep the contents, license
+# and description in step with nfpm.yaml when either changes.
+name: io.github.billsecond.mailcraft
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${VERSION}
+# semver: as in nfpm.yaml. package.sh also turns '-' into '.' in the version for this format,
+# because pacman forbids '-' in pkgver.
+version_schema: semver
+release: 1
+maintainer: ${MAILCRAFT_MAINTAINER}
+vendor: MailCraft contributors
+homepage: https://github.com/UCSLabs/mailcraft
+license: MIT OR Apache-2.0
+description: |-
+  Open-source, native mail, calendar, contacts and tasks program that works the way Outlook users expect.
+  Mail with folders, rules, flags and categories; a calendar with recurring
+  events; contacts and tasks. Talks to IMAP and SMTP servers and reads and writes
+  .eml, .mbox, .ics and .vcf. Includes mailcraft-cli, a headless importer,
+  exporter and command runner.
+
+# The binaries link only glibc and libgcc_s directly; the windowing (X11/Wayland, xkbcommon)
+# and GPU (Vulkan) libraries are loaded at runtime. nfpm's archlinux overrides carry no
+# optdepends in 2.47.0, so the libraries nfpm.yaml recommends for .deb/.rpm are hard depends
+# here under their Arch names, or a bare Arch install could not start the window. As there,
+# libxkbcommon-x11 is a dependency, not a recommendation: on an X11 session the window can't
+# start without it. Vulkan is the first choice of the .deb's `libvulkan1 | libegl1`; pacman
+# depends cannot offer that choice, so vulkan-icd-loader stands for it.
+overrides:
+  archlinux:
+    depends:
+      - glibc>=2.35
+      - libgcc
+      - libxkbcommon
+      - libxkbcommon-x11
+      - libx11
+      - libxcb
+      - libxcursor
+      - libxi
+      - libxrandr
+      - wayland
+      - vulkan-icd-loader
+      - hicolor-icon-theme
+
+contents:
+  - src: ${STAGE}/usr/bin/mailcraft
+    dst: /usr/bin/mailcraft
+    file_info: { mode: 0755 }
+  - src: ${STAGE}/usr/bin/mailcraft-cli
+    dst: /usr/bin/mailcraft-cli
+    file_info: { mode: 0755 }
+  # The tree includes usr/share/doc/mailcraft: NOTICE and LICENSE-en_US-dictionary.txt
+  # (the SCOWL copyright notice), staged by package.sh next to the other licence files.
+  - src: ${STAGE}/usr/share/
+    dst: /usr/share/
+    type: tree
+
+scripts:
+  postinstall: packaging/linux/postinst.sh
+  postremove: packaging/linux/postinst.sh
