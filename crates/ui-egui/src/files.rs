@@ -43,6 +43,10 @@ pub(crate) enum AfterPick {
         command: String,
         params: Value,
     },
+    /// Write the theme to the picked path ([`crate::themes`]).
+    Theme {
+        bytes: Vec<u8>,
+    },
     /// Show what is in the picked folder, ready to import ([`crate::import_tree`]).
     Tree,
     /// Ask for the picked .pst file's password and place, then import it ([`crate::import_pst`]).
@@ -121,6 +125,9 @@ fn export_name(app: &MailApp, id: &str, params: &Value) -> Option<String> {
 /// A user-run command that writes a file and has no `path` yet: ask where (desktop) or download
 /// what it produces (browser). `None` for every other command.
 pub(crate) fn intercept(app: &mut MailApp, id: &str, params: &Value) -> Option<Result<Value, String>> {
+    if let Some(r) = crate::themes::intercept(app, id, params) {
+        return Some(r);
+    }
     // Open, Import and Attach without a file: pick one.
     if id == "file.importFolderTree" && params.get("path").is_none() && params.get("entries").is_none() && params.get("staged").is_none() {
         // A host that can't ask for a folder lets the command say what it needs.
@@ -287,6 +294,7 @@ pub(crate) fn poll(app: &mut MailApp) -> Option<Result<Value, String>> {
             }
             result
         }
+        AfterPick::Theme { bytes } => crate::themes::save(app, &path, &bytes),
         AfterPick::Open(purpose, asking) => opened_path(app, &purpose, &path, asking),
         AfterPick::Tree => app.run("ui.dialog", json!({"name": "importTree", "path": path})),
         AfterPick::Pst => app.run("ui.dialog", json!({"name": "importPst", "path": path})),
@@ -561,6 +569,9 @@ fn opened_path(app: &mut MailApp, purpose: &str, path: &str, asking: Option<u64>
     if crate::security::is_purpose(purpose) {
         crate::security::picked(app, purpose, path, read_key_file(path));
         return Ok(json!({"picked": purpose}));
+    }
+    if purpose == crate::themes::PURPOSE {
+        return crate::themes::picked(app, crate::themes::read(path));
     }
     let r = match purpose {
         "mailbox" => app.run("file.open", json!({"path": path})),
@@ -925,6 +936,11 @@ fn delivered_one(app: &mut MailApp, d: crate::Delivered) {
     if crate::security::is_purpose(&purpose) {
         let bytes = d.bytes.map_err(|_| crate::i18n::fmt(tl!("{name} couldn't be read"), &[("name", &d.name)]));
         crate::security::picked(app, &purpose, &d.name, bytes);
+        return;
+    }
+    if purpose == crate::themes::PURPOSE {
+        let bytes = d.bytes.map_err(|_| crate::i18n::fmt(tl!("{name} couldn't be read"), &[("name", &d.name)]));
+        let _ = crate::themes::picked(app, bytes);
         return;
     }
     let bytes = match d.bytes {

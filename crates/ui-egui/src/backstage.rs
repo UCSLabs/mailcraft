@@ -1054,15 +1054,19 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         });
     });
     row(ui, tl!("Interface theme"), |ui| {
-        let cur = app.ui.theme;
-        egui::ComboBox::from_id_salt("opt_theme").selected_text(tl!(cur.label())).show_ui(ui, |ui| {
+        let theme = crate::themes::in_use(&app.ui).map(|theme| theme.name().to_string());
+        let cur = theme.is_none().then_some(app.ui.theme);
+        let shown = theme.unwrap_or_else(|| tl!(app.ui.theme.label()).to_string());
+        egui::ComboBox::from_id_salt("opt_theme").selected_text(shown).show_ui(ui, |ui| {
             for a in crate::theme::Appearance::ALL {
-                if ui.selectable_label(a == cur, tl!(a.label())).clicked() {
+                if ui.selectable_label(Some(a) == cur, tl!(a.label())).clicked() {
                     let _ = app.run("ui.theme", json!({"value": a.code()}));
                 }
             }
+            crate::themes::choices(app, ui);
         });
     });
+    crate::themes::options(app, ui, t);
     // The greys of the dark theme (#1384): neutral, or tinted blue as before #1242.
     let pick =
         Choice { id: "opt_dark_style", hit: "optionDarkStyle", command: "ui.darkStyle", all: &crate::theme::DarkStyle::ALL, cur: app.ui.dark_style };
@@ -1082,7 +1086,11 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     crate::rtl::line_wrapped(ui, |ui| {
         let (r, _) = ui.allocate_exact_size(vec2(210.0, 24.0), Sense::hover());
         ui.painter().text(pos2(crate::rtl::x_at(r, 0.0), r.center().y), crate::rtl::anchor(), tl!("Accent"), regular(12.5), t.text);
-        accent_swatches(app, ui, t);
+        if crate::themes::sets_accent(&app.ui) {
+            ui.label(tl!("This theme has its own accent color."));
+        } else {
+            accent_swatches(app, ui, t);
+        }
     });
     let mut light = app.ui.light_messages;
     if ui

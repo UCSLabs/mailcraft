@@ -1070,6 +1070,36 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "Un fișier de semnătură text are cel mult 10.000 de caractere."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme file is at most 16 KB."
+msgstr "Un fișier de temă are cel mult 16 KB."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme needs a name of 1 to 40 characters."
+msgstr "O temă are nevoie de un nume de 1 până la 40 de caractere."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme that comes with MailCraft can't be removed."
+msgstr "O temă livrată cu MailCraft nu poate fi eliminată."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme that comes with MailCraft has that name. Give yours another one."
+msgstr "O temă livrată cu MailCraft are deja acest nume. Dați-i alt nume temei dvs."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme's “base” is “light” or “dark”."
+msgstr "Valoarea „base” a unei teme este „light” sau „dark”."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "A time zone of its own"
@@ -1429,6 +1459,12 @@ msgstr "Adăugați o sarcină la {address}"
 msgid "Add a task to {address} (it waits here until To Do is allowed)"
 msgstr "Adăugați o sarcină la {address} (așteaptă aici până când To Do e permis)"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Add a theme from a file. A theme holds colors only, and MailCraft adjusts text so that it can be read on them."
+msgstr "Adăugați o temă dintr-un fișier. O temă conține doar culori, iar MailCraft ajustează textul ca să poată fi citit."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
 #, fuzzy
@@ -1570,6 +1606,12 @@ msgstr "Adaugă în calendar"
 #, fuzzy
 msgid "Added by a newer version of MailCraft: send and receive with it there"
 msgstr "Adăugat de o versiune mai nouă a MailCraft: trimiteți și primiți cu acea versiune"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Added the theme {name}"
+msgstr "Tema {name} a fost adăugată"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -6298,7 +6340,7 @@ msgid "Downloaded updates"
 msgstr "Actualizări descărcate"
 
 #. interface
-#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Downloaded {name}"
 msgstr "S-a descărcat {name}"
@@ -7151,6 +7193,18 @@ msgstr "Export contacte"
 #, fuzzy
 msgid "Export Folder"
 msgstr "Export dosar"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Export Theme"
+msgstr "Exportă tema"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Export Theme…"
+msgstr "Exportă tema…"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -9128,6 +9182,18 @@ msgstr "Import chei publice"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Import Theme"
+msgstr "Importă o temă"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Import Theme…"
+msgstr "Importă o temă…"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Import Your Certificate or Key"
 msgstr "Importați certificatul sau cheia dvs."
 
@@ -10594,6 +10660,12 @@ msgstr "Listare note"
 #, fuzzy
 msgid "List Tasks"
 msgstr "Listare sarcini"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "List Themes"
+msgstr "Listează temele"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
@@ -16650,6 +16722,12 @@ msgstr "Elimină conectările"
 msgid "Remove Them"
 msgstr "Elimină"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Remove Theme"
+msgstr "Elimină tema"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17665,6 +17743,12 @@ msgstr "Salvați sau renunțați la modificările acestui cont înainte de a tre
 msgid "Save out"
 msgstr "Salvare în afară"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Save this theme to a file, to share it or to make your own from it."
+msgstr "Salvați această temă într-un fișier, pentru a o partaja sau pentru a crea propria temă din ea."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17708,7 +17792,7 @@ msgid "Saved to Drafts"
 msgstr "Salvat în Ciorne"
 
 #. interface
-#: crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Saved {name}"
 msgstr "S-a salvat {name}"
@@ -20931,6 +21015,12 @@ msgid "That file is larger than a key file can be."
 msgstr "Acel fișier este mai mare decât poate fi un fișier de cheie."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That file isn't a MailCraft theme."
+msgstr "Acest fișier nu este o temă MailCraft."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "That file isn't a key file: it is empty, or larger than one is."
@@ -21013,6 +21103,18 @@ msgstr "Nu se poate imprima pe acea imprimantă."
 #, fuzzy
 msgid "That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."
 msgstr "Acea autentificare este pentru cutia poștală altcuiva, nu pentru acest cont. Nu s-a păstrat nimic."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That theme has something in it that isn't a color setting, so it wasn't added."
+msgstr "Această temă conține ceva ce nu este o setare de culoare, așa că nu a fost adăugată."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That theme was made for a newer version of MailCraft."
+msgstr "Această temă a fost creată pentru o versiune mai nouă de MailCraft."
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -23526,6 +23628,30 @@ msgid "The text wasn't found."
 msgstr "Textul nu a fost găsit."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme couldn't be saved."
+msgstr "Tema nu a putut fi salvată."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme file couldn't be read."
+msgstr "Fișierul temei nu a putut fi citit."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme's “{part}” is too light or too dark for its base, so text on it would be hard to read."
+msgstr "Culoarea „{part}” a temei este prea deschisă sau prea închisă pentru baza ei, iar textul ar fi greu de citit."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme's “{part}” isn't a color written as #RRGGBB."
+msgstr "Valoarea „{part}” a temei nu este o culoare de forma #RRGGBB."
+
+#. interface
 #: crates/ui-egui/src/reminder_dialog.rs
 #, fuzzy
 msgid "The time is kept on this computer; a flag goes to the account's server as any flag does."
@@ -23656,6 +23782,12 @@ msgstr "Nu există nicio cutie poștală păstrată de descărcat"
 #, fuzzy
 msgid "There is no such account"
 msgstr "Nu există un astfel de cont"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "There is no theme with that name."
+msgstr "Nu există nicio temă cu acest nume."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -25020,6 +25152,12 @@ msgid "This task could not be read."
 msgstr "Această sarcină nu a putut fi citită."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "This theme has its own accent color."
+msgstr "Această temă are propria culoare de accent."
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "This version of MailCraft can't search an address list"
@@ -25903,6 +26041,12 @@ msgstr "Folosire fără criptare"
 #, fuzzy
 msgid "Use Send/Receive to sign in to {address}"
 msgstr "Folosiți Trimitere/primire ca să vă conectați la {address}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Use Theme"
+msgstr "Folosește tema"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -26895,6 +27039,12 @@ msgstr "Ați redirecționat acest mesaj."
 #, fuzzy
 msgid "You get a recovery key to write down. If the credential store loses the key and you have no recovery key, nobody can open the mailbox again: only mail that is still on a server comes back."
 msgstr "Primiți o cheie de recuperare pe care să o notați. Dacă depozitul de acreditări pierde cheia și nu aveți cheia de recuperare, nimeni nu mai poate deschide cutia poștală: revin doar e-mailurile care se mai află pe un server."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "You have as many themes as MailCraft keeps. Remove one first."
+msgstr "Aveți numărul maxim de teme. Eliminați mai întâi una."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

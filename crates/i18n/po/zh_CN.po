@@ -1064,6 +1064,36 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "文本签名文件最多 10,000 个字符。"
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme file is at most 16 KB."
+msgstr "主题文件不能超过 16 KB。"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme needs a name of 1 to 40 characters."
+msgstr "主题需要 1 到 40 个字符的名称。"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme that comes with MailCraft can't be removed."
+msgstr "MailCraft 自带的主题无法移除。"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme that comes with MailCraft has that name. Give yours another one."
+msgstr "MailCraft 自带的主题已使用此名称。请为您的主题换一个名称。"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme's “base” is “light” or “dark”."
+msgstr "主题的“base”为“light”或“dark”。"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "A time zone of its own"
@@ -1423,6 +1453,12 @@ msgstr "将任务添加到 {address}"
 msgid "Add a task to {address} (it waits here until To Do is allowed)"
 msgstr "将任务添加到 {address}（授权使用 To Do 前，任务会保留在此计算机上）"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Add a theme from a file. A theme holds colors only, and MailCraft adjusts text so that it can be read on them."
+msgstr "从文件添加主题。主题只包含颜色，MailCraft 会调整文字，使其清晰可读。"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
 #, fuzzy
@@ -1564,6 +1600,12 @@ msgstr "添加到日历"
 #, fuzzy
 msgid "Added by a newer version of MailCraft: send and receive with it there"
 msgstr "由较新版本的 MailCraft 添加：请使用该版本发送和接收邮件"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Added the theme {name}"
+msgstr "已添加主题 {name}"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -6283,7 +6325,7 @@ msgid "Downloaded updates"
 msgstr "已下载的更新"
 
 #. interface
-#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Downloaded {name}"
 msgstr "已下载 {name}"
@@ -7118,6 +7160,18 @@ msgstr "导出联系人"
 #, fuzzy
 msgid "Export Folder"
 msgstr "导出文件夹"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Export Theme"
+msgstr "导出主题"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Export Theme…"
+msgstr "导出主题…"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -9087,6 +9141,18 @@ msgstr "导入公钥"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Import Theme"
+msgstr "导入主题"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Import Theme…"
+msgstr "导入主题…"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Import Your Certificate or Key"
 msgstr "导入您的证书或密钥"
 
@@ -10549,6 +10615,12 @@ msgstr "列出便笺"
 #, fuzzy
 msgid "List Tasks"
 msgstr "列出任务"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "List Themes"
+msgstr "列出主题"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
@@ -16591,6 +16663,12 @@ msgstr "移除登录信息"
 msgid "Remove Them"
 msgstr "删除它们"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Remove Theme"
+msgstr "移除主题"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17606,6 +17684,12 @@ msgstr "请先保存或放弃对此账户的更改，再切换到 Google 登录�
 msgid "Save out"
 msgstr "保存到文件"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Save this theme to a file, to share it or to make your own from it."
+msgstr "将此主题保存到文件，以便分享或在此基础上制作自己的主题。"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17649,7 +17733,7 @@ msgid "Saved to Drafts"
 msgstr "已保存到草稿"
 
 #. interface
-#: crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Saved {name}"
 msgstr "已保存 {name}"
@@ -20858,6 +20942,12 @@ msgid "That file is larger than a key file can be."
 msgstr "该文件超过密钥文件的大小上限。"
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That file isn't a MailCraft theme."
+msgstr "该文件不是 MailCraft 主题。"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "That file isn't a key file: it is empty, or larger than one is."
@@ -20940,6 +21030,18 @@ msgstr "无法在该打印机上打印。"
 #, fuzzy
 msgid "That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."
 msgstr "该登录属于他人的邮箱，不是此账户的。未保存任何内容。"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That theme has something in it that isn't a color setting, so it wasn't added."
+msgstr "该主题包含颜色设置以外的内容，因此未添加。"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That theme was made for a newer version of MailCraft."
+msgstr "该主题是为更新版本的 MailCraft 制作的。"
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -23427,6 +23529,30 @@ msgid "The text wasn't found."
 msgstr "未找到该文本。"
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme couldn't be saved."
+msgstr "无法保存主题。"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme file couldn't be read."
+msgstr "无法读取主题文件。"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme's “{part}” is too light or too dark for its base, so text on it would be hard to read."
+msgstr "主题的“{part}”对其基础而言过亮或过暗，上面的文字会难以阅读。"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme's “{part}” isn't a color written as #RRGGBB."
+msgstr "主题的“{part}”不是 #RRGGBB 格式的颜色。"
+
+#. interface
 #: crates/ui-egui/src/reminder_dialog.rs
 #, fuzzy
 msgid "The time is kept on this computer; a flag goes to the account's server as any flag does."
@@ -23557,6 +23683,12 @@ msgstr "没有可下载的已保存邮箱"
 #, fuzzy
 msgid "There is no such account"
 msgstr "没有该账户"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "There is no theme with that name."
+msgstr "没有该名称的主题。"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -24897,6 +25029,12 @@ msgid "This task could not be read."
 msgstr "无法读取此任务。"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "This theme has its own accent color."
+msgstr "此主题有自己的强调色。"
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "This version of MailCraft can't search an address list"
@@ -25770,6 +25908,12 @@ msgstr "不加密使用"
 #, fuzzy
 msgid "Use Send/Receive to sign in to {address}"
 msgstr "使用“发送/接收”登录 {address}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Use Theme"
+msgstr "使用主题"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -26764,6 +26908,12 @@ msgstr "您已转发此邮件。"
 #, fuzzy
 msgid "You get a recovery key to write down. If the credential store loses the key and you have no recovery key, nobody can open the mailbox again: only mail that is still on a server comes back."
 msgstr "您会得到一个需要记下的恢复密钥。如果凭据存储丢失了密钥，而您又没有恢复密钥，则任何人都无法再打开邮箱：只有仍在服务器上的邮件能够找回。"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "You have as many themes as MailCraft keeps. Remove one first."
+msgstr "主题数量已达上限。请先移除一个。"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

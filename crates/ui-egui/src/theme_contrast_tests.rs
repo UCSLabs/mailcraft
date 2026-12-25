@@ -360,3 +360,106 @@ fn row_unders() -> Vec<(bool, bool, Option<bool>, bool)> {
     }
     all
 }
+
+/// Themes that are data (#1203): MailCraft's own, then themes with every part set to anything the
+/// format takes, the lightest and darkest backgrounds it allows and text the colour of the page
+/// among them.
+fn data_themes() -> Vec<mailcraft_model::theme_file::ThemeFile> {
+    use mailcraft_model::Rgb;
+    use mailcraft_model::theme_file::{Part, ThemeFile};
+    let mut x: u32 = 0x2468_ACE1;
+    let mut next = move || {
+        x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (x >> 24) as u8
+    };
+    let mut all = crate::themes::built_in().to_vec();
+    let read = |dark: bool, colors: serde_json::Map<String, serde_json::Value>| {
+        let base = if dark { "dark" } else { "light" };
+        ThemeFile::from_value(&serde_json::json!({"mailcraftTheme": 1, "name": "x", "base": base, "colors": colors})).ok()
+    };
+    // Every part one colour, up to the limits: nothing of the theme itself tells text from page.
+    for grey in 0..=255u8 {
+        for dark in [false, true] {
+            all.extend(read(dark, Part::ALL.iter().map(|p| (p.key().to_string(), Rgb(grey, grey, grey).hex().into())).collect()));
+        }
+    }
+    let mut taken = 0;
+    while taken < 4000 {
+        let dark = next() & 1 == 0;
+        let mut colors = serde_json::Map::new();
+        for part in Part::ALL {
+            if next() < 170 {
+                // Most backgrounds of any colour are refused: draw them from the half that suits.
+                let sheet = matches!(part, Part::Window | Part::Panel | Part::Surface | Part::Ribbon);
+                let mut v = || {
+                    if !sheet {
+                        next()
+                    } else if dark {
+                        next() / 2
+                    } else {
+                        255 - next() / 2
+                    }
+                };
+                colors.insert(part.key().into(), Rgb(v(), v(), v()).hex().into());
+            }
+        }
+        if let Some(theme) = read(dark, colors) {
+            all.push(theme);
+            taken += 1;
+        }
+    }
+    all
+}
+
+/// Whatever a theme file says, what is drawn meets the contrast asked of the built-in themes.
+#[test]
+fn no_theme_file_can_make_the_window_hard_to_read() {
+    let mut wrong = Vec::new();
+    for (i, file) in data_themes().iter().enumerate() {
+        let accent = Accent::ALL[i % Accent::ALL.len()];
+        for high in [false, true] {
+            let t = Tokens::build_themed(&super::Themed::from(file), accent, None, high);
+            let mode = format!("{} {} {high}", file.to_value(), accent.code());
+            wrong.extend(wrong_pairs(&mode, &t, high));
+            let need = if high { STRONG } else { TEXT };
+            for (shaded, flagged, selected, hovered) in row_unders() {
+                let under = t.list_row_layers(shaded, flagged, selected, hovered).under();
+                for (name, ink) in [("text", t.text), ("text_dim", t.text_dim), ("accent_text", t.text_ink_on(t.accent_text, under))] {
+                    if ratio(ink, under) < need {
+                        wrong.push(format!("{mode}: {name} on a row {shaded} {flagged} {selected:?} {hovered}: {:.2}", ratio(ink, under)));
+                    }
+                }
+            }
+            if high {
+                continue;
+            }
+            for (name, bg) in [("hover", t.hover), ("pressed", t.pressed), ("menu", t.menu), ("off_hours", t.off_hours), ("pill", t.pill_quiet)] {
+                for (ink, color) in [("text", t.text), ("text_dim", t.text_dim)] {
+                    if ratio(color, bg) < TEXT {
+                        wrong.push(format!("{mode}: {ink} on {name}: {:.2}", ratio(color, bg)));
+                    }
+                }
+            }
+            for (name, bg) in [("text_selection", t.text_selection), ("find_highlight", t.find_highlight)] {
+                if ratio(t.text, bg) < TEXT {
+                    wrong.push(format!("{mode}: text on {name}: {:.2}", ratio(t.text, bg)));
+                }
+            }
+            // The title bar and the tabs, in a colour of the theme's or in the window's.
+            let on = t.on_title();
+            for (name, bg) in [("title_bar", on.title_bar), ("its hover", on.hover), ("its pressed", on.pressed)] {
+                for (ink, color) in [("text", on.text), ("text_dim", on.text_dim), ("icon", on.icon), ("accent_text", on.accent_text)] {
+                    if t.title_band && ratio(color, bg) < TEXT {
+                        wrong.push(format!("{mode}: {ink} on {name}: {:.2}", ratio(color, bg)));
+                    }
+                }
+            }
+            if ratio(on.text_disabled, on.title_bar) < GRAPHIC {
+                wrong.push(format!("{mode}: disabled on the title bar: {:.2}", ratio(on.text_disabled, on.title_bar)));
+            }
+        }
+    }
+    let n = wrong.len();
+    wrong.truncate(25);
+    assert!(wrong.is_empty(), "{n} short:\n{}", wrong.join("\n"));
+}

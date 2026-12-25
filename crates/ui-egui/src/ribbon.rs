@@ -2214,10 +2214,11 @@ pub(crate) fn menu_contents(ui: &mut Ui, app: &mut MailApp, menu: Menu) {
             mi(ui, app, "Expand All Groups", "view.expandAllGroups", json!({}));
         }
         Menu::Theme => {
-            let theme = app.ui.theme;
+            let theme = crate::themes::in_use(&app.ui).is_none().then_some(app.ui.theme);
             for a in crate::theme::Appearance::ALL {
-                mi_check(ui, app, a.label(), a == theme, "ui.theme", json!({"value": a.code()}));
+                mi_check(ui, app, a.label(), Some(a) == theme, "ui.theme", json!({"value": a.code()}));
             }
+            crate::themes::choices(app, ui);
         }
         Menu::RibbonLayout => {
             let mode = app.ui.ribbon_mode;
@@ -3059,7 +3060,12 @@ pub(crate) fn show_window(app: &mut MailApp, ui: &mut Ui, window: u64, tab: &mut
 /// The row of tabs, `current` the one in view, with Search commands at its right end; `id` names
 /// its panel. The tab clicked, and whether it was a double click.
 fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, id: egui::Id) -> Option<(&'static str, bool)> {
-    let t = Tokens::get(ui.ctx());
+    let t = Tokens::get(ui.ctx()).on_title();
+    let ctx = ui.ctx().clone();
+    Tokens::scoped(&ctx, t, || strip_in(app, ui, tabs, current, id, &t))
+}
+
+fn strip_in(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, id: egui::Id, t: &Tokens) -> Option<(&'static str, bool)> {
     let mut clicked = None;
     egui::Panel::top(id)
         .exact_size(TAB_H)
@@ -3154,7 +3160,7 @@ fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id) {
     egui::Panel::top(id)
         .exact_size(height + sizes.top_gap + sizes.sheet_gap)
         .show_separator_line(false)
-        .frame(egui::Frame::NONE.fill(t.tab_strip).inner_margin(margin))
+        .frame(egui::Frame::NONE.fill(t.canvas).inner_margin(margin))
         .show(ui, |ui| {
             let area = ui.max_rect();
             let sheet = Rect::from_min_max(pos2(area.min.x - 8.0, area.min.y - edge), pos2(area.max.x + 8.0 + MODE_W, area.max.y + edge));

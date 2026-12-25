@@ -497,6 +497,10 @@ const SAFE: &[&str] = &[
     "ui.highContrast",
     "ui.animations",
     "ui.accent",
+    // Which themes there are and which is shown. Adding one or removing the owner's asks first (#1203).
+    "ui.themes",
+    "ui.useTheme",
+    "ui.exportTheme",
     "ui.darkStyle",
     "ui.startView",
     "ui.lightMessages",
@@ -649,6 +653,9 @@ const SETTINGS: &[&str] = &[
     "ui.dictionary.add",
     "ui.dictionary.remove",
     "ui.dictionary.list",
+    // Adding a theme can replace one of the owner's, and removing one can't be undone (#1203).
+    "ui.importTheme",
+    "ui.removeTheme",
     // Hides the sender-warning banner of a message (#508): an agent must not be able to quiet
     // the owner's phishing warning.
     "mail.dismissWarnings",

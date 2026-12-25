@@ -183,7 +183,9 @@ pub fn object(id: &str) -> Option<Object> {
         // The custom dictionary (File › Options › Spelling).
         | "ui.dictionary.add"
         | "ui.dictionary.remove"
-        | "ui.dictionary.list" => Options,
+        | "ui.dictionary.list"
+        | "ui.importTheme"
+        | "ui.removeTheme" => Options,
         _ => return None,
     })
 }

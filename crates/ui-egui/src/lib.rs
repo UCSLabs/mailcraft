@@ -202,6 +202,7 @@ mod foreign_sign_in_tests;
 #[cfg_attr(target_arch = "wasm32", path = "mailbox_encryption_none.rs")]
 pub mod mailbox_encryption;
 pub mod signature_files;
+pub mod themes;
 
 #[cfg(test)]
 mod compose_signing_tests;
@@ -440,6 +441,8 @@ mod theme_choice_tests;
 mod theme_classic_tests;
 #[cfg(test)]
 mod theme_dark_style_tests;
+#[cfg(test)]
+mod themes_tests;
 pub mod touchpad;
 #[cfg(test)]
 mod touchpad_tests;
@@ -1357,6 +1360,12 @@ pub struct UiState {
     /// The owner has seen where the window goes on its first close to the tray (#544).
     #[serde(deserialize_with = "theme::lenient_bool")]
     pub close_to_tray_notice_seen: bool,
+    /// The name of the theme that is data in use (#1203), in place of `theme`; empty for none.
+    #[serde(deserialize_with = "themes::kept::name")]
+    pub theme_file: String,
+    /// The owner's own themes ([`themes`]).
+    #[serde(with = "themes::kept")]
+    pub themes: Vec<mailcraft_model::theme_file::ThemeFile>,
     /// The accent colour of the window.
     pub accent: theme::Accent,
     /// The colour of the custom accent (`accent` = `custom`), as "#rrggbb"; anything else reads
@@ -1571,6 +1580,8 @@ impl Default for UiState {
             close_to_tray_notice_seen: false,
             accent: theme::Accent::default(),
             custom_accent: None,
+            theme_file: String::new(),
+            themes: Vec::new(),
             dark_style: theme::DarkStyle::default(),
             start_view: start_view::StartView::default(),
             light_messages: false,
@@ -1730,6 +1741,26 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ),
     ("ui.dictionary.list", "List Dictionary", "File › Options", r#"{} — the custom dictionary, the owner's words. Answers {"words": [string]}"#),
     ("ui.theme", "Interface Theme", "File › Options", r#"{"value": "light"|"classicLight"|"dark"|"system"}"#),
+    (
+        "ui.themes",
+        "List Themes",
+        "File › Options",
+        r#"{} — the themes made of colours: MailCraft's own and the owner's. Answers {"themes": [{"name", "base": "light"|"dark", "builtIn"}], "using": string|null}"#,
+    ),
+    ("ui.useTheme", "Use Theme", "File › Options", r#"{"name": string} — one of `ui.themes`; `ui.theme` goes back to a plain appearance"#),
+    (
+        "ui.importTheme",
+        "Import Theme",
+        "File › Options",
+        r##"{"theme": {"mailcraftTheme": 1, "name": string, "base": "light"|"dark", "colors": {"window"|"titleBar"|"panel"|"surface"|"ribbon"|"text"|"textDim"|"border"|"accent"|"selection"|"flagged": "#RRGGBB"}}} — keep a theme and use it; one of the owner's with that name is replaced. Anything but these fields is refused"##,
+    ),
+    (
+        "ui.exportTheme",
+        "Export Theme",
+        "File › Options",
+        r#"{"name"?: string} — a theme as `ui.importTheme` takes it; the one in use without a name"#,
+    ),
+    ("ui.removeTheme", "Remove Theme", "File › Options", r#"{"name": string} — remove one of the owner's own themes"#),
     ("ui.highContrast", "High Contrast", "File › Options", r#"{"on": true|false}"#),
     (
         "ui.animations",
@@ -2364,6 +2395,8 @@ pub struct MailApp {
     signature_note: Option<signatures::Note>,
     pub(crate) signature_file_preview: Option<(String, String, Result<mailcraft_model::Signature, String>)>,
     pub(crate) signature_file_history: signature_files::History,
+    /// Why the last theme file wasn't added, shown in File › Options until the next try.
+    pub(crate) theme_note: Option<String>,
     /// File › Signatures › Rename: the name being typed for a signature, until it is kept.
     signature_rename: Option<signatures::Rename>,
     /// The last input the window was given, by kind only (never what was typed), for
@@ -2913,6 +2946,7 @@ impl MailApp {
             signature_note: None,
             signature_file_preview: None,
             signature_file_history: Default::default(),
+            theme_note: None,
             signature_rename: None,
             input_trail: std::collections::VecDeque::new(),
             reveal_selection: false,
@@ -3976,6 +4010,9 @@ impl MailApp {
         if let Some(result) = signature_files::command(self, id, p) {
             return Some(result);
         }
+        if let Some(result) = themes::command(self, id, p) {
+            return Some(result);
+        }
         let s = |k: &str| p.get(k).and_then(Value::as_str);
         let b = |k: &str| p.get(k).and_then(Value::as_bool);
         if let Some(r) = security::command(self, id, p) {
@@ -4136,6 +4173,7 @@ impl MailApp {
             "ui.theme" => match s("value").and_then(theme::Appearance::from_code) {
                 Some(a) => {
                     self.ui.theme = a;
+                    self.ui.theme_file.clear();
                     Ok(json!({"value": a.code()}))
                 }
                 None => Err("`value` is light, classicLight, dark or system".into()),
@@ -7245,14 +7283,15 @@ impl MailApp {
             self.styled = true;
         }
         // Settled from the main window's input, so every window has the same theme.
-        let preference = self.ui.theme.preference(theme::main_system_theme(ctx));
         let choice = theme::ThemeChoice {
             appearance: self.ui.theme,
             accent: self.ui.accent,
             custom: self.ui.custom_accent,
             high_contrast: self.ui.high_contrast,
             dark_style: self.ui.dark_style,
+            themed: themes::drawn(&self.ui),
         };
+        let preference = choice.preference(theme::main_system_theme(ctx));
         if self.applied_theme != Some((preference, choice)) {
             theme::apply(ctx, preference, &choice);
             self.applied_theme = Some((preference, choice));

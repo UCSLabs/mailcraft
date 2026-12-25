@@ -1070,6 +1070,36 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "Textový soubor podpisu může mít nejvýše 10 000 znaků."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme file is at most 16 KB."
+msgstr "Soubor motivu může mít nejvýše 16 KB."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme needs a name of 1 to 40 characters."
+msgstr "Motiv musí mít název o délce 1 až 40 znaků."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme that comes with MailCraft can't be removed."
+msgstr "Motiv dodávaný s aplikací MailCraft nelze odebrat."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme that comes with MailCraft has that name. Give yours another one."
+msgstr "Motiv dodávaný s aplikací MailCraft už tento název má. Dejte svému jiný."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme's “base” is “light” or “dark”."
+msgstr "Hodnota „base“ motivu je „light“ nebo „dark“."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "A time zone of its own"
@@ -1429,6 +1459,12 @@ msgstr "Přidat úkol do {address}"
 msgid "Add a task to {address} (it waits here until To Do is allowed)"
 msgstr "Přidat úkol do {address} (počká zde, dokud nebude povolen To Do)"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Add a theme from a file. A theme holds colors only, and MailCraft adjusts text so that it can be read on them."
+msgstr "Přidat motiv ze souboru. Motiv obsahuje pouze barvy a MailCraft upraví text tak, aby byl čitelný."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
 #, fuzzy
@@ -1570,6 +1606,12 @@ msgstr "Přidat do kalendáře"
 #, fuzzy
 msgid "Added by a newer version of MailCraft: send and receive with it there"
 msgstr "Přidáno novější verzí MailCraftu: odesílejte a přijímejte v ní"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Added the theme {name}"
+msgstr "Motiv {name} byl přidán"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -6298,7 +6340,7 @@ msgid "Downloaded updates"
 msgstr "Stažené aktualizace"
 
 #. interface
-#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Downloaded {name}"
 msgstr "Staženo: {name}"
@@ -7151,6 +7193,18 @@ msgstr "Exportovat kontakty"
 #, fuzzy
 msgid "Export Folder"
 msgstr "Exportovat složku"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Export Theme"
+msgstr "Exportovat motiv"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Export Theme…"
+msgstr "Exportovat motiv…"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -9130,6 +9184,18 @@ msgstr "Importovat veřejné klíče"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Import Theme"
+msgstr "Importovat motiv"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Import Theme…"
+msgstr "Importovat motiv…"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Import Your Certificate or Key"
 msgstr "Importovat váš certifikát nebo klíč"
 
@@ -10596,6 +10662,12 @@ msgstr "Vypsat poznámky"
 #, fuzzy
 msgid "List Tasks"
 msgstr "Vypsat úkoly"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "List Themes"
+msgstr "Seznam motivů"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
@@ -16652,6 +16724,12 @@ msgstr "Odebrat přihlášení"
 msgid "Remove Them"
 msgstr "Odebrat je"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Remove Theme"
+msgstr "Odebrat motiv"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17667,6 +17745,12 @@ msgstr "Před přechodem na přihlášení přes Google změny tohoto účtu ulo
 msgid "Save out"
 msgstr "Uložit ven"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Save this theme to a file, to share it or to make your own from it."
+msgstr "Uložit tento motiv do souboru, abyste ho mohli sdílet nebo z něj vytvořit vlastní."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17710,7 +17794,7 @@ msgid "Saved to Drafts"
 msgstr "Uloženo do Konceptů"
 
 #. interface
-#: crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Saved {name}"
 msgstr "Uloženo: {name}"
@@ -20933,6 +21017,12 @@ msgid "That file is larger than a key file can be."
 msgstr "Ten soubor je větší, než může být soubor s klíčem."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That file isn't a MailCraft theme."
+msgstr "Tento soubor není motiv MailCraft."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "That file isn't a key file: it is empty, or larger than one is."
@@ -21015,6 +21105,18 @@ msgstr "Na tuto tiskárnu nelze tisknout."
 #, fuzzy
 msgid "That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."
 msgstr "To přihlášení patří poštovní schránce někoho jiného, ne tohoto účtu. Nic nebylo uloženo."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That theme has something in it that isn't a color setting, so it wasn't added."
+msgstr "Tento motiv obsahuje něco, co není nastavení barvy, a proto nebyl přidán."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That theme was made for a newer version of MailCraft."
+msgstr "Tento motiv byl vytvořen pro novější verzi aplikace MailCraft."
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -23528,6 +23630,30 @@ msgid "The text wasn't found."
 msgstr "Text nebyl nalezen."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme couldn't be saved."
+msgstr "Motiv se nepodařilo uložit."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme file couldn't be read."
+msgstr "Soubor motivu se nepodařilo přečíst."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme's “{part}” is too light or too dark for its base, so text on it would be hard to read."
+msgstr "Barva „{part}“ motivu je pro jeho základ příliš světlá nebo příliš tmavá, takže by se text špatně četl."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme's “{part}” isn't a color written as #RRGGBB."
+msgstr "Hodnota „{part}“ motivu není barva ve tvaru #RRGGBB."
+
+#. interface
 #: crates/ui-egui/src/reminder_dialog.rs
 #, fuzzy
 msgid "The time is kept on this computer; a flag goes to the account's server as any flag does."
@@ -23658,6 +23784,12 @@ msgstr "Není žádná uložená poštovní schránka ke stažení"
 #, fuzzy
 msgid "There is no such account"
 msgstr "Takový účet neexistuje"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "There is no theme with that name."
+msgstr "Motiv s tímto názvem neexistuje."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -25022,6 +25154,12 @@ msgid "This task could not be read."
 msgstr "Tento úkol se nepodařilo přečíst."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "This theme has its own accent color."
+msgstr "Tento motiv má vlastní barvu zvýraznění."
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "This version of MailCraft can't search an address list"
@@ -25905,6 +26043,12 @@ msgstr "Použít bez šifrování"
 #, fuzzy
 msgid "Use Send/Receive to sign in to {address}"
 msgstr "K přihlášení k {address} použijte Odeslat/přijmout"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Use Theme"
+msgstr "Použít motiv"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -26899,6 +27043,12 @@ msgstr "Tuto zprávu jste přeposlali."
 #, fuzzy
 msgid "You get a recovery key to write down. If the credential store loses the key and you have no recovery key, nobody can open the mailbox again: only mail that is still on a server comes back."
 msgstr "Dostanete obnovovací klíč, který si zapište. Pokud úložiště přihlašovacích údajů klíč ztratí a vy obnovovací klíč nemáte, poštovní schránku už nikdo neotevře: vrátí se jen pošta, která je stále na serveru."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "You have as many themes as MailCraft keeps. Remove one first."
+msgstr "Máte největší možný počet motivů. Nejprve některý odeberte."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

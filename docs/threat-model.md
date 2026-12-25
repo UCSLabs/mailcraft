@@ -544,6 +544,13 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
 - Read by the same parsers, under the same never-crash rules and property tests; a file that can't
   be read is an error, never a crash, and a command that fails leaves the mailbox as it was.
 - `crates/engine/src/tests.rs::hostile_params_never_panic` runs every command with junk parameters.
+- A theme file (#1203, [`theme-files.md`](theme-files.md)) is at most 16 KB and holds a name, light or
+  dark, and colours; a file with any other field is refused whole, so it can name no path, address,
+  font or picture. A refusal repeats nothing of the file. Its name loses characters that don't show
+  or that turn text round. Colours can't hide anything (a warning, a sender): what is drawn on a
+  theme's backgrounds is fitted to the built-in themes' contrast, tested over thousands of random
+  themes and the extremes. The commands take contents, never a path; only a file the owner picks is
+  read (`crates/model/src/theme_file.rs`, `crates/ui-egui/src/themes.rs`).
 - An `.ics` file replaces an event already on a local calendar only when it names the same
   organizer (two that name nobody are the owner's own appointment, exported and imported again);
   another organizer's event with the same `UID` is added beside it. Its events are cut to size as an

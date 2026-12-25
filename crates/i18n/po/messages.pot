@@ -890,6 +890,31 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "A theme file is at most 16 KB."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "A theme needs a name of 1 to 40 characters."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "A theme that comes with MailCraft can't be removed."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "A theme that comes with MailCraft has that name. Give yours another one."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "A theme's “base” is “light” or “dark”."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "A time zone of its own"
 msgstr ""
@@ -1185,6 +1210,11 @@ msgstr ""
 msgid "Add a task to {address} (it waits here until To Do is allowed)"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Add a theme from a file. A theme holds colors only, and MailCraft adjusts text so that it can be read on them."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
 msgid "Add account"
@@ -1300,6 +1330,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/backstage.rs
 msgid "Added by a newer version of MailCraft: send and receive with it there"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Added the theme {name}"
 msgstr ""
 
 #. interface
@@ -5228,7 +5263,7 @@ msgid "Downloaded updates"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 msgid "Downloaded {name}"
 msgstr ""
 
@@ -5925,6 +5960,16 @@ msgstr ""
 #. command label, interface
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs
 msgid "Export Folder"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Export Theme"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Export Theme…"
 msgstr ""
 
 #. interface
@@ -7551,6 +7596,16 @@ msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
+msgid "Import Theme"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Import Theme…"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
 msgid "Import Your Certificate or Key"
 msgstr ""
 
@@ -8771,6 +8826,11 @@ msgstr ""
 #. command label
 #: crates/engine/src/cmd/tasks.rs
 msgid "List Tasks"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "List Themes"
 msgstr ""
 
 #. android
@@ -13787,6 +13847,11 @@ msgstr ""
 msgid "Remove Them"
 msgstr ""
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes.rs
+msgid "Remove Theme"
+msgstr ""
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "Remove Your Imported Key"
@@ -14619,6 +14684,11 @@ msgstr ""
 msgid "Save out"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Save this theme to a file, to share it or to make your own from it."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid "Save to Computer"
@@ -14655,7 +14725,7 @@ msgid "Saved to Drafts"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 msgid "Saved {name}"
 msgstr ""
 
@@ -17325,6 +17395,11 @@ msgid "That file is larger than a key file can be."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "That file isn't a MailCraft theme."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "That file isn't a key file: it is empty, or larger than one is."
 msgstr ""
@@ -17392,6 +17467,16 @@ msgstr ""
 #. what a command says
 #: crates/mobile/src/jobs.rs crates/mobile/src/sync.rs crates/mobile/src/sync_api.rs
 msgid "That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "That theme has something in it that isn't a color setting, so it wasn't added."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "That theme was made for a newer version of MailCraft."
 msgstr ""
 
 #. interface
@@ -19477,6 +19562,26 @@ msgid "The text wasn't found."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The theme couldn't be saved."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The theme file couldn't be read."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The theme's “{part}” is too light or too dark for its base, so text on it would be hard to read."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The theme's “{part}” isn't a color written as #RRGGBB."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reminder_dialog.rs
 msgid "The time is kept on this computer; a flag goes to the account's server as any flag does."
 msgstr ""
@@ -19584,6 +19689,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/lib.rs
 msgid "There is no such account"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "There is no theme with that name."
 msgstr ""
 
 #. interface
@@ -20716,6 +20826,11 @@ msgid "This task could not be read."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "This theme has its own accent color."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 msgid "This version of MailCraft can't search an address list"
 msgstr ""
@@ -21430,6 +21545,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 msgid "Use Send/Receive to sign in to {address}"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Use Theme"
 msgstr ""
 
 #. interface
@@ -22253,6 +22373,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 msgid "You get a recovery key to write down. If the credential store loses the key and you have no recovery key, nobody can open the mailbox again: only mail that is still on a server comes back."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "You have as many themes as MailCraft keeps. Remove one first."
 msgstr ""
 
 #. interface

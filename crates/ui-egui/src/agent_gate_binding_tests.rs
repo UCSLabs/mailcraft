@@ -250,6 +250,9 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.dictionary.add", r#"{"word": "colour"}"#, Setup::None),
     ("ui.dictionary.remove", r#"{"word": "colour"}"#, Setup::None),
     ("ui.dictionary.list", "{}", Setup::None),
+    // Adding or removing a theme (#1203).
+    ("ui.importTheme", r##"{"theme": {"mailcraftTheme": 1, "name": "Dusk", "base": "dark", "colors": {"accent": "#E0A458"}}}"##, Setup::None),
+    ("ui.removeTheme", r#"{"name": "Dusk"}"#, Setup::None),
     ("signature.set", r#"{"name": "x", "text": "y"}"#, Setup::None),
     ("signature.remove", r#"{"name": "Standard"}"#, Setup::None),
     ("signature.rename", r#"{"from": "Standard", "to": "y"}"#, Setup::None),
