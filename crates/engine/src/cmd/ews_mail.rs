@@ -31,8 +31,6 @@
 //! with a message while it is where it is. A mark the server changed comes down, but for one
 //! changed here since the server last said. No server id and no sync state is logged.
 
-use std::collections::HashMap;
-
 use mailcraft_model::sync::{
     ArchiveSeen, ChangeOutcome, EwsFetchRequest, EwsFolderState, EwsMailRequest, EwsMailResult, EwsResolveRequest, EwsScope, FolderChange,
     FolderChangeDone, GraphFetchResult, MAX_DRAFTS, MAX_EWS_STATE_BYTES, MAX_EWS_STATES, MAX_FOLDER_CHANGES, MAX_MESSAGE_CHANGES, MAX_RESOLVE_TEXT,
@@ -335,7 +333,8 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
 /// ([`graph_down::fetch_queue_passing_over`]).
 pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: usize) -> Result<EwsFetchRequest, CmdError> {
     let (a, server) = ews_account(&s.mailbox, account)?;
-    let ids = match message {
+    // Each with the size it was listed at, so that a fetch asks for as many at once as it may hold.
+    let (ids, sizes) = match message {
         Some(id) => {
             let m = s
                 .mailbox
@@ -345,24 +344,14 @@ pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: us
             m.server
                 .as_ref()
                 .filter(|server| (graph_down::still_to_fetch(&s.mailbox, m) || s.asked_for_save(id)) && ews_down::is_id(&server.id))
-                .map(|server| vec![server.id.clone()])
+                .map(|server| (vec![server.id.clone()], vec![server.size]))
                 .unwrap_or_default()
         }
-        None => graph_down::fetch_queue_passing_over(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable)
+        None => graph_down::fetch_queue_with_sizes(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable)
             .into_iter()
-            .filter(|id| ews_down::is_id(id))
-            .collect(),
+            .filter(|(id, _)| ews_down::is_id(id))
+            .unzip(),
     };
-    // The size each was listed at, so that a fetch asks for as many at once as it may hold.
-    let mut listed: HashMap<&str, u64> = ids.iter().map(|id| (id.as_str(), 0)).collect();
-    for m in s.mailbox.messages.values().filter(|m| m.account == account) {
-        if let Some(server) = &m.server
-            && let Some(size) = listed.get_mut(server.id.as_str())
-        {
-            *size = server.size;
-        }
-    }
-    let sizes = ids.iter().map(|id| listed.get(id.as_str()).copied().unwrap_or(0)).collect();
     Ok(EwsFetchRequest {
         account,
         email: a.email.clone(),
