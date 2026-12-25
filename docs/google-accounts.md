@@ -322,6 +322,8 @@ only (`https://mail.google.com/ openid email`).
 
 Removing the account from the phone revokes its sign-in, as on the desktop. Google then ends every
 sign-in the owner gave this project, so MailCraft on their other devices asks them to sign in again.
+When Google says a sign-in is over (`invalid_grant`), the phone deletes it, sends it no more and
+asks once for a new one.
 
 ### Which value goes where
 
