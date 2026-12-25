@@ -441,8 +441,9 @@ fn the_secret_cache_and_the_old_names_are_used_only_where_they_are_listed() {
         // is written (`keep_password_sent`, `keep_outgoing_password_sent`). (And the client secret
         // of an account with its own identity provider, read where a sign-in is handed to the
         // host, `client_secret_of`; and its refresh token, given back to the provider when the
-        // account is removed, `revoke_own_sign_in`.)
-        ("lib.rs", "secret_cache.get(", 5),
+        // account is removed, `revoke_own_sign_in`; and whether the store holds the password just
+        // refused or the one from before it, `forget_wrong_password`: one look.)
+        ("lib.rs", "secret_cache.get(", 6),
         // Whether the system still remembers the password an Exchange server run was refused with,
         // before it is forgotten (`forget_refused_sign_in`, #1270): one look, compared, never sent.
         ("refused_sign_in.rs", "secret_cache.get(", 1),

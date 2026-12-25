@@ -5460,6 +5460,7 @@ impl Session {
         let now = std::mem::take(&mut self.mailbox);
         let (back, said) = crate::undo::keep_in_step(u.mailbox, &u.touched, &now, self.interface_language);
         self.mailbox = back;
+        crate::sync_driver::keep_waits(&mut self.mailbox.accounts, &now.accounts);
         // (A calendar server's read under way says only what is new since events that a calendar
         // put back hasn't, or that went with a change of zone: it isn't taken in, #209.)
         let mut behind: std::collections::BTreeSet<Id> = crate::undo::dav_back(&self.mailbox, &now).map(|(account, _)| account).collect();
@@ -6096,6 +6097,21 @@ impl Session {
         let cur = self.swap(u);
         self.history.push(cur);
         true
+    }
+
+    /// Do `f`, whose commands come to one thing: when it fails, the mailbox, what is selected and the
+    /// steps to undo and redo are as before it. (Removing an account it added would leave no step at all,
+    /// #2804.) Not for commands that tell a server something: that isn't taken back.
+    pub fn all_or_nothing<T, E>(&mut self, f: impl FnOnce(&mut Self) -> Result<T, E>) -> Result<T, E> {
+        let before = (self.mailbox.clone(), self.sel.clone(), self.view.folder, self.history.clone(), self.redo.clone());
+        let done = f(self);
+        if done.is_err() {
+            (self.mailbox, self.sel, self.view.folder, self.history, self.redo) = before;
+            self.steps_moved = self.steps_moved.wrapping_add(1);
+            self.mailbox_changed();
+            self.counts_seen_now();
+        }
+        done
     }
 
     // ---- commands ----
