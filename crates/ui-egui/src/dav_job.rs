@@ -152,7 +152,7 @@ impl MailApp {
         if a.mail_secret_never_to_dav() {
             return None;
         }
-        self.passwords.get(&account).cloned().or_else(|| self.remembered("password", account)).filter(|p| !p.is_empty())
+        self.passwords.get(&account).cloned().or_else(|| self.remembered("password", account)).filter(|p| !p.is_empty()).map(|p| p.to_string())
     }
 
     /// The password of the servers' own the account has for `origin`, held this session or
@@ -194,10 +194,10 @@ impl MailApp {
             return None;
         }
         if let Some(held) = self.dav_passwords.get(&(account, origin.to_string())) {
-            return Some((held.clone(), false));
+            return Some((held.to_string(), false));
         }
         if let Some(stored) = Self::dav_secret_key(a, origin).and_then(|key| self.secret_cache.get(&key).cloned()) {
-            return Some((stored, false));
+            return Some((stored.to_string(), false));
         }
         // (Never an Exchange server account's: its servers always want their own, #1971.)
         if a.dav_may_use_mail_password(origin) {
@@ -233,7 +233,7 @@ impl MailApp {
         if self.dav_forget_pending(&key) || password.is_empty() {
             return false;
         }
-        self.dav_passwords.insert((account, origin.to_string()), password.to_string());
+        self.dav_passwords.insert((account, origin.to_string()), password.into());
         true
     }
 

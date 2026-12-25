@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::{bad, deliver, done, fail, mac_or, message_json, needs_message, select_after_removal, targets, targets_whole};
 use crate::list::{Row, listed, position, position_of};
-use crate::{CmdResult, CommandSpec, Session, p};
+use crate::{AfterRemoval, CmdResult, CommandSpec, Session, p};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -87,6 +87,12 @@ pub fn specs() -> Vec<CommandSpec> {
             .pure()
             .params(
                 r#"{"index": number, "id"?: number, "confirmed"?: bool} — opens the file with the computer's own program for it, in the MailCraft window only (never for an agent). Programs, scripts, shortcuts, installers and disk images are refused: save them instead. Office files with macros, web pages, Markdown, and keys, certificates and signatures are asked about first: the window asks, and any other caller passes `"confirmed": true` once the owner said yes. Anywhere else answers why it opened nothing"#,
+            )
+            .selection(needs_message),
+        CommandSpec::new("mail.openAttachmentWith", "Open Attachment With…", "Attachments › Actions", open_attachment)
+            .pure()
+            .params(
+                r#"{"index": number, "id"?: number, "confirmed"?: bool} — as `mail.openAttachment`, but the system asks the owner which program to open the file with, in a window of its own; only where the system has one (Windows). Never for an agent; anywhere else answers why it opened nothing"#,
             )
             .selection(needs_message),
         CommandSpec::new("mail.saveAttachment", "Save Attachment", "Attachments › Actions", save_attachment)
@@ -175,6 +181,8 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
     let open = p::bool(v, "open") == Some(true);
     // (Asked first: a request that is refused leaves the list as it was, its conversation not opened.)
     let target = select_target(s, v)?;
+    // A click leaves no heading, on the row the keyboard came to as on any other (`afterRemoval`).
+    s.sel.heading = None;
     // A message of another folder that belongs to a conversation of the list in view (picked from
     // the reading pane's list of its messages): the conversation opens, as when the owner opens
     // it, to list that message under its row, and the list stays in the folder it is in; it
@@ -544,7 +552,9 @@ fn step(s: &mut Session, by: i64, v: &Value) -> CmdResult {
         None if by >= 0 => 0,
         None => end,
     };
-    land(s, &rows, i, extend(v))
+    let out = land(s, &rows, i, extend(v))?;
+    s.went(if by < 0 { AfterRemoval::Above } else { AfterRemoval::Below });
+    Ok(out)
 }
 
 fn next(s: &mut Session, v: &Value) -> CmdResult {
@@ -557,13 +567,17 @@ fn previous(s: &mut Session, v: &Value) -> CmdResult {
 
 fn first(s: &mut Session, v: &Value) -> CmdResult {
     let rows = s.rows();
-    land(s, &rows, 0, extend(v))
+    let out = land(s, &rows, 0, extend(v))?;
+    s.went(AfterRemoval::Above);
+    Ok(out)
 }
 
 fn last(s: &mut Session, v: &Value) -> CmdResult {
     let rows = s.rows();
     let Some(end) = rows.len().checked_sub(1) else { return done() };
-    land(s, &rows, end, extend(v))
+    let out = land(s, &rows, end, extend(v))?;
+    s.went(AfterRemoval::Below);
+    Ok(out)
 }
 
 /// A page: the rows the caller says fit, clamped to 1 to 10,000.

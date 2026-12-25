@@ -102,7 +102,7 @@ pub fn with_access_renewing<T>(
         Access::Held(token) => token,
         Access::Renew { oauth, refresh } => match renew(&oauth, &refresh) {
             Ok(got) => {
-                let token = got.tokens.access.clone();
+                let token = got.tokens.access.to_string();
                 renewal.tokens = Some(got.tokens);
                 token
             }
