@@ -29,7 +29,7 @@ so.
 
 ## Short description (80 characters at most)
 
-Mail for Microsoft and IMAP accounts, with calendar and tasks. No tracking.
+Mail for Microsoft and IMAP accounts. Microsoft calendar and tasks. No tracking.
 
 ## Full description
 
