@@ -186,7 +186,7 @@ fn key(p: &Pending) -> String {
 fn loose_key(p: &Pending) -> Option<String> {
     match p {
         Pending::Move { account, message, from, uid: 0, to, .. } => Some(format!("move {account} {message} {from:?} {to}")),
-        Pending::Delete { account, from, uid: 0, message_id, seen: Some(seen) } if !message_id.is_empty() => {
+        Pending::Delete { account, from, uid: 0, message_id, seen: Some(seen), .. } if !message_id.is_empty() => {
             Some(format!("delete {account} {from:?} {message_id:?} {seen:?}"))
         }
         _ => None,

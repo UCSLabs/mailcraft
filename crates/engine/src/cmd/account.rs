@@ -2348,9 +2348,18 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     let deleting: HashSet<(&str, u32)> =
         s.mailbox.pending.iter().filter(|p| matches!(p, Pending::Delete { .. }) && p.account() == account).map(Pending::source).collect();
     let deleted_meanwhile = result.moved.iter().any(|m| deleting.contains(&(m.from.as_str(), m.uid)));
+    // (The original of a message the server could only copy, deleted by a later run than copied
+    // it, is the end of that move: the move can be undone all the same.)
+    let originals: HashSet<(&str, u32)> = s
+        .mailbox
+        .pending
+        .iter()
+        .filter(|p| matches!(p, Pending::Delete { original: true, .. }) && p.account() == account)
+        .map(Pending::source)
+        .collect();
     let told = out_of_account
         || deleted_meanwhile
-        || !result.deleted.is_empty()
+        || result.deleted.iter().any(|d| !originals.contains(&(d.from.as_str(), d.uid)))
         || !result.sent.is_empty()
         // (A Bcc recipient's own message that went is a sending too: an undo that put back the
         // message as it was before would send it to them again, CodeRabbit on #1116.)
@@ -2401,7 +2410,7 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
         move_finished(mb, account, &mut on_server, moved, &mut counts);
         if left {
             let (from, uid) = (moved.from.clone(), moved.uid);
-            mb.pending.push(Pending::Delete { account, from, uid, message_id: String::new(), seen: None });
+            mb.pending.push(Pending::Delete { account, from, uid, message_id: String::new(), seen: None, original: true });
         }
     }
     if !result.originals_gone.is_empty() {
@@ -2982,7 +2991,7 @@ fn move_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, moved:
         }
         // Deleted for good meanwhile: the next run deletes it where the server has it now.
         (Some(Pending::Delete { message_id, seen, .. }), Some((from, uid))) => {
-            mb.pending.push(Pending::Delete { account, from, uid, message_id, seen })
+            mb.pending.push(Pending::Delete { account, from, uid, message_id, seen, original: false })
         }
         // Moved on, or deleted for good, while this run moved it, and the server didn't say where
         // it put it: the change waits for the copy to come down, as one made after the run does
@@ -3011,7 +3020,7 @@ fn move_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, moved:
         (Some(Pending::Delete { message_id, seen: Some(seen), .. }), None) if !message_id.is_empty() => {
             let from = mb.folder(moved.to_folder).filter(|f| f.account == account && !f.remote.is_empty()).map(|f| f.remote.clone());
             if let Some(from) = from {
-                mb.pending.push(Pending::Delete { account, from, uid: 0, message_id, seen: Some(seen) });
+                mb.pending.push(Pending::Delete { account, from, uid: 0, message_id, seen: Some(seen), original: false });
             }
         }
         // Put back meanwhile: the next run moves it back on the server too.
@@ -3169,7 +3178,7 @@ fn places_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, plac
             // Called off meanwhile: the copy goes again.
             None => {
                 if let Some((from, uid)) = there {
-                    mb.pending.push(Pending::Delete { account, from, uid, message_id: String::new(), seen: None });
+                    mb.pending.push(Pending::Delete { account, from, uid, message_id: String::new(), seen: None, original: false });
                 }
             }
         }
@@ -3240,8 +3249,14 @@ pub(crate) fn original_goes(mb: &mut Mailbox, id: Id, read: bool) {
             && *message == id
             && *owner != account
         {
-            let delete =
-                Pending::Delete { account: *owner, from: std::mem::take(from), uid: *uid, message_id: message_id.clone(), seen: seen.clone() };
+            let delete = Pending::Delete {
+                account: *owner,
+                from: std::mem::take(from),
+                uid: *uid,
+                message_id: message_id.clone(),
+                seen: seen.clone(),
+                original: false,
+            };
             *p = delete;
         }
     }

@@ -1741,6 +1741,13 @@ mod two_way {
     /// deletion, never the copy. The move can be undone all the while, as any other.
     #[test]
     fn an_original_left_by_a_copy_is_deleted_by_the_next_run_and_never_copied_again() {
+        // Deleted by the same run after all, or by the next one, which is asked to.
+        for by_the_next in [false, true] {
+            original_left_by_a_copy(by_the_next);
+        }
+    }
+
+    fn original_left_by_a_copy(by_the_next: bool) {
         let (mut s, a, inbox, _) = synced();
         let trash = folder(&s, a, FolderKind::Deleted);
         let one = titled(&s, a, "One");
@@ -1759,9 +1766,10 @@ mod two_way {
         assert!(ops.contains(&original) && ops.iter().any(|op| matches!(op, RemoteOp::Move { from, uid: 5, .. } if from == "Trash")), "{ops:?}");
         run(&mut s, "edit.redo", json!({}));
         let gone = vec![Deleted { from: "INBOX".into(), uid: 1 }];
-        apply(&mut s, SyncResult { account: a, originals_gone: gone, ..Default::default() });
+        let (originals_gone, deleted) = if by_the_next { (Vec::new(), gone) } else { (gone, Vec::new()) };
+        apply(&mut s, SyncResult { account: a, originals_gone, deleted, ..Default::default() });
         assert!(request(&s, a).ops.is_empty(), "{:?}", request(&s, a).ops);
-        assert!(s.can_undo(), "no deletion the owner made");
+        assert!(s.can_undo(), "no deletion the owner made, by the next run: {by_the_next}");
     }
 
     /// Deleted for good while the run moved it into Deleted Items: the run's answer turns the
@@ -2455,7 +2463,14 @@ mod two_way {
             s.mailbox.pending,
             [
                 Pending::Move { account: a, message: two, from: "INBOX".into(), uid: 0, synced: Some(has(0, false, false)), to: archive },
-                Pending::Delete { account: a, from: "INBOX".into(), uid: 0, message_id: "three@mail.example".into(), seen: three_seen.clone() },
+                Pending::Delete {
+                    account: a,
+                    from: "INBOX".into(),
+                    uid: 0,
+                    message_id: "three@mail.example".into(),
+                    seen: three_seen.clone(),
+                    original: false
+                },
                 Pending::Move { account: a, message: filed, from: "Archive".into(), uid: 1, synced: Some(has(1, false, false)), to: deleted },
             ]
         );
