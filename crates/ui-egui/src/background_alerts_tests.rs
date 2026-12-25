@@ -16,7 +16,7 @@ use mailcraft_model::sync::{FolderDelta, IdleNote, SyncRequest, SyncResult};
 use mailcraft_model::{Address, FolderKind, Id, Message};
 use serde_json::json;
 
-use crate::alerts::{AlertHost, AlertTrouble, DesktopAlert};
+use crate::alerts::{AlertHost, AlertTrouble, Click, DesktopAlert};
 use crate::{IdleWatch, MailApp, Services};
 
 #[derive(Clone, Default)]
@@ -30,7 +30,7 @@ impl AlertHost for Shown {
     fn trouble(&self) -> Option<AlertTrouble> {
         None
     }
-    fn clicked(&self) -> Vec<u64> {
+    fn clicked(&self) -> Vec<Click> {
         Vec::new()
     }
 }
