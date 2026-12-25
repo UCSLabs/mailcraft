@@ -76,7 +76,7 @@ pub struct Fetching {
     /// messages at a time over the next frames ([`MailApp::take_in_leftover`]).
     leftover: Option<(u64, GraphFetchResult)>,
     /// The secret an IMAP account's fetch under way signs in with: what its server says is about that one.
-    with: std::collections::HashMap<SignInFor, mailcraft_model::secret::Secret>,
+    pub(crate) with: std::collections::HashMap<SignInFor, mailcraft_model::secret::Secret>,
 }
 
 impl Fetching {
@@ -320,6 +320,11 @@ impl MailApp {
         }
     }
 
+    /// Whether a message of `account` that is only selected waits to be downloaded, because the sign-in does.
+    pub(crate) fn shown_waits_for_sign_in(&self, account: Id) -> bool {
+        self.session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Imap) && !self.session.may_sign_in(account, SignInFor::Opened)
+    }
+
     /// Each frame: take in what came, fetch what the owner opened, and keep the background going.
     /// (Public for a host's tests, which have no window.)
     pub fn drive_fetch(&mut self) {
@@ -332,12 +337,9 @@ impl MailApp {
             return;
         }
         // The message the reading pane shows, at once. (Moving through the list isn't the owner asking
-        // for a sign-in: while that waits, the message says that it isn't here, and comes after.)
+        // for a sign-in: while that waits, the message says why it isn't here, and comes after.)
         if let Some((account, m)) = self.session.fetch_shown(self.fetching.now.is_some()) {
-            if self.session.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Imap)
-                && !self.session.may_sign_in(account, SignInFor::Opened)
-            {
-                self.session.driver.fetch.offline = true;
+            if self.shown_waits_for_sign_in(account) {
                 self.session.driver.fetch.opened = None;
             } else {
                 self.fetch_now(account, &[m]);
@@ -509,12 +511,12 @@ impl MailApp {
     /// signs in anew. An account that signs in with OAuth is only left without its access token,
     /// which the next round renews through its refresh token.
     pub(crate) fn fetch_sign_in_refused(&mut self, result: &GraphFetchResult, by: SignInFor) {
+        let with = self.fetching.with.remove(&by);
         let account = result.account;
         let Some(a) = self.session.mailbox.account(account).filter(|a| a.kind == AccountKind::Imap) else { return };
         let password = a.oauth.is_none();
         // (After a no that doesn't call it wrong the password is kept, and shown again later.)
         self.session.note_download(account, by, result);
-        let with = self.fetching.with.remove(&by);
         if !result.auth_refused {
             return;
         }
@@ -525,6 +527,10 @@ impl MailApp {
             {
                 tokens.access.clear();
             }
+            return;
+        }
+        // (A refusal by a server the owner has named another in place of says nothing of this one.)
+        if !self.session.same_sign_in_server(account, by, false) {
             return;
         }
         // (One to a password the owner has typed another in place of costs the new one nothing.)

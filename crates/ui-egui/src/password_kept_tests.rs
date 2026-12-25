@@ -938,3 +938,57 @@ fn the_password_box_does_not_open_over_a_message_in_its_own_window() {
     app.auto_sync();
     assert!(app.dialog.is_none());
 }
+
+// ---- fifth review ----
+
+/// An account turned away and then removed is not asked about, and the one after it is.
+#[test]
+fn r5_an_account_removed_meanwhile_is_not_asked_about() {
+    let store = Store::default();
+    let (mut app, one, pipe) = imap_run(&store);
+    send(&mut app, &pipe, unclear(one));
+    let added = app.execute("account.add", json!({"email": "bo@mail.example", "incoming": {"host": "imap.mail.example", "port": 993}}));
+    let two = added.unwrap()["id"].as_u64().unwrap();
+    app.passwords.insert(two, "other".into());
+    app.dialog = None;
+    app.password_ask_again = None;
+    for id in [one, two] {
+        app.start_sync(&json!({"account": id})).unwrap();
+        send(&mut app, &pipe, unclear(id));
+    }
+    app.execute("account.remove", json!({"id": one, "confirmed": true})).unwrap();
+    app.dialog = None;
+    let mut asked_for = Vec::new();
+    for _ in 0..4 {
+        app.auto_sync();
+        if let Some(crate::dialogs::Dialog::Password { account, .. }) = app.dialog.take() {
+            asked_for.push(account);
+        }
+    }
+    assert_eq!(asked_for, [two]);
+}
+
+/// Exchange: the password from before one typed in Account Settings is let go of once that one is refused
+/// (nothing gives it back there).
+#[test]
+fn r5_an_exchange_account_keeps_no_older_password() {
+    let store = Store::default();
+    let (mut a, id, pipe) = ews_run(&store);
+    send(&mut a, &pipe, EwsMailResult { folders: Some(EwsFolderDeltas::default()), ..ews_piece(id) });
+    send(&mut a, &pipe, EwsMailResult { partial: false, ..ews_piece(id) });
+    a.adopt_password(id, "a slip".into());
+    a.ews_password_refused(id);
+    assert!(!a.passwords.contains_key(&id));
+    assert!(a.older_passwords.is_empty(), "kept in memory with nobody to give it back to");
+}
+
+/// The same as `r5_a_refusal_by_the_server_from_before…`, for a run.
+#[test]
+fn r5_a_run_refused_by_the_server_from_before_does_not_cost_the_password_for_the_new_one() {
+    let store = Store::default();
+    let (mut app, id, pipe) = imap_run(&store);
+    app.execute("account.edit", json!({"id": id, "incoming": {"host": "imap.right.example", "port": 993}})).unwrap();
+    app.adopt_password(id, TYPED.into());
+    send(&mut app, &pipe, r4_wrong(id));
+    assert_eq!(app.passwords.get(&id).map(|p| p.as_str()), Some(TYPED));
+}
