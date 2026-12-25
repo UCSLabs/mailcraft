@@ -1606,17 +1606,19 @@ fn marked(mb: &Mailbox, account: Id) -> Option<Id> {
     mb.account(account).map(|a| a.shared_of.filter(|owner| *owner != a.id).unwrap_or(a.id))
 }
 
-/// Who the account `a` signs in as (#1556): its kind, address and user name, the server the sign-in
-/// goes to and the provider of a sign-in on a page. Two accounts (or one before and after an edit)
+/// Who the account `a` signs in as (#1556): its kind, address and user names, the servers the
+/// sign-in goes to, the outgoing one too (a refusal of its own counts for the account), and the
+/// provider and application of a sign-in on a page. Two accounts (or one before and after an edit)
 /// with the same are the same sign-in; what a server said of one is said of the other. Never
 /// written anywhere, nor logged: it names the address.
 pub fn sign_in_identity(a: &Account) -> String {
     let lower = |text: &str| text.trim().to_lowercase();
     let incoming = a.incoming.as_ref().map(|server| lower(&server.host));
+    let outgoing = a.outgoing.as_ref().map(|server| (lower(&server.host), a.outgoing_own_sign_in, lower(a.outgoing_login())));
     let ews = a.ews.as_ref().map(|server| (server.url.trim().to_string(), lower(&server.username)));
     let jmap = a.jmap.as_ref().map(|server| server.session.trim().to_string());
-    let provider = a.oauth.as_ref().map(|oauth| oauth.provider);
-    format!("{:?}", (a.kind, lower(&a.email), lower(a.login()), incoming, ews, jmap, provider))
+    let provider = a.oauth.as_ref().map(|oauth| (oauth.provider, oauth.client_id.trim(), oauth.tenant.trim(), oauth.binding()));
+    format!("{:?}", (a.kind, lower(&a.email), lower(a.login()), incoming, outgoing, ews, jmap, provider))
 }
 
 /// Who a sign-in of `account` is for now: the [`sign_in_identity`] of the account that carries its

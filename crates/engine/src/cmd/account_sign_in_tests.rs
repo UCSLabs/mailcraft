@@ -191,6 +191,33 @@ fn a_run_marks_only_the_sign_in_it_started_with() {
     assert_eq!(signer(&s.mailbox, 9_999), None);
 }
 
+/// The outgoing server and its user name are part of the sign-in, and so are the settings of an
+/// identity provider: a run refused by the server or application the account had before an edit
+/// says nothing of the one it has now.
+#[test]
+fn the_outgoing_server_and_the_providers_settings_are_part_of_the_sign_in() {
+    let mut s = Session::empty();
+    let id = add(&mut s, json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}}));
+    let refused_after = |s: &mut Session, what: &str, edit: &dyn Fn(&mut mailcraft_model::Account)| {
+        let then = signer(&s.mailbox, id).unwrap();
+        edit(s.mailbox.account_mut(id).unwrap());
+        assert!(!note_sign_in_needed_as(s, id, &then, true), "{what}");
+        assert!(!needed(s, id), "{what}");
+    };
+    refused_after(&mut s, "outgoing server", &|a| a.outgoing.as_mut().unwrap().host = "mail.example.org".into());
+    refused_after(&mut s, "its own sign-in", &|a| a.outgoing_own_sign_in = true);
+    refused_after(&mut s, "its user name", &|a| a.outgoing_username = "relay".into());
+    refused_after(&mut s, "a sign-in on a page", &|a| {
+        a.oauth = Some(mailcraft_model::OAuth { provider: mailcraft_model::OAuthProvider::Custom, client_id: "one".into(), ..Default::default() });
+    });
+    refused_after(&mut s, "the application", &|a| a.oauth.as_mut().unwrap().client_id = "two".into());
+    refused_after(&mut s, "the provider's address", &|a| a.oauth.as_mut().unwrap().issuer = "https://id.example.org".into());
+    // Case and spaces are no other server.
+    let then = signer(&s.mailbox, id).unwrap();
+    s.mailbox.account_mut(id).unwrap().outgoing.as_mut().unwrap().host = " MAIL.example.org".into();
+    assert!(note_sign_in_needed_as(&mut s, id, &then, true));
+}
+
 struct Temp(PathBuf);
 
 impl Drop for Temp {
