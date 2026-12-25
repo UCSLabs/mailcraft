@@ -21507,6 +21507,12 @@ msgstr[1] "Koledarski strežnik ni sprejel {n} novih dogodkov: hranita se v kole
 msgstr[2] "Koledarski strežnik ni sprejel {n} novih dogodkov: hranijo se v koledarju na tem računalniku."
 msgstr[3] "Koledarski strežnik ni sprejel {n} novih dogodkov: hranijo se v koledarju na tem računalniku."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "Strežnik koledarja ima več, kot prikazuje MailCraft (zelo dolgo besedilo ali zelo veliko kategorij), in s spremembo tukaj bi se preostalo izgubilo: spremenite to na strežniku."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy

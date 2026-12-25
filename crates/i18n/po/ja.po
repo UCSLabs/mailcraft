@@ -21405,6 +21405,12 @@ msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on 
 msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
 msgstr[0] "予定表サーバーが受け付けなかった新しいイベントが {n} 件あります。このコンピューター上の予定表に保存されています。"
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "カレンダー サーバーには、MailCraft が表示している以上の内容 (非常に長いテキスト、または非常に多くの分類) があります。ここで変更すると残りが失われるため、サーバーで変更してください。"
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
