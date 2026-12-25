@@ -218,6 +218,38 @@ fn a_big_move_is_told_of_as_it_goes() {
     assert_eq!(told.iter().collect::<std::collections::BTreeSet<_>>(), moved.iter().collect());
 }
 
+/// A draft or a message with big files can take long to go up: what was done before it is known
+/// here by then, and a message that was sent isn't held as one that may have been.
+#[test]
+fn what_was_done_is_told_of_before_the_next_draft_or_message_goes_up() {
+    let standin = StandIn::new();
+    let archive = standin.state().add_folder("Archive");
+    let ids = [mail(&standin, "One"), mail(&standin, "Two")];
+    let messages = ids.iter().zip(1..).map(|(id, message)| MessageChange::Move { message, id: id.clone(), to: archive.clone(), to_folder: None });
+    let send = |id| SendUp { message: id, mime: Some(message("zoe@example.org", "")), ..Default::default() };
+    let request = EwsMailRequest {
+        messages: messages.collect(),
+        drafts: vec![draft("mark-1", "Hello"), draft("mark-2", "Hello again")],
+        sends: vec![send(3), send(4)],
+        push_only: true,
+        ..base()
+    };
+    let in_folder = |name: &str| {
+        let state = standin.state();
+        let folder = state.folder_id(name).unwrap();
+        state.items.iter().filter(|i| i.folder == folder).count()
+    };
+    let (mut told, mut steps) = ((0, 0, 0), Vec::new());
+    block_on(sync_mail(&client(), &standin, &request, &AtomicBool::new(false), &mut |_| true, &mut |piece: EwsMailResult| {
+        told = (told.0 + piece.messages.len(), told.1 + piece.drafts.len(), told.2 + piece.sent.len());
+        assert_eq!((told.1, told.2), (in_folder("drafts"), in_folder("sentitems")), "nothing went up that isn't told of");
+        steps.push(told);
+    }))
+    .unwrap();
+    steps.dedup();
+    assert_eq!(steps, [(2, 0, 0), (2, 1, 0), (2, 2, 0), (2, 2, 1), (2, 2, 2)]);
+}
+
 #[test]
 fn moves_into_different_folders_are_asked_one_by_one() {
     let standin = StandIn::new();

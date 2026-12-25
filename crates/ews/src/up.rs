@@ -62,6 +62,23 @@ const MOVE_BATCH: usize = 25;
 /// the middle of a big move, say).
 const HANDED_OVER: usize = 250;
 
+/// Hand over what was done of `request` so far, when there is something, before more goes up that
+/// can take long: what the program doesn't hear of before it closes is found out only by the next
+/// run, and a message that was sent is then held as one that may have been.
+fn hand_over(request: &EwsMailRequest, piece: &mut EwsMailResult, emit: &mut dyn FnMut(EwsMailResult)) {
+    if piece.changes.is_empty() && piece.messages.is_empty() && piece.drafts.is_empty() && piece.sent.is_empty() {
+        return;
+    }
+    log::info!(
+        "ews up: so far {} folder changes, {} message changes, {} drafts, {} sends",
+        piece.changes.len(),
+        piece.messages.len(),
+        piece.drafts.len(),
+        piece.sent.len()
+    );
+    emit(std::mem::replace(piece, EwsMailResult { partial: true, ..base(request) }));
+}
+
 /// The moves at the head of `changes` that can go up in one request: into one folder that is
 /// known to the server already, each a different message. (A copy, a move into a folder made in
 /// this run, and anything else is asked by itself, so the order of the changes holds.)
@@ -137,8 +154,9 @@ fn plain(code: &ResponseCode) -> String {
 }
 
 impl<E: HttpExchange> Run<'_, E> {
-    /// Everything of `request` that goes up, emitted as one piece (before it is read from), or as
-    /// more where many messages are changed ([`HANDED_OVER`]).
+    /// Everything of `request` that goes up, emitted before it is read from: in one piece, or in
+    /// more where many messages are changed ([`HANDED_OVER`]) and before each draft and each
+    /// message sent ([`hand_over`]).
     pub(crate) async fn push(&mut self, request: &EwsMailRequest, emit: &mut dyn FnMut(EwsMailResult)) -> Result<(), Asked> {
         if request.changes.is_empty()
             && request.messages.is_empty()
@@ -197,8 +215,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut rest: &[&MessageChange] = &changes;
         while let Some((change, after)) = rest.split_first() {
             if piece.messages.len() >= HANDED_OVER {
-                log::info!("ews up: {} message changes so far", piece.messages.len());
-                emit(std::mem::replace(piece, EwsMailResult { partial: true, ..base(request) }));
+                hand_over(request, piece, emit);
             }
             // Moves that go to one folder (what Delete does, into Deleted Items) go up together.
             // So do deletes, one request for each run of them.
@@ -229,6 +246,7 @@ impl<E: HttpExchange> Run<'_, E> {
             rest = after;
         }
         for draft in request.drafts.iter().take(MAX_DRAFTS) {
+            hand_over(request, piece, emit);
             let (done, ended) = self.draft(draft).await;
             if !done.id.is_empty() || done.refused.is_some() || done.conflict {
                 piece.drafts.push(done);
@@ -236,12 +254,15 @@ impl<E: HttpExchange> Run<'_, E> {
             ended?;
         }
         for send in request.sends.iter().take(MAX_SENDS) {
+            hand_over(request, piece, emit);
             let (done, ended) = self.send(send).await;
             if done.draft.is_some() || done.outcome != SendOutcome::Waits || !done.blind_sent.is_empty() {
                 piece.sent.push(done);
             }
             ended?;
         }
+        // (Told of together with the last message sent: what is found is said of a message by its
+        // subject only while it still waits here.)
         // The clear copies a save whose answer was lost may have left of a message sent or kept
         // Encrypted (#30 part 7): found in Drafts by the marker and moved to Deleted Items, as for
         // a Microsoft account. One that can't be looked for is looked for next run.
