@@ -644,6 +644,33 @@ fn a_public_folders_copy_is_no_conflict_with_the_meeting() {
     }
 }
 
+/// A mail about one day of a series is about the owner's own copy of that day, and not a public
+/// folder's that has the series under the same name (CodeRabbit on #3243).
+#[test]
+fn one_day_of_a_series_is_the_owners_own_and_not_a_public_folders() {
+    let mut s = Session::at(crate::sample::mailbox(now(), 0), now(), 0);
+    let a = exchange(&mut s, "ada@example.org");
+    mirror_row(&mut s, a, 9_001);
+    let day = clock(15, 14).date;
+    let public = in_public(&mut s, a, 9_001, "");
+    let theirs = s.mailbox.event_mut(public).unwrap();
+    (theirs.origin.series, theirs.origin.occurrence) = ("g-1".into(), Some(day));
+    let series = bring(&mut s, a, "", "g-1", "uid-1");
+    let event = s.mailbox.event_mut(series).unwrap();
+    event.recurrence = Some(mailcraft_model::Recurrence::every(mailcraft_model::Freq::Daily));
+    let mut mine = mailcraft_model::Event { recurrence: None, uid: String::new(), ..event.clone() };
+    (mine.origin.id, mine.origin.series, mine.origin.occurrence) = ("g-2".into(), "g-1".into(), Some(day));
+    let mine = s.mailbox.add_event(mine).unwrap();
+    assert!(public < mine, "the public copy comes first");
+    let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
+    let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1\r\nSUMMARY:Design review\r\n\
+         RECURRENCE-ID:20261015T140000Z\r\nDTSTART:20261015T140000Z\r\nDTEND:20261015T150000Z\r\nORGANIZER;CN=Org:mailto:bo@example.org\r\n\
+         ATTENDEE;CN=Ada:mailto:ada@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    s.mailbox.message_mut(request).unwrap().attachments = vec![Attachment::new("invite.ics", "text/calendar", ics.as_bytes().to_vec())];
+    let info = run(&mut s, "calendar.invitation", json!({"message": request}));
+    assert_eq!((info["event"].as_u64(), &info["answerable"]), (Some(mine), &json!(true)), "{info}");
+}
+
 /// What a public folder's calendar holds is the organisation's: it isn't reminded of, and it goes
 /// into no message as the owner's. The owner's own calendar under the same number, which a damaged
 /// file can leave, is still the owner's.

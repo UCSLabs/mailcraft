@@ -3392,7 +3392,7 @@ fn an_old_single_item_read_to_know_it_takes_no_room() {
     let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
     let ids = ["old".to_owned(), "now".to_owned()];
     let items = vec![directory::Got::Item(Box::new(old)), directory::Got::Item(Box::new(now))];
-    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut out, mut gone, mut changed) = (Kept::default(), Vec::new(), Vec::new());
     assert!(took(
         &ids,
         items,
@@ -3406,7 +3406,7 @@ fn an_old_single_item_read_to_know_it_takes_no_room() {
         &BTreeSet::new(),
         &|e| e.start < 2_000 && e.end >= 500
     ));
-    assert_eq!(out.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["now"]);
+    assert_eq!(out.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["now"]);
     assert!(gone.is_empty(), "an unknown id the stretch doesn't want is nobody's, not a gone");
     assert!(changed.is_empty(), "and nobody's a kind change");
 }
@@ -3422,7 +3422,7 @@ fn a_known_series_that_came_back_as_an_out_of_window_single_is_gone() {
     let ids = ["s-1".to_owned()];
     let known = ["s-1".to_owned()];
     let items = vec![directory::Got::Item(Box::new(single))];
-    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut out, mut gone, mut changed) = (Kept::default(), Vec::new(), Vec::new());
     assert!(took(
         &ids,
         items,
@@ -3436,7 +3436,7 @@ fn a_known_series_that_came_back_as_an_out_of_window_single_is_gone() {
         &BTreeSet::from(known.clone()),
         &|e| e.kind == RemoteEventKind::SeriesMaster || (e.start < 2_000 && e.end >= 500)
     ));
-    assert!(out.is_empty(), "the out-of-window single takes no room of the stretch");
+    assert!(out.events.is_empty(), "the out-of-window single takes no room of the stretch");
     assert_eq!(changed, ["s-1"]);
 }
 
@@ -3453,7 +3453,7 @@ fn a_series_read_a_moment_ago_that_came_back_as_an_out_of_window_single_is_gone(
     let ids = ["s-1".to_owned(), "s-1".to_owned(), "s-2".to_owned(), "s-3".to_owned()];
     let last = RemoteEvent { id: "s-3".into(), ..other.clone() };
     let items = [master, single, other, last].map(|event| directory::Got::Item(Box::new(event))).to_vec();
-    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut out, mut gone, mut changed) = (Kept::default(), Vec::new(), Vec::new());
     assert!(took(
         &ids,
         items,
@@ -3467,7 +3467,7 @@ fn a_series_read_a_moment_ago_that_came_back_as_an_out_of_window_single_is_gone(
         &BTreeSet::new(),
         &|e| e.kind == RemoteEventKind::SeriesMaster || (e.start < 2_000 && e.end >= 500)
     ));
-    assert_eq!(out.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["s-2", "s-3"]);
+    assert_eq!(out.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["s-2", "s-3"]);
     assert_eq!(changed, ["s-1"], "the days the view names of it are no longer linked to it");
 }
 
@@ -3481,7 +3481,7 @@ fn a_series_dropped_after_a_refused_copy_leaves_the_read_cut_by_the_room() {
     let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
     let ids = ["s-1".to_owned(), "s-2".to_owned(), "s-1".to_owned()];
     let items = [master("s-1"), master("s-2"), single].map(|event| directory::Got::Item(Box::new(event))).to_vec();
-    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut out, mut gone, mut changed) = (Kept::default(), Vec::new(), Vec::new());
     assert!(!took(
         &ids,
         items,
@@ -3495,7 +3495,7 @@ fn a_series_dropped_after_a_refused_copy_leaves_the_read_cut_by_the_room() {
         &BTreeSet::new(),
         &|e| e.kind == RemoteEventKind::SeriesMaster
     ));
-    assert!(out.is_empty());
+    assert!(out.events.is_empty());
     assert!(room.spent(), "the second series was refused for want of room");
 }
 
@@ -3510,14 +3510,14 @@ fn a_listed_known_series_that_came_back_as_an_out_of_window_single_is_gone_too()
     let ids = ["s-2".to_owned()];
     let expected = BTreeSet::from(["s-2".to_owned()]);
     let items = vec![directory::Got::Item(Box::new(single))];
-    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut out, mut gone, mut changed) = (Kept::default(), Vec::new(), Vec::new());
     // (The `by_name` set is empty: the listing named this id, so it wasn't asked about by name.
     // ItemNotFound keeps its narrower rule — `gone` stays gated by `by_name` — while the kind
     // change rides the full expected set.)
     assert!(took(&ids, items, &mut out, &mut gone, &mut BTreeSet::new(), &mut BTreeSet::new(), &mut changed, &mut room, &[], &expected, &|e| e.kind
         == RemoteEventKind::SeriesMaster
         || (e.start < 2_000 && e.end >= 500)));
-    assert!(out.is_empty());
+    assert!(out.events.is_empty());
     assert_eq!(changed, ["s-2"], "the kind change is reported though the listing named the id");
     assert!(gone.is_empty(), "and a plain gone would still not be this id's answer");
 }
@@ -3531,7 +3531,7 @@ fn a_listed_id_the_server_does_not_have_leaves_the_read_incomplete() {
     let ids = ["s-3".to_owned()];
     let expected = BTreeSet::from(["s-3".to_owned()]);
     let items = vec![directory::Got::Gone];
-    let (mut out, mut gone, mut changed) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut out, mut gone, mut changed) = (Kept::default(), Vec::new(), Vec::new());
     assert!(
         !took(&ids, items, &mut out, &mut gone, &mut BTreeSet::new(), &mut BTreeSet::new(), &mut changed, &mut room, &[], &expected, &|e| e.start
             < 2_000
@@ -3539,6 +3539,22 @@ fn a_listed_id_the_server_does_not_have_leaves_the_read_incomplete() {
         "an expected id that isn't `by_name` doesn't answer with a gone of its own"
     );
     assert_eq!(gone, ["s-3"], "it is still told as gone — for the caller that reads a whole answer");
+}
+
+/// Each item kept is found by its id also after others were taken out, whose places the last ones
+/// took (CodeRabbit on #3243).
+#[test]
+fn the_items_kept_are_found_by_their_ids_whatever_was_taken_out() {
+    let event = |id: &str, start| RemoteEvent { id: id.into(), start, ..Default::default() };
+    let mut kept = Kept::default();
+    ["a", "b", "c", "d"].into_iter().for_each(|id| kept.push(event(id, 1)));
+    assert_eq!(kept.take("a").map(|e| e.id).as_deref(), Some("a"));
+    assert!(kept.take("a").is_none());
+    assert_eq!(kept.take("d").map(|e| e.id).as_deref(), Some("d"), "which took the first one's place");
+    kept.push(event("a", 2));
+    assert_eq!(kept.take("c").map(|e| e.id).as_deref(), Some("c"));
+    assert_eq!(kept.take("a").map(|e| e.start), Some(2));
+    assert_eq!(kept.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["b"]);
 }
 
 /// Each picked public calendar gets its share, and what one didn't use is still there.

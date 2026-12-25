@@ -8284,8 +8284,12 @@ impl Mailbox {
                         // now on, as beside a mirror alone below: the number it names may be
                         // another account's by now, whose next read would take it for a copy of
                         // its own (CodeRabbit on #3184). One of a known account keeps it, and what
-                        // waits to send it.)
-                        let untold = |id: &Id| self.events.get(id).is_some_and(|e| split_meant(e).is_none());
+                        // waits to send it; when nothing does, and no server has it, it is this
+                        // computer's as well (CodeRabbit on #3243).)
+                        let sent: HashSet<Id> =
+                            self.event_changes.iter().filter(|c| c.kind == crate::remote::EventChangeKind::Create).map(|c| c.event).collect();
+                        let unsent = |e: &Event| e.origin.id.is_empty() && e.origin.series.is_empty() && !sent.contains(&e.id);
+                        let untold = |id: &Id| self.events.get(id).is_some_and(|e| split_meant(e).is_none() || unsent(e));
                         let (untold, told): (Vec<Id>, Vec<Id>) = homeless.into_iter().partition(untold);
                         names_gone.extend(self.file_under(&untold, fresh, true));
                         names_gone.extend(self.file_under(&told, fresh, false));

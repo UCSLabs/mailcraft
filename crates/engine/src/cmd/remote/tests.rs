@@ -2991,6 +2991,68 @@ fn an_event_of_another_calendar_is_sent_through_that_calendar() {
     assert!(ops(&s, account).iter().any(|op| op.remote == "e-1" && op.calendar.is_empty()));
 }
 
+/// An appointment in a calendar of this computer that names the account and is on no server is no copy
+/// of itself: it goes up, and isn't removed as one the server has (CodeRabbit on #3243).
+#[test]
+fn an_appointment_that_names_the_account_is_not_taken_for_its_own_copy() {
+    let (mut s, account, _, _, server) = served();
+    let local = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).map(|c| c.id).unwrap();
+    let new = json!({"title": "Only here", "start": "2026-10-20T09:00", "end": "2026-10-20T10:00", "calendar": local});
+    let id = run(&mut s, "calendar.new", new)["id"].as_u64().unwrap();
+    s.mailbox.event_mut(id).unwrap().origin.account = account;
+    run(&mut s, "calendar.moveToAccount", json!({"send": false}));
+    assert_eq!(s.mailbox.event(id).map(|e| e.calendar), Some(server), "the only copy stands, in the account's calendar");
+    assert!(ops(&s, account).iter().any(|op| op.kind == EventChangeKind::Create && op.event == id), "and goes up");
+}
+
+/// The account's copy of an appointment is one its server has. One in a public folder isn't the
+/// owner's, and one that only names the account is on no server: neither makes the owner's go when it
+/// is moved to the account.
+#[test]
+fn only_what_the_accounts_server_has_stands_for_an_appointment_that_is_moved() {
+    for public in [true, false] {
+        let (mut s, account, _, _, server) = served();
+        let local = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).map(|c| c.id).unwrap();
+        let new = json!({"title": "Team meeting", "start": "2026-10-20T10:00", "end": "2026-10-20T11:00", "calendar": local});
+        let mine = run(&mut s, "calendar.new", new)["id"].as_u64().unwrap();
+        let mut other = s.mailbox.event(mine).unwrap().clone();
+        other.origin.account = account;
+        if public {
+            s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+            (other.calendar, other.origin.id) = (9_001, "pf-ev".into());
+            let origin = Origin { account, id: "pf-t".into(), ..Default::default() };
+            let group = mailcraft_model::PUBLIC_GROUP.into();
+            s.mailbox.calendars.push(mailcraft_model::Calendar { id: 9_001, name: "Team".into(), group, origin, ..Default::default() });
+        } else {
+            // (People are invited to that one, so it stays here.)
+            other.attendees = vec![mailcraft_model::Attendee { address: Address::new("Bo", "bo@example.org"), ..Default::default() }];
+        }
+        s.mailbox.add_event(other).unwrap();
+        run(&mut s, "calendar.moveToAccount", json!({"send": false}));
+        assert_eq!(s.mailbox.event(mine).map(|e| e.calendar), Some(server), "public: {public}");
+    }
+}
+
+/// A damaged file can leave a public folder's calendar under the number of one on this computer: what the
+/// folder holds isn't made in the owner's calendar, and nobody is invited to it in their name.
+#[test]
+fn a_public_folders_meeting_under_a_local_calendars_number_is_not_moved_to_the_account() {
+    let (mut s, account, _, _, _) = served();
+    let local = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).map(|c| c.id).unwrap();
+    s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+    let origin = Origin { account, id: "pf-t".into(), ..Default::default() };
+    let group = mailcraft_model::PUBLIC_GROUP.into();
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: local, name: "Team".into(), group, origin, ..Default::default() });
+    let attendees = vec![Attendee { address: Address::new("Bo", "bo@example.org"), ..Default::default() }];
+    let origin = Origin { account, id: "pf-ev".into(), ..Default::default() };
+    let theirs = Event { calendar: local, title: "Team meeting".into(), attendees, origin, ..Default::default() };
+    let theirs = s.mailbox.add_event(theirs).unwrap();
+    let before = s.mailbox.event(theirs).cloned();
+    run(&mut s, "calendar.moveToAccount", json!({"send": true}));
+    assert_eq!(s.mailbox.event(theirs).cloned(), before);
+    assert!(s.mailbox.event_changes.iter().all(|c| c.event != theirs), "{:?}", s.mailbox.event_changes);
+}
+
 #[test]
 fn what_is_only_on_this_computer_says_so_and_can_be_moved_to_the_account() {
     // The sample's own events, beside a server calendar that has two.

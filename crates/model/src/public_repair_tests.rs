@@ -3750,7 +3750,8 @@ fn a_change_of_another_appointment_with_the_recovered_ones_name_stays() {
 }
 
 /// An appointment made for an account whose mirror isn't under the shared number, and still waiting
-/// to go up, is recovered as that account's: what waits to send it stays (CodeRabbit on #3184).
+/// to go up, is recovered as that account's: what waits to send it stays (CodeRabbit on #3184). When
+/// nothing waits, it is kept on this computer (CodeRabbit on #3243).
 #[test]
 fn an_unsent_appointment_recovered_off_shared_mirrors_still_goes_up() {
     use crate::remote::{EventChange, EventChangeKind};
@@ -3777,7 +3778,15 @@ fn an_unsent_appointment_recovered_off_shared_mirrors_still_goes_up() {
     }
     let appt = mb.add_event(Event { calendar: 46, origin: Origin { account: 9, ..Default::default() }, ..Default::default() }).unwrap();
     mb.event_changes.push(EventChange { account: 9, kind: EventChangeKind::Create, event: appt, token: "t-1".into(), ..Default::default() });
+    // (One that nothing waits to send, and one Cy's server has.)
+    let left = mb.add_event(Event { calendar: 46, origin: Origin { account: 9, ..Default::default() }, ..Default::default() }).unwrap();
+    let served = Origin { account: 9, id: "ev-cy".into(), ..Default::default() };
+    let served = mb.add_event(Event { calendar: 46, origin: served, ..Default::default() }).unwrap();
     mb.repair();
+    let left = mb.event(left).expect("it stands too");
+    assert!(left.origin.is_local(), "it is this computer's now: {:?}", left.origin);
+    assert!(mb.calendars.iter().any(|c| c.id == left.calendar && c.origin.is_local()), "in a calendar no server keeps");
+    assert_eq!(mb.event(served).map(|e| (e.origin.account, e.origin.id.as_str())), Some((9, "ev-cy")), "what a server has stays its own");
     let kept = mb.event(appt).expect("the appointment stands");
     assert_eq!(kept.origin.account, 9, "it is still Cy's");
     assert!(mb.calendars.iter().any(|c| c.id == kept.calendar && c.group != PUBLIC_GROUP), "off the mirrors");

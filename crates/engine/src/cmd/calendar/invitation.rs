@@ -438,7 +438,10 @@ fn about_among(s: &Session, invitation: &Invitation, found: &[&Event], own: &[&E
     // which series it stands for.
     if remote::keeper(&s.mailbox, &series.origin).is_some() && !series.origin.id.is_empty() {
         let stands_for = |event: &&Arc<Event>| {
-            event.origin.account == series.origin.account && event.origin.series == series.origin.id && event.origin.occurrence == Some(*day)
+            event.origin.account == series.origin.account
+                && event.origin.series == series.origin.id
+                && event.origin.occurrence == Some(*day)
+                && !holds_on_mirror(&s.mailbox, event)
         };
         if let Some(own) = s.mailbox.events.values().find(stands_for) {
             return About::Event(own.id);

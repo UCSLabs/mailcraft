@@ -1411,7 +1411,10 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
         Some(calendar) => return Err(failed!("no calendar with id {id}", id = calendar)),
         None => s.mailbox.calendars.iter().filter(|c| remote::keeper(&s.mailbox, &c.origin).is_none() && !c.is_subscribed()).map(|c| c.id).collect(),
     };
-    let ids: Vec<Id> = s.mailbox.events.values().filter(|e| from.contains(&e.calendar)).map(|e| e.id).take(10_000).collect();
+    // (A damaged file can leave a public folder's calendar under the number of one here: what is in
+    // that is the organisation's, and doesn't go up as the owner's.)
+    let here = |e: &Event| from.contains(&e.calendar) && !super::public_folders::holds_on_mirror(&s.mailbox, e);
+    let ids: Vec<Id> = s.mailbox.events.values().filter(|e| here(e)).map(|e| e.id).take(10_000).collect();
     let meetings = ids.iter().filter(|id| s.mailbox.event(**id).is_some_and(|e| !e.attendees.is_empty())).count();
     let send = p::bool(v, "send");
     if meetings > 0 && send.is_none() {
@@ -1425,7 +1428,15 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
     // What the account's calendars have already: the same title at the same time, repeating
     // the same way. Such an item is on the server; a second one there would help nobody. (What is
     // on the account's calendar server, #209, is on another server than the one moved to.)
+    // (Only what the server has, or is about to be sent: one that merely names the account is on none,
+    // and is no twin of itself either, or the only copy would go (CodeRabbit on #3243). Nor is one in
+    // a public folder, which isn't the owner's.)
     let twin = |s: &Session, e: &Event| {
+        let there = |other: &Event| {
+            let named = !other.origin.id.is_empty() || !other.origin.series.is_empty();
+            let sent = |c: &mailcraft_model::remote::EventChange| c.kind == mailcraft_model::remote::EventChangeKind::Create && c.event == other.id;
+            (named || (other.id != e.id && s.mailbox.event_changes.iter().any(sent))) && !super::public_folders::holds_on_mirror(&s.mailbox, other)
+        };
         let same = |other: &Event| {
             other.origin.account == account
                 && other.title.trim() == e.title.trim()
@@ -1434,7 +1445,7 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
         };
         let elsewhere =
             |other: &Event| remote::row_of(&s.mailbox, other.calendar, other.origin.account).is_some_and(|c| remote::from_dav(&s.mailbox, c));
-        s.mailbox.events.values().any(|other| same(other) && !elsewhere(other))
+        s.mailbox.events.values().any(|other| same(other) && !elsewhere(other) && there(other))
     };
     for id in ids {
         let Some(before) = s.mailbox.event(id).cloned() else { continue };

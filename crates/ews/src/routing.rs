@@ -148,7 +148,7 @@ fn content_address(body: &[u8]) -> Option<String> {
 impl<E: HttpExchange> Run<'_, E> {
     /// One Autodiscover request: the body of a plain success, and nothing for anything else. A
     /// server without the service is no failure of the run. One that is busy and says for how long
-    /// is left alone that long, as [`Run::ask`] does, and not asked again: [`Asked::Bad`], on which
+    /// is left alone that long (for a while when it names a date), as [`Run::ask`] does, and not asked again: [`Asked::Bad`], on which
     /// the callers go on without the fields.
     async fn autodiscover(&mut self, request: Result<HttpRequest, Error>) -> Result<Option<Vec<u8>>, Asked> {
         if self.cancel.load(Ordering::Relaxed) {
@@ -157,7 +157,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let Ok(request) = request else { return Ok(None) };
         match self.exchange.exchange(&request).await {
             Ok(answer) if answer.status() == 200 && answer.body().len() <= request.max_response_bytes() => Ok(Some(answer.body().to_vec())),
-            Ok(answer) if matches!(answer.status(), 429 | 503) && answer.retry_after_seconds().is_some() => {
+            Ok(answer) if matches!(answer.status(), 429 | 503) && answer.retry_after().is_some() => {
                 log::info!("ews public folders: Autodiscover is busy; asking without routing fields once it said to");
                 if !(self.wait)(crate::reply::retry_after_ms(answer.retry_after())) {
                     return Err(Asked::Stop(Stop::Cancelled));

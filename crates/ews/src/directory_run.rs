@@ -19,7 +19,7 @@
 //! putting its address in every folder request (`t:Mailbox`, [MS-OXWSFOLD]), never by an
 //! administrator's right: the server answers only what the owner was given access to.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
 
 use mailcraft_model::contact_sync::{
@@ -2439,7 +2439,7 @@ impl<E: HttpExchange> Run<'_, E> {
         answered: &mut BTreeSet<String>,
         said_gone: &mut BTreeSet<String>,
     ) -> Result<(Vec<RemoteEvent>, bool, Vec<String>), Asked> {
-        let mut out = Vec::new();
+        let mut out = Kept::default();
         let mut gone = Vec::new();
         let mut whole = true;
         // (None of a batch's failed rows was answered when asked for by itself: this read asks for
@@ -2641,7 +2641,7 @@ impl<E: HttpExchange> Run<'_, E> {
         }
         // (More than are read in one run: the rest wait for the next.)
         whole &= batches.next().is_none();
-        Ok((out, whole, gone))
+        Ok((out.events, whole, gone))
     }
 
     /// Carry out `op`: what became of it, and what stopped the run, if something did.
@@ -2980,12 +2980,37 @@ fn apply_gone(old: &mut EventsDownload, said: &[String], room: &mut EventsRoom) 
     }
 }
 
+/// The items a read keeps, one of an id, each found by it at once: a view may list many thousands,
+/// and any of them twice (CodeRabbit on #3243).
+#[derive(Default)]
+struct Kept {
+    events: Vec<RemoteEvent>,
+    at: HashMap<String, usize>,
+}
+
+impl Kept {
+    fn push(&mut self, event: RemoteEvent) {
+        self.at.insert(event.id.clone(), self.events.len());
+        self.events.push(event);
+    }
+
+    /// Take out the one called `id`; the last one takes its place.
+    fn take(&mut self, id: &str) -> Option<RemoteEvent> {
+        let at = self.at.remove(id).filter(|at| *at < self.events.len())?;
+        let event = self.events.swap_remove(at);
+        if let Some(moved) = self.events.get(at) {
+            self.at.insert(moved.id.clone(), at);
+        }
+        Some(event)
+    }
+}
+
 /// Take in what one `GetItem` answer brought for `ids`, as far as `room` lets: whether every one
 /// of them was read and kept.
 fn took(
     ids: &[String],
     items: Vec<directory::Got>,
-    out: &mut Vec<RemoteEvent>,
+    out: &mut Kept,
     gone: &mut Vec<String>,
     answered: &mut BTreeSet<String>,
     said_gone: &mut BTreeSet<String>,
@@ -3014,7 +3039,7 @@ fn took(
                     // word counts for what the caller knows or holds): `said_gone` may have it
                     // already, from the look over the batch. Whatever copy the read kept of the
                     // id is the older word: it goes, and its room comes back (#3184 review).)
-                    let older = out.iter().position(|kept| kept.id == *id).map(|at| out.swap_remove(at));
+                    let older = out.take(id);
                     if let Some(older) = &older {
                         // (A copy refused before this for want of room stays refused: the read is
                         // short, and is made again with the room there is now.)
@@ -3053,14 +3078,10 @@ fn took(
                 // doesn't fit, the older body stands and the read says it isn't whole. Leaving
                 // both would hand the engine the older version first, and it skips the later
                 // duplicate (#1270 review round 40).)
-                let older = match out.iter().position(|kept| kept.id == *id) {
-                    Some(at) => {
-                        let older = out.swap_remove(at);
-                        room.give_back(std::slice::from_ref(&older));
-                        Some(older)
-                    }
-                    None => None,
-                };
+                let older = out.take(id);
+                if let Some(older) = &older {
+                    room.give_back(std::slice::from_ref(older));
+                }
                 if !room.spend(&event) {
                     // (The run has read enough: this and the rest are not kept. The copy this
                     // one was to replace comes back to its place, charged again: the older
