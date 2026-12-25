@@ -876,6 +876,12 @@ pub fn summary(account: Option<&Account>, m: &Message) -> Option<Summary> {
 
 /// Whether the `Authentication-Results` value `value` gives a DMARC verdict: a `dmarc` (or
 /// `compauth`) clause of any result, or a part not read ([`clauses`]) where one may stand.
+///
+/// A named server's `compauth` counts here too, on purpose: this only gates whether a `dkim=pass`
+/// may stand in as the verdict ([`vouched`]), and a named filter that reported a composite verdict
+/// has given its word on the sender, so its own `dkim=pass` should not override that word. A named
+/// `compauth` is still never believed as a pass itself (that gate is `!named`), so the worst this
+/// does is leave a sender unconfirmed, never confirm one the filter did not (#2198 review).
 fn dmarc_verdict(value: &str) -> bool {
     let (parsed, whole) = clauses(value);
     !whole

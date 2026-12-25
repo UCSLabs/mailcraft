@@ -109,10 +109,28 @@ fn a_new_host_with_new_names_in_one_save_keeps_the_new_names() {
     let mut w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();
     w.incoming.host = "imap.other.example".into();
     w.trusted_servers.as_mut().unwrap().text = "new.gateway.example".into();
+    // The names were retyped, so Save keeps them: no "they will be removed" warning, even though
+    // the host changed.
+    let proposed = w.incoming.server().map(|server| server.host);
+    assert!(!w.trusted_servers.as_ref().unwrap().will_clear(proposed.as_deref()));
     // account.edit clears on the host change, then setTrustedServers stores the newly typed list.
     assert!(w.act(&mut a, Action::Go), "{}", w.error);
     assert_eq!(host(&a, imap), "imap.other.example");
     assert_eq!(kept(&a, imap), ["new.gateway.example"]);
+}
+
+#[test]
+fn removing_the_incoming_host_warns_and_clears_the_names() {
+    // Emptying the incoming host (Save accepts it for an existing account) also moves the route, so
+    // the names are cleared; the warning must show even though there is no new host yet.
+    let (mut a, imap, _) = app();
+    a.session.run("account.setTrustedServers", &json!({"id": imap, "servers": ["filter.gateway.example"]})).unwrap();
+    let mut w = AccountSetup::open(&a, &json!({"id": imap})).unwrap();
+    w.incoming.host.clear();
+    let proposed = w.incoming.server().map(|server| server.host);
+    assert!(w.trusted_servers.as_ref().unwrap().will_clear(proposed.as_deref()));
+    assert!(w.act(&mut a, Action::Go), "{}", w.error);
+    assert!(kept(&a, imap).is_empty());
 }
 
 #[test]

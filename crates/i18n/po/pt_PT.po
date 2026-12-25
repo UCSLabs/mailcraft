@@ -3186,7 +3186,7 @@ msgstr "Tenha cuidado com esta mensagem."
 
 #. interface
 #: crates/ui-egui/src/account_setup/trusted_servers.rs
-msgid "Because you changed your incoming server, saving will remove these names: they are trusted only for the server your mail already passed through. Enter them again for the new server if your mail still passes through them."
+msgid "Because your incoming server changed, saving will remove these names: they are trusted only for the server your mail already passed through. If your mail still passes another server first, add the names again after you have set the new incoming server."
 msgstr ""
 
 #. interface

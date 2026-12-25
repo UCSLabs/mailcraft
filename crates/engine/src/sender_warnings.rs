@@ -187,9 +187,11 @@ fn forget(written_to: &mut HashMap<String, u32>, addresses: Vec<String>) -> bool
     gone
 }
 
-/// How much of each `Authentication-Results` header a fingerprint reads: the rules read no more
-/// than this of one (`auth_results`, 4,000 characters), and it is hashed for every row.
-const MAX_RESULTS_HASHED: usize = 4_096;
+/// How many bytes of each `Authentication-Results` header a fingerprint reads: enough to span the
+/// 4,000 characters the rules read of one (`auth_results`) even when every one is four bytes of
+/// UTF-8, so the hashed range always covers the parser-visible range; an ordinary header, whose
+/// characters are one byte, is far shorter and costs no more. Hashed for every row.
+const MAX_RESULTS_HASHED: usize = 16_000;
 
 /// How many `Authentication-Results` headers a fingerprint reads, in order: a named run and
 /// `dmarc_failed` read past the first, so a change in a later one must refresh the row too. A

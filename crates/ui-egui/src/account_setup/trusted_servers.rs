@@ -76,8 +76,11 @@ impl TrustedServers {
     /// itself changed, so a host-only edit would silently remove them. `proposed_host` is the host
     /// the incoming-server field now holds. Matches `account.edit`'s own host comparison (#2198).
     pub(crate) fn will_clear(&self, proposed_host: Option<&str>) -> bool {
+        // Only while the list itself is unchanged: if the owner retyped it, Save stores the new list
+        // after the host-change clear (`account.edit` runs first), so nothing is net removed and the
+        // warning would be false.
         let proposed = proposed_host.and_then(host_key);
-        !names(&self.text).is_empty() && proposed.is_some() && proposed != self.was_host
+        !self.changed() && !names(&self.text).is_empty() && proposed != self.was_host
     }
 
     /// Why `account.setTrustedServers` would refuse what the page has, checked before Save
@@ -120,7 +123,7 @@ impl TrustedServers {
         if self.will_clear(proposed_host) {
             ui.label(
                 RichText::new(tl!(
-                    "Because you changed your incoming server, saving will remove these names: they are trusted only for the server your mail already passed through. Enter them again for the new server if your mail still passes through them."
+                    "Because your incoming server changed, saving will remove these names: they are trusted only for the server your mail already passed through. If your mail still passes another server first, add the names again after you have set the new incoming server."
                 ))
                 .color(pass.t.orange),
             );
