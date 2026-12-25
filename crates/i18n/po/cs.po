@@ -1228,6 +1228,12 @@ msgid "Account Settings"
 msgstr "Nastavení účtu"
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Account Settings…"
+msgstr "Nastavení účtu…"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account name"
@@ -1905,6 +1911,12 @@ msgstr "Povolit čtení kalendářů jiných lidí"
 #, fuzzy
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "Povolit odesílání ze sdílených poštovních schránek"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Allow older encryption"
+msgstr "Povolit starší šifrování"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -3969,6 +3981,12 @@ msgstr "Změněno: uloží se, když zvolíte jiný podpis nebo opustíte tuto s
 #, fuzzy
 msgid "Changes to calendars and contacts on a server are not sent yet in this version."
 msgstr "Změny kalendářů a kontaktů na serveru se v této verzi zatím neodesílají."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Changes when you choose Save."
+msgstr "Změní se, až zvolíte Uložit."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
@@ -6764,7 +6782,7 @@ msgid "Encrypting the mailbox…"
 msgstr "Šifruji poštovní schránku…"
 
 #. command label, interface
-#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "Šifrování"
@@ -14472,6 +14490,12 @@ msgstr "Potvrďte, jen pokud tyto servery znáte."
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
 msgstr "Jen pro řádky na obrazovce. Se zapnutým Spořičem dat se zobrazují jen obrázky, které už jsou v telefonu uchované."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
+msgstr "Jen pro tento účet: pošta i přihlášení jsou v každém případě šifrované a certifikát serveru se vždy kontroluje."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -14928,6 +14952,12 @@ msgstr "Otevřít stránku"
 #, fuzzy
 msgid "Open the page again"
 msgstr "Znovu otevřít stránku"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
+msgstr "Otevře nastavení tohoto účtu, kde se starší šifrování povoluje nebo ukončuje jen pro něj."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -20273,6 +20303,12 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr "Přestat tomuto certifikátu pro tento účet důvěřovat. Pokud ho server znovu ukáže a tento počítač mu nedůvěřuje, budete dotázáni."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Stop using older encryption"
+msgstr "Přestat používat starší šifrování"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Stop using these servers"
@@ -22892,6 +22928,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "Server odpověděl, ale ne tak, jak odpovídá server Exchange. Zkontrolujte jeho adresu v Nastavení serveru."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr "Server {host} zřejmě nabízí jen starší šifrování (sady CBC). MailCraft je bez vašeho souhlasu nepoužije: je slabší než to, co nabízejí současné servery."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -23031,6 +23073,12 @@ msgid_plural "The server of {account} tells the {n} people invited, so that they
 msgstr[0] "Server účtu {account} informuje {n} pozvanou osobu, aby věděla, že je zrušena."
 msgstr[1] "Server účtu {account} informuje {n} pozvané osoby, aby věděly, že je zrušena."
 msgstr[2] "Server účtu {account} informuje {n} pozvaných osob, aby věděly, že je zrušena."
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "The server offers only older encryption, which this account doesn't use."
+msgstr "Server nabízí jen starší šifrování, které tento účet nepoužívá."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -23896,6 +23944,12 @@ msgstr "Tento účet neodesílá poštu z MailCraftu, takže se nemůže odhlás
 msgid "This account doesn't sign in with Microsoft"
 msgstr "Tento účet se nepřihlašuje přes Microsoft"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
+msgstr "Tento účet nepoužívá starší šifrování. Pokud jeho server nenabízí nic novějšího, MailCraft se k němu nemůže připojit."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -23955,6 +24009,12 @@ msgstr "Tento účet nesmí používat své úkoly přes Microsoft Graph"
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "Tento účet smí kalendář sdílené poštovní schránky „{name}“ jen číst: vlastník poštovní schránky mu nedal práva k úpravám (nebo se ještě nenačetla)."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
+msgstr "Tento účet smí používat starší šifrování, protože jeho server nic novějšího nenabídl. Je slabší než to, co nabízejí současné servery."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -25960,6 +26020,18 @@ msgstr "Použít vlastního zprostředkovatele identity"
 msgid "Use my own working hours"
 msgstr "Použít moji vlastní pracovní dobu"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this account"
+msgstr "Používat pro tento účet starší šifrování"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this server?"
+msgstr "Použít pro tento server starší šifrování?"
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -27264,6 +27336,12 @@ msgstr "Váš vlastní klíč odeberete jen vy, v okně"
 #, fuzzy
 msgid "Your own name."
 msgstr "Vaše vlastní jméno."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. Agree only if your administrator can't turn the newer encryption on."
+msgstr "Přihlášení i pošta zůstávají šifrované a certifikát serveru se stále kontroluje. Souhlaste, jen pokud váš správce nemůže novější šifrování zapnout."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -28685,7 +28763,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "jeho karta obsahuje fotografii nebo něco jiného, co nelze přesunout na jiný druh serveru a bylo by ztraceno"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "jeho název není takový, vůči kterému lze certifikát ověřit"
@@ -30121,7 +30199,7 @@ msgid "the command was refused"
 msgstr "příkaz byl odmítnut"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "připojení se nepodařilo navázat"
@@ -31159,7 +31237,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "server poslal {n} bajtů najednou, víc, než MailCraft přijímá"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "server to zdržoval příliš dlouho"
@@ -32406,6 +32484,12 @@ msgstr "{host} uvádí pro {domain} databáze poskytovatelů od Mozilly."
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{host} zveřejňuje {domain} pro poštovní programy (svůj dokument autoconfig)."
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+#, fuzzy
+msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
+msgstr "{host} nabízí jen starší šifrování (sady CBC), které MailCraft bez vašeho souhlasu nepoužije"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -34611,6 +34695,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Uses older encryption, weaker than what current servers offer."
+#~ msgstr "Používá starší šifrování, slabší než to, co nabízejí současné servery."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

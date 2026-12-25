@@ -502,7 +502,8 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
 
 Watches or changes traffic between MailCraft and its servers.
 
-- **Encrypt or refuse.** Every connection that carries mail or a sign-in is TLS (rustls) or STARTTLS,
+- **Encrypt or refuse.** Every connection that carries mail or a sign-in is TLS (rustls, but for one
+  exception on Windows, below) or STARTTLS,
   with the server's certificate checked by the operating system's own verifier
   (`rustls-platform-verifier`; `crates/net/src/tls.rs`, the one check for mail, sign-ins and
   pictures alike) and its name matched. On Windows and macOS what the system trusts is trusted,
@@ -512,6 +513,16 @@ Watches or changes traffic between MailCraft and its servers.
   leaves out its intermediate is refused. There is no built-in root set to fall back on: where the
   system's verifier can't be set up, every secure connection is refused. An unencrypted connection
   is allowed only to loopback, for tests.
+- **Older encryption only for the one account whose owner agreed** (#1881, an exception accepted in
+  #2990; Windows only). An Exchange server that refuses the usual way twice, and then chooses for the
+  system's TLS a suite rustls leaves out, is asked about; nothing is sent before the yes. The yes is
+  that account's alone, is named in an agent's question and in Confirm Servers, doesn't count while a
+  mailbox file is unconfirmed, and is taken back in Account Settings. Even then the usual way is tried
+  first, and again every hour, and the system's TLS is held to TLS 1.2 with AES (never 3DES or RC4),
+  the certificate checked as always. Somebody on the network who breaks every connection made the
+  usual way can still bring such an account back to CBC, as before the server learnt better: that is
+  the risk its owner accepts (`crates/net/src/transport_system_tls.rs`; `older_kinds_tests` lists
+  every kind of connection and that the others never use it).
 - **No silent downgrade:** a server that doesn't offer STARTTLS when it was asked for is an error
   ("the server doesn't offer STARTTLS", `crates/net/src/sync.rs`, `crates/net/src/send.rs`).
 - **Provider discovery** asks a DNS-over-HTTPS resolver about the domain alone, never the mailbox
@@ -881,7 +892,7 @@ settings files (`crates/engine/src/store.rs`); commands from the control channel
 | Injection into headers and protocol lines (CWE-93, -113) | CR, LF and NUL stripped from every header value and protocol argument |
 | Cross-site scripting and active content (CWE-79) | No script engine; HTML reduced to display blocks |
 | Server-side request forgery from a message (CWE-918) | Pictures only on the owner's say-so, public hosts only, re-checked on every redirect and connection |
-| Cleartext transmission (CWE-319) | TLS or STARTTLS for everything of the owner's; rustls, TLS 1.2 and 1.3 only |
+| Cleartext transmission (CWE-319) | TLS or STARTTLS for everything of the owner's; rustls, TLS 1.2 and 1.3 only, and the system's TLS (1.2, AES only) for an Exchange account whose owner agreed to its server's older encryption (Windows, #1881) |
 | Insecure storage of credentials (CWE-256, -522) | Sign-ins in memory or the operating system's credential store only; redacted from logs and errors |
 | Path traversal and deceptive file names (CWE-22, -451) | Every name from mail cleaned before saving: no directions reversed, invisible characters or reserved names |
 | Download of code without integrity check (CWE-494) | Updates kept only when MailCraft's own ed25519 signature over `SHA256SUMS.txt` verifies and the checksum matches |

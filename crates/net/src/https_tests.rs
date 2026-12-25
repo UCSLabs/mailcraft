@@ -104,7 +104,7 @@ fn self_signed(names: &[&str], from: i32, to: i32) -> (Arc<ServerConfig>, Vec<u8
 
 fn get(url: &str, trusted: &str) -> Result<Response, NetError> {
     let fields = [("Authorization", "Basic c2VjcmV0OnNlY3JldA=="), ("Accept", "text/xml")];
-    send(&Request { method: "POST", url, fields: &fields, body: b"<a/>", max_response: 4096, trusted })
+    send(&Request { method: "POST", url, fields: &fields, body: b"<a/>", max_response: 4096, trusted, older_encryption: OlderEncryption::Never })
 }
 
 fn problem(result: Result<Response, NetError>) -> CertificateProblem {
@@ -376,22 +376,30 @@ fn a_calendar_server_s_certificate_is_pinned_before_anything_is_sent() {
     let server = Server::start(config);
     let propfind = |connection: &mut Connection| {
         let fields = [("Depth", "0"), ("Content-Type", "application/xml"), ("Authorization", "Basic c2VjcmV0OnNlY3JldA==")];
-        connection.send(&Request { method: "PROPFIND", url: &server.url(), fields: &fields, body: b"<propfind/>", max_response: 4096, trusted: "" })
+        connection.send(&Request {
+            method: "PROPFIND",
+            url: &server.url(),
+            fields: &fields,
+            body: b"<propfind/>",
+            max_response: 4096,
+            trusted: "",
+            older_encryption: OlderEncryption::Never,
+        })
     };
     // Not trusted, and not chosen: the handshake stops at the certificate and nothing, the
     // password included, has gone.
-    let error = Connection::open(&server.url(), "").unwrap_err();
+    let error = Connection::open(&server.url(), "", OlderEncryption::Never).unwrap_err();
     assert!(matches!(certificate_problem(&error), Some(CertificateProblem::NotTrusted(_))), "{error:?}");
     assert_eq!(server.asked(), 0);
     // Chosen: the request goes as written, with the method of a calendar server.
-    let mut connection = Connection::open(&server.url(), &cert::fingerprint(&der)).unwrap();
+    let mut connection = Connection::open(&server.url(), &cert::fingerprint(&der), OlderEncryption::Never).unwrap();
     assert_eq!(propfind(&mut connection).unwrap().status, 200);
     let seen = server.last.lock().unwrap().clone();
     assert!(seen.starts_with("PROPFIND /autodiscover/autodiscover.xml HTTP/1.1\r\n") && seen.contains("Depth: 0\r\n"), "{seen}");
     // Another certificate than the chosen one asks again, before anything is sent.
     let (other, _) = self_signed(&["localhost"], year() - 1, year() + 1);
     let elsewhere = Server::start(other);
-    let error = Connection::open(&elsewhere.url(), &cert::fingerprint(&der)).unwrap_err();
+    let error = Connection::open(&elsewhere.url(), &cert::fingerprint(&der), OlderEncryption::Never).unwrap_err();
     assert!(matches!(certificate_problem(&error), Some(CertificateProblem::Changed(_))), "{error:?}");
     assert_eq!(elsewhere.asked(), 0);
 }
@@ -403,6 +411,10 @@ fn a_comma_inside_a_coded_url_does_not_split_a_dav_class() {
     let response = get(&server.url("/x"), "").unwrap();
     assert_eq!(response.dav, ["1", "<http://example.org/a,b>", "addressbook"]);
 }
+
+#[cfg(windows)]
+#[path = "https_older_tests.rs"]
+mod older_tests;
 
 /// A TLS server on this machine that answers the first request with the head of an event stream and
 /// then sends one TLS record of `size` octets a byte every `pace`: its port.
@@ -449,7 +461,8 @@ fn a_tls_record_sent_a_byte_at_a_time_holds_off_neither_a_stop_nor_the_silence()
     // A record of 400 octets at a byte every 50 ms: over 20 seconds before anything is whole.
     let port = dribbling(config.clone(), 400, Duration::from_millis(50));
     let url = format!("https://localhost:{port}/events");
-    let request = Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted };
+    let request =
+        Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted, older_encryption: OlderEncryption::Never };
     let (head, mut body) = listen(&request, Duration::from_secs(5), &|| false).unwrap();
     assert_eq!(head.status, 200);
     let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -466,7 +479,8 @@ fn a_tls_record_sent_a_byte_at_a_time_holds_off_neither_a_stop_nor_the_silence()
     // Bytes that never make a whole record are silence.
     let port = dribbling(config, 400, Duration::from_millis(50));
     let url = format!("https://localhost:{port}/events");
-    let request = Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted };
+    let request =
+        Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted, older_encryption: OlderEncryption::Never };
     let (_, mut body) = listen(&request, Duration::from_secs(5), &|| false).unwrap();
     let began = std::time::Instant::now();
     let error = body.next(Duration::from_secs(1), &|| false).unwrap_err();
@@ -481,7 +495,8 @@ fn a_tls_stream_in_fragments_comes_whole() {
     // The same record at a byte every millisecond: whole in well under the time given.
     let port = dribbling(config, 300, Duration::from_millis(1));
     let url = format!("https://localhost:{port}/events");
-    let request = Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted };
+    let request =
+        Request { method: "GET", url: &url, fields: &[], body: &[], max_response: 0, trusted: &trusted, older_encryption: OlderEncryption::Never };
     let (_, mut body) = listen(&request, Duration::from_secs(5), &|| false).unwrap();
     let mut all = Vec::new();
     while all.len() < 300 {

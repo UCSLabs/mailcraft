@@ -1228,6 +1228,12 @@ msgid "Account Settings"
 msgstr "Setări cont"
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Account Settings…"
+msgstr "Setări cont…"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account name"
@@ -1905,6 +1911,12 @@ msgstr "Permiteți citirea calendarelor altor persoane"
 #, fuzzy
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "Permiteți trimiterea din cutii poștale partajate"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Allow older encryption"
+msgstr "Permite criptarea mai veche"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -3969,6 +3981,12 @@ msgstr "Modificat: se salvează când alegeți altă semnătură sau părăsiți
 #, fuzzy
 msgid "Changes to calendars and contacts on a server are not sent yet in this version."
 msgstr "Modificările calendarelor și contactelor de pe un server nu sunt încă trimise în această versiune."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Changes when you choose Save."
+msgstr "Se schimbă când alegeți Salvare."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
@@ -6764,7 +6782,7 @@ msgid "Encrypting the mailbox…"
 msgstr "Se criptează cutia poștală…"
 
 #. command label, interface
-#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "Criptare"
@@ -14470,6 +14488,12 @@ msgstr "Confirmați doar dacă cunoașteți aceste servere."
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
 msgstr "Doar pentru rândurile de pe ecran. Cu economizorul de date activat, sunt afișate doar imaginile deja păstrate pe acest telefon."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
+msgstr "Doar pentru acest cont: e-mailurile și conectarea sunt criptate în orice caz, iar certificatul serverului este verificat întotdeauna."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -14926,6 +14950,12 @@ msgstr "Deschideți pagina"
 #, fuzzy
 msgid "Open the page again"
 msgstr "Deschideți din nou pagina"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
+msgstr "Deschide setările acestui cont, unde criptarea mai veche este permisă sau oprită doar pentru el."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -20271,6 +20301,12 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr "Nu mai aveți încredere în acest certificat pentru acest cont. Dacă serverul îl arată din nou și acest computer nu are încredere în el, veți fi întrebat."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Stop using older encryption"
+msgstr "Nu mai folosi criptarea mai veche"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Stop using these servers"
@@ -22890,6 +22926,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "Serverul a răspuns, dar nu ca un server Exchange. Verificați-i adresa în Setări server."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr "Serverul {host} pare să ofere doar criptare mai veche (suite CBC). MailCraft nu o folosește fără acordul dvs.: este mai slabă decât cea oferită de serverele actuale."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -23029,6 +23071,12 @@ msgid_plural "The server of {account} tells the {n} people invited, so that they
 msgstr[0] "Serverul contului {account} anunță {n} persoană invitată, ca să știe că s-a anulat."
 msgstr[1] "Serverul contului {account} anunță cele {n} persoane invitate, ca să știe că s-a anulat."
 msgstr[2] "Serverul contului {account} anunță cele {n} de persoane invitate, ca să știe că s-a anulat."
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "The server offers only older encryption, which this account doesn't use."
+msgstr "Serverul oferă doar criptare mai veche, pe care acest cont nu o folosește."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -23894,6 +23942,12 @@ msgstr "Acest cont nu trimite e-mail din MailCraft, deci nu se poate dezabona pr
 msgid "This account doesn't sign in with Microsoft"
 msgstr "Acest cont nu se conectează cu Microsoft"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
+msgstr "Acest cont nu folosește criptare mai veche. Dacă serverul său nu oferă nimic mai nou, MailCraft nu se poate conecta la el."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -23953,6 +24007,12 @@ msgstr "Acest cont nu are voie să-și folosească sarcinile prin Microsoft Grap
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "Acest cont poate doar să citească calendarul „{name}” al cutiei poștale partajate: proprietarul cutiei poștale nu i-a dat drepturi de editare (sau încă nu au fost citite)."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
+msgstr "Acest cont poate folosi criptare mai veche, deoarece serverul său nu oferea nimic mai nou. Este mai slabă decât cea oferită de serverele actuale."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -25958,6 +26018,18 @@ msgstr "Utilizați propriul meu furnizor de identitate"
 msgid "Use my own working hours"
 msgstr "Folosiți propriul program de lucru"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this account"
+msgstr "Folosește criptare mai veche pentru acest cont"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this server?"
+msgstr "Folosiți criptare mai veche pentru acest server?"
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -27260,6 +27332,12 @@ msgstr "Cheia dvs. proprie o eliminați doar dvs., din fereastră"
 #, fuzzy
 msgid "Your own name."
 msgstr "Numele dvs."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. Agree only if your administrator can't turn the newer encryption on."
+msgstr "Conectarea și e-mailurile rămân criptate, iar certificatul serverului este în continuare verificat. Acceptați doar dacă administratorul nu poate activa criptarea mai nouă."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -28680,7 +28758,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "fișa sa conține o fotografie sau altceva ce nu poate fi mutat pe un alt tip de server și s-ar pierde"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "numele lui nu este unul cu care se poate verifica un certificat"
@@ -30116,7 +30194,7 @@ msgid "the command was refused"
 msgstr "comanda a fost refuzată"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "conexiunea nu a putut fi stabilită"
@@ -31153,7 +31231,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "serverul a trimis {n} octeți dintr-o bucată, mai mult decât acceptă MailCraft"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "serverul a durat prea mult"
@@ -32400,6 +32478,12 @@ msgstr "{host} este ce listează baza de date ISP Mozilla pentru {domain}."
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{host} este ce publică {domain} pentru programele de e-mail (documentul său autoconfig)."
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+#, fuzzy
+msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
+msgstr "{host} oferă doar criptare mai veche (suite CBC), pe care MailCraft nu o folosește fără acordul dvs."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -34605,6 +34689,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Uses older encryption, weaker than what current servers offer."
+#~ msgstr "Folosește criptare mai veche, mai slabă decât cea oferită de serverele actuale."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

@@ -82,7 +82,9 @@ pub fn fingerprint(mailbox: &Mailbox) -> String {
             .map(|e| {
                 let pin = f(&e.trusted).to_ascii_lowercase();
                 let pin = if pin.is_empty() { String::new() } else { format!("\u{1}pin={pin}") };
-                format!("\u{1}{}\u{1}{}{pin}", f(&e.url), f(&e.username))
+                // (And that it may use older encryption, #1881: a file confirmed without it asks again.)
+                let older = if e.older_encryption { "\u{1}older" } else { "" };
+                format!("\u{1}{}\u{1}{}{pin}{older}", f(&e.url), f(&e.username))
             })
             .unwrap_or_default()
     };

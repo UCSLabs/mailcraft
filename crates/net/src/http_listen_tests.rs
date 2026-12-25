@@ -54,7 +54,7 @@ fn server(steps: Vec<Step>) -> (String, Arc<Mutex<String>>) {
 }
 
 fn get<'a>(url: &'a str, fields: &'a [(&'a str, &'a str)]) -> Request<'a> {
-    Request { method: "GET", url, fields, body: &[], max_response: 0, trusted: "" }
+    Request { method: "GET", url, fields, body: &[], max_response: 0, trusted: "", older_encryption: https::OlderEncryption::Never }
 }
 
 const HEAD_CHUNKED: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n";
@@ -228,9 +228,25 @@ fn a_stop_ends_the_wait_for_the_head_and_for_the_body_at_once() {
 
 #[test]
 fn only_a_get_without_a_body_and_plain_http_only_to_this_computer() {
-    let request = Request { method: "POST", url: "http://127.0.0.1:9/", fields: &[], body: &[], max_response: 0, trusted: "" };
+    let request = Request {
+        method: "POST",
+        url: "http://127.0.0.1:9/",
+        fields: &[],
+        body: &[],
+        max_response: 0,
+        trusted: "",
+        older_encryption: https::OlderEncryption::Never,
+    };
     assert!(https::listen(&request, Duration::from_secs(1), &|| false).is_err());
-    let request = Request { method: "GET", url: "http://127.0.0.1:9/", fields: &[], body: b"x", max_response: 0, trusted: "" };
+    let request = Request {
+        method: "GET",
+        url: "http://127.0.0.1:9/",
+        fields: &[],
+        body: b"x",
+        max_response: 0,
+        trusted: "",
+        older_encryption: https::OlderEncryption::Never,
+    };
     assert!(https::listen(&request, Duration::from_secs(1), &|| false).is_err());
     let error = https::listen(&get("http://mail.example.org/events", &[]), Duration::from_secs(1), &|| false).unwrap_err();
     assert!(matches!(error, crate::NetError::Config(_)));

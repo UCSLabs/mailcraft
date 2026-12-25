@@ -1065,6 +1065,12 @@ msgid "Account Settings"
 msgstr "Paramètres du compte"
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Account Settings…"
+msgstr "Paramètres du compte…"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Account name"
 msgstr "Nom du compte"
@@ -1661,6 +1667,12 @@ msgstr "Autoriser la lecture des calendriers des autres personnes"
 #, fuzzy
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "Autoriser l'envoi depuis les boîtes aux lettres partagées"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Allow older encryption"
+msgstr "Autoriser l'ancien chiffrement"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -3638,6 +3650,12 @@ msgstr "Modifiée : enregistrée lorsque vous choisissez une autre signature o
 #, fuzzy
 msgid "Changes to calendars and contacts on a server are not sent yet in this version."
 msgstr "Les modifications des agendas et des contacts sur un serveur ne sont pas encore envoyées dans cette version."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Changes when you choose Save."
+msgstr "Changera quand vous choisirez Enregistrer."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
@@ -6364,7 +6382,7 @@ msgid "Encrypting the mailbox…"
 msgstr "Chiffrement de la boîte aux lettres…"
 
 #. command label, interface
-#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "Chiffrement"
@@ -13938,6 +13956,12 @@ msgstr "Ne confirmez que si vous connaissez ces serveurs."
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
 msgstr "Seulement pour les lignes à l'écran. Avec l'économiseur de données activé, seules les images déjà conservées sur ce téléphone sont affichées."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
+msgstr "Seulement pour ce compte : ses messages et sa connexion sont chiffrés dans tous les cas, et le certificat du serveur est toujours vérifié."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -14390,6 +14414,12 @@ msgstr "Ouvrir la page"
 #, fuzzy
 msgid "Open the page again"
 msgstr "Rouvrir la page"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
+msgstr "Ouvre les paramètres de ce compte, où l'ancien chiffrement est autorisé ou arrêté pour lui seul."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -19648,6 +19678,12 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr "Ne plus faire confiance à ce certificat pour ce compte. Si le serveur le présente de nouveau et que cet ordinateur ne lui fait pas confiance, la question vous sera posée."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Stop using older encryption"
+msgstr "Ne plus utiliser l'ancien chiffrement"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Stop using these servers"
@@ -22246,6 +22282,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "Le serveur a répondu, mais pas comme le fait un serveur Exchange. Vérifiez son adresse dans les paramètres du serveur."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr "Le serveur {host} ne semble proposer qu'un ancien chiffrement (suites CBC). MailCraft ne l'utilise pas sans votre accord : il est plus faible que celui des serveurs actuels."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -22382,6 +22424,12 @@ msgid "The server of {account} tells the {n} person invited, so that they know i
 msgid_plural "The server of {account} tells the {n} people invited, so that they know it is cancelled."
 msgstr[0] "Le serveur de {account} prévient la {n} personne invitée, pour qu'elle sache que c'est annulé."
 msgstr[1] "Le serveur de {account} prévient les {n} personnes invitées, pour qu'elles sachent que c'est annulé."
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "The server offers only older encryption, which this account doesn't use."
+msgstr "Le serveur ne propose qu'un ancien chiffrement, que ce compte n'utilise pas."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -23240,6 +23288,12 @@ msgstr "Ce compte n'envoie pas de courrier depuis MailCraft : il ne peut pas se 
 msgid "This account doesn't sign in with Microsoft"
 msgstr "Ce compte ne se connecte pas avec Microsoft"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
+msgstr "Ce compte n'utilise pas l'ancien chiffrement. Si son serveur ne propose rien de plus récent, MailCraft ne peut pas s'y connecter."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -23299,6 +23353,12 @@ msgstr "Ce compte n'est peut-être pas autorisé à utiliser ses tâches via Mic
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "Ce compte peut uniquement lire le calendrier « {name} » de la boîte aux lettres partagée : son propriétaire ne lui a pas donné de droits de modification (ou ils n'ont pas encore été lus)."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
+msgstr "Ce compte peut utiliser l'ancien chiffrement, car son serveur ne proposait rien de plus récent. Il est plus faible que celui des serveurs actuels."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -25274,6 +25334,18 @@ msgstr "Utiliser mon propre fournisseur d'identité"
 msgid "Use my own working hours"
 msgstr "Utiliser mes propres heures de travail"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this account"
+msgstr "Utiliser l'ancien chiffrement pour ce compte"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this server?"
+msgstr "Utiliser l'ancien chiffrement pour ce serveur ?"
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -26550,6 +26622,12 @@ msgstr "Votre propre clé n'est supprimée que par vous, dans la fenêtre"
 #, fuzzy
 msgid "Your own name."
 msgstr "Votre propre nom."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. Agree only if your administrator can't turn the newer encryption on."
+msgstr "Votre connexion et vos messages restent chiffrés, et le certificat du serveur est toujours vérifié. N'acceptez que si votre administrateur ne peut pas activer le chiffrement plus récent."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -27950,7 +28028,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "sa carte contient une photo, ou autre chose qui ne peut pas être déplacé vers un autre type de serveur et serait perdu"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "son nom n'est pas un nom auquel un certificat peut être comparé"
@@ -29386,7 +29464,7 @@ msgid "the command was refused"
 msgstr "la commande a été refusée"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "la connexion n'a pas pu être établie"
@@ -30419,7 +30497,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "le serveur a envoyé {n} octets d'un seul tenant, plus que MailCraft n'en accepte"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 msgid "the server took too long"
 msgstr "le serveur a pris trop de temps"
 
@@ -31661,6 +31739,12 @@ msgstr "{host} est ce que la base de données des FAI de Mozilla indique pour {d
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{host} est ce que {domain} publie pour les programmes de messagerie (son document d'autoconfiguration)."
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+#, fuzzy
+msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
+msgstr "{host} ne propose qu'un ancien chiffrement (suites CBC) que MailCraft n'utilise pas sans votre accord"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -33711,6 +33795,10 @@ msgstr "−Bin"
 #: crates/ui-egui/src/credits.rs
 msgid "−Lines"
 msgstr "−Lignes"
+
+#, fuzzy
+#~ msgid "Uses older encryption, weaker than what current servers offer."
+#~ msgstr "Utilise un ancien chiffrement, plus faible que celui des serveurs actuels."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

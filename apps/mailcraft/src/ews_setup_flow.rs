@@ -15,7 +15,7 @@ use mailcraft_ews::standin::block_on;
 use mailcraft_ews::standin_autodiscover::{AutodiscoverStandIn, Route, settings};
 use mailcraft_ews::{HttpExchange, HttpRequest, HttpResponse, Secret, TransportError};
 use mailcraft_net::{CertificateFault, CertificateInfo, CertificateProblem};
-use mailcraft_ui_egui::ews_setup::{EwsConsentReason, EwsSetupEnd, EwsSetupEvent, EwsSetupFailure, EwsSetupJob};
+use mailcraft_ui_egui::ews_setup::{EwsConsentReason, EwsOlderEncryption, EwsSetupEnd, EwsSetupEvent, EwsSetupFailure, EwsSetupJob};
 
 use crate::ews_setup::{Probed, Who, World, setup_with};
 use crate::ews_up_flow::{Mode, PASSWORD, USER, serve};
@@ -36,6 +36,8 @@ struct Fake {
     /// What the test of the account was asked: the address, whether a password was in the job, and
     /// the fingerprint trusted.
     probes: Mutex<Vec<(String, bool, String)>>,
+    /// What each of those was told of the owner's answer about older encryption, in order.
+    older: Mutex<Vec<bool>>,
     lookups: Mutex<Vec<String>>,
 }
 
@@ -48,6 +50,7 @@ impl Fake {
             scripted: Mutex::new(None),
             loopback: None,
             probes: Mutex::new(Vec::new()),
+            older: Mutex::new(Vec::new()),
             lookups: Mutex::new(Vec::new()),
         }
     }
@@ -72,19 +75,21 @@ impl World for Fake {
         (self.srv.clone(), Vec::new())
     }
 
-    fn probe(&self, url: &str, who: &Who, trusted: &str) -> Probed {
+    fn probe(&self, url: &str, who: &Who, trusted: &str, older_encryption: bool) -> Probed {
         self.probes.lock().unwrap().push((url.to_owned(), !who.password.is_empty(), trusted.to_owned()));
+        self.older.lock().unwrap().push(older_encryption);
         if let Some(probed) = self.scripted.lock().unwrap().take() {
             return probed;
         }
         match &self.loopback {
-            Some(loopback) => crate::ews_setup::Real.probe(loopback, who, trusted),
+            Some(loopback) => crate::ews_setup::Real.probe(loopback, who, trusted, older_encryption),
             None => Probed::Failed(EwsSetupFailure::Unreachable),
         }
     }
 
-    fn look(&self, url: &str, trusted: &str) -> Probed {
+    fn look(&self, url: &str, trusted: &str, older_encryption: bool) -> Probed {
         self.probes.lock().unwrap().push((url.to_owned(), false, trusted.to_owned()));
+        self.older.lock().unwrap().push(older_encryption);
         self.scripted.lock().unwrap().take().unwrap_or(Probed::Failed(EwsSetupFailure::Unreachable))
     }
 }
@@ -107,6 +112,7 @@ fn make_job(email: &str, username: &str, password: &str, url: &str) -> (EwsSetup
         password: password.into(),
         url: url.into(),
         trusted: String::new(),
+        older_encryption: false,
         certificate_only: false,
         cloud_archive: false,
         cancel: Arc::new(AtomicBool::new(false)),
@@ -184,18 +190,18 @@ fn the_account_is_tried_through_the_hosts_own_transport_with_ntlm_basic_or_neith
     let ntlm = server(Mode::Ntlm);
     let world = Fake::new(AutodiscoverStandIn::new());
     let (job, _) = make_job(ME, USER, PASSWORD, &ntlm.url);
-    let probed = crate::ews_setup::Real.probe(&ntlm.url, &Who { email: ME.into(), username: USER.into(), password: PASSWORD.into() }, "");
+    let probed = crate::ews_setup::Real.probe(&ntlm.url, &Who { email: ME.into(), username: USER.into(), password: PASSWORD.into() }, "", false);
     assert_eq!(probed, Probed::Works("ntlm"));
     assert!(ntlm.schemes.lock().unwrap().iter().all(|s| s.is_empty() || s == "ntlm"));
     // A wrong password is a refusal, not a mystery.
-    let probed = crate::ews_setup::Real.probe(&ntlm.url, &Who { email: ME.into(), username: USER.into(), password: "wrong".into() }, "");
+    let probed = crate::ews_setup::Real.probe(&ntlm.url, &Who { email: ME.into(), username: USER.into(), password: "wrong".into() }, "", false);
     assert_eq!(probed, Probed::Failed(EwsSetupFailure::SignInRefused));
     let basic = server(Mode::Basic);
-    let probed = crate::ews_setup::Real.probe(&basic.url, &Who { email: ME.into(), username: "standin".into(), password: "wrong".into() }, "");
+    let probed = crate::ews_setup::Real.probe(&basic.url, &Who { email: ME.into(), username: "standin".into(), password: "wrong".into() }, "", false);
     assert_eq!(probed, Probed::Failed(EwsSetupFailure::SignInRefused));
     // Kerberos alone is said to be unsupported, in words, and is no wrong password.
     let kerberos = server(Mode::Kerberos);
-    let probed = crate::ews_setup::Real.probe(&kerberos.url, &Who { email: ME.into(), username: USER.into(), password: PASSWORD.into() }, "");
+    let probed = crate::ews_setup::Real.probe(&kerberos.url, &Who { email: ME.into(), username: USER.into(), password: PASSWORD.into() }, "", false);
     assert_eq!(probed, Probed::Failed(EwsSetupFailure::SignInNotSupported));
     drop((world, job));
 }
@@ -380,12 +386,49 @@ fn the_fingerprint_the_owner_agreed_to_goes_with_the_next_test_and_the_certifica
 }
 
 #[test]
+fn a_server_that_offers_only_older_encryption_ends_the_test_with_the_question_and_works_once_agreed() {
+    let asked = |url: &str, cloud_archive: bool| EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: url.to_owned(), cloud_archive });
+    // Not agreed: the test ends with the question for this server's address, and nothing else.
+    let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::OlderEncryption);
+    let (job, _) = standin_job(EWS);
+    assert_eq!(ended(&run(&world, &job)), asked(EWS, false));
+    assert_eq!(world.older.lock().unwrap().as_slice(), [false]);
+    // A look at the certificate alone finds it too.
+    let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::OlderEncryption);
+    let (mut job, _) = make_job(ME, "", "", EWS);
+    job.certificate_only = true;
+    assert_eq!(ended(&run(&world, &job)), asked(EWS, false));
+    // Agreed: the next test goes on as any other, the owner's yes going with its own requests.
+    let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::Works("basic"));
+    let (mut job, _) = standin_job(EWS);
+    job.older_encryption = true;
+    assert!(matches!(ended(&run(&world, &job)), EwsSetupEnd::Works { .. }));
+    assert_eq!(world.older.lock().unwrap().as_slice(), [true]);
+    // And so does a look at a saved account's certificate, whose owner had agreed: no question again.
+    let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::Works("basic"));
+    let (mut job, _) = make_job(ME, "", "", EWS);
+    (job.certificate_only, job.older_encryption) = (true, true);
+    assert_eq!(ended(&run(&world, &job)), EwsSetupEnd::CertificateFine);
+    assert_eq!(world.older.lock().unwrap().as_slice(), [true]);
+}
+
+/// The online archive a search found kept in Exchange Online (#1818) holds through the question
+/// of older encryption, as it does through the certificate's (#1881 review).
+#[test]
+fn the_cloud_archive_a_search_found_holds_through_the_older_encryption_question() {
+    let world = Fake::new(AutodiscoverStandIn::new()).scripted(Probed::OlderEncryption);
+    let (mut job, _) = standin_job(EWS);
+    job.cloud_archive = true;
+    assert_eq!(ended(&run(&world, &job)), EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: EWS.to_owned(), cloud_archive: true }));
+}
+
+#[test]
 fn a_look_at_a_loopback_server_finds_nothing_to_ask() {
     let loopback = server(Mode::Basic);
-    assert_eq!(crate::ews_setup::Real.look(&loopback.url, ""), Probed::Works("basic"));
-    assert!(matches!(crate::ews_setup::Real.look("not an address", ""), Probed::Failed(EwsSetupFailure::BadSettings)));
+    assert_eq!(crate::ews_setup::Real.look(&loopback.url, "", false), Probed::Works("basic"));
+    assert!(matches!(crate::ews_setup::Real.look("not an address", "", false), Probed::Failed(EwsSetupFailure::BadSettings)));
     // A server that isn't there: no one answers.
-    assert!(matches!(crate::ews_setup::Real.look("http://127.0.0.1:1/EWS/Exchange.asmx", ""), Probed::Failed(_)));
+    assert!(matches!(crate::ews_setup::Real.look("http://127.0.0.1:1/EWS/Exchange.asmx", "", false), Probed::Failed(_)));
 }
 
 #[test]

@@ -1224,6 +1224,12 @@ msgid "Account Settings"
 msgstr "הגדרות חשבון"
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Account Settings…"
+msgstr "הגדרות חשבון…"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account name"
@@ -1902,6 +1908,12 @@ msgstr "התרת קריאת יומנים של אנשים אחרים"
 #, fuzzy
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "התרת שליחה מתיבות דואר משותפות"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Allow older encryption"
+msgstr "אפשר הצפנה ישנה יותר"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -3964,6 +3976,12 @@ msgstr "בוצעו שינויים. הם יישמרו בעת בחירת חתימ�
 #, fuzzy
 msgid "Changes to calendars and contacts on a server are not sent yet in this version."
 msgstr "שינויים בלוחות שנה ובאנשי קשר בשרת עדיין אינם נשלחים בגרסה זו."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Changes when you choose Save."
+msgstr "ישתנה כשתבחר שמירה."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
@@ -6756,7 +6774,7 @@ msgid "Encrypting the mailbox…"
 msgstr "תיבת הדואר מוצפנת כעת…"
 
 #. command label, interface
-#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "הצפנה"
@@ -14448,6 +14466,12 @@ msgstr "יש לאשר רק אם שרתים אלה מוכרים."
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
 msgstr "עבור השורות שעל המסך בלבד. כשחיסכון בנתונים פעיל, יוצגו רק תמונות שכבר שמורות בטלפון זה."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
+msgstr "רק לחשבון הזה: הדואר והכניסה מוצפנים בכל מקרה, ואישור השרת נבדק תמיד."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -14903,6 +14927,12 @@ msgstr "פתיחת הדף"
 #, fuzzy
 msgid "Open the page again"
 msgstr "פתיחת הדף מחדש"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
+msgstr "פותח את הגדרות החשבון הזה, שבהן מאפשרים או מפסיקים הצפנה ישנה יותר עבורו בלבד."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -20243,6 +20273,12 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr "הפסקת האמון בתעודה זו עבור חשבון זה. אם השרת יציג אותה שוב ומחשב זה אינו נותן בה אמון, תוצג שאלה לגביה."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Stop using older encryption"
+msgstr "הפסק להשתמש בהצפנה ישנה יותר"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Stop using these servers"
@@ -22855,6 +22891,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "השרת השיב, אך לא כשרת Exchange. יש לבדוק את כתובתו בהגדרות שרת."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr "השרת {host} מציע ככל הנראה רק הצפנה ישנה יותר (ערכות CBC). MailCraft לא משתמש בה בלי הסכמתך: היא חלשה ממה ששרתים עדכניים מציעים."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -22991,6 +23033,12 @@ msgid "The server of {account} tells the {n} person invited, so that they know i
 msgid_plural "The server of {account} tells the {n} people invited, so that they know it is cancelled."
 msgstr[0] "השרת של {account} מודיע ל־{n} אדם המוזמן, כדי שיידע שהפגישה בוטלה."
 msgstr[1] "השרת של {account} מודיע ל־{n} האנשים המוזמנים, כדי שיידעו שהפגישה בוטלה."
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "The server offers only older encryption, which this account doesn't use."
+msgstr "השרת מציע רק הצפנה ישנה יותר, שהחשבון הזה לא משתמש בה."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -23852,6 +23900,12 @@ msgstr "חשבון זה אינו שולח דואר מתוך MailCraft, ולכן 
 msgid "This account doesn't sign in with Microsoft"
 msgstr "חשבון זה אינו מתחבר באמצעות Microsoft"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
+msgstr "החשבון הזה לא משתמש בהצפנה ישנה יותר. אם השרת שלו לא מציע משהו חדש יותר, MailCraft לא יכול להתחבר אליו."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -23911,6 +23965,12 @@ msgstr "חשבון זה אינו מורשה להשתמש במשימות שלו �
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "חשבון זה רשאי רק לקרוא את לוח השנה \"{name}\" של תיבת הדואר המשותפת: בעל תיבת הדואר לא נתן לו הרשאות עריכה (או שהן עדיין לא נקראו)."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
+msgstr "החשבון הזה רשאי להשתמש בהצפנה ישנה יותר, כי השרת שלו לא הציע משהו חדש יותר. היא חלשה ממה ששרתים עדכניים מציעים."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -25900,6 +25960,18 @@ msgstr "שימוש בספק זהויות משלי"
 msgid "Use my own working hours"
 msgstr "שימוש בשעות העבודה שלי"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this account"
+msgstr "השתמש בהצפנה ישנה יותר לחשבון הזה"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this server?"
+msgstr "להשתמש בהצפנה ישנה יותר לשרת הזה?"
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -27204,6 +27276,12 @@ msgstr "המפתח מוסר רק ביוזמת המשתמש, בחלון"
 #, fuzzy
 msgid "Your own name."
 msgstr "השם האישי."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. Agree only if your administrator can't turn the newer encryption on."
+msgstr "הכניסה והדואר עדיין מוצפנים, ואישור השרת עדיין נבדק. הסכם רק אם מנהל המערכת לא יכול להפעיל את ההצפנה החדשה יותר."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -28621,7 +28699,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "בכרטיס שלו יש תמונה, או משהו אחר שאי אפשר להעביר לסוג אחר של שרת ושהיה הולך לאיבוד"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "שמו אינו שם שניתן לבדוק מול תעודת אבטחה"
@@ -30057,7 +30135,7 @@ msgid "the command was refused"
 msgstr "הפקודה נדחתה"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "לא ניתן היה להקים את החיבור"
@@ -31095,7 +31173,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "השרת שלח {n} בתים במקטע אחד, יותר מכפי ש־MailCraft מקבל"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "השרת התעכב זמן רב מדי"
@@ -32339,6 +32417,12 @@ msgstr "{host} הוא הערך שרשום במסד הנתונים של ספקי 
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{host} הוא הערך ש־{domain} מפרסם לתוכנות דואר (מסמך ה־autoconfig שלו)."
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+#, fuzzy
+msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
+msgstr "{host} מציע רק הצפנה ישנה יותר (ערכות CBC) ש-MailCraft לא משתמש בה בלי הסכמתך"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -34395,6 +34479,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Uses older encryption, weaker than what current servers offer."
+#~ msgstr "משתמש בהצפנה ישנה יותר, חלשה ממה ששרתים עדכניים מציעים."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

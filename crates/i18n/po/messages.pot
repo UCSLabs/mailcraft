@@ -1019,6 +1019,11 @@ msgid "Account Settings"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+msgid "Account Settings…"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "Account name"
 msgstr ""
@@ -1579,6 +1584,11 @@ msgstr ""
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "Allow Sending from Shared Mailboxes"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Allow older encryption"
 msgstr ""
 
 #. android
@@ -3293,6 +3303,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/dav_sync.rs
 msgid "Changes to calendars and contacts on a server are not sent yet in this version."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Changes when you choose Save."
 msgstr ""
 
 #. interface
@@ -5610,7 +5625,7 @@ msgid "Encrypting the mailbox…"
 msgstr ""
 
 #. command label, interface
-#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs
 msgid "Encryption"
 msgstr ""
 
@@ -11982,6 +11997,11 @@ msgstr ""
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 msgid "Only for this time, and send it"
@@ -12359,6 +12379,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "Open the page again"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
 msgstr ""
 
 #. android
@@ -16775,6 +16800,11 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Stop using older encryption"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 msgid "Stop using these servers"
 msgstr ""
@@ -18950,6 +18980,11 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "The server at {host} seems to offer only older encryption (CBC suites). MailCraft doesn't use it unless you agree: it is weaker than what current servers offer."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
 msgstr ""
@@ -19064,6 +19099,11 @@ msgid "The server of {account} tells the {n} person invited, so that they know i
 msgid_plural "The server of {account} tells the {n} people invited, so that they know it is cancelled."
 msgstr[0] ""
 msgstr[1] ""
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+msgid "The server offers only older encryption, which this account doesn't use."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -19783,6 +19823,11 @@ msgstr ""
 msgid "This account doesn't sign in with Microsoft"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "This account has no mail server to send the answer through."
@@ -19831,6 +19876,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
+msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
 msgstr ""
 
 #. interface
@@ -21477,6 +21527,16 @@ msgstr ""
 msgid "Use my own working hours"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Use older encryption for this account"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Use older encryption for this server?"
+msgstr ""
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 msgid "Use system setting"
@@ -22558,6 +22618,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 msgid "Your own name."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. Agree only if your administrator can't turn the newer encryption on."
 msgstr ""
 
 #. interface
@@ -23744,7 +23809,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 msgid "its name isn't one a certificate can be checked against"
 msgstr ""
 
@@ -24943,7 +25008,7 @@ msgid "the command was refused"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 msgid "the connection couldn't be set up"
 msgstr ""
 
@@ -25808,7 +25873,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr ""
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 msgid "the server took too long"
 msgstr ""
 
@@ -26846,6 +26911,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
 msgstr ""
 
 #. interface

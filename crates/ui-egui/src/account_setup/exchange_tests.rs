@@ -18,7 +18,9 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::dialogs::Dialog;
-use crate::ews_setup::{EwsCertificate, EwsCertificateFault, EwsConsentReason, EwsSetupEnd, EwsSetupEvent, EwsSetupFailure, EwsSetupJob};
+use crate::ews_setup::{
+    EwsCertificate, EwsCertificateFault, EwsConsentReason, EwsOlderEncryption, EwsSetupEnd, EwsSetupEvent, EwsSetupFailure, EwsSetupJob,
+};
 use crate::forms::Form;
 use crate::{SecretStore, Services};
 
@@ -37,6 +39,7 @@ struct Asked {
     password: String,
     url: String,
     trusted: String,
+    older_encryption: bool,
     certificate_only: bool,
     cloud_archive: bool,
     cancel: Arc<AtomicBool>,
@@ -62,6 +65,7 @@ impl Host {
                 password: job.password.to_string(),
                 url: job.url,
                 trusted: job.trusted,
+                older_encryption: job.older_encryption,
                 certificate_only: job.certificate_only,
                 cloud_archive: job.cloud_archive,
                 cancel: job.cancel,
@@ -457,6 +461,77 @@ fn a_certificate_the_system_does_not_trust_is_shown_and_trusted_only_by_the_owne
     h.run_steps(5);
     // Only now is the fingerprint kept on the account.
     assert_eq!(account(&h).ews.unwrap().trusted, "ab".repeat(32));
+}
+
+/// #1881: a server that offers only older encryption is asked about; the owner's tick makes the
+/// test again with the yes, keeping what the search found of the online archive (#1818), and the
+/// account is added with it.
+#[test]
+fn older_encryption_is_used_only_with_the_owners_tick_and_the_cloud_archive_holds() {
+    let mut a = app();
+    let host = Host::default();
+    host.install(&mut a);
+    let mut h = to_the_form(a);
+    click(&mut h, "Connect");
+    host.end(EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: URL.into(), cloud_archive: true }));
+    h.run_steps(5);
+    assert_eq!(page(&h), Some(Page::ExchangeCertificate));
+    assert!(says(&h, "Use older encryption for this server?") && says(&h, "mail.example.org"));
+    h.get_by_role_and_label(Role::Button, "Continue").click();
+    h.run_steps(5);
+    assert_eq!((page(&h), host.jobs()), (Some(Page::ExchangeCertificate), 1), "Continue waits for the tick");
+    h.get_by_role_and_label(Role::CheckBox, "Use older encryption for this account").click();
+    h.run_steps(3);
+    click(&mut h, "Continue");
+    assert_eq!((page(&h), host.jobs()), (Some(Page::ExchangeChecking), 2));
+    host.last(|job| {
+        assert_eq!((job.url.as_str(), job.password.as_str()), (URL, TYPED));
+        assert!(job.older_encryption, "the owner's yes goes with the test made again");
+        assert!(job.cloud_archive, "what the search found of the online archive holds");
+    });
+    host.end(EwsSetupEnd::Works { url: URL.into(), signed_in_with: "basic".into(), cloud_archive: true });
+    h.run_steps(5);
+    let server = account(&h).ews.unwrap();
+    assert!(server.older_encryption && server.cloud_archive);
+}
+
+/// #1881: a yes that could not start the test (Work Offline turned on while the question was
+/// open) leaves the question where it was, to be answered again once back online.
+#[test]
+fn a_yes_to_older_encryption_that_could_not_start_is_kept() {
+    let mut a = app();
+    let host = Host::default();
+    host.install(&mut a);
+    let mut h = to_the_form(a);
+    click(&mut h, "Connect");
+    host.end(EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: URL.into(), cloud_archive: false }));
+    h.run_steps(5);
+    h.state_mut().execute("sync.offline", json!({"value": true})).unwrap();
+    h.get_by_role_and_label(Role::CheckBox, "Use older encryption for this account").click();
+    h.run_steps(3);
+    click(&mut h, "Continue");
+    assert_eq!((page(&h), host.jobs()), (Some(Page::ExchangeCertificate), 1), "no test while offline");
+    assert!(says(&h, "Use older encryption for this server?"), "the question is still there");
+    h.state_mut().execute("sync.offline", json!({"value": false})).unwrap();
+    h.run_steps(3);
+    click(&mut h, "Continue");
+    assert_eq!((page(&h), host.jobs()), (Some(Page::ExchangeChecking), 2));
+    host.last(|job| assert!(job.older_encryption, "the owner's yes goes with the test"));
+}
+
+#[test]
+fn a_look_at_a_saved_accounts_certificate_goes_with_what_its_owner_said_of_older_encryption() {
+    for agreed in [true, false] {
+        let mut a = app();
+        let host = Host::default();
+        host.install(&mut a);
+        let server = mailcraft_model::EwsServer { url: URL.into(), older_encryption: agreed, ..Default::default() };
+        let id = a.session.mailbox.add_account(Account { email: ME.into(), kind: AccountKind::Exchange, ews: Some(server), ..Default::default() });
+        a.ews_certificate.insert(id, "cd".repeat(32));
+        a.execute("ui.dialog", json!({"name": "account", "id": id, "page": "certificate"})).unwrap();
+        let _h = window(a);
+        host.last(|job| assert_eq!((job.certificate_only, job.older_encryption), (true, agreed)));
+    }
 }
 
 #[test]
@@ -886,4 +961,68 @@ fn a_server_typed_on_a_microsoft_host_is_handed_over_with_nothing_sent() {
         assert!(h.state().session.mailbox.accounts.iter().all(|a| a.email != ME));
         assert!(wizard(&h).is_some_and(|w| w.password.0.is_empty()), "the password is wiped");
     }
+}
+
+/// #1881: Account Settings shows that an account uses older encryption and takes it back, and lets
+/// it be allowed once a run found that its server offers nothing newer; nobody is invited to weaken
+/// an account that doesn't need it, and Cancel changes nothing.
+#[test]
+fn older_encryption_is_seen_taken_back_and_allowed_in_account_settings() {
+    const STOP: &str = "Stop using older encryption";
+    const ALLOW: &str = "Allow older encryption";
+    let host = Host::default();
+    let (a, id) = trusting(&host);
+    let mut h = window(a);
+    let open = |h: &mut Harness<'static, MailApp>| {
+        h.state_mut().execute("ui.dialog", json!({"name": "account", "id": id})).unwrap();
+        h.run_steps(5);
+    };
+    let offered = |h: &Harness<'static, MailApp>, what: &str| h.query_by_role_and_label(Role::Button, what).is_some();
+    let older =
+        |h: &Harness<'static, MailApp>| h.state().session.mailbox.account(id).and_then(|a| a.ews.as_ref()).is_some_and(|e| e.older_encryption);
+    // Not needed: nothing of it.
+    open(&mut h);
+    assert!(!offered(&h, STOP) && !offered(&h, ALLOW));
+    click(&mut h, "Cancel");
+    // A run found that the server offers nothing newer: it can be allowed, once Save is chosen.
+    h.state_mut().ews_older_offered.insert(id);
+    open(&mut h);
+    h.get_by_role_and_label(Role::Button, ALLOW).click();
+    h.run_steps(3);
+    assert!(offered(&h, STOP) && !older(&h));
+    click(&mut h, "Cancel");
+    assert!(!older(&h), "Cancel changes nothing");
+    open(&mut h);
+    h.get_by_role_and_label(Role::Button, ALLOW).click();
+    h.run_steps(3);
+    click(&mut h, "Save");
+    assert!(older(&h));
+    // In use: seen, and taken back.
+    h.state_mut().ews_older_offered.clear();
+    open(&mut h);
+    assert!(says(&h, "This account may use older encryption"));
+    h.get_by_role_and_label(Role::Button, STOP).click();
+    h.run_steps(3);
+    click(&mut h, "Save");
+    assert!(!older(&h));
+    let server = h.state().session.mailbox.account(id).and_then(|a| a.ews.clone()).unwrap();
+    assert_eq!((server.url.as_str(), server.trusted), (URL, "ab".repeat(32)), "where it connects is as it was");
+}
+
+/// File › Info says that an account uses older encryption, or that its server needs it, and leads to
+/// its settings.
+#[test]
+fn file_info_says_what_older_encryption_an_account_uses_or_needs() {
+    let host = Host::default();
+    let (mut a, id) = trusting(&host);
+    a.execute("ui.backstage", json!({"value": true, "page": "info"})).unwrap();
+    let mut h = window(a);
+    let (uses, needs) = ("This account may use older encryption", "The server offers only older encryption");
+    assert!(!says(&h, uses) && !says(&h, needs));
+    h.state_mut().ews_older_offered.insert(id);
+    h.run_steps(5);
+    assert!(says(&h, needs) && !says(&h, uses));
+    h.state_mut().execute("account.edit", json!({"id": id, "ews": {"olderEncryption": true}})).unwrap();
+    h.run_steps(5);
+    assert!(says(&h, uses) && !says(&h, needs));
 }

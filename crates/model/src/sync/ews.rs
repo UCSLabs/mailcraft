@@ -144,6 +144,10 @@ pub struct EwsDirectoryRequest {
     /// The fingerprint of the one certificate the owner trusts; empty when none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub trusted: String,
+    /// The owner agreed to the older encryption this server offers alone
+    /// ([`crate::EwsServer::older_encryption`]).
+    #[serde(skip_serializing_if = "is_false")]
+    pub older_encryption: bool,
     /// The series the mailbox has in each calendar and expects in the stretch: one the read
     /// doesn't bring is asked about by name, and goes here when the server has no such item.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -337,6 +341,10 @@ pub struct EwsMailRequest {
     /// system's ([`crate::EwsServer::trusted`]); empty when none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub trusted: String,
+    /// The owner agreed to the older encryption this server offers alone
+    /// ([`crate::EwsServer::older_encryption`]).
+    #[serde(skip_serializing_if = "is_false")]
+    pub older_encryption: bool,
     /// Read the server's folder hierarchy in this run (`SyncFolderHierarchy` from `hierarchy`): the
     /// first run, a run that reads every folder, and the run after one that brought no folders.
     #[serde(skip_serializing_if = "is_false")]
@@ -496,6 +504,9 @@ pub struct EwsFetchRequest {
     /// The fingerprint of the one certificate the owner trusts for this account; empty when none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub trusted: String,
+    /// The owner agreed to the older encryption this server offers alone.
+    #[serde(skip_serializing_if = "is_false")]
+    pub older_encryption: bool,
     /// The server ids of the messages to fetch, in the order they are wanted.
     pub ids: Vec<String>,
     /// Nobody is waiting: it gets the share of requests background work has.
@@ -676,6 +687,10 @@ pub struct EwsMailResult {
     /// it never got as far as the server's offer.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub signed_in_with: String,
+    /// The server offers only older encryption, which the account's owner hasn't agreed to
+    /// (#1881): the run stopped there, and the window offers the choice in the account's settings.
+    #[serde(skip_serializing_if = "is_false")]
+    pub older_offered: bool,
     /// How long this piece's part of the run took, and how many requests it made (#276, #748):
     /// measured by the host, which makes the requests.
     #[serde(skip_serializing_if = "Timings::is_empty")]
@@ -891,6 +906,7 @@ impl EwsMailResult {
             self.progress = piece.progress;
         }
         self.auth_refused |= piece.auth_refused;
+        self.older_offered |= piece.older_offered;
         if !piece.untrusted.is_empty() {
             self.untrusted = piece.untrusted;
         }
@@ -987,6 +1003,7 @@ impl std::fmt::Debug for EwsMailResult {
             .field("auth_refused", &self.auth_refused)
             .field("untrusted", &!self.untrusted.is_empty())
             .field("signed_in_with", &self.signed_in_with)
+            .field("older_offered", &self.older_offered)
             .field("timings", &self.timings)
             .field("directory", &self.directory.is_some())
             .field("archive", &self.archive)
