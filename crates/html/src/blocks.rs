@@ -3267,7 +3267,20 @@ impl Builder {
     /// An end tag can close an element between an implied table and its
     /// current native row without closing the row itself.
     fn close_end_at(&mut self, index: usize) {
-        if self.settle_index().is_some_and(|table| index > table) && self.above(index, |kind| matches!(kind, Kind::Row(_))).is_some() {
+        if let Some(table) = self.settle_index().filter(|&table| index > table)
+            && let Some(row) = self.above(index, |kind| matches!(kind, Kind::Row(_)))
+        {
+            if matches!(&self.nodes[table].kind, Kind::Table(grid) if !grid.css_implied) && matches!(self.nodes[row].name, "" | "tr") {
+                // Close the element's children from the inside out, keeping visible formatting
+                // open as in close_at. The native row and its contents stay on the stack.
+                for child in (index + 1..row).rev() {
+                    let node = &self.nodes[child];
+                    if node.hidden || !matches!(node.kind, Kind::Format) {
+                        let node = self.nodes.remove(child);
+                        self.leave(node);
+                    }
+                }
+            }
             self.drop_open_element(index);
         } else {
             self.close_at(index, false);

@@ -2098,6 +2098,10 @@ fn retained_elements_end_across_a_later_native_row() {
         ("heading", "<h1>", "</h1>", ""),
         ("list", "<ol style='color:red'>", "</ol>", ""),
         ("item", "<ol><li style='color:red'>", "</li>", "</ol>"),
+        ("nested heading", "<div><h1>", "</div>", ""),
+        ("nested pre", "<div><pre>", "</div>", ""),
+        ("nested quote", "<div><blockquote>", "</div>", ""),
+        ("nested item", "<ol><li>", "</ol>", ""),
     ];
     let plain = parse("TAIL");
     let mut failures = Vec::new();
