@@ -513,6 +513,7 @@ pub(crate) fn settled(mut piece: EwsMailResult, problem: Option<&CertificateProb
 /// The same for a batch fetched: no question can be asked from there, so it is told in words.
 pub(crate) fn settled_fetch(mut result: GraphFetchResult, problem: Option<&CertificateProblem>, auth: Option<AuthProblem>) -> GraphFetchResult {
     if let Some(auth) = auth {
+        result.auth_refused = false;
         result.errors.insert(0, format!("Couldn't download the messages from the server: {}", auth.words()));
         return result;
     }

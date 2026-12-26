@@ -7422,6 +7422,8 @@ impl MailApp {
         // Before anything can start or end a Send/Receive in this frame ([`alerts`]).
         alerts::tick(self, ctx);
         self.drain_control(ctx);
+        // An agent's question nobody answered in time is a no, minimized or not.
+        agent_gate::tick(self, ctx);
         // What is kept to show things again quickly goes once the window has been out of sight a while.
         out_of_sight::tick(self, ctx);
         // A window given back by the system while the main window is minimized.
@@ -7445,6 +7447,8 @@ impl MailApp {
         self.secrets_tick();
         self.poll_graph();
         self.drive_fetch();
+        // Agents' reads of messages that were only a preview here, once those are downloaded.
+        self.poll_agent_reads();
         self.offline_tick();
         self.drive_server_search();
         if self.server_searching.busy() {

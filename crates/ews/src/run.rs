@@ -1216,6 +1216,7 @@ pub(crate) async fn fetch_batch<E: HttpExchange>(
                     out.busy_for = Some(seconds.max(1));
                 }
                 out.offline = matches!(stop, Stop::Unreachable);
+                out.auth_refused = matches!(stop, Stop::Auth);
                 let line = match stop {
                     Stop::Cancelled => None,
                     Stop::Unreachable => Some("Couldn't reach the server"),

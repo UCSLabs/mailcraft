@@ -146,7 +146,12 @@ fn gate(app: &mut MailApp, req: &ControlRequest, id: &str, mut params: Value, al
     // A send warning is the owner's to answer, every time (#509).
     let (params, warnings) = crate::send_warnings::for_agent(app, id, params);
     match agent::check(&app.session, id, &params, allow) {
-        Verdict::Run if warnings.is_empty() => run(app, id, params, allow, None),
+        // A read of a message of which only the server's preview is here waits for it to be
+        // downloaded, and is answered then (`graph_fetch::agents`).
+        Verdict::Run if warnings.is_empty() => match crate::graph_fetch::agents::wait(app, &req.reply, id, &params, allow) {
+            Some(waits) => waits,
+            None => run(app, id, params, allow, None),
+        },
         Verdict::Run => {
             let what = agent::describe(&app.session, id, &params);
             if what.chars().count() > agent::MAX_QUESTION {
@@ -214,7 +219,33 @@ fn queue(
         shown,
         windows: crate::windows::seen(app),
     });
+    attention(app);
     Outcome::Pending
+}
+
+/// A question came while the window is minimized or another program is in front: the taskbar
+/// says so until the owner comes to it, for the question is drawn only in the window.
+fn attention(app: &MailApp) {
+    let Some(ctx) = &app.ctx else { return };
+    let away = ctx.input(|i| {
+        let v = i.viewport();
+        v.minimized == Some(true) || v.focused == Some(false)
+    });
+    if away {
+        ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Critical));
+    }
+}
+
+/// Each frame, minimized too (`MailApp::logic`; the question is drawn only in `ui`, which doesn't
+/// run then): a question nobody answered in time is a no, and the agent is told so before the
+/// control channel gives up on its own (else it hears only "timeout", while the question stays
+/// in the window unanswered). A frame comes when the first one waiting runs out.
+pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
+    let now = crate::now_ms();
+    expire(app, now);
+    if let Some(a) = app.asking.front() {
+        ctx.request_repaint_after(std::time::Duration::from_millis((a.deadline - now).max(1.0) as u64));
+    }
 }
 
 /// `params` with what the window would lose (`unsaved`), as it has it now and never as the agent
@@ -303,7 +334,7 @@ fn changing_in_the_dialog(app: &MailApp) -> Option<mailcraft_model::Id> {
 /// command take away an appointment the owner is changing: in that form, or in a window unless
 /// the owner said yes to what the window would lose (`unsaved`).
 /// `only`: of a folder's messages and folders, the command takes none but these (the owner's yes, AU3-24).
-fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option<agent::bind::Only>) -> Outcome {
+pub(crate) fn run(app: &mut MailApp, id: &str, params: Value, allow: &[Class], only: Option<agent::bind::Only>) -> Outcome {
     // Encrypt is turned off for a message only by the owner's own hand (#30 part 7): an agent's
     // command is refused here too, on whatever path it reached here (CodeRabbit on #1116).
     if let Some(e) = crate::encryption::refused_from_outside(app, id, &params) {
@@ -610,6 +641,10 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
 #[cfg(test)]
 #[path = "calendar_batch_guard_tests.rs"]
 mod calendar_batch_guard_tests;
+
+#[cfg(test)]
+#[path = "agent_gate_expiry_tests.rs"]
+mod expiry_tests;
 
 #[cfg(test)]
 mod tests {

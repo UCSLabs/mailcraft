@@ -273,7 +273,7 @@ impl MailApp {
         }
     }
 
-    /// The server of `account` turned down `used`, the password a look-up went with: forgotten as
+    /// The server of `account` turned down `used`, the password a look-up or a download went with: forgotten as
     /// [`Self::ews_password_refused`] says, unless the owner has given another meanwhile, which is
     /// kept.
     pub(crate) fn ews_password_refused_with(&mut self, account: Id, used: &str) {
