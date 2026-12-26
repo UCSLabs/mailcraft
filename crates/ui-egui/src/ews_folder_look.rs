@@ -313,8 +313,20 @@ impl MailApp {
     pub(crate) fn folder_look_stopped(&mut self) {
         self.folder_look.called_off = false;
         self.folder_look.stopped = true;
-        if self.folder_look.then.take().is_some() {
+        if let Some(p) = self.folder_look.then.take() {
+            // (Its browse is stopped with it, as those in line are, CodeRabbit on #1270.)
+            for account in self.browses_without_a_run(&p) {
+                self.browse_stopped(account);
+            }
             self.session.sync_status.clear();
+        }
+    }
+
+    /// The owner stopped what was to read the public folders of `account`: a listing asked for fails,
+    /// and he can ask again.
+    pub(crate) fn browse_stopped(&mut self, account: Id) {
+        if let Some(token) = self.session.public_folders.get(&account).filter(|listing| listing.asked).map(|listing| listing.browse_token) {
+            mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
         }
     }
 

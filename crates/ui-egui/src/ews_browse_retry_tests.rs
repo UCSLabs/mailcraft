@@ -297,6 +297,70 @@ fn of_two_lists_held_for_the_credential_store_the_second_keeps_its_turn() {
     assert_eq!((started.borrow().len(), a.session.driver.round.queue.len()), (1, 0));
 }
 
+/// Three Lists held for the store: one can start, and the others wait in the order they were pressed in
+/// (CodeRabbit on #1270).
+#[test]
+fn lists_held_for_the_credential_store_keep_their_order() {
+    let (mut a, [first, second], started) = two_that_need_the_store();
+    let mut third = a.session.mailbox.account(second).unwrap().clone();
+    third.id = 78;
+    third.email = "third@example.org".into();
+    a.session.mailbox.accounts.push(third);
+    a.session.public_folders.insert(78, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 6, ..Default::default() });
+    for account in [first, second, 78, second] {
+        assert_eq!(a.start_sync(&serde_json::json!({"account": account})).unwrap()["pending"], "secrets");
+    }
+    crate::secret_read_tests::settle(&mut a);
+    assert_eq!((started.borrow().len(), a.session.driver.round.round()), (1, vec![second, 78]));
+}
+
+/// Two accounts held for a store that has neither password: the question for the first stays, and the
+/// second waits in line until it is answered, with a listing asked for or not. The one asked about
+/// doesn't: closing the question would else bring it back at once (CodeRabbit on #1270).
+#[test]
+fn a_password_question_is_not_put_over_by_the_next_held_run() {
+    for browse in [true, false] {
+        let (mut a, both, started) = two_that_need_the_store();
+        a.services.secrets = Some(std::sync::Arc::new(Kept::default()));
+        if !browse {
+            a.session.public_folders.clear();
+        }
+        for account in [both[0], both[1], both[0]] {
+            assert_eq!(a.start_sync(&serde_json::json!({"account": account})).unwrap()["pending"], "secrets");
+        }
+        crate::secret_read_tests::settle(&mut a);
+        let asks = |a: &MailApp| match &a.dialog {
+            Some(crate::dialogs::Dialog::Password { account, .. }) => Some(*account),
+            _ => None,
+        };
+        assert_eq!(asks(&a), Some(both[0]), "browse {browse}: the first one's question stays");
+        assert_eq!(a.session.driver.round.queue, [(both[1], false)], "browse {browse}");
+        a.auto_sync();
+        assert_eq!((asks(&a), a.session.driver.round.queue.len()), (Some(both[0]), 1), "browse {browse}: the line waits for the answer");
+        a.dialog = None;
+        a.start_sync(&serde_json::json!({"account": both[0], "password": "made up"})).unwrap();
+        assert_eq!(*started.borrow(), [(both[0], "made up".to_string())], "browse {browse}");
+        assert_eq!(a.session.driver.round.queue, [(both[1], false)], "browse {browse}: the other's turn is still to come");
+    }
+}
+
+/// A quiet run reads the listing while the owner's Send/Receive of the account waits for the store: a
+/// reload makes one turn of the two, the owner's (CodeRabbit on #1270).
+#[test]
+fn a_reload_keeps_the_owners_asking_beside_a_quiet_run() {
+    let (mut a, account) = app_with_asked_browse(4);
+    a.services.ews = Some(Box::new(|_: crate::ews_mail::EwsJob| std::sync::mpsc::channel().1));
+    let (_tx, rx) = std::sync::mpsc::channel();
+    a.sync_rx =
+        Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), picks: Vec::new(), caches: Vec::new(), pieces: rx });
+    a.sync_run = Some((account, None, false, true));
+    a.sync_after_secrets.push(serde_json::json!({}));
+    let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+    a.session.replace_mailbox(mailbox, path);
+    a.drop_secrets_if_replaced();
+    assert_eq!(a.session.driver.round.queue, [(account, false)]);
+}
+
 /// The line keeps its order through the reload: two accounts with a kept browse, queued A then B,
 /// stay A then B (#1270 review).
 #[test]
@@ -960,8 +1024,10 @@ fn a_list_that_cant_start_keeps_its_turn_or_says_to_ask_again() {
         }
         let Some(crate::dialogs::Dialog::PublicFolders { error, .. }) = &a.dialog else { panic!("the dialog stays") };
         assert!(!error.is_empty(), "waits {waits}: the dialog says why");
-        assert_eq!(error.contains("next Send/Receive"), waits, "waits {waits}: {error}");
         assert_eq!(error.contains("List again"), !waits, "waits {waits}: {error}");
+        let (error, waiting) = (error.clone(), "The list is read at the next Send/Receive.");
+        let shown = said(&mut a, account, &error);
+        assert!(shown.contains(&error) && shown.iter().any(|text| text == waiting) == waits, "waits {waits}: {shown:?}");
         assert_eq!(a.session.driver.round.round() == vec![account], waits, "waits {waits}: {:?}", a.session.driver.round.round());
     }
 }
@@ -969,9 +1035,9 @@ fn a_list_that_cant_start_keeps_its_turn_or_says_to_ask_again() {
 /// What stopped a List names a file and not the folder it is in, as the status bar does.
 #[test]
 fn a_list_that_cant_start_shows_no_path() {
-    for (waits, then) in [(true, "The list is read at the next Send/Receive."), (false, "Press List again to ask for it.")] {
+    for (waits, then) in [(true, ""), (false, " Press List again to ask for it.")] {
         let said = crate::dialogs::list_not_started("Nothing was sent (/home/ada/mail/a.mailcraft: no space left)", waits);
-        assert_eq!(said, format!("Nothing was sent (a.mailcraft: no space left) {then}"));
+        assert_eq!(said, format!("Nothing was sent (a.mailcraft: no space left){then}"));
     }
 }
 
@@ -1012,8 +1078,8 @@ fn said(a: &mut MailApp, mut account: mailcraft_model::Id, error: &str) -> Vec<S
 }
 
 /// Skip leaves the account out of the round and its listing asked for: the window says when it is
-/// read, rather than nothing. Not beside the word that it is being read, nor beside an error, which
-/// says it itself (CodeRabbit on #3287).
+/// read, rather than nothing, beside an error too. Not beside the word that it is being read
+/// (CodeRabbit on #3287 and #1270).
 #[test]
 fn a_listing_left_out_of_the_round_says_when_it_is_read() {
     let waits = "The list is read at the next Send/Receive.";
@@ -1022,7 +1088,7 @@ fn a_listing_left_out_of_the_round_says_when_it_is_read() {
     a.execute("ui.skipSync", serde_json::json!({"account": account})).unwrap();
     assert!(a.session.driver.round.queue.is_empty());
     assert!(said(&mut a, account, "").iter().any(|text| text == waits), "{:?}", said(&mut a, account, ""));
-    assert!(!said(&mut a, account, "Something went wrong.").iter().any(|text| text == waits));
+    assert!(said(&mut a, account, "Something went wrong.").iter().any(|text| text == waits));
     let (_tx, rx) = std::sync::mpsc::channel();
     a.sync_rx =
         Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), picks: Vec::new(), caches: Vec::new(), pieces: rx });

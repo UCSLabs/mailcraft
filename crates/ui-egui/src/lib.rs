@@ -4497,10 +4497,7 @@ impl MailApp {
                 // run carries is settled by that run's end.)
                 let queued: Vec<Id> = self.session.driver.round.queue.iter().map(|(account, _)| *account).collect();
                 for account in queued {
-                    if let Some(token) = self.session.public_folders.get(&account).filter(|listing| listing.asked).map(|listing| listing.browse_token)
-                    {
-                        mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
-                    }
+                    self.browse_stopped(account);
                 }
                 self.session.driver.round.queue.clear();
                 self.session.driver.round.inbox_queue.clear();
@@ -6095,11 +6092,17 @@ impl MailApp {
             browse_back.extend(self.session.driver.round.queue.iter().filter(|(account, _)| asked(account)).copied());
             self.clear_jobs_on_replace();
             // (An account can be both running and queued, the queued turn an older quiet one: the
-            // first entry, the run's, stands, so an owner-started retry keeps asking, #1270 review.)
-            let mut seen = std::collections::HashSet::new();
-            browse_back.retain(|(account, _)| seen.insert(*account));
+            // first entry, the run's, keeps its place, and the owner's asking for either makes the turn
+            // his, so that it may ask for his password, #1270 review.)
+            let mut line: Vec<(Id, bool)> = Vec::new();
+            for (account, quiet) in browse_back {
+                match line.iter_mut().find(|(there, _)| *there == account) {
+                    Some((_, unasked)) => *unasked &= quiet,
+                    None => line.push((account, quiet)),
+                }
+            }
             // (Each goes to the front, so the last put back is first: in reverse, the line keeps its order.)
-            for (account, quiet) in browse_back.into_iter().rev() {
+            for (account, quiet) in line.into_iter().rev() {
                 self.session.driver.round.put_back(account, quiet);
             }
             self.fetching.forget();
