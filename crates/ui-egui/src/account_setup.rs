@@ -884,26 +884,7 @@ impl AccountSetup {
     /// service the owner picked. `None` while the text isn't an address.
     pub fn preset_command(&self, found: Option<&Discovered>, service: Option<&str>) -> Option<(&'static str, Value)> {
         let (email, _) = address(&self.email)?;
-        let mut m = object(json!({"email": email}));
-        if let Some(found) = found {
-            m.insert("mx".into(), json!(found.exchangers.iter().take(20).map(|host| line(host, 255)).collect::<Vec<_>>()));
-            let server = |server: &provider::FoundServer| json!({"host": line(&server.server.host, HOST), "port": server.server.port, "security": server.server.security.code(), "via": server.via.code()});
-            let mut records = Map::new();
-            if let Some(incoming) = &found.incoming {
-                records.insert("incoming".into(), server(incoming));
-            }
-            if let Some(outgoing) = &found.outgoing {
-                records.insert("outgoing".into(), server(outgoing));
-            }
-            if !records.is_empty() {
-                records.insert("username".into(), json!(line(&found.username, LINE)));
-                if !found.oauth_issuer.is_empty() {
-                    // (Whole, up to the longest address taken: a cut one would name another.)
-                    records.insert("oauthIssuer".into(), json!(line(&found.oauth_issuer, mailcraft_model::oauth::MAX_ENDPOINT)));
-                }
-                m.insert("found".into(), Value::Object(records));
-            }
-        }
+        let mut m = mailcraft_engine::cmd::account::preset_request(email, found);
         if let Some(service) = service {
             m.insert("service".into(), json!(service));
         }
