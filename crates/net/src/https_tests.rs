@@ -36,38 +36,39 @@ struct Server {
 
 impl Server {
     fn start(config: Arc<ServerConfig>) -> Server {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
+        let (port, listeners) = crate::fake::listen_as_localhost();
         let (requests, last) = (Arc::new(AtomicUsize::new(0)), Arc::new(Mutex::new(String::new())));
-        let (count, seen) = (requests.clone(), last.clone());
-        std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                let Ok(connection) = rustls::ServerConnection::new(config.clone()) else { continue };
-                let mut tls = rustls::StreamOwned::new(connection, stream);
-                let mut request = Vec::new();
-                let mut buf = [0u8; 4096];
-                let mut head_end = None;
-                while head_end.is_none() {
-                    match tls.read(&mut buf) {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => {
-                            request.extend_from_slice(&buf[..n]);
-                            head_end = request.windows(4).position(|w| w == b"\r\n\r\n");
+        for listener in listeners {
+            let (config, count, seen) = (config.clone(), requests.clone(), last.clone());
+            std::thread::spawn(move || {
+                for stream in listener.incoming().flatten() {
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                    let Ok(connection) = rustls::ServerConnection::new(config.clone()) else { continue };
+                    let mut tls = rustls::StreamOwned::new(connection, stream);
+                    let mut request = Vec::new();
+                    let mut buf = [0u8; 4096];
+                    let mut head_end = None;
+                    while head_end.is_none() {
+                        match tls.read(&mut buf) {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => {
+                                request.extend_from_slice(&buf[..n]);
+                                head_end = request.windows(4).position(|w| w == b"\r\n\r\n");
+                            }
                         }
                     }
+                    if head_end.is_none() {
+                        continue;
+                    }
+                    count.fetch_add(1, Ordering::SeqCst);
+                    *seen.lock().unwrap() = String::from_utf8_lossy(&request).into_owned();
+                    let _ = tls.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
+                    let _ = tls.flush();
+                    tls.conn.send_close_notify();
+                    let _ = tls.flush();
                 }
-                if head_end.is_none() {
-                    continue;
-                }
-                count.fetch_add(1, Ordering::SeqCst);
-                *seen.lock().unwrap() = String::from_utf8_lossy(&request).into_owned();
-                let _ = tls.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
-                let _ = tls.flush();
-                tls.conn.send_close_notify();
-                let _ = tls.flush();
-            }
-        });
+            });
+        }
         Server { port, requests, last }
     }
 
