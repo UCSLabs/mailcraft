@@ -267,9 +267,12 @@ fn without_a_size_the_screen_says_opening_alone() {
 fn a_mailbox_that_cant_be_read_says_why_then_starts_empty_and_kept_nowhere() {
     let (app, tx, _progress, built, _control) = waiting();
     let mut h = harness(app);
+    assert!(!h.state().waits_for_owner());
     tx.send(Arrival::unreadable(Trouble::Unreadable("this mailbox file is damaged (its header)".into()))).unwrap();
     h.run_steps(3);
     assert!(h.state().is_opening(), "the window waits for the owner");
+    // A window started in the tray comes back for it (#1373).
+    assert!(h.state().waits_for_owner());
     assert!(h.query_by_label("Your mailbox couldn't be opened").is_some());
     assert!(h.query_by_label("this mailbox file is damaged (its header)").is_some());
     h.get_by_label("Continue").click();

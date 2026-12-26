@@ -168,7 +168,7 @@ fn tray_frame(ctx: &Context, app: &mut MailApp, close: bool, available: bool) ->
     }
     let mut quit = false;
     let mut out = ctx.run_logic(&input, |ctx| {
-        quit = on_frame_with_tray(ctx, app, available, |ctx| take_over_close(ctx, || true));
+        quit = on_frame_with_tray(ctx, app, || available, |ctx| take_over_close(ctx, || true));
     });
     (quit, out.viewport_commands.remove(&ViewportId::ROOT).unwrap_or_default())
 }
@@ -187,6 +187,25 @@ fn close_hides_only_when_both_the_option_and_a_working_tray_are_present() {
     }
 }
 
+/// A run started at sign-in is in the tray to begin with (#1373): closing its window still does what
+/// Close to system tray says, whatever is open in it.
+#[test]
+fn closing_after_a_start_at_sign_in_does_what_the_option_says() {
+    for option in [false, true] {
+        for question in [false, true] {
+            let mut app = app();
+            app.background_start = true;
+            app.ui.close_to_tray = option;
+            if question {
+                app.execute("ui.dialog", serde_json::json!({"name": "about"})).unwrap();
+            }
+            let (quit, commands) = tray_frame(&Context::default(), &mut app, true, true);
+            assert_eq!(quit, !option, "option {option}, question {question}");
+            assert_eq!(commands.contains(&ViewportCommand::Visible(false)), option, "option {option}, question {question}");
+        }
+    }
+}
+
 #[test]
 fn the_first_close_stays_visible_until_the_owner_has_seen_the_tray_notice() {
     let mut app = app();
@@ -195,7 +214,7 @@ fn the_first_close_stays_visible_until_the_owner_has_seen_the_tray_notice() {
     let mut input = RawInput::default();
     input.viewports.entry(ViewportId::ROOT).or_default().events.push(ViewportEvent::Close);
     let out = ctx.run_logic(&input, |ctx| {
-        on_frame_with_tray(ctx, &mut app, true, |_| panic!("a tray close must not terminate"));
+        on_frame_with_tray(ctx, &mut app, || true, |_| panic!("a tray close must not terminate"));
     });
     let commands = out.viewport_commands.get(&ViewportId::ROOT).unwrap();
     assert!(commands.contains(&ViewportCommand::CancelClose));

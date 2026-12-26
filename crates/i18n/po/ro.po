@@ -11051,6 +11051,36 @@ msgstr "MailCraft nu se poate conecta încă la acest server în acest fel (cere
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft include software-ul de mai jos. Bibliotecile Rust ale nucleului său sunt listate, cu versiunile lor, în depozitul codului sursă."
 
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in."
+msgstr "MailCraft nu a putut fi adăugat la programele pornite la conectare."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
+msgstr "MailCraft nu a putut fi adăugat la programele pornite la conectare: {why}"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in ({why}): nothing was removed, try again"
+msgstr "MailCraft nu a putut fi eliminat din programele pornite la conectare ({why}): nu s-a eliminat nimic, încercați din nou"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in."
+msgstr "MailCraft nu a putut fi eliminat din programele pornite la conectare."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in: {why}"
+msgstr "MailCraft nu a putut fi eliminat din programele pornite la conectare: {why}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -11292,6 +11322,12 @@ msgid "MailCraft sends {host} the address this list gave for unsubscribing, whic
 msgstr "MailCraft trimite către {host} adresa pe care lista a dat-o pentru dezabonare, care vă poate identifica în fața ei, și nimic altceva: niciun cookie, nicio autentificare. Ca orice conexiune, arată și adresa dvs. de internet."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "MailCraft pornește în zona de notificare când vă conectați, cu corespondența încărcată și sincronizată, și vă anunță când sosesc mesaje noi."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
@@ -11323,6 +11359,18 @@ msgid_plural "MailCraft was started with {n} things that aren't mail links or fi
 msgstr[0] "MailCraft a fost pornit cu {n} element care nu este un link de e-mail sau un fișier pe care îl deschide: a fost ignorat"
 msgstr[1] "MailCraft a fost pornit cu {n} elemente care nu sunt linkuri de e-mail sau fișiere pe care le deschide: au fost ignorate"
 msgstr[2] "MailCraft a fost pornit cu {n} de elemente care nu sunt linkuri de e-mail sau fișiere pe care le deschide: au fost ignorate"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft a fost dezactivat în aplicațiile de pornire din Managerul de activități. Activați-l acolo pentru a porni MailCraft la conectare."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in the desktop's startup programs. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft a fost dezactivat în programele de pornire ale desktopului. Activați-l acolo pentru a porni MailCraft la conectare."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -11421,10 +11469,25 @@ msgid "MailCraft's data is being removed"
 msgstr "Datele MailCraft se șterg acum"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft's data was removed from this computer"
+msgstr "Datele MailCraft au fost eliminate de pe acest computer"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "Căutarea cheilor dvs. de către MailCraft s-a oprit fără răspuns. Încercați din nou."
+
+#. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} cont așteaptă să vă conectați"
+msgstr[1] "MailCraft: {n} conturi așteaptă să vă conectați"
+msgstr[2] "MailCraft: {n} de conturi așteaptă să vă conectați"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
@@ -20025,6 +20088,12 @@ msgid "Social"
 msgstr "Rețele sociale"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Unele conturi sunt sincronizate abia după ce vă conectați la ele după pornire, deoarece parolele lor nu sunt memorate: conturile JMAP și toate celelalte conturi cât timp „Memorați parolele și conectările pe acest computer” este dezactivat."
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Some characters in this message couldn't be read: the sender's program didn't say properly how they were written."
@@ -20216,6 +20285,12 @@ msgstr "Început"
 msgid "Start In"
 msgstr "Pornește în"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Start MailCraft when I sign in"
+msgstr "Pornește MailCraft când mă conectez"
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -20251,6 +20326,12 @@ msgstr "Reluare de la început"
 #, fuzzy
 msgid "Start time:"
 msgstr "Ora de început:"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Starting MailCraft when you sign in isn't available here"
+msgstr "Pornirea MailCraft la conectare nu este disponibilă aici"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -22741,6 +22822,18 @@ msgstr "Imprimanta nu a acceptat lucrarea. Verificați dacă este pornită și c
 #, fuzzy
 msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
 msgstr "Cheia privată din acest fișier nu este criptată, deci MailCraft nu o păstrează: exportați-o din nou cu cheia criptată (AES), protejată de o frază de acces."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in"
+msgstr "Programele pornite la conectare"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "The programs started when you sign in couldn't be read: {why}"
+msgstr "Programele pornite la conectare nu au putut fi citite: {why}"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -25664,6 +25757,24 @@ msgid "Turned off by your organisation"
 msgstr "Dezactivat de organizația dvs."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in."
+msgstr "Dezactivat în Configurări sistem › General › Articole login. Activați MailCraft acolo pentru a porni când vă conectați."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
+msgstr "Dezactivat în aplicațiile de pornire din Managerul de activități. Activați MailCraft acolo pentru a porni când vă conectați."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in the desktop's startup programs. Turn MailCraft on there to start it when you sign in."
+msgstr "Dezactivat în programele de pornire ale desktopului. Activați MailCraft acolo pentru a porni când vă conectați."
+
+#. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Turns {age} on {date}"
@@ -26371,6 +26482,12 @@ msgstr "Așteptarea aprobării s-a oprit neașteptat"
 #, fuzzy
 msgid "Waiting for the server to confirm this contact"
 msgstr "Se așteaptă confirmarea acestui contact de către server"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Waiting for the system to say whether MailCraft may start when you sign in."
+msgstr "Se așteaptă ca sistemul să spună dacă MailCraft poate porni când vă conectați."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -28780,6 +28897,11 @@ msgstr "este un tip de imagine care nu poate fi afișat aici (AVIF sau HEIC)"
 #, fuzzy
 msgid "it is damaged, or larger than can be shown"
 msgstr "este deteriorată sau mai mare decât se poate afișa"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "it is still on the list"
+msgstr "este încă în listă"
 
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
@@ -34821,6 +34943,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+#~ msgstr "Conturile de server Exchange și JMAP se sincronizează după ce v-ați conectat la ele după pornire: parolele lor nu sunt reținute."
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

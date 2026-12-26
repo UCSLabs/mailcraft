@@ -11032,6 +11032,36 @@ msgstr "MailCraft עדיין אינו יכול להיכנס לשרת זה בשי
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft כולל את רכיבי התוכנה שלהלן. ספריות ה־Rust שבליבתו מפורטות עם גרסאותיהן במאגר קוד המקור."
 
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in."
+msgstr "לא ניתן היה להוסיף את MailCraft לתוכניות שמופעלות בעת הכניסה."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
+msgstr "לא ניתן היה להוסיף את MailCraft לתוכניות שמופעלות בכניסה: {why}"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in ({why}): nothing was removed, try again"
+msgstr "לא ניתן היה להסיר את MailCraft מהתוכניות שמופעלות בעת הכניסה ({why}): שום דבר לא הוסר, נסה שוב"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in."
+msgstr "לא ניתן היה להסיר את MailCraft מהתוכניות שמופעלות בעת הכניסה."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in: {why}"
+msgstr "לא ניתן היה להסיר את MailCraft מהתוכניות שמופעלות בכניסה: {why}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -11273,6 +11303,12 @@ msgid "MailCraft sends {host} the address this list gave for unsubscribing, whic
 msgstr "MailCraft שולח אל {host} את הכתובת שרשימת תפוצה זו מסרה להסרה מהרשימה, העשויה לזהות את החשבון מולה, ודבר מלבד זאת: ללא קובצי Cookie וללא כניסה לחשבון. כמו כל חיבור, הבקשה חושפת גם את כתובת האינטרנט."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "MailCraft מופעל במגש המערכת כשאתה נכנס, עם הדואר טעון ומסונכרן, ומודיע לך כשמגיע דואר חדש."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
@@ -11303,6 +11339,18 @@ msgid "MailCraft was started with {n} thing that isn't a mail link or a file it 
 msgid_plural "MailCraft was started with {n} things that aren't mail links or files it opens: they were left alone"
 msgstr[0] "MailCraft הופעל עם {n} פריט שאינו קישור דואר או קובץ שהוא פותח: לא נעשה בו דבר"
 msgstr[1] "MailCraft הופעל עם {n} פריטים שאינם קישורי דואר או קבצים שהוא פותח: לא נעשה בהם דבר"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft כובה ביישומי האתחול של מנהל המשימות. הפעל אותו שם כדי להפעיל את MailCraft בכניסה."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in the desktop's startup programs. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft כובה בתוכניות האתחול של שולחן העבודה. הפעל אותו שם כדי להפעיל את MailCraft בכניסה."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -11401,10 +11449,24 @@ msgid "MailCraft's data is being removed"
 msgstr "הנתונים של MailCraft נמחקים כעת"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft's data was removed from this computer"
+msgstr "הנתונים של MailCraft הוסרו מהמחשב הזה"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "החיפוש של MailCraft אחר המפתחות נעצר ללא תשובה. יש לנסות שוב."
+
+#. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: חשבון {n} ממתין לכניסה שלך"
+msgstr[1] "MailCraft: {n} חשבונות ממתינים לכניסה שלך"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
@@ -19997,6 +20059,12 @@ msgid "Social"
 msgstr "רשתות חברתיות"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "חלק מהחשבונות מסונכרנים רק אחרי שנכנסת אליהם לאחר ההפעלה, כי הסיסמאות שלהם לא נשמרות: חשבונות JMAP, וכל שאר החשבונות כל עוד „שמירת סיסמאות ופרטי התחברות במחשב זה” כבויה."
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Some characters in this message couldn't be read: the sender's program didn't say properly how they were written."
@@ -20188,6 +20256,12 @@ msgstr "התחלה"
 msgid "Start In"
 msgstr "התחלה ב"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Start MailCraft when I sign in"
+msgstr "הפעל את MailCraft כשאני נכנס"
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -20223,6 +20297,12 @@ msgstr "התחלה מחדש"
 #, fuzzy
 msgid "Start time:"
 msgstr "שעת התחלה:"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Starting MailCraft when you sign in isn't available here"
+msgstr "הפעלת MailCraft בכניסה אינה זמינה כאן"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -22707,6 +22787,18 @@ msgstr "המדפסת לא קיבלה את המשימה. יש לוודא שהיא
 #, fuzzy
 msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
 msgstr "המפתח הפרטי בקובץ זה אינו מוצפן, ולכן MailCraft אינו שומר אותו: יש לייצא אותו מחדש כשהמפתח מוצפן (AES) ומוגן בביטוי סיסמה."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in"
+msgstr "התוכניות שמופעלות בכניסה"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "The programs started when you sign in couldn't be read: {why}"
+msgstr "לא ניתן היה לקרוא את התוכניות שמופעלות בכניסה: {why}"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -25611,6 +25703,24 @@ msgid "Turned off by your organisation"
 msgstr "כובה על ידי הארגון"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in."
+msgstr "כבוי בהגדרות המערכת › כללי › פריטי התחברות. הפעל שם את MailCraft כדי שיופעל כשאתה נכנס."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
+msgstr "כבוי ביישומי האתחול של מנהל המשימות. הפעל שם את MailCraft כדי שיופעל כשאתה נכנס."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in the desktop's startup programs. Turn MailCraft on there to start it when you sign in."
+msgstr "כבוי בתוכניות האתחול של שולחן העבודה. הפעל שם את MailCraft כדי שיופעל כשאתה נכנס."
+
+#. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Turns {age} on {date}"
@@ -26313,6 +26423,12 @@ msgstr "ההמתנה לאישור הופסקה באופן בלתי צפוי"
 #, fuzzy
 msgid "Waiting for the server to confirm this contact"
 msgstr "ממתין לאישור איש הקשר מהשרת"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Waiting for the system to say whether MailCraft may start when you sign in."
+msgstr "ממתין שהמערכת תודיע אם מותר ל-MailCraft לפעול בכניסה."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -28721,6 +28837,11 @@ msgstr "מדובר בסוג תמונה שלא ניתן להציג כאן (AVIF �
 #, fuzzy
 msgid "it is damaged, or larger than can be shown"
 msgstr "פגום או גדול מדי להצגה"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "it is still on the list"
+msgstr "הוא עדיין ברשימה"
 
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
@@ -34611,6 +34732,10 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+#~ msgstr "חשבונות שרת Exchange ו-JMAP מסונכרנים לאחר שנכנסת אליהם אחרי ההפעלה: הסיסמאות שלהם אינן נשמרות."
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

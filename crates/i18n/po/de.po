@@ -10488,6 +10488,36 @@ msgstr "MailCraft kann sich derzeit auf diesem Weg noch nicht bei diesem Server 
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft enthält die unten aufgeführte Software. Die Rust-Bibliotheken des Kerns sind mit ihren Versionen im Quellcode-Repository aufgelistet."
 
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in."
+msgstr "MailCraft konnte nicht zu den Programmen hinzugefügt werden, die bei der Anmeldung starten."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
+msgstr "MailCraft konnte nicht zu den bei der Anmeldung gestarteten Programmen hinzugefügt werden: {why}"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in ({why}): nothing was removed, try again"
+msgstr "MailCraft konnte nicht aus den Programmen entfernt werden, die bei der Anmeldung starten ({why}): Es wurde nichts entfernt, versuchen Sie es erneut"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in."
+msgstr "MailCraft konnte nicht aus den Programmen entfernt werden, die bei der Anmeldung starten."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in: {why}"
+msgstr "MailCraft konnte nicht aus den bei der Anmeldung gestarteten Programmen entfernt werden: {why}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 msgid "MailCraft couldn't open a browser for Microsoft's page."
@@ -10713,6 +10743,12 @@ msgid "MailCraft sends {host} the address this list gave for unsubscribing, whic
 msgstr "MailCraft sendet {host} die Adresse, die diese Liste zum Abmelden angegeben hat und die Sie ihr gegenüber erkennbar machen kann, und sonst nichts: keine Cookies, keine Anmeldung. Wie jede Verbindung zeigt sie außerdem Ihre Internetadresse."
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "MailCraft startet bei der Anmeldung im Infobereich, mit geladener und synchronisierter Post, und meldet neue Nachrichten."
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
 msgstr "MailCraft startet mit einem leeren Postfach und lässt die Datei unverändert."
@@ -10738,6 +10774,18 @@ msgid "MailCraft was started with {n} thing that isn't a mail link or a file it 
 msgid_plural "MailCraft was started with {n} things that aren't mail links or files it opens: they were left alone"
 msgstr[0] "MailCraft wurde mit {n} Element gestartet, das weder ein E-Mail-Link noch eine Datei ist, die es öffnen kann: Es wurde ignoriert"
 msgstr[1] "MailCraft wurde mit {n} Elementen gestartet, die weder E-Mail-Links noch Dateien sind, die es öffnen kann: Sie wurden ignoriert"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft wurde im Task-Manager unter Autostart-Apps deaktiviert. Aktivieren Sie es dort, um MailCraft bei der Anmeldung zu starten."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in the desktop's startup programs. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft wurde in den Startprogrammen des Desktops deaktiviert. Aktivieren Sie es dort, um MailCraft bei der Anmeldung zu starten."
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -10829,9 +10877,23 @@ msgid "MailCraft's data is being removed"
 msgstr "Die Daten von MailCraft werden gerade entfernt"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft's data was removed from this computer"
+msgstr "Die Daten von MailCraft wurden von diesem Computer entfernt"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "Die Suche von MailCraft nach Ihren Schlüsseln wurde ohne Ergebnis abgebrochen. Versuchen Sie es erneut."
+
+#. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft: {n} Konto wartet auf Ihre Anmeldung"
+msgstr[1] "MailCraft: {n} Konten warten auf Ihre Anmeldung"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
@@ -19032,6 +19094,12 @@ msgid "Social"
 msgstr "Soziale Netzwerke"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "Einige Konten werden nach dem Start erst synchronisiert, wenn Sie sich bei ihnen angemeldet haben, weil ihre Kennwörter nicht gespeichert werden: JMAP-Konten und alle anderen Konten, solange „Kennwörter und Anmeldungen auf diesem Computer speichern“ ausgeschaltet ist."
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Some characters in this message couldn't be read: the sender's program didn't say properly how they were written."
@@ -19220,6 +19288,12 @@ msgstr "Beginn"
 msgid "Start In"
 msgstr "Starten in"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Start MailCraft when I sign in"
+msgstr "MailCraft bei der Anmeldung starten"
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -19253,6 +19327,12 @@ msgstr "Neu beginnen"
 #: crates/ui-egui/src/auto_replies.rs
 msgid "Start time:"
 msgstr "Startzeit:"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Starting MailCraft when you sign in isn't available here"
+msgstr "MailCraft bei der Anmeldung zu starten ist hier nicht verfügbar"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -21611,6 +21691,18 @@ msgstr "Der Drucker hat den Auftrag nicht angenommen. Prüfen Sie, ob er eingesc
 #: crates/engine/src/private_keys.rs
 msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
 msgstr "Der private Schlüssel in dieser Datei ist nicht verschlüsselt und wird daher von MailCraft nicht gespeichert: Exportieren Sie ihn erneut mit verschlüsseltem Schlüssel (AES), geschützt durch eine Passphrase."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in"
+msgstr "Die bei der Anmeldung gestarteten Programme"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "The programs started when you sign in couldn't be read: {why}"
+msgstr "Die bei der Anmeldung gestarteten Programme konnten nicht gelesen werden: {why}"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -24380,6 +24472,24 @@ msgid "Turned off by your organisation"
 msgstr "Von Ihrer Organisation ausgeschaltet"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in."
+msgstr "In Systemeinstellungen › Allgemein › Anmeldeobjekte deaktiviert. Aktivieren Sie MailCraft dort, damit es bei der Anmeldung startet."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
+msgstr "Im Task-Manager unter Autostart-Apps deaktiviert. Aktivieren Sie MailCraft dort, damit es bei der Anmeldung startet."
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in the desktop's startup programs. Turn MailCraft on there to start it when you sign in."
+msgstr "In den Startprogrammen des Desktops deaktiviert. Aktivieren Sie MailCraft dort, damit es bei der Anmeldung startet."
+
+#. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Turns {age} on {date}"
@@ -25057,6 +25167,12 @@ msgstr "Das Warten auf die Genehmigung wurde unerwartet abgebrochen"
 #, fuzzy
 msgid "Waiting for the server to confirm this contact"
 msgstr "Warten auf die Bestätigung dieses Kontakts durch den Server"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Waiting for the system to say whether MailCraft may start when you sign in."
+msgstr "Es wird darauf gewartet, dass das System mitteilt, ob MailCraft bei der Anmeldung starten darf."
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -27359,6 +27475,11 @@ msgstr "es ist ein Bildtyp, der hier nicht angezeigt werden kann (AVIF oder HEIC
 #, fuzzy
 msgid "it is damaged, or larger than can be shown"
 msgstr "es ist beschädigt oder zu groß für die Anzeige"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "it is still on the list"
+msgstr "es steht noch in der Liste"
 
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
@@ -33101,6 +33222,9 @@ msgstr "−Zeilen"
 #~ msgstr "Wenn sich MailCraft noch im Testmodus von Google befindet, bitte den Entwickler, diese Adresse zur Liste der Testnutzer hinzuzufügen. Wenn Ihre Organisation den Zugriff blockiert hat, wenden Sie sich an Ihren Google-Workspace-Administrator. Ihr Postfach wurde nicht verändert."
 
 #, fuzzy
+#~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+#~ msgstr "Exchange-Server- und JMAP-Konten werden synchronisiert, sobald Sie sich nach dem Start bei ihnen angemeldet haben: Ihre Kennwörter werden nicht gespeichert."
+
 #~ msgid "Add address"
 #~ msgstr "Adresse hinzufügen"
 

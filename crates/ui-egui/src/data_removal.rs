@@ -553,6 +553,20 @@ impl MailApp {
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
         }
+        // MailCraft's entry in the programs started at sign-in (#1373) goes first, before anything
+        // is touched: a removal cut short half-way must not leave the computer starting MailCraft
+        // at the next sign-in, which would make its folders again. When it can't go and the list
+        // says it would start MailCraft, nothing goes. One that can't be read, or is turned off in
+        // Task Manager, doesn't keep the owner from removing their data: it is tried again after
+        // the files, and what stays is in the report.
+        if let Some(why) = self.forget_sign_in_start()
+            && self.starts_at_sign_in()
+        {
+            return Err(crate::i18n::fmt(
+                tl!("MailCraft couldn't be removed from the programs started when you sign in ({why}): nothing was removed, try again"),
+                &[("why", &why)],
+            ));
+        }
         // Nothing writes any more: no Send/Receive, no mailbox file, nothing remembered.
         self.data_removed = true;
         self.services.sync_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -570,6 +584,10 @@ impl MailApp {
     /// reads, and the answer. `left` names the credential-store entries that may still be there, and
     /// `kept` those left there on purpose. `unread`: there may be others, whose names couldn't be read.
     fn report_entries(&mut self, mut report: WipeReport, entries: Entries, bring_forward: bool) -> Value {
+        // Once more after the files: another MailCraft window may have turned it on meanwhile.
+        if let Some(why) = self.forget_sign_in_start() {
+            report.failed.push((tl!("The programs started when you sign in").to_string(), Why::Io(why)));
+        }
         let Entries { imported_left, keys_left, sealing_left, kept, trouble, unread } = entries;
         let mut left = self.sign_ins_left(imported_left, keys_left);
         // (Never among the noted names: what goes over those deletes them, and other files may be

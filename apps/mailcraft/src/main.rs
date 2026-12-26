@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! MailCraft desktop app.
 //!
-//! Usage: `mailcraft [--control <port> [--control-agents-only]] [--sample] [--mailbox <file>] [files or mailto: links…]`
+//! Usage: `mailcraft [--control <port> [--control-agents-only]] [--sample] [--mailbox <file>] [--background] [files or mailto: links…]`
+//!
+//! `--background` is what the system starts MailCraft with at sign-in when the owner asked for that
+//! (`sign_in_start`, #1373): the window stays hidden while the icon is in the system tray (without
+//! a tray it is shown or minimized, so that it can be reached), and the mailbox opens and keeps in
+//! sync; a MailCraft that already has that mailbox open is left alone.
 //!
 //! The mailbox lives in `<settings>/mailbox.mailcraft` (or the file `--mailbox` names) and is saved
 //! as you go. `--sample` opens the sample mailbox instead and keeps nothing. On the command line
@@ -130,6 +135,10 @@ mod settings_unread_tests;
 mod shared_calendar_flow;
 #[cfg(test)]
 mod shared_send_flow;
+mod sign_in_files;
+#[cfg(any(test, target_os = "linux"))]
+mod sign_in_portal;
+mod sign_in_start;
 mod signing;
 #[cfg(test)]
 mod signing_interop_tests;
@@ -280,12 +289,12 @@ impl eframe::App for App {
         // of a change. Here in `logic`, so it follows the mail while the window is minimized.
         #[cfg(target_os = "macos")]
         self.9.update(self.0.ui.dock_badge.then(|| tray::unread_inbox_count(&mut self.0.session)));
-        quit::on_frame(ctx, &mut self.0, self.6.available());
+        quit::on_frame(ctx, &mut self.0, || self.6.reachable());
         self.6.after_frame(ctx);
     }
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         // Use the zoom that measured the viewport, before the pass applies a pending zoom change.
-        self.0.ui.window = WindowGeometry::track(self.0.ui.window, raw, ctx.zoom_factor());
+        self.0.ui.window = self.6.saved_window(WindowGeometry::track(self.0.ui.window, raw, ctx.zoom_factor()));
         // On Linux and the BSDs, the desktop's light or dark preference (`desktop_theme`), for
         // "Use system setting": winit has none there.
         #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))]
@@ -1912,6 +1921,11 @@ fn main() -> eframe::Result {
         };
         std::process::exit(code);
     }
+    // The `.msi`'s uninstall, as the owner: this copy's entry in the programs started at sign-in
+    // goes with it (#1373). Nothing else runs.
+    if all.first().is_some_and(|a| a == sign_in_start::FORGET) {
+        std::process::exit(sign_in_start::forget_at_uninstall());
+    }
     // Mail a drag out of an earlier run left in the temporary folder (it ended without its sweep).
     #[cfg(target_os = "windows")]
     mailcraft_ui_egui::drag_out::sweep();
@@ -1921,12 +1935,15 @@ fn main() -> eframe::Result {
     let mut sample = false;
     let mut mailbox_path: Option<PathBuf> = None;
     let mut after_update = false;
+    // Started at sign-in (#1373): into the system tray, the window not shown and not in front.
+    let mut background = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--control" => control_port = args.next().and_then(|p| p.parse().ok()),
             "--control-agents-only" => control_agents_only = true,
             "--sample" => sample = true,
+            sign_in_start::BACKGROUND => background = true,
             "--mailbox" => mailbox_path = args.next().map(PathBuf::from),
             // Started by the version this one replaced: it is let go first.
             self_update::AFTER_UPDATE => after_update = true,
@@ -1937,6 +1954,8 @@ fn main() -> eframe::Result {
             _ => files.push(a),
         }
     }
+    // Given something to open, the window is wanted: nothing opens in one that stays hidden.
+    background = background && files.is_empty();
     // A copy that updates itself: a new version waits for the one it replaced to have gone,
     // and finds out what came of the last update (`self_update`).
     let updates = HostUpdates::of_this_copy();
@@ -1984,15 +2003,18 @@ fn main() -> eframe::Result {
     // start; a mailbox file it opens later is (#517).
     let kept = if sample { None } else { mailbox_path.clone().or_else(|| default_mailbox_path().filter(|_| prefs_enabled())) };
     let guard = match kept {
-        Some(path) => match single_instance::start(&path, &files) {
-            single_instance::Start::First(guard) => Some(guard),
-            single_instance::Start::Handed => return Ok(()),
-            single_instance::Start::Unreachable(why) => {
-                log::error!("MailCraft already has {} open and can't be reached: {why}", path.display());
-                already_open();
-                return Ok(());
+        Some(path) => {
+            match if background { single_instance::start_in_background(&path) } else { single_instance::start(&path, &files) } {
+                single_instance::Start::First(guard) => Some(guard),
+                // (A start at sign-in leaves the MailCraft that has the mailbox alone, #1373.)
+                single_instance::Start::Handed | single_instance::Start::Running => return Ok(()),
+                single_instance::Start::Unreachable(why) => {
+                    log::error!("MailCraft already has {} open and can't be reached: {why}", path.display());
+                    already_open();
+                    return Ok(());
+                }
             }
-        },
+        }
         // Nothing held yet: a mailbox file opened later in the window is locked all the same.
         None => Some(single_instance::none()),
     };
@@ -2040,6 +2062,19 @@ fn main() -> eframe::Result {
     if let Some(icon) = app_icon() {
         options.viewport = options.viewport.with_icon(icon);
     }
+    // A start at sign-in never takes the keyboard from what the owner is doing: the window's one
+    // showing, which eframe makes after its first frame, is hidden again in that same pass (`tray`).
+    if background {
+        options.viewport = options.viewport.with_active(false);
+        // (macOS brings the whole app to the front at its start unless told not to.)
+        #[cfg(target_os = "macos")]
+        {
+            options.event_loop_builder = Some(Box::new(|builder| {
+                use winit::platform::macos::EventLoopBuilderExtMacOS as _;
+                builder.with_activate_ignoring_other_apps(false);
+            }));
+        }
+    }
     // Under Wayland the window layer's clipboard can't see a picture or HTML (in the Flatpak it
     // has no clipboard of its own at all): the clipboard keys are handled by `mailcraft_ui_egui::paste_keys` (#1217).
     // Everywhere on Linux and the BSDs the keys that are paste, copy and cut besides Ctrl+V, C and
@@ -2067,7 +2102,10 @@ fn main() -> eframe::Result {
     let (prefs, settings_unread) = load_prefs();
     let close_to_tray = prefs.as_ref().is_some_and(|ui| ui.close_to_tray);
     let restored = prefs.as_ref().and_then(UiState::restored_window);
+    let mut maximize_when_shown = false;
     if let Some(window) = restored {
+        let (window, later) = tray::window_at_start(window, background);
+        maximize_when_shown = later;
         options.viewport = window.apply(options.viewport);
     }
     // Registered before the event loop starts, so it catches the Finder event that launched us as
@@ -2165,6 +2203,12 @@ fn main() -> eframe::Result {
                     services.clipboard_keys = clipboard_keys;
                 }
                 services.update_start = update_start;
+                // File › Options › General › Start MailCraft when I sign in (#1373).
+                // Never for the sample or a run without preferences: test runs don't write there.
+                services.sign_in_start = sign_in_start::host(prefs_enabled() && !sample);
+                // The sample with preferences removes the owner's real data when asked: an entry
+                // made by an earlier run goes with it (removed only, never written).
+                services.sign_in_start_removal = if sample && prefs_enabled() { sign_in_start::removal() } else { None };
                 services.claim_mailbox =
                     claimer.map(|c| Box::new(move |path: &std::path::Path| c.claim(path)) as Box<dyn Fn(&std::path::Path) -> bool>);
                 let mut app = MailApp::new(session, services);
@@ -2220,6 +2264,7 @@ fn main() -> eframe::Result {
                 }
                 app.settings_unread = settings_unread;
                 app.software_drawing = software;
+                app.background_start = background;
                 app.integrated_titlebar = cfg!(target_os = "macos");
                 for f in files {
                     app.open_from_system(&f);
@@ -2232,6 +2277,7 @@ fn main() -> eframe::Result {
                 system_locale::system_locale(),
             );
             app.integrated_titlebar = cfg!(target_os = "macos");
+            app.background_start = background;
             let mut key_file = None;
             if let Some(port) = control_port
                 && let Some((rx, file)) =
@@ -2265,7 +2311,16 @@ fn main() -> eframe::Result {
                 dialogs,
                 guard,
                 updates,
-                tray::Tray::new(&cc.egui_ctx, tray::can_hide(cc)),
+                {
+                    let mut tray = tray::Tray::new(&cc.egui_ctx, tray::can_hide(cc));
+                    if background {
+                        tray.start_in_background(&cc.egui_ctx, std::time::Instant::now());
+                    }
+                    if maximize_when_shown {
+                        tray.maximize_when_shown();
+                    }
+                    tray
+                },
                 #[cfg(target_os = "macos")]
                 apple_events.connect(&cc.egui_ctx),
                 #[cfg(target_os = "macos")]
@@ -2274,7 +2329,8 @@ fn main() -> eframe::Result {
                 dock_badge::DockBadge::default(),
             )))
         }),
-        close_to_tray,
+        // (A start at sign-in needs the tray as much, #1373.)
+        close_to_tray || background,
     )
 }
 

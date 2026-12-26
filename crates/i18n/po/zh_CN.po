@@ -11006,6 +11006,36 @@ msgstr "MailCraft 暂时无法以此方式登录该服务器（服务器要求�
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
 msgstr "MailCraft 包含下列软件。其核心的 Rust 库及版本列在源代码仓库中。"
 
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in."
+msgstr "无法将 MailCraft 添加到登录时启动的程序中。"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be added to the programs started when you sign in: {why}"
+msgstr "无法将 MailCraft 添加到登录时启动的程序：{why}"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in ({why}): nothing was removed, try again"
+msgstr "无法从登录时启动的程序中移除 MailCraft（{why}）：未移除任何内容，请重试"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in."
+msgstr "无法从登录时启动的程序中移除 MailCraft。"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft couldn't be removed from the programs started when you sign in: {why}"
+msgstr "无法从登录时启动的程序中移除 MailCraft：{why}"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -11247,6 +11277,12 @@ msgid "MailCraft sends {host} the address this list gave for unsubscribing, whic
 msgstr "MailCraft 只会把此列表提供的退订地址发送给 {host}，该地址可能让对方识别出你，此外不发送任何内容：没有 Cookie，也不登录。与任何连接一样，它也会显示你的 IP 地址。"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft starts in the system tray when you sign in, with your mail loaded and kept in sync, and tells you when new mail arrives."
+msgstr "登录时 MailCraft 会在系统托盘中启动，邮件已加载并保持同步，并在有新邮件时通知你。"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "MailCraft starts with an empty mailbox and leaves the file as it is."
@@ -11276,6 +11312,18 @@ msgstr "MailCraft 会尝试您的地址常用的位置。"
 msgid "MailCraft was started with {n} thing that isn't a mail link or a file it opens: it was left alone"
 msgid_plural "MailCraft was started with {n} things that aren't mail links or files it opens: they were left alone"
 msgstr[0] "启动 MailCraft 时提供的 {n} 个项目既不是邮件链接，也不是支持打开的文件，已保持原样"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in Task Manager's Startup apps. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft 已在任务管理器的启动应用中被关闭。请在那里将其打开，以便登录时启动 MailCraft。"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft was turned off in the desktop's startup programs. Turn it on there to start MailCraft when you sign in."
+msgstr "MailCraft 已在桌面的启动程序中被关闭。请在那里将其打开，以便登录时启动 MailCraft。"
 
 #. interface
 #: crates/ui-egui/src/server_sync.rs
@@ -11374,10 +11422,23 @@ msgid "MailCraft's data is being removed"
 msgstr "正在删除 MailCraft 的数据"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "MailCraft's data was removed from this computer"
+msgstr "MailCraft 的数据已从此计算机中移除"
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "MailCraft's search for your keys stopped without an answer. Try again."
 msgstr "MailCraft 搜索密钥时未得到结果便停止了。请重试。"
+
+#. interface
+#: crates/ui-egui/src/menubar.rs
+#, fuzzy
+msgid "MailCraft: {n} account waits for you to sign in"
+msgid_plural "MailCraft: {n} accounts wait for you to sign in"
+msgstr[0] "MailCraft：{n} 个账户正在等待你登录"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/nav.rs
@@ -19952,6 +20013,12 @@ msgid "Social"
 msgstr "社交"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Some accounts are kept in sync only once you have signed in to them after starting, because their passwords aren't remembered: JMAP accounts, and all other accounts while \"Remember passwords and sign-ins on this computer\" is off."
+msgstr "由于密码不会被记住，某些账户在启动后只有在你登录后才会同步：JMAP 账户，以及在“记住此计算机上的密码和登录信息”关闭时的 所有其他账户。"
+
+#. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Some characters in this message couldn't be read: the sender's program didn't say properly how they were written."
@@ -20143,6 +20210,12 @@ msgstr "开始"
 msgid "Start In"
 msgstr "启动时显示"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Start MailCraft when I sign in"
+msgstr "登录时启动 MailCraft"
+
 #. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -20178,6 +20251,12 @@ msgstr "重新开始"
 #, fuzzy
 msgid "Start time:"
 msgstr "开始时间："
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Starting MailCraft when you sign in isn't available here"
+msgstr "此处无法在登录时启动 MailCraft"
 
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
@@ -22656,6 +22735,18 @@ msgstr "打印机未接受该作业。请检查它是否已开启并连接，或
 #, fuzzy
 msgid "The private key in this file isn't encrypted, so MailCraft doesn't keep it: export it again with its key encrypted (AES), protected by a passphrase."
 msgstr "此文件中的私钥未加密，因此 MailCraft 不会保存它。请重新导出文件，使用 AES 加密私钥并设置密码短语。"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The programs started when you sign in"
+msgstr "登录时启动的程序"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "The programs started when you sign in couldn't be read: {why}"
+msgstr "无法读取登录时启动的程序：{why}"
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -25541,6 +25632,24 @@ msgid "Turned off by your organisation"
 msgstr "已被您的组织关闭"
 
 #. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in System Settings › General › Login Items. Turn MailCraft on there to start it when you sign in."
+msgstr "已在“系统设置 › 通用 › 登录项”中关闭。请在那里打开 MailCraft，以便在登录时启动。"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in Task Manager's Startup apps. Turn MailCraft on there to start it when you sign in."
+msgstr "已在任务管理器的启动应用中关闭。请在那里打开 MailCraft，以便在登录时启动。"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Turned off in the desktop's startup programs. Turn MailCraft on there to start it when you sign in."
+msgstr "已在桌面的启动程序中关闭。请在那里打开 MailCraft，以便在登录时启动。"
+
+#. interface
 #: crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Turns {age} on {date}"
@@ -26238,6 +26347,12 @@ msgstr "等待审批的过程意外停止"
 #, fuzzy
 msgid "Waiting for the server to confirm this contact"
 msgstr "正在等待服务器确认此联系人"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+#, fuzzy
+msgid "Waiting for the system to say whether MailCraft may start when you sign in."
+msgstr "正在等待系统答复是否允许 MailCraft 在登录时启动。"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -28642,6 +28757,11 @@ msgstr "此图片类型无法在这里显示（AVIF 或 HEIC）"
 #, fuzzy
 msgid "it is damaged, or larger than can be shown"
 msgstr "图片已损坏或超过可显示的大小"
+
+#. interface
+#: crates/ui-egui/src/sign_in_start.rs
+msgid "it is still on the list"
+msgstr "它仍在列表中"
 
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs crates/ui-egui/src/reading/images.rs crates/ui-egui/src/reading/remote.rs
@@ -34380,6 +34500,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "Exchange server and JMAP accounts are kept in sync once you have signed in to them after starting: their passwords aren't remembered."
+#~ msgstr "Exchange 服务器和 JMAP 帐户会在启动后你登录它们之后保持同步：不会记住它们的密码。"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

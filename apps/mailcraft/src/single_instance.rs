@@ -72,6 +72,9 @@ pub enum Start {
     Handed,
     /// Another MailCraft has it open and could not be reached: say so and exit.
     Unreachable(String),
+    /// A start at sign-in (`--background`, #1373) found another MailCraft with it open: that one
+    /// was left alone (its window doesn't come forward), and this one exits.
+    Running,
 }
 
 /// What later starts handed over: the links and files that passed [`checked`], and how many
@@ -226,7 +229,16 @@ pub fn start(mailbox: &Path, args: &[String]) -> Start {
     start_within(mailbox, args, REACH)
 }
 
+/// A start at sign-in, into the tray (#1373): the MailCraft that has the mailbox is not disturbed.
+pub fn start_in_background(mailbox: &Path) -> Start {
+    start_with(mailbox, &[], REACH, true)
+}
+
 pub(crate) fn start_within(mailbox: &Path, args: &[String], reach: Duration) -> Start {
+    start_with(mailbox, args, reach, false)
+}
+
+fn start_with(mailbox: &Path, args: &[String], reach: Duration, quiet: bool) -> Start {
     let (lock_path, info_path) =
         (mailcraft_engine::mailbox_lock::lock_path(mailbox), beside(&mailcraft_engine::mailbox_lock::resolved(mailbox), "instance"));
     if let Some(dir) = lock_path.parent() {
@@ -234,6 +246,7 @@ pub(crate) fn start_within(mailbox: &Path, args: &[String], reach: Duration) -> 
     }
     match lock(mailbox) {
         Ok(Some(lock)) => Start::First(first(mailbox, lock, info_path)),
+        Err(Taken) if quiet => Start::Running,
         Err(Taken) => hand_over(&info_path, args, reach),
         // Nowhere to keep a lock, or a file system without them: start as if alone, as before there
         // was a guard.

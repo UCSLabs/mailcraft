@@ -165,6 +165,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "ui.desktopAlerts"
         | "ui.privateTitles"
         | "ui.closeToTray"
+        | "ui.startAtLogin"
         | "ui.dockBadge"
         | "ui.repliesInWindow"
         | "ui.attachmentPictures"

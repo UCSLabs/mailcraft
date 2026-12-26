@@ -698,6 +698,9 @@ const SETTINGS: &[&str] = &[
     "ui.desktopAlerts",
     "ui.privateTitles",
     "ui.closeToTray",
+    // Adds MailCraft to the programs the system starts at sign-in (#1373): turning it on is asked
+    // about every time (`classify`).
+    "ui.startAtLogin",
     "ui.dockBadge",
     "ui.repliesInWindow",
     "ui.attachmentPictures",
@@ -1001,6 +1004,10 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     match id {
         "compose.discard" if writing => return Access::Asked(Class::Delete),
         "ui.closeWindow" if unsaved(params) => return Access::Asked(Class::Delete),
+        // Something that outlives the window, in the system's own list (#1373), shared by every
+        // copy of MailCraft the owner has: an agent never changes it on a standing
+        // `--allow settings`, on or off, only on the owner's yes each time.
+        "ui.startAtLogin" => return Access::Asked(Class::Settings),
         "file.new" | "file.open" if owner_writing_any(s) || unsaved(params) => return Access::Asked(Class::Mailbox),
         "mail.removeImportedDuplicates" if p::bool(params, "preview") == Some(true) => return Access::Safe,
         _ => {}

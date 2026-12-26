@@ -88,6 +88,8 @@ pub mod auto_replies;
 mod auto_replies_ews_tests;
 #[cfg(test)]
 mod auto_replies_tests;
+#[cfg(test)]
+mod background_alerts_tests;
 pub mod backstage;
 #[cfg(test)]
 mod calendar_clipboard_wiring_tests;
@@ -390,6 +392,9 @@ mod shared_mailboxes;
 mod shared_permission;
 #[cfg(test)]
 mod shared_permission_tests;
+pub mod sign_in_start;
+#[cfg(test)]
+mod sign_in_start_tests;
 #[cfg(test)]
 mod signature_close_tests;
 #[cfg(test)]
@@ -832,6 +837,15 @@ pub struct Services {
     /// itself works in ([`data_removal::DataWipe`], File › Info › Remove MailCraft's data from
     /// this computer, #177). Absent in the browser and the tests.
     pub data_wipe: Option<Box<dyn data_removal::DataWipe>>,
+    /// Desktop: MailCraft's one entry in the system's list of programs started at sign-in
+    /// (File › Options › General, #1373). Absent in the browser, the tests, the sample and a run
+    /// without preferences: none of those ever writes to that list.
+    pub sign_in_start: Option<Box<dyn sign_in_start::Host>>,
+    /// The same list, for Remove MailCraft's data alone, in a run that doesn't offer the option
+    /// but removes the owner's real folders (the sample with preferences): an entry made by an
+    /// earlier run goes with the data, or MailCraft would start again at the next sign-in. Only
+    /// ever asked to remove it.
+    pub sign_in_start_removal: Option<Box<dyn sign_in_start::Host>>,
     /// Desktop: make, keep and use the key of an encrypted mailbox ([`mailbox_encryption`], File ›
     /// Info › Encryption), on a background thread. Absent where there is no mailbox file.
     pub mailbox_keys: Option<mailbox_encryption::Host>,
@@ -2030,6 +2044,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"value"?: bool (default: toggle), "forgetNames"?: bool (by the owner alone, while it is off: no longer keep track of the entries that couldn't be removed)}"#,
     ),
     ("ui.closeToTray", "Close to system tray", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
+    ("ui.startAtLogin", "Start MailCraft when I sign in", "File › Options › General", r#"{"value"?: bool (default: toggle)}"#),
     (
         "ui.dockBadge",
         "Show the unread count on the Dock icon",
@@ -2466,6 +2481,19 @@ pub struct MailApp {
     /// The window is drawn by the processor, not the graphics card (the host says so at start):
     /// said once, and the window's own repaints are held to a few a second ([`software`]).
     pub software_drawing: bool,
+    /// This run was started at sign-in, in the system tray (`--background`, #1373): closing the
+    /// window keeps it running there, whatever Close to system tray says.
+    pub background_start: bool,
+    /// The last reading of the system's list of programs started at sign-in, and when
+    /// ([`sign_in_start`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) sign_in_start_seen: Option<(Result<sign_in_start::SignInStart, String>, f64)>,
+    /// The last change asked of that list failed: `Some(wanted on)`, said in File › Options.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) sign_in_start_failed: Option<bool>,
+    /// The change the system hasn't answered yet.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) sign_in_start_asked: Option<bool>,
     /// The jobs that reach servers, put aside while the mailbox is unconfirmed.
     pub(crate) held: unconfirmed::Held,
     /// The file the window started with (the owner's own mailbox, or the one `--mailbox` named),
@@ -2965,6 +2993,13 @@ impl MailApp {
             sign_in_troubles_said: None,
             settings_unread: None,
             software_drawing: false,
+            background_start: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            sign_in_start_seen: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            sign_in_start_failed: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            sign_in_start_asked: None,
             held: Default::default(),
             own_mailbox,
             secrets_trouble: None,
@@ -4308,6 +4343,7 @@ impl MailApp {
                 self.ui.close_to_tray = value;
                 Ok(json!({"value": value}))
             }
+            "ui.startAtLogin" => self.start_at_sign_in(p),
             "ui.dockBadge" => {
                 let value = match p.get("value") {
                     None => !self.ui.dock_badge,

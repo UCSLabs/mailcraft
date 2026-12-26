@@ -500,3 +500,15 @@ fn a_password_given_to_send_and_receive_is_the_owners_to_give() {
     assert_eq!(classify(&s, "ui.sync", &json!({"account": 1, "smtpPassword": "x"})), Access::Owner(Class::Accounts));
     assert_eq!(classify(&s, "ui.sync", &json!({"smtpPassword": ""})), Access::Owner(Class::Accounts));
 }
+
+/// Start MailCraft when I sign in (#1373) outlives the window, in the system's own
+/// list, shared by every copy the owner has: an agent changing it, on, off or toggled, is asked
+/// every time, whatever `--allow settings` says.
+#[test]
+fn a_start_at_sign_in_is_asked_every_time() {
+    let s = Session::empty();
+    assert_eq!(access("ui.startAtLogin"), Some(Access::Owner(Class::Settings)));
+    for value in [json!({"value": true}), json!({}), json!({"value": false})] {
+        assert_eq!(classify(&s, "ui.startAtLogin", &value), Access::Asked(Class::Settings), "{value}");
+    }
+}
