@@ -162,8 +162,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Every system on a commit the merge queue passed: each has a cache to keep.
-        os: ${{ fromJSON(needs.changes.outputs.tested == 'true' && '["ubuntu-24.04","macos-latest","windows-latest"]' || needs.changes.outputs.matrix) }}
+        # A system and the part of the tests it runs (`xtask/src/test_parts.rs`): Windows and macOS
+        # in parts, a machine each. Every system, whole, on a commit the merge queue passed: each
+        # has a cache to keep, and a part's build would leave out what the others need.
+        include: ${{ fromJSON(needs.changes.outputs.tested == 'true' && '[{"os":"ubuntu-24.04","part":"all"},{"os":"macos-latest","part":"all"},{"os":"windows-latest","part":"all"}]' || needs.changes.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -198,11 +200,14 @@ jobs:
       # Clippy and the wasm check run on Linux only: wasm is the same from any host, and the
       # tests still build every platform's code.
       # On a pull request, XTASK_TEST_FILTER holds the tests `changes` selected; empty, all of them.
+      # A part only tests; the system's other checks run once, beside `rest`.
       - run: cargo run --locked --package xtask -- ci
         if: needs.changes.outputs.tested != 'true' || steps.cache.outputs.cache-hit != 'true'
         env:
           XTASK_CI_SKIP: ${{ runner.os != 'Linux' && 'clippy,wasm,deny' || 'deny' }}
+          XTASK_CI_ONLY: ${{ matrix.part != 'all' && matrix.part != 'rest' && 'test' || '' }}
           XTASK_TEST_FILTER: ${{ needs.changes.outputs.filter }}
+          XTASK_TEST_PART: ${{ matrix.part }}
 
       # Through nextest over the whole workspace, as the step above built the tests: `cargo test -p
       # mailcraft` alone leaves out the features other members' tests turn on (test-support,
