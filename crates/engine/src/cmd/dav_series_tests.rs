@@ -753,3 +753,65 @@ fn a_series_that_skips_more_days_than_are_read_keeps_them() {
     assert!(up[0].body.contains(days.last().unwrap()) && up[0].body.contains("SUMMARY:Anders"));
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A monthly series on the 31st: MailCraft shows it on the last day of a shorter month, other
+/// programs not at all (RFC 5545 section 3.3.10). Moved to the 28th, the month skipped stays the
+/// month skipped, and the month it ends in the month it ends in, for either.
+#[test]
+fn a_series_on_the_31st_moved_skips_and_ends_in_the_same_months() {
+    let doc = weekly().replace("20261102", "20270131").replace(RULE, "RRULE:FREQ=MONTHLY;UNTIL=20270531T070000Z").replace("20261109", "20270331");
+    let (mut s, id, series, dir) = kept("the-31st", &doc);
+    let start = s.mailbox.event(series).unwrap().start;
+    s.run("calendar.move", &json!({"id": series, "start": start.add_days(-3).iso()})).unwrap();
+    let up = updates(&mut s, id);
+    assert!(up[0].body.contains("EXDATE;TZID=Europe/Berlin:20270328T090000"), "{}", up[0].body);
+    let back = read_back(&mut s, id, &up[0].body);
+    assert_eq!((back.exceptions.as_slice(), back.recurrence.unwrap().until), ([day("2027-03-28")].as_slice(), Some(day("2027-05-28"))));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A day deleted here that another program changed there meanwhile: the server's day stays, and the
+/// owner is told. (One changed on another day is nothing of it, nor one called off there too.)
+#[test]
+fn a_day_deleted_that_another_program_changed_is_told() {
+    let cases = [("same-day", "2026-11-16", json!(["Jour fixe"])), ("other-day", "2026-11-23", json!([])), ("cancelled", "2026-11-16", json!([]))];
+    for (tag, deleted, kept_there) in cases {
+        let (mut s, id, series, dir) = kept(tag, &weekly());
+        s.run("calendar.delete", &json!({"id": series, "occurrence": deleted})).unwrap();
+        let mut theirs = with_a_changed_day();
+        if tag == "other-day" {
+            // (The day skipped before is one of its own there now; the one deleted here is skipped there too.)
+            theirs = theirs.replace("20261109T090000", "20261123T090000").replace("20261116T", "20261109T");
+        }
+        if tag == "cancelled" {
+            theirs = theirs.replace("SUMMARY:Jour fixe (", "STATUS:CANCELLED\r\nSUMMARY:Jour fixe (");
+        }
+        let out = apply(&mut s, id, None, vec![read(vec![change("s.ics", "\"2\"", &theirs)], false, true, "t2")]);
+        assert_eq!(out["kept"], kept_there, "{tag}");
+        assert!(s.mailbox.event_changes.is_empty(), "{tag}");
+        assert!(s.mailbox.events.values().any(|e| e.title == "Jour fixe (sp\u{e4}ter)"), "{tag}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// A UID with a character taken out on the way in, or cut, doesn't say which event it is: what waits
+/// for its ETag goes to neither.
+#[test]
+fn what_waits_never_goes_by_a_uid_that_isnt_kept_whole() {
+    let long = "u".repeat(mailcraft_model::remote::MAX_KEY);
+    let pairs = [("ab", "a\u{200b}b"), ("a\u{200b}b", "ab"), ("a\u{200b}b", "a\u{200c}b")].map(|(a, b)| (a.to_string(), b.to_string()));
+    for (n, (ours, theirs)) in pairs.into_iter().chain([(format!("{long}1"), format!("{long}2"))]).enumerate() {
+        for cmd in ["calendar.edit", "calendar.delete"] {
+            let of = |uid: &str| weekly().replace("UID:s\r\n", &format!("UID:{uid}\r\n"));
+            let (mut s, id, series, dir) = kept(&format!("uid-{n}-{cmd}"), &of(&ours));
+            s.run(cmd, &json!({"id": series, "title": "Anders", "scope": "series"})).unwrap();
+            assert_eq!(updates(&mut s, id).len() + deletes(&mut s, id).len(), 1, "{n} {cmd}: it can be changed all the same");
+            // (As a change made before its document's ETag was known.)
+            s.mailbox.event_changes[0].base.as_mut().unwrap().origin.change_key.clear();
+            let out = apply(&mut s, id, None, vec![read(vec![change("s.ics", "\"2\"", &of(&theirs))], false, true, "t2")]);
+            assert_eq!(out["kept"], json!(["Jour fixe"]), "{n} {cmd}");
+            assert!(updates(&mut s, id).is_empty() && deletes(&mut s, id).is_empty() && s.mailbox.event_changes.is_empty(), "{n} {cmd}");
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}

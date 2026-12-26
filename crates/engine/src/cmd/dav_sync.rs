@@ -688,7 +688,8 @@ fn changed_while_out(s: &mut Session, account: Id, id: Id, origin: Origin, offse
 /// took that, and what was changed here since goes up over it. Neither, and the change had no ETag
 /// to go with: it is given up and the owner told, and `true` says the server's version is taken
 /// in. One that has an ETag keeps it, and its server says whether it changed (412).
-fn settle_update(s: &mut Session, account: Id, id: Id, theirs: &Event, offset_at: &dyn Fn(i64) -> i32, took: &mut Took) -> bool {
+/// `own_days`: the occurrences the server has as events of their own, by the instants they had.
+fn settle_update(s: &mut Session, account: Id, id: Id, theirs: &Event, own_days: &[i64], offset_at: &dyn Fn(i64) -> i32, took: &mut Took) -> bool {
     let waiting = |c: &EventChange| c.account == account && c.kind == EventChangeKind::Update && c.event == id;
     let Some(at) = s.mailbox.event_changes.iter().position(waiting) else { return false };
     let has = |e: &Event| is_still(e, theirs, offset_at);
@@ -698,6 +699,13 @@ fn settle_update(s: &mut Session, account: Id, id: Id, theirs: &Event, offset_at
     // (The server has it as it is here already: nothing is left to send.)
     if same_here {
         took.told |= !has(base);
+        // (But a day deleted here that was changed there meanwhile stays, as an event of its own.)
+        let instant = |day: mailcraft_time::Date| {
+            if theirs.all_day { mailcraft_time::DateTime::at_midnight(day).to_timestamp(0) } else { theirs.occurrence_instant(day, offset_at) }
+        };
+        if theirs.exceptions.iter().any(|day| own_days.contains(&instant(*day)) && !base.exceptions.contains(day)) {
+            took.kept.push(base.title.clone());
+        }
         s.mailbox.event_changes.remove(at);
         return true;
     }
@@ -1942,6 +1950,7 @@ fn take_read(
             }
         }
         let gives = !fresh.is_empty();
+        let own_days: Vec<i64> = fresh.iter().filter(|(_, e)| !e.cancelled).filter_map(|(_, e)| e.origin.original).collect();
         let mut partly = false;
         for (key, mut event) in fresh {
             event.calendar = calendar;
@@ -1960,7 +1969,9 @@ fn take_read(
             tidy(&mut event);
             let size = text_size(&event);
             match here.get(&key).copied() {
-                Some(id) if pending.contains(&id) && !settle_update(s, account, id, &event, offset_at, took) => read_again(s, account, change, took),
+                Some(id) if pending.contains(&id) && !settle_update(s, account, id, &event, &own_days, offset_at, took) => {
+                    read_again(s, account, change, took);
+                }
                 Some(id) => {
                     event.id = id;
                     let old = s.mailbox.event(id).map_or(0, text_size);
@@ -2156,7 +2167,9 @@ fn tidy(event: &mut Event) {
         .filter(|c| matches!(c, '\n' | '\t') || !(c.is_control() || mailcraft_names::is_format(*c)))
         .take(MAX_NOTE)
         .collect();
-    event.uid = plain(&event.uid, MAX_KEY);
+    // (What is taken out of it leaves a mark: it is not the whole of it any more, [`is_still`].)
+    let mark = |c: char| if c.is_control() || mailcraft_names::is_format(c) { char::REPLACEMENT_CHARACTER } else { c };
+    event.uid = event.uid.chars().map(mark).take(MAX_KEY).collect();
     event.start_zone = plain(&event.start_zone, MAX_LINE);
     event.end_zone = plain(&event.end_zone, MAX_LINE);
     event.categories = event.categories.iter().filter_map(|c| mailcraft_names::incoming(c, MAX_LINE)).take(MAX_CATEGORIES).collect();
@@ -2191,9 +2204,11 @@ fn tidied(event: &Event) -> Event {
 }
 
 /// Whether what the server has now is `ours` as it was: the same event, by its `UID` (another
-/// program may have put another one at its address), that says the same.
+/// program may have put another one at its address), that says the same. Never by a `UID` that
+/// isn't kept whole ([`tidy`]): another's could have been cut to the same.
 fn is_still(ours: &Event, theirs: &Event, offset_at: &dyn Fn(i64) -> i32) -> bool {
-    same_uid(ours, theirs) && !super::remote::dav_differs(&tidied(ours), theirs, offset_at)
+    let whole = !theirs.uid.contains(char::REPLACEMENT_CHARACTER) && theirs.uid.chars().count() < MAX_KEY;
+    whole && same_uid(ours, theirs) && !super::remote::dav_differs(&tidied(ours), theirs, offset_at)
 }
 
 /// Whether two events are one by the `UID` they have on the server, as [`tidy`] leaves it. (Two
