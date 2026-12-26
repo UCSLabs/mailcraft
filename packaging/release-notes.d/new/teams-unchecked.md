@@ -1,0 +1,1 @@
+- A very long message or meeting description that MailCraft can't look through whole for a false Teams invitation says so: that a link sits far down in it, past what was checked, or, when it names Teams, that not all of it was checked ([#3038](https://github.com/GITHUB_REPOSITORY/issues/3038)).

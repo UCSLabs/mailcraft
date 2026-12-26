@@ -437,6 +437,14 @@ impl OnlineMeeting {
         (plain && named && parses()).then(|| format!("https://{rest}"))
     }
 
+    /// The host its link goes to, when it is said to be a Teams meeting's and that isn't Teams
+    /// (`None`: it goes there, hides where it goes, or claims nothing of the kind). A server says
+    /// what the meeting is; an invitation, and a file, may be anybody's word (#3038 review).
+    pub fn not_teams(&self) -> Option<String> {
+        let link = OnlineMeeting::clean_link(&self.join_url).filter(|_| self.provider == OnlineProvider::Teams)?;
+        crate::teams::goes_elsewhere(&link)
+    }
+
     /// The same meeting with a link that can be one, or with none.
     pub fn tidied(mut self) -> OnlineMeeting {
         self.join_url = OnlineMeeting::clean_link(&self.join_url).unwrap_or_default();
@@ -811,6 +819,39 @@ impl Event {
     /// The link to join it by, when it is held online and its server has given one.
     pub fn join_link(&self) -> Option<&str> {
         self.online.as_ref().map(|online| online.join_url.as_str()).filter(|link| !link.is_empty())
+    }
+
+    /// The link to join it by and the service it is held with: the link its server gave, and
+    /// for a meeting its server gave none (an Exchange server's, whose link is only in its body),
+    /// the Teams meeting's link its description holds ([`crate::teams::join_link_in`], #3038).
+    /// None when its description's links go to different meetings, or it isn't read whole
+    /// ([`crate::teams::joined_by`] says which), nor when the link claims to be Teams and isn't
+    /// ([`Event::not_teams`]).
+    /// Either is an `https` address, as it is written; one from the description only ever goes to
+    /// Teams, itself or through Safe Links or URL Defense, which it stays wrapped in.
+    pub fn link_to_join(&self) -> Option<(OnlineProvider, String)> {
+        if let Some(online) = &self.online
+            && let Some(link) = OnlineMeeting::clean_link(&online.join_url)
+        {
+            return online.not_teams().is_none().then_some((online.provider, link));
+        }
+        crate::teams::join_link_in(&self.description).map(|link| (OnlineProvider::Teams, link))
+    }
+
+    /// The host the link it would be joined by goes to, when that claims to be a Teams meeting's
+    /// and isn't: its server's or its file's ([`OnlineMeeting::not_teams`]), or where it has none,
+    /// its description's ([`crate::teams::false_join`]). There is no joining by it (#3038 review).
+    pub fn not_teams(&self) -> Option<String> {
+        match self.online.as_ref().filter(|online| OnlineMeeting::clean_link(&online.join_url).is_some()) {
+            Some(online) => online.not_teams(),
+            None => crate::teams::false_join(&self.description),
+        }
+    }
+
+    /// It is held online: its server says so, or its description holds a Teams meeting's link (one
+    /// meeting's: links to several say nothing of this one, #3038 review).
+    pub fn is_online(&self) -> bool {
+        self.online.is_some() || self.link_to_join().is_some()
     }
 
     /// Minutes from start to end; never negative.

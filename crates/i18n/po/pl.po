@@ -778,6 +778,12 @@ msgstr "Łącze zażądało nowej wiadomości, ale pisanej wiadomości nie udał
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
+msgid "A link far down wasn't checked."
+msgstr "Nie sprawdzono łącza znajdującego się daleko w dole."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "A link goes somewhere else."
 msgstr "Łącze prowadzi gdzie indziej."
 
@@ -13719,10 +13725,22 @@ msgid "Not Started"
 msgstr "Nierozpoczęte"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "To nie jest łącze do Teams."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
 msgstr "To nie jest data"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not all of it was checked."
+msgstr "Nie wszystko zostało sprawdzone."
 
 #. interface
 #: crates/ui-egui/src
@@ -14499,7 +14517,7 @@ msgid "Online Archive – {address}"
 msgstr "Archiwum online – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "Spotkanie online"
@@ -23740,6 +23758,18 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "Następnie uruchom ją dla poczty już znajdującej się w folderze {folder}"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."
+msgstr "Daleko w dole opisu tego spotkania jest łącze, za częścią, którą MailCraft sprawdził pod kątem fałszywego zaproszenia Teams."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this message, past what MailCraft checked for a false Teams invitation."
+msgstr "Daleko w dole tej wiadomości jest łącze, za częścią, którą MailCraft sprawdził pod kątem fałszywego zaproszenia Teams."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "There is no data folder to open here"
@@ -24810,6 +24840,30 @@ msgstr "To spotkanie zostało odwołane przez organizatora."
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "Kalendarz tego spotkania jest przechowywany na tym komputerze, który nie wie, kiedy inne osoby są zajęte: pokazywany jest tylko Twój własny kalendarz."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "Opis tego spotkania zawiera łącza do więcej niż jednego spotkania w Teams, więc nie wiadomo, do którego dołączyć. Wybierz właściwe w opisie."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "Opis tego spotkania jest zbyt długi, aby MailCraft sprawdził go w całości pod kątem fałszywego zaproszenia Teams."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+msgstr "Opis tego spotkania jest zbyt długi, aby odczytać go w całości, więc nie jest z niego pobierane żadne łącze do dołączenia."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "Łącze do dołączenia do tego spotkania prowadzi do {host}, a nie do Teams."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -24920,6 +24974,12 @@ msgstr "Ta wiadomość jest zaszyfrowana w sposób, którego MailCraft jeszcze n
 #, fuzzy
 msgid "This message is in Junk E-mail: delete it rather than unsubscribing."
 msgstr "Ta wiadomość jest w folderze Wiadomości-śmieci: usuń ją zamiast się wypisywać."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This message is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "Ta wiadomość jest zbyt długa, aby MailCraft sprawdził ją w całości pod kątem fałszywego zaproszenia Teams."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs

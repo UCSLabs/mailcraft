@@ -2344,7 +2344,7 @@ fn paint_marks(p: &Painter, item: &Item, look: &Look, right: f32, text_end: f32,
         x -= 14.0;
     }
     for (on, icon) in [
-        (item.ev.online.is_some(), "onlineMeeting"),
+        (item.ev.is_online(), "onlineMeeting"),
         (item.ev.private, "private"),
         (item.ev.is_meeting(), "meeting"),
         (item.ev.recurrence.is_some(), "recurrence"),
@@ -2545,8 +2545,11 @@ fn tooltip(ui: &mut Ui, item: &Item, twelve: bool, own: Option<&str>) {
         Importance::Low => state.push(tl!("Low importance")),
         Importance::Normal => {}
     }
-    if let Some(online) = &ev.online {
-        state.push(if online.provider == mailcraft_model::OnlineProvider::Teams { tl!("Teams meeting") } else { tl!("Online meeting") });
+    // (Its server says so, or its description holds a Teams meeting's link, #3038; not called Teams
+    // when its link only claims to be.)
+    if let Some(provider) = ev.online.as_ref().map(|online| online.provider).or_else(|| ev.link_to_join().map(|(provider, _)| provider)) {
+        let teams = provider == mailcraft_model::OnlineProvider::Teams && ev.not_teams().is_none();
+        state.push(if teams { tl!("Teams meeting") } else { tl!("Online meeting") });
     }
     if !state.is_empty() {
         line(ui, &state.join(" · "));
@@ -2624,9 +2627,9 @@ fn event_input(app: &mut MailApp, resp: Response, item: &Item, items: &[Item], t
     // (`may_alter` last: for an appointment it may read a file, and this is drawn at every frame.)
     let takes = !own && item.ev.origin.guest && item.ev.response_options.allow_proposals;
     let proposable = takes && mailcraft_engine::cmd::calendar::may_alter(&app.session, &item.ev).is_ok();
-    // The link to join an online meeting by, when its server gave one that is one.
-    let join = item.ev.join_link().and_then(mailcraft_model::OnlineMeeting::clean_link);
-    let online = item.ev.online.as_ref().map(|online| online.provider.label());
+    // The link to join an online meeting by, when its server gave one that is one, or its
+    // description holds a Teams meeting's (#3038); none that claims to be Teams and isn't.
+    let (online, join) = item.ev.link_to_join().map(|(provider, link)| (provider.label(), link)).unzip();
     // Somebody else's meeting can be answered from here; what the owner answered so far is ticked.
     let (invited, answered) = invitation(app, &item.ev);
     resp.context_menu(|ui| {

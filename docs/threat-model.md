@@ -294,7 +294,10 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   pane of each width and theme its `@media` rules tell apart), so that a
   deceptive link that only a narrow pane or a dark window shows is warned of too
   (`links_in_every_look`, AU3-14); a message with more looks than are checked is said to have
-  them (`linksUnchecked`, a caution), so that one past the last never passes in silence. Everything is bounded (so many characters of a name, a link's text or a
+  them (`linksUnchecked`, a caution), so that one past the last never passes in silence. So is a
+  message too long to be looked through whole for a false Teams invitation (its first 256 KB of
+  text), when a link sits in what is left or what was read names Teams (`teamsUnchecked`, a
+  caution, #3038); an event's description likewise, in its window. Everything is bounded (so many characters of a name, a link's text or a
   header, 1,000 links, 20 link warnings, 4 links named by one Safe Links address, edit distance
   only between names one character apart in length). An agent gets the warnings with `mail.get`
   as data, their details framed as message content. The owner can dismiss the banner (the cross at its right, `mail.dismissWarnings`, kept with the message as the kinds it held): a caution goes, a warning stays as a slim bar that opens again, and a kind that was not there brings the banner back. The command needs the owner (`Class::Settings`), so an agent cannot hide a warning.

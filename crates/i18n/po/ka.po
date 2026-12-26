@@ -775,6 +775,12 @@ msgstr "ბმულმა ახალი წერილი მოითხო
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
+msgid "A link far down wasn't checked."
+msgstr "ძალიან ქვემოთ მდებარე ბმული არ შემოწმებულა."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
 msgid "A link goes somewhere else."
 msgstr "ბმული სხვაგან მიდის."
 
@@ -13693,10 +13699,22 @@ msgid "Not Started"
 msgstr "არ დაწყებულა"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "ეს Teams-ის ბმული არ არის."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
 msgstr "თარიღი არ არის"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not all of it was checked."
+msgstr "ყველაფერი არ შემოწმებულა."
 
 #. interface
 #: crates/ui-egui/src
@@ -14473,7 +14491,7 @@ msgid "Online Archive – {address}"
 msgstr "ონლაინ არქივი – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "ონლაინ შეხვედრა"
@@ -23693,6 +23711,18 @@ msgid "Then run it over the mail already in {folder}"
 msgstr "შემდეგ გაშვება საქაღალდეში {folder} უკვე არსებულ ფოსტაზე"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this meeting's description, past what MailCraft checked for a false Teams invitation."
+msgstr "ამ შეხვედრის აღწერაში ძალიან ქვემოთ არის ბმული, იმ ნაწილის მიღმა, რომელიც MailCraft-მა Teams-ის ყალბ მოწვევაზე შეამოწმა."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "There is a link far down in this message, past what MailCraft checked for a false Teams invitation."
+msgstr "ამ წერილში ძალიან ქვემოთ არის ბმული, იმ ნაწილის მიღმა, რომელიც MailCraft-მა Teams-ის ყალბ მოწვევაზე შეამოწმა."
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "There is no data folder to open here"
@@ -24754,6 +24784,30 @@ msgstr "ეს შეხვედრა მისმა ორგანიზა
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "ამ შეხვედრის კალენდარი ამ კომპიუტერზე ინახება, რომელმაც არ იცის, როდის არიან სხვები დაკავებული: ნაჩვენებია მხოლოდ თქვენი კალენდარი."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "ამ შეხვედრის აღწერაში ერთზე მეტი Teams-ის შეხვედრის ბმულია, ამიტომ არ ჩანს, რომელს უნდა შეუერთდეთ. აირჩიეთ სწორი აღწერიდან."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's description is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "ამ შეხვედრის აღწერა ზედმეტად გრძელია იმისთვის, რომ MailCraft-მა ის სრულად შეამოწმოს Teams-ის ყალბ მოწვევაზე."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+msgstr "ამ შეხვედრის აღწერა ზედმეტად გრძელია სრულად წასაკითხად, ამიტომ მისგან შეერთების ბმული არ აიღება."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "ამ შეხვედრაზე შეერთების ბმული მიდის აქ: {host}, და არა Teams-ში."
+
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
@@ -24863,6 +24917,12 @@ msgstr "ეს წერილი დაშიფრულია ისე, რ�
 #, fuzzy
 msgid "This message is in Junk E-mail: delete it rather than unsubscribing."
 msgstr "ეს წერილი „არასასურველ ფოსტაშია“: გამოწერის გაუქმების ნაცვლად წაშალეთ."
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This message is too long for MailCraft to check all of it for a false Teams invitation."
+msgstr "ეს წერილი ზედმეტად გრძელია იმისთვის, რომ MailCraft-მა ის სრულად შეამოწმოს Teams-ის ყალბ მოწვევაზე."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs

@@ -73,6 +73,9 @@ mod signing_tests;
 pub mod subscription;
 pub mod sync;
 mod task;
+pub mod teams;
+#[cfg(test)]
+mod teams_tests;
 pub mod thread_index;
 pub mod unsubscribe;
 pub mod update;

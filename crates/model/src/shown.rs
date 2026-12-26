@@ -254,6 +254,15 @@ impl Message {
         self.shown_of(self.body.html.as_deref(), &self.body.text)
     }
 
+    /// The text one look of its HTML shows (`env`: a pane's width and theme), and not only what
+    /// every look does ([`mailcraft_html::shown_in`]): for a judgement of what the owner may be
+    /// looking at, never for what the message says. `None` when that look shows the text part, or
+    /// there is no HTML here.
+    pub fn html_shown_in(&self, env: &mailcraft_html::Env) -> Option<String> {
+        let html = self.body.html.as_deref()?;
+        mailcraft_html::shown_in(html, env, &self.body.text, CAN_DOWNLOAD, &|src: &str| part(self, src).map(is_picture_part))
+    }
+
     /// [`Message::shown_text`] of the body whose HTML is `html` and text part `text` (read from
     /// where they are kept), remembered as for the body in memory: the same body read from disk
     /// for the word index is found as worked out when it came.

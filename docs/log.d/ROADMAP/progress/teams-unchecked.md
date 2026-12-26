@@ -1,0 +1,1 @@
+| 2026-12-23 | #3038: a message, or a meeting's description, too long to be looked through whole for a false Teams invitation says so (`teamsUnchecked`): that a link sits far down, past what was checked, or that not all of it was checked when it names Teams. A long text with neither says nothing |

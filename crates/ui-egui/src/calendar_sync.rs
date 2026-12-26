@@ -749,7 +749,7 @@ pub(crate) mod testing {
                 if no_teams {
                     (outcome.online, outcome.error) = (Some(false), "the stand-in has no Teams".into());
                 } else {
-                    let join_url = format!("https://teams.example.org/l/meetup-join/{}", event.id);
+                    let join_url = format!("https://teams.microsoft.com/l/meetup-join/{}", event.id);
                     event.online = Some(mailcraft_model::OnlineMeeting { provider, join_url: join_url.clone() });
                     (outcome.online, outcome.join_url) = (Some(true), join_url);
                 }

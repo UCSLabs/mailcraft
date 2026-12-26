@@ -588,7 +588,7 @@ fn the_window_bar_sets_importance_response_options_and_teams() {
         let there = server.lock().unwrap().events.iter().find(|e| e.title == "Launch").cloned().unwrap();
         assert_eq!((there.importance, there.options.request_responses, there.options.allow_proposals), (Importance::High, true, false));
         let launch = named(&harness, "Launch");
-        let link = format!("https://teams.example.org/l/meetup-join/{}", there.id);
+        let link = format!("https://teams.microsoft.com/l/meetup-join/{}", there.id);
         assert_eq!((launch.importance, launch.join_link(), launch.response_options.allow_proposals), (Importance::High, Some(link.as_str()), false));
 
         // Opened again: the link to join by is shown as it is, with Join and Copy Link; the
@@ -670,7 +670,7 @@ fn right_click(harness: &mut Harness, pos: egui::Pos2) {
 #[test]
 fn the_menu_of_an_item_offers_what_can_be_done_with_a_meeting() {
     use mailcraft_model::remote::{CalendarsDownload, RemoteCalendar};
-    let link = "https://teams.example.org/l/meetup-join/g-1";
+    let link = "https://teams.microsoft.com/l/meetup-join/g-1";
     let online = mailcraft_model::OnlineMeeting { join_url: link.into(), ..Default::default() };
     let (mut harness, server) = served(vec![RemoteEvent { online: Some(online), ..board() }, event("e-1", "Physio", NOW + 18 * HOUR)]);
     // The account's server has a second calendar.

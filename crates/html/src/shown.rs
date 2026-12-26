@@ -111,7 +111,7 @@ pub fn shown_counted<'a>(html: Option<&str>, text: &'a str, can_download: bool, 
         envs
     };
     let read = envs.len().max(1);
-    let looks: Vec<Option<String>> = envs.iter().map(|env| html_shown_in(html, env, text, can_download, &part)).collect();
+    let looks: Vec<Option<String>> = envs.iter().map(|env| shown_in(html, env, text, can_download, &part)).collect();
     if looks.iter().all(Option::is_none) {
         return (whole(Cow::Borrowed(text)), read);
     }
@@ -169,7 +169,7 @@ fn lines_in_all(first: &str, others: &[&str]) -> (String, bool) {
 /// The text the pane of look `env` shows of the HTML, or `None` when it shows the text part
 /// ([`shows_html`]). Read without decoding the pictures written into the message, unless it has
 /// some: then as the pane reads it, decoding them, so that one it can't draw keeps its alt text.
-fn html_shown_in(html: &str, env: &Env, text: &str, can_download: bool, part: &impl Fn(&str) -> Option<bool>) -> Option<String> {
+pub fn shown_in(html: &str, env: &Env, text: &str, can_download: bool, part: &impl Fn(&str) -> Option<bool>) -> Option<String> {
     let mut blocks = crate::blocks::counted(html, env);
     let written = |blocks: &[Block]| images(blocks).iter().any(|b| matches!(&b.kind, BlockKind::Image { src, .. } if crate::data::is_data(src)));
     if written(&blocks) {

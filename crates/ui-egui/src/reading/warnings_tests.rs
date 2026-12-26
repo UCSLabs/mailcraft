@@ -36,6 +36,11 @@ fn mail(name: &str, email: &str, subject: &str, results: Option<&str>, html: Opt
 /// Avery's window on an IMAP account at Lumen, with Maya at Lumen and Lin at Harbor Works as
 /// contacts, and the Inbox holding a message for each warning.
 fn window() -> Window {
+    window_with(Vec::new())
+}
+
+/// [`window`], with `more` messages in the Inbox.
+fn window_with(more: Vec<Message>) -> Window {
     let mut s = Session::at(mailcraft_model::Mailbox::with_local_account("", ""), NOW, 0);
     let a = s
         .run("account.add", &json!({"email": "avery@lumen.example", "displayName": "Avery Quinn", "incoming": {"host": "imap.lumen.example"}}))
@@ -60,8 +65,19 @@ fn window() -> Window {
         mail("Maya Okafor", "maya@lumen.example", "Colleague", None, None),
         // A name that is another address, over an address longer than a name is shown (#2842).
         mail("billing@pay.example", LONG, "Long", None, None),
+        // A copy of a Teams invitation whose join link goes elsewhere (#3038).
+        mail(
+            "Maya Okafor",
+            "maya@lumen.example",
+            "Quarterly review",
+            None,
+            Some(
+                "<p>Agenda: the quarterly figures.</p><hr><p><b>Microsoft Teams meeting</b></p>\
+                 <p><a href=\"https://login.evil.example/join\">Click here to join the meeting</a></p><p>Meeting ID: 123 456 789 012</p>",
+            ),
+        ),
     ];
-    let new = new.into_iter().enumerate().map(|(i, m)| Message { uid: i as u32 + 1, ..m }).collect();
+    let new = new.into_iter().chain(more).enumerate().map(|(i, m)| Message { uid: i as u32 + 1, ..m }).collect();
     let result = SyncResult {
         account: a,
         folders: vec![FolderDelta {
@@ -123,6 +139,25 @@ fn a_warning_is_a_red_banner_with_its_reason() {
     let hidden = open(&mut harness, "Hidden");
     assert!(harness.state().hit.rect("senderWarnings", hidden).is_some());
     assert!(says(&harness, "The name of someone you know."));
+}
+
+/// A copy of a Teams invitation whose join link goes elsewhere, from a colleague: a red banner
+/// that names where the link goes (#3038).
+#[test]
+fn a_teams_invitation_whose_join_link_goes_elsewhere_is_a_warning() {
+    let mut harness = window();
+    let invitation = open(&mut harness, "Quarterly review");
+    assert!(harness.state().hit.rect("senderWarnings", invitation).is_some());
+    assert!(says(&harness, "This message may not be what it seems."));
+    assert!(says(&harness, "Not a Teams link."));
+    assert!(says(&harness, "This meeting's join link goes to login.evil.example, not to Teams."));
+    if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+        for theme in ["light", "dark"] {
+            harness.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+            harness.run_steps(3);
+            harness.render().unwrap().save(std::path::Path::new(&dir).join(format!("teams-message-{theme}.png"))).unwrap();
+        }
+    }
 }
 
 #[test]
@@ -261,6 +296,35 @@ fn an_address_keeps_its_end_and_a_name_its_start() {
     // A name is still cut at 60, keeping its start.
     let name = "B".repeat(80);
     assert_eq!(short(&name), format!("{}…", "B".repeat(59)));
+}
+
+/// A message too long to be looked through whole for a false Teams invitation: a notice in the
+/// colour of a caution, which says that a link sits far down when one does (#3038).
+#[test]
+fn a_long_message_says_what_was_not_checked() {
+    let long = |start: &str, end: &str| format!("<p>{start}</p>{}{end}", "<p>The figures of the quarter, line after line of them.</p>".repeat(6_000));
+    let far = long("The report.", "<p><a href=\"https://www.example.org/report\">The rest of it</a></p>");
+    let of = |subject: &str, html: &str| mail("Maya Okafor", "maya@lumen.example", subject, None, Some(html));
+    let mut harness =
+        window_with(vec![of("Report", &far), of("Minutes", &long("We meet on Microsoft Teams.", "")), of("Figures", &long("The report.", ""))]);
+    for (subject, lead, rest) in [
+        ("Report", "A link far down wasn't checked.", "There is a link far down in this message, past what MailCraft checked"),
+        ("Minutes", "Not all of it was checked.", "This message is too long for MailCraft to check all of it"),
+    ] {
+        let id = open(&mut harness, subject);
+        assert!(harness.state().hit.rect("senderWarnings", id).is_some(), "{subject}");
+        assert!(says(&harness, "Be careful with this message.") && says(&harness, lead) && says(&harness, rest), "{subject}");
+        assert!(!says(&harness, "Not a Teams link."), "{subject}");
+        if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+            for theme in ["light", "dark"] {
+                harness.state_mut().execute("ui.theme", json!({"value": theme})).unwrap();
+                harness.run_steps(4);
+                harness.render().unwrap().save(std::path::Path::new(&dir).join(format!("unchecked-{subject}-{theme}.png"))).unwrap();
+            }
+        }
+    }
+    let quiet = open(&mut harness, "Figures");
+    assert!(harness.state().hit.rect("senderWarnings", quiet).is_none());
 }
 
 /// The picture for the pull request, in both themes, when `MAILCRAFT_SHOTS_DIR` names a folder:

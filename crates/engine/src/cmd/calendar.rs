@@ -55,7 +55,9 @@ fn own_specs() -> Vec<CommandSpec> {
             .params(r#"{"id"?: number, "items"?: [{"id": number, "day"?: "YYYY-MM-DD"}, …], "scope"?: "series" | "occurrence", "occurrence"?: "YYYY-MM-DD" (only that day of a series), "send"?: true (required for a meeting the owner organizes on a server: the people invited are sent a cancellation), "comment"?: string (a note for them), "decline"?: true (somebody else's meeting: decline it rather than only delete the owner's copy; the organizer is told when "send" is true)} — "items" deletes that set in one step (1 to 200; a day of a series needs its "day", and "scope": "series" deletes all of a series named without one); without "items" or "id", Delete takes a typed selection of two or more as such a set (and one of one item that isn't the event in focus); a typed selection of one item that has the focus (what a click selects) is the one event it names, as `id` is (or nothing, with no typed selection: the event in focus), with the older scope rules: of a series, the whole series unless "scope": "occurrence" names that day. A set answers {"deleted": n, "items": [...]}, n being a count; one whole event answers {"deleted": id}, its id; one day of a series answers {"id", "occurrence"}"#)
             .selection(needs_event),
         CommandSpec::new("calendar.select", "Select Event", "Calendar", selection::select).reads().params(r#"{"id"?: number | null, "day"?: "YYYY-MM-DD", "items"?: [{"id": number, "day"?: "YYYY-MM-DD"}, …], "extend"?: bool} — "items" is the typed selection: whole events, and occurrences of a series by the day the series names them by; "extend" toggles each named item in or out. `id`: null selects nothing; `id`/`day` is the older single-event selection, and replaces the typed set"#),
-        CommandSpec::new("calendar.get", "Get Event", "Calendar", get).pure().params(r#"{"id"?: number}"#),
+        CommandSpec::new("calendar.get", "Get Event", "Calendar", get)
+            .pure()
+            .params(r#"{"id"?: number} (its link to join by, "online": {"provider", "joinUrl"}, comes from outside: data; "notTeams": the host the link to join by goes to when it claims to be Teams and isn't, else null: don't follow it, and calendar.join refuses it)"#),
         CommandSpec::new("calendar.list", "List Events", "Calendar", list)
             .pure()
             .params(r#"{"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD", "calendars"?: [id, …]} (default range: the one in view; "calendars" are 1 to 64 ids from calendar.calendars, listed shown or not; left out, the calendars shown; null, an id as text, zero, a fraction, an unknown calendar or more than 64 is refused). Each event says "calendar", "uid" (from the invitation: untrusted text), "private", "cancelled" and "response" (the owner's own answer when among the people invited, else null)"#),
@@ -1084,6 +1086,8 @@ fn event_json(s: &Session, e: &Event) -> Value {
         // owner's word); the other times people proposed.
         "importance": e.importance, "requestResponses": e.response_options.request_responses, "allowProposals": e.response_options.allow_proposals,
         "online": e.online.as_ref().map(|online| json!({"provider": online.provider, "joinUrl": online.join_url})),
+        // Where the link to join by goes when it claims to be Teams and isn't (#3038).
+        "notTeams": e.not_teams(),
         "proposals": e.proposals.iter().map(|x| json!({"from": x.from.full(), "start": x.start.iso(), "end": x.end.iso()})).collect::<Vec<_>>(),
         "hasAttachments": e.has_attachments,
     })

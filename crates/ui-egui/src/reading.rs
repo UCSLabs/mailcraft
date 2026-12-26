@@ -91,6 +91,7 @@ pub(crate) use signature::row_seal as signature_seal;
 pub(crate) use view::char_at;
 pub(crate) use view::{link_tip, on_light_page, page, wheel_zoom};
 pub(crate) use warnings::row_mark as warning_mark;
+pub(crate) use warnings::{not_teams as not_teams_said, teams_unchecked as teams_unchecked_said};
 
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
 use crate::{MailApp, icons};

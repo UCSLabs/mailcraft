@@ -468,8 +468,8 @@ fn spans_text(spans: &[Span]) -> String {
     out
 }
 
-/// Whether a link's text already is its address.
-fn says_where(text: &str, url: &str) -> bool {
+/// Whether a link's text already is its address: [`blocks_to_text`] then writes the text alone.
+pub fn says_where(text: &str, url: &str) -> bool {
     fn bare(s: &str) -> &str {
         let s = s.trim();
         let s = ["https://", "http://", "mailto:", "tel:"]
