@@ -402,8 +402,19 @@ impl Dialog {
         }
     }
 
+    /// The layer of the window it is shown in: where its Escape and Enter are asked for, and the
+    /// modal layer while it is open. Rules is a window the owner moves and sizes, of its own
+    /// ([`sized_window`]); the rest share one.
+    pub(crate) fn layer(&self) -> egui::LayerId {
+        match self {
+            Dialog::Form(Form::Rules(_)) => sized_layer("rules"),
+            _ => crate::keys::dialog_layer(),
+        }
+    }
+
     /// Whether it has something of its own open over it, which gets Escape and Enter before it
-    /// does ([`crate::keys`]): the recurrence editor of an appointment, Folder Size.
+    /// does ([`crate::keys`]): the recurrence editor of an appointment, Folder Size, Delete Rule's
+    /// question.
     pub(crate) fn inner_open(&self) -> bool {
         match self {
             Dialog::Form(form) => form.modal(),
@@ -2495,6 +2506,101 @@ pub(crate) fn window_in(ctx: &egui::Context, id: egui::Id, closable: bool, title
     open
 }
 
+/// The smallest a dialog the owner sizes ([`sized_window`]) is made, and the largest kept.
+pub(crate) const SIZED_MIN: [f32; 2] = [560.0, 360.0];
+const SIZED_MAX: [f32; 2] = [2400.0, 1600.0];
+
+/// A size kept for a dialog the owner sizes: within bounds, or 0 (its own) for one that isn't a
+/// size.
+pub(crate) fn sane_size(width: f32, height: f32) -> (f32, f32) {
+    let one = |v: f32, min: f32, max: f32| if v.is_finite() && v > 0.0 { v.clamp(min, max) } else { 0.0 };
+    (one(width, SIZED_MIN[0], SIZED_MAX[0]), one(height, SIZED_MIN[1], SIZED_MAX[1]))
+}
+
+/// The layer of a dialog the owner sizes ([`sized_window`]), where its keys are asked for: it is
+/// a window of its own, not [`crate::keys::dialog_layer`].
+pub(crate) fn sized_layer(name: &str) -> egui::LayerId {
+    egui::LayerId::new(egui::Order::Middle, egui::Id::unique(("sized_dialog", name)))
+}
+
+/// A dialog the owner moves by its title and makes larger or smaller by its edges and corners
+/// (Rules, as Outlook's Rules and Alerts is): it opens in the middle at `size` (0 for `own`, and
+/// never larger than the window), and what it holds fills it ([`crate::forms::kit::Host`]).
+/// Returns whether it is still open, and the size to keep when the owner has just made it
+/// another by an edge or a corner: what is shown on a side they dragged, and `size` on a side they
+/// didn't, or dragged back to where it was (which the window may have made smaller to fit).
+pub(crate) fn sized_window(
+    ctx: &egui::Context,
+    title: &str,
+    name: &str,
+    (size, own): (egui::Vec2, egui::Vec2),
+    add: impl FnOnce(&mut Ui),
+) -> (bool, Option<egui::Vec2>) {
+    let mut open = true;
+    let layer = sized_layer(name);
+    let id = layer.id;
+    let kept = size;
+    ctx.move_to_top(layer);
+    let screen = ctx.content_rect();
+    let min = vec2(SIZED_MIN[0], SIZED_MIN[1]).min(screen.size() - vec2(24.0, 24.0)).max(vec2(240.0, 160.0));
+    let wanted = vec2(if size.x > 0.0 { size.x } else { own.x }, if size.y > 0.0 { size.y } else { own.y });
+    let size = wanted.min(screen.size() - vec2(24.0, 48.0)).max(min);
+    let shown = egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
+        .id(id)
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(true)
+        .constrain(true)
+        .pivot(Align2::CENTER_CENTER)
+        .default_pos(screen.center() - vec2(0.0, 20.0))
+        .default_size(size)
+        .min_size(min)
+        .show(ctx, |ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            crate::forms::kit::hosted(crate::forms::kit::Host { id: 0, fill: true }, || add(ui));
+        });
+    let outer = shown.map(|r| r.response.rect.size());
+    // The owner's size is one they made by dragging one of egui's handles on the dialog's edges and
+    // corners: while one is dragged, or in the frame it is let go (egui shows a drag's last step a
+    // frame late), and as long as MailCraft's window keeps its size. It is measured from where the
+    // drag started, so a slow drag adds up, and on each side apart: a width or a height that ends
+    // more than half a point from where it started is theirs, and one that doesn't (the side not
+    // dragged, or dragged back) keeps the size kept for it before the drag. One the window forced
+    // on it (made smaller to fit, or left so when the window grew), or one a page opened by a click
+    // grew it to, is not theirs, and isn't kept. (The handles' names are egui's,
+    // `do_resize_interaction`: the tests that drag a corner pin the bottom right one's.) egui runs
+    // some frames twice and gives the events, and so the handle let go, to the first pass only:
+    // what the frame's first call decides holds for the rest of it.
+    let handles = egui::Id::unique(layer).with("edge_drag");
+    let on_edge = |dragged: Option<egui::Id>| {
+        dragged.is_some_and(|d| {
+            ["right", "left", "bottom", "top", "right_bottom", "right_top", "left_bottom", "left_top"].iter().any(|side| handles.with(side) == d)
+        })
+    };
+    // Where a drag starts: the size shown, the size kept, and the window's size. Taken afresh on
+    // every pass where no handle sizes the dialog.
+    let start_id = id.with("drag_start");
+    let start: Option<(egui::Vec2, egui::Vec2, egui::Vec2)> = ctx.data(|d| d.get_temp(start_id));
+    let steady = start.is_some_and(|(_, _, on)| on == screen.size());
+    let frame = (ctx.viewport_id(), ctx.cumulative_frame_nr());
+    let frame_id = id.with("sizing_frame");
+    let sizing = match ctx.data(|d| d.get_temp::<((egui::ViewportId, u64), bool)>(frame_id)) {
+        Some((decided, sizing)) if decided == frame => sizing && steady,
+        _ => steady && (on_edge(ctx.dragged_id()) || on_edge(ctx.drag_stopped_id())),
+    };
+    ctx.data_mut(|d| d.insert_temp(frame_id, (frame, sizing)));
+    let side = |now: f32, from: f32, before: f32| if (now - from).abs() > 0.5 { now } else { before };
+    let resized = outer
+        .zip(start)
+        .filter(|_| sizing)
+        .map(|(now, (from, before, _))| vec2(side(now.x, from.x, before.x), side(now.y, from.y, before.y)))
+        .filter(|size| *size != kept);
+    if let Some(now) = outer.filter(|_| !sizing) {
+        ctx.data_mut(|d| d.insert_temp(start_id, (now, kept, screen.size())));
+    }
+    (open, resized)
+}
+
 /// A row of buttons along the right edge, one button high and no more. (A right-to-left layout
 /// that centres its buttons otherwise takes all the height that is left, which leaves a gap
 /// above and below them in a dialog that has room to spare.)
@@ -2564,7 +2670,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     // something of its own over it, which get them first (#406). A held key is one press (#393):
     // its repeats don't close the dialog or press OK. (Enter's repeats are still in the input for
     // the boxes of several lines that type them.)
-    let layer = crate::keys::dialog_layer();
+    let layer = dialog.layer();
     let escape = crate::keys::escape(ctx, layer);
     let enter = crate::keys::enter(ctx, layer);
     let t = Tokens::get(ctx);
@@ -3397,6 +3503,28 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let account = *account;
             // (Escape doesn't answer it: closed with its close button, it is asked again next time.)
             close = crate::graph_switch::show(app, ctx, account);
+        }
+        // Rules: moved and sized by the owner, and kept at that size. Escape on the New rule page
+        // goes back to the lists, as Cancel does (as Escape in Outlook's Rules Wizard goes back
+        // to Rules and Alerts); on the lists it closes the dialog.
+        Dialog::Form(form) if matches!(form, Form::Rules(_)) => {
+            let title = form.title();
+            let mut done = false;
+            let kept = vec2(app.ui.rules_width, app.ui.rules_height);
+            let (open, sized) = sized_window(ctx, &title, "rules", (kept, vec2(form.width(), 640.0)), |ui| done = form.show(app, ui));
+            if let Some(size) = sized {
+                (app.ui.rules_width, app.ui.rules_height) = sane_size(size.x, size.y);
+            }
+            if !open {
+                form.closed(app);
+            }
+            let escaped = escape
+                && match form {
+                    // (Delete Rule's question over the lists takes it first.)
+                    Form::Rules(f) => !f.asking() && !f.back(),
+                    _ => true,
+                };
+            close = !open || done || escaped;
         }
         Dialog::Form(form) => {
             let title = form.title();
