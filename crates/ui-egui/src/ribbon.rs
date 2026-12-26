@@ -715,12 +715,12 @@ fn home_calendar(app: &MailApp) -> Tab {
             Item::small_menu("showAs", "showAs", "Show As", "Show As", Menu::ShowAs).at(3, 6),
             Item::small_menu("reminder", "reminder", "Reminder", "Reminder", Menu::Reminder).at(3, 6),
             Item::small("private", "Private", "Private", "calendar.private", no()).checked(private).at(3, 6),
-            Item::small("importanceHigh", "High Importance", "High Importance", "calendar.importance", matters(high, "high"))
+            Item::small(icons::high_importance(high), "High Importance", "High Importance", "calendar.importance", matters(high, "high"))
                 .key("calendar.importanceHigh")
                 .checked(high)
                 .at(3, 7)
                 .plain(),
-            Item::small("importanceLow", "Low Importance", "Low Importance", "calendar.importance", matters(low, "low"))
+            Item::small(icons::low_importance(low), "Low Importance", "Low Importance", "calendar.importance", matters(low, "low"))
                 .key("calendar.importanceLow")
                 .checked(low)
                 .at(3, 7)
@@ -850,9 +850,9 @@ fn home_tasks(app: &MailApp) -> Tab {
     let today = app.session.today();
     let to_friday = (4 - i64::from(today.weekday().index())).max(0);
     let due = |icon, label, tip, key, date: Value| Item::small(icon, label, tip, "tasks.edit", json!({"due": date})).key(key).under("followUp");
-    let weight = |icon, label, key, which: Importance, code: &str| {
+    let weight = |icon: fn(bool) -> &'static str, label, key, which: Importance, code: &str| {
         let on = importance == Some(which);
-        Item::small(icon, label, label, "tasks.edit", json!({"importance": if on { "normal" } else { code }})).key(key).checked(on).at(3, 5)
+        Item::small(icon(on), label, label, "tasks.edit", json!({"importance": if on { "normal" } else { code }})).key(key).checked(on).at(3, 5)
     };
     Tab::of(vec![
         g(
@@ -886,8 +886,8 @@ fn home_tasks(app: &MailApp) -> Tab {
             "Tags",
             vec![
                 Item::big_menu("categorize", "categorize", "Categorize", "Categorize", Menu::CategorizeTask).at(3, 4).plain(),
-                weight("highImportance", "High Importance", "tasks.importance.high", Importance::High, "high"),
-                weight("lowImportance", "Low Importance", "tasks.importance.low", Importance::Low, "low"),
+                weight(icons::high_importance, "High Importance", "tasks.importance.high", Importance::High, "high"),
+                weight(icons::low_importance, "Low Importance", "tasks.importance.low", Importance::Low, "low"),
             ],
         ),
         g("Current View", vec![Item::big_menu("filter", "filter", "Filter", "Filter Tasks", Menu::FilterTasks).at(4, 4)]),
@@ -1000,6 +1000,7 @@ pub(crate) fn basic_text(look: &Look) -> Vec<Item> {
 }
 
 fn message(app: &MailApp) -> Tab {
+    let follow_up = app.session.compose.as_ref().is_some_and(|c| c.follow_up.is_some());
     let importance = app.session.compose.as_ref().map(|c| c.importance);
     let read_receipt = app.session.compose.as_ref().is_some_and(|c| c.read_receipt);
     let delivery_receipt = app.session.compose.as_ref().is_some_and(|c| c.delivery_receipt);
@@ -1035,13 +1036,27 @@ fn message(app: &MailApp) -> Tab {
         g(
             "Tags",
             vec![
-                Item::small_menu("composeFollowUp", "flag", "Follow Up", "Follow Up", Menu::ComposeFollowUp).at(3, 3).plain(),
-                Item::small("highImportance", "High Importance", "High Importance", "compose.highImportance", no())
-                    .checked(importance == Some(Importance::High))
-                    .at(4, 4),
-                Item::small("lowImportance", "Low Importance", "Low Importance", "compose.lowImportance", no())
-                    .checked(importance == Some(Importance::Low))
-                    .at(4, 4),
+                Item::small_menu("composeFollowUp", if follow_up { "flag" } else { "flagOff" }, "Follow Up", "Follow Up", Menu::ComposeFollowUp)
+                    .at(3, 3)
+                    .plain(),
+                Item::small(
+                    icons::high_importance(importance == Some(Importance::High)),
+                    "High Importance",
+                    "High Importance",
+                    "compose.highImportance",
+                    no(),
+                )
+                .checked(importance == Some(Importance::High))
+                .at(4, 4),
+                Item::small(
+                    icons::low_importance(importance == Some(Importance::Low)),
+                    "Low Importance",
+                    "Low Importance",
+                    "compose.lowImportance",
+                    no(),
+                )
+                .checked(importance == Some(Importance::Low))
+                .at(4, 4),
                 Item::small("reply", "Direct Replies To", "Have replies sent to other addresses", "compose.replyTo", no()).at(4, 6),
                 Item::small("read", "Request a Read Receipt", "Ask to be told when the message is read", "compose.readReceipt", no())
                     .checked(read_receipt)
