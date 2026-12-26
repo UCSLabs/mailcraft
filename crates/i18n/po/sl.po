@@ -736,6 +736,18 @@ msgstr "Najprej se, kot vedno, zraven shrani kopija celotnega nabiralnika. Pošt
 msgid "A date"
 msgstr "Datum"
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A day of a series on a calendar server that was changed on its own can't be changed from here yet: change it on the server."
+msgstr "Posebej spremenjenega dneva niza na koledarskem strežniku od tu še ni mogoče spremeniti: spremenite ga na strežniku."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete it on the server."
+msgstr "Posebej spremenjenega dneva niza na koledarskem strežniku od tu še ni mogoče izbrisati: izbrišite ga na strežniku."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -843,6 +855,12 @@ msgstr "Srečanja ni mogoče premakniti v koledar drugega nabiralnika: vsi povab
 #, fuzzy
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "Srečanje se naenkrat posreduje največ {n} osebam."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "Sestanka na strežniku koledarja od tu še ni mogoče spremeniti: spremenite ga na strežniku."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -1011,12 +1029,6 @@ msgstr "Varne povezave s strežnikom ni bilo mogoče vzpostaviti. Vnesite naslov
 #, fuzzy
 msgid "A series and one of its days are both named; nothing was changed."
 msgstr "Poimenovana sta serija in eden njenih dni; nič ni bilo spremenjeno."
-
-#. what a command says
-#: crates/engine/src/cmd/remote.rs
-#, fuzzy
-msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
-msgstr "Serije ali srečanja na koledarskem strežniku od tod še ni mogoče spremeniti: spremenite na strežniku."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -14354,8 +14366,8 @@ msgstr "V Waylandu po vklopu te možnosti znova zaženite MailCraft. Potrebna st
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
-msgstr "Na koledarskem strežniku je od tod za zdaj mogoče spremeniti samo naslov, čas, kraj, opis, opomnik, kategorije in zasebnost sestanka: ostalo spremenite na strežniku."
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
+msgstr "Na strežniku koledarja je od tu zaenkrat mogoče spremeniti le naslov, čas, kraj, opis, opomnik, kategorije, zasebnost in ponavljanje sestanka: ostalo spremenite na strežniku."
 
 #. interface
 #: crates/ui-egui/src/senders.rs
@@ -14480,8 +14492,8 @@ msgstr "Ko ga strežnik sprejme, ga MailCraft hrani v shrambi poverilnic sistema
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
-msgstr "Enega dne serije na koledarskem strežniku od tod še ni mogoče izbrisati: izbrišite celotno serijo ali ta dan na strežniku."
+msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
+msgstr "Enega dneva niza na strežniku koledarja od tu še ni mogoče spremeniti posebej: spremenite celoten niz ali ta dan na strežniku."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -23049,6 +23061,12 @@ msgstr "Pošiljateljev strežnik teh slik očitno ne ponuja prek šifrirane pove
 msgid "The series needs a day to end by"
 msgstr "Niz potrebuje dan, do katerega traja"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "The series would start on a day it doesn't repeat on: choose another day, or change its repetition too."
+msgstr "Niz bi se začel na dan, ko se ne ponavlja: izberite drug dan ali spremenite tudi ponavljanje."
+
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
@@ -25196,6 +25214,12 @@ msgstr "Tega pravila ni mogoče hraniti na strežniku: {why}. Izvaja se v tem ra
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."
 msgstr "Ta niz je še na poti na strežnik računa. Spremenite enega od njegovih dni, ko bo tam (čez hip)."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "This series repeats by a rule MailCraft shows only in part, so its time and repetition can't be changed from here: do that on the server."
+msgstr "Ta niz se ponavlja po pravilu, ki ga MailCraft prikaže le delno, zato njegovega časa in ponavljanja od tu ni mogoče spremeniti: to storite na strežniku."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -35048,6 +35072,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "Serije ali srečanja na koledarskem strežniku od tod še ni mogoče spremeniti: spremenite na strežniku."
+
+#, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "Na koledarskem strežniku je od tod za zdaj mogoče spremeniti samo naslov, čas, kraj, opis, opomnik, kategorije in zasebnost sestanka: ostalo spremenite na strežniku."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "Enega dne serije na koledarskem strežniku od tod še ni mogoče izbrisati: izbrišite celotno serijo ali ta dan na strežniku."
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

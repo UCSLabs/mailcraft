@@ -251,7 +251,7 @@ fn tell_events(s: &mut Session, before: &[mailcraft_model::Event]) -> Result<(),
 
 /// Whether a change of `e`'s categories goes to its server ([`tell_events`]): its calendar may be
 /// changed there, and isn't a shared mailbox's. A calendar server's (#209 D6) only while
-/// changes go up ([`Session::dav_writes_on`]) and for what may change there from here: a series or a meeting keeps the old
+/// changes go up ([`Session::dav_writes_on`]) and for what may change there from here: a meeting keeps the old
 /// name on the server, as on a calendar this account may only read.
 pub(crate) fn told(s: &Session, e: &mailcraft_model::Event) -> bool {
     let mb = &s.mailbox;

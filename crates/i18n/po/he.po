@@ -729,6 +729,18 @@ msgstr "עותק של תיבת הדואר כולה נשמר לצידה תחיל�
 msgid "A date"
 msgstr "תאריך"
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A day of a series on a calendar server that was changed on its own can't be changed from here yet: change it on the server."
+msgstr "יום בסדרה בשרת יומן ששונה בנפרד עדיין אינו ניתן לשינוי מכאן: שנו אותו בשרת."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete it on the server."
+msgstr "יום בסדרה בשרת יומן ששונה בנפרד עדיין אינו ניתן למחיקה מכאן: מחקו אותו בשרת."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -836,6 +848,12 @@ msgstr "לא ניתן להעביר פגישה ללוח השנה של תיבת ד
 #, fuzzy
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "פגישה מועברת ל־{n} אנשים לכל היותר בבת אחת."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "עדיין אי אפשר לשנות מכאן פגישה בשרת יומן: שנה אותה בשרת."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -1004,12 +1022,6 @@ msgstr "לא ניתן היה ליצור חיבור מאובטח לשרת. יש �
 #, fuzzy
 msgid "A series and one of its days are both named; nothing was changed."
 msgstr "צוינו גם סדרה וגם אחד מימיה; דבר לא שונה."
-
-#. what a command says
-#: crates/engine/src/cmd/remote.rs
-#, fuzzy
-msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
-msgstr "עדיין לא ניתן לשנות מכאן סדרה או פגישה בשרת לוח שנה: יש לשנות אותה בשרת."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -14301,8 +14313,8 @@ msgstr "ב־Wayland, יש להפעיל מחדש את MailCraft לאחר הפעל
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
-msgstr "בשרת לוח שנה ניתן בינתיים לשנות מכאן רק את הכותרת, השעה, המיקום, התיאור, התזכורת, הקטגוריות והפרטיות של פעילות: את השאר יש לשנות בשרת."
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
+msgstr "בשרת יומן אפשר לשנות מכאן בינתיים רק את הכותרת, השעה, המיקום, התיאור, התזכורת, הקטגוריות, הפרטיות והחזרה של פגישה: שנה את השאר בשרת."
 
 #. interface
 #: crates/ui-egui/src/senders.rs
@@ -14427,8 +14439,8 @@ msgstr "לאחר שהשרת קיבל את הסיסמה, MailCraft שומר או�
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
-msgstr "עדיין לא ניתן למחוק מכאן יום אחד מסדרה בשרת לוח שנה: יש למחוק את הסדרה כולה, או את אותו יום בשרת."
+msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
+msgstr "עדיין אי אפשר לשנות מכאן יום אחד של סדרה בשרת יומן בנפרד: שנה את כל הסדרה, או את היום הזה בשרת."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -22968,6 +22980,12 @@ msgstr "נראה שהשרת של השולח אינו מציע את התמונו�
 msgid "The series needs a day to end by"
 msgstr "הסדרה דורשת תאריך סיום"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "The series would start on a day it doesn't repeat on: choose another day, or change its repetition too."
+msgstr "הסדרה הייתה מתחילה ביום שבו היא אינה חוזרת: בחרו יום אחר או שנו גם את החזרה."
+
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
@@ -25079,6 +25097,12 @@ msgstr "אי אפשר לשמור כלל זה בשרת: {why}. הוא פועל ב
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."
 msgstr "סדרה זו עדיין בדרכה לשרת של החשבון. ניתן לשנות את אחד הימים שלה ברגע שתגיע לשם (בעוד רגע)."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "This series repeats by a rule MailCraft shows only in part, so its time and repetition can't be changed from here: do that on the server."
+msgstr "סדרה זו חוזרת לפי כלל ש-MailCraft מציג רק בחלקו, ולכן אי אפשר לשנות מכאן את השעה והחזרה שלה: עשו זאת בשרת."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -34611,6 +34635,18 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "עדיין לא ניתן לשנות מכאן סדרה או פגישה בשרת לוח שנה: יש לשנות אותה בשרת."
+
+#, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "בשרת לוח שנה ניתן בינתיים לשנות מכאן רק את הכותרת, השעה, המיקום, התיאור, התזכורת, הקטגוריות והפרטיות של פעילות: את השאר יש לשנות בשרת."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "עדיין לא ניתן למחוק מכאן יום אחד מסדרה בשרת לוח שנה: יש למחוק את הסדרה כולה, או את אותו יום בשרת."
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

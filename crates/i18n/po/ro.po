@@ -733,6 +733,18 @@ msgstr "Mai întâi se salvează o copie a întregii cutii poștale lângă ea, 
 msgid "A date"
 msgstr "O dată"
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A day of a series on a calendar server that was changed on its own can't be changed from here yet: change it on the server."
+msgstr "O zi dintr-o serie modificată separat pe un server de calendar nu poate fi încă modificată de aici: modificați-o pe server."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A day of a series on a calendar server that was changed on its own can't be deleted from here yet: delete it on the server."
+msgstr "O zi dintr-o serie modificată separat pe un server de calendar nu poate fi încă ștearsă de aici: ștergeți-o pe server."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -840,6 +852,12 @@ msgstr "O întâlnire nu poate fi mutată în calendarul altei cutii poștale: t
 #, fuzzy
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "O întâlnire se redirecționează către cel mult {n} persoane odată."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "O întâlnire de pe un server de calendar nu poate fi încă modificată de aici: modificați-o pe server."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -1008,12 +1026,6 @@ msgstr "Nu s-a putut stabili o conexiune securizată cu serverul. Scrieți adres
 #, fuzzy
 msgid "A series and one of its days are both named; nothing was changed."
 msgstr "Sunt numite atât o serie, cât și una dintre zilele ei; nu s-a schimbat nimic."
-
-#. what a command says
-#: crates/engine/src/cmd/remote.rs
-#, fuzzy
-msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
-msgstr "O serie sau o ședință de pe un server de calendare nu poate fi încă modificată de aici: modificați-o pe server."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -14323,8 +14335,8 @@ msgstr "În Wayland, reporniți MailCraft după activarea acestei opțiuni. Sunt
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
-msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
-msgstr "Pe un server de calendare, deocamdată se pot modifica de aici doar titlul, ora, locul, descrierea, mementoul, categoriile și confidențialitatea unei programări: modificați restul pe server."
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories, privacy and repetition can be changed from here yet: change the rest on the server."
+msgstr "Pe un server de calendar se pot modifica deocamdată de aici doar titlul, ora, locul, descrierea, memento-ul, categoriile, confidențialitatea și repetarea unei programări: modificați restul pe server."
 
 #. interface
 #: crates/ui-egui/src/senders.rs
@@ -14449,8 +14461,8 @@ msgstr "După ce serverul o acceptă, MailCraft o păstrează în depozitul de a
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
-msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
-msgstr "O zi dintr-o serie de pe un server de calendare nu poate fi încă ștearsă de aici: ștergeți toată seria sau acea zi pe server."
+msgid "One day of a series on a calendar server can't be changed on its own from here yet: change the whole series, or that day on the server."
+msgstr "O zi a unei serii de pe un server de calendar nu poate fi încă modificată separat de aici: modificați întreaga serie sau acea zi pe server."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
@@ -23003,6 +23015,12 @@ msgstr "Serverul expeditorului nu pare să ofere aceste imagini printr-o conexiu
 msgid "The series needs a day to end by"
 msgstr "Seria are nevoie de o zi de încheiere"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "The series would start on a day it doesn't repeat on: choose another day, or change its repetition too."
+msgstr "Seria ar începe într-o zi în care nu se repetă: alegeți altă zi sau modificați și repetarea."
+
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
@@ -25132,6 +25150,12 @@ msgstr "Această regulă nu poate fi păstrată pe server: {why}. Rulează pe ac
 #, fuzzy
 msgid "This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."
 msgstr "Această serie este încă pe drum spre serverul contului. Modificați una dintre zilele ei după ce ajunge acolo (imediat)."
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+#, fuzzy
+msgid "This series repeats by a rule MailCraft shows only in part, so its time and repetition can't be changed from here: do that on the server."
+msgstr "Această serie se repetă după o regulă pe care MailCraft o afișează doar parțial, așa că ora și repetarea nu pot fi modificate de aici: faceți asta pe server."
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -34821,6 +34845,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+#~ msgstr "O serie sau o ședință de pe un server de calendare nu poate fi încă modificată de aici: modificați-o pe server."
+
+#, fuzzy
+#~ msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+#~ msgstr "Pe un server de calendare, deocamdată se pot modifica de aici doar titlul, ora, locul, descrierea, mementoul, categoriile și confidențialitatea unei programări: modificați restul pe server."
+
+#, fuzzy
+#~ msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+#~ msgstr "O zi dintr-o serie de pe un server de calendare nu poate fi încă ștearsă de aici: ștergeți toată seria sau acea zi pe server."
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
