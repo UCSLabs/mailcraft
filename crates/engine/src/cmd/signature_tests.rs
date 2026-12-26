@@ -1116,3 +1116,59 @@ fn an_expanded_draft_prefix_that_would_be_truncated_leaves_the_saved_draft_intac
     assert!(s.run("compose.saveDraft", &json!({})).is_err());
     assert_eq!(s.mailbox.message(draft).unwrap().body, saved);
 }
+
+/// #1652: an HTML signature is not saved with a picture that is a file on this computer, which
+/// would be missing from every message without a word.
+#[test]
+fn an_html_signature_with_a_picture_from_a_file_is_refused_when_it_is_saved() {
+    let html = |src: &str| format!("<p>Avery Quinn</p><img src=\"{src}\" alt=\"Lumen Studio\">");
+    for src in ["logo.png", "file:///home/avery/logo.png", r"C:\Signatures\logo.png"] {
+        // One that isn't open is saved as it is changed.
+        let mut s = session();
+        run(&mut s, "signature.html", json!({"name": "Standard", "html": "<p>Avery</p>"}));
+        let before = s.mailbox.signature("Standard").cloned();
+        let refused = s.run("signature.html", &json!({"name": "Standard", "html": html(src)})).unwrap_err().to_string();
+        assert!(refused.contains(src), "{refused}");
+        assert_eq!(s.mailbox.signature("Standard").cloned(), before);
+
+        // The open one can hold it while it is written, and not be saved.
+        run(&mut s, "signature.open", json!({"name": "Standard"}));
+        run(&mut s, "signature.html", json!({"html": html(src)}));
+        let refused = s.run("signature.save", &json!({})).unwrap_err().to_string();
+        assert!(refused.contains(src), "{refused}");
+        assert_eq!(s.mailbox.signature("Standard").cloned(), before);
+        let open = s.signature_edit.as_ref().unwrap();
+        assert!(open.dirty && open.signature.html() == Some(html(src).as_str()), "what was written is still there");
+
+        // Put right, or made rich text, it is saved.
+        let mut rich = s.signature_edit.clone();
+        run(&mut s, "signature.html", json!({"html": html("https://lumen.example/logo.png")}));
+        run(&mut s, "signature.save", json!({}));
+        std::mem::swap(&mut s.signature_edit, &mut rich);
+        run(&mut s, "signature.html", json!({"html": null}));
+        run(&mut s, "signature.save", json!({}));
+        assert!(s.mailbox.signature("Standard").unwrap().html().is_none());
+    }
+}
+
+/// A picture's address is said at a length that can be read, without what isn't seen of it.
+#[test]
+fn a_refused_picture_is_named_in_a_few_words() {
+    let why = super::signature::file_picture(&format!("<img src=\"a\u{202e}{}.png\">", "é".repeat(500))).unwrap().to_string();
+    assert!(why.contains(&format!("\"a{}…\"", "é".repeat(79))), "{why}");
+}
+
+/// One saved before that was refused still starts a message, and the message goes out.
+#[test]
+fn a_signature_saved_with_a_picture_from_a_file_still_goes_out() {
+    let mut s = session();
+    let old = s.mailbox.signatures.iter_mut().find(|x| x.name == "Standard").unwrap();
+    let words = old.body().clone();
+    old.set_html(Some("<p><b>Avery Quinn</b></p><img src=\"logo.png\">".into())).unwrap();
+    assert_eq!(old.body(), &words);
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "body": "Hello"}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    let id = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let sent = s.mailbox.message(id).unwrap().body.html.clone().unwrap();
+    assert!(sent.contains("<b>Avery Quinn</b>") && !sent.contains("logo.png"), "{sent}");
+}

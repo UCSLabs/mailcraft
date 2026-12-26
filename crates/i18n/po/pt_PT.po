@@ -23436,6 +23436,12 @@ msgid "The signature couldn't be saved: {why}. Close again to leave it unsaved."
 msgstr "A assinatura não pôde ser guardada: {why}. Feche de novo para deixá-la sem guardar."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The signature couldn't be saved: {why}. Leave this page again to discard its changes."
+msgstr "A assinatura não pôde ser guardada: {why}. Saia desta página de novo para rejeitar as alterações."
+
+#. interface
 #: crates/ui-egui/src/signature_files.rs
 #, fuzzy
 msgid "The signature file could not be read."
@@ -30830,6 +30836,12 @@ msgstr "a pasta pai pertence a outra conta"
 #, fuzzy
 msgid "the pasted items would land outside the years a calendar can hold"
 msgstr "os itens colados cairiam fora dos anos que um calendário pode guardar"
+
+#. what a command says
+#: crates/engine/src/cmd/signature.rs
+#, fuzzy
+msgid "the picture \"{picture}\" is a file on this computer and can't go with the signature: give its address on the web, or embed it as Base64"
+msgstr "a imagem \"{picture}\" é um ficheiro deste computador e não pode ir com a assinatura: indique o endereço dela na Web ou incorpore-a como Base64"
 
 #. what a command says
 #: crates/mobile/src/message.rs

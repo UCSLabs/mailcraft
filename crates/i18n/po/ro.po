@@ -23478,6 +23478,12 @@ msgid "The signature couldn't be saved: {why}. Close again to leave it unsaved."
 msgstr "Semnătura nu a putut fi salvată: {why}. Închideți din nou pentru a o lăsa nesalvată."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The signature couldn't be saved: {why}. Leave this page again to discard its changes."
+msgstr "Semnătura nu a putut fi salvată: {why}. Părăsiți din nou această pagină pentru a renunța la modificări."
+
+#. interface
 #: crates/ui-egui/src/signature_files.rs
 #, fuzzy
 msgid "The signature file could not be read."
@@ -30893,6 +30899,12 @@ msgstr "dosarul părinte aparține altui cont"
 #, fuzzy
 msgid "the pasted items would land outside the years a calendar can hold"
 msgstr "elementele lipite ar ajunge în afara anilor pe care îi poate cuprinde un calendar"
+
+#. what a command says
+#: crates/engine/src/cmd/signature.rs
+#, fuzzy
+msgid "the picture \"{picture}\" is a file on this computer and can't go with the signature: give its address on the web, or embed it as Base64"
+msgstr "imaginea „{picture}” este un fișier de pe acest computer și nu poate fi trimisă cu semnătura: indicați adresa ei web sau încorporați-o ca Base64"
 
 #. what a command says
 #: crates/mobile/src/message.rs
