@@ -360,3 +360,61 @@ fn replies_turned_off_and_on_again_are_the_ones_there_were() {
     let known = written(&mut s, account, &change)["known"].clone();
     assert_eq!((&known["external"], &known["audience"]), (&json!("Away until Monday."), &json!("none")));
 }
+
+/// A second computer, or this one after a reinstall, keeps no digest of the script (#2107): one
+/// that is byte for byte what MailCraft writes is MailCraft's all the same, with the addresses it
+/// names itself, and is shown and changed without a question. Anything else is still left alone.
+#[test]
+fn mailcrafts_script_written_on_another_computer_is_known_as_its_own() {
+    // The first computer, which knows an alias this one doesn't.
+    let (mut first, account) = session();
+    first
+        .mailbox
+        .account_mut(account)
+        .unwrap()
+        .sender_addresses
+        .push(mailcraft_model::SenderAddress { email: "ada.lovelace@example.org".into(), ..Default::default() });
+    read(&mut first, account, state(&ALL, None, None));
+    for (params, status) in [
+        (json!({"status": "alwaysEnabled", "internal": "Back \"Monday\".\nAda", "external": "Away.", "audience": "all"}), "alwaysEnabled"),
+        (json!({"status": "alwaysEnabled", "internal": "", "external": "Kept.", "audience": "none"}), "alwaysEnabled"),
+        (
+            json!({"status": "scheduled", "start": "2026-11-24T08:00:00Z", "end": "2026-12-01T08:00:00Z", "internal": "In.", "audience": "all"}),
+            "scheduled",
+        ),
+        (json!({"status": "disabled", "internal": "Back Monday.", "external": "Away.", "audience": "all"}), "disabled"),
+    ] {
+        let mut params = params;
+        params["account"] = json!(account);
+        let change = run(&mut first, "account.setAutomaticReplies", params);
+        let text = change["sieve"]["text"].as_str().unwrap().to_string();
+        written(&mut first, account, &change);
+
+        let (mut second, account) = session();
+        assert_eq!(second.mailbox.account(account).unwrap().sieve_written, "");
+        let answer = read(&mut second, account, state(&ALL, Some(SCRIPT_NAME), Some(&text)));
+        assert_eq!((&answer["changedElsewhere"], &answer["known"]["status"]), (&json!(false), &json!(status)), "{text}");
+        // The next change here is written over exactly that script.
+        let change = run(&mut second, "account.setAutomaticReplies", json!({"account": account, "status": "disabled"}));
+        assert_eq!(change["sieve"]["lastWritten"], digest(&text));
+        // And the first computer knows the second's script in turn, though it kept another digest.
+        let theirs = change["sieve"]["text"].as_str().unwrap().to_string();
+        written(&mut second, account, &change);
+        let answer = read(&mut first, account, state(&ALL, None, Some(&theirs)));
+        assert_eq!(answer["changedElsewhere"], false, "{theirs}");
+
+        // One byte more, or a reply that goes out changed by hand (its handle no longer its
+        // text's), and it is somebody's change: left alone. (A text only kept in a comment and
+        // changed there is still all MailCraft's script says, and nothing of anyone's is lost.)
+        let by_hand = if status == "disabled" { text.clone() } else { text.replacen("Monday", "Friday", 1).replacen("In.", "Out.", 1) };
+        for changed in [format!("{text} "), by_hand, text.replacen("# MailCraft", "#  MailCraft", 1), format!("{text}keep;\r\n")] {
+            if changed == text {
+                continue;
+            }
+            let (mut second, account) = session();
+            let answer = read(&mut second, account, state(&ALL, Some(SCRIPT_NAME), Some(&changed)));
+            assert_eq!((&answer["changedElsewhere"], &answer["known"]), (&json!(true), &Value::Null), "{changed}");
+            assert_eq!(second.mailbox.account(account).unwrap().sieve_written, "");
+        }
+    }
+}

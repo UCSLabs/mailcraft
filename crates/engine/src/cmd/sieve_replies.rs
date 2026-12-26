@@ -10,7 +10,8 @@
 //! and `sync.applySieve` takes in what the server has and what became of a write.
 //!
 //! **Nothing of the owner's is written over.** The script is MailCraft's only while its digest is
-//! the one kept: one changed or removed elsewhere is left alone, and the replies can't be changed
+//! the one kept, or while it is byte for byte what MailCraft writes (another computer's MailCraft
+//! wrote it, [`crate::sieve::read_own`]): one changed or removed elsewhere is left alone, and the replies can't be changed
 //! from here until the owner sorts it out ([`CHANGED_ELSEWHERE`]). Another script the owner has
 //! active stays active: MailCraft's is written beside it and the window says so (`active`).
 //!
@@ -23,7 +24,7 @@ use serde_json::{Value, json};
 
 use super::auto_replies::{Known, NOT_READ, known_json, reply_param, time_param};
 use super::{bad, fail};
-use crate::sieve::{MAX_SCRIPT, Owner, SCRIPT_NAME, Vacation, digest, read_vacation, vacation_script};
+use crate::sieve::{MAX_SCRIPT, Owner, SCRIPT_NAME, Vacation, digest, read_own, read_vacation, vacation_script};
 use crate::{CmdResult, CommandSpec, Session, p};
 
 /// Why an IMAP account's replies can't be set: its server keeps no Sieve scripts with replies.
@@ -223,20 +224,22 @@ fn keep_written(s: &mut Session, account: Id, v: &Value) -> Result<(), crate::Cm
     let result = written.get("result").and_then(Value::as_str).unwrap_or_default();
     let text = written.get("text").and_then(Value::as_str).filter(|t| t.len() <= MAX_SCRIPT);
     match (result, text) {
-        ("done" | "anotherActive", Some(text)) => {
-            let kept = digest(text);
-            let a = s.mailbox.account_mut(account).map_err(|e| fail(e.to_string()))?;
-            if a.sieve_written != kept {
-                a.sieve_written = kept;
-                // What the server was told can't be undone there.
-                s.forget_history();
-                s.mailbox_changed();
-            }
-            Ok(())
-        }
+        ("done" | "anotherActive", Some(text)) => keep_digest(s, account, digest(text)),
         ("changedElsewhere", _) => Ok(()),
         _ => Err(bad("`written` is {\"result\": \"done\"|\"anotherActive\"|\"changedElsewhere\", \"text\"}")),
     }
+}
+
+/// Keeps `kept` as the digest of MailCraft's script on `account`'s server.
+fn keep_digest(s: &mut Session, account: Id, kept: String) -> Result<(), crate::CmdError> {
+    let a = s.mailbox.account_mut(account).map_err(|e| fail(e.to_string()))?;
+    if a.sieve_written != kept {
+        a.sieve_written = kept;
+        // What the server was told, or has, can't be undone there.
+        s.forget_history();
+        s.mailbox_changed();
+    }
+    Ok(())
 }
 
 fn apply_command(s: &mut Session, v: &Value) -> CmdResult {
@@ -276,6 +279,16 @@ fn apply_command(s: &mut Session, v: &Value) -> CmdResult {
     let vacation = match (script, kept.as_deref()) {
         (None, None) => Some(None),
         (Some(text), Some(kept)) if digest(text) == kept => read_vacation(text).map(Some),
+        // Or not the one kept here, yet byte for byte what MailCraft writes (#2107): written by
+        // MailCraft on another computer, or before a reinstall. It is kept as the one written,
+        // so that the replies are shown and changed here without a question.
+        (Some(text), _) => match read_own(text) {
+            Some(own) => {
+                keep_digest(s, account, digest(text))?;
+                Some(Some(own))
+            }
+            None => None,
+        },
         _ => None,
     };
     let changed_elsewhere = vacation.is_none();

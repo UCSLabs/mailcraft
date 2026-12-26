@@ -13,8 +13,10 @@
 //! same grammar read back, bounded, and is what the tests check every script against.
 //!
 //! **What is read back** is only ever the shape MailCraft writes ([`read_vacation`]); a script
-//! that has another shape, or was changed elsewhere, is not taken for MailCraft's own (the host
-//! compares its digest with the one kept, `mailcraft_model::SieveKept`).
+//! that has another shape, or was changed elsewhere, is not taken for MailCraft's own: it is
+//! MailCraft's when its digest is the one kept (`mailcraft_model::SieveKept`), or when it is
+//! byte for byte what MailCraft writes for what it says ([`read_own`]), as one another computer
+//! wrote is.
 
 use std::ops::Range;
 
@@ -521,6 +523,24 @@ fn indented(body: &str) -> String {
 /// The Automatic Replies a script MailCraft wrote holds, read back through [`tokens`]; `None` for
 /// a script that isn't one of MailCraft's shape.
 pub fn read_vacation(script: &str) -> Option<Vacation> {
+    read_with_owner(script).map(|(vacation, _)| vacation)
+}
+
+/// The replies of a script that is byte for byte what MailCraft writes for them, for the owner
+/// the script itself names: MailCraft's own, whichever computer wrote it (#2107). The addresses
+/// are the script's, not this computer's, which may know other aliases. `None` for any other
+/// text, one MailCraft wrote and somebody changed too.
+pub fn read_own(script: &str) -> Option<Vacation> {
+    let (vacation, owner) = read_with_owner(script)?;
+    (vacation_script(&vacation, &owner) == script).then_some(vacation)
+}
+
+/// Most addresses read back from one `:addresses`.
+const MAX_ADDRESSES: usize = 256;
+
+/// [`read_vacation`], with the owner the script names: the domain its `address` test compares
+/// with and the `:addresses` of its first `vacation`.
+fn read_with_owner(script: &str) -> Option<(Vacation, Owner)> {
     if !script.starts_with(HEADER) {
         return None;
     }
@@ -534,6 +554,7 @@ pub fn read_vacation(script: &str) -> Option<Vacation> {
         external: String::new(),
         audience: ExternalAudience::None,
     };
+    let mut owner = Owner::default();
     let mut replies = 0;
     let mut kept_audience = false;
     for c in &lexed.comments {
@@ -574,6 +595,12 @@ pub fn read_vacation(script: &str) -> Option<Vacation> {
                 let args = tokens.get(at.checked_add(1)?..end)?;
                 let handle = args.iter().position(|t| *t == Tok::Tag("handle".into())).and_then(|i| args.get(i.checked_add(1)?));
                 let Some(Tok::Str(text)) = args.last() else { return None };
+                if owner.addresses.is_empty()
+                    && let Some(list) = args.iter().position(|t| *t == Tok::Tag("addresses".into())).and_then(|i| args.get(i.checked_add(2)?..))
+                {
+                    let named = list.iter().take_while(|t| **t != Tok::Punct(']')).take(MAX_ADDRESSES);
+                    owner.addresses = named.filter_map(|t| if let Tok::Str(a) = t { Some(a.clone()) } else { None }).collect();
+                }
                 match handle {
                     Some(Tok::Str(h)) if is_handle(h, INSIDE) => vacation.internal = text.clone(),
                     Some(Tok::Str(h)) if is_handle(h, OUTSIDE) => {
@@ -584,6 +611,13 @@ pub fn read_vacation(script: &str) -> Option<Vacation> {
                 }
                 replies += 1;
                 at = end;
+            }
+            Tok::Ident(word) if word == "address" => {
+                // address :domain :is "from" "<domain>"
+                if let Some([Tok::Tag(_), Tok::Tag(_), Tok::Str(_), Tok::Str(domain)]) = tokens.get(at.checked_add(1)?..at.checked_add(5)?) {
+                    owner.domain = domain.clone();
+                }
+                at = at.checked_add(1)?;
             }
             Tok::Ident(word) if word == "currentdate" => {
                 // currentdate :zone "+0000" :value "ge"|"lt" "iso8601" "<time>"
@@ -609,5 +643,5 @@ pub fn read_vacation(script: &str) -> Option<Vacation> {
         (_, Some(_), Some(_)) => AutoReplyStatus::Scheduled,
         _ => AutoReplyStatus::AlwaysEnabled,
     };
-    Some(vacation)
+    Some((vacation, owner))
 }
