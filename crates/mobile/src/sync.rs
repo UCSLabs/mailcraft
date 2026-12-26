@@ -24,9 +24,12 @@ use std::time::{Duration, Instant};
 
 use mailcraft_engine::Session;
 use mailcraft_engine::arrivals::{self, Arrival, InboxMark};
-use mailcraft_engine::sync_driver::{ClientIds, server_accounts};
+use mailcraft_engine::sync_driver::{ClientIds, SignInFor, server_accounts};
 use mailcraft_host::sync::{Adopted, Context, Left, PasswordKept, SendReceive, Step, Taken};
-use mailcraft_host::{Host, NetworkState, SecretStore as HostSecretStore, secrets::secret_key};
+use mailcraft_host::{
+    Host, NetworkState, SecretStore as HostSecretStore,
+    secrets::{mail_password_key, secret_key},
+};
 use mailcraft_model::secret::Secret;
 use mailcraft_model::sync::Tokens;
 use mailcraft_model::{AccountKind, Id};
@@ -333,7 +336,7 @@ fn mail_pending(session: &Session, running: Option<u64>, account: u64) -> bool {
 /// The names `a`'s sign-in may be kept under in the credential store: its refresh token's (and one's
 /// set aside when its address was changed), its password's and its outgoing server's own.
 pub(crate) fn secret_names(a: &mailcraft_model::Account) -> [String; 4] {
-    ["refresh", "renamed", "password", "smtp"].map(|kind| secret_key(kind, a))
+    [secret_key("refresh", a), secret_key("renamed", a), mail_password_key("password", a), mail_password_key("smtp", a)]
 }
 
 /// The account a pull for `only` brings: that account; a shared mailbox's owner (the phone reads
@@ -559,7 +562,7 @@ impl SyncHost {
     pub(crate) fn password_refused(&self, inner: &mut Inner, session: &Session, account: u64, used: &Secret) {
         let secrets = self.host.platform().secrets();
         let ctx = self.context(session, secrets.as_deref());
-        if inner.sr.password_refused(session, &ctx, account, used) && inner.needs_sign_in.insert(account) {
+        if inner.sr.password_refused(session, &ctx, account, SignInFor::Background, used) && inner.needs_sign_in.insert(account) {
             self.sink.push(Event::SignInNeeded { account });
         }
     }
@@ -822,14 +825,14 @@ impl SyncHost {
         let mut needs_sign_in = inner.needs_sign_in.clone();
         let store = self.host.platform().secrets();
         let remember = self.remember.load(Ordering::Relaxed);
-        for a in session.mailbox.accounts.iter().filter(|a| !inner.sr.holds_sign_in(a.id)) {
-            let kind = match a {
-                a if crate::mail_accounts::with_password(a) => "password",
-                a if crate::google::is_google(a) => "refresh",
+        for a in session.mailbox.accounts.iter().filter(|a| !inner.sr.holds_sign_in(a)) {
+            let key = match a {
+                a if crate::mail_accounts::with_password(a) => mail_password_key("password", a),
+                a if crate::google::is_google(a) => secret_key("refresh", a),
                 _ => continue,
             };
             let kept = match store.as_deref() {
-                Some(store) if remember => store.read(&secret_key(kind, a)).map(|p| p.is_some_and(|p| !p.is_empty())),
+                Some(store) if remember => store.read(&key).map(|p| p.is_some_and(|p| !p.is_empty())),
                 _ => Ok(false),
             };
             if matches!(kept, Ok(false)) {
@@ -843,11 +846,10 @@ impl SyncHost {
         // password and hasn't taken back: that outlives the process, and stands while mail waits for it.
         let mut accounts = Vec::new();
         for a in &session.mailbox.accounts {
-            let mut messages = inner.last_errors.get(&a.id).cloned().unwrap_or_default();
+            // (A shared mailbox's run is its owner's.)
+            let mut messages = inner.last_errors.get(&a.shared_of.unwrap_or(a.id)).cloned().unwrap_or_default();
             for said in session.sign_in_troubles(a.id) {
-                if !messages.contains(&said) {
-                    add_error(&mut messages, said);
-                }
+                add_error(&mut messages, said);
             }
             // (The phone has no field for an outgoing password of its own.)
             let question = session.password_question(a.id).filter(|(outgoing, _)| !outgoing || !a.outgoing_own_sign_in);
@@ -951,9 +953,12 @@ impl SyncHost {
             // that a pull brings the mail asked for, a new account's first round isn't left for the
             // next one and a background run covers what it would have alone. The owner's go first
             // (and are asked as the owner asks: a sign-in that is needed is said); the rest go at
-            // the end, a background run's quietly. The run under way is never started twice.
-            let running = inner.sr.running_account();
-            let queue = &mut session.driver.round.queue;
+            // the end, quietly: nobody asked for them. The run under way is never started twice, but one
+            // that only sends or tells the server what changed is followed by one that brings the mail.
+            let running = inner.sr.bringing_account();
+            let round = &mut session.driver.round;
+            round.push_only_next.retain(|a| !supported.contains(a));
+            let queue = &mut round.queue;
             if release {
                 queue.retain(|(a, _)| !supported.contains(a));
                 for id in supported.iter().rev().filter(|id| running != Some(**id)) {
@@ -962,7 +967,7 @@ impl SyncHost {
             } else {
                 for id in &supported {
                     if running != Some(*id) && !queue.iter().any(|(a, _)| a == id) {
-                        queue.push_back((*id, waiter.is_some()));
+                        queue.push_back((*id, true));
                     }
                 }
             }
@@ -998,7 +1003,7 @@ impl SyncHost {
         let round = &session.driver.round;
         let kept: Vec<u64> = inner.pulled.iter().copied().filter(|a| round.is_queued(*a)).collect();
         inner.sr.stop(session);
-        session.driver.round.queue.clear();
+        session.driver.round.clear_lines();
         for a in kept.iter().rev() {
             session.driver.round.queue.push_front((*a, false));
         }
@@ -1061,7 +1066,7 @@ impl SyncHost {
         }
         let (taken, step) = if platform_offline && !inner.sr.busy() {
             // Nothing starts without a network; a round that was waiting for one is let go of.
-            session.driver.round.queue.clear();
+            session.driver.round.clear_lines();
             (Taken::Nothing, Step::Idle)
         } else if platform_offline {
             (inner.sr.take_result(session, &ctx), Step::Waiting)
@@ -1375,8 +1380,9 @@ fn words(text: &'static str) -> &'static str {
 }
 
 pub(crate) fn add_error(errors: &mut Vec<String>, line: String) {
-    if errors.len() < MOST_ERRORS {
-        errors.push(line.chars().take(LONGEST_ERROR).collect());
+    let line: String = line.chars().take(LONGEST_ERROR).collect();
+    if errors.len() < MOST_ERRORS && !errors.contains(&line) {
+        errors.push(line);
     }
 }
 

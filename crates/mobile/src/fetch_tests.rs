@@ -581,3 +581,16 @@ fn hostile_ids_and_indexes_are_refused_without_a_crash() {
     }
     assert!(fake.fetches().is_empty());
 }
+
+/// Mail that can be read with a Microsoft token says nothing of what the owner was asked to sign in
+/// for (sending, #2603): the question stays.
+#[test]
+fn a_message_that_comes_with_a_token_leaves_the_question_to_sign_in() {
+    let (run, _fake) = runner(Arc::new(whole), nothing_found(), true);
+    let (core, _platform, account) = core_with(run, false);
+    core.sync.lock().needs_sign_in.insert(account);
+    let id = id_of(&core, "m1");
+    assert_eq!(block_on(core.open_message(id)).unwrap(), OpenState::Fetching);
+    until(&core, |e| matches!(e, Event::MessageFetched { .. }));
+    assert_eq!(block_on(core.sync_status()).unwrap().needs_sign_in, [account]);
+}

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -15,6 +16,7 @@ import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.ide.common.rendering.api.SessionParams
 import com.android.resources.NightMode
+import com.android.resources.ScreenOrientation
 import org.junit.Rule
 import org.junit.Test
 
@@ -122,6 +124,19 @@ class MailAccountScreenshotTest {
 
     @Test
     fun passwordNoticeDark200() = shoot("password_notice_dark_200", true, 2f, tall = true) { Quoted() }
+
+    // A phone on its side with text at twice its size, and as much as is kept of what a server said.
+    @Test
+    fun passwordNoticeShortLight200() {
+        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_5.copy(screenHeight = 1080, screenWidth = 2340, orientation = ScreenOrientation.LANDSCAPE, fontScale = 2f))
+        val said = "Couldn't check for new mail: sign-in failed: LOGIN failed. ".repeat(7).take(400)
+        val ui = AccountsUi(passwordsNeeded = setOf(mail.id), passwordSaid = mapOf(mail.id to said))
+        paparazzi.snapshot("password_notice_short_light_200") {
+            MailCraftTheme {
+                Surface(modifier = Modifier.fillMaxSize()) { WithAppNotices(EnglishTexts, ui, listOf(mail), none, {}) { Text("The mail below") } }
+            }
+        }
+    }
 
     @Composable
     private fun Accounts() = AppShell(

@@ -195,7 +195,9 @@ fn download_all(app: &mut MailApp, params: Value) -> Result<Value, String> {
         save(name, &bytes)?;
         n += 1;
     }
-    app.status(tln!(n, "Downloaded {n} attachment", "Downloaded {n} attachments"));
+    let said = tln!(n, "Downloaded {n} attachment", "Downloaded {n} attachments");
+    let cut = r.get("partsCut").and_then(Value::as_bool).unwrap_or(false);
+    app.status(if cut { format!("{said} {}", tl!("The message has more parts than MailCraft reads: some files may be missing.")) } else { said });
     Ok(json!({"saved": n, "downloaded": true}))
 }
 
@@ -311,7 +313,14 @@ pub(crate) fn poll(app: &mut MailApp) -> Option<Result<Value, String>> {
                 }
             } else if let (Ok(v), "mail.saveAllAttachments") = (&r, command.as_str()) {
                 let n = v.get("saved").and_then(Value::as_u64).unwrap_or(0) as usize;
-                app.status(tln!(n, "Saved {n} attachment", "Saved {n} attachments"));
+                let said = tln!(n, "Saved {n} attachment", "Saved {n} attachments");
+                // What was read of a message past the reader's limits is not all of its files (#3139).
+                let cut = v.get("partsCut").and_then(Value::as_bool).unwrap_or(false);
+                app.status(if cut {
+                    format!("{said} {}", tl!("The message has more parts than MailCraft reads: some files may be missing."))
+                } else {
+                    said
+                });
             } else if let Ok(v) = &r {
                 // The file's name, never the whole path (#1401).
                 let name = file_name(&path);

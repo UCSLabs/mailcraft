@@ -61,9 +61,16 @@ internal sealed interface MailResult {
 
 /**
  * The accounts that wait for the owner to sign in or type their password ([needed]), what the mail
- * server of one of them said when it may not be the password ([said]), and the last rounds' problems.
+ * server of one of them said when it may not be the password ([said]), and the last rounds' problems,
+ * all of them and by account ([problemsOf]).
  */
-internal data class SyncState(val needed: Set<ULong>, val problems: List<String>, val said: Map<ULong, String> = emptyMap(), val renamed: Set<ULong> = emptySet())
+internal data class SyncState(
+    val needed: Set<ULong>,
+    val problems: List<String>,
+    val said: Map<ULong, String> = emptyMap(),
+    val renamed: Set<ULong> = emptySet(),
+    val problemsOf: Map<ULong, List<String>> = emptyMap(),
+)
 
 /** The password of an account typed again. */
 internal data class PasswordForm(
@@ -116,7 +123,13 @@ internal class CoreMailAccounts(private val core: Core) {
     suspend fun syncState(): SyncState? = try {
         core.syncStatus().let { status ->
             val said = status.accounts.filter { it.passwordSaid.isNotEmpty() }.associate { it.account to it.passwordSaid }
-            SyncState(status.needsSignIn.toSet(), status.messages, said, status.renamed.toSet())
+            SyncState(
+                status.needsSignIn.toSet(),
+                status.messages,
+                said,
+                status.renamed.toSet(),
+                status.accounts.associate { it.account to it.messages },
+            )
         }
     } catch (_: CoreException) {
         null

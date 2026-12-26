@@ -429,3 +429,35 @@ fn check_again_on_text_read_wrongly_on_disk_takes_the_text_too() {
     assert_eq!(m.body.text.trim(), "Signed text.");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #3139: a message read before the mark was kept has it once it is read again from its server, and
+/// one that has it keeps it (its files stay those of the first reading).
+#[test]
+fn a_message_read_again_says_its_parts_were_cut() {
+    let mut many = String::from("From: Ada <ada@example.org>\r\nSubject: Many\r\nContent-Type: multipart/mixed; boundary=w\r\n\r\n");
+    for i in 0..1100 {
+        many.push_str(&format!("--w\r\nContent-Type: text/plain; name=p{i}.txt\r\nContent-Disposition: attachment\r\n\r\nx\r\n"));
+    }
+    many.push_str("--w--\r\n");
+    let few = b"From: Ada <ada@example.org>\r\nSubject: Many\r\n\r\nHello.\r\n";
+    for (before, again, cut) in [(false, many.as_bytes(), true), (true, few, true), (false, few, false)] {
+        let (mut s, id) = read_before(AccountKind::Imap, few);
+        s.mailbox.message_mut(id).unwrap().parts_cut = before;
+        imap_again::take_again(&mut s.mailbox, id, mailcraft_mime_model::parse_fetched(again));
+        assert_eq!(s.mailbox.message(id).unwrap().parts_cut, cut);
+    }
+    // Asked for the bytes it came as alone: its text stays, and it has the mark. Not a draft.
+    for (draft, graph) in [(false, false), (false, true), (true, false), (true, true)] {
+        let (mut s, id) = read_before(AccountKind::Imap, few);
+        let m = s.mailbox.message_mut(id).unwrap();
+        (m.original_wanted, m.draft) = (true, draft);
+        let account = m.account;
+        if graph {
+            assert_eq!(crate::cmd::graph_down::take_mime(&mut s.mailbox, id, account, many.as_bytes(), true), Some(false));
+        } else {
+            imap_again::take_again(&mut s.mailbox, id, mailcraft_mime_model::parse_fetched(many.as_bytes()));
+        }
+        let m = s.mailbox.message(id).unwrap();
+        assert_eq!((m.parts_cut, m.body.text.trim(), m.attachments.len()), (!draft, "Hello.", 0), "draft {draft}, graph {graph}");
+    }
+}

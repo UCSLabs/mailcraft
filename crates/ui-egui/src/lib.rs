@@ -333,6 +333,8 @@ pub mod rtl;
 pub mod rule_sync;
 #[cfg(test)]
 mod rule_sync_tests;
+#[cfg(test)]
+mod saved_search_count_tests;
 pub mod scheduling;
 mod search_marks;
 #[cfg(test)]
@@ -2303,8 +2305,8 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
 
 /// A password no server called wrong, that the owner typed another in place of (#2804).
 struct OlderPassword {
-    /// What it was for: the credential store's name of it.
-    key: String,
+    /// What it was for: the credential store's name of it, and the server and the user name.
+    key: (String, String),
     password: mailcraft_model::secret::Secret,
     /// The waits its servers' noes had begun.
     waits: Vec<mailcraft_model::SignInWait>,
@@ -5388,7 +5390,7 @@ impl MailApp {
     /// Exchange or JMAP server's account, where nothing gives it back).
     fn type_password(&mut self, account: Id, outgoing: bool, password: mailcraft_model::secret::Secret) {
         let kind = if outgoing { "smtp" } else { "password" };
-        let key = self.session.mailbox.account(account).map(|a| Self::secret_key(kind, a)).unwrap_or_default();
+        let key = self.session.mailbox.account(account).map(|a| (Self::secret_key(kind, a), a.sign_in_server(outgoing))).unwrap_or_default();
         let held = if outgoing { &self.outgoing_passwords } else { &self.passwords };
         let before = held.get(&account).cloned().or_else(|| self.remembered(kind, account)).filter(|before| **before != *password);
         let waits = self.session.password_typed(account, outgoing);
@@ -5410,14 +5412,16 @@ impl MailApp {
     /// which no server called wrong, is the account's again.
     fn forget_wrong_password(&mut self, account: Id, outgoing: bool, wrong: &str) {
         let kind = if outgoing { "smtp" } else { "password" };
-        let Some(key) = self.session.mailbox.account(account).map(|a| Self::secret_key(kind, a)) else { return };
+        let Some((key, server)) = self.session.mailbox.account(account).map(|a| (Self::secret_key(kind, a), a.sign_in_server(outgoing))) else {
+            return;
+        };
         if self.secret_cache.get(&key).is_none_or(|stored| **stored == *wrong) {
             if let Some(store) = &self.services.secrets {
                 store.delete(&key);
             }
             self.secret_cache.remove(&key);
         }
-        if self.older_passwords.get(&(account, outgoing)).is_some_and(|older| older.key != key || *older.password == *wrong) {
+        if self.older_passwords.get(&(account, outgoing)).is_some_and(|older| older.key != (key, server) || *older.password == *wrong) {
             self.older_passwords.remove(&(account, outgoing));
         }
         let held = if outgoing { &mut self.outgoing_passwords } else { &mut self.passwords };
@@ -5771,7 +5775,7 @@ impl MailApp {
         use mailcraft_engine::sync_driver::{MailRefusal, MailStart, plan_graph_mail};
         let kept = self.tokens.get(&account).or(self.graph_tokens.get(&account)).map(|t| t.refresh.clone());
         let refresh = mailcraft_engine::sync_driver::refresh_token(kept.as_deref(), self.remembered("refresh", account).map(|r| r.to_string()));
-        let plan = match plan_graph_mail(&self.session, account, quiet, refresh) {
+        let plan = match plan_graph_mail(&mut self.session, account, quiet, refresh) {
             Ok(MailStart::Run(plan)) => *plan,
             // Nobody asked for this run: no page is put in front of the owner.
             Ok(MailStart::Quiet { address }) => return Err(i18n::fmt(tl!("Use Send/Receive to sign in to {address}"), &[("address", &address)])),
@@ -8032,12 +8036,16 @@ impl MailApp {
             send_later::undo_bar(self, ui);
             nav::module_bar(self, ui);
             ribbon::show(self, ui);
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| match self.session.view.module {
-                mailcraft_engine::Module::Mail => mail_view::show(self, ui),
-                mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
-                mailcraft_engine::Module::People => people_view::show(self, ui),
-                mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
-            });
+            // The panes keep the ribbon's gap (8) from the window's left and right edges.
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(egui::Margin::symmetric(8, 0))).show(
+                ui,
+                |ui| match self.session.view.module {
+                    mailcraft_engine::Module::Mail => mail_view::show(self, ui),
+                    mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
+                    mailcraft_engine::Module::People => people_view::show(self, ui),
+                    mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
+                },
+            );
         }
         windows::compose_window::back(self, fronted);
         sync_panel::show(self, &ctx);

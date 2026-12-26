@@ -147,7 +147,7 @@ fn the_remembered_sign_ins_of_every_account_go_and_nothing_is_remembered_again()
     store.set("password:other", "x").ok();
     a.passwords.insert(7, "in memory".into());
     a.outgoing_passwords.insert(7, "in memory".into());
-    a.older_passwords.insert((7, false), crate::OlderPassword { key: String::new(), password: "in memory".into(), waits: Vec::new() });
+    a.older_passwords.insert((7, false), crate::OlderPassword { key: Default::default(), password: "in memory".into(), waits: Vec::new() });
     a.fetching.with.insert(mailcraft_engine::sync_driver::SignInFor::Owner, "in memory".into());
     a.ui.remember_sign_in = true;
 

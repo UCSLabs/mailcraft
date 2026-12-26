@@ -19,7 +19,7 @@ use serde_json::json;
 use crate::fake_tests::{FakePlatform, block_on, now};
 use crate::fetch_tests::{eventually, until};
 use crate::limits::DownloadSettings;
-use crate::mail_accounts::{MailAccountOutcome, MailLookup, MailSetup, ServerSecurity};
+use crate::mail_accounts::{MailAccountOutcome, MailLookup, MailSetup, ServerSecurity, checked_as};
 use crate::sync_tests::drain;
 use crate::{Core, Event, FetchFailure, NetworkKind, OpenState};
 
@@ -322,11 +322,14 @@ fn removing_the_account_and_forgetting_the_sign_ins_take_the_password() {
     let _ = drain(&core);
     let _ = round(&core);
     assert_eq!(block_on(core.sync_status()).unwrap().needs_sign_in, [again], "nothing to sign in with");
-    // A store that won't let go of it says so; the account is gone all the same.
+    // A store that won't let go of it says so, and the account stays: Remove again finishes it.
     assert!(matches!(block_on(core.enter_password(again, PASSWORD.into())).unwrap(), MailAccountOutcome::Ready { .. }));
     platform.secrets.stuck.store(true, Ordering::Relaxed);
     assert!(block_on(core.remove_account(again)).is_err());
-    assert_eq!(accounts(&core), 0);
+    assert_eq!((accounts(&core), secrets(&platform).len()), (1, 1));
+    platform.secrets.stuck.store(false, Ordering::Relaxed);
+    block_on(core.remove_account(again)).unwrap();
+    assert_eq!((accounts(&core), secrets(&platform).len()), (0, 0));
 }
 
 #[test]
@@ -1093,4 +1096,374 @@ fn a_password_typed_during_a_download_does_not_wait_for_the_old_one_s_sake() {
     gate.wait();
     until(&core, |e| matches!(e, Event::FetchFailed { .. }));
     assert!(block_on(core.call(move |s| Ok(s.sign_in_trouble(account, false).is_some()))).unwrap());
+}
+
+// ---- what costs a password, or keeps one ----
+
+/// A set-up whose password the store won't keep leaves everything as it was, the steps to undo and to
+/// do again among it.
+#[test]
+fn a_set_up_that_fails_at_the_store_costs_no_step_to_undo() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, platform) = core();
+    let form = setup(&core, &imap, &smtp);
+    for name in ["Plans", "Notes"] {
+        run(&core, "folder.new", json!({"name": name}));
+    }
+    run(&core, "edit.undo", json!({}));
+    let state = |core: &Core| block_on(core.call(|s| Ok((s.mailbox.clone(), s.undo_label(), s.redo_label())))).unwrap();
+    let before = state(&core);
+    assert!(before.1.is_some() && before.2.is_some());
+    platform.secrets.refuse.store(true, Ordering::Relaxed);
+    assert!(matches!(add(&core, form, PASSWORD), MailAccountOutcome::Failed { .. }));
+    assert!(state(&core) == before);
+    let folders = |core: &Core| {
+        let named = |f: &&mailcraft_model::Folder| ["Plans", "Notes"].contains(&f.name.as_str());
+        block_on(core.call(move |s| Ok(s.mailbox.folders.iter().filter(named).count()))).unwrap()
+    };
+    run(&core, "edit.redo", json!({}));
+    assert_eq!(folders(&core), 2);
+    for left in [1, 0] {
+        run(&core, "edit.undo", json!({}));
+        assert_eq!(folders(&core), left);
+    }
+}
+
+/// An outgoing server that takes no password never said yes to it.
+#[test]
+fn an_outgoing_server_that_never_took_the_password_is_not_checked() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, platform) = core();
+    let form = setup(&core, &imap, &smtp);
+    smtp.world().auth = false;
+    let answer = add(&core, form.clone(), PASSWORD);
+    assert!(matches!(&answer, MailAccountOutcome::Failed { reason } if reason.contains("sign-in")), "{answer:?}");
+    assert_eq!((accounts(&core), secrets(&platform).len()), (0, 0));
+    smtp.world().auth = true;
+    let account = added(&core, &imap, &smtp);
+    smtp.world().auth = false;
+    // (Typed again it is kept: the incoming server took it, and mail comes in.)
+    let again = |password: &str| block_on(core.enter_password(account, password.into())).unwrap();
+    assert_eq!(again(PASSWORD), MailAccountOutcome::Ready { account });
+    // One the owner said takes mail without a sign-in is not asked for one.
+    run(&core, "account.edit", json!({"id": account, "outgoingWithoutSignIn": true}));
+    assert_eq!(again(PASSWORD), MailAccountOutcome::Ready { account });
+    // Nor is one with a sign-in of its own shown the account's password.
+    smtp.world().auth = true;
+    run(&core, "account.edit", json!({"id": account, "outgoingWithoutSignIn": false, "outgoingOwnSignIn": true, "outgoingUsername": "relay"}));
+    let asked = smtp.world().connections;
+    assert_eq!(again(PASSWORD), MailAccountOutcome::Ready { account });
+    assert_eq!(smtp.world().connections, asked);
+}
+
+/// The store fails as a password is replaced: the one before stays kept, for the next start too.
+#[test]
+fn a_replacement_that_is_not_kept_leaves_the_password_before_it() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    imap.world().password = "the new one".into();
+    smtp.world().password = "the new one".into();
+    platform.secrets.refuse.store(true, Ordering::Relaxed);
+    let answer = block_on(core.enter_password(account, "the new one".into())).unwrap();
+    assert!(matches!(answer, MailAccountOutcome::Failed { .. }), "{answer:?}");
+    assert_eq!(secrets(&platform), [PASSWORD]);
+}
+
+/// The store can't be read for a moment as a message is opened: once one comes, nobody is asked for
+/// the password any more.
+#[test]
+fn a_message_that_comes_takes_back_the_question_for_the_password() {
+    let (imap, smtp) = servers(vec![long(1, "Recent", now() - DAY)]);
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    round(&core);
+    let recent = id_of(&core, "Recent");
+    core.sync.lock().needs_sign_in.insert(account);
+    assert_eq!(block_on(core.sync_status()).unwrap().needs_sign_in, [account]);
+    assert_eq!(block_on(core.open_message(recent)).unwrap(), OpenState::Fetching);
+    until(&core, |e| matches!(e, Event::MessageFetched { .. }));
+    assert!(block_on(core.sync_status()).unwrap().needs_sign_in.is_empty());
+    assert_eq!(secrets(&platform), [PASSWORD]);
+}
+
+/// The owner types the password while a message is still being fetched, and both servers take it: the
+/// fetch's older no costs nothing, and the message comes.
+#[test]
+fn a_fetch_refused_before_the_password_was_typed_again_does_not_cost_it() {
+    let (imap, smtp) = servers(vec![long(1, "Recent", now() - DAY)]);
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    round(&core);
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let (wait, real) = (Mutex::new(Some(wait)), crate::fetch::real_runner());
+    core.sync.set_fetch_runner(Arc::new(move |access, work, flag| {
+        let Some(wait) = wait.lock().unwrap().take() else { return real(access, work, flag) };
+        let _ = wait.recv_timeout(Duration::from_secs(20));
+        let refused = mailcraft_model::sync::GraphFetchResult { account, auth_refused: true, ..Default::default() };
+        crate::fetch::FetchDone { answer: Some(crate::fetch::Answer::Messages(refused)), renewal: Default::default() }
+    }));
+    let recent = id_of(&core, "Recent");
+    assert_eq!(block_on(core.open_message(recent)).unwrap(), OpenState::Fetching);
+    assert_eq!(block_on(core.enter_password(account, PASSWORD.into())).unwrap(), MailAccountOutcome::Ready { account });
+    go.send(()).unwrap();
+    let events = until(&core, |e| matches!(e, Event::MessageFetched { .. } | Event::FetchFailed { .. }));
+    assert!(events.iter().any(|e| matches!(e, Event::MessageFetched { message } if *message == recent)), "{events:?}");
+    assert!(!events.iter().any(|e| matches!(e, Event::SignInNeeded { .. })), "{events:?}");
+    assert_eq!(secrets(&platform), [PASSWORD]);
+}
+
+/// The same for a round the app starts by itself while another account runs: put in that round's
+/// line, it is still nobody's asking, so the wait stays and only what waits to go goes.
+#[test]
+fn a_round_of_the_apps_that_joins_another_keeps_the_wait() {
+    let (imap, smtp) = servers(Vec::new());
+    let (imap_b, smtp_b) = servers(Vec::new());
+    (imap_b.world().user, smtp_b.world().user) = ("bea@example.org".into(), "bea@example.org".into());
+    let (core, _) = core();
+    let mut form = setup(&core, &imap_b, &smtp_b);
+    let ada = added(&core, &imap, &smtp);
+    (form.email, form.username) = ("bea@example.org".into(), "bea@example.org".into());
+    let MailAccountOutcome::Ready { account: bea } = add(&core, form, PASSWORD) else { panic!("not added") };
+    round(&core);
+    let no = mailcraft_model::sync::SignInNo { said: "LOGIN failed.".into(), ask: true };
+    block_on(core.call(move |s| {
+        s.note_sign_in_no(bea, false, &no);
+        let folder = s.mailbox.folder_of_kind(bea, FolderKind::Outbox).unwrap();
+        let to = vec![mailcraft_model::Address::new("Bob", "bob@example.org")];
+        let m = mailcraft_model::Message { account: bea, folder, to, subject: "Goes".into(), ..Default::default() };
+        s.mailbox.add_message(m).map(|_| ()).map_err(|_| crate::CoreError::Internal)
+    }))
+    .unwrap();
+    let (asked, delivered) = (imap_b.world().connections, smtp_b.world().delivered.len());
+    // Ada's run stands at her server's greeting.
+    let gate = Arc::new(std::sync::Barrier::new(2));
+    imap.world().greeting_barrier_after_first = Some(gate.clone());
+    let before = imap.world().connections;
+    assert!(block_on(core.refresh_mail(Some(ada))).unwrap().started);
+    eventually("her server is asked", || imap.world().connections > before);
+    imap.world().greeting_barrier_after_first = None;
+    assert!(block_on(core.sync_keeping_holds()).unwrap().started);
+    gate.wait();
+    eventually("what waits to go goes", || {
+        core.enqueue_tick();
+        smtp_b.world().delivered.len() == delivered + 1
+    });
+    block_on(core.mail_in(None)).unwrap();
+    assert_eq!(imap_b.world().connections, asked, "the incoming server isn't shown the password");
+    assert!(block_on(core.call(move |s| Ok(s.sign_in_trouble(bea, false).is_some()))).unwrap());
+}
+
+/// A rule that copies new mail within its account: once the message is here whole, and once.
+#[test]
+fn a_rule_that_copies_within_the_account_acts_once_the_message_is_whole() {
+    let (imap, smtp) = servers(vec![arrived(1, "", "First", now() - DAY, "Hello")]);
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    round(&core);
+    let archive = block_on(core.call(move |s| Ok(s.mailbox.folder_of_kind(account, FolderKind::Archive).unwrap()))).unwrap();
+    run(
+        &core,
+        "rules.add",
+        json!({"name": "Keep", "server": false, "conditions": [{"type": "subjectContains", "value": "Late"}], "actions": [{"type": "copyTo", "value": archive}]}),
+    );
+    imap.world().mailboxes[0].messages.push(long(2, "Late", now()));
+    round(&core);
+    assert!(listed(&core, FolderKind::Archive).is_empty(), "only its start is here");
+    *platform.net.lock().unwrap() = NetworkKind::Online { metered: false, data_saving: false };
+    eventually("the copy is made", || {
+        core.enqueue_tick();
+        !listed(&core, FolderKind::Archive).is_empty()
+    });
+    round(&core);
+    assert_eq!(listed(&core, FolderKind::Archive), [("Late".to_string(), false)]);
+}
+
+// ---- a run that brings no mail, and a no from the outgoing server alone ----
+
+/// Asked for mail while the account's run only tells the server what changed here: a run that reads the
+/// folders follows it.
+#[test]
+fn mail_asked_for_during_a_run_that_only_tells_the_server_still_comes() {
+    for owner in [true, false] {
+        let (imap, smtp) = servers(vec![arrived(1, "", "One", now() - DAY, "Hello")]);
+        let (core, _) = core();
+        let account = added(&core, &imap, &smtp);
+        round(&core);
+        let gate = Arc::new(std::sync::Barrier::new(2));
+        imap.world().greeting_barrier_after_first = Some(gate.clone());
+        let before = imap.world().connections;
+        block_on(core.call(move |s| Ok(s.driver.round.queue_pushes(&[account])))).unwrap();
+        eventually("the server is told", || {
+            core.enqueue_tick();
+            imap.world().connections > before
+        });
+        imap.world().greeting_barrier_after_first = None;
+        imap.world().mailboxes[0].messages.push(arrived(2, "", "Two", now(), "Hello"));
+        if owner {
+            assert!(block_on(core.refresh_mail(Some(account))).unwrap().started);
+        } else {
+            assert!(block_on(core.sync_keeping_holds()).unwrap().started);
+        }
+        gate.wait();
+        block_on(core.mail_in(None)).unwrap();
+        assert_eq!(listed(&core, FolderKind::Inbox).len(), 2, "asked by the owner: {owner}");
+    }
+}
+
+/// The owner pulls while a run only sends, its incoming server waiting: that server is asked.
+#[test]
+fn a_pull_during_a_run_that_only_sends_asks_the_incoming_server() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, _) = core();
+    let account = added(&core, &imap, &smtp);
+    round(&core);
+    let no = mailcraft_model::sync::SignInNo { said: "LOGIN failed.".into(), ask: true };
+    block_on(core.call(move |s| {
+        s.note_sign_in_no(account, false, &no);
+        Ok(())
+    }))
+    .unwrap();
+    waits_in_the_outbox(&core, account);
+    // (Both on the session's thread, so that the pull comes before the run's answer is taken in.)
+    let (sync, before) = (core.sync.clone(), imap.world().connections);
+    let running = block_on(core.call(move |s| {
+        sync.tick(s);
+        let quiet = sync.ask(s, None, false, None).started;
+        sync.tick(s);
+        Ok((quiet, sync.ask(s, None, true, Some(account)).started))
+    }))
+    .unwrap();
+    assert_eq!(running, (true, true));
+    block_on(core.mail_in(None)).unwrap();
+    assert!(imap.world().connections > before, "the owner's request goes at once");
+    assert!(block_on(core.call(move |s| Ok(s.sign_in_trouble(account, false).is_none()))).unwrap());
+}
+
+/// A message of `account`'s that goes with its next run.
+fn waits_in_the_outbox(core: &Core, account: u64) {
+    block_on(core.call(move |s| {
+        let folder = s.mailbox.folder_of_kind(account, FolderKind::Outbox).unwrap();
+        let to = vec![mailcraft_model::Address::new("Bob", "bob@example.org")];
+        let m = mailcraft_model::Message { account, folder, to, subject: "Goes".into(), ..Default::default() };
+        s.mailbox.add_message(m).map(|_| ()).map_err(|_| crate::CoreError::Internal)
+    }))
+    .unwrap();
+}
+
+/// The outgoing server calls the password wrong that the incoming one takes: mail goes on coming, only
+/// sending waits, and why is said, once.
+#[test]
+fn an_outgoing_no_to_a_password_the_incoming_server_takes_stops_only_sending() {
+    let (imap, smtp) = servers(vec![arrived(1, "", "One", now() - DAY, "Hello")]);
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    smtp.world().refused_sign_in = format!("535 5.7.139 {}", "sending is switched off for this mailbox ".repeat(9));
+    waits_in_the_outbox(&core, account);
+    round(&core);
+    assert_eq!(listed(&core, FolderKind::Inbox).len(), 1);
+    assert_eq!(secrets(&platform), [PASSWORD]);
+    let status = block_on(core.sync_status()).unwrap();
+    assert!(status.needs_sign_in.is_empty(), "{status:?}");
+    assert_eq!(status.messages.iter().filter(|m| m.contains("switched off")).count(), 1, "{:?}", status.messages);
+    imap.world().mailboxes[0].messages.push(arrived(2, "", "Two", now(), "Hello"));
+    round(&core);
+    assert_eq!(listed(&core, FolderKind::Inbox).len(), 2);
+
+    // The password is changed: the new one, which the incoming server takes, is kept.
+    imap.world().password = "the new one".into();
+    round(&core);
+    assert!(secrets(&platform).is_empty());
+    assert!(matches!(block_on(core.enter_password(account, PASSWORD.into())).unwrap(), MailAccountOutcome::PasswordRefused { .. }));
+    assert_eq!(block_on(core.enter_password(account, "the new one".into())).unwrap(), MailAccountOutcome::Ready { account });
+    assert_eq!(secrets(&platform), ["the new one"]);
+    let status = block_on(core.sync_status()).unwrap();
+    assert!(status.needs_sign_in.is_empty() && status.messages.iter().any(|m| m.contains("switched off")), "{status:?}");
+    imap.world().mailboxes[0].messages.push(arrived(3, "", "Three", now(), "Hello"));
+    round(&core);
+    assert_eq!(listed(&core, FolderKind::Inbox).len(), 3);
+}
+
+/// An outgoing server that is only busy says nothing of the password the incoming one took: it is kept
+/// too, and an account isn't added on it.
+#[test]
+fn a_busy_outgoing_server_does_not_cost_the_password_typed_again() {
+    let (imap, smtp) = servers(vec![arrived(1, "", "One", now() - DAY, "Hello")]);
+    let (core, platform) = core();
+    smtp.world().busy_sign_in = true;
+    assert!(matches!(add(&core, setup(&core, &imap, &smtp), PASSWORD), MailAccountOutcome::Failed { .. }));
+    assert_eq!((accounts(&core), secrets(&platform).len()), (0, 0));
+    smtp.world().busy_sign_in = false;
+    let account = added(&core, &imap, &smtp);
+    waits_in_the_outbox(&core, account);
+    imap.world().password = "the new one".into();
+    smtp.world().busy_sign_in = true;
+    assert_eq!(block_on(core.enter_password(account, "the new one".into())).unwrap(), MailAccountOutcome::Ready { account });
+    assert_eq!(secrets(&platform), ["the new one"]);
+    let status = block_on(core.sync_status()).unwrap();
+    assert!(status.needs_sign_in.is_empty() && status.messages.iter().any(|m| m.contains("Temporary")), "{status:?}");
+    round(&core);
+    assert_eq!(listed(&core, FolderKind::Inbox).len(), 1);
+}
+
+/// What the servers said is about the sign-in they were asked with: not about another outgoing one.
+#[test]
+fn a_check_is_not_about_another_outgoing_sign_in() {
+    let before = mailcraft_model::Account { id: 1, email: "ada@example.org".into(), kind: mailcraft_model::AccountKind::Imap, ..Default::default() };
+    assert!(checked_as(&before, &mailcraft_model::Account { display_name: "Ada".into(), ..before.clone() }));
+    for now in [
+        mailcraft_model::Account { outgoing_username: "relay".into(), ..before.clone() },
+        mailcraft_model::Account { outgoing_own_sign_in: true, ..before.clone() },
+        mailcraft_model::Account { outgoing_without_sign_in: true, ..before.clone() },
+    ] {
+        assert!(!checked_as(&before, &now));
+    }
+}
+
+/// The outgoing server can't be reached, as where a network blocks its port: the password the
+/// incoming one took is kept all the same, and nothing waits for a no that was never said.
+#[test]
+fn an_outgoing_server_out_of_reach_does_not_cost_the_password_typed_again() {
+    let (imap, smtp) = servers(vec![arrived(1, "", "One", now() - DAY, "Hello")]);
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    imap.world().password = "the new one".into();
+    drop(smtp);
+    assert_eq!(block_on(core.enter_password(account, "the new one".into())).unwrap(), MailAccountOutcome::Ready { account });
+    assert_eq!(secrets(&platform), ["the new one"]);
+    assert!(block_on(core.call(move |s| Ok(s.sign_in_trouble(account, true).is_none()))).unwrap());
+    round(&core);
+    assert_eq!(listed(&core, FolderKind::Inbox).len(), 1);
+}
+
+/// The outgoing server says 535 while the incoming one can't be reached: nobody said that the
+/// password is wrong, so it stays, and mail comes once that server is back.
+#[test]
+fn an_outgoing_no_while_the_incoming_server_says_nothing_keeps_the_password() {
+    let (imap, smtp) = servers(vec![arrived(1, "", "One", now() - DAY, "Hello")]);
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    smtp.world().refused_sign_in = "535 5.7.139 sending is switched off".into();
+    waits_in_the_outbox(&core, account);
+    imap.world().password_replies = vec!["NO [UNAVAILABLE] Try later".into()];
+    round(&core);
+    assert_eq!(secrets(&platform), [PASSWORD]);
+    round(&core);
+    assert_eq!(listed(&core, FolderKind::Inbox).len(), 1);
+    assert!(block_on(core.sync_status()).unwrap().needs_sign_in.is_empty());
+}
+
+/// With no incoming server to take it, a password the outgoing one refuses is not kept.
+#[test]
+fn a_refused_password_is_not_kept_for_an_account_that_only_sends() {
+    let (imap, smtp) = servers(Vec::new());
+    let (core, platform) = core();
+    let account = added(&core, &imap, &smtp);
+    block_on(core.call(move |s| {
+        s.mailbox.account_mut(account).map_err(|_| crate::CoreError::Internal)?.incoming = None;
+        Ok(())
+    }))
+    .unwrap();
+    assert!(matches!(block_on(core.enter_password(account, "wrong".into())).unwrap(), MailAccountOutcome::PasswordRefused { .. }));
+    assert!(!secrets(&platform).contains(&"wrong".to_string()));
 }

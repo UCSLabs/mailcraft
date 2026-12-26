@@ -472,3 +472,37 @@ fn a_sign_in_called_off_after_the_password_went_out_is_not_a_no() {
     assert_eq!(crate::sync::after_password(io(crate::transport::STOPPED), true), io(crate::transport::STOPPED));
     assert!(matches!(crate::sync::after_password(io("the server closed the connection"), true), ProtoError::SignInBusy(_)));
 }
+
+/// An outgoing 535 to the shared password says that it is wrong only where no incoming server is
+/// there to say so (#2804).
+#[test]
+fn an_outgoing_no_is_the_password_s_only_without_an_incoming_server() {
+    let smtp = Fake::smtp(SmtpWorld { user: "user@example.org".into(), password: "another".into(), auth: true, ..Default::default() });
+    let to = vec![Address::new("Bob", "bob@example.org")];
+    let mut base = request(1);
+    base.account.outgoing = Some(Server { host: "127.0.0.1".into(), port: smtp.port, security: Security::None });
+    base.outbox = vec![Message { id: 9, account: 7, to, subject: "Goes".into(), ..Default::default() }];
+    let run = |request: &SyncRequest, stop: &AtomicBool| run(request, limits(Duration::ZERO), stop, false).0;
+    let go = || AtomicBool::new(false);
+    let ask = |result: &SyncResult| result.smtp_sign_in_unclear.as_ref().map(|no| no.ask);
+
+    // Out of reach; busy; not to be asked.
+    let result = run(&base, &go());
+    assert!(result.auth_refused != Some(true) && ask(&result) == Some(true), "{result:?}");
+    let busy = peer(&["NO [UNAVAILABLE] later"], true);
+    let mut asked = base.clone();
+    asked.account.incoming = request(busy.port).account.incoming;
+    let result = run(&asked, &go());
+    assert!(result.auth_refused != Some(true) && ask(&result) == Some(true), "{result:?}");
+    let result = run(&SyncRequest { send_only: true, ..base.clone() }, &go());
+    assert!(result.auth_refused != Some(true) && ask(&result) == Some(true), "{result:?}");
+    // It takes the password, and it refuses it.
+    let result = run(&asked, &go());
+    assert!(result.auth_refused != Some(true) && result.signed_in && ask(&result) == Some(false), "{result:?}");
+    let no = peer(&[REFUSAL, REFUSAL], true);
+    asked.account.incoming = request(no.port).account.incoming;
+    assert_eq!(run(&asked, &go()).auth_refused, Some(true));
+    // There is none.
+    base.account.incoming = None;
+    assert_eq!(run(&base, &go()).auth_refused, Some(true));
+}

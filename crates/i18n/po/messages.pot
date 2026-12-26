@@ -4361,8 +4361,8 @@ msgstr ""
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr ""
 
-#. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/mobile/src/mail_accounts.rs crates/net/src/sync.rs
 msgid "Couldn't send mail"
 msgstr ""
 
@@ -17932,6 +17932,11 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] ""
 msgstr[1] ""
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
@@ -18645,6 +18650,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 msgid "The message for your administrator could not be made."
+msgstr ""
+
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+msgid "The message has more parts than MailCraft reads: some files may be missing."
 msgstr ""
 
 #. interface
@@ -20662,6 +20672,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/unsubscribe.rs
 msgid "This message has a warning about its sender: move it to Junk E-mail instead of unsubscribing."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
 msgstr ""
 
 #. interface

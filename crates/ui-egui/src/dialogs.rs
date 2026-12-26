@@ -3083,8 +3083,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 );
                 let again = unclear.is_some() && password.is_empty();
                 let label = if again { tl!("Try Again") } else { tl!("Send/Receive") };
-                let (ok, cancel) = buttons(ui, label, again || !password.is_empty());
-                submit = ok || (enter && !password.is_empty());
+                let ready = again || !password.is_empty();
+                let (ok, cancel) = buttons(ui, label, ready);
+                submit = ok || (enter && ready);
                 close |= cancel;
             });
             close |= !open;

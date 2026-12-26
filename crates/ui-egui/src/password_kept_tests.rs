@@ -924,6 +924,27 @@ fn an_older_password_is_given_back_only_to_the_server_it_was_for() {
     }
 }
 
+/// Nor is another user of the same server given it, whose credential-store name is the same; the same user
+/// again (an Undo) is.
+#[test]
+fn an_older_password_is_given_back_only_to_the_user_it_was_for() {
+    for undone in [false, true] {
+        let store = Store::default();
+        let (mut app, id, pipe) = imap_run(&store);
+        send(&mut app, &pipe, unclear(id));
+        app.adopt_password(id, "a slip".into());
+        app.execute("account.edit", json!({"id": id, "username": "somebody.else"})).unwrap();
+        if undone {
+            app.execute("edit.undo", json!({})).unwrap();
+        }
+        app.adopt_password(id, "another slip".into());
+        app.start_sync(&json!({"account": id})).unwrap();
+        send(&mut app, &pipe, r4_wrong(id));
+        let left = app.passwords.get(&id).map(|p| p.as_str());
+        assert_eq!(left == Some(TYPED), undone, "{left:?}");
+    }
+}
+
 /// A message being written in a window of its own takes the keyboard as one in the main window does.
 #[test]
 fn the_password_box_does_not_open_over_a_message_in_its_own_window() {

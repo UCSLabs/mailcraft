@@ -283,6 +283,42 @@ fn a_message_sent_since_the_no_goes_at_once_and_only_once() {
     assert!(s.sign_in_waits(a, true));
 }
 
+/// The clock has no more than seconds: one sent in the very second of the no goes at once as well,
+/// and what the server said no to already doesn't go by itself.
+#[test]
+fn a_message_sent_in_the_second_of_the_no_goes_at_once_too() {
+    let (mut s, a) = rig();
+    queue(&mut s, a, NOW);
+    for outgoing in [false, true] {
+        s.note_sign_in_no(a, outgoing, &no(true));
+    }
+    assert!(s.sign_in_waits(a, true), "what was refused alone");
+    s.run("mail.new", &json!({"account": a, "to": "bob@example.org", "subject": "Now", "body": "Hello"})).unwrap();
+    s.run("compose.send", &json!({"confirmed": true})).unwrap();
+    for now in [NOW, NOW + 1] {
+        at(&mut s, now);
+        assert!(!s.sign_in_waits(a, true) && s.sign_in_waits(a, false), "{now}");
+    }
+    s.note_sign_in_no(a, true, &no(true));
+    assert!(s.sign_in_waits(a, true));
+    assert_eq!(s.sign_in_trouble(a, true).unwrap().tries, 2, "the count goes on");
+}
+
+/// The incoming server's yes is the only thing a run says: that the outgoing one's no isn't about the
+/// password is something to save.
+#[test]
+fn a_question_that_is_answered_is_saved() {
+    let (mut s, a) = rig();
+    s.note_sign_in_no(a, true, &no(true));
+    let yes = || SyncResult { account: a, signed_in: true, partial: true, ..Default::default() };
+    let rev = s.rev();
+    apply_sync_part(&mut s, &mut SyncTotals::default(), yes()).unwrap();
+    assert!(s.sign_in_trouble(a, true).is_some_and(|w| !w.ask) && s.rev() != rev);
+    let rev = s.rev();
+    apply_sync_part(&mut s, &mut SyncTotals::default(), yes()).unwrap();
+    assert_eq!(s.rev(), rev, "nothing changed");
+}
+
 /// What an answer says is about the server and the password it was asked with.
 #[test]
 fn a_no_to_the_old_password_or_the_old_server_is_not_about_the_new_one() {
@@ -313,7 +349,7 @@ fn a_no_to_the_old_password_or_the_old_server_is_not_about_the_new_one() {
         s.password_typed(a, false);
         s.note_sign_in_no(a, out, &no(true));
         apply(&mut s, SyncResult { account: a, signed_in: true, smtp_signed_in: Some(true), ..Default::default() });
-        assert!(s.sign_in_trouble(a, out).is_some(), "yes, {out}");
+        assert!(s.sign_in_trouble(a, out).is_some_and(|w| w.ask), "yes, {out}");
     }
     // A download's alike.
     let (mut s, a) = rig();

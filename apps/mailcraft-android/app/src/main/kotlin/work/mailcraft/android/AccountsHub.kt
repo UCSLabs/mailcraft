@@ -96,6 +96,10 @@ internal class AccountsHub(
     /** The owner asked for the round under way: what goes wrong in it is said at its end. */
     private val askedFor = AtomicBoolean(false)
 
+    /** Whose mail they asked for (null: every account's): only what went wrong with that is said. */
+    @Volatile
+    private var askedAccount: ULong? = null
+
     /** True while a Send/Receive the owner asked for is under way (the pull-to-refresh spinner). */
     val syncing: StateFlow<Boolean> = syncingNow.asStateFlow()
 
@@ -154,7 +158,10 @@ internal class AccountsHub(
         if (!syncingNow.compareAndSet(expect = false, update = true)) return
         notice.value = null
         pulling.set(owner)
-        if (owner) askedFor.set(true)
+        if (owner) {
+            askedAccount = account
+            askedFor.set(true)
+        }
         scope.launch {
             val answer = try {
                 // (The app's round waits for every hold kept to be said again, as the background's
@@ -218,10 +225,14 @@ internal class AccountsHub(
         if (!syncingNow.value && followUp.getAndSet(false)) start(owner = false)
     }
 
-    /** A round is over: the accounts' page says what went wrong, and so does the list when the owner asked for it. */
-    private suspend fun roundOver() {
-        val asked = askedFor.getAndSet(false)
-        val problem = controller.readSyncState()
+    /**
+     * A round is over: the accounts' page says what went wrong, and so does the list when the owner
+     * asked for it. One called off ([finished] is false) while the owner's pull is under way isn't
+     * that pull's: the core goes on with it, and it is the next round's end that says how it went.
+     */
+    private suspend fun roundOver(finished: Boolean) {
+        val asked = (finished || !pulling.get()) && askedFor.getAndSet(false)
+        val problem = controller.readSyncState(askedAccount.takeIf { asked })
         if (asked && problem != null) notice.value = problem
     }
 
@@ -281,7 +292,7 @@ internal class AccountsHub(
                     syncingNow.value = false
                     startFollowUp()
                 }
-                scope.launch { roundOver() }
+                scope.launch { roundOver(event.finished) }
             }
             is Event.SaveFailed -> if (!savingOff) {
                 controller.setSaveFailed(true)

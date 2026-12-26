@@ -60,7 +60,9 @@ private class MailApi : AccountsApi {
         return result
     }
 
-    override suspend fun syncState() = SyncState(needed, problems, said)
+    var meanwhile: () -> Unit = {}
+
+    override suspend fun syncState() = SyncState(needed, problems, said).also { meanwhile() }
 
     override suspend fun signIn(email: String, keep: KeepChoice): SignInResult = SignInResult.Cancelled
 
@@ -160,8 +162,10 @@ class MailAccountsTest {
         actions.mail.onNext()
         assertTrue(form.busy)
         actions.mail.onPassword("another")
+        actions.onKeepSpan(KeepSpan.entries.first { it != form.keep.span })
+        actions.onStorage(KeepChoice.STORAGE_STEPS.first { it != form.keep.storageMb })
         actions.mail.onNext()
-        assertEquals(1, api.added.size)
+        assertEquals("what is shown is what is checked", api.added.single().keep, form.keep)
         assertEquals("a secret", form.password.text)
         actions.onLeaveAdd()
         assertEquals(AddAccountState.Choice, ui.add)
@@ -224,6 +228,14 @@ class MailAccountsTest {
         background.accountsShown(window)
         assertTrue(background.ui.value.passwordsNeeded.isEmpty())
         assertEquals("a sign-in that says nothing of the password is told", api.problems, background.ui.value.syncProblems)
+    }
+
+    @Test
+    fun anAnswerOlderThanTheNewsOfAPasswordDoesNotReplaceIt() {
+        val hears = AccountsController(api, CoroutineScope(Dispatchers.Unconfined), EnglishTexts, { listOf(post) }, {}, {})
+        api.meanwhile = { hears.signInNeeded(9u) }
+        hears.accountsShown(listOf(post))
+        assertEquals(setOf<ULong>(9u), hears.ui.value.passwordsNeeded)
     }
 
     @Test

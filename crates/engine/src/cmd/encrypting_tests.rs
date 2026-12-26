@@ -1601,7 +1601,7 @@ fn a_run_of_any_path_holds_a_message_kept_encrypted_in_the_outbox() {
     let outbox = s.mailbox.folder_of_kind(a, FolderKind::Outbox).unwrap();
     let id = s.mailbox.add_message(Message { folder: outbox, account: a, subject: "Kept".into(), sealed_draft: true, ..Default::default() }).unwrap();
     // Each entry point leaves it out on its own, before anything held it (CodeRabbit on #1116).
-    let planned = crate::sync_driver::plan_graph_mail(&s, a, true, "refresh".into());
+    let planned = crate::sync_driver::plan_graph_mail(&mut s, a, true, "refresh".into());
     assert!(matches!(&planned, Ok(crate::sync_driver::MailStart::Run(plan)) if plan.mail.sends.is_empty()), "a run without it");
     assert!(crate::cmd::graph_mail::graph_mail_request(&s, a).unwrap().sends.is_empty());
     let _ = s.send_hold_unanswered(a);
@@ -1829,6 +1829,7 @@ fn a_saved_draft_is_kept_as_the_sent_copy_only_when_it_went_clear() {
             draft: up.draft.as_ref().map(|d| mailcraft_model::sync::DraftDone { id: d.id.clone(), ..Default::default() }),
             draft_left: String::new(),
             blind_sent: Vec::new(),
+            filed_as: String::new(),
         };
         crate::cmd::graph_send::send_done(&mut s.mailbox, a, &done, Default::default(), &mut Vec::new());
         if keyed {
