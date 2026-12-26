@@ -561,6 +561,7 @@ fn message() -> impl Strategy<Value = Message> {
             flag_due: Some(1),
             follow_up: None,
             synced: Some(mailcraft_model::sync::RemoteFlags { uid: 11, read: true, ..Default::default() }),
+            keywords: mailcraft_model::keywords::ServerKeywords { words: vec!["not-carried".into()], ..Default::default() },
             not_downloaded: 62_914_560,
             gmail_category: Some(mailcraft_model::GmailCategory::Social),
             gmail_synced: Some(mailcraft_model::GmailCategory::Updates),

@@ -369,6 +369,12 @@ pub struct ImapWorld {
     pub hang_up_at_uid: Option<u32>,
     /// Answer NO to every command, once signed in, whose line has one of these in it.
     pub refuse: Vec<String>,
+    /// What a mailbox says it keeps with a message (`PERMANENTFLAGS`); nothing said when empty.
+    pub permanent_flags: String,
+    /// Keep keywords in small letters, as a server may.
+    pub small_keywords: bool,
+    /// Say yes to these keywords and keep nothing.
+    pub drops: Vec<String>,
     /// Hang up instead of answering a command whose line has this in it.
     pub hang_up_on: Option<String>,
     /// Once, keep a message put in a mailbox by an APPEND whose line has this in it, and hang up
@@ -969,6 +975,9 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                             )
                             .bytes(),
                         );
+                        if !world.permanent_flags.is_empty() {
+                            reply.extend(format!("* OK [PERMANENTFLAGS ({})] kept\r\n", world.permanent_flags).bytes());
+                        }
                         reply.extend(format!("* OK [UIDVALIDITY {}] UIDs valid\r\n* OK [UIDNEXT {next}] next\r\n", mailbox.uid_validity).bytes());
                         reply.extend(format!("{tag} OK [{}] done\r\n", if read_only { "READ-ONLY" } else { "READ-WRITE" }).bytes());
                     }
@@ -1187,7 +1196,13 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                     Some(at) if what == "STORE" => {
                         // `+FLAGS.SILENT (\Seen \Flagged)`
                         let on = rest.starts_with('+');
-                        let flags = rest.split_once('(').and_then(|(_, rest)| rest.split_once(')')).map_or("", |(flags, _)| flags).to_string();
+                        let mut flags = rest.split_once('(').and_then(|(_, rest)| rest.split_once(')')).map_or("", |(flags, _)| flags).to_string();
+                        if world.small_keywords && !flags.contains('\\') {
+                            flags.make_ascii_lowercase();
+                        }
+                        if world.drops.contains(&flags) {
+                            flags.clear();
+                        }
                         for message in world.mailboxes[at].messages.iter_mut().filter(|m| in_set(set, m.uid)) {
                             for flag in flags.split_whitespace() {
                                 message.set(flag, on);

@@ -315,11 +315,11 @@ fn opening_a_mailbox() {
     server += "+ go on\r\n* 3 EXISTS\r\n* OK [UIDVALIDITY 99999999999] too large to be one\r\nA0004 OK done\r\n";
     let mut s = Script::new(server);
     let mut imap = Imap::resume(&mut s);
-    assert_eq!(imap.select("Sent Items", true).unwrap(), Selected { exists: 172, uid_validity: 3_857_529_045, uid_next: 4392 });
-    assert_eq!(imap.select("INBOX", false).unwrap(), Selected { exists: 0, uid_validity: 7, uid_next: 0 });
+    assert_eq!(imap.select("Sent Items", true).unwrap(), Selected { exists: 172, uid_validity: 3_857_529_045, uid_next: 4392, ..Default::default() });
+    assert_eq!(imap.select("INBOX", false).unwrap(), Selected { exists: 0, uid_validity: 7, uid_next: 0, ..Default::default() });
     assert_eq!(imap.select("Nowhere", true), Err(ProtoError::Rejected("[NONEXISTENT] no such mailbox".into())));
     // A name the server wrote in UTF-8 goes back as a literal.
-    assert_eq!(imap.select("Entwürfe", true).unwrap(), Selected { exists: 3, uid_validity: 0, uid_next: 0 });
+    assert_eq!(imap.select("Entwürfe", true).unwrap(), Selected { exists: 3, uid_validity: 0, uid_next: 0, ..Default::default() });
     assert_eq!(s.sent(), "A0001 EXAMINE \"Sent Items\"\r\nA0002 SELECT \"INBOX\"\r\nA0003 EXAMINE \"Nowhere\"\r\nA0004 EXAMINE {9}\r\nEntwürfe\r\n");
 }
 
@@ -576,6 +576,20 @@ fn responses_without_end_are_refused() {
 }
 
 #[test]
+fn what_a_mailbox_keeps_is_read() {
+    let open = |said: &str| Imap::resume(&mut Script::new(format!("{said}A0001 OK [READ-WRITE] done\r\n"))).select("INBOX", false).unwrap();
+    let any = open("* FLAGS (\\Seen work)\r\n* OK [PERMANENTFLAGS (\\Seen work \\*)] any\r\n");
+    assert!(any.keeps("Work") && any.keeps("new"));
+    let some = open("* OK [PERMANENTFLAGS (\\Seen work)] these\r\n");
+    assert!(some.keeps("Work") && !some.keeps("new"));
+    for nothing in ["", "* FLAGS (\\Seen work)\r\n", "* OK [PERMANENTFLAGS ()] none\r\n", "* OK [PERMANENTFLAGS] what\r\n"] {
+        assert!(!open(nothing).keeps("work"), "{nothing}");
+    }
+    let many = open(&format!("* OK [PERMANENTFLAGS ({})] many\r\n", "k ".repeat(5000)));
+    assert_eq!(many.permanent.len(), 1000);
+}
+
+#[test]
 fn storing_flags() {
     let mut s = Script::new("A0001 OK done\r\nA0002 OK done\r\nA0003 NO [READ-ONLY] mailbox is read-only\r\n");
     let mut imap = Imap::resume(&mut s);
@@ -586,6 +600,12 @@ fn storing_flags() {
         s.sent(),
         "A0001 UID STORE 7 +FLAGS.SILENT (\\Seen \\Flagged)\r\nA0002 UID STORE 7 -FLAGS.SILENT ($Forwarded)\r\nA0003 UID STORE 8 +FLAGS.SILENT (\\Deleted)\r\n"
     );
+
+    // A keyword as long as servers take them, and one longer.
+    let mut s = Script::new("A0001 OK done\r\n");
+    let mut imap = Imap::resume(&mut s);
+    imap.uid_store(7, true, &[&"k".repeat(128)]).unwrap();
+    assert!(matches!(imap.uid_store(7, true, &[&"k".repeat(129)]), Err(ProtoError::Protocol(_))));
 
     // Nothing to store, or nothing to store it on: the server isn't asked.
     let mut s = Script::new("A0001 OK done\r\n");

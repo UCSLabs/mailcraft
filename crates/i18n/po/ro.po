@@ -5035,6 +5035,12 @@ msgstr "Serverul nu a putut fi actualizat"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't change categories in \"{name}\""
+msgstr "Nu s-au putut modifica categoriile din „{name}”"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't change flags in \"{name}\""
 msgstr "Nu s-au putut modifica marcajele din „{name}”"
 
@@ -22237,6 +22243,12 @@ msgstr "E-mailurile acestui cont se descarcă apoi din nou de la Microsoft. Cele
 #, fuzzy
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "Serverul de e-mail nu a acceptat acest nume de utilizator și această parolă. Verificați-le și încercați din nou."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
+msgstr "Serverul de e-mail nu păstrează categoriile atribuite în folderul „{folder}”: acestea rămân pe acest computer."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

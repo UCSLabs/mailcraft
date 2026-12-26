@@ -5033,6 +5033,12 @@ msgstr "Sunucu güncellenemedi"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't change categories in \"{name}\""
+msgstr "\"{name}\" içindeki kategoriler değiştirilemedi"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't change flags in \"{name}\""
 msgstr "\"{name}\" içindeki bayraklar değiştirilemedi"
 
@@ -22206,6 +22212,12 @@ msgstr "Bu hesabın postaları daha sonra Microsoft'tan yeniden indirilir. En ye
 #, fuzzy
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "Posta sunucusu bu kullanıcı adını ve parolayı kabul etmedi. Bunları denetleyip yeniden deneyin."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
+msgstr "Posta sunucusu \"{folder}\" klasöründe verilen kategorileri saklamıyor: bunlar bu bilgisayarda kalır."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

@@ -60,6 +60,10 @@ const MAX_LITERALS: usize = 32;
 const MAX_TEXT: usize = 4 * MAX_LINE;
 /// Most flags kept for one message or mailbox, and most sent in one command.
 const MAX_FLAGS: usize = 64;
+/// Longest keyword sent to a server, or looked for among those it keeps.
+const MAX_KEYWORD: usize = 128;
+/// Most flags and keywords a mailbox is said to keep that are read.
+const MAX_PERMANENT_FLAGS: usize = 1000;
 /// Most of Gmail's labels kept for one message (`X-GM-LABELS`, #1153); the rest are dropped.
 pub const MAX_GMAIL_LABELS: usize = 64;
 /// Longest of Gmail's labels kept, in bytes as the server wrote it (cut at a character boundary).
@@ -196,6 +200,16 @@ pub struct Selected {
     pub exists: u32,
     pub uid_validity: u32,
     pub uid_next: u32,
+    /// What the server keeps with a message for good (`PERMANENTFLAGS`), `\*` for any keyword
+    /// among them; empty when it doesn't say. (Of a mailbox opened to be read alone, it may say none.)
+    pub permanent: Vec<String>,
+}
+
+impl Selected {
+    /// Whether the server says that it keeps the keyword `word` with a message.
+    pub fn keeps(&self, word: &str) -> bool {
+        self.permanent.iter().any(|flag| flag == "\\*" || flag.eq_ignore_ascii_case(word))
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -583,7 +597,7 @@ fn is_set(set: &str) -> bool {
 fn is_flag(flag: &str) -> bool {
     let word = flag.strip_prefix('\\').unwrap_or(flag);
     !word.is_empty()
-        && word.len() <= 100
+        && word.len() <= MAX_KEYWORD
         && word.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b'(' | b')' | b'{' | b'%' | b'*' | b'"' | b'\\' | b']'))
 }
 
@@ -1670,6 +1684,10 @@ impl<S: Read + Write> Imap<S> {
         match line.code.as_str() {
             "UIDVALIDITY" => self.selected.uid_validity = line.arg.parse().unwrap_or(0),
             "UIDNEXT" => self.selected.uid_next = line.arg.parse().unwrap_or(0),
+            "PERMANENTFLAGS" => {
+                let flags = line.arg.trim_matches(['(', ')']).split_whitespace();
+                self.selected.permanent = flags.filter(|f| f.len() <= MAX_KEYWORD).take(MAX_PERMANENT_FLAGS).map(str::to_string).collect();
+            }
             "COPYUID" if self.copied.len() < 2 => self.copied.push(copied_from(&line.arg)),
             "APPENDUID" if self.appended.len() < 2 => self.appended.push(appended_from(&line.arg)),
             "CAPABILITY" => self.capabilities = Some(line.arg.split_whitespace().take(MAX_CAPABILITIES).map(str::to_ascii_uppercase).collect()),

@@ -5045,6 +5045,12 @@ msgstr "Strežnika ni bilo mogoče posodobiti"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't change categories in \"{name}\""
+msgstr "Kategorij v „{name}“ ni bilo mogoče spremeniti"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't change flags in \"{name}\""
 msgstr "Zastavic v „{name}“ ni bilo mogoče spremeniti"
 
@@ -22282,6 +22288,12 @@ msgstr "Pošta tega računa se nato znova prenese iz Microsofta. Najnovejša spo
 #, fuzzy
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "Poštni strežnik ni sprejel tega uporabniškega imena in gesla. Preverite ju in poskusite znova."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
+msgstr "Poštni strežnik ne hrani kategorij, dodeljenih v mapi „{folder}“: ostanejo v tem računalniku."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

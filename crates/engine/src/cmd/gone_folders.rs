@@ -497,7 +497,7 @@ fn content(m: &Message) -> Option<Vec<Part<'_>>> {
 }
 
 /// What a message keeps on this computer alone, that its server isn't told of (an IMAP server
-/// keeps no categories, follow-up, due date, completed flag, importance set here, pin or
+/// may keep no categories, and keeps no follow-up, due date, completed flag, importance set here, pin or
 /// warnings dismissed): what goes to its copy.
 #[derive(Clone, Debug, PartialEq)]
 struct Local {

@@ -59,6 +59,10 @@ pub(crate) struct Touched {
     /// Of those, the ones it took away: an undo brings back only these, not one a server
     /// removed since ([`imap_back`]).
     removed_messages: BTreeSet<Id>,
+    /// The categories and forwarded mark of the messages whose the change changed, before it and
+    /// after it, for the IMAP accounts' mail: undone, only that goes back, and what the server
+    /// changed since stays.
+    marks: BTreeMap<Id, (Marks, Marks)>,
     /// The messages whose reminder the change itself changed (#948).
     follow_up_changed: BTreeSet<Id>,
     changed_folders: BTreeSet<Id>,
@@ -88,6 +92,9 @@ pub(crate) struct Touched {
     /// The calendars it made, took away, or gave to or took from a server (#209).
     changed_calendars: BTreeSet<Id>,
 }
+
+/// A message's categories, and whether it is marked as forwarded.
+type Marks = (Vec<String>, bool);
 
 /// What a change did to one account's own list of categories (#661): each category it made,
 /// changed or took away, or put on or off this computer alone, by
@@ -233,6 +240,8 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
                 }
                 if relevant(b, &g) || relevant(a, &g) {
                     t.messages.insert(id, Some(a.clone()));
+                } else if (&a.categories, a.forwarded) != (&b.categories, b.forwarded) {
+                    t.marks.insert(id, ((b.categories.clone(), b.forwarded), (a.categories.clone(), a.forwarded)));
                 }
             }
             // Gone since: `before` has it and `after` has none of its id.
@@ -1339,6 +1348,39 @@ fn returned(out: &mut Mailbox, now: &Mailbox) {
     }
 }
 
+/// What an IMAP server last said of a message's categories and forwarded mark is the server's, not
+/// the change's: a message the change gave a category loses that one, against what the server
+/// says now, so that one that has gone up is taken off there too; one the server added since stays.
+fn keywords_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id>) {
+    for id in &touched.changed_messages {
+        let (Some(t), Some(c)) = (out.messages.get(id), now.messages.get(id)) else { continue };
+        let imap = now.account(c.account).is_some_and(|a| a.kind == AccountKind::Imap);
+        if !imap || t.account != c.account || relevant(t, g) || relevant(c, g) {
+            continue;
+        }
+        let (mut categories, mut forwarded, mut keywords) = (c.categories.clone(), c.forwarded, c.keywords.clone());
+        if let Some(((before, was), (after, is))) = touched.marks.get(id) {
+            let has = |list: &[String], name: &String| list.iter().any(|c| same_category(c, name));
+            categories.retain(|c| has(before, c) || !has(after, c));
+            for name in before.iter().filter(|c| !has(after, c)) {
+                if !has(&categories, name) {
+                    categories.push(name.clone());
+                }
+            }
+            before.iter().chain(after).filter(|c| !has(before, c) || !has(after, c)).for_each(|name| keywords.ask_again(name));
+            if was != is {
+                forwarded = *was;
+            }
+        }
+        if (&t.categories, t.forwarded, &t.keywords) != (&categories, forwarded, &keywords)
+            && let Some(t) = out.messages.get_mut(id)
+        {
+            let t = Arc::make_mut(t);
+            (t.categories, t.forwarded, t.keywords) = (categories, forwarded, keywords);
+        }
+    }
+}
+
 /// Everything but the Microsoft accounts' mail (the rest of `keep_in_step`'s work) stays as it is
 /// now, but for what the change touched (#605): mail that came down after it, a message the
 /// server took away since, and how far each IMAP folder has been read are not the change's to
@@ -1392,6 +1434,7 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
             (t.gmail_synced, t.gmail_refusals) = (synced, 0);
         }
     }
+    keywords_back(out, touched, now, g);
     // Gmail's refusals count against a move waiting, and nothing else.
     for id in &touched.changed_messages {
         if let Some(t) = out.messages.get_mut(id)

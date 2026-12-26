@@ -34,6 +34,9 @@ pub mod gmail;
 pub mod headers;
 mod jmap_server;
 mod junk;
+pub mod keywords;
+#[cfg(test)]
+mod keywords_tests;
 pub mod load_limit;
 mod mailbox;
 mod message;

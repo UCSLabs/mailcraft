@@ -5030,6 +5030,12 @@ msgstr "לא ניתן היה לסנכרן את השרת"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't change categories in \"{name}\""
+msgstr "לא ניתן היה לשנות קטגוריות ב-\"{name}\""
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't change flags in \"{name}\""
 msgstr "לא ניתן היה לשנות דגלים ב-\"{name}\""
 
@@ -22203,6 +22209,12 @@ msgstr "הדואר של חשבון זה יורד לאחר מכן מחדש מ־Mi
 #, fuzzy
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "שרת הדואר לא קיבל את שם המשתמש והסיסמה האלה. בדקו אותם ונסו שוב."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
+msgstr "שרת הדואר אינו שומר את הקטגוריות שניתנו בתיקייה \"{folder}\": הן נשארות במחשב זה."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

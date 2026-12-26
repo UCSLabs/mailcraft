@@ -5025,6 +5025,12 @@ msgstr "Nem sikerült a szerverrel kapcsolatban"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't change categories in \"{name}\""
+msgstr "A(z) „{name}” mappában nem sikerült módosítani a kategóriákat"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't change flags in \"{name}\""
 msgstr "A(z) „{name}” mappában nem sikerült módosítani a jelölőket"
 
@@ -22169,6 +22175,12 @@ msgstr "A fiók levele ezután ismét letölthető a Microsoft-tól. A legújabb
 #, fuzzy
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "A levelezőkiszolgáló nem fogadta el ezt a felhasználónevet és jelszót. Ellenőrizze őket, majd próbálja újra."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
+msgstr "A levelezőkiszolgáló nem őrzi meg a(z) „{folder}” mappában megadott kategóriákat: ezen a számítógépen maradnak."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
