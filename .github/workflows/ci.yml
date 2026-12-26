@@ -8,10 +8,10 @@
 # them (`cargo xtask affected`, a nextest filter); a translation runs on Linux alone, the Android
 # app's own files and documentation run no Rust tests. The merge queue, a run by hand, and a pull
 # request labelled `full-ci` or changing what every package is built from run the whole suite.
-# macOS's tests run in the merge queue; every other run is Linux and Windows. A push to main of a
-# commit the merge queue passed (the very commit, `tested` below) doesn't run them again: it only
-# makes the build cache of a system that has none for this lock file, which only a run on main can
-# leave for the others to read. Any other push to main runs the whole suite.
+# macOS runs in the merge queue; every other run is Linux and Windows. A push to main of a
+# commit the merge queue passed (the very commit, `tested` below) runs the suite only on a system
+# (macOS included) that has no build cache for this lock file, to make one, which only a run on
+# main can leave for the others to read. Any other push to main runs the whole suite.
 name: CI
 
 on:
@@ -156,6 +156,9 @@ jobs:
   ci:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
+    # On a commit the merge queue passed this job only keeps the caches: one that fails is red here
+    # and doesn't fail `ci-ok`, which a release waits for.
+    continue-on-error: ${{ needs.changes.outputs.tested == 'true' }}
     strategy:
       fail-fast: false
       matrix:

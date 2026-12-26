@@ -10,9 +10,9 @@
 //! any package), when the pull request carries the `full-ci` label, when the diff can't be read,
 //! and for anything that isn't a pull request (a push to main, the merge queue, a schedule, a run
 //! by hand). The rules err towards running everything; the merge queue runs the whole suite on every
-//! merge, and a push to main of a commit it passed runs no tests again (`tested` in `ci.yml`).
-//! macOS's tests run in the merge queue alone (its runners are scarce and shared across the
-//! organisation); every other run is Linux and Windows.
+//! merge, and a push to main of a commit it passed runs it again only on a system whose build cache is
+//! missing (`tested` in `ci.yml`). But for that, macOS runs in the merge queue alone (its runners are
+//! scarce and shared across the organisation); every other run is Linux and Windows.
 //!
 //! Two classes of pull request skip the Rust matrix's other legs or the matrix itself: a
 //! translation (only `crates/i18n/po/` and documentation) runs on Linux alone, and a change to the
