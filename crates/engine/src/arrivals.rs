@@ -29,6 +29,10 @@
 //! So does one such a rule acted on only once it was fetched whole, after the run that brought it
 //! (#566): the fetch names it, and [`alerted`] says who it is from.
 //!
+//! [`new_inbox_count`] is the same mail, counted for the taskbar icon, with two differences: a
+//! shared mailbox's Inbox counts too, and a Gmail account's other categories count too. Junk,
+//! another folder, a first download and mail already read still don't.
+//!
 //! Nothing here shows anything: it only says which messages, and who they are from. The text is
 //! the message's own, hostile, and the window cleans it before it goes anywhere.
 
@@ -40,8 +44,9 @@ pub struct InboxMark {
     /// The highest message id there was: a message with a higher one was added since (ids are
     /// handed out in increasing order and never again).
     last_id: Id,
-    /// The Inboxes of the owner's own accounts that had been read from their server, each with
-    /// the UIDVALIDITY it had (0 for a Microsoft account's).
+    /// The Inboxes a server keeps, a shared mailbox's included, that had been read from their
+    /// server, each with the UIDVALIDITY it had (0 for a Microsoft account's). Desktop alerts
+    /// still count only the owner's own.
     inboxes: Vec<(Id, u32)>,
 }
 
@@ -64,6 +69,16 @@ pub struct Arrival {
 /// How many arrivals one run reports at most: the window shows a few, and only counts the rest.
 pub const MOST: usize = 1_000;
 
+/// Move `mark`'s cutoff to the newest message now, and keep the Inboxes it was watching.
+///
+/// A look at the window while a run is going uses this rather than a fresh [`mark`]: a first
+/// download can set `uid_seen` before its last piece arrives, and a new mark would then count
+/// the rest of that download as new mail. Nothing is copied: it can run on every frame.
+pub fn advance(mark: &mut InboxMark, mailbox: &Mailbox) {
+    let now = mailbox.messages.keys().next_back().copied().unwrap_or(0).max(mailbox.last_id_handed_out());
+    mark.last_id = mark.last_id.max(now);
+}
+
 /// Mark the mailbox before a run.
 pub fn mark(mailbox: &Mailbox) -> InboxMark {
     // (Handed out, not only held: a message forgotten since that comes back under its own id, as
@@ -72,18 +87,36 @@ pub fn mark(mailbox: &Mailbox) -> InboxMark {
     let inboxes = mailbox
         .folders
         .iter()
-        .filter(|f| f.kind == FolderKind::Inbox && own(mailbox, f.account))
+        .filter(|f| f.kind == FolderKind::Inbox && on_a_server(mailbox, f.account))
         .filter(|f| f.uid_seen > 0 || f.server.as_ref().is_some_and(|s| s.round_ended || s.caught_up))
         .map(|f| (f.id, f.uid_validity))
         .collect();
     InboxMark { last_id, inboxes }
 }
 
-/// An account of the owner's own that a server keeps mail for, and a run here keeps in step:
-/// there, not a shared mailbox, not an online archive (#1818: it only holds mail moved there), not
-/// one that lives in this mailbox only, and not one a newer MailCraft added.
+/// An account a server keeps mail for, and a run here keeps in step: not an online archive (#1818:
+/// it only holds mail moved there), not one that lives in this mailbox only, and not one a newer
+/// MailCraft added. A shared mailbox is one.
+fn on_a_server(mailbox: &Mailbox, account: Id) -> bool {
+    mailbox.account(account).is_some_and(|a| a.kind.has_server()) && mailbox.counts_as_new_mail(account)
+}
+
+/// An account of the owner's own that a server keeps mail for ([`on_a_server`]), and not a shared
+/// mailbox. Desktop alerts, a rule's included, are for these alone.
 fn own(mailbox: &Mailbox, account: Id) -> bool {
-    mailbox.account(account).is_some_and(|a| !a.is_shared() && a.kind.has_server()) && mailbox.counts_as_new_mail(account)
+    mailbox.account(account).is_some_and(|a| !a.is_shared()) && on_a_server(mailbox, account)
+}
+
+/// An Inbox that was read from its server before `before`, and that the server didn't number anew.
+fn watched(mailbox: &Mailbox, before: &InboxMark, folder: Id) -> bool {
+    let Some((_, validity)) = before.inboxes.iter().find(|(id, _)| *id == folder) else { return false };
+    mailbox.folder(folder).is_some_and(|f| f.kind == FolderKind::Inbox && (*validity == 0 || f.uid_validity == *validity))
+}
+
+/// Unread mail added since `before`, still in an Inbox a server keeps (not Junk, not another
+/// folder, not a draft, not a first download).
+fn is_new(mailbox: &Mailbox, before: &InboxMark, m: &mailcraft_model::Message) -> bool {
+    !m.read && !m.draft && watched(mailbox, before, m.folder) && on_a_server(mailbox, m.account)
 }
 
 /// What arrived in the Inboxes since `before` was marked, oldest first; at most [`MOST`], the
@@ -135,12 +168,9 @@ fn unread_in_inbox(mailbox: &Mailbox, m: &mailcraft_model::Message) -> bool {
 
 fn collect(mailbox: &Mailbox, before: &InboxMark, hold: bool) -> (Vec<Arrival>, Vec<Id>) {
     let Some(from) = before.last_id.checked_add(1) else { return (Vec::new(), Vec::new()) };
-    // An Inbox that was read from its server before, and that the server didn't number anew.
-    let watched = |folder: Id| -> bool {
-        let Some((_, validity)) = before.inboxes.iter().find(|(id, _)| *id == folder) else { return false };
-        mailbox.folder(folder).is_some_and(|f| f.kind == FolderKind::Inbox && (*validity == 0 || f.uid_validity == *validity))
-    };
-    // An account whose Inbox was read before: a rule's alert for its mail is told of.
+    // An account whose Inbox was read before: a rule's alert for its mail is told of. The mark
+    // holds shared Inboxes too (for the taskbar), so `own` is tested first: a shared mailbox's
+    // rule alerts stay untold.
     let known = |account: Id| before.inboxes.iter().any(|(id, _)| mailbox.folder(*id).is_some_and(|f| f.account == account));
     let (mut ruled, mut new, mut held) = (Vec::new(), Vec::new(), Vec::new());
     for m in mailbox.messages.range(from..).map(|(_, m)| &**m).filter(|m| !m.draft && own(mailbox, m.account)) {
@@ -149,7 +179,7 @@ fn collect(mailbox: &Mailbox, before: &InboxMark, hold: bool) -> (Vec<Arrival>, 
             if ruled.len() == MOST {
                 break;
             }
-        } else if new.len() < MOST && unread_in_inbox(mailbox, m) && watched(m.folder) && alerts_for(mailbox, m) {
+        } else if new.len() < MOST && unread_in_inbox(mailbox, m) && watched(mailbox, before, m.folder) && alerts_for(mailbox, m) {
             if hold && waits(m) && held.len() < MOST {
                 held.push(m.id);
             } else {
@@ -161,6 +191,13 @@ fn collect(mailbox: &Mailbox, before: &InboxMark, hold: bool) -> (Vec<Arrival>, 
     let mut all: Vec<&mailcraft_model::Message> = ruled.into_iter().chain(new).collect();
     all.sort_by_key(|m| m.id);
     (all.into_iter().map(arrival).collect(), held)
+}
+
+/// How many new messages [`arrivals`] would see in every Inbox a server keeps, a shared mailbox's
+/// included and every Gmail category included. At most [`MOST`].
+pub fn new_inbox_count(mailbox: &Mailbox, before: &InboxMark) -> usize {
+    let Some(from) = before.last_id.checked_add(1) else { return 0 };
+    mailbox.messages.range(from..).map(|(_, m)| &**m).filter(|m| is_new(mailbox, before, m)).take(MOST).count()
 }
 
 /// Of `ids`, the messages a rule shows a desktop alert for that are still here, in the owner's

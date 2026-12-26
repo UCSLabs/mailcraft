@@ -919,6 +919,10 @@ pub struct Services {
     /// when it can't, and hands back which were clicked. Only the window asks for one, never a
     /// command. Absent in the browser and the tests: nothing is shown.
     pub alert: Option<Box<dyn alerts::AlertHost>>,
+    /// Desktop, Windows: the taskbar icon can show a red dot for new mail or the unread count
+    /// ([`MailApp::taskbar_overlay`]). Off elsewhere, where the taskbar icon is not the window's
+    /// to change: Options leaves the choice out.
+    pub shows_taskbar_count: bool,
     /// Desktop: open an address in the system's browser, and say whether one could be started
     /// (the page a sign-in is made on). Absent in the browser and the tests.
     pub open_page: Option<Box<dyn Fn(&str) -> bool>>,
@@ -1532,6 +1536,13 @@ pub struct UiState {
     pub alert_new_mail: bool,
     /// Show a desktop alert for each reminder as it falls due: on unless the owner turns it off.
     pub alert_reminders: bool,
+    /// File › Options › Desktop alerts: what the taskbar icon shows (Windows): nothing, a red dot
+    /// for new mail in every Inbox since the main window was last in front (not Junk, not a first
+    /// download), or the number of unread messages in the Inboxes of the owner's own accounts. The
+    /// dot unless the owner chooses otherwise. Kept as `taskbarIcon`; the switch it was before,
+    /// `taskbarDot`, is read as the dot when on and off when off.
+    #[serde(rename = "taskbarIcon", alias = "taskbarDot", deserialize_with = "alerts::lenient_taskbar_icon")]
+    pub taskbar_icon: alerts::TaskbarIcon,
     /// Leave subjects, senders, titles, places and account names out of desktop alerts and window
     /// titles, which the system shows to whoever sees the screen (a lock screen, a task switcher, a
     /// shared window) and hands to other programs: off unless the owner turns it on.
@@ -1634,6 +1645,7 @@ impl Default for UiState {
             software_told: false,
             alert_new_mail: true,
             alert_reminders: true,
+            taskbar_icon: alerts::TaskbarIcon::default(),
             private_titles: false,
             dock_badge: true,
             imported_keys: Vec::new(),
@@ -2076,7 +2088,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.desktopAlerts",
         "Desktop Alerts",
         "File › Options",
-        r#"{"newMail"?: bool, "reminders"?: bool} — whether the system shows a desktop alert when new mail arrives in an Inbox of your own accounts while the window isn't in front, and for each reminder as it falls due (both on unless turned off). Nothing else is changed, and no alert is shown by this. Answers the two switches"#,
+        r#"{"newMail"?: bool, "reminders"?: bool, "taskbar"?: "off"|"dot"|"count"} — whether the system shows a desktop alert when new mail arrives in an Inbox of your own accounts while the window isn't in front, and for each reminder as it falls due (both on unless turned off), and what the taskbar icon shows (Windows): nothing, a red dot for new mail in every Inbox since the main window was last in front (not Junk, not mail already here, not a first download; looking at the main window clears it), or the number of unread messages in the Inboxes of your own accounts ("99+" above 99; it stays until they are read). The dot unless changed. Nothing else is changed, and no alert is shown by this. true and false, as the switch it was before, are the dot and off. Answers the three"#,
     ),
     (
         "ui.privateTitles",
@@ -3146,6 +3158,28 @@ impl MailApp {
         match choice {
             mailcraft_model::AccountChoice::Account(id) => self.session.mailbox.account(id).map(|a| a.email.trim().to_string()).unwrap_or_default(),
             _ => String::new(),
+        }
+    }
+
+    /// How many new messages the taskbar dot stands for: new mail in every Inbox since the main
+    /// window was last in front, or 0 when the dot is off or that window is in front ([`alerts`]).
+    /// The icon shows the dot whenever this is not 0.
+    pub fn taskbar_badge(&self) -> u32 {
+        self.alerts.badge
+    }
+
+    /// What the taskbar icon shows this frame, as File › Options › Desktop alerts chooses, and the
+    /// words a screen reader hears for it. `unread` counts the unread mail in the Inboxes (the tray's
+    /// and the Dock's count), asked only for the count: it stays until the mail is read, whether the
+    /// window is looked at or not.
+    pub fn taskbar_overlay(&mut self, unread: impl FnOnce(&mut Session) -> usize) -> (alerts::TaskbarBadge, String) {
+        match self.ui.taskbar_icon {
+            alerts::TaskbarIcon::Dot if self.taskbar_badge() > 0 => (alerts::TaskbarBadge::Dot, tl!("New mail").to_string()),
+            alerts::TaskbarIcon::Count => match unread(&mut self.session) {
+                0 => (alerts::TaskbarBadge::Nothing, String::new()),
+                n => (alerts::TaskbarBadge::Count(n), tln!(n, "{n} unread message", "{n} unread messages")),
+            },
+            _ => (alerts::TaskbarBadge::Nothing, String::new()),
         }
     }
 
@@ -4332,17 +4366,23 @@ impl MailApp {
                 Ok(json!({"value": on}))
             }
             "ui.desktopAlerts" => {
-                let (mail, reminders) = (p.get("newMail"), p.get("reminders"));
-                if mail.is_none() && reminders.is_none() {
-                    return Some(Err(tl!("Say which: `newMail`, `reminders` (true or false)").to_string()));
+                let (mail, reminders, taskbar) = (p.get("newMail"), p.get("reminders"), p.get("taskbar"));
+                if mail.is_none() && reminders.is_none() && taskbar.is_none() {
+                    return Some(Err(tl!("Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)").to_string()));
                 }
-                let (Some(mail), Some(reminders)) =
-                    (mail.map_or(Some(self.ui.alert_new_mail), Value::as_bool), reminders.map_or(Some(self.ui.alert_reminders), Value::as_bool))
-                else {
+                let flag = |v: Option<&Value>, current: bool| v.map_or(Some(current), Value::as_bool);
+                let (Some(mail), Some(reminders)) = (flag(mail, self.ui.alert_new_mail), flag(reminders, self.ui.alert_reminders)) else {
                     return Some(Err(tl!("`newMail` and `reminders` are true or false").to_string()));
                 };
-                (self.ui.alert_new_mail, self.ui.alert_reminders) = (mail, reminders);
-                Ok(json!({"newMail": mail, "reminders": reminders}))
+                let Some(taskbar) = taskbar.map_or(Some(self.ui.taskbar_icon), alerts::TaskbarIcon::from_param) else {
+                    return Some(Err(tl!("`taskbar` is `off`, `dot` or `count`").to_string()));
+                };
+                (self.ui.alert_new_mail, self.ui.alert_reminders, self.ui.taskbar_icon) = (mail, reminders, taskbar);
+                if taskbar != alerts::TaskbarIcon::Dot {
+                    self.alerts.pending = 0;
+                    self.alerts.badge = 0;
+                }
+                Ok(json!({"newMail": mail, "reminders": reminders, "taskbar": taskbar.code()}))
             }
             "ui.privateTitles" => {
                 let on = match p.get("value") {

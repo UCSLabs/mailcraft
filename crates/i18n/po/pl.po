@@ -6120,6 +6120,11 @@ msgid "Done: {n} new"
 msgstr "Gotowe: nowych {n}"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Dot for new mail"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Double-click to download {name}"
@@ -12905,7 +12910,7 @@ msgid "New items go to the calendar that is picked here"
 msgstr "Nowe elementy trafiają do kalendarza wybranego tutaj"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/sync.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/sync.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "New mail"
 msgstr "Nowa poczta"
@@ -13939,6 +13944,11 @@ msgstr "Niezweryfikowane"
 #, fuzzy
 msgid "Notes"
 msgstr "Notatki"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Nothing"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/approval.rs
@@ -17920,9 +17930,8 @@ msgstr "Wskaż przypomnienie (`event` i `occurrence`) lub `all`"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "Say which: `newMail`, `reminders` (true or false)"
-msgstr "Wskaż, które: `newMail`, `reminders` (true lub false)"
+msgid "Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/agent_gate.rs
@@ -20741,6 +20750,11 @@ msgstr "Raport o stanie zadania:"
 #, fuzzy
 msgid "Task:"
 msgstr "Zadanie:"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Taskbar icon"
+msgstr ""
 
 #. android, command label, interface, name, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
@@ -25848,6 +25862,11 @@ msgid "Unread"
 msgstr "Nieprzeczytane"
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Unread count"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "Unread messages in the folder itself"
@@ -27608,6 +27627,11 @@ msgstr "`newMail` i `reminders` to true lub false"
 #, fuzzy
 msgid "`notice` is installsItself or didntStart"
 msgstr "`notice` to installsItself lub didntStart"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "`taskbar` is `off`, `dot` or `count`"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/updates.rs
@@ -34407,8 +34431,8 @@ msgstr[0] "Nieprzeczytane: {n}"
 msgstr[1] "Nieprzeczytane: {n}"
 msgstr[2] "Nieprzeczytane: {n}"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "{n} unread message"
 msgid_plural "{n} unread messages"
@@ -34829,6 +34853,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#, fuzzy
+#~ msgid "Say which: `newMail`, `reminders` (true or false)"
+#~ msgstr "Wskaż, które: `newMail`, `reminders` (true lub false)"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

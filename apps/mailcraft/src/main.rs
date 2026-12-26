@@ -139,6 +139,7 @@ mod single_instance;
 mod spelling;
 mod system_locale;
 mod system_motion;
+mod taskbar_count;
 #[cfg(test)]
 mod test_ports;
 #[cfg(test)]
@@ -181,6 +182,7 @@ struct App(
     #[cfg(target_os = "macos")] fmv_macos_events::Inbox,
     #[cfg(target_os = "macos")] Option<menubar::MenuBar>,
     #[cfg(target_os = "macos")] dock_badge::DockBadge,
+    taskbar_count::Icons,
 );
 
 /// A copy that updates itself (`self_update`): where it keeps what it needs, what it is, and what
@@ -205,6 +207,20 @@ impl HostUpdates {
         }
         let folders = self_update::Folders::new(mailcraft_control_key::settings_dir()?);
         Some(HostUpdates { folders, install, verified: Default::default() })
+    }
+}
+
+impl App {
+    fn taskbar(&mut self) -> &mut taskbar_count::Icons {
+        // Last: after the tray, and on macOS after the event inbox, the menu bar and the Dock badge.
+        #[cfg(target_os = "macos")]
+        {
+            &mut self.10
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            &mut self.7
+        }
     }
 }
 
@@ -249,6 +265,13 @@ impl eframe::App for App {
             self.0.in_tray = self.6.hidden();
         }
         self.0.logic(ctx);
+        // The taskbar icon (Windows): a red dot for new mail since the window was last in front,
+        // or the unread count, as Options chooses. Windows hears only of a change; a retry, or the
+        // overlay put back after Explorer restarts, wakes a window that draws nothing by itself.
+        let (badge, words) = self.0.taskbar_overlay(tray::unread_inbox_count);
+        if let Some(at) = self.taskbar().apply(taskbar_count::shown(badge, words), frame.winit_window().map(|window| &**window)) {
+            ctx.request_repaint_after(at.saturating_duration_since(std::time::Instant::now()));
+        }
         // Another mailbox file opened in the window (or File › New): the lock follows it (#517).
         if let Some(guard) = &self.4
             && !self.0.is_opening()
@@ -1740,6 +1763,7 @@ fn services(
         data_folder: data_folder(prefs_enabled()),
         // Desktop alerts, through the system's notifications (`alerts`).
         alert: alerts::host(alert_ctx),
+        shows_taskbar_count: cfg!(target_os = "windows"),
         open_page: Some(Box::new(open_in_browser)),
         open_page_waiting: Some(std::sync::Arc::new(open_in_browser)),
         clipboard: clipboard::board(None),
@@ -2272,6 +2296,7 @@ fn main() -> eframe::Result {
                 menu_bar,
                 #[cfg(target_os = "macos")]
                 dock_badge::DockBadge::default(),
+                taskbar_count::Icons::new(),
             )))
         }),
         close_to_tray,

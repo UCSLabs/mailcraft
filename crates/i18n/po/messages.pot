@@ -5078,6 +5078,11 @@ msgid "Done: {n} new"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Dot for new mail"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/compose.rs
 msgid "Double-click to download {name}"
 msgstr ""
@@ -10676,7 +10681,7 @@ msgid "New items go to the calendar that is picked here"
 msgstr ""
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/sync.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/sync.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/lib.rs
 msgid "New mail"
 msgstr ""
 
@@ -11535,6 +11540,11 @@ msgstr ""
 #. android, interface, ribbon location
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/engine/src/cmd/notes.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 msgid "Notes"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Nothing"
 msgstr ""
 
 #. interface
@@ -14827,7 +14837,7 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/lib.rs
-msgid "Say which: `newMail`, `reminders` (true or false)"
+msgid "Say which: `newMail` or `reminders` (true or false), or `taskbar` (`off`, `dot` or `count`)"
 msgstr ""
 
 #. interface
@@ -17162,6 +17172,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/tasks/status.rs
 msgid "Task:"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Taskbar icon"
 msgstr ""
 
 #. android, command label, interface, name, ribbon location
@@ -21386,6 +21401,11 @@ msgid "Unread"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/alerts.rs
+msgid "Unread count"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/folder_properties.rs
 msgid "Unread messages in the folder itself"
 msgstr ""
@@ -22843,6 +22863,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/updates.rs
 msgid "`notice` is installsItself or didntStart"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+msgid "`taskbar` is `off`, `dot` or `count`"
 msgstr ""
 
 #. interface
@@ -28444,8 +28469,8 @@ msgid_plural "{n} unread"
 msgstr[0] ""
 msgstr[1] ""
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/lib.rs
 msgid "{n} unread message"
 msgid_plural "{n} unread messages"
 msgstr[0] ""

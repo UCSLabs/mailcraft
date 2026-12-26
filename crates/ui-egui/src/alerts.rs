@@ -35,7 +35,7 @@ use std::collections::{HashSet, VecDeque};
 use mailcraft_engine::arrivals::{self, Arrival, InboxMark};
 use mailcraft_engine::cmd::view::Reminder;
 use mailcraft_model::Id;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -53,6 +53,72 @@ const KEPT: usize = 200;
 /// past this it is told of though its rules haven't run, as it was before #2144, and none goes
 /// without (#2144).
 const HELD_FOR: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// What the taskbar icon shows (File › Options › Desktop alerts; Windows): nothing, a red dot
+/// for new mail since the main window was last in front, or the number of unread messages in the
+/// Inboxes, which stays until they are read. Kept as `taskbarIcon`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TaskbarIcon {
+    Off,
+    #[default]
+    Dot,
+    Count,
+}
+
+impl TaskbarIcon {
+    pub const ALL: [TaskbarIcon; 3] = [TaskbarIcon::Off, TaskbarIcon::Dot, TaskbarIcon::Count];
+
+    /// Its name in the settings and in `ui.desktopAlerts`.
+    pub fn code(self) -> &'static str {
+        match self {
+            TaskbarIcon::Off => "off",
+            TaskbarIcon::Dot => "dot",
+            TaskbarIcon::Count => "count",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<TaskbarIcon> {
+        TaskbarIcon::ALL.into_iter().find(|c| c.code() == code)
+    }
+
+    /// The choice as `ui.desktopAlerts` takes it: its code, or the switch it was before (true is
+    /// the dot, false is off).
+    pub fn from_param(v: &Value) -> Option<TaskbarIcon> {
+        match v {
+            Value::Bool(true) => Some(TaskbarIcon::Dot),
+            Value::Bool(false) => Some(TaskbarIcon::Off),
+            Value::String(code) => TaskbarIcon::from_code(code),
+            _ => None,
+        }
+    }
+
+    /// Its name in File › Options, in English.
+    fn name(self) -> &'static str {
+        match self {
+            TaskbarIcon::Off => tl_later!("Nothing"),
+            TaskbarIcon::Dot => tl_later!("Dot for new mail"),
+            TaskbarIcon::Count => tl_later!("Unread count"),
+        }
+    }
+}
+
+/// The taskbar choice as a settings file has it. The choice was a switch before, `taskbarDot`:
+/// on reads as the dot and off as off, so no one's choice changes. Anything else is the dot.
+pub fn lenient_taskbar_icon<'de, D: serde::Deserializer<'de>>(d: D) -> Result<TaskbarIcon, D::Error> {
+    let v = <Value as serde::Deserialize>::deserialize(d)?;
+    Ok(TaskbarIcon::from_param(&v).unwrap_or_default())
+}
+
+/// What the taskbar icon shows this frame ([`crate::MailApp::taskbar_overlay`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TaskbarBadge {
+    Nothing,
+    /// The red dot: new mail since the main window was last in front.
+    Dot,
+    /// This many unread messages in the Inboxes (never 0).
+    Count(usize),
+}
 
 /// What an alert is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -183,8 +249,16 @@ pub struct State {
     /// The mailbox as the last frame without a Send/Receive found it, and the file it was.
     idle: Option<(InboxMark, Option<std::path::PathBuf>)>,
     idle_rev: u64,
-    /// The mark a Send/Receive under way started from.
+    /// The mark a Send/Receive under way started from. Desktop alerts count from this.
     run: Option<(InboxMark, Option<std::path::PathBuf>)>,
+    /// Where the taskbar last started counting. It moves forward while the window is in front,
+    /// so mail looked at during a run is not counted again when that run ends. Desktop alerts
+    /// keep [`State::run`].
+    taskbar: Option<InboxMark>,
+    /// New Inbox messages since the window was last in front ([`mailcraft_engine::arrivals::new_inbox_count`]).
+    pub(crate) pending: usize,
+    /// What the taskbar icon should show: `pending` while the switch is on and the window is elsewhere, else 0.
+    pub(crate) badge: u32,
     /// The token of the last click that came with one, for the host to bring the window in front
     /// with ([`take_activation`]).
     activation: Option<String>,
@@ -376,6 +450,18 @@ fn busy(app: &MailApp) -> bool {
     app.syncing() || app.graph_rx.is_some() || !app.session.driver.round.queue.is_empty()
 }
 
+/// The owner is looking at the window: it has the keyboard and it is not minimized.
+///
+/// The keyboard flag can stay on after the window was minimized, so a minimized window
+/// is not being looked at.
+pub(crate) fn in_front(ctx: &egui::Context) -> bool {
+    ctx.input(|i| {
+        let window = i.viewport();
+        let focused = window.focused.unwrap_or(i.focused);
+        focused && !window.minimized.unwrap_or(false)
+    })
+}
+
 /// Every frame, before anything else: ask once for the leave the Dock's count needs; mark the
 /// mailbox while no Send/Receive is under way; once one is over, tell of the new mail it brought;
 /// take in the clicks on alerts, and the alerts the system dropped.
@@ -391,15 +477,33 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         host.ask();
         app.alerts.asked = true;
     }
+    let in_front = in_front(ctx);
+    let dot = app.ui.taskbar_icon == TaskbarIcon::Dot;
+    // Looking at the window, or choosing another icon than the dot, clears it, even mid-run.
+    // Looking also moves the taskbar's mark to the mailbox as it is now: mail already on screen
+    // is not counted when the run ends after the window has gone.
+    if in_front || !dot {
+        app.alerts.pending = 0;
+    }
     let path = app.session.path.clone();
     let opening = app.session.openings();
     if busy(app) {
         if app.alerts.run.is_none() {
             app.alerts.run = app.alerts.idle.take();
+            // Every run, in front or not, starts from the mark taken before it. A first download
+            // that has since finished is in that mark; one still going is not.
+            app.alerts.taskbar = app.alerts.run.as_ref().map(|(mark, _)| mark.clone());
+        } else if in_front || !dot {
+            // Mail already on screen, or that came while the icon showed no dot, is not counted
+            // when the run ends. The Inboxes stay the ones the run started with.
+            if let Some(mark) = app.alerts.taskbar.as_mut() {
+                arrivals::advance(mark, &app.session.mailbox);
+            }
         }
         // Mail held for its rules is told of as soon as they have run, a run under way or not.
         let ready = release_held(app, ctx, opening);
         tell(app, ctx, ready, opening);
+        app.alerts.badge = u32::try_from(app.alerts.pending).unwrap_or(0);
         return;
     }
     let mut found = Vec::new();
@@ -410,6 +514,13 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         found = now;
         let over = hold(app, opening, held);
         found.extend(arrivals::released(&app.session.mailbox, &over, |_| true).0);
+        // The same run, counted once for the taskbar: every Inbox, including a shared mailbox.
+        // From the taskbar's own mark, which a look during the run has moved forward.
+        if !in_front && dot {
+            let from = app.alerts.taskbar.as_ref().unwrap_or(&before);
+            let n = arrivals::new_inbox_count(&app.session.mailbox, from);
+            app.alerts.pending = app.alerts.pending.saturating_add(n).min(arrivals::MOST);
+        }
     }
     found.extend(release_held(app, ctx, opening));
     // A rule's alert for mail fetched whole after the run that brought it (#566): not for a
@@ -431,6 +542,7 @@ pub fn tick(app: &mut MailApp, ctx: &egui::Context) {
         found.extend(arrivals::alerted(&app.session.mailbox, &fresh));
     }
     tell(app, ctx, found, opening);
+    app.alerts.badge = u32::try_from(app.alerts.pending).unwrap_or(0);
     let rev = app.session.rev();
     if app.alerts.idle.is_none() || app.alerts.idle_rev != rev || app.alerts.idle.as_ref().is_some_and(|(_, p)| *p != path) {
         app.alerts.idle = Some((arrivals::mark(&app.session.mailbox), path));
@@ -593,6 +705,8 @@ pub fn inspect(app: &MailApp, p: &Value) -> Value {
     json!({
         "newMail": app.ui.alert_new_mail,
         "reminders": app.ui.alert_reminders,
+        "taskbar": app.ui.taskbar_icon.code(),
+        "dotFor": app.alerts.badge,
         "available": app.services.alert.is_some() && trouble.is_none(),
         "trouble": trouble.map(AlertTrouble::code),
         "shown": shown,
@@ -622,6 +736,30 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::To
         .changed()
     {
         let _ = app.run("ui.privateTitles", json!({"value": private}));
+    }
+    // Only where the system lets the window mark its taskbar icon (Windows).
+    if app.services.shows_taskbar_count {
+        let cur = app.ui.taskbar_icon;
+        let label = tl!("Taskbar icon").to_string();
+        let mut rect = egui::Rect::NOTHING;
+        crate::backstage::row(ui, &label, |ui| {
+            let shown = tl!(cur.name()).to_string();
+            let combo = egui::ComboBox::from_id_salt("opt_taskbar_icon").selected_text(shown.clone()).show_ui(ui, |ui| {
+                for choice in TaskbarIcon::ALL {
+                    if ui.selectable_label(choice == cur, tl!(choice.name())).clicked() {
+                        let _ = app.run("ui.desktopAlerts", json!({"taskbar": choice.code()}));
+                    }
+                }
+            });
+            // (Its name for a screen reader: the row's label is painted.)
+            combo.response.widget_info(|| {
+                let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &label);
+                info.current_text_value = Some(shown.clone());
+                info
+            });
+            rect = combo.response.rect;
+        });
+        app.hit.add("optionTaskbarIcon", 0, rect);
     }
     if let Some(host) = app.services.alert.as_ref() {
         host.refresh();

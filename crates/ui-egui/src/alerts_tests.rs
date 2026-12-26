@@ -200,7 +200,14 @@ fn deliver(app: &mut MailApp, account: Id, inbox: Id, messages: &[(u32, &str, &s
 
 /// One frame of the window's alerts, with the window in front or not.
 fn frame(app: &mut MailApp, ctx: &egui::Context, focused: bool) {
-    let raw = egui::RawInput { focused, ..Default::default() };
+    frame_at(app, ctx, focused, false);
+}
+
+/// One frame, and whether the window is minimized. A minimized window is not in front even
+/// when the keyboard-focus flag was left on.
+fn frame_at(app: &mut MailApp, ctx: &egui::Context, focused: bool, minimized: bool) {
+    let mut raw = egui::RawInput { focused, ..Default::default() };
+    raw.viewports.insert(egui::ViewportId::ROOT, egui::ViewportInfo { focused: Some(focused), minimized: Some(minimized), ..Default::default() });
     pass(ctx, raw, |ctx| tick(app, ctx));
 }
 
@@ -368,12 +375,216 @@ fn the_switches_are_kept_and_checked() {
     assert!(app.ui.alert_new_mail && app.ui.alert_reminders, "both on by default");
     assert!(app.execute("ui.desktopAlerts", json!({})).is_err());
     assert!(app.execute("ui.desktopAlerts", json!({"reminders": "no"})).is_err());
-    assert_eq!(app.execute("ui.desktopAlerts", json!({"reminders": false})).unwrap(), json!({"newMail": true, "reminders": false}));
+    assert_eq!(app.execute("ui.desktopAlerts", json!({"reminders": false})).unwrap(), json!({"newMail": true, "reminders": false, "taskbar": "dot"}));
     let saved: crate::UiState = serde_json::from_value(serde_json::to_value(app.prefs()).unwrap()).unwrap();
     assert!(saved.alert_new_mail && !saved.alert_reminders);
-    // An older settings file has neither: both on.
+    assert_eq!(saved.taskbar_icon, TaskbarIcon::Dot);
+    // An older settings file has neither: all on, and the taskbar shows the dot.
     let old: crate::UiState = serde_json::from_value(json!({"theme": "dark"})).unwrap();
     assert!(old.alert_new_mail && old.alert_reminders);
+    assert_eq!(old.taskbar_icon, TaskbarIcon::Dot);
+}
+
+#[test]
+fn the_taskbar_icon_is_a_choice_of_three() {
+    let (mut app, ..) = window();
+    assert_eq!(app.ui.taskbar_icon, TaskbarIcon::Dot);
+    for (code, icon) in [("off", TaskbarIcon::Off), ("count", TaskbarIcon::Count), ("dot", TaskbarIcon::Dot)] {
+        assert_eq!(app.execute("ui.desktopAlerts", json!({"taskbar": code})).unwrap()["taskbar"], code);
+        assert_eq!(app.ui.taskbar_icon, icon);
+        let saved = serde_json::to_value(app.prefs()).unwrap();
+        assert_eq!(saved["taskbarIcon"], code);
+        assert_eq!(serde_json::from_value::<crate::UiState>(saved).unwrap().taskbar_icon, icon);
+    }
+    for junk in [json!("both"), json!("nothing"), json!(1), json!(null)] {
+        assert!(app.execute("ui.desktopAlerts", json!({"taskbar": junk})).is_err());
+    }
+    assert_eq!(app.ui.taskbar_icon, TaskbarIcon::Dot);
+    // The switch it was: true is the dot, false is off.
+    assert_eq!(app.execute("ui.desktopAlerts", json!({"taskbar": false})).unwrap()["taskbar"], "off");
+    assert_eq!(app.ui.taskbar_icon, TaskbarIcon::Off);
+    assert_eq!(app.execute("ui.desktopAlerts", json!({"taskbar": true})).unwrap()["taskbar"], "dot");
+    assert_eq!(app.ui.taskbar_icon, TaskbarIcon::Dot);
+    // What the control channel reports reads it back.
+    let ctx = egui::Context::default();
+    app.execute("ui.desktopAlerts", json!({"taskbar": "count"})).unwrap();
+    assert_eq!(crate::control::inspect(&mut app, &ctx)["ui"]["taskbarIcon"], "count");
+    assert_eq!(inspect(&app, &json!({}))["taskbar"], "count", "ui.alerts says the choice too");
+}
+
+#[test]
+fn the_switch_the_taskbar_icon_was_keeps_its_choice() {
+    let read = |v: Value| serde_json::from_value::<crate::UiState>(v).unwrap().taskbar_icon;
+    // The switch it was: on is the dot, off is nothing.
+    assert_eq!(read(json!({"taskbarDot": true})), TaskbarIcon::Dot);
+    assert_eq!(read(json!({"taskbarDot": false})), TaskbarIcon::Off);
+    // Neither key, or a value no MailCraft wrote: the dot, and the other settings are kept.
+    assert_eq!(read(json!({})), TaskbarIcon::Dot);
+    assert_eq!(read(json!({"taskbarIcon": "sometimes"})), TaskbarIcon::Dot);
+    assert_eq!(read(json!({"taskbarIcon": 7})), TaskbarIcon::Dot);
+    let odd: crate::UiState = serde_json::from_value(json!({"taskbarIcon": ["count"], "alertReminders": false})).unwrap();
+    assert!(!odd.alert_reminders);
+    assert_eq!(read(json!({"taskbarIcon": "count"})), TaskbarIcon::Count);
+}
+
+/// What the taskbar icon shows on a frame, with the unread mail `unread` counts.
+fn overlay(app: &mut MailApp, ctx: &egui::Context, focused: bool, unread: usize) -> TaskbarBadge {
+    let mut raw = egui::RawInput { focused, ..Default::default() };
+    raw.viewports.insert(egui::ViewportId::ROOT, egui::ViewportInfo { focused: Some(focused), minimized: Some(false), ..Default::default() });
+    let mut badge = TaskbarBadge::Nothing;
+    pass(ctx, raw, |ctx| {
+        tick(app, ctx);
+        badge = app.taskbar_overlay(|_| unread).0;
+    });
+    badge
+}
+
+/// Unread mail in the Inbox, as the tray and the Dock count it.
+fn unread_in(app: &MailApp, inbox: Id) -> usize {
+    app.session.mailbox.messages.values().filter(|m| m.folder == inbox && !m.read).count()
+}
+
+#[test]
+fn the_unread_count_stays_until_the_mail_is_read() {
+    let (mut app, _, account, inbox) = window();
+    let ctx = egui::Context::default();
+    app.execute("ui.desktopAlerts", json!({"taskbar": "count"})).unwrap();
+    run(&mut app, &ctx, false, account, inbox, &[(2, "Rowan", "One"), (3, "Noor", "Two")]);
+    // The message already there is unread too: three.
+    let n = unread_in(&app, inbox);
+    assert_eq!(overlay(&mut app, &ctx, false, n), TaskbarBadge::Count(3));
+    // Looking at the window doesn't clear it.
+    assert_eq!(overlay(&mut app, &ctx, true, n), TaskbarBadge::Count(3));
+    assert_eq!(app.taskbar_badge(), 0, "the dot's own count is not kept while the count is shown");
+    // Reading one takes it down; reading the rest takes it away.
+    let first = app.session.mailbox.messages.values().find(|m| m.folder == inbox).map(|m| m.id).unwrap();
+    app.execute("mail.markRead", json!({"id": first})).unwrap();
+    let n = unread_in(&app, inbox);
+    assert_eq!(overlay(&mut app, &ctx, true, n), TaskbarBadge::Count(2));
+    let ids: Vec<Id> = app.session.mailbox.messages.values().filter(|m| m.folder == inbox).map(|m| m.id).collect();
+    for id in ids {
+        app.execute("mail.markRead", json!({"id": id})).unwrap();
+    }
+    let n = unread_in(&app, inbox);
+    assert_eq!(overlay(&mut app, &ctx, false, n), TaskbarBadge::Nothing);
+    // Nothing chosen: nothing, unread mail or not.
+    app.execute("ui.desktopAlerts", json!({"taskbar": "off"})).unwrap();
+    assert_eq!(overlay(&mut app, &ctx, false, 5), TaskbarBadge::Nothing);
+}
+
+#[test]
+fn the_dot_still_comes_and_goes_as_before() {
+    let (mut app, _, account, inbox) = window();
+    let ctx = egui::Context::default();
+    run(&mut app, &ctx, false, account, inbox, &[(2, "Rowan", "One")]);
+    // The dot shows whatever the unread count is, and looking takes it away.
+    assert_eq!(overlay(&mut app, &ctx, false, 40), TaskbarBadge::Dot);
+    assert_eq!(overlay(&mut app, &ctx, true, 40), TaskbarBadge::Nothing);
+    assert_eq!(overlay(&mut app, &ctx, false, 40), TaskbarBadge::Nothing);
+}
+
+/// Turning the dot off and on again during one Send/Receive: the mail that came while it was off
+/// doesn't light it when the run ends.
+#[test]
+fn mail_that_came_while_the_dot_was_off_does_not_light_it() {
+    let (mut app, _, account, inbox) = window();
+    let ctx = egui::Context::default();
+    frame(&mut app, &ctx, false);
+    let (_tx, rx) = std::sync::mpsc::channel();
+    app.sync_rx = Some(crate::MailRun::Imap { account: 0, opening: app.session.openings(), rx });
+    frame(&mut app, &ctx, false);
+    app.execute("ui.desktopAlerts", json!({"taskbar": "off"})).unwrap();
+    deliver(&mut app, account, inbox, &[(2, "Rowan", "While off")]);
+    frame(&mut app, &ctx, false);
+    app.execute("ui.desktopAlerts", json!({"taskbar": "dot"})).unwrap();
+    frame(&mut app, &ctx, false);
+    app.sync_rx = None;
+    frame(&mut app, &ctx, false);
+    assert_eq!(app.taskbar_badge(), 0);
+    // Mail that comes once it is on again does.
+    run(&mut app, &ctx, false, account, inbox, &[(3, "Noor", "On again")]);
+    assert_eq!(app.taskbar_badge(), 1);
+}
+
+#[test]
+fn the_taskbar_counts_new_mail_until_the_window_is_in_front() {
+    let (mut app, _, account, inbox) = window();
+    let ctx = egui::Context::default();
+    // In front: the mail is seen, so the count stays 0.
+    run(&mut app, &ctx, true, account, inbox, &[(2, "Rowan", "Seen")]);
+    assert_eq!(app.taskbar_badge(), 0);
+    // Elsewhere: the runs add up, across every Inbox the count watches.
+    run(&mut app, &ctx, false, account, inbox, &[(3, "Rowan", "One"), (4, "Noor", "Two")]);
+    assert_eq!(app.taskbar_badge(), 2);
+    run(&mut app, &ctx, false, account, inbox, &[(5, "Ada", "Three")]);
+    assert_eq!(app.taskbar_badge(), 3);
+    // Looking at the window clears it, and a later run starts again from nothing.
+    frame(&mut app, &ctx, true);
+    assert_eq!(app.taskbar_badge(), 0);
+    run(&mut app, &ctx, false, account, inbox, &[(6, "Ada", "Four")]);
+    assert_eq!(app.taskbar_badge(), 1);
+    // Switched off: gone, and what arrives meanwhile is not kept for when it is switched on.
+    app.execute("ui.desktopAlerts", json!({"taskbar": "off"})).unwrap();
+    assert_eq!(app.taskbar_badge(), 0);
+    run(&mut app, &ctx, false, account, inbox, &[(7, "Ada", "Quiet")]);
+    assert_eq!(app.taskbar_badge(), 0);
+    app.execute("ui.desktopAlerts", json!({"taskbar": "dot"})).unwrap();
+    run(&mut app, &ctx, false, account, inbox, &[(8, "Ada", "Again")]);
+    assert_eq!(app.taskbar_badge(), 1);
+    // Minimized, with the keyboard flag left on: still not being looked at, so it counts.
+    frame_at(&mut app, &ctx, true, true);
+    let (_tx, rx) = std::sync::mpsc::channel();
+    app.sync_rx = Some(crate::MailRun::Imap { account: 0, opening: app.session.openings(), rx });
+    frame_at(&mut app, &ctx, true, true);
+    deliver(&mut app, account, inbox, &[(9, "Ada", "Minimized")]);
+    app.sync_rx = None;
+    frame_at(&mut app, &ctx, true, true);
+    assert_eq!(app.taskbar_badge(), 2);
+}
+
+/// A first download looked at the whole time does not count. The next run, started in front
+/// and finished after the window has gone, does.
+#[test]
+fn a_finished_first_download_counts_on_the_next_run() {
+    let mut session = Session::empty();
+    let servers = json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}, "outgoing": {"host": "smtp.mail.example"}});
+    let account = session.run("account.add", &servers).unwrap()["id"].as_u64().unwrap();
+    let inbox = session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let services = Services { alert: Some(Box::new(Recorder::default())), ..Default::default() };
+    let mut app = MailApp::new(session, services);
+    app.autosave = false;
+    let ctx = egui::Context::default();
+    // The first download, looked at the whole time: the mail that was already on the server does not count.
+    run(&mut app, &ctx, true, account, inbox, &[(1, "Old", "History")]);
+    assert_eq!(app.taskbar_badge(), 0);
+    // The next run starts while the window is in front and ends after it has gone.
+    frame(&mut app, &ctx, true);
+    let (_tx, rx) = std::sync::mpsc::channel();
+    app.sync_rx = Some(crate::MailRun::Imap { account: 0, opening: app.session.openings(), rx });
+    frame(&mut app, &ctx, true);
+    deliver(&mut app, account, inbox, &[(2, "Rowan", "New")]);
+    app.sync_rx = None;
+    frame(&mut app, &ctx, false);
+    assert_eq!(app.taskbar_badge(), 1);
+}
+
+/// Mail that arrives during a run and is looked at before the run ends does not light the dot
+/// again when the window leaves and the run finishes, with nothing further arriving.
+#[test]
+fn mail_looked_at_during_a_run_does_not_light_the_dot_again() {
+    let (mut app, _, account, inbox) = window();
+    let ctx = egui::Context::default();
+    frame(&mut app, &ctx, false);
+    let (_tx, rx) = std::sync::mpsc::channel();
+    app.sync_rx = Some(crate::MailRun::Imap { account: 0, opening: app.session.openings(), rx });
+    frame(&mut app, &ctx, false);
+    deliver(&mut app, account, inbox, &[(2, "Rowan", "During")]);
+    frame(&mut app, &ctx, true);
+    assert_eq!(app.taskbar_badge(), 0);
+    frame(&mut app, &ctx, false);
+    app.sync_rx = None;
+    frame(&mut app, &ctx, false);
+    assert_eq!(app.taskbar_badge(), 0);
 }
 
 #[test]
