@@ -1145,18 +1145,18 @@ fn undoing_a_flag_leaves_the_read_mark_alone() {
     let id = r.titled("Four");
     r.run("mail.flag", json!({"id": id}));
     r.sync();
-    {
-        let mut world = r.imap.world();
-        let inbox = &mut world.mailbox("INBOX").messages;
-        let mut m = inbox.remove(inbox.iter().position(|m| m.uid == 4).unwrap());
-        (m.uid, m.flags) = (9, "\\Seen \\Flagged".into());
-        world.mailbox("Archive").messages.push(m);
-    }
+    // (Moved with no step of its own, so that it is the same message in another place.)
+    r.s.mailbox.move_message(id, archive).unwrap();
+    r.s.mailbox.message_mut(id).unwrap().read = true;
     r.sync();
-    let id = r.titled("Four");
-    assert_eq!((r.s.mailbox.message(id).unwrap().folder, marks(&r, id)), (archive, (true, true)));
+    let there = |r: &Rig| {
+        let mut world = r.imap.world();
+        let m = world.mailbox("Archive").messages.last().unwrap();
+        (m.has("\\Seen"), m.has("\\Flagged"))
+    };
+    assert_eq!((marks(&r, id), there(&r)), ((true, true), (true, true)));
     r.run("edit.undo", json!({}));
     r.sync();
-    let id = r.titled("Four");
-    assert!(marks(&r, id).0, "read elsewhere, and stays so");
+    assert_eq!(r.s.mailbox.message(id).unwrap().folder, archive);
+    assert_eq!((marks(&r, id), there(&r)), ((true, false), (true, false)));
 }
