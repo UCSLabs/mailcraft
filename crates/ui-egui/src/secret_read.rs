@@ -219,11 +219,16 @@ impl MailApp {
         let asks = |said: &Value| matches!(said.get("pending").and_then(Value::as_str), Some("password" | "outgoingPassword"));
         let mut asking: Option<Vec<Id>> = None;
         let mut in_line: Vec<Id> = Vec::new();
-        let held = self.sync_after_secrets.iter().filter(|p| p.get("smtpTyped").is_some());
-        for account in held.filter_map(|p| p.get("account").and_then(Value::as_u64)).collect::<Vec<_>>() {
-            self.keep_older_outgoing_password(account);
+        let mut held = std::mem::take(&mut self.sync_after_secrets);
+        // (The outgoing server's password one came with is its account's from here on, also when the run
+        // is put in line, which only knows accounts, or can't start: CodeRabbit on #3287.)
+        for p in &mut held {
+            if let Some(account) = p.get("account").and_then(Value::as_u64) {
+                self.take_typed_passwords(account, p);
+                p.as_object_mut().and_then(|p| p.remove("smtpPassword"));
+            }
         }
-        for mut p in std::mem::take(&mut self.sync_after_secrets) {
+        for mut p in held {
             if let Some(asked_for) = &asking {
                 in_line.extend(self.accounts_of_run(&p).into_iter().filter(|account| !asked_for.contains(account)));
                 continue;
@@ -270,18 +275,12 @@ impl MailApp {
         }
     }
 
-    /// The outgoing server's password of `account` was typed before the store had answered: the one the
-    /// store kept is the one from before it, which the account has again when the typed one is called
-    /// wrong, also once nothing is remembered any more (CodeRabbit on #3184).
-    fn keep_older_outgoing_password(&mut self, account: Id) {
-        use mailcraft_model::AccountKind::{Exchange, Jmap};
-        let Some(typed) = self.outgoing_passwords.get(&account) else { return };
-        let Some(password) = self.remembered("smtp", account).filter(|kept| **kept != **typed) else { return };
-        let gives_back = |a: &&mailcraft_model::Account| !matches!(a.kind, Exchange | Jmap);
-        let Some(a) = self.session.mailbox.account(account).filter(gives_back) else { return };
-        let key = (Self::secret_key("smtp", a), a.sign_in_server(true));
-        if self.older_passwords.get(&(account, true)).is_none_or(|older| older.key != key) {
-            self.older_passwords.insert((account, true), crate::OlderPassword { key, password, waits: Vec::new() });
+    /// The outgoing server's password of `account` was typed, or that server is another one now: the one a
+    /// held run came with isn't its password any more (CodeRabbit on #3184).
+    pub(crate) fn held_outgoing_password_is_old(&mut self, account: Id) {
+        let of_it = |p: &&mut Value| p.get("account").and_then(Value::as_u64) == Some(account);
+        for p in self.sync_after_secrets.iter_mut().filter(of_it) {
+            p.as_object_mut().and_then(|p| p.remove("smtpPassword"));
         }
     }
 
@@ -334,19 +333,7 @@ impl MailApp {
         if self.secret_read.is_none() || self.sync_after_secrets.len() >= 4 {
             return false;
         }
-        // (The outgoing server's password it came with is its account's from here on: the run may be put
-        // in line, which only knows accounts, and one typed meanwhile is the newer, CodeRabbit on
-        // #3287 and #3184.)
-        let mut held = p.clone();
-        if let Some(account) = p.get("account").and_then(Value::as_u64) {
-            self.take_typed_passwords(account, p);
-            if let Some(held) = held.as_object_mut()
-                && held.remove("smtpPassword").is_some()
-            {
-                held.insert("smtpTyped".into(), Value::Bool(true));
-            }
-        }
-        self.sync_after_secrets.push(held);
+        self.sync_after_secrets.push(p.clone());
         true
     }
 }
