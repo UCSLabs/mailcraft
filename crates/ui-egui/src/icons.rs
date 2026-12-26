@@ -457,6 +457,16 @@ impl Pen<'_> {
     }
 }
 
+/// The drawing on a message row's flag button: what the message has, so that one that isn't flagged
+/// never looks as if it were.
+pub(crate) fn row_flag(flag: mailcraft_model::FlagStatus) -> &'static str {
+    match flag {
+        mailcraft_model::FlagStatus::Flagged => "flag",
+        mailcraft_model::FlagStatus::Complete => "complete",
+        mailcraft_model::FlagStatus::None => "flagOff",
+    }
+}
+
 /// Paint icon `name` into `r`, drawn on a 20-unit grid in one stroke.
 ///
 /// `c` is the ink. `accent` marks the one part that is the action or the state that changed (a
@@ -582,6 +592,12 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
         // A swallowtail on its pole: filled when flagged, an outline when not.
         "flag" | "toggleFlag" | "followUp" => {
             pen.fill_shape((8.0, 7.0), &[(4.5, 3.5), (16.0, 3.5), (12.5, 7.5), (16.0, 11.5), (4.5, 11.5)], red);
+            pen.line(&[(4.5, 2.5), (4.5, 17.5)]);
+        }
+        // (On a button for a message that isn't flagged: in the ink alone, so that the red says one
+        // is. Not fainter, or it is lost on the shade of a button under the pointer.)
+        "flagOff" => {
+            pen.fill_shape((8.0, 7.0), &[(4.5, 3.5), (16.0, 3.5), (12.5, 7.5), (16.0, 11.5), (4.5, 11.5)], c);
             pen.line(&[(4.5, 2.5), (4.5, 17.5)]);
         }
         "clearFlag" => {
@@ -1383,6 +1399,7 @@ pub const NAMES: &[&str] = &[
     "cut",
     "flag",
     "toggleFlag",
+    "flagOff",
     "followUp",
     "clearFlag",
     "complete",
