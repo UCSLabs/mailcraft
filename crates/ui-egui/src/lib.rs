@@ -3899,6 +3899,7 @@ impl MailApp {
             self.graph_tokens.remove(&account);
             self.passwords.remove(&account);
             self.outgoing_passwords.remove(&account);
+            self.held_outgoing_password_is_old(account);
             self.older_passwords.retain(|(id, _), _| *id != account);
             self.dav_passwords.retain(|(id, _), _| *id != account);
             // An own identity provider is given its refresh token back, when it says where

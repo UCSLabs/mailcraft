@@ -223,7 +223,7 @@ impl MailApp {
         // (The outgoing server's password one came with is its account's from here on, also when the run
         // is put in line, which only knows accounts, or can't start: CodeRabbit on #3287.)
         for p in &mut held {
-            if let Some(account) = p.get("account").and_then(Value::as_u64) {
+            if let Some(account) = p.get("smtpAccount").and_then(Value::as_u64) {
                 self.take_typed_passwords(account, p);
                 p.as_object_mut().and_then(|p| p.remove("smtpPassword"));
             }
@@ -276,9 +276,9 @@ impl MailApp {
     }
 
     /// The outgoing server's password of `account` was typed, or that server is another one now: the one a
-    /// held run came with isn't its password any more (CodeRabbit on #3184).
+    /// held run came with isn't its password any more (CodeRabbit on #3184 and #1270).
     pub(crate) fn held_outgoing_password_is_old(&mut self, account: Id) {
-        let of_it = |p: &&mut Value| p.get("account").and_then(Value::as_u64) == Some(account);
+        let of_it = |p: &&mut Value| p.get("smtpAccount").and_then(Value::as_u64) == Some(account);
         for p in self.sync_after_secrets.iter_mut().filter(of_it) {
             p.as_object_mut().and_then(|p| p.remove("smtpPassword"));
         }
@@ -333,7 +333,13 @@ impl MailApp {
         if self.secret_read.is_none() || self.sync_after_secrets.len() >= 4 {
             return false;
         }
-        self.sync_after_secrets.push(p.clone());
+        // (The outgoing server's password it came with is of the account it starts with, settled now: by
+        // the time the store answers another may be the first, CodeRabbit on #1270.)
+        let mut held = p.clone();
+        if let (Some(held), Some(account)) = (held.as_object_mut(), self.accounts_of_run(p).first()) {
+            held.insert("smtpAccount".into(), (*account).into());
+        }
+        self.sync_after_secrets.push(held);
         true
     }
 }
