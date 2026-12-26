@@ -2910,7 +2910,31 @@ impl Mailbox {
     /// [`Self::move_folder`], under `name` there when given: the name is checked against the new
     /// parent's folders only, and nothing changes when the move is refused.
     pub fn move_folder_as(&mut self, id: Id, parent: Option<Id>, name: Option<&str>) -> Result<(), ModelError> {
-        let mut f = self.folder(id).ok_or(not_found("folder", id))?.clone();
+        let new_name = self.name_moved_to(id, parent, name)?;
+        let f = self.folder(id).ok_or(not_found("folder", id))?;
+        // Back under the parent its server has it in, before the server heard of the move away:
+        // no move is waiting any more, and it goes back in its old place (#1960).
+        let home = f.server.as_ref().map(|s| if s.parent.is_empty() { None } else { self.folder_by_server(f.account, &s.parent) });
+        let back_home = f.parent != parent && home == Some(parent);
+        let f = self.folder_mut(id)?;
+        f.name = new_name;
+        let saved = f.place_before_move;
+        f.set_parent(parent);
+        if back_home {
+            self.put_back_in_place(id, saved);
+        }
+        Ok(())
+    }
+
+    /// Whether [`Self::move_folder`] would take the folder there, and if not why: what a drag asks
+    /// before it offers a place.
+    pub fn may_move_folder(&self, id: Id, parent: Option<Id>) -> Result<(), ModelError> {
+        self.name_moved_to(id, parent, None).map(drop)
+    }
+
+    /// Every check of [`Self::move_folder_as`], and the name the folder has once moved.
+    fn name_moved_to(&self, id: Id, parent: Option<Id>, name: Option<&str>) -> Result<String, ModelError> {
+        let f = self.folder(id).ok_or(not_found("folder", id))?;
         if f.kind != FolderKind::Custom || f.server_owned() {
             return Err(invalid(format!("{} can't be moved", f.name)));
         }
@@ -2934,39 +2958,40 @@ impl Mailbox {
             if pf.holds_only && f.remote.is_empty() {
                 return Err(invalid(HOLDS_ONLY));
             }
-            let subtree = self.subtree(id);
-            if subtree.contains(&p) {
+            let (height, holds) = self.levels_under(id, p);
+            if holds {
                 return Err(invalid("a folder can't move into itself"));
             }
-            let root_depth = self.depth(id);
-            let deepest = subtree.iter().map(|&folder| self.depth(folder)).max().unwrap_or(root_depth);
-            let height = deepest.saturating_sub(root_depth) + 1;
             if self.depth(p) + height > MAX_DEPTH {
                 return Err(invalid("folders are nested too deeply"));
             }
         }
+        let mut new_name = f.name.clone();
         if let Some(name) = name {
-            f.name = clean_name(name).ok_or_else(|| invalid("a folder needs a name"))?;
-            if f.name.contains('/') && !self.names_may_hold_slashes(f.account) {
+            new_name = clean_name(name).ok_or_else(|| invalid("a folder needs a name"))?;
+            if new_name.contains('/') && !self.names_may_hold_slashes(f.account) {
                 return Err(invalid("a folder name can't contain /"));
             }
         }
-        if self.name_taken(f.account, parent, &f.name, Some(id)) {
-            return Err(invalid(format!("a folder named \"{}\" already exists there", f.name)));
+        if self.name_taken(f.account, parent, &new_name, Some(id)) {
+            return Err(invalid(format!("a folder named \"{new_name}\" already exists there")));
         }
-        // Back under the parent its server has it in, before the server heard of the move away:
-        // no move is waiting any more, and it goes back in its old place (#1960).
-        let home = f.server.as_ref().map(|s| if s.parent.is_empty() { None } else { self.folder_by_server(f.account, &s.parent) });
-        let back_home = f.parent != parent && home == Some(parent);
-        let new_name = f.name.clone();
-        let f = self.folder_mut(id)?;
-        f.name = new_name;
-        let saved = f.place_before_move;
-        f.set_parent(parent);
-        if back_home {
-            self.put_back_in_place(id, saved);
+        Ok(new_name)
+    }
+
+    /// How many levels a folder and what is under it take, and whether `other` is among them. One
+    /// look at the folders for each level: a drag asks at every move of the pointer.
+    fn levels_under(&self, id: Id, other: Id) -> (usize, bool) {
+        let mut level = HashSet::from([id]);
+        let mut seen = level.clone();
+        let mut height = 0usize;
+        // (Each round has folders not seen before, so it ends in a damaged tree too.)
+        while !level.is_empty() {
+            height = height.saturating_add(1);
+            level = self.folders.iter().filter(|f| f.parent.is_some_and(|p| level.contains(&p)) && !seen.contains(&f.id)).map(|f| f.id).collect();
+            seen.extend(&level);
         }
-        Ok(())
+        (height, seen.contains(&other))
     }
 
     /// Delete a folder the user made: it moves into Deleted Items with its messages; a folder

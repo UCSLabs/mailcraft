@@ -19,8 +19,15 @@ use crate::{MailApp, UI_COMMANDS};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum FolderMode {
-    New { parent: Option<Id> },
-    Rename { id: Id },
+    /// `account`: whose top level, when `parent` is `None` and an account's heading asked
+    /// (#3173); otherwise the folder in view's account's.
+    New {
+        parent: Option<Id>,
+        account: Option<Id>,
+    },
+    Rename {
+        id: Id,
+    },
 }
 
 pub enum Dialog {
@@ -435,7 +442,9 @@ impl Dialog {
                         Some(Value::Null) => None,
                         _ => id("parent").or(Some(app.session.view.folder)).filter(|p| app.session.mailbox.folder(*p).is_some()),
                     };
-                    Dialog::Folder { mode: FolderMode::New { parent }, name: String::new(), error: String::new() }
+                    // An account's heading names whose top level (#3173).
+                    let account = id("account").filter(|a| parent.is_none() && app.session.mailbox.account(*a).is_some());
+                    Dialog::Folder { mode: FolderMode::New { parent, account }, name: String::new(), error: String::new() }
                 }
             }
             "goToDate" => Dialog::GoToDate { text: app.session.view.date.iso(), error: String::new() },
@@ -2651,8 +2660,12 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let title = if matches!(mode, FolderMode::New { .. }) { tl!("New Folder") } else { tl!("Rename Folder") };
             let mut submit = false;
             let open = window(ctx, title, 380.0, |ui| {
-                if let FolderMode::New { parent } = mode {
-                    let place = parent.map(|p| crate::nav::folder_path(&app.session.mailbox, p)).unwrap_or_else(|| tl!("the top level").to_string());
+                if let FolderMode::New { parent, account } = mode {
+                    let top = || match account.and_then(|a| app.session.mailbox.account(a)) {
+                        Some(a) => a.name.clone(),
+                        None => tl!("the top level").to_string(),
+                    };
+                    let place = parent.map(|p| crate::nav::folder_path(&app.session.mailbox, p)).unwrap_or_else(top);
                     ui.label(egui::RichText::new(crate::i18n::fmt(tl!("In {place}"), &[("place", &place)])).color(t.text_dim));
                 }
                 let (ok, cancel) = name_box(ui, name, error, tl!("Folder name"), tl!("OK"), enter);
@@ -2662,7 +2675,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             close |= !open;
             if submit {
                 let r = match mode {
-                    FolderMode::New { parent } => app.execute("folder.new", json!({"name": name, "parent": parent})),
+                    FolderMode::New { parent, account: Some(a) } => app.execute("folder.new", json!({"name": name, "parent": parent, "account": a})),
+                    FolderMode::New { parent, account: None } => app.execute("folder.new", json!({"name": name, "parent": parent})),
                     FolderMode::Rename { id } => app.execute("folder.rename", json!({"id": id, "name": name})),
                 };
                 match r {
