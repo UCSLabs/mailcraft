@@ -21618,8 +21618,8 @@ msgstr "De mailserver heeft deze gebruikersnaam en dit wachtwoord niet geaccepte
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
-msgstr "De mailserver bewaart de categorieën die in de map \"{folder}\" zijn gegeven niet: ze blijven op deze computer."
+msgid "The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer."
+msgstr "De mailserver heeft niet alle categorieën bewaard die in de map \"{folder}\" zijn gegeven. Wat niet is bewaard, blijft op deze computer."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

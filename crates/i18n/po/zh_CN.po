@@ -22162,8 +22162,8 @@ msgstr "邮件服务器未接受此用户名和密码。请检查后重试。"
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
-msgstr "邮件服务器不保留在文件夹“{folder}”中指定的类别：它们保留在此计算机上。"
+msgid "The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer."
+msgstr "邮件服务器未保留在文件夹“{folder}”中指定的所有类别。未保留的类别留在此计算机上。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

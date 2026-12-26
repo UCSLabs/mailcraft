@@ -315,7 +315,8 @@ fn opening_a_mailbox() {
     server += "+ go on\r\n* 3 EXISTS\r\n* OK [UIDVALIDITY 99999999999] too large to be one\r\nA0004 OK done\r\n";
     let mut s = Script::new(server);
     let mut imap = Imap::resume(&mut s);
-    assert_eq!(imap.select("Sent Items", true).unwrap(), Selected { exists: 172, uid_validity: 3_857_529_045, uid_next: 4392, ..Default::default() });
+    let sent = Selected { exists: 172, uid_validity: 3_857_529_045, uid_next: 4392, permanent: Some(Vec::new()) };
+    assert_eq!(imap.select("Sent Items", true).unwrap(), sent);
     assert_eq!(imap.select("INBOX", false).unwrap(), Selected { exists: 0, uid_validity: 7, uid_next: 0, ..Default::default() });
     assert_eq!(imap.select("Nowhere", true), Err(ProtoError::Rejected("[NONEXISTENT] no such mailbox".into())));
     // A name the server wrote in UTF-8 goes back as a literal.
@@ -582,11 +583,15 @@ fn what_a_mailbox_keeps_is_read() {
     assert!(any.keeps("Work") && any.keeps("new"));
     let some = open("* OK [PERMANENTFLAGS (\\Seen work)] these\r\n");
     assert!(some.keeps("Work") && !some.keeps("new"));
-    for nothing in ["", "* FLAGS (\\Seen work)\r\n", "* OK [PERMANENTFLAGS ()] none\r\n", "* OK [PERMANENTFLAGS] what\r\n"] {
+    for nothing in ["* OK [PERMANENTFLAGS ()] none\r\n", "* OK [PERMANENTFLAGS] what\r\n"] {
         assert!(!open(nothing).keeps("work"), "{nothing}");
     }
+    // One that doesn't say keeps them all (RFC 3501, section 7.1).
+    for unsaid in ["", "* FLAGS (\\Seen)\r\n"] {
+        assert!(open(unsaid).keeps("work"), "{unsaid}");
+    }
     let many = open(&format!("* OK [PERMANENTFLAGS ({})] many\r\n", "k ".repeat(5000)));
-    assert_eq!(many.permanent.len(), 1000);
+    assert_eq!(many.permanent.map(|flags| flags.len()), Some(1000));
 }
 
 #[test]

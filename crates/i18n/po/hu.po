@@ -22179,8 +22179,8 @@ msgstr "A levelezőkiszolgáló nem fogadta el ezt a felhasználónevet és jels
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
-msgstr "A levelezőkiszolgáló nem őrzi meg a(z) „{folder}” mappában megadott kategóriákat: ezen a számítógépen maradnak."
+msgid "The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer."
+msgstr "A levelezőkiszolgáló nem őrizte meg a(z) „{folder}” mappában megadott összes kategóriát. Amit nem őrzött meg, ezen a számítógépen marad."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

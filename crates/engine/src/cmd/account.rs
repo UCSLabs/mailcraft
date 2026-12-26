@@ -3004,17 +3004,20 @@ fn keywords_pushed(mb: &mut Mailbox, account: Id, on_server: &OnServer, pushed: 
         };
         let id = here.or_else(|| mb.pending.iter().find_map(moved));
         let Some(id) = id.filter(|id| mb.message(*id).is_some_and(|m| m.account == account)) else { continue };
-        if let Ok(m) = mb.message_mut(id) {
-            m.keywords.took(&change.added, &change.removed, &change.kept_here);
+        let Ok(m) = mb.message_mut(id) else { continue };
+        m.keywords.took(&change.added, &change.removed, &change.kept_here);
+        if change.unsure {
+            m.keywords.there_anew();
         }
-        let category = |word: &String| keywords::category_of(word).is_some();
-        let stays = change.kept_here.iter().any(category);
+        // (One that wasn't taken off there stays there, not here.)
+        let stays = change.kept_here.iter().any(|word| keywords::category_of(word).is_some_and(|name| m.has_category(&name)));
         if let Some(f) = mb.folders.iter_mut().find(|f| Some(f.id) == folder)
             && stays
             && !f.categories_stay
         {
             f.categories_stay = true;
-            let line = lang.t("The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer.");
+            let line =
+                lang.t("The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer.");
             counts.notes.push(mailcraft_i18n::fmt(line, &[("folder", &f.name)]));
         }
     }
@@ -3458,7 +3461,7 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
         m.message_id = theirs.message_id.clone();
     }
     merge_flags(mb, id, RemoteFlags::of(theirs, theirs.uid));
-    merge_keywords(mb, id, &keywords::known(&theirs.keywords.words), false);
+    merge_keywords(mb, id, &keywords::known(&theirs.keywords.words), theirs.keywords.cut);
     on_server.by_uid.insert((folder, theirs.uid), id);
     Some(id)
 }
@@ -3505,7 +3508,7 @@ fn renumbered(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, folder: I
             Some(true) => {
                 if let Ok(m) = mb.message_mut(id) {
                     m.uid = 0;
-                    m.keywords.moved = true;
+                    m.keywords.there_anew();
                     m.synced = m.synced.map(|flags| flags.at(0));
                 }
                 on_server.expected.entry(folder).or_default().push(id);

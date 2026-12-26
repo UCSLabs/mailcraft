@@ -201,14 +201,15 @@ pub struct Selected {
     pub uid_validity: u32,
     pub uid_next: u32,
     /// What the server keeps with a message for good (`PERMANENTFLAGS`), `\*` for any keyword
-    /// among them; empty when it doesn't say. (Of a mailbox opened to be read alone, it may say none.)
-    pub permanent: Vec<String>,
+    /// among them; `None` when it doesn't say. (Of a mailbox opened to be read alone, it may say none.)
+    pub permanent: Option<Vec<String>>,
 }
 
 impl Selected {
-    /// Whether the server says that it keeps the keyword `word` with a message.
+    /// Whether the keyword `word` can be kept with a message: the server says so, or doesn't say what
+    /// it keeps, which is to be taken as anything (RFC 3501, section 7.1).
     pub fn keeps(&self, word: &str) -> bool {
-        self.permanent.iter().any(|flag| flag == "\\*" || flag.eq_ignore_ascii_case(word))
+        self.permanent.as_ref().is_none_or(|flags| flags.iter().any(|flag| flag == "\\*" || flag.eq_ignore_ascii_case(word)))
     }
 }
 
@@ -1686,7 +1687,7 @@ impl<S: Read + Write> Imap<S> {
             "UIDNEXT" => self.selected.uid_next = line.arg.parse().unwrap_or(0),
             "PERMANENTFLAGS" => {
                 let flags = line.arg.trim_matches(['(', ')']).split_whitespace();
-                self.selected.permanent = flags.filter(|f| f.len() <= MAX_KEYWORD).take(MAX_PERMANENT_FLAGS).map(str::to_string).collect();
+                self.selected.permanent = Some(flags.filter(|f| f.len() <= MAX_KEYWORD).take(MAX_PERMANENT_FLAGS).map(str::to_string).collect());
             }
             "COPYUID" if self.copied.len() < 2 => self.copied.push(copied_from(&line.arg)),
             "APPENDUID" if self.appended.len() < 2 => self.appended.push(appended_from(&line.arg)),

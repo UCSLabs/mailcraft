@@ -433,6 +433,7 @@ fn keywords(
                 (true, false) => &mut entry.removed,
             };
             list.push(word.to_string());
+            entry.unsure |= took;
         };
         if !selected.keeps(word) {
             uids.into_iter().for_each(|uid| note(uid, false));
@@ -443,7 +444,7 @@ fn keywords(
                 Ok(()) => uids.into_iter().for_each(|uid| note(uid, true)),
                 // Not now: it waits. Never (too many keywords in the mailbox, no right to set
                 // them): it stays as it is here.
-                Err(e @ ProtoError::Rejected(_)) if for_now(&e) && !e.to_string().contains("[LIMIT") => {
+                Err(e @ ProtoError::Rejected(_)) if for_now(&e) && !refused_with(&e, &["LIMIT"]) => {
                     result.problem(because(said!("Couldn't change categories in \"{name}\"", name), &e.into()));
                 }
                 Err(e @ ProtoError::Rejected(_)) => {
@@ -466,7 +467,7 @@ fn keywords(
                         settle(entry, &m.flags);
                     }
                 }),
-                // (It said yes to each: that is what there is to go by.)
+                // (It said yes to each, and that is all there is to go by.)
                 Err(ProtoError::Rejected(_)) => {}
                 Err(e) => {
                     outcome = Err(stop(result, said!("Couldn't read \"{name}\"", name), &e.into()));
@@ -479,7 +480,8 @@ fn keywords(
     outcome
 }
 
-/// What the server said yes to and the message's `flags` don't show stays as it is here.
+/// What the server said yes to and the message's `flags` don't show stays as it is here. Flags cut
+/// short show nothing.
 fn settle(entry: &mut KeywordsPushed, flags: &[String]) {
     if keywords::is_cut(flags) {
         return;
@@ -489,6 +491,7 @@ fn settle(entry: &mut KeywordsPushed, flags: &[String]) {
     (entry.added, entry.removed) = (added, removed);
     entry.kept_here.extend(lost);
     entry.kept_here.extend(left);
+    entry.unsure = false;
 }
 
 /// Note a problem that ends the work on a mailbox: what couldn't be done, and `error`, why.
@@ -1677,8 +1680,13 @@ fn not_again(line: Text) -> Text {
 /// Whether the server refused something only for now, by the response codes that say so
 /// (RFC 5530: `UNAVAILABLE`, `INUSE`, `OVERQUOTA`, `LIMIT`): tried again later, it may be taken.
 fn for_now(e: &ProtoError) -> bool {
+    refused_with(e, &["UNAVAILABLE", "INUSE", "OVERQUOTA", "LIMIT"])
+}
+
+/// Whether a server refused with one of the response `codes`, in any letter case (RFC 5530).
+fn refused_with(e: &ProtoError, codes: &[&str]) -> bool {
     let ProtoError::Rejected(why) = e else { return false };
     let why = why.to_string();
     let code = why.trim_start().strip_prefix('[').and_then(|rest| rest.split([']', ' ']).next()).unwrap_or_default();
-    ["UNAVAILABLE", "INUSE", "OVERQUOTA", "LIMIT"].iter().any(|c| code.eq_ignore_ascii_case(c))
+    codes.iter().any(|c| code.eq_ignore_ascii_case(c))
 }

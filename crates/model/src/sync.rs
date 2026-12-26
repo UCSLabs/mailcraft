@@ -909,6 +909,9 @@ pub struct KeywordsPushed {
     pub removed: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kept_here: Vec<String>,
+    /// It said yes to those added and taken away, and whether it keeps to that wasn't seen.
+    #[serde(skip_serializing_if = "is_false")]
+    pub unsure: bool,
 }
 
 /// A move that is finished ([`RemoteOp::Move`]): the server carried it out, or the message was

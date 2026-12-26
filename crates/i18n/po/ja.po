@@ -22175,8 +22175,8 @@ msgstr "メール サーバーがこのユーザー名とパスワードを受�
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
-msgstr "メール サーバーはフォルダー「{folder}」で付けた分類項目を保持しません。分類項目はこのコンピューターに残ります。"
+msgid "The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer."
+msgstr "メール サーバーは、フォルダー「{folder}」で付けた分類項目の一部を保持しませんでした。保持されなかったものはこのコンピューターに残ります。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

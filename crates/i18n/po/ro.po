@@ -22247,8 +22247,8 @@ msgstr "Serverul de e-mail nu a acceptat acest nume de utilizator și această p
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
-msgstr "Serverul de e-mail nu păstrează categoriile atribuite în folderul „{folder}”: acestea rămân pe acest computer."
+msgid "The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer."
+msgstr "Serverul de e-mail nu a păstrat toate categoriile atribuite în folderul „{folder}”. Ce nu a păstrat rămâne pe acest computer."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

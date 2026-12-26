@@ -369,8 +369,10 @@ pub struct ImapWorld {
     pub hang_up_at_uid: Option<u32>,
     /// Answer NO to every command, once signed in, whose line has one of these in it.
     pub refuse: Vec<String>,
-    /// What a mailbox says it keeps with a message (`PERMANENTFLAGS`); nothing said when empty.
-    pub permanent_flags: String,
+    /// The code [`ImapWorld::refuse`] says NO with; `SERVERBUG` when empty.
+    pub refuse_code: String,
+    /// What a mailbox says it keeps with a message (`PERMANENTFLAGS`); nothing said when `None`.
+    pub permanent_flags: Option<String>,
     /// Keep keywords in small letters, as a server may.
     pub small_keywords: bool,
     /// Say yes to these keywords and keep nothing.
@@ -799,8 +801,10 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
             continue;
         }
         if signed_in && world.refuse.iter().any(|text| line.contains(text.as_str())) {
+            let code = if world.refuse_code.is_empty() { "SERVERBUG" } else { &world.refuse_code };
+            let no = format!("{tag} NO [{code}] that can't be done\r\n");
             drop(world);
-            if reader.get_mut().write_all(format!("{tag} NO [SERVERBUG] that can't be done\r\n").as_bytes()).is_err() {
+            if reader.get_mut().write_all(no.as_bytes()).is_err() {
                 return;
             }
             continue;
@@ -975,8 +979,8 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                             )
                             .bytes(),
                         );
-                        if !world.permanent_flags.is_empty() {
-                            reply.extend(format!("* OK [PERMANENTFLAGS ({})] kept\r\n", world.permanent_flags).bytes());
+                        if let Some(kept) = &world.permanent_flags {
+                            reply.extend(format!("* OK [PERMANENTFLAGS ({kept})] kept\r\n").bytes());
                         }
                         reply.extend(format!("* OK [UIDVALIDITY {}] UIDs valid\r\n* OK [UIDNEXT {next}] next\r\n", mailbox.uid_validity).bytes());
                         reply.extend(format!("{tag} OK [{}] done\r\n", if read_only { "READ-ONLY" } else { "READ-WRITE" }).bytes());

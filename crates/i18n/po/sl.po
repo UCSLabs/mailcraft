@@ -22292,8 +22292,8 @@ msgstr "Poštni strežnik ni sprejel tega uporabniškega imena in gesla. Preveri
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
-msgstr "Poštni strežnik ne hrani kategorij, dodeljenih v mapi „{folder}“: ostanejo v tem računalniku."
+msgid "The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer."
+msgstr "Poštni strežnik ni ohranil vseh kategorij, dodeljenih v mapi „{folder}“. Česar ni ohranil, ostane v tem računalniku."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

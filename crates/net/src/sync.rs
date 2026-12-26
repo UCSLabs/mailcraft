@@ -1887,7 +1887,7 @@ fn message_from(fetched: Fetched) -> Message {
     // The pictures its body draws, now that it is known whether it is a draft (left as it is).
     mailcraft_mime_model::mark_drawn(&mut message);
     message.forwarded |= has(&fetched.flags, "$Forwarded");
-    message.keywords.words = keywords::known(&fetched.flags);
+    (message.keywords.words, message.keywords.cut) = (keywords::known(&fetched.flags), keywords::is_cut(&fetched.flags));
     message.received = fetched.internal_date.as_deref().and_then(internal_date).unwrap_or(message.date);
     message
 }

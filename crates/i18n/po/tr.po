@@ -22216,8 +22216,8 @@ msgstr "Posta sunucusu bu kullanıcı adını ve parolayı kabul etmedi. Bunlar�
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
-msgstr "Posta sunucusu \"{folder}\" klasöründe verilen kategorileri saklamıyor: bunlar bu bilgisayarda kalır."
+msgid "The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer."
+msgstr "Posta sunucusu \"{folder}\" klasöründe verilen kategorilerin tümünü saklamadı. Saklamadıkları bu bilgisayarda kalır."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

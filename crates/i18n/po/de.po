@@ -21126,8 +21126,8 @@ msgstr "Der Mailserver hat diesen Benutzernamen und dieses Kennwort nicht akzept
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
-msgstr "Der Mailserver behält die im Ordner „{folder}“ vergebenen Kategorien nicht: Sie bleiben auf diesem Computer."
+msgid "The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer."
+msgstr "Der Mailserver hat nicht alle im Ordner „{folder}“ vergebenen Kategorien behalten. Was er nicht behalten hat, bleibt auf diesem Computer."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

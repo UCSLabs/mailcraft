@@ -22212,8 +22212,8 @@ msgstr "O servidor de e-mail não aceitou este nome de usuário e esta senha. Co
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
-msgstr "O servidor de email não guarda as categorias atribuídas na pasta \"{folder}\": elas ficam neste computador."
+msgid "The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer."
+msgstr "O servidor de email não guardou todas as categorias atribuídas na pasta \"{folder}\". O que ele não guardou fica neste computador."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

@@ -22212,8 +22212,8 @@ msgstr "ფოსტის სერვერმა ეს მომხმარ
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
-msgid "The mail server doesn't keep the categories given in the folder \"{folder}\": they stay on this computer."
-msgstr "ფოსტის სერვერი არ ინახავს საქაღალდეში „{folder}“ მინიჭებულ კატეგორიებს: ისინი ამ კომპიუტერზე რჩება."
+msgid "The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer."
+msgstr "ფოსტის სერვერმა არ შეინახა საქაღალდეში „{folder}“ მინიჭებული ყველა კატეგორია. რაც მან არ შეინახა, ამ კომპიუტერზე რჩება."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

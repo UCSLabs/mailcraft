@@ -2706,7 +2706,7 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     // rather than made a second time (R3.4.1).
     if let Some(old) = old.as_ref().filter(|o| o.account == m.account) {
         (m.server, m.server_draft, m.uid, m.synced) = (old.server.clone(), old.server_draft.clone(), old.uid, old.synced);
-        m.keywords = old.keywords.clone();
+        (m.keywords, m.forwarded) = (old.keywords.clone(), old.forwarded);
         (m.read, m.flag, m.flag_due, m.categories, m.pinned) = (old.read, old.flag, old.flag_due, old.categories.clone(), old.pinned);
     }
     // A draft that is to be Encrypted stays on this computer, on every kind of account: what a

@@ -2343,9 +2343,11 @@ mod two_way {
         run(&mut s, "mail.archive", json!({"id": two}));
         run(&mut s, "mail.markRead", json!({"id": two}));
         run(&mut s, "mail.move", json!({"id": two, "folder": inbox}));
-        // It is what it was to the server, but for having been read on the way.
+        // It is what it was to the server, but for having been read on the way (and what the next
+        // listing says of its categories takes none off, as after any move).
         assert!(s.mailbox.pending.is_empty());
-        assert_eq!(s.mailbox.message(two).cloned(), before.map(|m| Message { read: true, ..m }));
+        let keywords = mailcraft_model::keywords::ServerKeywords { moved: true, ..Default::default() };
+        assert_eq!(s.mailbox.message(two).cloned(), before.map(|m| Message { read: true, keywords, ..m }));
         assert_eq!(request(&s, a).ops, [flags("INBOX", 2, Some(true), None, None)]);
         assert_eq!(known(&request(&s, a), inbox), vec![1, 2, 3]);
         // The same by undoing the move.

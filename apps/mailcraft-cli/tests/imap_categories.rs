@@ -38,26 +38,36 @@ struct Rig {
 impl Rig {
     /// An account whose server says it keeps `permanent` with a message.
     fn new(permanent: &str) -> Rig {
-        let imap = Fake::imap(ImapWorld {
+        let imap = Rig::server(Some(permanent));
+        let mut s = Session::at(Mailbox::with_local_account("", ""), 1_800_000_000, 0);
+        let account = Rig::account(&mut s, &imap, "ada@example.org");
+        let mut r = Rig { imap, s, account, told: Vec::new() };
+        r.sync();
+        r
+    }
+
+    fn account(s: &mut Session, imap: &FakeImap, email: &str) -> Id {
+        let server = json!({"host": "127.0.0.1", "port": imap.port, "security": "none"});
+        let params = json!({"email": email, "username": "ada@example.org", "incoming": server, "outgoing": server});
+        s.run("account.add", &params).unwrap()["id"].as_u64().unwrap()
+    }
+
+    fn server(permanent: Option<&str>) -> FakeImap {
+        Fake::imap(ImapWorld {
             user: "ada@example.org".into(),
             password: PASSWORD.into(),
             can_move: true,
             uidplus: true,
-            permanent_flags: permanent.into(),
+            permanent_flags: permanent.map(str::to_string),
             small_keywords: true,
             mailboxes: vec![
                 FakeMailbox::new("INBOX", "\\HasNoChildren", 11, vec![message(1, "\\Seen", "One", ""), message(2, "", "Two", "Keywords: Sale\r\n")]),
                 FakeMailbox::new("Archive", "\\HasNoChildren \\Archive", 21, Vec::new()),
+                FakeMailbox::new("Drafts", "\\HasNoChildren \\Drafts", 31, vec![message(1, "\\Seen \\Draft $forwarded", "Draft", "")]),
                 FakeMailbox::new("Trash", "\\HasNoChildren \\Trash", 41, Vec::new()),
             ],
             ..Default::default()
-        });
-        let mut s = Session::at(Mailbox::with_local_account("", ""), 1_800_000_000, 0);
-        let server = json!({"host": "127.0.0.1", "port": imap.port, "security": "none"});
-        let account = s.run("account.add", &json!({"email": "ada@example.org", "incoming": server, "outgoing": server})).unwrap()["id"].as_u64();
-        let mut r = Rig { imap, s, account: account.unwrap(), told: Vec::new() };
-        r.sync();
-        r
+        })
     }
 
     fn run(&mut self, id: &str, params: Value) {
@@ -65,7 +75,11 @@ impl Rig {
     }
 
     fn sync(&mut self) -> Value {
-        let mut request = sync_request(&self.s, self.account).unwrap();
+        self.sync_of(self.account)
+    }
+
+    fn sync_of(&mut self, account: Id) -> Value {
+        let mut request = sync_request(&self.s, account).unwrap();
         request.password = PASSWORD.into();
         // (The answer crosses as JSON too, from a host that isn't this process.)
         let result = mailcraft_net::sync(&request);
@@ -164,6 +178,7 @@ fn a_server_that_keeps_no_keywords_is_sent_none_and_the_owner_is_told_once() {
         r.sync();
         assert_eq!((r.sent("UID STORE"), r.categories("One")), (0, vec!["Work".to_string()]));
         assert!(r.told.len() == 1 && r.told[0].contains("Inbox") && r.told[0].contains("this computer"), "{:?}", r.told);
+        assert!(r.told[0].contains("didn't keep every category"), "{:?}", r.told);
         r.categorize("Two", "Work", true);
         r.sync();
         assert_eq!((r.told.len(), unpushed(&r.s, r.account), r.categories("One").len()), (0, 0, 1));
@@ -188,6 +203,139 @@ fn a_category_the_server_drops_or_refuses_is_not_lost() {
     assert_eq!((r.told.len(), unpushed(&r.s, r.account)), (1, 0));
     r.sync();
     assert_eq!(r.categories("One"), ["Dropped", "Refused", "Good"]);
+}
+
+#[test]
+fn a_server_that_does_not_say_what_it_keeps_is_asked_to() {
+    let mut r = Rig::new(ANY);
+    r.imap.world().permanent_flags = None;
+    r.imap.world().drops = vec!["dropped".into()];
+    r.categorize("One", "Work", true);
+    r.sync();
+    assert_eq!((r.there("INBOX", 1), r.told.len()), ("\\Seen work".to_string(), 0));
+    r.categorize("One", "Dropped", true);
+    r.sync();
+    assert_eq!((r.categories("One").len(), r.told.len(), unpushed(&r.s, r.account)), (2, 1, 0));
+}
+
+#[test]
+fn a_removal_the_server_refuses_is_not_said_to_stay_on_this_computer() {
+    let mut r = Rig::new(ANY);
+    r.categorize("One", "Work", true);
+    r.sync();
+    r.imap.world().refuse = vec!["-FLAGS.SILENT (".into()];
+    r.categorize("One", "Work", false);
+    r.sync();
+    assert_eq!((r.there("INBOX", 1), r.categories("One").len(), r.told.clone()), ("\\Seen work".to_string(), 0, Vec::new()));
+    // An addition refused later is said all the same.
+    r.imap.world().refuse = vec!["(Home)".into()];
+    r.categorize("One", "Home", true);
+    r.sync();
+    assert_eq!(r.told.len(), 1);
+}
+
+#[test]
+fn a_server_with_no_room_for_another_keyword_is_asked_once_however_it_says_so() {
+    for code in ["LIMIT", "limit"] {
+        let mut r = Rig::new(ANY);
+        r.imap.world().refuse_code = code.into();
+        r.imap.world().refuse = vec!["(Work)".into()];
+        r.categorize("One", "Work", true);
+        r.sync();
+        assert_eq!((r.told.len(), unpushed(&r.s, r.account)), (1, 0), "{code}: {:?}", r.told);
+    }
+}
+
+#[test]
+fn a_yes_that_could_not_be_checked_loses_nothing() {
+    let mut r = Rig::new(ANY);
+    // More marks than are read of a message: whether the category is among them isn't known.
+    r.set_there("INBOX", 1, &(0..70).map(|n| format!("$m{n} ")).collect::<String>());
+    r.sync();
+    r.imap.world().drops = vec!["work".into()];
+    r.categorize("One", "Work", true);
+    r.sync();
+    assert_eq!((r.categories("One"), unpushed(&r.s, r.account)), (vec!["Work".to_string()], 0));
+    r.set_there("INBOX", 1, "\\Seen");
+    r.sync();
+    r.sync();
+    assert_eq!((r.categories("One"), unpushed(&r.s, r.account), r.told.len()), (vec!["Work".to_string()], 0, 1));
+}
+
+#[test]
+fn a_long_list_of_marks_met_again_sends_no_category_again() {
+    let mut r = Rig::new(ANY);
+    r.categorize("One", "Work", true);
+    r.sync();
+    let one = r.id("One");
+    r.run("mail.markUnread", json!({"id": one}));
+    {
+        let mut world = r.imap.world();
+        let inbox = world.mailbox("INBOX");
+        inbox.uid_validity = 12;
+        inbox.messages.iter_mut().for_each(|m| m.uid += 50);
+    }
+    let marks = (0..70).map(|n| format!("$m{n} ")).collect::<String>();
+    r.set_there("INBOX", 51, &format!("\\Seen {marks}work"));
+    r.sync();
+    r.sync();
+    assert_eq!((r.categories("One"), r.sent("(Work)")), (vec!["Work".to_string()], 1));
+}
+
+#[test]
+fn a_draft_saved_again_keeps_its_forwarded_mark() {
+    let mut r = Rig::new(ANY);
+    let draft = r.id("Draft");
+    assert!(r.s.mailbox.message(draft).unwrap().forwarded);
+    r.run("mail.editDraft", json!({"id": draft}));
+    r.run("compose.set", json!({"body": "Another text."}));
+    r.run("compose.saveDraft", json!({}));
+    r.sync();
+    assert!(r.there("Drafts", 1).contains("$forwarded") && r.sent("UID STORE") == 0);
+}
+
+#[test]
+fn undo_before_it_was_sent_sends_nothing_for_the_sender() {
+    let mut r = Rig::new(ANY);
+    r.run("category.set", json!({"name": "Sale", "color": "#ff0000"}));
+    // Given by hand to a message that came with it, and taken off one: both undone.
+    for on in [true, false] {
+        r.categorize("Two", "Sale", on);
+        assert_eq!(unpushed(&r.s, r.account), usize::from(on));
+        r.run("edit.undo", json!({}));
+        r.sync();
+        assert_eq!((r.categories("Two"), r.there("INBOX", 2)), (vec!["Sale".to_string()], String::new()), "{on}");
+    }
+    r.categorize("Two", "Sale", true);
+    r.run("edit.undo", json!({}));
+    r.run("edit.redo", json!({}));
+    r.sync();
+    assert_eq!(r.there("INBOX", 2), "sale");
+}
+
+#[test]
+fn in_another_account_the_owners_categories_go_up_and_the_senders_do_not() {
+    let mut r = Rig::new(ANY);
+    r.run("category.set", json!({"name": "Sale", "color": "#ff0000"}));
+    let other = Rig::server(Some(ANY));
+    other.world().mailbox("INBOX").messages.clear();
+    let account = Rig::account(&mut r.s, &other, "ada@example.net");
+    r.sync_of(account);
+    r.categorize("One", "Work", true);
+    r.sync();
+    let (one, two) = (r.id("One"), r.id("Two"));
+    let to = r.s.mailbox.folders.iter().find(|f| f.account == account && f.remote == "Archive").unwrap().id;
+    r.run("mail.copy", json!({"id": one, "folder": to}));
+    r.run("mail.move", json!({"id": two, "folder": to}));
+    for _ in 0..3 {
+        r.sync_of(account);
+        r.sync();
+    }
+    let mut there: Vec<String> = other.world().mailbox("Archive").messages.iter().map(|m| m.flags.clone()).collect();
+    there.sort();
+    assert_eq!(there, ["", "\\Seen work"]);
+    let here = |subject: &str| r.s.mailbox.messages.values().filter(|m| m.subject == subject).map(|m| m.categories.join(" ")).collect::<Vec<_>>();
+    assert_eq!((here("One"), here("Two")), (vec!["Work".to_string(); 2], vec!["Sale".to_string()]));
 }
 
 #[test]

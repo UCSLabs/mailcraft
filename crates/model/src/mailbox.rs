@@ -130,8 +130,8 @@ pub struct Folder {
     /// How far down the folder was last read ([`crate::sync::FolderState::uid_from`]).
     #[serde(skip_serializing_if = "is_zero")]
     pub uid_from: u32,
-    /// Its server mailbox keeps no categories (IMAP keywords): the owner was told that those given
-    /// in it stay on this computer.
+    /// Its server mailbox didn't keep every category given in it (as IMAP keywords): the owner was
+    /// told that what it didn't keep stays on this computer.
     #[serde(skip_serializing_if = "is_false")]
     pub categories_stay: bool,
     /// What the limit left out above that ([`crate::sync::FolderState::uid_gaps`], #2384).
@@ -4024,6 +4024,8 @@ impl Mailbox {
             // (Made on the other server from what is here: nothing of it waits to be fetched again.)
             copy.stale = false;
             (copy.snooze, copy.follow_up) = (None, None);
+            // (What the server it was copied from said isn't said by this one.)
+            copy.keywords.elsewhere();
             copy.placed.clear();
             copy.vanished = false;
             copy.left_gmail_inbox();
@@ -4056,7 +4058,7 @@ impl Mailbox {
         copy.folder = folder;
         copy.uid = 0;
         copy.synced = None;
-        copy.keywords = Default::default();
+        copy.keywords.elsewhere();
         copy.server = None;
         copy.moving_out = None;
         // (A copy is not snoozed, and has no reminder.)

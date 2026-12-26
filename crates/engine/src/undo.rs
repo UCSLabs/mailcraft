@@ -37,6 +37,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use mailcraft_model::contact_sync::ContactField;
+use mailcraft_model::keywords::ServerKeywords;
 use mailcraft_model::sync::RemoteFlags;
 use mailcraft_model::sync::{DraftState, MovingOut, ServerMessage, same_category};
 use mailcraft_model::{
@@ -59,9 +60,9 @@ pub(crate) struct Touched {
     /// Of those, the ones it took away: an undo brings back only these, not one a server
     /// removed since ([`imap_back`]).
     removed_messages: BTreeSet<Id>,
-    /// The categories and forwarded mark of the messages whose the change changed, before it and
-    /// after it, for the IMAP accounts' mail: undone, only that goes back, and what the server
-    /// changed since stays.
+    /// The categories and forwarded mark of the messages whose the change changed, and which of
+    /// them their server isn't sent, before it and after it, for the IMAP accounts' mail: undone,
+    /// only that goes back, and what the server changed since stays.
     marks: BTreeMap<Id, (Marks, Marks)>,
     /// The messages whose reminder the change itself changed (#948).
     follow_up_changed: BTreeSet<Id>,
@@ -93,8 +94,17 @@ pub(crate) struct Touched {
     changed_calendars: BTreeSet<Id>,
 }
 
-/// A message's categories, and whether it is marked as forwarded.
-type Marks = (Vec<String>, bool);
+/// A message's categories, whether it is marked as forwarded, and what its IMAP server said of them.
+type Marks = (Vec<String>, bool, ServerKeywords);
+
+fn marks(m: &Message) -> Marks {
+    (m.categories.clone(), m.forwarded, m.keywords.clone())
+}
+
+/// What of [`marks`] a change is looked for in: not what the server has.
+fn marked(m: &Message) -> (&[String], bool, &[String], &[String]) {
+    (&m.categories, m.forwarded, &m.keywords.kept_here, &m.keywords.came_with)
+}
 
 /// What a change did to one account's own list of categories (#661): each category it made,
 /// changed or took away, or put on or off this computer alone, by
@@ -240,8 +250,8 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
                 }
                 if relevant(b, &g) || relevant(a, &g) {
                     t.messages.insert(id, Some(a.clone()));
-                } else if (&a.categories, a.forwarded) != (&b.categories, b.forwarded) {
-                    t.marks.insert(id, ((b.categories.clone(), b.forwarded), (a.categories.clone(), a.forwarded)));
+                } else if marked(a) != marked(b) {
+                    t.marks.insert(id, (marks(b), marks(a)));
                 }
             }
             // Gone since: `before` has it and `after` has none of its id.
@@ -1359,7 +1369,7 @@ fn keywords_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeS
             continue;
         }
         let (mut categories, mut forwarded, mut keywords) = (c.categories.clone(), c.forwarded, c.keywords.clone());
-        if let Some(((before, was), (after, is))) = touched.marks.get(id) {
+        if let Some(((before, was, unsent), (after, is, unsent_now))) = touched.marks.get(id) {
             let has = |list: &[String], name: &String| list.iter().any(|c| same_category(c, name));
             categories.retain(|c| has(before, c) || !has(after, c));
             for name in before.iter().filter(|c| !has(after, c)) {
@@ -1368,6 +1378,7 @@ fn keywords_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeS
                 }
             }
             before.iter().chain(after).filter(|c| !has(before, c) || !has(after, c)).for_each(|name| keywords.ask_again(name));
+            keywords.take_back(unsent, unsent_now);
             if was != is {
                 forwarded = *was;
             }

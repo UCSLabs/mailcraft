@@ -6,6 +6,7 @@ use proptest::prelude::*;
 
 use crate::Message;
 use crate::keywords::*;
+use crate::sync::RemoteFlags;
 
 fn words(list: &[&str]) -> Vec<String> {
     list.iter().map(|w| w.to_string()).collect()
@@ -122,6 +123,58 @@ fn a_list_cut_short_takes_nothing_off() {
 }
 
 #[test]
+fn a_full_list_cut_short_takes_nothing_off_and_sends_nothing_again() {
+    let mut m = message(&["Work"], &["work"]);
+    m.keywords.there_anew();
+    let others: Vec<String> = (0..MAX_KEYWORDS).map(|n| format!("k{n}")).collect();
+    for _ in 0..2 {
+        take_in(&mut m, &others, true, unlisted);
+        assert!(m.has_category("Work") && changes(&m, |_| true) == Default::default());
+    }
+    // It wasn't seen to be lost on the way yet: the whole list says so, and it goes up again.
+    take_in(&mut m, &others, false, unlisted);
+    assert_eq!(changes(&m, |_| true), (words(&["Work"]), words(&[])));
+}
+
+#[test]
+fn a_category_given_before_a_move_survives_a_mailbox_that_drops_it() {
+    let mut m = Message { uid: 1, folder: 1, account: 1, forwarded: true, ..message(&["Work"], &[]) };
+    m.synced = Some(RemoteFlags::of(&m, 1));
+    m.lies_in(2, 1, 0, None);
+    // It goes up where the message was, and isn't where it is now.
+    m.keywords.took(&words(&["Work", "$Forwarded"]), &[], &[]);
+    take_in(&mut m, &[], false, unlisted);
+    assert_eq!((m.categories.clone(), m.forwarded), (words(&["Work"]), true));
+    assert_eq!(changes(&m, |_| true).0, words(&["Work", "$Forwarded"]));
+}
+
+#[test]
+fn a_move_to_another_account_forgets_its_server_and_not_the_sender() {
+    let mut m = Message { uid: 1, folder: 1, account: 1, ..message(&["Sale"], &[]) };
+    arrived(&mut m, &words(&["red"]), unlisted);
+    m.categories.push("Home".into());
+    m.keywords.took(&[], &[], &words(&["Home"]));
+    m.lies_in(2, 2, 0, None);
+    // What the first server had, and what it refused, are asked of the other.
+    assert_eq!(changes(&m, |_| true), (words(&["red", "Home"]), words(&[])));
+    take_in(&mut m, &[], false, unlisted);
+    assert_eq!((m.categories.len(), changes(&m, |_| true).0), (3, words(&["red", "Home"])));
+    m.keywords.ask_again("sale");
+    assert!(changes(&m, |_| true).0.contains(&"Sale".to_string()));
+}
+
+#[test]
+fn what_was_not_seen_to_be_kept_is_not_let_go() {
+    let mut m = message(&["Work"], &[]);
+    m.keywords.took(&words(&["Work"]), &[], &[]);
+    assert!(!only_here(&m, |_| true));
+    m.keywords.there_anew();
+    assert!(only_here(&m, |_| true));
+    take_in(&mut m, &words(&["work"]), false, unlisted);
+    assert!(!only_here(&m, |_| true));
+}
+
+#[test]
 fn a_keyword_lost_in_a_move_goes_up_again() {
     let mut m = message(&["Work"], &["work", "old"]);
     m.keywords.moved = true;
@@ -139,6 +192,12 @@ fn categories_a_message_came_with_are_not_sent() {
     arrived(&mut m, &words(&["work", "red"]), unlisted);
     assert_eq!(m.categories, words(&["Sale", "Work", "red"]));
     assert_eq!(changes(&m, |_| true), Default::default());
+    // However many it came with.
+    let mut names: Vec<String> = (0..499).map(|n| format!("filler {n}")).collect();
+    names.push("Red category".into());
+    let mut m = Message { categories: names, ..Default::default() };
+    arrived(&mut m, &[], unlisted);
+    assert_eq!(changes(&m, |_| true), Default::default());
 }
 
 #[test]
@@ -151,11 +210,17 @@ fn flags_that_say_nothing_are_left_out() {
 
 #[test]
 fn a_file_with_anything_in_it_is_tidied() {
-    let mut k =
-        ServerKeywords { words: vec!["x\r\nA1 LOGOUT".into(), "ok".into(), "y".repeat(10_000)], kept_here: vec!["a b".into(); 100], moved: false };
-    k.words.extend((0..500).map(|n| format!("k{n}")));
+    let mut k = ServerKeywords {
+        words: vec!["x\r\nA1 LOGOUT".into(), "ok".into(), "y".repeat(10_000)],
+        kept_here: vec!["a b".into(); 100],
+        ..Default::default()
+    };
+    k.words.extend((0..5000).map(|n| format!("k{n}")));
+    k.came_with = k.words.clone();
+    assert!(!k.is_tidy());
     k.tidy();
-    assert_eq!((k.words.len(), k.words[0].as_str(), k.kept_here.len()), (MAX_KEYWORDS, "ok", 0));
+    assert!(k.is_tidy());
+    assert_eq!((k.words.len(), k.words[0].as_str(), k.kept_here.len(), k.came_with.len()), (1000, "ok", 0, 1000));
 }
 
 proptest! {

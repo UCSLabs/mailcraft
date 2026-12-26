@@ -22,8 +22,11 @@ use crate::sync::same_category;
 
 /// Longest keyword sent to a server or taken from one, in bytes.
 pub const MAX_KEYWORD: usize = 128;
-/// Most keywords of one message taken from a server.
+/// Most keywords of one message taken from a server at a time.
 pub const MAX_KEYWORDS: usize = 64;
+/// Most kept of one message in each list of [`ServerKeywords`]: more than a message's header can
+/// bring with it (500), so that none is left out of `came_with` and sent as if the owner gave it.
+const MAX_KEPT: usize = 1000;
 /// The keyword of a message that was forwarded (registered by RFC 5788).
 pub const FORWARDED: &str = "$Forwarded";
 
@@ -39,24 +42,62 @@ pub struct ServerKeywords {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub words: Vec<String>,
     /// Those whose difference from what the message has here isn't sent: the server doesn't keep
-    /// them, or a category came with the message itself and the owner never gave it.
+    /// them, or won't take them off.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kept_here: Vec<String>,
-    /// The message was moved since: a keyword the server doesn't list where it is now may have
-    /// been lost on the way, and wasn't taken off.
+    /// Those of the categories that came with the message itself and the owner never gave it:
+    /// they aren't sent, to any server.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub came_with: Vec<String>,
+    /// A keyword the server doesn't list may have been lost, and wasn't taken off: the message
+    /// was moved since, or the server said yes and wasn't seen to keep it.
     #[serde(skip_serializing_if = "is_false")]
     pub moved: bool,
+    /// Of a message just come down: it may have more than `words` says ([`is_cut`]).
+    #[serde(skip_serializing_if = "is_false")]
+    pub cut: bool,
 }
 
 impl ServerKeywords {
     pub fn is_empty(&self) -> bool {
-        self.words.is_empty() && self.kept_here.is_empty()
+        self.lists().iter().all(|list| list.is_empty()) && !self.moved && !self.cut
+    }
+
+    fn lists(&self) -> [&Vec<String>; 3] {
+        [&self.words, &self.kept_here, &self.came_with]
     }
 
     /// The owner puts the category `name` on the message or takes it off: the server is asked
     /// (again) to do so too.
     pub fn ask_again(&mut self, name: &str) {
         self.kept_here.retain(|word| !means(word, name));
+        self.came_with.retain(|word| !means(word, name));
+    }
+
+    /// What [`ServerKeywords::ask_again`] did between `was` and `is` is undone; what the server
+    /// said since stays.
+    pub fn take_back(&mut self, was: &ServerKeywords, is: &ServerKeywords) {
+        for (list, was, is) in [(&mut self.kept_here, &was.kept_here, &is.kept_here), (&mut self.came_with, &was.came_with, &is.came_with)] {
+            list.retain(|word| has(was, word) || !has(is, word));
+            for word in was.iter().filter(|word| !has(is, word) && !has(&self.words, word)) {
+                if !has(list, word) {
+                    list.push(word.clone());
+                }
+            }
+        }
+    }
+
+    /// The server has the message anew (another version of a draft, say), without the keywords it
+    /// had: they are put on it again, and not taken for ones taken off there.
+    pub fn there_anew(&mut self) {
+        // (With none known too: one given here may go up before the message is looked at again.)
+        self.moved = true;
+    }
+
+    /// The message is another account's, or a copy: no server said anything of it yet. What came
+    /// with it still isn't the owner's.
+    pub fn elsewhere(&mut self) {
+        *self = ServerKeywords { came_with: std::mem::take(&mut self.came_with), ..Default::default() };
     }
 
     /// What the server took on: `added` and `removed` are done there, and `kept_here` stay as they
@@ -78,14 +119,14 @@ impl ServerKeywords {
 
     /// Whether [`ServerKeywords::tidy`] would leave it as it is.
     pub fn is_tidy(&self) -> bool {
-        [&self.words, &self.kept_here].iter().all(|list| list.len() <= MAX_KEYWORDS && list.iter().all(|word| meaning(word).is_some()))
+        self.lists().iter().all(|list| list.len() <= MAX_KEPT && list.iter().all(|word| meaning(word).is_some()))
     }
 
     /// No more, and none longer, than are kept: a file or an answer can say anything.
     pub fn tidy(&mut self) {
-        for list in [&mut self.words, &mut self.kept_here] {
+        for list in [&mut self.words, &mut self.kept_here, &mut self.came_with] {
             list.retain(|word| meaning(word).is_some());
-            list.truncate(MAX_KEYWORDS);
+            list.truncate(MAX_KEPT);
         }
     }
 }
@@ -191,7 +232,7 @@ pub fn changes(m: &Message, listed: impl Fn(&str) -> bool) -> (Vec<String>, Vec<
     if m.categories.is_empty() && !m.forwarded && there.words.is_empty() {
         return (add, remove);
     }
-    let sent = |word: &str| !has(&there.kept_here, word);
+    let sent = |word: &str| !has(&there.kept_here, word) && !has(&there.came_with, word);
     for name in &m.categories {
         if there.words.iter().any(|word| means(word, name)) {
             continue;
@@ -225,13 +266,16 @@ pub fn changes(m: &Message, listed: impl Fn(&str) -> bool) -> (Vec<String>, Vec<
 /// here and hasn't gone up stays as it is here. `spelled` is how the list of categories writes a
 /// name. Returns whether anything the owner sees changed.
 pub fn take_in(m: &mut Message, words: &[String], cut: bool, spelled: impl Fn(&str) -> Option<String>) -> bool {
-    let mut there = ServerKeywords { words: words.to_vec(), kept_here: std::mem::take(&mut m.keywords.kept_here), moved: false };
+    let mut before = std::mem::take(&mut m.keywords);
+    let (kept_here, came_with) = (std::mem::take(&mut before.kept_here), std::mem::take(&mut before.came_with));
+    let mut there = ServerKeywords { words: words.to_vec(), kept_here, came_with, ..Default::default() };
     if cut {
-        // (What isn't listed may still be there.)
-        there.words.extend(m.keywords.words.iter().filter(|word| !has(words, word)).cloned());
+        // (What isn't listed may still be there. What was known goes first, for the lists' cap.)
+        let new = words.iter().filter(|word| !has(&before.words, word)).cloned();
+        there.words = before.words.iter().cloned().chain(new).collect();
+        there.moved = before.moved;
     }
     there.tidy();
-    let before = std::mem::take(&mut m.keywords);
     let mut seen = false;
     for word in &there.words {
         match meaning(word) {
@@ -246,7 +290,7 @@ pub fn take_in(m: &mut Message, words: &[String], cut: bool, spelled: impl Fn(&s
             _ => {}
         }
     }
-    for word in before.words.iter().filter(|word| !before.moved && !has(&there.words, word)) {
+    for word in before.words.iter().filter(|word| !cut && !before.moved && !has(&there.words, word)) {
         match meaning(word) {
             Some(Meaning::Forwarded) => {
                 seen |= m.forwarded;
@@ -261,7 +305,9 @@ pub fn take_in(m: &mut Message, words: &[String], cut: bool, spelled: impl Fn(&s
         }
     }
     // What is the same on both sides again isn't kept apart any more.
-    there.kept_here.retain(|word| differs(m, word, &there.words));
+    for list in [&mut there.kept_here, &mut there.came_with] {
+        list.retain(|word| differs(m, word, &there.words));
+    }
     m.keywords = there;
     seen
 }
@@ -283,19 +329,19 @@ pub fn as_known(m: &Message, words: &[String]) -> bool {
     !there.moved
         && there.words.len() == words.len()
         && words.iter().all(|word| has(&there.words, word))
-        && there.kept_here.iter().all(|word| differs(m, word, words))
+        && there.kept_here.iter().chain(&there.came_with).all(|word| differs(m, word, words))
 }
 
 /// A message just come down with the keywords `words`: it has their categories too, and what else
 /// it came with (its sender can write categories into its header) stays on this computer.
 pub fn arrived(m: &mut Message, words: &[String], spelled: impl Fn(&str) -> Option<String>) {
-    let kept_here = m.categories.iter().filter_map(|name| keyword_of(name)).collect();
-    m.keywords = ServerKeywords { kept_here, ..Default::default() };
+    let came_with = m.categories.iter().filter_map(|name| keyword_of(name)).collect();
+    m.keywords = ServerKeywords { came_with, ..Default::default() };
     take_in(m, words, false, spelled);
 }
 
-/// Whether `m` has a category its server doesn't have for it, that it would lose were it to come
-/// down again (one of the list, not one it came with).
+/// Whether `m` has a category its server doesn't have for it, or may not have, that it would lose
+/// were it to come down again (one of the list, not one it came with).
 pub fn only_here(m: &Message, listed: impl Fn(&str) -> bool) -> bool {
-    m.categories.iter().any(|name| !m.keywords.words.iter().any(|word| means(word, name)) && listed(name))
+    m.categories.iter().any(|name| (m.keywords.moved || !m.keywords.words.iter().any(|word| means(word, name))) && listed(name))
 }

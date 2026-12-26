@@ -924,9 +924,10 @@ impl Message {
         // that one's server files no copy of it to take it for, nor to delete when it goes.
         self.sent_clear &= account == self.account;
         if account != self.account {
-            self.keywords = Default::default();
+            self.keywords.elsewhere();
+        } else if self.synced.is_some() {
+            self.keywords.there_anew();
         }
-        self.keywords.moved = !self.keywords.words.is_empty();
         (self.folder, self.account, self.uid, self.synced) = (folder, account, uid, synced);
         self.placed.clear();
     }
