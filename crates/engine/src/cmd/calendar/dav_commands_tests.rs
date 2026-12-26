@@ -764,3 +764,26 @@ fn forgetting_a_calendar_leaves_the_word_about_other_changes() {
     crate::cmd::remote::forget_calendars(&mut w.s.mailbox, &[event.calendar]);
     assert_eq!(w.s.mailbox.event_changes.iter().map(|c| c.kind).collect::<Vec<_>>(), [EventChangeKind::Delete]);
 }
+
+/// With a calendar server's calendar and a public folder's under one number, which a damaged file can
+/// leave: an appointment that a server named and that names no account may be the public folder's, and
+/// isn't deleted as the calendar server's (CodeRabbit on #3243).
+#[test]
+fn what_may_be_a_public_folders_is_not_deleted_as_a_calendar_servers() {
+    use mailcraft_model::{Calendar, Origin, PUBLIC_GROUP, Rights};
+    let mut w = world("Exchange");
+    w.s.switch_dav(Some("1"));
+    let origin = Origin { account: w.account, id: "pf-team".into(), ..Default::default() };
+    let mirror = Calendar { id: w.calendar, name: "Team".into(), group: PUBLIC_GROUP.into(), rights: Rights::Read, origin, ..Default::default() };
+    w.s.mailbox.calendars.push(mirror);
+    let made = Event {
+        calendar: w.calendar,
+        title: "Summer party".into(),
+        origin: Origin { id: "pf-ev".into(), ..Default::default() },
+        ..Default::default()
+    };
+    let id = w.s.mailbox.add_event(made).unwrap();
+    let refused = w.s.run("calendar.delete", &json!({"id": id})).unwrap_err().to_string();
+    assert!(refused.contains("public folder"), "{refused}");
+    assert!(w.s.mailbox.event(id).is_some() && w.s.mailbox.event_changes.is_empty());
+}

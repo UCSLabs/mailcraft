@@ -10,7 +10,8 @@ tried with made-up mail on a server running on the same computer; no real mailbo
 
 The calendars and address books of the organisation's public folders (#1263) are listed only when
 the owner asks for the list (Public Folders, on the Calendar's and People's Home tabs): the next
-Send/Receive walks the public folder tree from its top one level at a time (`FindFolder`, `Shallow`,
+Send/Receive, a whole one that also sends what is waiting, as the window says,
+walks the public folder tree from its top one level at a time (`FindFolder`, `Shallow`,
 within caps on the folders, the depth and the requests) and keeps the folders whose class is a
 calendar or an address book, with the names of the folders they lie in; the listing is kept on this
 computer only. The calendars and address books the owner ticks (at most 20 together) are read at

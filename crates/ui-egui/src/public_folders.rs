@@ -118,6 +118,11 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
         ),
         &[("owner", &owner)],
     ));
+    // (Said before it is pressed: the listing rides a whole run, CodeRabbit on #3287.)
+    ui.label(
+        egui::RichText::new(tl!("Listing them runs this account's Send/Receive, which also sends the mail and changes that are waiting."))
+            .color(t.text_dim),
+    );
     ui.add_space(6.0);
     let mut toggled: Option<(String, bool)> = None;
     if folders.is_empty() {

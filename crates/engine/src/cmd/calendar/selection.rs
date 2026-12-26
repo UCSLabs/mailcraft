@@ -546,6 +546,7 @@ fn checked(s: &Session, v: &Value) -> Result<Checked, CmdError> {
                 super::may_alter(s, &r.event)?;
                 super::document_kept(s, &r.event, false)?;
             } else {
+                super::not_a_mirrors(s, &r.event)?;
                 super::writable_of(s, r.event.calendar, r.event.origin.account)?;
             }
             if r.event.recurrence.is_some() && *destination != r.event.calendar {
@@ -581,8 +582,10 @@ fn checked(s: &Session, v: &Value) -> Result<Checked, CmdError> {
         if cut && *destination != r.event.calendar && super::served(s, *destination) {
             super::fits_server(s, &Event { calendar: *destination, ..(*r.event).clone() })?;
         }
-        // (Within its own calendar the row of the event's account decides, for a cut and a copy.)
-        let whose = if *destination == r.event.calendar { r.event.origin.account } else { 0 };
+        // (What is cut and stays in its calendar is judged by the row of its account. A copy is a new
+        // appointment of no account's, wherever it comes from: the row it goes into is the one
+        // `remote::note_created` finds, CodeRabbit on #3243.)
+        let whose = if cut && *destination == r.event.calendar { r.event.origin.account } else { 0 };
         remote::writable_for_new_of(s, *destination, whose)?;
     }
     // A cut of which nothing would move moves nothing; one where some items stay where they are

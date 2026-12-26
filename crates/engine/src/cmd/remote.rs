@@ -807,23 +807,27 @@ pub fn is_own_calendar(mailbox: &Mailbox, calendar: &Calendar) -> bool {
     }
 }
 
-/// Whether an event is in one of the owner's own calendars ([`is_own_calendar`]), judged by the
-/// row of its account where a damaged file left two under one number ([`row_of`]); one in no
-/// calendar at all counts as the owner's.
+/// Whether an event is in one of the owner's own calendars ([`is_own_calendar`]); one in no calendar
+/// at all counts as the owner's. Where a damaged file left several under one number, their order says
+/// nothing (CodeRabbit on #3243): one that may be a public folder's isn't the owner's
+/// ([`super::public_folders::holds_on_mirror`]), and otherwise the ordinary ones of its account decide,
+/// or all of them where it names none of theirs. Those that decide have to agree.
 pub(crate) fn owns_events(mailbox: &Mailbox) -> impl Fn(&Event) -> bool {
-    let mut rows: HashMap<Id, Vec<(Id, bool)>> = HashMap::new();
+    // (Of each: its account, whether it is a public folder's, whether it is the owner's own.)
+    let mut rows: HashMap<Id, Vec<(Id, bool, bool)>> = HashMap::new();
     for c in &mailbox.calendars {
-        rows.entry(c.id).or_default().push((c.origin.account, is_own_calendar(mailbox, c)));
+        let mirror = super::public_folders::is_mirror_row(mailbox, c);
+        rows.entry(c.id).or_default().push((c.origin.account, mirror, is_own_calendar(mailbox, c)));
     }
-    let mirrors: HashSet<Id> = mailbox.calendars.iter().filter(|c| super::public_folders::is_mirror_row(mailbox, c)).map(|c| c.id).collect();
     move |e| {
-        // (A server's appointment that names no account can't be told from the public folder's
-        // under the same number, [`super::public_folders::holds_on_mirror`].)
-        if e.origin.account == 0 && !(e.origin.id.is_empty() && e.origin.series.is_empty()) && mirrors.contains(&e.calendar) {
+        let Some(rows) = rows.get(&e.calendar) else { return true };
+        if rows.iter().any(|(_, mirror, _)| *mirror) && super::public_folders::holds_on_mirror(mailbox, e) {
             return false;
         }
-        let Some(rows) = rows.get(&e.calendar) else { return true };
-        rows.iter().find(|(account, _)| *account == e.origin.account).or(rows.first()).is_none_or(|(_, own)| *own)
+        let nobodys = e.origin.account == 0 && !(e.origin.id.is_empty() && e.origin.series.is_empty());
+        let of_account = rows.iter().filter(|(account, mirror, _)| !nobodys && *account == e.origin.account && !*mirror);
+        let said = of_account.map(|(.., own)| *own).reduce(|all, own| all && own);
+        said.unwrap_or_else(|| rows.iter().all(|(.., own)| *own))
     }
 }
 
