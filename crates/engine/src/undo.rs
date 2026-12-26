@@ -60,7 +60,7 @@ pub(crate) struct Touched {
     /// removed since ([`imap_back`]).
     removed_messages: BTreeSet<Id>,
     /// Of those, the ones whose read mark, flag or answered mark it changed, and which of the
-    /// three: undone, only those go back, and what an IMAP server said since of the others stays.
+    /// three: undone, only those go back, and the others stay as they are by then.
     changed_flags: BTreeMap<Id, [bool; 3]>,
     /// The messages whose reminder the change itself changed (#948).
     follow_up_changed: BTreeSet<Id>,
@@ -1346,31 +1346,32 @@ fn returned(out: &mut Mailbox, now: &Mailbox) {
     }
 }
 
-/// What an IMAP server last said of a message's flags is the server's, not the change's: a flag
-/// or a read mark goes back against what the server says now, so that one that has gone up is
-/// taken back there too at the next run. One the change left alone stays as it is now, or an
-/// undo would send what was read or flagged elsewhere since as undone.
+/// Of a message's read mark, flag and answered mark, only those the change changed go back: the
+/// others are as they are now (read by opening it since, or flagged elsewhere). And what an IMAP
+/// server last said of them is the server's, not the change's: a mark goes back against what the
+/// server says now, so that one that has gone up is taken back there too at the next run.
 fn flags_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id>) {
     for id in &touched.changed_messages {
         let (Some(t), Some(c)) = (out.messages.get(id), now.messages.get(id)) else { continue };
-        let imap = now.account(c.account).is_some_and(|a| a.kind == AccountKind::Imap);
-        let same_place = (t.account, t.folder, t.uid) == (c.account, c.folder, c.uid) && c.uid != 0;
-        if !imap || !same_place || relevant(t, g) || relevant(c, g) || t.synced == c.synced {
+        if relevant(t, g) || relevant(c, g) {
             continue;
         }
+        let imap = now.account(c.account).is_some_and(|a| a.kind == AccountKind::Imap);
+        // (Of one that is elsewhere on the server now, `imap_back` sees to it.)
+        let same_place = (t.account, t.folder, t.uid) == (c.account, c.folder, c.uid) && c.uid != 0;
+        let synced = if imap && same_place { c.synced } else { t.synced };
         let [read, flag, answered] = touched.changed_flags.get(id).copied().unwrap_or_default();
-        if let Some(t) = out.messages.get_mut(id) {
+        let marks = (
+            if read { t.read } else { c.read },
+            if flag { (t.flag, t.flag_due) } else { (c.flag, c.flag_due) },
+            if answered { t.answered } else { c.answered },
+        );
+        if (t.read, (t.flag, t.flag_due), t.answered, t.synced) != (marks.0, marks.1, marks.2, synced)
+            && let Some(t) = out.messages.get_mut(id)
+        {
             let t = Arc::make_mut(t);
-            t.synced = c.synced;
-            if !read {
-                t.read = c.read;
-            }
-            if !flag {
-                (t.flag, t.flag_due) = (c.flag, c.flag_due);
-            }
-            if !answered {
-                t.answered = c.answered;
-            }
+            (t.read, (t.flag, t.flag_due), t.answered) = marks;
+            t.synced = synced;
         }
     }
 }
