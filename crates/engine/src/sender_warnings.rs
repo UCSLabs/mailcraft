@@ -329,6 +329,13 @@ fn gather(blocks: &[Block], out: &mut Vec<(String, String)>, depth: usize) {
 }
 
 impl Session {
+    /// The owner's organisation alone, from their accounts, as the External tag measures it
+    /// ([`Facts::is_inside`]): for one question about an address, where the mailbox's
+    /// correspondents ([`Session::known_facts`]) aren't needed.
+    pub(crate) fn organisation(&self) -> Facts {
+        FactsBuilder::default().accounts(&self.mailbox.accounts).build()
+    }
+
     /// Whether the owner knows `address` (in lower case): it is one of the contacts', or mail in
     /// Sent Items went to it.
     pub fn knows(&mut self, address: &str) -> bool {

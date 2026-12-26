@@ -468,8 +468,14 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   person matches it, and asks the owner to choose among several. A server can offer a wrong
   person for a name; the owner sees the address before the message goes.
 - **An Offline Address Book is a server's file, read as hostile** (#1393). People's Address Book
-  downloads an Exchange server account's whole address list when it is first shown in a run (and
-  a day later, when its table of contents names another generation than the one held): Autodiscover at the host of the account's own Exchange Web Services address
+  and the recipient suggestions (below) go by an Exchange server account's whole address list,
+  downloaded by itself when the window starts, or when it is first shown before that has come (and
+  a day later, when its table of contents names another generation than the one held). By itself it
+  waits for the account's mail to sign in first, for a password, for Work Offline to be off and for
+  a mailbox's servers to be confirmed, and never opens a dialog; a password turned down is kept
+  (the account's mail says whether it is wrong) and never sent again for the list by itself, so
+  that it can't lock the account (only a hash of it is held, to tell another one from it); a
+  shared mailbox or an online archive asks for none of its own. The download: Autodiscover at the host of the account's own Exchange Web Services address
   for `OABUrl`, which is taken only when it names that same host (so the sign-in goes nowhere
   else), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
   digits, `.`, `-` and `_` alone), and the full file of version 4, at most 16 MB, unpacked to at most 256 MB with at most 128 MB of its values kept while it is read
@@ -494,7 +500,22 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   certificate reader can't read are left out, at most eight of at most 16 KB each, each once,
   64 MB for the whole list, never in what an agent is given and never trusted for being there. The card reads them with the same certificate reader as a contact's card; Add to
   Contacts puts on the contact's card only those `keys.import` would take (for mail, not an
-  authority's).
+  authority's). The other SMTP addresses an entry receives mail at are kept as well (each checked
+  as the main one is, at most 1,000 an entry), neither shown nor given to an agent.
+- **What a held address list does to the recipient suggestions** (#3181; `cmd/colleagues.rs`,
+  `cmd/compose.rs`). The window hands the list over with each question; the session never holds
+  it, and nothing is asked of a server for it. Its people are offered after everybody the owner
+  wrote to. An address is left out as somebody who has left only when the organisation is the owner's
+  (`sender_warnings::Facts::is_inside`), the list is whole, not empty and confirmed by the server
+  within two days, it covers the address's domain, and no entry has the address as its main or
+  another one. A mailbox may be hidden from the list, so mail from the address in the last 90
+  days keeps it offered, when the account's server vouches for the sender
+  (`auth_results::vouched`) or the owner's own Exchange server stamped it as sent inside
+  (`auth_results::sent_inside`, which unlocks nothing else); never mail in Junk E-mail. A server
+  that lies in its list, or a sender who gets such a stamp, can so change who is offered, and
+  nothing else: what is typed is never changed, and contacts and the search don't go by it.
+  `compose.suggest` doesn't either, and what the control channel types in the window is offered
+  nobody of the list, so an agent isn't shown who is in the organisation.
 - A compromised server can still read and change the mail it holds. That is the server's job, not
   something a client can prevent; end-to-end encryption would be (see Known limits).
 
@@ -552,9 +573,17 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   Outbox in view it goes to the account's Drafts (as drafts, not queued), else its Inbox; naming an
   Outbox is refused (`crates/engine/src/io.rs`).
 - Autocomplete (`compose.suggest`) skips Junk E-mail and Drafts, counts a date after now as now,
-  and ranks by how often each address was sent to from Sent Items or the Outbox, without trusting
+  and ranks by how much each address was sent to lately from Sent Items or the Outbox (a send
+  counts half for every 90 days since it, #3178), without trusting
   an incoming `From:` (a sender writes that line). When nobody was written to, contacts come ahead
-  of people only seen in mail that arrived. A new message's suggestions include the owner's own
+  of people only seen in mail that arrived. An address that a delivery report says doesn't exist
+  is left out. A report can be forged, so one counts only when it answers a message in Sent Items
+  that was addressed to that recipient, and never from Junk E-mail: somebody who was sent a message
+  can so keep another of its recipients off the list, and nothing more (the address can be typed,
+  and the next mail from it or to it puts it back). What is in Sent Items is taken as sent by the
+  owner, a file imported there too; and the mail that puts an address back is taken by its `From:`,
+  which can be forged, as that only restores what would be suggested without the report. The status part is read in memory, at most
+  1 KB (`crates/engine/src/cmd/undeliverable.rs`). A new message's suggestions include the owner's own
   addresses; the people the search box offers after `from:`, `to:` and `cc:` (#308) come from the
   same ranking and then offer those addresses last. Nothing is asked of a server for them.
 - A reply, forward or reopened draft quotes an HTML original as its HTML reads

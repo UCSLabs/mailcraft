@@ -7203,7 +7203,7 @@ msgid "Export…"
 msgstr "Izvozi…"
 
 #. interface
-#: crates/ui-egui/src/reading/warnings.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "External"
 msgstr "Zunanje"
@@ -15374,7 +15374,7 @@ msgid "Outside My Organization (On)"
 msgstr "Zunaj moje organizacije (vklopljeno)"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Outside the organisation"
 msgstr "Zunaj organizacije"

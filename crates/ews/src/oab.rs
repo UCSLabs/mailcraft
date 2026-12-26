@@ -15,7 +15,8 @@
 //!
 //! Of each entry only what a person is reached by and told apart by is kept, as for a look-up
 //! ([`crate::resolve`]): the name, the SMTP address, the kind of recipient, company, department,
-//! job title, the business and mobile numbers and the office, and their own S/MIME certificates
+//! job title, the business and mobile numbers and the office, the other addresses it receives mail
+//! at (`PidTagAddressBookProxyAddresses`), and their own S/MIME certificates
 //! (`PidTagAddressBookX509Certificate`, and those inside `PidTagUserX509Certificate`'s CMS
 //! SignedData; Exchange's older form of its own is not read). Postal addresses, home numbers, notes and the rest are read (and
 //! checked) but not kept. Nothing of it is logged.
@@ -182,6 +183,13 @@ pub fn person(record: &Record) -> Option<DirectoryPerson> {
         mobile: text(tag::MOBILE_PHONE),
         office: text(tag::OFFICE_LOCATION),
         certificates: certificates(record),
+        // (`SMTP:` before the main address, `smtp:` before the others; what isn't mail's is left.)
+        other_addresses: record
+            .texts(tag::PROXY_ADDRESSES)
+            .iter()
+            .filter_map(|a| a.get(..5).filter(|p| p.eq_ignore_ascii_case("smtp:")).and(a.get(5..)))
+            .map(str::to_owned)
+            .collect(),
     }
     .checked()
 }

@@ -6773,7 +6773,7 @@ msgid "Export…"
 msgstr "Exporter…"
 
 #. interface
-#: crates/ui-egui/src/reading/warnings.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "External"
 msgstr "Externe"
@@ -14807,7 +14807,7 @@ msgid "Outside My Organization (On)"
 msgstr "En dehors de mon organisation (activé)"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Outside the organisation"
 msgstr "Hors de l'organisation"

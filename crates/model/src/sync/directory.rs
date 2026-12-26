@@ -30,6 +30,8 @@ pub const MAX_RESOLVE_TEXT: usize = 256;
 pub const MAX_ADDRESS_LIST: usize = 200_000;
 /// The most certificates kept of one person of the address list.
 pub const MAX_PERSON_CERTIFICATES: usize = 8;
+/// The most other addresses kept of one person of the address list: far more than a mailbox has.
+pub const MAX_PERSON_ADDRESSES: usize = 1_000;
 /// The longest name, company, department, job title or office kept, in characters.
 const MAX_FIELD: usize = 256;
 /// The longest phone number kept, in characters.
@@ -82,25 +84,23 @@ pub struct DirectoryPerson {
     /// for being here: a certificate is checked as one that came in a message is.
     #[serde(skip)]
     pub certificates: Vec<Arc<Vec<u8>>>,
+    /// The other addresses their entry of the whole address list receives mail at (its proxy
+    /// addresses), at most [`MAX_PERSON_ADDRESSES`]: an old address of somebody who is still
+    /// there is theirs (#3181). Held with the list in memory: never written, not shown, and not
+    /// in what an agent or a script is given. Empty for somebody a look-up found.
+    #[serde(skip)]
+    pub other_addresses: Vec<String>,
 }
 
 impl DirectoryPerson {
     /// The person as hostile data is to be taken: `None` when the address isn't one mail can go to;
     /// else every field one line and bounded.
     pub fn checked(self) -> Option<Self> {
-        // The whole address is judged before anything of it is cut: a good address with more after
-        // it is no address.
         let email = self.email.trim();
-        let odd = email.contains([',', ';', '<', '>', '"', '(', ')'])
-            || email.contains(|c: char| c.is_whitespace() || c.is_control())
-            || email.matches('@').count() != 1;
-        if odd || email.chars().nth(MAX_ADDRESS).is_some() {
+        if !is_reachable(email) {
             return None;
         }
         let address = Address::new(one_line(&self.name, MAX_FIELD), email);
-        if !address.is_valid() {
-            return None;
-        }
         Some(Self {
             name: address.name,
             email: address.email,
@@ -112,6 +112,7 @@ impl DirectoryPerson {
             mobile: phone_number(&self.mobile),
             office: one_line(&self.office, MAX_FIELD),
             certificates: certificates(self.certificates),
+            other_addresses: other_addresses(self.other_addresses, email),
         })
     }
 
@@ -119,6 +120,23 @@ impl DirectoryPerson {
     pub fn address(&self) -> Address {
         Address::new(&self.name, &self.email)
     }
+}
+
+/// Whether `email` is an address mail can go to and nothing else. The whole of it is judged before
+/// anything of it is cut: a good address with more after it is no address.
+fn is_reachable(email: &str) -> bool {
+    let odd = email.contains([',', ';', '<', '>', '"', '(', ')'])
+        || email.contains(|c: char| c.is_whitespace() || c.is_control())
+        || email.matches('@').count() != 1;
+    !odd && email.chars().nth(MAX_ADDRESS).is_none() && crate::is_valid_email(email)
+}
+
+/// Other addresses as a person of the address list keeps them: each one mail can go to, once
+/// (in any case), never the `main` one.
+fn other_addresses(all: Vec<String>, main: &str) -> Vec<String> {
+    let mut seen = std::collections::HashSet::from([main.to_lowercase()]);
+    let kept = all.into_iter().map(|a| a.trim().to_owned()).filter(|a| is_reachable(a) && seen.insert(a.to_lowercase()));
+    kept.take(MAX_PERSON_ADDRESSES).collect()
 }
 
 /// Certificates as a person of the address list keeps them: each in DER (a SEQUENCE) and no

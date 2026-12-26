@@ -7168,7 +7168,7 @@ msgid "Export…"
 msgstr "ייצוא…"
 
 #. interface
-#: crates/ui-egui/src/reading/warnings.rs
+#: crates/ui-egui/src/compose.rs crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "External"
 msgstr "חיצוני"
@@ -15319,7 +15319,7 @@ msgid "Outside My Organization (On)"
 msgstr "מחוץ לארגון שלי (פעיל)"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "Outside the organisation"
 msgstr "מחוץ לארגון"
