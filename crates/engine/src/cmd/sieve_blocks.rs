@@ -65,7 +65,7 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 /// Why a rule whose end isn't known ([`super::sieve_elsewhere::Span::whole`]) isn't changed.
-const NOT_WHOLE: &str = "Where this rule ends in your Sieve script isn't clear (a filter of your webmail's without its END:FILTER, or a rule that runs across a filter's marks), so MailCraft doesn't change it: change it in your webmail or in the whole script.";
+const RULE_END_UNCLEAR: &str = "Where this rule ends in your Sieve script isn't clear (a filter of your webmail's without its END:FILTER, or a rule that runs across a filter's marks), so MailCraft doesn't change it: change it in your webmail or in the whole script.";
 
 /// A rule of the owner's own script that the server runs, and where it is in it.
 pub struct Found<'a> {
@@ -168,7 +168,7 @@ pub fn spliced(s: &Session, rule: Id, text: &str, read: Option<&str>) -> Result<
         return Err(fail(OWN_CHANGED));
     }
     if !f.span.whole {
-        return Err(fail(NOT_WHOLE));
+        return Err(fail(RULE_END_UNCLEAR));
     }
     if text.len() > MAX_SCRIPT {
         return Err(failed!("A Sieve script is at most {mb} MB.", mb = MAX_SCRIPT >> 20));

@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use super::people;
 use super::tasks_remote::keeps_tasks;
 use super::{bad, done, fail, mac_or};
-use crate::session::{enum_code, parse_enum};
-use crate::{CalView, CmdResult, CommandSpec, Filter, Module, Pane, Scope, Session, SortBy, TaskFilter, ViewState, p};
+use crate::session::{MAX_THEN_BY, clean_then_by, enum_code, parse_enum};
+use crate::{CalView, CmdResult, CommandSpec, Filter, Module, Pane, Scope, Session, SortBy, SortKey, TaskFilter, ViewState, p};
 
 pub mod display;
 #[cfg(test)]
@@ -48,7 +48,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.conversations", "Show as Conversations", "View › Messages", conversations).reads().params(TOGGLE),
         CommandSpec::new("view.sort", "Arrange By", "View › Arrangement", sort)
             .reads()
-            .params(r#"{"by": "date"|"from"|"subject"|"size"|"importance"|"categories"|"attachments"|"flag", "descending"?: bool}"#),
+            .params(r#"{"by": "date"|"from"|"subject"|"size"|"importance"|"categories"|"attachments"|"flag"|"read", "descending"?: bool, "then"?: [{"by": as above but not "categories", "descending"?: bool}]} — `then` (at most 3 further keys, none twice) orders what `by` ranks alike; without it the list is arranged by `by` alone (#2828)"#),
         CommandSpec::new("view.columns", "Columns", "View › Arrangement", crate::columns::command)
             .reads()
             .params(r#"{"enabled"?: bool, "items"?: [{"column": "from"|"subject"|"date"|"size"|"importance"|"attachments"|"flag"|"categories"|"folder", "width": 36-800}]} — omit fields to read; Subject stays visible; items sets order"#),
@@ -230,12 +230,44 @@ fn conversations(s: &mut Session, v: &Value) -> CmdResult {
 
 fn sort(s: &mut Session, v: &Value) -> CmdResult {
     let by = parse_enum::<SortBy>(p::req_str(v, "by")?)
-        .ok_or_else(|| bad("`by` is date, from, subject, size, importance, categories, attachments or flag"))?;
+        .ok_or_else(|| bad("`by` is date, from, subject, size, importance, categories, attachments, flag or read"))?;
+    // Read before anything is changed: a refused key leaves the arrangement as it was.
+    let then = then_keys(v, by)?;
     // Names start at A; dates, sizes and importance start at the top.
     let natural = by.starts_high();
     s.view.sort_descending = p::bool(v, "descending").unwrap_or(if s.view.sort == by { s.view.sort_descending } else { natural });
     s.view.sort = by;
-    Ok(json!({"by": by, "descending": s.view.sort_descending}))
+    // An arrangement by one key (a column header, the menu) is by that key alone.
+    s.view.then_by = then;
+    Ok(json!({"by": by, "descending": s.view.sort_descending, "then": s.view.then_by}))
+}
+
+/// The `then` keys of `view.sort` (#2828): none when it isn't given. Refused, not trimmed, when it
+/// isn't a short list of keys: Categories only leads, and no key is used twice.
+fn then_keys(v: &Value, primary: SortBy) -> Result<Vec<SortKey>, crate::CmdError> {
+    let Some(list) = v.get("then").filter(|t| !t.is_null()) else { return Ok(Vec::new()) };
+    let list = list.as_array().ok_or_else(|| bad("`then` is a list of {by, descending}"))?;
+    if list.len() > MAX_THEN_BY {
+        return Err(bad("`then` takes at most 3 keys"));
+    }
+    let mut keys = Vec::new();
+    for item in list {
+        let by =
+            item.get("by").and_then(Value::as_str).and_then(parse_enum::<SortBy>).ok_or_else(|| bad("each `then` key has a `by`: a sort key"))?;
+        if by == SortBy::Categories {
+            return Err(bad("categories can only be the first key"));
+        }
+        let descending = match item.get("descending").filter(|d| !d.is_null()) {
+            None => by.starts_high(),
+            Some(d) => d.as_bool().ok_or_else(|| bad("`descending` is true or false"))?,
+        };
+        keys.push(SortKey { by, descending });
+    }
+    let cleaned = clean_then_by(primary, keys.iter().copied());
+    if cleaned.len() != keys.len() {
+        return Err(bad("a key can be used once"));
+    }
+    Ok(cleaned)
 }
 
 fn reverse_sort(s: &mut Session, _: &Value) -> CmdResult {

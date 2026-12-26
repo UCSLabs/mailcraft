@@ -3,7 +3,10 @@
 //! Whom a reply goes to (#736): the message's `Reply-To` first, whoever its `From` is; "a reply
 //! to a message I sent goes to the people I sent it to" only when `Reply-To` names nobody but the
 //! owner; Reply All adds the `To` and `Cc` that aren't the addresses the reply is from, each once,
-//! and keeps the owner's other accounts (#1874).
+//! and keeps the owner's other accounts (#1874). One exception to the owner's addresses being left
+//! out of Reply-To: a message sent from the account's side to nobody but the sign-in's own
+//! mailboxes (a form writing to its own mailbox) goes to a Reply-To that is another of the
+//! owner's addresses (#2769).
 
 use mailcraft_model::{Address, FolderKind, Id, Message};
 use serde_json::json;
@@ -280,4 +283,81 @@ fn reply_all_to_own_sent_mail_still_skips_every_owner_address() {
     let id = message(&mut s, org, "ada@example.org", &["alex@example.net"], &["ada@example.net", "sam@example.net"], &[]);
     let (to, cc) = reply(&mut s, "mail.replyAll", id);
     assert_eq!((to.as_str(), cc.as_str()), ("alex@example.net", "sam@example.net"));
+}
+
+#[test]
+fn a_form_sent_to_the_shared_mailbox_itself_replies_to_a_reply_to_that_is_another_of_the_owners_accounts() {
+    // #2769: the visitor testing their own form is one of the owner's accounts.
+    let (mut s, owner) = session();
+    s.run("account.add", &json!({"email": OFFICE, "kind": "microsoft"})).unwrap();
+    let shared = s.mailbox.accounts.iter().find(|a| a.email == SHARED).unwrap().id;
+    for account in [shared, owner] {
+        let id = message(&mut s, account, SHARED, &[SHARED], &[], &[OFFICE]);
+        let (to, cc) = reply(&mut s, "mail.reply", id);
+        assert_eq!((to.as_str(), cc.as_str()), (OFFICE, ""));
+        let (to, cc) = reply(&mut s, "mail.replyAll", id);
+        assert_eq!((to.as_str(), cc.as_str()), (OFFICE, ""));
+    }
+    let id = message(&mut s, owner, OWNER, &[OWNER], &[], &[OFFICE, "customer@example.net"]);
+    let (to, _) = reply(&mut s, "mail.reply", id);
+    assert_eq!(to, "customer@example.net", "a Reply-To that names somebody else is answered as before");
+}
+
+#[test]
+fn a_reply_to_that_is_the_replying_mailbox_itself_still_falls_back_to_the_sender() {
+    let (mut s, owner) = session();
+    let id = message(&mut s, owner, SHARED, &[SHARED], &[], &[OWNER]);
+    let (to, _) = reply(&mut s, "mail.reply", id);
+    assert_eq!(to, SHARED);
+    // The same message in the shared mailbox: the sign-in is not the address the reply is from.
+    let shared = s.mailbox.accounts.iter().find(|a| a.email == SHARED).unwrap().id;
+    let id = message(&mut s, shared, SHARED, &[SHARED], &[], &[OWNER]);
+    let (to, _) = reply(&mut s, "mail.reply", id);
+    assert_eq!(to, OWNER);
+}
+
+#[test]
+fn a_message_with_nobody_in_to_or_cc_is_not_one_sent_to_itself() {
+    let (mut s, owner) = session();
+    s.run("account.add", &json!({"email": OFFICE, "kind": "microsoft"})).unwrap();
+    let id = message(&mut s, owner, OWNER, &[], &[], &[OFFICE]);
+    let (to, _) = reply(&mut s, "mail.reply", id);
+    assert_eq!(to, OWNER);
+}
+
+#[test]
+fn a_message_copied_to_somebody_else_is_not_one_sent_to_itself() {
+    let (mut s, owner) = session();
+    s.run("account.add", &json!({"email": OFFICE, "kind": "microsoft"})).unwrap();
+    let id = message(&mut s, owner, OWNER, &[OWNER], &["sam@example.net"], &[OFFICE]);
+    let (to, cc) = reply(&mut s, "mail.reply", id);
+    assert_eq!((to.as_str(), cc.as_str()), (OWNER, ""), "a copy to somebody else: not a form to itself");
+    let (to, cc) = reply(&mut s, "mail.replyAll", id);
+    assert_eq!((to.as_str(), cc.as_str()), (OWNER, "sam@example.net"));
+}
+
+#[test]
+fn a_sent_copy_with_somebody_else_in_bcc_is_not_one_sent_to_itself() {
+    let (mut s, owner) = session();
+    s.run("account.add", &json!({"email": OFFICE, "kind": "microsoft"})).unwrap();
+    let id = message(&mut s, owner, OWNER, &[OWNER], &[], &[OFFICE]);
+    s.mailbox.message_mut(id).unwrap().bcc = list(&["customer@example.net"]);
+    let (to, cc) = reply(&mut s, "mail.reply", id);
+    assert_eq!((to.as_str(), cc.as_str()), (OWNER, ""), "the reply goes to the sender, and Bcc is never answered");
+}
+
+#[test]
+fn a_sent_copy_from_a_send_as_address_is_not_a_form_to_itself() {
+    // #1313: sent as a list, to the owner's own mailbox, with another of the owner's accounts in Reply-To.
+    const TEAM: &str = "team@example.org";
+    let mut s = Session::empty();
+    let imap = |email: &str| json!({"email": email, "incoming": {"host": "imap.example.org"}, "outgoing": {"host": "smtp.example.org"}});
+    let ada = s.run("account.add", &imap("ada@example.org")).unwrap()["id"].as_u64().unwrap();
+    s.run("account.setSenderAddresses", &json!({"id": ada, "addresses": [{"email": TEAM, "kind": "sendAs"}]})).unwrap();
+    s.run("account.add", &json!({"email": OFFICE, "kind": "microsoft"})).unwrap();
+    let id = message(&mut s, ada, TEAM, &["ada@example.org"], &[], &[OFFICE, TEAM]);
+    let sent = s.mailbox.folder_of_kind(ada, FolderKind::Sent).unwrap();
+    s.mailbox.message_mut(id).unwrap().folder = sent;
+    let (to, cc) = reply(&mut s, "mail.reply", id);
+    assert_eq!((to.as_str(), cc.as_str()), ("ada@example.org", ""), "the people it was sent to");
 }

@@ -67,7 +67,7 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 const ONE: &str = r#"{"id"?: number} (default: the selected contact). An `id` that names nothing (null, text, 0, a fraction) is refused"#;
-const CONTACT: &str = r#"{"first"?: string, "last"?: string, "displayName"?: string, "company"?: string, "title"?: string, "department"?: string, "nickname"?: string, "email"?: string (primary) | "emails"?: [{"label", "value"}], "phone"?: string | "phones"?: [{"label", "value"}], "address"?: {"label", "street", "city", "region", "postalCode", "country", "key"?: string (which of the contact's addresses it is, as people.get gives it: kept, however its text changes, its server's entry is edited, with what MailCraft doesn't show of it, while that entry still says what it said when read; a key the contact hasn't, or one two addresses give, is kept by none; without one, an address its server has word for word, the only one of its kind, keeps that entry, any other is a new one)} (the first; the others stay) | "addresses"?: [{the same}] (all of them afterwards, in order), "website"?: string, "birthday"?: "YYYY-MM-DD" | null, "notes"?: string, "categories"?: [string], "favorite"?: bool, "keys"?: [{"keep": number (the card's key at that place, as people.get lists them)} | {"data": base64 (a Public key from a file: an X.509 certificate for mail or an OpenPGP Public key; a private key is refused)}] (the card's keys afterwards, in order; what isn't kept goes), "keepAddressList"?: bool (people.new only: true keeps an address list People shows in view, as Add to Contacts on its card does; by default People shows the contacts), "folder"?: number (people.new only: the contacts folder it goes in, 0 for On this computer; default: the folder the list shows alone (view.peopleFolder); else with one account that keeps contacts, its main folder; with more, the account the list shows, else the folder last used, else that of the first of them down the folder pane that has one to write to)} — in a folder an account's server keeps, it goes to the server too (people.get says "notSent" until it has, and "localOnly": {"emails", "phones", "addresses", "websites": [index]} for the entries its server has no place for, which stay on this computer; nothing is ever refused for that); the list moves to show it"#;
+const CONTACT: &str = r#"{"first"?: string, "last"?: string, "displayName"?: string, "company"?: string, "title"?: string, "department"?: string, "nickname"?: string, "email"?: string (primary) | "emails"?: [{"label", "value"}], "phone"?: string | "phones"?: [{"label", "value"}], "address"?: {"label", "street", "city", "region", "postalCode", "country", "key"?: string (which of the contact's addresses it is, as people.get gives it: kept, however its text changes, its server's entry is edited, with what MailCraft doesn't show of it, while that entry still says what it said when read; a key the contact hasn't, one two addresses give, or one given to what reads as another of its addresses, is kept by none; an address that says what its key's does is that one, unchanged; without one, an address its server has word for word, the only one of its kind, keeps that entry, any other is a new one)} (the first; the others stay) | "addresses"?: [{the same}] (all of them afterwards, in order), "website"?: string, "birthday"?: "YYYY-MM-DD" | null, "notes"?: string, "categories"?: [string], "favorite"?: bool, "keys"?: [{"keep": number (the card's key at that place, as people.get lists them)} | {"data": base64 (a Public key from a file: an X.509 certificate for mail or an OpenPGP Public key; a private key is refused)}] (the card's keys afterwards, in order; what isn't kept goes), "keepAddressList"?: bool (people.new only: true keeps an address list People shows in view, as Add to Contacts on its card does; by default People shows the contacts), "folder"?: number (people.new only: the contacts folder it goes in, 0 for On this computer; default: the folder the list shows alone (view.peopleFolder); else with one account that keeps contacts, its main folder; with more, the account the list shows, else the folder last used, else that of the first of them down the folder pane that has one to write to)} — in a folder an account's server keeps, it goes to the server too (people.get says "notSent" until it has, and "localOnly": {"emails", "phones", "addresses", "websites": [index]} for the entries its server has no place for, which stay on this computer; nothing is ever refused for that); the list moves to show it"#;
 
 fn needs_contact(s: &Session) -> Option<&'static str> {
     if s.sel.contact.is_none() { Some("select a contact first") } else { None }
@@ -233,7 +233,7 @@ fn postal(a: &Value, had: &[PostalAddress]) -> PostalAddress {
     let typed = |key: &str| line(a, key).unwrap_or_default();
     // (What its entry said comes with the key from the contact, never from the command.)
     let from = p::str(a, "key").filter(|k| !k.is_empty()).and_then(|k| had.iter().find(|o| o.key == k));
-    let addr = PostalAddress {
+    PostalAddress {
         label: field("label", |o| &o.label, line(a, "label").unwrap_or_else(|| "work".into())),
         street: field("street", |o| &o.street, p::str(a, "street").unwrap_or("").trim().chars().take(500).collect()),
         city: field("city", |o| &o.city, typed("city")),
@@ -242,16 +242,45 @@ fn postal(a: &Value, had: &[PostalAddress]) -> PostalAddress {
         country: field("country", |o| &o.country, typed("country")),
         key: from.map(|o| o.key.clone()).unwrap_or_default(),
         read_as: from.map(|o| o.read_as.clone()).unwrap_or_default(),
-    };
-    // A row that says another of the contact's addresses, not the one its key names, is that
-    // other one under a borrowed key (keys paired by position): it keeps none and is matched by
-    // its text, so the named entry's hidden parts don't follow it to the wrong address.
-    let borrowed = from.is_some_and(|f| f.text() != addr.text() && had.iter().any(|o| o.key != f.key && o.text() == addr.text()));
-    if borrowed { PostalAddress { key: String::new(), read_as: String::new(), ..addr } } else { addr }
+    }
 }
 
-/// A key more than one of `list` claims says which of them is which no longer: none keeps it.
-fn one_key_each(list: &mut [PostalAddress]) {
+/// How many of its parts (label, street, …) `a` has as `b` has them.
+fn alike(a: &PostalAddress, b: &PostalAddress) -> usize {
+    let parts = |a: &PostalAddress| [&a.label, &a.street, &a.city, &a.region, &a.postal_code, &a.country].map(String::clone);
+    parts(a).iter().zip(parts(b)).filter(|(a, b)| !a.is_empty() && *a == b).count()
+}
+
+/// Takes the key from each address of `list` that isn't plainly the one its key names, among those
+/// the contact `had`; it is matched by its text then, so the named entry's hidden parts don't follow
+/// it to the wrong address.
+///
+/// - Borrowed (keys paired by position): it says another of the contact's addresses.
+/// - Borrowed and edited in the same command (#3105), as another row with a borrowed key tells: that
+///   one says what this key's address said; or both are on another street than their key's, and
+///   each more like the other's. One row alone tells nothing: an address moved to another's town is
+///   still that address, also where one with no key is added at its old place.
+///   (Two addresses each edited, under their own keys, into more of the other than of themselves
+///   can't be told from a swap: both lose their keys, and with them what their entries hide, rather
+///   than it going to the wrong address.)
+/// - A key more than one of the rest claims says which of them is which no longer: none keeps it.
+fn one_key_each(list: &mut [PostalAddress], had: &[PostalAddress]) {
+    let named = |a: &PostalAddress| had.iter().find(|o| !a.key.is_empty() && o.key == a.key);
+    let borrowed = |a: &PostalAddress| {
+        let Some(own) = named(a).filter(|own| own.text() != a.text()) else { return false };
+        let swapped = |b: &PostalAddress| {
+            named(b).filter(|other| other.key != own.key).is_some_and(|other| {
+                let edited = a.street != own.street && b.street != other.street;
+                (b.text() == own.text() && other.text() != own.text())
+                    || (edited && alike(a, other) > alike(a, own) && alike(b, own) > alike(b, other))
+            })
+        };
+        had.iter().any(|o| o.key != own.key && o.text() == a.text()) || list.iter().any(swapped)
+    };
+    let lost: Vec<bool> = list.iter().map(borrowed).collect();
+    for (a, _) in list.iter_mut().zip(lost).filter(|(_, lost)| *lost) {
+        (a.key, a.read_as) = (String::new(), String::new());
+    }
     let mut claims: HashMap<String, usize> = HashMap::new();
     for a in list.iter().filter(|a| !a.key.is_empty()) {
         *claims.entry(a.key.clone()).or_default() += 1;
@@ -306,6 +335,7 @@ fn apply(c: &mut Contact, v: &Value) -> Result<(), CmdError> {
             (None, true) => {}
         }
     }
+    let had = c.addresses.clone();
     if let Some(list) = v.get("addresses").and_then(Value::as_array) {
         // (A contact that has more than a hundred, from its server, keeps them.)
         let most = c.addresses.len().max(100);
@@ -320,7 +350,7 @@ fn apply(c: &mut Contact, v: &Value) -> Result<(), CmdError> {
             std::iter::once(addr).chain(c.addresses.iter().skip(1).cloned()).collect()
         };
     }
-    one_key_each(&mut c.addresses);
+    one_key_each(&mut c.addresses, &had);
     if let Some(w) = line(v, "website") {
         c.websites = if w.is_empty() {
             c.websites.iter().skip(1).cloned().collect()

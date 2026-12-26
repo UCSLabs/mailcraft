@@ -989,6 +989,15 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.frect(3.5, 6.5, 16.5, 10.0, a);
             pen.frect(3.5, 13.5, 16.5, 16.5, a);
         }
+        // Highlight Unread Messages (#2817): a list of three rows, the middle one with a bar down
+        // its left edge.
+        "highlightUnread" => {
+            pen.rect(2.5, 2.5, 17.5, 17.5, c);
+            pen.line(&[(8.0, 6.5), (15.0, 6.5)]);
+            pen.frect(4.5, 8.5, 6.5, 11.5, a);
+            pen.line_c(&[(8.0, 10.0), (15.0, 10.0)], a);
+            pen.line(&[(8.0, 13.5), (15.0, 13.5)]);
+        }
         // Zoom: a glass with a plus in it.
         "zoom" => {
             pen.circle(8.5, 8.5, 5.5, c);
@@ -1483,6 +1492,7 @@ pub const NAMES: &[&str] = &[
     "changeView",
     "density",
     "shadeRows",
+    "highlightUnread",
     "zoom",
     "recentSearches",
     "reset",

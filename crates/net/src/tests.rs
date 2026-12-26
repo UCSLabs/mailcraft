@@ -35,11 +35,11 @@ fn eml(subject: &str) -> Vec<u8> {
 }
 
 fn message(uid: u32, flags: &str, subject: &str) -> FakeMessage {
-    FakeMessage { uid, flags: flags.into(), internal_date: " 1-Jul-2003 09:52:37 +0000".into(), body: eml(subject), claimed_size: None }
+    FakeMessage::new(uid, flags, eml(subject))
 }
 
 fn mailbox(raw: &str, flags: &str, uid_validity: u32, messages: Vec<FakeMessage>) -> FakeMailbox {
-    FakeMailbox { raw: raw.into(), flags: flags.into(), uid_validity, messages, refuse_open: false, next_uid: 0 }
+    FakeMailbox::new(raw, flags, uid_validity, messages)
 }
 
 /// A small account: an Inbox with a message on its way out, flagged and plainly named folders,
@@ -321,24 +321,27 @@ fn a_group_that_stalls_on_a_one_session_server_is_downloaded_one_by_one() {
 
 #[test]
 fn a_refused_replacement_sign_in_stops_group_download_retries() {
-    let imap = Fake::imap(batch_inbox());
-    imap.world().hang_up_on = Some("UID FETCH 1:11 (".into());
-    let ask = request(account(Some(&imap), None), local_folders());
-    let mut result = SyncResult::default();
-    sync_as(&ask, Limits::kept_whole(), Host::default(), &AtomicBool::new(false), &mut |piece| {
-        if piece.new_count() != 0 && result.new_count() == 0 {
-            // Refuse the replacement sign-in, then drop any further attempts.
-            imap.world().password_replies =
-                ["NO [AUTHENTICATIONFAILED] synthetic reconnect refusal", "DROP", "DROP", "DROP"].into_iter().map(str::to_owned).collect();
-        }
-        result.absorb(piece);
-    });
+    for refusal in ["NO [AUTHENTICATIONFAILED] synthetic reconnect refusal", "NO LOGIN failed."] {
+        let imap = Fake::imap(batch_inbox());
+        imap.world().hang_up_on = Some("UID FETCH 1:11 (".into());
+        let ask = request(account(Some(&imap), None), local_folders());
+        let mut result = SyncResult::default();
+        sync_as(&ask, Limits::kept_whole(), Host::default(), &AtomicBool::new(false), &mut |piece| {
+            if piece.new_count() != 0 && result.new_count() == 0 {
+                // Refuse the replacement sign-in, then drop any further attempts.
+                imap.world().password_replies = [refusal, "DROP", "DROP", "DROP"].into_iter().map(str::to_owned).collect();
+            }
+            result.absorb(piece);
+        });
 
-    assert_eq!(result.auth_refused, Some(true), "{:?}", result.errors);
-    assert_eq!(imap.world().connections, 2);
-    let inbox = delta(&result, "INBOX");
-    assert_eq!(uids(&inbox.new), [12]);
-    assert!(!inbox.complete);
+        // (The server took the password moments before: it is kept, and the next run finds out, #2804.)
+        assert_eq!(result.auth_refused, Some(false), "{:?}", result.errors);
+        assert_eq!(result.sign_in_unclear.as_ref().map(|no| no.ask), Some(false));
+        assert_eq!(imap.world().connections, 2);
+        let inbox = delta(&result, "INBOX");
+        assert_eq!(uids(&inbox.new), [12]);
+        assert!(!inbox.complete);
+    }
 }
 
 #[test]
@@ -960,7 +963,7 @@ fn a_refusal_for_want_of_a_sign_in_holds_nothing() {
     let smtp = Fake::smtp(SmtpWorld { auth: true, ..smtp_world() });
     let mut asked = request(Account { username: String::new(), ..account(None, Some(&smtp)) }, local_folders());
     asked.outbox = vec![hello()];
-    asked.password = String::new();
+    asked.password = String::new().into();
     let result = sync(&asked);
     assert!(result.refused.is_empty() && result.sent.is_empty(), "{result:?}");
     assert!(result.errors[0].contains("530"), "{:?}", result.errors);
@@ -1680,6 +1683,124 @@ fn a_move_is_one_step_on_a_server_that_can() {
     let again = sync(&pushing(&imap, &applied(&folders, &result), Vec::new()));
     assert_eq!((again.errors.len(), again.new_count(), downloads(&imap)), (0, 0, downloaded));
     assert!(again.folders.iter().all(|f| f.removed.is_empty()));
+}
+
+#[test]
+fn a_move_that_keeps_the_original_marks_it_deleted() {
+    // A server that says MOVE but only copies the message.
+    let imap = two_way(true, false);
+    imap.world().move_keeps_source = true;
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 0, 0)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\"", "UID STORE 1 +FLAGS.SILENT (\\Deleted)"]);
+    assert!(on_server(&imap, "INBOX").into_iter().any(|(uid, flags)| uid == 1 && flags.contains("\\Deleted")));
+    // The next run doesn't bring it back.
+    let again = sync(&pushing(&imap, &applied(&folders, &result), Vec::new()));
+    assert_eq!((again.errors.len(), again.new_count()), (0, 0));
+}
+
+#[test]
+fn a_move_that_keeps_the_original_with_uidplus_removes_it() {
+    // A server that says MOVE and UIDPLUS but only copies the message: the original is marked
+    // deleted and removed by UID, so the next run doesn't bring it back.
+    let imap = two_way(true, true);
+    imap.world().move_keeps_source = true;
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 2, 31)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\"", "UID STORE 1 +FLAGS.SILENT (\\Deleted)", "UID EXPUNGE 1"]);
+    assert!(!on_server(&imap, "INBOX").iter().any(|(uid, _)| *uid == 1));
+    // The next run doesn't bring it back.
+    let again = sync(&pushing(&imap, &applied(&folders, &result), Vec::new()));
+    assert_eq!((again.errors.len(), again.new_count()), (0, 0));
+}
+
+#[test]
+fn a_move_that_empties_the_source_needs_no_check() {
+    // A server that removes the original and refuses to look into the mailbox it emptied:
+    // STATUS says there is nothing left, so the refused check is no problem.
+    let imap = two_way(true, false);
+    imap.world().refuse_fetch_after_move = true;
+    let folders = without(synced_folders(&imap), "Sent Items", &[3]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(902, "Sent Items", 3, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(result.moved, [moved(902, "Sent Items", 3, PROJECTS, 0, 0)]);
+    assert_eq!(changes(&imap), ["UID MOVE 3 \"Projects\""]);
+    assert!(on_server(&imap, "Sent Items").is_empty());
+}
+
+#[test]
+fn a_source_check_the_server_refuses_is_reported() {
+    // MOVE keeps the original, and the server then refuses to say which messages stayed:
+    // the check can't be made, so the owner hears about it, but the completed move is kept
+    // and nothing is marked or expunged.
+    let imap = two_way(true, false);
+    imap.world().move_keeps_source = true;
+    imap.world().refuse_fetch_after_move = true;
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+    assert!(result.errors[0].contains("INBOX"), "{:?}", result.errors);
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 0, 0)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\""]);
+    assert!(on_server(&imap, "INBOX").iter().any(|(uid, flags)| *uid == 1 && !flags.contains("\\Deleted")));
+}
+
+#[test]
+fn a_source_check_without_status_is_reported() {
+    // The refused check can't be settled by STATUS either: the move is kept, and the owner
+    // is told that the source could not be read.
+    let imap = two_way(true, false);
+    imap.world().move_keeps_source = true;
+    imap.world().refuse_fetch_after_move = true;
+    imap.world().refuse_status_after_move = true;
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+    assert!(result.errors[0].contains("INBOX"), "{:?}", result.errors);
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 0, 0)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\""]);
+}
+
+#[test]
+fn gmail_moves_do_not_check_the_source_again() {
+    // Gmail's MOVE removes the source label and keeps the message in All Mail; its expunge
+    // semantics are label-based, so the source check is skipped.
+    let imap = two_way(true, true);
+    let folders = without(synced_folders(&imap), "INBOX", &[1]);
+    imap.world().gmail = true;
+    let before = imap.world().log.len();
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "INBOX", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(result.moved, [moved(901, "INBOX", 1, PROJECTS, 2, 31)]);
+    assert_eq!(changes(&imap), ["UID MOVE 1 \"Projects\""]);
+    // The log keeps each command's tag (`A12 UID MOVE ...`); take it off before looking. What
+    // follows the move here is still the push; the sync's own reading starts at STATUS/EXAMINE.
+    let log = imap.world().log.clone();
+    let commands: Vec<String> = log[before..].iter().filter_map(|line| line.split_once(' ').map(|(_, command)| command.to_string())).collect();
+    let moved_at = commands.iter().position(|command| command == "UID MOVE 1 \"Projects\"").expect("the move is not logged");
+    let pushed_after: Vec<&String> =
+        commands[moved_at + 1..].iter().take_while(|command| !command.starts_with("STATUS ") && !command.starts_with("EXAMINE ")).collect();
+    assert!(pushed_after.iter().all(|command| !command.starts_with("UID FETCH")), "{:?}", &commands[moved_at..]);
+    assert!(!on_server(&imap, "INBOX").iter().any(|(uid, _)| *uid == 1));
+}
+
+#[test]
+fn without_move_a_copy_out_of_all_mail_leaves_the_original_alone() {
+    // A server without MOVE whose source mailbox has the `\All` flag: copying adds the message
+    // elsewhere, and the original must stay, or the account would lose it.
+    let imap = two_way(false, true);
+    let mut folders = synced_folders(&imap);
+    let all = folders.iter_mut().find(|f| f.id == ARCHIVE).unwrap();
+    (all.remote, all.uid_validity, all.known_uids) = ("[Gmail]/All Mail".into(), 51, vec![1]);
+    let result = sync(&pushing(&imap, &folders, vec![moving(901, "[Gmail]/All Mail", 1, "Projects", PROJECTS)]));
+    assert_eq!(result.errors, Vec::<String>::new());
+    assert_eq!(changes(&imap), ["UID COPY 1 \"Projects\""]);
+    assert!(on_server(&imap, "[Gmail]/All Mail").iter().any(|(uid, _)| *uid == 1));
+    assert_eq!(server_uids(&imap, "Projects"), [1, 2]);
 }
 
 #[test]
@@ -2966,7 +3087,9 @@ fn a_server_that_stops_answering_ends_the_run_with_an_error() {
         let started = Instant::now();
         let result = sync_within(&request(ada.clone(), local_folders()), patient_for(200));
         assert!(started.elapsed() < Duration::from_secs(5), "{silent_at}: {:?}", started.elapsed());
-        assert_eq!(result.errors, [format!("{said}: connection problem: the server took too long to answer")], "{silent_at}");
+        // (Once the password went out, it is the sign-in that failed, #2804.)
+        let kind = if silent_at == "LOGIN" { "sign-in failed" } else { "connection problem" };
+        assert_eq!(result.errors, [format!("{said}: {kind}: the server took too long to answer")], "{silent_at}");
         assert_eq!(result.new_count(), 0, "{silent_at}");
     }
     // While changes go up: what was done is said, the rest waits.
@@ -3538,3 +3661,51 @@ fn checking_an_account_uses_the_outgoing_servers_own_password() {
 
 #[path = "special_folders_tests.rs"]
 mod special_folders;
+
+/// Fourth review (#2426, #2804): a server that is still letting go of the old session cuts the
+/// replacement off at its sign-in, once. The run goes on over the next connection.
+#[test]
+fn r4_a_replacement_cut_off_at_its_sign_in_is_tried_again() {
+    let imap = Fake::imap(batch_inbox());
+    imap.world().hang_up_on = Some("UID FETCH 1:11 (".into());
+    let ask = request(account(Some(&imap), None), local_folders());
+    let mut result = SyncResult::default();
+    sync_as(&ask, Limits::kept_whole(), Host::default(), &AtomicBool::new(false), &mut |piece| {
+        if piece.new_count() != 0 && result.new_count() == 0 {
+            imap.world().password_replies = vec!["DROP".into()];
+        }
+        result.absorb(piece);
+    });
+    assert!(
+        delta(&result, "INBOX").complete,
+        "{} of 12 came, {} connections, wait {:?}, {:?}",
+        delta(&result, "INBOX").new.len(),
+        imap.world().connections,
+        result.sign_in_unclear,
+        result.errors
+    );
+}
+
+/// Fifth review: a server that cuts every replacement off at its sign-in is shown the password a few
+/// times and no more; one that refuses it, once.
+#[test]
+fn r5_a_replacement_that_never_gets_in_is_bounded() {
+    for (reply, most) in [("DROP", 4), ("NO [LIMIT] too many", 4), ("NO [AUTHENTICATIONFAILED] wrong", 1), ("NO LOGIN failed.", 1), ("BAD what", 1)] {
+        let imap = Fake::imap(batch_inbox());
+        imap.world().hang_up_on = Some("UID FETCH 1:11 (".into());
+        let ask = request(account(Some(&imap), None), local_folders());
+        let mut result = SyncResult::default();
+        let mut scripted = false;
+        sync_as(&ask, Limits::kept_whole(), Host::default(), &AtomicBool::new(false), &mut |piece| {
+            if piece.new_count() != 0 && !scripted {
+                scripted = true;
+                imap.world().password_replies = vec![reply.into(); 100];
+            }
+            result.absorb(piece);
+        });
+        let shown = 100 - imap.world().password_replies.len();
+        eprintln!("{reply}: shown {shown}, {:?} {:?}", result.sign_in_unclear, result.auth_refused);
+        assert!((1..=most).contains(&shown), "{reply}: {shown}");
+        assert_ne!(result.auth_refused, Some(true));
+    }
+}
