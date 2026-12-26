@@ -151,7 +151,10 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   authserv-id (RFC 8601) is a known id of its IMAP host's provider
   (`mailcraft_model::provider::authserv_ids`: `mx.google.com` for `imap.gmail.com`) or is the IMAP
   host's domain one label up, or a name under it (`imap.lumen.example` takes `mx.lumen.example`; a bare
-  suffix such as `co.uk` never matches). Anything else, a message without that, or an account that
+  suffix such as `co.uk` never matches). Where the id is the IMAP host's own domain rather than its
+  provider's, the match rests on the header's place (`above_intake`), which cannot be relied on when
+  the reader could not keep the header whole, so such a message is left unconfirmed rather than
+  believed (`Message::headers_cut`). Anything else, a message without that, or an account that
   is not IMAP or Microsoft is asked about one message at a time. On Exchange Online, mail from
   inside the owner's own organisation counts too, though it gets no DMARC verdict (`dmarc=none`, or
   no `Authentication-Results` at all): every `X-MS-Exchange-Organization-AuthAs` header of it (at
@@ -211,6 +214,45 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   `dmarc` that is the server's word, judged from the full list; a signer chooses its own
   `header.d`, so a suffix missing from the short list (`uk.com`, `eu.org`) could sign for every
   name under it. Only whoever holds that suffix's own DNS can publish a key for it.
+- **A server the owner names** (#2198; `account.setTrustedServers`,
+  `crates/model/src/trusted_servers.rs`): for an IMAP account not at Microsoft's, the owner may name
+  at most 5 authserv-ids of other servers that receive its mail, such as a filter in front of the
+  account's own. One is read only when the topmost `Authentication-Results` starts with it, written
+  exactly so (case and one final dot aside: never a name above or under it, an address, a name with
+  a comment in it, or one behind anything but a space or a tab) and is not one of the account's own
+  domain or provider, which keep their own rule. The run of headers directly below it under the same
+  id is read with it (one server may write one per check; anything else ends the run). It vouches,
+  or lets a signature count, only by its place (`above_named_hop`). Everything a sender wrote lies
+  below the hop at which the named server took the mail in, whatever name that server writes there.
+  So nothing may stand above the run but one hop by the account's IMAP server or a host of its
+  domain, read strictly (whole, with a single `by`), and above that hops to the mailbox store
+  (LMTP). A second hop, or one under any other name, may be the named server's, and nothing is then
+  believed. A `Received` with `by <id>` must lie below the run's first header. Honest mail this
+  leaves unconfirmed: where the account's server takes mail in under a name of another domain than
+  its IMAP host's, passes it on inside itself (a scanner, a second relay) or writes a line of
+  another shape; where another server stands between the named one and it; where the named server
+  relays through a second host of its own after writing its header, writes its results below its own
+  hop, or never writes `by <id>`; where the IMAP server is named by an address or as `localhost`;
+  and where part of the header was too big to keep. An Exchange server passes mail on inside itself,
+  so its accounts take no names. What this rests on is the owner's. The named server writes a
+  `Received` on every message: where it writes none, a sender's headers stand directly under the
+  account's hop. All the account's mail passes every named server, each of which removes headers
+  that claim its id (RFC 8601, 5): mail that reaches the account's server past one can carry a
+  header and a hop that a sender wrote, which their place cannot tell apart. The name is not one the
+  account's own server writes under, whose hop would then be taken for the one after it. And where
+  the account's server writes no hop but one to its store, or none, the named server's own hop has a
+  `by`, isn't one to a store and doesn't carry a name of that server's domain, or it is taken for
+  it. Where one of these fails, a forged message may be believed while the named server's honest
+  mail stays unconfirmed, so the settings say to take out a name that confirms nothing. Only mail
+  split by a version that keeps those hops, with nothing of its header left out, is placed by them
+  (`Message::results_hop_kept`): mail stored before is not confirmed this way until it is fetched
+  again. A DMARC verdict in any header under the id stops a signature counting, and a `dmarc=fail`
+  in any header under a named id, or in any header of the account's own server's (its provider's or
+  its domain's), takes the vouching away, and the pass is then not told to an agent either; it is no
+  warning by itself below the run. A failure the run reports is warned of without its place, since a
+  forged one only adds a warning. A server of the account's that writes no verdict of its own (or
+  one that agrees) does not stop a named one's. The list stays when the account's incoming server is
+  changed. An agent changes it only on the owner's yes (class accounts), shown every name.
 - **A picture that comes as an attachment is decoded only as one in the body is** (#834). With
   the owner's choice (`ui.attachmentPictures`, a checkbox in File › Options, on by default as
   pictures written into a message are) an attached file is shown as a
@@ -230,7 +272,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   the switch over (`settings`).
 - **Sender warnings say what the server said, and what MailCraft can see, nothing more** (#508).
   Above a message, a red banner for a **warning**: the account's own server's topmost
-  `Authentication-Results` (read as for vouching, above, and like it never from a last clause
+  `Authentication-Results`, or, when that is not on top, the run of a server the owner named (above;
+  read for a warning without its hop) (read as for vouching, above, and like it never from a last clause
   cut off at 4,000 characters or left open) says `dmarc=fail` for the sender's domain, or, with no
   DMARC verdict at all, `spf=fail` for it (the sender's domain is read from whatever its address
   is written in, `xn--` labels as the letters they stand for, and only labels that write back to

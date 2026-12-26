@@ -465,6 +465,7 @@ const SAFE: &[&str] = &[
     "category.list",
     "account.list",
     "account.senderAddresses",
+    "account.trustedServers",
     "account.offlineSize",
     "account.preset",
     // The values built in for a provider's sign-in: read only, never a secret.
@@ -591,6 +592,8 @@ const ACCOUNTS: &[&str] = &[
     "account.oauthRestoreDefaults",
     // Who the owner's mail can say it is from (#797).
     "account.setSenderAddresses",
+    // Whose verdict on who mail is from is believed (#2198).
+    "account.setTrustedServers",
     // Calendar and contacts servers (#209): choosing where an account's calendars and contacts
     // are, and so where its password may be sent, is the owner's. (The question about a host
     // outside the owner's domain and trusting a certificate join them when their commands exist.)
@@ -3945,6 +3948,40 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 )
             } else {
                 format!("replace the account {a}'s whole list of sender addresses with: {}", listed.join(", "))
+            }
+        }
+        "account.setTrustedServers" => {
+            let account = p::id(params, "id").and_then(|a| s.mailbox.account(a));
+            let a = account.map_or_else(|| "an account that isn't there".to_string(), |a| clip(&a.email, 80));
+            // Every one, in full and as it would be kept.
+            match crate::cmd::trusted_servers::given(params) {
+                Err(_) => format!("change the account {a}'s list of trusted servers to one that can't be kept, which the command will refuse"),
+                // Clearing only ever withdraws trust, so it is safe on any route and needs no
+                // incoming host in the question to bind the yes to: a host changed while this one is
+                // up still leaves the list empty.
+                Ok(named) if named.is_empty() => format!(
+                    "replace the account {a}'s list of trusted servers with none, so that only its own server's verdict on a sender is believed"
+                ),
+                // The trust is for the server the account's mail comes in through: a list named for
+                // one incoming host must not be installed on another (`account.edit` clears it on a
+                // host change, #2198). Naming that host here binds the yes to it (`bind` cancels the
+                // yes when this text differs from what was shown) and tells the owner which server
+                // the trust is for. In full and normalized as `account.edit` compares it; `clip`
+                // could make two long hosts look the same and defeat the binding.
+                Ok(named) => {
+                    let through = account
+                        .and_then(|a| a.incoming.as_ref())
+                        .map(|server| server.host.trim().trim_end_matches('.').to_ascii_lowercase())
+                        .filter(|host| !host.is_empty())
+                        .map_or_else(
+                            || "The account has no incoming server set. ".to_string(),
+                            |host| format!("The account's mail comes in through {host}. "),
+                        );
+                    format!(
+                        "replace the account {a}'s list of trusted servers with: {}. {through}What their Authentication-Results say of a sender is then believed, for pictures, unsubscribing and warnings. Only a server that receives all the account's mail belongs there, as a sender who gets past it can write the same headers, and never the name its own server uses",
+                        named.join(", ")
+                    )
+                }
             }
         }
         "calendar.openShared" => {

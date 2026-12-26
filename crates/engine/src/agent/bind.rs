@@ -125,6 +125,7 @@ pub fn object(id: &str) -> Option<Object> {
         | "account.archive.show"
         | "account.removeSharedMailbox"
         | "account.setSenderAddresses"
+        | "account.setTrustedServers"
         | "account.thinOffline"
         | "account.deviceLimits"
         | "account.trimDevice"

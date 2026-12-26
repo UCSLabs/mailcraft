@@ -96,7 +96,8 @@ fn dkim_tag(value: &str, name: &str) -> Option<String> {
 }
 
 /// Whether `m` may be unsubscribed from in one click (RFC 8058, 4): a `dkim=pass` the account's
-/// own server wrote ([`crate::auth_results::dkim_passed`]) names exactly one of its
+/// own server wrote ([`crate::auth_results::dkim_passed_by_own_server`], never a server the owner
+/// named for its word on a sender, #2198) names exactly one of its
 /// `DKIM-Signature` headers, and that one covers both `List-Unsubscribe` and
 /// `List-Unsubscribe-Post` (its `h=` names them). The pass names a signature by its domain and
 /// the start of its `b=` (`header.b`, [`MIN_HEADER_B`] characters or more); a pass without
@@ -104,7 +105,7 @@ fn dkim_tag(value: &str, name: &str) -> Option<String> {
 /// with the same `d=` can't borrow its pass. A DMARC pass alone, which may rest on SPF, or a
 /// signature that leaves the headers out, is not enough: anybody could have added them.
 pub fn signed_for_one_click(account: Option<&Account>, m: &Message) -> bool {
-    let passed = crate::auth_results::dkim_passed(account, m);
+    let passed = crate::auth_results::dkim_passed_by_own_server(account, m);
     if passed.is_empty() {
         return false;
     }

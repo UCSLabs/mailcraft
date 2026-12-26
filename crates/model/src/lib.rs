@@ -74,6 +74,9 @@ pub mod subscription;
 pub mod sync;
 mod task;
 pub mod thread_index;
+pub mod trusted_servers;
+#[cfg(test)]
+mod trusted_servers_tests;
 pub mod unsubscribe;
 pub mod update;
 pub mod words;
@@ -136,6 +139,7 @@ pub use sign_in_wait::{MOST_WAIT, SignInWait, wait_after as sign_in_wait_after};
 pub use signature::Signature;
 pub use task::{LocalTasks, MAX_TASK_GONE, SharedTaskList, SharedTaskLists, Task, TaskFields, TaskGone, TaskPatch};
 pub use thread_index::{Joined, ThreadIndex, ThreadKey};
+pub use trusted_servers::{MAX_TRUSTED_SERVERS, TrustedServerProblem, clean_trusted_servers};
 pub use zimbra_server::ZimbraServer;
 
 /// An item's identity inside one mailbox. 0 means "not assigned yet".

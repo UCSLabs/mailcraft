@@ -407,20 +407,30 @@ fn what_writes_a_message_whole_writes_every_header_line_kept_beside_the_mailbox_
 /// (`what_writes_a_message_whole_writes_every_header_line_kept_beside_the_mailbox_file`).
 #[test]
 fn a_message_split_before_is_written_out_without_its_verdicts() {
+    written_out_without_its_verdicts("headers-split-before", |m| m.hops_kept = false);
+}
+
+/// So is one some of whose header was left out as it was read, which may have been that hop.
+#[test]
+fn a_message_with_its_header_cut_is_written_out_without_its_verdicts() {
+    written_out_without_its_verdicts("headers-cut", |m| m.headers_cut = true);
+}
+
+fn written_out_without_its_verdicts(name: &str, alter: fn(&mut Message)) {
     let mut mb = with_exchange_headers(2);
     let ids: Vec<Id> = mb.messages.keys().copied().collect();
     for id in &ids {
         let mut m = Message::clone(mb.message(*id).unwrap());
-        m.hops_kept = false;
+        alter(&mut m);
         mb.messages.insert(*id, Arc::new(m));
     }
-    let tmp = Temp::new("headers-split-before");
+    let tmp = Temp::new(name);
     let path = tmp.file();
     save(&path, &mb).unwrap();
     clear_cache();
     let (mut s, _) = session_on(&path, &mb, 2);
     let id = ids[0];
-    assert!(!s.mailbox.message(id).unwrap().header_block.is_loaded() && !s.mailbox.message(id).unwrap().hops_kept);
+    assert!(!s.mailbox.message(id).unwrap().header_block.is_loaded());
     let trust = |m: &Message| {
         m.all_headers()
             .into_iter()

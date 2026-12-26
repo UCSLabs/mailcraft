@@ -1044,8 +1044,8 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
         m.original = read.original;
     }
     m.parts_removed = false;
-    (m.headers, m.header_block, m.fresh_stamps, m.hops_kept, m.results_ends_kept, m.results_asides_kept) =
-        (read.headers, read.header_block, read.fresh_stamps, read.hops_kept, read.results_ends_kept, read.results_asides_kept);
+    (m.headers, m.header_block, m.fresh_stamps, m.hops_kept) = (read.headers, read.header_block, read.fresh_stamps, read.hops_kept);
+    (m.results_ends_kept, m.results_asides_kept, m.results_hop_kept) = (read.results_ends_kept, read.results_asides_kept, read.results_hop_kept);
     (m.read_header, m.read_header_cut) = if keeps_header { (read.read_header, read.read_header_cut) } else { (String::new(), false) };
     // (What a listing left out of its categories stays left out: they are the server's still,
     // [`Message::categories_cut`].)

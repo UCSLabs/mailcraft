@@ -3694,10 +3694,11 @@ impl Session {
     /// on a server). Mail not split with its hops kept ([`Message::hops_kept`], #2059) leaves its
     /// verdicts and Exchange's stamps behind, as a copy put on another server does: its block may
     /// be one lost (unreadable, read as none, or split again without it) with the server's hop
-    /// in it, and read back as fresh mail its verdicts would stand above a sender's hop.
+    /// in it, and read back as fresh mail its verdicts would stand above a sender's hop. So does mail
+    /// some of whose header was left out ([`Message::headers_cut`]).
     pub(crate) fn loaded_to_write(&self, id: Id) -> Result<Arc<Message>, CmdError> {
         let m = self.loaded_message(id)?;
-        if m.hops_kept {
+        if m.hops_kept && !m.headers_cut {
             return Ok(m);
         }
         let mut copy = Message::clone(&m);

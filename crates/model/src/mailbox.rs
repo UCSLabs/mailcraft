@@ -753,6 +753,11 @@ pub struct Account {
     /// them ([`Account::takes_sender_addresses`]). Empty in a file from before there were any.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub sender_addresses: Vec<crate::SenderAddress>,
+    /// The names (authserv-ids) of other servers that receive this account's mail, a mail filter
+    /// in front of its own server say, whose `Authentication-Results` the owner said to believe
+    /// (#2198; [`crate::trusted_servers`]). Empty in a file from before there were any.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub trusted_servers: Vec<String>,
     /// For a [`AccountKind::Jmap`] account: where its server's session resource is and how the
     /// secret is sent ([`JmapServer`]). Plain settings: the secret is never kept here. `None` for
     /// every other account, and in a file from before there were any.
@@ -6746,6 +6751,7 @@ impl Mailbox {
         for a in &mut self.accounts {
             a.clamp_opened_calendars();
             a.clamp_sender_addresses();
+            a.clamp_trusted_servers();
             if a.id == 0 || !sane(&a.id) || !seen.insert(a.id) {
                 let old = a.id;
                 a.id = self.next_id;

@@ -187,9 +187,17 @@ fn forget(written_to: &mut HashMap<String, u32>, addresses: Vec<String>) -> bool
     gone
 }
 
-/// How much of the topmost `Authentication-Results` header a fingerprint reads: the rules read
-/// no more than this of it (`auth_results`, 4,000 characters), and it is hashed for every row.
-const MAX_RESULTS_HASHED: usize = 4_096;
+/// How many bytes of each `Authentication-Results` header a fingerprint reads: enough to span the
+/// 4,000 characters the rules read of one (`auth_results`) even when every one is four bytes of
+/// UTF-8, so the hashed range always covers the parser-visible range; an ordinary header, whose
+/// characters are one byte, is far shorter and costs no more. Hashed for every row.
+const MAX_RESULTS_HASHED: usize = 16_000;
+
+/// How many `Authentication-Results` headers a fingerprint reads in full, in order: a named run
+/// and `dmarc_failed` read past the first, so a change in a later one must refresh the row too.
+/// Their full number is hashed as well (below the read bound), so adding or removing one past this
+/// cap refreshes the row even though its text is not read.
+const MAX_RESULTS_HEADERS_HASHED: usize = 64;
 
 /// What a message's warnings were worked out from: who sent it, where it is and the server of
 /// its account, what that server said, and whether its body is here. The body's links are
@@ -197,9 +205,28 @@ const MAX_RESULTS_HASHED: usize = 4_096;
 fn fingerprint(m: &Message, account: Option<&Account>) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (m.id, m.account, m.folder, &m.from.name, &m.from.email, m.uid == 0 && m.server.is_none()).hash(&mut hasher);
-    account.map(|a| (a.kind, a.incoming.as_ref().map(|server| &server.host))).hash(&mut hasher);
-    let results = m.header("Authentication-Results");
-    results.map(|v| v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes())).hash(&mut hasher);
+    account.map(|a| (a.kind, a.incoming.as_ref().map(|server| &server.host), a.trusted_servers())).hash(&mut hasher);
+    // Whether a server's verdict and its hop can be read turns on how the message was split
+    // ([`auth_results::named_run`], [`above_named_hop`], [`provider_block`]) and on the stamp flags
+    // that gate the own-server and Exchange Online vouch ([`above_intake`] reads `headers_cut`,
+    // [`internal`] reads `fresh_stamps`): a message re-synced with any of these changed must refresh
+    // its warnings, or a stale vouch could outlast the reason for it.
+    (m.hops_kept, m.results_hop_kept, m.results_ends_kept, m.results_asides_kept, m.fresh_stamps, m.headers_cut).hash(&mut hasher);
+    // Every Authentication-Results header the checks read — its text (bounded), its length and its
+    // place among the headers — in order, not only the first: a named run and `dmarc_failed` read
+    // later ones; a value longer than the bound changes where the parser stops reading it (`whole`)
+    // with the same leading bytes; and a line taken out between two results (a meeting answer,
+    // #2198) joins their run without touching any value. A change in any of these must refresh the
+    // row, or a stale verdict could outlast its reason.
+    let mut results = m.header_entries("Authentication-Results");
+    let mut count = 0usize;
+    for (at, v) in results.by_ref().take(MAX_RESULTS_HEADERS_HASHED) {
+        count = count.saturating_add(1);
+        (at, v.len(), v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes())).hash(&mut hasher);
+    }
+    // The full number of results within the read bound, so adding or removing one past the hashed
+    // cap refreshes the row too (two counts above the cap are told apart, not only cap vs cap+1).
+    count.saturating_add(results.count()).hash(&mut hasher);
     (m.body.html.as_ref().map(String::len), m.body_is_kept()).hash(&mut hasher);
     hasher.finish()
 }

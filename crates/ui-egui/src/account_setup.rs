@@ -23,6 +23,7 @@ mod exchange;
 mod help;
 mod oauth_settings;
 mod senders;
+mod trusted_servers;
 
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
@@ -567,6 +568,8 @@ pub struct AccountSetup {
     ask_sync: Option<(bool, bool)>,
     /// For the settings of an IMAP account: the other addresses it sends from (#797).
     senders: Option<senders::Senders>,
+    /// For the settings of an account that takes them: the other servers it trusts (#2198).
+    trusted_servers: Option<trusted_servers::TrustedServers>,
     /// For the settings of an account: its colour as it was and as the swatch has it now (#893).
     color: Option<(Option<Rgb>, Option<Rgb>)>,
     /// For the settings of an account: the time zone of its own its mail's times are shown in, as
@@ -730,6 +733,7 @@ impl AccountSetup {
             ask_conversation: None,
             ask_sync: None,
             senders: None,
+            trusted_servers: None,
             color: None,
             zone: None,
             zone_query: String::new(),
@@ -837,6 +841,7 @@ impl AccountSetup {
             w.desktop_mail_alerts = Some((!a.mute_desktop_mail, !a.mute_desktop_mail));
         }
         w.senders = senders::Senders::of(a);
+        w.trusted_servers = trusted_servers::TrustedServers::of(a);
         if a.is_gmail() {
             let (show, primary) = (!a.hide_gmail_categories, a.alert_primary_only);
             w.gmail = Some(GmailSwitches { show: (show, show), primary_only: (primary, primary) });
@@ -1838,6 +1843,17 @@ impl AccountSetup {
             && self.gmail.is_none_or(|g| !g.changed())
             && self.desktop_mail_alerts.is_none_or(|(was, on)| was == on)
             && !self.senders.as_ref().is_some_and(senders::Senders::changed)
+            && !self.trusted_servers.as_ref().is_some_and(trusted_servers::TrustedServers::changed)
+    }
+
+    /// Account `id` with the servers the page has, and the kind `account.edit` gives it for them.
+    fn proposed(&self, app: &MailApp, id: Id) -> Option<Account> {
+        let mut a = app.session.mailbox.account(id)?.clone();
+        (a.incoming, a.outgoing) = (self.incoming.server(), self.outgoing.server());
+        if a.kind == AccountKind::Imap && a.incoming.is_none() && a.outgoing.is_none() {
+            a.kind = AccountKind::Local;
+        }
+        Some(a)
     }
 
     /// Save on Account Settings: run `account.edit` with what changed. `true` when it is done.
@@ -1853,6 +1869,31 @@ impl AccountSetup {
         if let Some(problem) = self.senders.as_ref().and_then(|x| x.problem(self.email.trim(), &signatures)) {
             self.error = problem;
             return false;
+        }
+        if let Some(problem) = self.trusted_servers.as_ref().and_then(trusted_servers::TrustedServers::problem) {
+            self.error = problem;
+            return false;
+        }
+        if let Some(problem) = self.trusted_servers.as_ref().zip(self.proposed(app, id)).and_then(|(x, a)| x.unfit(&a)) {
+            self.error = problem;
+            return false;
+        }
+        // The names are trusted for the incoming server the page shows. If another caller moved the
+        // account's host while the page was open, Save would send the list but not the host
+        // (`account.edit` carries only the fields the page itself changed), landing a list chosen for
+        // the shown server on a different route (#2198 review). Work out the host the account will end
+        // up with and refuse before anything is written when it differs from the one shown.
+        if let Some(trusted) = self.trusted_servers.as_ref() {
+            let sends_host = self.edit_command().is_some_and(|(_, params)| params.get("incoming").is_some());
+            let after = if sends_host {
+                self.incoming.host.clone()
+            } else {
+                app.session.mailbox.account(id).and_then(|a| a.incoming.as_ref()).map_or_else(String::new, |server| server.host.clone())
+            };
+            if trusted.host_moved(Some(&self.incoming.host), Some(&after)) {
+                self.error = tl!("The incoming server was changed elsewhere while these settings were open. Reopen the account settings before choosing servers to trust for it.").to_string();
+                return false;
+            }
         }
         // (As it was: a client secret kept under settings that change goes with them, #1844 review.)
         let before = app.session.mailbox.account(id).cloned();
@@ -1904,6 +1945,15 @@ impl AccountSetup {
                 return false;
             }
             if let Some(x) = self.senders.as_mut() {
+                x.saved();
+            }
+        }
+        if let Some((command, params)) = self.trusted_servers.as_ref().and_then(|x| x.command(id)) {
+            if let Err(e) = app.execute(command, params) {
+                self.error = e;
+                return false;
+            }
+            if let Some(x) = self.trusted_servers.as_mut() {
                 x.saved();
             }
         }
@@ -2841,6 +2891,10 @@ impl AccountSetup {
             if let Some(senders) = self.senders.as_mut() {
                 senders.show(ui, &t, &signatures);
             }
+            let proposed_host = self.incoming.server().map(|server| server.host);
+            if let Some(servers) = self.trusted_servers.as_mut() {
+                servers.show(ui, pass, proposed_host.as_deref());
+            }
             if let Some((_, color)) = self.color.as_mut() {
                 caption(ui, tl!("Colour"), &t);
                 if let Some(picked) = crate::widgets::color_swatch(ui, 24.0, *color, Some(tl!("No colour"))) {
@@ -3384,6 +3438,8 @@ mod exchange_tests;
 mod pop_tests;
 #[cfg(test)]
 mod senders_tests;
+#[cfg(test)]
+mod trusted_servers_tests;
 
 #[cfg(test)]
 mod tests {
