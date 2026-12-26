@@ -996,3 +996,38 @@ fn a_list_in_a_mailbox_awaiting_confirmation_says_so_in_the_dialog() {
     assert_eq!(b.execute("ui.sync", serde_json::json!({"account": account})).unwrap()["pending"], "confirmServers");
     assert!(b.unconfirmed);
 }
+
+/// What the Public Folders window says for `account`, with `error` as what went wrong last.
+fn said(a: &mut MailApp, mut account: mailcraft_model::Id, error: &str) -> Vec<String> {
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    let tokens = crate::theme::Tokens::light();
+    let mut error = error.to_string();
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        crate::public_folders::show(a, ui, &mut account, &mut error, &tokens);
+    });
+    output.textures_delta.clear();
+    let text = |shape: egui::epaint::ClippedShape| if let egui::Shape::Text(t) = shape.shape { Some(t.galley.text().to_string()) } else { None };
+    output.shapes.into_iter().filter_map(text).collect()
+}
+
+/// Skip leaves the account out of the round and its listing asked for: the window says when it is
+/// read, rather than nothing. Not beside the word that it is being read, nor beside an error, which
+/// says it itself (CodeRabbit on #3287).
+#[test]
+fn a_listing_left_out_of_the_round_says_when_it_is_read() {
+    let waits = "The list is read at the next Send/Receive.";
+    let (mut a, account) = app_with_asked_browse(4);
+    a.session.driver.round.queue.push_back((account, false));
+    a.execute("ui.skipSync", serde_json::json!({"account": account})).unwrap();
+    assert!(a.session.driver.round.queue.is_empty());
+    assert!(said(&mut a, account, "").iter().any(|text| text == waits), "{:?}", said(&mut a, account, ""));
+    assert!(!said(&mut a, account, "Something went wrong.").iter().any(|text| text == waits));
+    let (_tx, rx) = std::sync::mpsc::channel();
+    a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+    let reading = said(&mut a, account, "");
+    assert!(reading.iter().any(|text| text.starts_with("Reading the list")) && !reading.iter().any(|text| text == waits), "{reading:?}");
+    a.sync_rx = None;
+    a.session.public_folders.clear();
+    assert!(!said(&mut a, account, "").iter().any(|text| text == waits), "nothing was asked for");
+}

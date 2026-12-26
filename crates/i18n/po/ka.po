@@ -22244,6 +22244,11 @@ msgstr "ბმული გაცვლის ბუფერშია: გა�
 msgid "The linked GNOME account is no longer available."
 msgstr "მიბმული GNOME ანგარიში აღარ არის ხელმისაწვდომი."
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "The list is read at the next Send/Receive."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
