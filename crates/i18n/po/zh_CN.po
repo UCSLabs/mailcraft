@@ -22199,6 +22199,11 @@ msgstr "链接已复制到剪贴板：请将其发送给您组织的管理员"
 msgid "The linked GNOME account is no longer available."
 msgstr "链接的 GNOME 帐户不再可用。"
 
+#. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "The list is read at the next Send/Receive."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
 #, fuzzy
