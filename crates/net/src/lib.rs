@@ -93,9 +93,11 @@ mod xml_text;
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]
 mod custom_oauth_sync_tests;
-#[cfg(test)]
+/// The fake IMAP and SMTP servers of the tests, on this machine alone; never in a build that isn't a test's.
+#[cfg(any(test, feature = "stand-in"))]
 #[cfg(not(target_arch = "wasm32"))]
-mod fake;
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
+pub mod fake;
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]
 mod tests;
@@ -240,6 +242,8 @@ mod native {
                     P::Protocol(text) => P::Protocol(blank(text)),
                     P::Rejected(text) => P::Rejected(blank(text)),
                     P::Auth(text) => P::Auth(blank(text)),
+                    P::NotSignedIn(text) => P::NotSignedIn(blank(text)),
+                    P::SignInBusy(text) => P::SignInBusy(blank(text)),
                 }),
                 NetError::ConsentNeeded(text) => NetError::ConsentNeeded(clean(text)),
                 NetError::Forbidden(text) => NetError::Forbidden(clean(text)),
@@ -260,6 +264,17 @@ mod native {
         /// owner to sign in again the cure.
         pub fn is_refused_sign_in(&self) -> bool {
             matches!(self, NetError::Proto(mailcraft_proto::ProtoError::Auth(_)))
+        }
+
+        /// Whether a sign-in with a password came to nothing without the server saying that the
+        /// password is wrong: it is kept, and not shown to the server again and again. Whether the
+        /// owner is asked for it: not when the server named another reason.
+        pub fn unclear_sign_in(&self) -> Option<bool> {
+            match self {
+                NetError::Proto(mailcraft_proto::ProtoError::NotSignedIn(_)) => Some(true),
+                NetError::Proto(mailcraft_proto::ProtoError::SignInBusy(_)) => Some(false),
+                _ => None,
+            }
         }
 
         /// Whether the mail server refused a token because it doesn't cover mail
@@ -284,7 +299,7 @@ mod native {
         /// Whether the connection the error came from can't be used any more.
         pub(crate) fn is_fatal(&self) -> bool {
             use mailcraft_proto::ProtoError as P;
-            !matches!(self, NetError::Proto(P::Rejected(_) | P::Auth(_)) | NetError::Config(_))
+            !matches!(self, NetError::Proto(P::Rejected(_) | P::Auth(_) | P::NotSignedIn(_) | P::SignInBusy(_)) | NetError::Config(_))
         }
     }
 
@@ -341,11 +356,28 @@ mod native {
     /// its own ([`Account::outgoing_own_sign_in`], #1089). `None` is the account's password only
     /// when the outgoing server has no sign-in of its own; one that has requires its password.
     pub fn test_account_with(account: &Account, secret: &str, outgoing_secret: Option<&str>) -> Result<(), NetError> {
+        test_account_until(account, secret, outgoing_secret, &std::sync::atomic::AtomicBool::new(false))
+    }
+
+    /// [`test_account_with`], called off by setting `cancel`: nothing more is sent to either server
+    /// from then on.
+    pub fn test_account_until(
+        account: &Account,
+        secret: &str,
+        outgoing_secret: Option<&str>,
+        cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<(), NetError> {
+        let patience = crate::transport::Patience::default();
+        let stopped = || match cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            true => Err(NetError::Proto(mailcraft_proto::ProtoError::Io(crate::transport::STOPPED.into()))),
+            false => Ok(()),
+        };
         if account.incoming.is_none() && account.outgoing.is_none() {
             return Err(NetError::Config(said!("the account has no mail servers to check")));
         }
         if account.incoming.is_some() {
-            let imap = crate::sync::open_imap(account, secret).map_err(|e| e.without(secret))?;
+            stopped()?;
+            let imap = crate::sync::open_imap_with(account, secret, &patience, Some(cancel)).map_err(|e| e.without(secret))?;
             let _ = imap.logout();
         }
         if account.outgoing.is_some() {
@@ -354,10 +386,10 @@ mod native {
             if account.outgoing_own_sign_in && outgoing_secret.is_none() {
                 return Err(NetError::Config(said!("enter a password to sign in")));
             }
+            stopped()?;
             let smtp_secret = outgoing_secret.unwrap_or(secret);
-            let smtp =
-                crate::send::open_smtp_configured(account, smtp_secret, &crate::transport::Patience::default(), None, outgoing_secret.is_some())
-                    .map_err(|e| e.without_all(&[secret, smtp_secret]))?;
+            let smtp = crate::send::open_smtp_configured(account, smtp_secret, &patience, Some(cancel), outgoing_secret.is_some())
+                .map_err(|e| e.without_all(&[secret, smtp_secret]))?;
             let _ = smtp.quit();
         }
         Ok(())
