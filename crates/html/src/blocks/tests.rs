@@ -324,6 +324,38 @@ fn white_space_collapses() {
     assert_eq!(parse("<p>a&nbsp;&nbsp;b</p>"), [para("a\u{a0}\u{a0}b")]);
 }
 
+/// A `white-space: pre-wrap` (or `pre`) block keeps the lines its text breaks at and the white
+/// space as it is written, while it stays the paragraph it is: a contact form written in a div
+/// shows one entry per line, as the mail programs that read the property show it.
+#[test]
+fn pre_wrap_keeps_the_lines_its_text_breaks_at() {
+    let blocks = parse("<div style=\"white-space: pre-wrap\">Nome: Ada\nCognome: Rossi\n\nAltro:  si</div>");
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0].kind, BlockKind::Paragraph, "a pre-wrap div is still a paragraph, not a preformatted one");
+    assert_eq!(blocks[0].text(), "Nome: Ada\nCognome: Rossi\n\nAltro:  si");
+    // `pre` asks for the same, and CRLF and a lone CR are one break, as in a `<pre>` element.
+    assert_eq!(parse("<div style='white-space: pre'>a\r\nb\rc</div>")[0].text(), "a\nb\nc");
+    // The property is inherited, as in a browser, and what is inside can ask for the collapsing.
+    assert_eq!(parse("<div style='white-space: pre-wrap'><span>a\nb</span> <i>c\nd</i></div>")[0].text(), "a\nb c\nd");
+    assert_eq!(parse("<div style='white-space: pre-wrap'><span style='white-space: normal'>a\nb</span></div>")[0].text(), "a b");
+    // A `<br>` inside still breaks the line, and the newlines of the source around it are kept.
+    assert_eq!(parse("<div style='white-space: pre-wrap'>a<br>\nb</div>")[0].text(), "a\n\nb");
+    // Without the property the newlines collapse, as ever.
+    assert_eq!(parse("<div>a\nb</div>")[0].text(), "a b");
+    // A style sheet says the same as the attribute: the property is one more source of the values.
+    let sheet = parse("<style>div{white-space:pre-wrap}</style><div>a\nb</div>");
+    assert_eq!(sheet[0].text(), "a\nb");
+}
+
+/// `white-space: pre-line` collapses the white space as ever but keeps the breaks of the text.
+#[test]
+fn pre_line_collapses_the_space_but_keeps_the_breaks() {
+    assert_eq!(parse("<div style=\"white-space: pre-line\">a   \n\t  b\n\nc</div>")[0].text(), "a\nb\n\nc");
+    assert_eq!(parse("<p style='white-space: pre-line'>a\nb</p>")[0].text(), "a\nb");
+    // The white space around a break collapses to none, as in a browser.
+    assert_eq!(parse("<div style='white-space: pre-line'>a \n b</div>")[0].text(), "a\nb");
+}
+
 #[test]
 fn blank_paragraphs_are_blank_lines_not_blocks() {
     assert_eq!(parse("<p></p><p> </p><p>&nbsp;</p><div><br></div><p>x</p><p>&zwnj;&nbsp;&#8203;</p>"), [para("x")]);

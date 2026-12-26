@@ -16,7 +16,7 @@ use crate::entities::unescape;
 use crate::look::{Holder, Look, is_box};
 use crate::media::Env;
 use crate::sheet;
-use crate::style::{self, Css, MsoList, Size, TableDisplay, Weight};
+use crate::style::{self, Css, MsoList, Size, TableDisplay, Weight, WhiteSpace};
 use crate::tokenizer::{Tag, Token, Tokenizer};
 use crate::{
     Align, BgPicture, Block, BlockKind, Cell, Insets, Length, Line, LineHeight, MAX_BLOCKS, MAX_BOX_PX, MAX_CELLS, MAX_INLINE_BOXES, MAX_INPUT,
@@ -579,6 +579,8 @@ struct Style {
     align_from: AlignFrom,
     /// The direction asked for (`dir`, `direction`), inherited as in a browser.
     dir: Dir,
+    /// How the text keeps its white space (`white-space`), inherited as in a browser.
+    white_space: WhiteSpace,
     /// The alignment in force comes from the `align` of a cell, a row, a `<div>` or a `<p>`, or
     /// from a `<center>`, not from a style: a table inside starts again at the left, as in a
     /// browser (its `-webkit-` alignments).
@@ -675,6 +677,8 @@ struct Delta {
     /// Whether that alignment names a side or follows the direction.
     align_from: AlignFrom,
     dir: Option<Dir>,
+    /// `white-space`: how the text keeps its white space.
+    white_space: Option<WhiteSpace>,
     /// That alignment is one a table inside starts again from ([`Style::align_attr`]).
     align_attr: bool,
     /// A table: the `align` of a cell, a row, a `<div>` or a `<p>`, or a `<center>`, outside does
@@ -711,6 +715,7 @@ impl Delta {
             align: css.align,
             align_from: css.align_from,
             dir: css.direction,
+            white_space: css.white_space,
             line_height: css.line_height,
             ..Delta::default()
         }
@@ -785,6 +790,9 @@ impl Delta {
         }
         if let Some(dir) = self.dir {
             style.dir = dir;
+        }
+        if let Some(white_space) = self.white_space {
+            style.white_space = white_space;
         }
         if let Some(line_height) = self.line_height {
             style.line_height = line_height;
@@ -1428,7 +1436,10 @@ impl Builder {
             // White space between two boxes is the gap between them.
             self.frame().box_space = true;
         }
-        if self.pre > 0 {
+        let white_space = self.style().white_space;
+        if self.pre > 0 || white_space == WhiteSpace::Keep {
+            // (The one newline a `<pre>` element's start tag is written before is the element's
+            // own and is dropped; a `white-space` asks for none of that.)
             let mut chars = text.chars().peekable();
             while let Some(c) = chars.next() {
                 let c = match c {
@@ -1441,6 +1452,24 @@ impl Builder {
                 }
                 if c == '\n' || c == '\t' || !c.is_control() {
                     self.push(c);
+                }
+            }
+            return;
+        }
+        if white_space == WhiteSpace::Breaks {
+            // (`pre-line`: the white space collapses, but a newline in the text breaks the line.)
+            let mut chars = text.chars().peekable();
+            while let Some(c) = chars.next() {
+                let c = match c {
+                    '\r' if chars.peek() == Some(&'\n') => continue,
+                    '\r' => '\n',
+                    c => c,
+                };
+                match c {
+                    '\n' => self.line_break(),
+                    ' ' | '\t' | '\x0C' => self.space(),
+                    c if !c.is_control() => self.push(c),
+                    _ => {}
                 }
             }
             return;
@@ -3084,6 +3113,7 @@ impl Builder {
         delta.size = own.size.or(delta.size);
         delta.font = own.font.or(delta.font);
         delta.line_height = own.line_height.or(delta.line_height);
+        delta.white_space = own.white_space.or(delta.white_space);
         delta.background = css.background.or(delta.background);
         delta.hooked = hooked(tag);
         // (What is in a box takes the box's own `text-align`, a button's words in its middle.)
