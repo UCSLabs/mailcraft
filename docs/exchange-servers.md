@@ -35,17 +35,18 @@ be reminded of or put in a calendar summary for a message, and the contacts of a
 are kept as contacts on this computer, the owner's own from then on, which this version then shows
 beside the book when it is ticked again. That version writes down nothing of where they came from,
 so they count as contacts of the owner's in this one too (for pictures, sender warnings and Check
-Names) until they are deleted. To go back to an older version, untick the public calendars and
-address books and save the mailbox first. Requests about the public folder tree carry the
-`X-AnchorMailbox` and `X-PublicFolderMailbox` routing headers, and requests about a ticked folder's
-items those of the mailbox that holds them, when the server says where they are. Autodiscover is
-asked at the host of the account's Exchange Web Services address and nowhere else: `GetUserSettings`
-for the hierarchy's two values, then the folder's replica list and a second Autodiscover request for
-its items. A server that doesn't say is asked without the headers; one that is busy and says for how
-long is waited for first. The routing has been tried against the stand-in server only. A public
-folder tree, or a ticked folder, that turns down a sign-in the same run's other requests were
-answered with fails the listing, or the reading of the ticked folders, only: the password is kept
-and the rest of the run goes on.
+Names) until they are deleted. To go back to an older version, first untick the public calendars and
+address books in the Public Folders window (hiding a calendar in the calendar list is not enough)
+and save the mailbox. Requests about the public folder tree carry the `X-AnchorMailbox` and
+`X-PublicFolderMailbox` routing headers, and requests about a ticked folder's items those of the
+mailbox that holds them, when the server says where they are. Autodiscover is asked at the host of
+the account's Exchange Web Services address and nowhere else: `GetUserSettings` for the hierarchy's
+two values, then the folder's replica list and a second Autodiscover request for its items. A server
+that doesn't say is asked without the headers; one that is busy and says for how long is waited for
+first. The routing has been tried against the stand-in server only. A public folder tree, or a
+ticked folder, that turns down a sign-in the same run's other requests were answered with fails the
+listing, or the reading of the ticked folders, only: the password is kept and the rest of the run
+goes on.
 
 ## Grommunio
 
