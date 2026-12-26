@@ -1,0 +1,112 @@
+# Keep the Homebrew tap in this repository (Casks/ and Formula/ at the root, so `brew tap UCSLabs/mailcraft
+# https://github.com/UCSLabs/mailcraft.git` works on the repository itself) up to date with each published
+# release. When an admin publishes a release draft, this workflow renders Casks/mailcraft.rb and
+# Formula/mailcraft-cli.rb from the published SHA256SUMS.txt (verified against the release's
+# SHA256SUMS.txt.sig, as the native updater believes a release) and pushes the change to main, so
+# `brew upgrade --cask mailcraft` and `brew upgrade mailcraft-cli` find the new version without anyone
+# editing a recipe by hand.
+#
+# The trigger is `released`, not the draft being made: the tag and the download URLs only exist once a
+# release is published, and a dry run publishes nothing, so only published releases need this. The render
+# step is idempotent (packaging/homebrew/update-tap.py renders from the checksums file; re-running it for
+# the same version changes nothing), and the commit is made only when a recipe actually differs, so a
+# re-run or an edit-then-publish never leaves an empty commit on main. A prerelease is left alone (the
+# stable recipes point at stable releases), and a version older than what the tap already holds is
+# skipped too, while the same version may be re-rendered so corrected checksums still land.
+name: Homebrew tap
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  # Each stable version gets its own group, so a re-run of an older release can't cancel a newer
+  # release's pending run (GitHub keeps only one pending run per group); runs of the same version
+  # still serialize. A prerelease gets its own group so it never holds a stable version's group.
+  group: ${{ github.event.release.prerelease && format('homebrew-tap-prerelease-{0}', github.run_id) || format('homebrew-tap-{0}', github.event.release.tag_name) }}
+  cancel-in-progress: false
+
+jobs:
+  update-tap:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only tagged (v*) releases
+        id: gate
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          version=""
+          if [[ "$PRERELEASE" == "true" ]]; then
+            echo "::notice::a prerelease; the stable cask and formula are left alone"
+          elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            version="${TAG#v}"
+          else
+            echo "::notice::not a v* release tag; the tap is left alone"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.gate.outputs.version != ''
+        with:
+          # A release event checks out the tag's commit; the tap lives on main, so start there.
+          ref: main
+
+      - name: Decide whether the tap updates
+        id: version-check
+        if: steps.gate.outputs.version != ''
+        run: |
+          current="$(sed -n 's/^  version "\([^"]*\)"/\1/p' Casks/mailcraft.rb | head -1)"
+          event="${{ steps.gate.outputs.version }}"
+          if [[ -n "$current" && "$(printf '%s\n%s\n' "$current" "$event" | sort -V | head -1)" != "$current" ]]; then
+            echo "::notice::the tap already holds $current, newer than the published $event; the recipes are left alone"
+            echo "update=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "update=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download the release's checksums and signature
+        if: steps.version-check.outputs.update == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ steps.gate.outputs.tag }}" --repo "$GITHUB_REPOSITORY" \
+            --pattern SHA256SUMS.txt --pattern SHA256SUMS.txt.sig --dir "$RUNNER_TEMP"
+
+      - name: Render the cask and the formula
+        if: steps.version-check.outputs.update == 'true'
+        run: |
+          python3 packaging/homebrew/update-tap.py \
+            --version "${{ steps.gate.outputs.version }}" \
+            --checksums "$RUNNER_TEMP/SHA256SUMS.txt" \
+            --signature "$RUNNER_TEMP/SHA256SUMS.txt.sig"
+
+      - name: Check the rendered recipes parse
+        if: steps.version-check.outputs.update == 'true'
+        run: |
+          ruby -c Casks/mailcraft.rb
+          ruby -c Formula/mailcraft-cli.rb
+
+      - name: Commit and push the updated recipes
+        if: steps.version-check.outputs.update == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet Casks/mailcraft.rb Formula/mailcraft-cli.rb; then
+            echo "the tap already holds ${{ steps.gate.outputs.version }}; nothing to commit"
+            exit 0
+          fi
+          git add Casks/mailcraft.rb Formula/mailcraft-cli.rb
+          git commit -m "MailCraft ${{ steps.gate.outputs.version }}: Homebrew cask and formula point at the new release"
+          # main may have advanced between the checkout and this push (a merge landing, or another
+          # run's tap update); fetch and rebase onto origin/main, then push again, so the recipes
+          # reach main in this run rather than failing the push and waiting for the next release.
+          if ! git push origin HEAD:main; then
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
+          fi
