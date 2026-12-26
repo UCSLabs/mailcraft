@@ -14,29 +14,34 @@ pub const HEADER: &str = "// SPDX-FileCopyrightText: MailCraft contributors\n// 
 /// The endings of the files that carry the lines, as git takes them.
 const SOURCES: [&str; 6] = ["*.rs", "*.kt", "*.kts", "*.sh", "*.py", "*.ps1"];
 
-/// [`HEADER`] as `file` writes a comment: `#` in a script, `//` in the rest.
-fn header(file: &str) -> String {
-    let script = [".sh", ".py", ".ps1"].iter().any(|ext| file.ends_with(ext));
-    if script { HEADER.replace("// ", "# ") } else { HEADER.to_owned() }
+fn is_script(file: &str) -> bool {
+    [".sh", ".py", ".ps1"].iter().any(|ext| file.ends_with(ext))
 }
 
-/// `text` cut after its `#!` line, which has to stay the first (empty when it has none).
-fn split_shebang(text: &str) -> (&str, &str) {
-    let end = if text.starts_with("#!/") { text.find('\n').map_or(text.len(), |at| at + 1) } else { 0 };
+/// [`HEADER`] as `file` writes a comment: `#` in a script, `//` in the rest.
+fn header(file: &str) -> String {
+    if is_script(file) { HEADER.replace("// ", "# ") } else { HEADER.to_owned() }
+}
+
+/// A script's `text` cut after its `#!` line, which has to stay the first (empty when it has none;
+/// in Rust, `#!` starts an attribute).
+fn split_shebang<'a>(file: &str, text: &'a str) -> (&'a str, &'a str) {
+    let end = if is_script(file) && text.starts_with("#!") { text.find('\n').map_or(text.len(), |at| at + 1) } else { 0 };
     text.split_at_checked(end).unwrap_or(("", text))
 }
 
 /// Whether `text` starts with the lines of [`header`], whatever its line endings (a Windows
 /// checkout has CRLF).
 fn has_header(file: &str, text: &str) -> bool {
-    let mut lines = split_shebang(text).1.lines();
+    let mut lines = split_shebang(file, text).1.lines();
     header(file).lines().all(|want| lines.next() == Some(want))
 }
 
 /// `text` with the lines of [`header`] put in.
 fn with_header(file: &str, text: &str) -> String {
-    let (shebang, rest) = split_shebang(text);
-    format!("{shebang}{}{rest}", header(file))
+    let (shebang, rest) = split_shebang(file, text);
+    let end = if shebang.is_empty() || shebang.ends_with('\n') { "" } else { "\n" };
+    format!("{shebang}{end}{}{rest}", header(file))
 }
 
 /// The source files and scripts among `files` whose text doesn't start with [`header`].
@@ -117,6 +122,19 @@ mod tests {
         for (file, first) in [("b.py", "#!/usr/bin/env python3\n"), ("c.ps1", "# SPDX-FileCopyrightText"), ("x.rs", "// SPDX-FileCopyrightText")] {
             let text = with_header(file, &read(file).unwrap());
             assert!(text.starts_with(first) && has_header(file, &text), "{file}: {text}");
+        }
+    }
+
+    #[test]
+    fn a_first_line_out_of_the_ordinary_stays_first() {
+        for (file, text, first) in [
+            ("a.sh", "#! /bin/sh\ntrue\n", "#! /bin/sh"),
+            ("b.sh", "#!/bin/sh", "#!/bin/sh"),
+            ("c.rs", "#![allow(dead_code)]\n", "// SPDX-FileCopyrightText: MailCraft contributors"),
+        ] {
+            let fixed = with_header(file, text);
+            assert_eq!(fixed.lines().next(), Some(first), "{file}");
+            assert!(has_header(file, &fixed), "{file}: {fixed}");
         }
     }
 }
