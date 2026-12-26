@@ -526,10 +526,15 @@ impl Index {
     /// error says why the file can't be used (damaged, another version, too large), and it is
     /// for the caller to throw it away.
     pub fn open(file: &Path) -> Result<Index, String> {
+        Self::open_while(file, &|| true)?.ok_or_else(|| "reading the index was cancelled".into())
+    }
+
+    /// A cancelled read has no result. Only an error describes an unusable file.
+    fn open_while(file: &Path, active: &impl Fn() -> bool) -> Result<Option<Index>, String> {
         let mut index = Index::new(Some(file.to_path_buf()));
         let f = match std::fs::File::open(file) {
             Ok(f) => f,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(index),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(active().then_some(index)),
             Err(e) => return Err(format!("it can't be read ({e})")),
         };
         let len = f.metadata().map_err(|e| format!("it can't be read ({e})"))?.len();
@@ -537,15 +542,17 @@ impl Index {
             return Err("it is larger than an index is ever written".into());
         }
         let mut r = std::io::BufReader::with_capacity(1 << 20, f);
-        index.read_from(&mut r, len)?;
-        Ok(index)
+        Ok(index.read_from(&mut r, len, active)?.then_some(index))
     }
 
-    fn read_from(&mut self, r: &mut impl std::io::Read, len: u64) -> Result<(), String> {
+    fn read_from(&mut self, r: &mut impl std::io::Read, len: u64, active: &impl Fn() -> bool) -> Result<bool, String> {
+        if !active() {
+            return Ok(false);
+        }
         let mut head = [0u8; HEADER_LEN as usize];
         if len < HEADER_LEN || r.read_exact(&mut head).is_err() {
             // An empty file (created, then stopped before the header): nothing in it.
-            return if len == 0 { Ok(()) } else { Err("it is cut short".into()) };
+            return if len == 0 { Ok(true) } else { Err("it is cut short".into()) };
         }
         if head.get(..8) != Some(MAGIC.as_slice()) {
             return Err("it isn't a word index".into());
@@ -558,6 +565,9 @@ impl Index {
         let mut frame = [0u8; 5];
         let mut payload = Vec::new();
         loop {
+            if !active() {
+                return Ok(false);
+            }
             if len - at < FRAME {
                 // Nothing more, or a record cut short at its start.
                 break;
@@ -601,7 +611,7 @@ impl Index {
         self.order = order;
         self.new_words_from = count as u32;
         self.pack_in_memory();
-        Ok(())
+        Ok(active())
     }
 
     fn word(&self, id: u32) -> &str {
@@ -1369,7 +1379,7 @@ struct Shared {
     total: AtomicUsize,
     /// The background is reading (its file, or messages).
     building: AtomicBool,
-    /// Stop at the next message.
+    /// Stop at the next index record or message.
     cancel: AtomicBool,
     /// Counts the times the background finished: what was searched before may be answered
     /// otherwise now.
@@ -1459,7 +1469,7 @@ impl Words {
                 let file = crate::store::words_file(&self.mailbox);
                 let mut index = lock(&self.shared.index);
                 if index.is_none() {
-                    *index = Some(open_or_new(&file));
+                    *index = open_or_new(&file, &self.shared.cancel);
                 }
                 self.shared.building.store(false, Ordering::Relaxed);
             }
@@ -1495,6 +1505,15 @@ impl Words {
     /// in step, with nothing being read.
     pub fn complete(&self) -> bool {
         !self.building() && self.left == 0 && self.lock().is_some()
+    }
+
+    /// Ask the worker to stop without joining it.
+    pub(crate) fn cancel(&self) {
+        self.shared.cancel.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn worker_running(&self) -> bool {
+        self.thread.as_ref().is_some_and(|thread| !thread.is_finished())
     }
 
     /// Wait for the background to finish (tests, and the bench).
@@ -1654,20 +1673,22 @@ pub fn on_disk(mb: &Mailbox, m: &Message) -> bool {
 
 impl Drop for Words {
     fn drop(&mut self) {
-        self.shared.cancel.store(true, Ordering::Relaxed);
+        self.cancel();
         self.wait();
     }
 }
 
 /// The index in `file`, or an empty one in its place when it can't be used.
-fn open_or_new(file: &Path) -> Index {
-    match Index::open(file) {
+fn open_or_new(file: &Path, cancel: &AtomicBool) -> Option<Index> {
+    let active = || !cancel.load(Ordering::Relaxed);
+    match Index::open_while(file, &active) {
         Ok(index) => index,
-        Err(why) => {
+        Err(why) if active() => {
             log::info!("search: the mailbox's word index is built again: {why}");
             let _ = std::fs::remove_file(file);
-            Index::new(Some(file.to_path_buf()))
+            Some(Index::new(Some(file.to_path_buf())))
         }
+        Err(_) => None,
     }
 }
 
@@ -1676,8 +1697,11 @@ fn open_or_new(file: &Path) -> Index {
 /// the content cache is left alone.
 fn build(shared: &Shared, mailbox: &Path, mut messages: Vec<Arc<Message>>, open: bool) {
     if open {
-        let index = open_or_new(&crate::store::words_file(mailbox));
+        let Some(index) = open_or_new(&crate::store::words_file(mailbox), &shared.cancel) else { return };
         *lock(&shared.index) = Some(index);
+    }
+    if shared.cancel.load(Ordering::Relaxed) {
+        return;
     }
     messages.sort_by_key(|m| std::cmp::Reverse((crate::list::when(m), m.id)));
     let reader = crate::store::Reader::new(mailbox);

@@ -1577,18 +1577,73 @@ fn parking_a_different_mailbox_does_not_wait_for_an_old_index_open() {
     let shared = words.shared.clone();
     let (returned, gate) = std::sync::mpsc::channel();
     let writer = std::thread::spawn(move || {
-        // Release the old read after the call returns, or when Drop asks it to cancel.
-        while !shared.cancel.load(Ordering::Relaxed) {
-            match gate.recv_timeout(std::time::Duration::from_millis(10)) {
-                Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-            }
-        }
+        let parking_returned = gate.recv_timeout(std::time::Duration::from_secs(2)).is_ok();
         std::fs::OpenOptions::new().write(true).open(index).unwrap();
+        parking_returned
     });
     session.path = Some(tmp.0.join("other.mailcraft"));
     let parked = session.let_go_of_words();
+    let cancelled = shared.cancel.load(Ordering::Relaxed);
     let _ = returned.send(());
-    writer.join().unwrap();
-    assert!(!parked, "parking joined the old mailbox's index worker");
+    assert!(writer.join().unwrap(), "parking waited for the old index open");
+    assert!(!parked, "the old mailbox's worker was still running");
+    assert!(cancelled, "switching while parked should cancel the old worker");
+}
+
+#[cfg(unix)]
+#[test]
+fn switching_visible_mailbox_returns_rows_before_the_old_worker_can_finish() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let tmp = Temp::new("visible-switch-while-opening");
+    let (path, _, _) = in_step::kept(&tmp);
+    let index = crate::store::words_file(&path);
+    assert!(std::process::Command::new("mkfifo").arg(&index).status().unwrap().success());
+
+    let mut session = in_step::session(&path);
+    let before = session.rows();
+    let shared = session.words().unwrap().shared.clone();
+    let (returned, gate) = mpsc::channel();
+    let writer = std::thread::spawn(move || {
+        // If rows joins the worker, release the read so the test can report the failure.
+        let rows_returned = gate.recv_timeout(Duration::from_secs(2)).is_ok();
+        std::fs::OpenOptions::new().write(true).open(index).unwrap();
+        rows_returned
+    });
+    session.path = Some(tmp.0.join("other.mailcraft"));
+    session.view.search = "Meeting".into();
+    let after = session.rows();
+    let _ = returned.send(());
+    assert!(writer.join().unwrap(), "visible rows waited for the old index open");
+    assert!(!Arc::ptr_eq(&before, &after), "the new mailbox gets its own rows");
+    assert!(shared.cancel.load(Ordering::Relaxed), "the old visible worker should be cancelled");
+    session.wait_for_word_index();
+    assert_eq!(session.words().unwrap().mailbox(), session.path.as_deref().unwrap());
+}
+
+#[test]
+fn cancelling_an_index_read_leaves_the_file_for_the_next_open() {
+    let tmp = Temp::new("cancelled-index-read");
+    let file = tmp.0.join("words");
+    let mut index = Index::new(Some(file.clone()));
+    let original = message(1, "First message", "Ada", "original words");
+    index.insert(Doc::of(&original, &original.body.text), None);
+    index.flush();
+
+    let bytes = std::fs::read(&file).unwrap();
+    let mut input = std::io::Cursor::new(&bytes);
+    let mut partial = Index::new(None);
+    let checks = std::cell::Cell::new(0);
+    let active = || {
+        checks.set(checks.get() + 1);
+        checks.get() <= 2
+    };
+    assert!(!partial.read_from(&mut input, bytes.len() as u64, &active).unwrap());
+    assert!(input.position() < bytes.len() as u64, "the rest of the records were skipped");
+
+    let cancelled = AtomicBool::new(true);
+    assert!(open_or_new(&file, &cancelled).is_none());
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    assert_eq!(found(&Index::open(&file).unwrap(), "original", words::BODY), [1]);
 }
