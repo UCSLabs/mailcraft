@@ -5556,6 +5556,13 @@ impl Session {
             .collect()
     }
 
+    /// Whether undoing (`redo`: redoing) changes the rules and leaves one switched on that forwards
+    /// mail (#566).
+    pub fn undo_rules_forward(&self, redo: bool) -> bool {
+        let step = if redo { self.redo.last() } else { self.history.last() };
+        step.is_some_and(|step| crate::agent::undo_rules_forward(&self.mailbox, &step.mailbox))
+    }
+
     /// Whether undoing the last step (or redoing, `redo`) would take a message away: a copy or an
     /// import undone, a permanent delete redone (#473), as `mail.delete` asks for the ones it
     /// deletes for good. It runs the merge the undo itself runs, on a copy of the mailbox (O(n)),
@@ -5690,6 +5697,10 @@ impl Session {
         // brings back or switches on that files mail there (#566): an agent's move there, or its
         // rule that does, is a send too.
         if onto() {
+            return Some(Class::Send);
+        }
+        // Rules with one switched on that forwards mail to other people (#566).
+        if crate::agent::undo_rules_forward(now, to) {
             return Some(Class::Send);
         }
         // A category kept on this computer alone that the step has go to Outlook (#661), as Add

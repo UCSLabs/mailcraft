@@ -1,0 +1,1 @@
+| 2026-11-05 | minor | Gap 17: a Microsoft account's rule forwards, forwards as an attachment and redirects mail on its server (#566); forwarding by a rule for accounts whose rules stay on this computer is still to come |

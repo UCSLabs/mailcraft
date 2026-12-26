@@ -268,20 +268,20 @@ msgstr "* A méretek kihagyják az olyan üzeneteket, amelyek mérete nem ismert
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ action"
-msgstr "+ Művelet"
+msgid "+ Add a condition"
+msgstr "+ Feltétel hozzáadása"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ condition"
-msgstr "+ Feltétel"
+msgid "+ Add an action"
+msgstr "+ Művelet hozzáadása"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "+ exception"
-msgstr "+ kivétel"
+msgid "+ Add an exception"
+msgstr "+ Kivétel hozzáadása"
 
 #. interface
 #: crates/ui-egui/src/credits.rs
@@ -884,6 +884,12 @@ msgid "A message to somebody who has no Public key goes as it is, and the window
 msgstr "A nyilvános kulccsal nem rendelkezőnek szánt üzenet változtatás nélkül megy el, és az ablak ezt jelzi a Küldés előtt."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A new rule is for one account: choose it in Rules for"
+msgstr "Az új szabály egy fiókra vonatkozik: válassza ki a fiókot fent, a szabályok listája fölött"
+
+#. interface
 #: crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "A new version is downloaded in the background, kept only when MailCraft's own release signature says it is ours, and installed when you restart to update or quit."
@@ -964,6 +970,18 @@ msgstr "A postafiókád mellett van egy jelentés."
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "A rule for every account can't be changed here: make a new rule for one account instead"
+msgstr "Az összes fiókra vonatkozó szabály itt nem módosítható: hozzon létre helyette új szabályt egy fiókhoz"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule kept on this computer doesn't forward mail: only a server does"
+msgstr "A számítógépen tárolt szabály nem továbbít leveleket: csak a kiszolgáló továbbít"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "A rule needs a name, and something to look for."
 msgstr "Egy szabálynak kell egy név, és valami, amit keresnünk kell."
 
@@ -972,6 +990,48 @@ msgstr "Egy szabálynak kell egy név, és valami, amit keresnünk kell."
 #, fuzzy
 msgid "A rule needs something to do: an action, or a desktop alert."
 msgstr "A szabálynak tennie kell valamit: egy műveletet vagy egy asztali értesítést."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule still to go to the server stands after those there: it can be moved once it is there"
+msgstr "A kiszolgálóra még el nem küldött szabály az ott lévők után áll: akkor helyezhető át, amikor már ott van"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down."
+msgstr "A szabály megmondja a MailCraftnak, mit tegyen a beérkező levelekkel. A szabályok fentről lefelé futnak."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
+msgstr "A szabály megmondja a MailCraftnak, mit tegyen a beérkező levelekkel. A szabályok fentről lefelé futnak: először a kiszolgáló szabályai, aztán ennek a számítógépnek a szabályai, aztán a Minden fiók szabályai."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
+msgstr "A szabály megmondja a MailCraftnak, mit tegyen a beérkező levelekkel. A szabályok fentről lefelé futnak: először a kiszolgáló szabályai, aztán ennek a számítógépnek a szabályai."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
+msgstr "A szabály megmondja a MailCraftnak, mit tegyen a beérkező levelekkel. A szabályok fentről lefelé futnak: először ezek, aztán a Minden fiók szabályai."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server, which can't keep this one: {why}. Leave that part out to save the rule."
+msgstr "A leveleket továbbító szabályt a kiszolgáló tárolja, amely ezt nem tudja tárolni: {why}. Hagyja ki ezt a részt a szabály mentéséhez."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule that forwards mail is kept on the server: only a server forwards mail"
+msgstr "A leveleket továbbító szabályt a kiszolgáló tárolja: csak a kiszolgáló továbbít leveleket"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
@@ -1245,8 +1305,8 @@ msgstr "A fiók aláírása"
 msgid "Accounts"
 msgstr "Fiókok"
 
-#. ribbon, ribbon location
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/ribbon.rs
+#. interface, ribbon, ribbon location
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/meeting.rs crates/engine/src/cmd/calendar_opened.rs crates/engine/src/cmd/calendar_subscribed.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/contacts_move.rs crates/engine/src/cmd/folder.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Actions"
 msgstr "Műveletek"
@@ -1804,7 +1864,7 @@ msgid "All Sent Items"
 msgstr "Minden elküldött elem"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/address_book.rs crates/ui-egui/src/widgets.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/address_book.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "All accounts"
 msgstr "Minden fiók"
@@ -1848,8 +1908,8 @@ msgstr "Mindet."
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "All the conditions must hold"
-msgstr "Minden feltételnek teljesülnie kell"
+msgid "All of them must hold"
+msgstr "Mindegyiknek teljesülnie kell"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/forms.rs
@@ -1922,6 +1982,12 @@ msgstr "Már hozzáadva"
 #, fuzzy
 msgid "Already in your contacts"
 msgstr "Már a kapcsolataidban is."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Also"
+msgstr "Továbbá"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -2232,6 +2298,12 @@ msgstr "A meghívóra a naptárban válaszolhat. Ebből a fiókból nem lehet í
 #, fuzzy
 msgid "Answer the invitation. You are asked whether to tell the organizer."
 msgstr "Válaszoljon a meghívóra, és megkérdezem, hogy elmondja-e a szervezőnek."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Any one of them leaves the message alone"
+msgstr "Ha bármelyik teljesül, az üzenet érintetlen marad"
 
 #. name
 #: crates/ui-egui/src/account_setup.rs
@@ -3140,6 +3212,18 @@ msgstr "Vissza az üzenethez"
 #, fuzzy
 msgid "Back to account settings"
 msgstr "Vissza a fiókbeállításokhoz"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Back to the rules: the rule isn't changed"
+msgstr "Vissza a szabályokhoz: a szabály nem változik"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Back to the rules: this rule isn't made"
+msgstr "Vissza a szabályokhoz: ez a szabály nem jön létre"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -4668,6 +4752,12 @@ msgstr "Befejezve: {date}"
 msgid "Completed."
 msgstr "Kész."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Conditions"
+msgstr "Feltételek"
+
 #. command label, interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/unconfirmed.rs
 #, fuzzy
@@ -5652,8 +5742,8 @@ msgstr "Végleges törlés"
 msgid "Delete Recurring Item"
 msgstr "A visszatérő elem törlése"
 
-#. command label
-#: crates/engine/src/cmd/rules.rs
+#. command label, interface
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Delete Rule"
 msgstr "A szabály törlése"
@@ -5735,12 +5825,6 @@ msgstr "Törli ezt az eseményt?"
 #, fuzzy
 msgid "Delete this key from this computer"
 msgstr "A kulcs törlése ebből a számítógépből"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Delete this rule"
-msgstr "A szabály törlése"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
@@ -5993,12 +6077,6 @@ msgstr "Megjelenítendő név"
 #, fuzzy
 msgid "Distribution list"
 msgstr "Terjesztési lista"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Do"
-msgstr "Művelet"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -6610,12 +6688,6 @@ msgstr "Az aláírás szerkesztése szövegként"
 msgid "Edit task"
 msgstr "Feladat szerkesztése"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Edit this rule"
-msgstr "A szabály szerkesztése"
-
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -7039,6 +7111,12 @@ msgstr "Minden, amit a felület csinál, parancs: {commands} közülük, amely l
 #, fuzzy
 msgid "Except if"
 msgstr "Kivéve, ha"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Exceptions"
+msgstr "Kivételek"
 
 #. command label
 #: crates/engine/src/cmd/ews_directory.rs
@@ -7847,6 +7925,24 @@ msgstr "Az előfordulás továbbítása…"
 #, fuzzy
 msgid "Forward as Attachment"
 msgstr "Továbbítás mellékletként"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward as an attachment to"
+msgstr "Továbbítás mellékletként neki"
+
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to"
+msgstr "Továbbítás neki"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Forward to, Forward as an attachment to and Redirect to take people with whole addresses, at most 10 in all."
+msgstr "A Továbbítás neki, a Továbbítás mellékletként neki és az Átirányítás neki teljes címmel megadott személyeket fogad, összesen legfeljebb 10-et."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -8737,6 +8833,12 @@ msgstr "A naptár elrejtése"
 #, fuzzy
 msgid "Hide this message's warning again"
 msgstr "Rejtsd el az üzenet figyelmeztetését újra!"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Hide what this rule does"
+msgstr "Annak elrejtése, hogy mit tesz ez a szabály"
 
 #. interface, what a command says
 #: crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/advanced_search.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
@@ -9682,6 +9784,12 @@ msgstr "A következő Küldés/Értékelés az Outboxból küldött levélben je
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it doesn't run: only the server forwards mail."
+msgstr "A szerverre kerül, amint a MailCraft megváltoztathatja a szerver szabályait (File › Info › Kérj újra); addig nem fut: csak a kiszolgáló továbbít leveleket."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "It goes to the server once MailCraft may change the server's rules (File › Info › Ask again); until then it runs on this computer, while MailCraft is open."
 msgstr "A szerverre kerül, amint a MailCraft megváltoztathatja a szerver szabályait (File › Info › Kérj újra); addig ezen a számítógépen fut, amíg MailCraft nyitva van."
 
@@ -9708,6 +9816,18 @@ msgstr "Ez egy azonosító, nem egy titok. MailCraft tartja a beállításokat (
 #, fuzzy
 msgid "It is compressed with bzip2, which MailCraft can't open yet."
 msgstr "bzip2-vel van tömörítve, amelyet a MailCraft még nem tud megnyitni."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too, once MailCraft may change the server's rules (File › Info › Ask again)."
+msgstr "A(z) {address} kiszolgálóján is törlődik, amint a MailCraft engedélyt kap a szabályok módosítására (Fájl › Info › Újbóli engedélykérés)."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "It is deleted on the server of {address} too."
+msgstr "A(z) {address} kiszolgálóján is törlődik."
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -9892,6 +10012,12 @@ msgstr[0] "A szabálya is törlődik; ha a kiszolgáló tárolja, ott megmarad."
 msgstr[1] "{n} szabálya is törlődik; azok, amelyeket a kiszolgáló tárol, ott megmaradnak."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Its server forwards new mail as it arrives: Run Rules Now leaves this rule out"
+msgstr "A kiszolgálója az új leveleket érkezéskor továbbítja: a Szabályok futtatása most kihagyja ezt a szabályt"
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "Its subject: “{subject}”. Its text: “{body}”."
@@ -10041,8 +10167,8 @@ msgstr "Levelek megtartása az eszköz korlátain belül"
 msgid "Keep MailCraft running for mail and reminders when you close its window. Click its icon beside the clock to show it again, or choose Quit from the icon's menu. If no system tray is available, closing exits MailCraft."
 msgstr "A MailCraft fut a levelek és emlékeztetők, amikor bezárja az ablakot. Kattintson az ikonra az óra mellett, hogy megmutassa újra, vagy válassza ki a Kilépés az ikon menüből. Ha nincs rendszertálca, zárja ki a MailCraft."
 
-#. command label
-#: crates/engine/src/cmd/rules.rs
+#. command label, interface
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Keep Rule on Server"
 msgstr "Tartsd meg a szabályt a kiszolgálón"
@@ -10124,12 +10250,6 @@ msgstr "Tartsd meg ezt."
 #, fuzzy
 msgid "Keep this person in"
 msgstr "A személy tárolási helye"
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
-msgstr "Válassza ki, melyik fiók kiszolgálóján tárolja a szabályt. A szabály akkor is lefut a fiók üzenetein, ha a MailCraft nincs megnyitva."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -10899,12 +11019,6 @@ msgstr "Levelek ezen a telefonon"
 msgid "Mail only"
 msgstr "Csak levél"
 
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
-msgid "Mail that any one exception holds for is left alone"
-msgstr "Azokat a leveleket, amelyekre bármelyik kivétel illik, érintetlenül hagyja"
-
 #. command label, interface
 #: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -11002,6 +11116,12 @@ msgid "MailCraft can't open {name} because of its file type."
 msgstr "A MailCraft nem tudja megnyitni ezt a fájlt a típusa miatt: {name}"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "MailCraft can't run a rule with parts it can't show"
+msgstr "A MailCraft nem tud olyan szabályt futtatni, amelynek egyes részeit nem tudja megjeleníteni"
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
@@ -11097,8 +11217,8 @@ msgstr "A MailCraft elfelejtette {address} bejelentkezését ezen a számítóg�
 msgid "MailCraft has no copy of this contact's card as its server sent it, so a change could lose something of it"
 msgstr "A MailCraftnak nincs másolata a névjegy kártyájáról úgy, ahogyan a kiszolgálója küldte, ezért egy módosítással elveszhetne belőle valami"
 
-#. what a command says
-#: crates/engine/src/cmd/rules.rs
+#. interface, what a command says
+#: crates/engine/src/cmd/rules.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "MailCraft hasn't read this rule from the server yet: change it after the next Send/Receive"
 msgstr "A MailCraft még nem olvasta be ezt a szabályt a kiszolgálóról: a következő Küldés/fogadás után módosítsa"
@@ -12174,6 +12294,18 @@ msgid "More commands"
 msgstr "További parancsok"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "More for the rule {name}"
+msgstr "További lehetőségek a(z) {name} szabályhoz"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "More for this rule"
+msgstr "További lehetőségek ehhez a szabályhoz"
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "More results on the server"
@@ -12336,6 +12468,18 @@ msgstr "Csak a kinevezések áthelyezése"
 #, fuzzy
 msgid "Move the message to a folder to open or save its attachments"
 msgstr "Az üzenet áthelyezése a mappába a mellékletek megnyitásához vagy mentéséhez"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} down: it runs later"
+msgstr "A(z) {name} szabály lejjebb helyezése. Később fog lefutni."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Move the rule {name} up: it runs earlier"
+msgstr "A(z) {name} szabály feljebb helyezése. Korábban fog lefutni."
 
 #. interface
 #: crates/ui-egui/src/move_items.rs
@@ -13438,6 +13582,12 @@ msgstr "Nincs találat itt: {scope}"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "No rule here has that name."
+msgstr "Itt nincs ilyen nevű szabály."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "No rules yet. A rule files, flags or deletes mail as it arrives."
 msgstr "Még nincsenek szabályok. A szabályfájlok, zászlók vagy töröli a leveleket, amikor megérkezik."
 
@@ -13848,6 +13998,24 @@ msgstr "Nincs az Outlook listáján: a levelek, események és teendők, amelyek
 #, fuzzy
 msgid "Not read yet."
 msgstr "Még nincs beolvasva."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running yet: only the server forwards mail, and it doesn't have this rule yet ({why})"
+msgstr "Még nem fut: csak a kiszolgáló továbbít leveleket, és még nincs meg neki ez a szabály ({why})"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: only the server forwards mail, and it doesn't have this rule"
+msgstr "Nem fut: csak a kiszolgáló továbbít leveleket, és nincs meg neki ez a szabály"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Not running: the server didn't take it ({why}), and only the server forwards mail"
+msgstr "Nem fut: a kiszolgáló nem fogadta el ({why}), és csak a kiszolgáló továbbít leveleket"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -14454,6 +14622,12 @@ msgstr "Online archívum – {address}"
 #, fuzzy
 msgid "Online meeting"
 msgstr "Online értekezlet"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "Szabály szerint csak Microsoft-fiók kiszolgálója továbbít leveleket, a MailCraft pedig ennek a fióknak a szabályait ezen a számítógépen tárolja"
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -16415,6 +16589,12 @@ msgstr "Piros kategória"
 msgid "Redirect port"
 msgstr "Átirányítási port"
 
+#. name
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Redirect to"
+msgstr "Átirányítás neki"
+
 #. command label, name
 #: crates/engine/src/cmd/edit.rs crates/ui-egui/src/menubar.rs
 #, fuzzy
@@ -17345,6 +17525,12 @@ msgid "Rules for"
 msgstr "A következő szabályok:"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
+msgstr "Szabályok abból az időből, amikor egy szabály még nem egy fiókhoz tartozott. Minden fiók levelein futnak, a fiók saját szabályai után."
+
+#. interface
 #: crates/ui-egui/src/rule_sync.rs
 #, fuzzy
 msgid "Rules: Microsoft no longer takes the sign-in"
@@ -17398,6 +17584,12 @@ msgstr "Szabályok: a szerver szabályait nem lehet ezzel a bejelentkezéssel ol
 msgid "Rules: waiting for your permission to keep them on the server"
 msgstr "Szabályok: az engedélyére várva, hogy a szerveren tartsa őket"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Run Rule Now"
+msgstr "Szabály futtatása most"
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17435,8 +17627,26 @@ msgstr "Az összes bekapcsolt szabály futtatása ebben a mappában: {folder}"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "Run the rule {name} on mail as it arrives"
+msgstr "A(z) {name} szabály futtatása az üzenetek beérkezésekor"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Run the rules of All accounts that are switched on over {folder}"
+msgstr "A Minden fiók bekapcsolt szabályainak futtatása ebben a mappában: {folder}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "Run this rule on mail as it arrives"
 msgstr "A szabály futtatása az üzenetek beérkezésekor"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Run this rule over {folder}"
+msgstr "A szabály futtatása ezen: {folder}"
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -17997,6 +18207,12 @@ msgstr "Keresés a levelekben (pl. from:, has:attachment, is:unread)"
 #, fuzzy
 msgid "Search people"
 msgstr "Keresés a névjegyek között"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Search rules by name"
+msgstr "Szabályok keresése név szerint"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
@@ -19364,6 +19580,12 @@ msgstr "Felhasználónevek, név vagy valódi nevek megjelenítése"
 msgid "Show week numbers in the Month view and the date navigator"
 msgstr "Hetek sorszámának megjelenítése a havi nézetben és a kisnaptárban"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Show what this rule does"
+msgstr "Annak megjelenítése, hogy mit tesz ez a szabály"
+
 #. command label, interface, ribbon
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signatures.rs
 #, fuzzy
@@ -20519,6 +20741,12 @@ msgstr "Csúsztatás jobbra"
 #, fuzzy
 msgid "Switch"
 msgstr "Kapcsolás"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Switch the rule on to run it"
+msgstr "A futtatáshoz kapcsolja be a szabályt"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -22770,6 +22998,12 @@ msgstr "A riport nem működik, próbáld meg később, vagy nyisd ki GitHub-on.
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "A jelentés nem MailCraft által értett válasz volt, tehát a jelentés talán megérkezett. Próbálja meg később, vagy nyissa ki a GitHub."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The rule \"{name}\" will be deleted."
+msgstr "A(z) \"{name}\" szabály törlődik."
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -22777,6 +23011,12 @@ msgid "The rule \"{rule}\" couldn't move {n} message: {why}"
 msgid_plural "The rule \"{rule}\" couldn't move {n} messages. First reason: {why}"
 msgstr[0] "A(z) „{rule}” szabály nem tudott áthelyezni {n} üzenetet: {why}"
 msgstr[1] "A(z) „{rule}” szabály nem tudott áthelyezni {n} üzenetet. Az első ok: {why}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The rule's page can't show this rule whole: it looks for several categories at once, or for words with a semicolon in them"
+msgstr "A szabály lapja nem tudja teljes egészében megjeleníteni ezt a szabályt: egyszerre több kategóriát keres, vagy pontosvesszőt tartalmazó szavakat"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -23059,6 +23299,18 @@ msgstr "A kiszolgálón nincs online archívum ehhez a postafiókhoz ({account})
 #, fuzzy
 msgid "The server has {total} folders: one run reads the first {max}, and leaves out the other {left}, from \"{first}\" on"
 msgstr "A szerverben {total} mappa vannak: az egyik fut az első {max}-t olvassa, a másik {left} pedig a \"{first}\"-tól marad ki."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: change it after the next Send/Receive"
+msgstr "A kiszolgáló még nem jelezte, hogy létrehozta-e ezt a szabályt: a következő Küldés/fogadás után módosítsa"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "The server hasn't said yet whether it made this rule: if it did, it may already forward mail"
+msgstr "A kiszolgáló még nem jelezte, hogy létrehozta-e ezt a szabályt: ha igen, lehet, hogy már továbbít leveleket"
 
 #. what a command says
 #: crates/mobile/src/fetch.rs
@@ -23649,6 +23901,12 @@ msgid "Theme"
 msgstr "Téma"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Then"
+msgstr "Akkor"
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Then By"
@@ -23659,6 +23917,12 @@ msgstr "Majd"
 #, fuzzy
 msgid "Then run it over the mail already in {folder}"
 msgstr "Futtatás a(z) „{folder}” mappában lévő üzeneteken is"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "There is no Inbox to run the rules over"
+msgstr "Nincs Beérkezett üzenetek mappa, amelyen a szabályok futhatnának"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -26422,6 +26686,18 @@ msgstr "Mi a Küldés/Értesítés előtt jött: az utolsó nem hozott semmi új
 msgid "What the people invited are asked for is for its organizer to say."
 msgstr "Amit az emberek meghívottak kérnek, az az, hogy a szervezője mondja el."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule does to the message"
+msgstr "Mit tesz a szabály az üzenettel"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "What the rule {name} does"
+msgstr "Mit tesz a(z) {name} szabály"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -26527,7 +26803,7 @@ msgid "What's new and how to get it:"
 msgstr "Mi új és hogyan lehet megszerezni:"
 
 #. interface
-#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "When"
 msgstr "Mikor"
@@ -27296,6 +27572,12 @@ msgstr "A szervezetében új alkalmazást csak rendszergazda hagyhat jóvá, és
 msgid "Your organisation lets only an administrator approve a new program. Nothing is wrong with your account or your password, and there is nothing to wait for here."
 msgstr "A szervezet csak egy adminisztrátor hagyja jóvá az új programot. Semmi baj nincs a fiókjával vagy a jelszavával, és nincs itt semmi, amire várni lehetne."
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Your organisation may not let mail be forwarded outside it. Then the server doesn't forward it, and the sender, not you, gets a notice that it wasn't delivered."
+msgstr "Lehet, hogy a szervezete nem engedi a levelek továbbítását rajta kívülre. Ekkor a kiszolgáló nem továbbítja, és nem Ön, hanem a feladó kap értesítést a kézbesítés sikertelenségéről."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 #, fuzzy
@@ -27785,8 +28067,20 @@ msgstr "szabály nem helyezhet át és nem másolhat levelet a Postázandó üze
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
+msgid "a rule for every account doesn't forward mail: only an account's server does"
+msgstr "a minden fiókra vonatkozó szabály nem továbbít leveleket: csak egy fiók kiszolgálója továbbít"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
 msgid "a rule is for an account's own mail, not a shared mailbox's"
 msgstr "A szabály a saját postafiókra vonatkozik, nem pedig a megosztott postafiókra."
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule is for an account's own mail, not an online archive's"
+msgstr "A szabály a fiók saját levelezésére vonatkozik, nem egy online archívumra"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -27799,6 +28093,18 @@ msgstr "a fiók szabálya nem helyezhető át másik fiók kiszolgálójára"
 #, fuzzy
 msgid "a rule stays for the mail of its own account: make a new one for another account's"
 msgstr "a szabály a saját fiókja leveleire vonatkozik: másik fiókhoz hozzon létre újat"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server, which can't keep this one: {why}"
+msgstr "a leveleket továbbító szabályt a fiókja kiszolgálója tárolja, amely ezt nem tudja tárolni: {why}"
+
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "a rule that forwards mail is kept on its account's server: only a server forwards mail"
+msgstr "a leveleket továbbító szabályt a fiókja kiszolgálója tárolja: csak a kiszolgáló továbbít leveleket"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -28431,6 +28737,24 @@ msgstr "A mappák túl mélyen vannak fészkelve."
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
+msgid "for the mail of {account}"
+msgstr "{account} leveleire"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it as an attachment to {people}"
+msgstr "továbbítás mellékletként neki: {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "forward it to {people}"
+msgstr "továbbítás neki: {people}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
 msgid "from contains {words}"
 msgstr "a feladó tartalmazza: {words}"
 
@@ -28637,6 +28961,12 @@ msgstr "nem lehetett eltávolítani"
 #, fuzzy
 msgid "it deletes for good"
 msgstr "jóra töröl"
+
+#. name
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "it forwards or redirects mail one way twice, and the server takes one list of people for each way"
+msgstr "egy módon kétszer továbbít vagy irányít át leveleket, a kiszolgáló pedig módonként egy személylistát fogad"
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs
@@ -29394,6 +29724,12 @@ msgstr "minden"
 msgid "on"
 msgstr "A következő rész tartalmából:"
 
+#. what a command says
+#: crates/engine/src/cmd/rules.rs
+#, fuzzy
+msgid "only a Microsoft account's server forwards mail by a rule, and MailCraft keeps this account's rules on this computer"
+msgstr "szabály szerint csak Microsoft-fiók kiszolgálója továbbít leveleket, a MailCraft pedig ennek a fióknak a szabályait ezen a számítógépen tárolja"
+
 #. why a mail server couldn't be used
 #: crates/net/src/graph/mail/smtp_send.rs crates/net/src/oauth.rs
 #, fuzzy
@@ -29574,6 +29910,12 @@ msgstr "a címzett tartalmazza: {words}"
 msgid "recipient's address contains {words}"
 msgstr "a címzett címe tartalmazza: {words}"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "redirect it to {people}"
+msgstr "átirányítás neki: {people}"
+
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
@@ -29585,6 +29927,13 @@ msgstr "válasz lehet menni a legtöbb {n} címek"
 #, fuzzy
 msgid "revocation"
 msgstr "visszavonási"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgctxt "rule"
+msgid "When"
+msgstr "Ha"
 
 #. name
 #: crates/engine/src/agent.rs
@@ -29803,6 +30152,12 @@ msgstr "someone@ example.org or @ example.org"
 #, fuzzy
 msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
 msgstr "valami, amit a MailCraft ott tárolt, még ott lehet: ha zárolva van, oldja fel, keresse meg a MailCraft nevű bejegyzéseket, és törölje őket, de tartsa meg azokat, amelyek nevében „mailbox-key” szerepel, hacsak ez a lista nem mondja, hogy nem sikerült eltávolítani őket: egy postafióknak még szüksége lehet rájuk"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "stop processing more rules"
+msgstr "a további szabályok kihagyása"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -31081,12 +31436,6 @@ msgstr "A szerver nem úgy köszönt, mint egy IMAP szerver."
 #, fuzzy
 msgid "the server didn't take it ({why})"
 msgstr "A szerver nem vitte el ({why})"
-
-#. what a command says
-#: crates/engine/src/cmd/rules.rs
-#, fuzzy
-msgid "the server doesn't let the rule next to it be moved"
-msgstr "A szerver nem engedi, hogy a mellette lévő szabályt elmozdítsák."
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
@@ -34461,6 +34810,12 @@ msgid "{why}, so sign-ins aren't remembered: MailCraft asks again each time it s
 msgstr "{why}, tehát a beiratkozás nem jut eszembe: MailCraft minden egyes alkalommal újra megkérdezi."
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "{why}. Take the forwarding out to save the rule."
+msgstr "{why}. Vegye ki a továbbítást a szabály mentéséhez."
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "{why}. {n} changes made in it here wait on this computer."
@@ -34569,6 +34924,46 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "+ action"
+#~ msgstr "+ Művelet"
+
+#, fuzzy
+#~ msgid "+ condition"
+#~ msgstr "+ Feltétel"
+
+#, fuzzy
+#~ msgid "+ exception"
+#~ msgstr "+ kivétel"
+
+#, fuzzy
+#~ msgid "All the conditions must hold"
+#~ msgstr "Minden feltételnek teljesülnie kell"
+
+#, fuzzy
+#~ msgid "Delete this rule"
+#~ msgstr "A szabály törlése"
+
+#, fuzzy
+#~ msgid "Do"
+#~ msgstr "Művelet"
+
+#, fuzzy
+#~ msgid "Edit this rule"
+#~ msgstr "A szabály szerkesztése"
+
+#, fuzzy
+#~ msgid "Keep this rule on an account's server: choose which. It then runs there whether MailCraft is open or not, for that account's mail"
+#~ msgstr "Válassza ki, melyik fiók kiszolgálóján tárolja a szabályt. A szabály akkor is lefut a fiók üzenetein, ha a MailCraft nincs megnyitva."
+
+#, fuzzy
+#~ msgid "Mail that any one exception holds for is left alone"
+#~ msgstr "Azokat a leveleket, amelyekre bármelyik kivétel illik, érintetlenül hagyja"
+
+#, fuzzy
+#~ msgid "the server doesn't let the rule next to it be moved"
+#~ msgstr "A szerver nem engedi, hogy a mellette lévő szabályt elmozdítsák."
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

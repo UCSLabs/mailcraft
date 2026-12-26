@@ -38,6 +38,10 @@ pub const MAX_FOLDER_LOOKUPS: usize = 20;
 const MOVE: &str = "moveToFolder";
 /// And its copy.
 const COPY: &str = "copyToFolder";
+/// What its forwarding is called: to people, with the message attached, and sent on as it is.
+const FORWARD: &str = "forwardTo";
+const FORWARD_ATTACHED: &str = "forwardAsAttachmentTo";
+const REDIRECT: &str = "redirectTo";
 
 /// The account's rules, as its server has them. `folders` are the ids of the account's folders
 /// as its mail has them; a rule that moves mail to a folder named otherwise has it looked up.
@@ -276,6 +280,10 @@ pub(super) fn rule_of(entry: &Value) -> Option<RemoteRule> {
                 _ => false,
             },
             "markAsRead" => take(Action::MarkRead),
+            // Each a list of people by their addresses; one without one isn't known here.
+            FORWARD => addresses_of(value).is_some_and(|to| take(Action::ForwardTo(to))),
+            FORWARD_ATTACHED => addresses_of(value).is_some_and(|to| take(Action::ForwardAsAttachmentTo(to))),
+            REDIRECT => addresses_of(value).is_some_and(|to| take(Action::RedirectTo(to))),
             "markImportance" => value.as_str().and_then(Importance::parse).is_some_and(|i| take(Action::SetImportance(i))),
             "delete" => take(Action::Delete),
             MOVE | COPY => match value.as_str() {
@@ -425,6 +433,17 @@ fn actions_body(rule: &RemoteRule) -> Result<Map<String, Value>, &'static str> {
             Action::Flag | Action::FlagFor(_) | Action::ClearFlag => return Err("the server's rules can't flag mail"),
             Action::ClearCategories => return Err("the server's rules can't clear categories"),
             Action::MoveTo(_) | Action::CopyTo(_) => return Err("a folder a rule puts mail in is named by the server's id"),
+            Action::ForwardTo(to) | Action::ForwardAsAttachmentTo(to) | Action::RedirectTo(to) => {
+                let name = match action {
+                    Action::ForwardTo(_) => FORWARD,
+                    Action::ForwardAsAttachmentTo(_) => FORWARD_ATTACHED,
+                    _ => REDIRECT,
+                };
+                let people: Vec<Value> = to.iter().map(|a| json!({"emailAddress": {"address": a}})).collect();
+                if to.is_empty() || actions.insert(name.into(), Value::Array(people)).is_some() {
+                    return Err("the server's rules forward mail one way to one list of people");
+                }
+            }
         }
     }
     if !categories.is_empty() {
@@ -440,6 +459,16 @@ fn actions_body(rule: &RemoteRule) -> Result<Map<String, Value>, &'static str> {
     }
     actions.insert("stopProcessingRules".into(), json!(rule.stop));
     Ok(actions)
+}
+
+/// Whether the answer to a move gives the rule another place than it was told: kept where it was.
+/// An answer that says nothing of it is taken as a yes.
+fn kept_in_place(reply: &[u8], sent: Option<i32>) -> bool {
+    let place = serde_json::from_slice::<Value>(reply).ok().and_then(|json| json.get("sequence").and_then(Value::as_i64));
+    match (place, sent) {
+        (Some(place), Some(sent)) => place != i64::from(sent.max(1)),
+        _ => false,
+    }
 }
 
 /// The body of a change: only what it changes, the switch and the place and the parts of the rule
@@ -502,6 +531,10 @@ pub(super) fn push_rules_at(base: &str, token: &str, upload: &RulesUpload) -> Ru
         };
         if op.kind != RuleOpKind::Create && !valid_id(&op.id) {
             uploaded.outcomes.push(outcome(RuleResult::Refused, "that isn't a rule the server could have"));
+            // (Nothing told after a locked rule's move goes before it is answered.)
+            if op.locked {
+                break;
+            }
             continue;
         }
         let one = format!("{RULES}/{}", http::encode(&op.id));
@@ -546,6 +579,20 @@ pub(super) fn push_rules_at(base: &str, token: &str, upload: &RulesUpload) -> Ru
             401 => {
                 uploaded.token_refused = true;
                 break;
+            }
+            // A rule the server doesn't let be changed, told where it stands: a server that
+            // answers yes and leaves it where it was hasn't moved it.
+            200..=299 if op.locked && op.kind == RuleOpKind::Update && kept_in_place(&reply.body, op.sequence) => {
+                done.result = RuleResult::Refused;
+                done.error = "the server kept it in its place".into();
+                true
+            }
+            // Its refusal is the rule's: never read as the account's, and nothing after it goes.
+            403 if op.locked => {
+                super::log_refusal(Doing::Rules, reply.status, &reply.body, &[token, sent, &op.id]);
+                done.result = RuleResult::Refused;
+                done.error = "the server doesn't let this rule be moved".into();
+                true
             }
             200..=299 => {
                 if op.kind == RuleOpKind::Create {
@@ -593,7 +640,7 @@ pub(super) fn push_rules_at(base: &str, token: &str, upload: &RulesUpload) -> Ru
                 if done.error.is_empty() {
                     done.error = format!("Microsoft Graph refused it (status {status})");
                 }
-                false
+                op.locked
             }
         };
         uploaded.outcomes.push(done);

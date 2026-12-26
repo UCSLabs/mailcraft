@@ -964,6 +964,11 @@ pub fn classify(s: &Session, id: &str, params: &Value) -> Access {
     if rules_onto_another_server(s, id, params) {
         return Access::Owner(Class::Send);
     }
+    // A rule that forwards or redirects mail sends it to other people, from its server, whether
+    // MailCraft is open or not (#566).
+    if rules_forward(s, id, params).is_some_and(|(makes, beside)| makes || !beside.is_empty()) {
+        return Access::Owner(Class::Send);
+    }
     if server_rule_deletes(s, id, params) {
         return Access::Owner(Class::Delete);
     }
@@ -1373,11 +1378,11 @@ fn rules_make_in_outlook(s: &Session, id: &str, params: &Value) -> Vec<(String, 
             }
         }
         "rules.run" => {
-            let (Ok(folder), Ok(only)) = (p::id_strict(params, "folder"), p::id_strict(params, "id")) else { return out };
+            let (Ok(folder), Ok(running)) = (p::id_strict(params, "folder"), crate::cmd::rules::Running::of(params)) else { return out };
             if let Some(a) = mb.folder(folder.unwrap_or(s.view.folder)).map(|f| f.account) {
                 // (Over an online archive's mail, its owner's rules, as `rules.run` runs them: #2276.)
                 let ruled = mb.rules_owner(a);
-                for r in mb.rules.iter().filter(|r| r.enabled && r.is_for(ruled) && only.is_none_or(|o| o == r.id)) {
+                for r in mb.rules.iter().filter(|r| running.runs(r, ruled)) {
                     rule_makes_in_outlook(mb, r, Some(a), Counted::Alone, &mut out);
                 }
             }
@@ -1998,23 +2003,13 @@ pub(crate) fn undo_rules_onto_named(s: &Session, to: &Mailbox) -> (Vec<String>, 
 /// delete mail, or send it away.
 fn server_rule_deletes(s: &Session, id: &str, params: &Value) -> bool {
     let named = || p::id(params, "id").and_then(|r| s.mailbox.rules.iter().find(|x| x.id == r));
-    // Moving mail into Deleted Items, or a folder under it, is deleting it.
-    let binned = |id: &Id| s.mailbox.folders.iter().filter(|f| f.kind == FolderKind::Deleted).any(|f| s.mailbox.subtree(f.id).contains(id));
-    let deletes = |r: &mailcraft_model::Rule| {
-        !r.known()
-            || r.actions.iter().any(|a| match a {
-                mailcraft_model::Action::Delete => true,
-                mailcraft_model::Action::MoveTo(f) => binned(f),
-                _ => false,
-            })
-    };
+    let deletes = |r: &mailcraft_model::Rule| rule_deletes_mail(s, r);
     let there = |r: &mailcraft_model::Rule| r.keep == mailcraft_model::Keep::Server;
     match id {
         "rules.add" => crate::cmd::rules::rule_from_params(s, params).is_ok_and(|r| there(&r) && deletes(&r)),
         "rules.fromMessage" => crate::cmd::rules::rule_from_message(s, params).is_ok_and(|(r, _)| there(&r) && deletes(&r)),
         "rules.keepOnServer" => crate::cmd::rules::keeping_on_server(s, params).is_ok_and(|(_, r, _)| !there(&r) && deletes(&r)),
-        // Moving a server rule that deletes mail changes where it runs among the others there.
-        "rules.move" => named().is_some_and(|r| there(r) && deletes(r)),
+        "rules.move" => server_rule_moved_that_deletes(s, params).is_some(),
         // Read as the command reads it, as `rules_onto_another_server` does.
         "rules.enable" => {
             p::opt_bool(params, "value").is_ok_and(|value| named().is_some_and(|r| value.unwrap_or(!r.enabled) && there(r) && deletes(r)))
@@ -2024,6 +2019,32 @@ fn server_rule_deletes(s: &Session, id: &str, params: &Value) -> bool {
         "rules.edit" => edited(s, params).is_some_and(|r| there(&r) && deletes(&r)),
         _ => false,
     }
+}
+
+/// Whether rule `r` deletes mail: it deletes it, or moves it into Deleted Items or a folder under
+/// it, or has parts MailCraft can't read, which may.
+fn rule_deletes_mail(s: &Session, r: &mailcraft_model::Rule) -> bool {
+    let binned = |id: &Id| s.mailbox.folders.iter().filter(|f| f.kind == FolderKind::Deleted).any(|f| s.mailbox.subtree(f.id).contains(id));
+    !r.known()
+        || r.actions.iter().any(|a| match a {
+            mailcraft_model::Action::Delete => true,
+            mailcraft_model::Action::MoveTo(f) => binned(f),
+            _ => false,
+        })
+}
+
+/// The rule kept on its server that deletes mail ([`rule_deletes_mail`]) which `rules.move` with
+/// `params` moves: the rule named, whatever the direction and whether or not it can go further, or
+/// else the one beside it that changes places with it (#786), which none does in a direction the
+/// command refuses; its new place changes where it runs among the others there.
+fn server_rule_moved_that_deletes<'a>(s: &'a Session, params: &Value) -> Option<&'a mailcraft_model::Rule> {
+    let named = p::id(params, "id").and_then(|r| s.mailbox.rules.iter().find(|x| x.id == r))?;
+    let deletes = |r: &mailcraft_model::Rule| r.keep == mailcraft_model::Keep::Server && rule_deletes_mail(s, r);
+    if deletes(named) {
+        return Some(named);
+    }
+    let up = crate::cmd::rules::moves_up(params).ok()?;
+    crate::cmd::rules::changes_places_with(&s.mailbox, named.id, up).and_then(|j| s.mailbox.rules.get(j)).filter(|r| deletes(r))
 }
 
 /// The rule `rules.edit` would leave, or `None` for an edit the command refuses (which does
@@ -2044,6 +2065,89 @@ fn deletes_server_rule(s: &Session, id: &str, params: &Value) -> bool {
         "rules.edit" => named().is_some_and(|x| x.on_server()) && edited(s, params).is_some_and(|r| !r.on_server()),
         _ => false,
     }
+}
+
+/// What this command does to rules that forward or redirect mail (#566, [`server_forwards`]), read
+/// as the commands read them (what they refuse does nothing, and needs no question): whether it
+/// makes one, switches one on or changes one that does after the change, and the rules switched
+/// on that forward mail beside the server's rule it changes. A server runs its rules in order, before
+/// the mail comes here, so a change to its rules may let more mail reach one that forwards (a
+/// rule before it that stopped the rest goes, or one sets a category it looks for); switching
+/// that rule off or deleting it only forwards less. A change to the rules of this computer
+/// doesn't reach the server's. `None` for a command that isn't about rules.
+fn rules_forward<'a>(s: &'a Session, id: &str, params: &Value) -> Option<(bool, Vec<&'a mailcraft_model::Rule>)> {
+    let mb = &s.mailbox;
+    let named = || p::id(params, "id").and_then(|r| mb.rules.iter().find(|x| x.id == r));
+    let there = |r: &mailcraft_model::Rule| r.keep == mailcraft_model::Keep::Server || r.on_server();
+    // The rule changed: its account and id, whether the command makes or switches on one that
+    // forwards, whether the rule is on after it, and whether it is (or becomes) the server's.
+    let (account, rule, makes, on, server) = match id {
+        "rules.add" => match crate::cmd::rules::rule_from_params(s, params) {
+            Ok(r) => (r.account, 0, r.forwards(), true, there(&r)),
+            Err(_) => return None,
+        },
+        "rules.fromMessage" => match crate::cmd::rules::rule_from_message(s, params) {
+            Ok((r, _)) => (r.account, 0, false, true, there(&r)),
+            Err(_) => return None,
+        },
+        "rules.enable" => match (p::opt_bool(params, "value"), named()) {
+            (Ok(value), Some(r)) => {
+                let on = value.unwrap_or(!r.enabled);
+                (r.account, r.id, on && server_forwards(r), on, there(r))
+            }
+            _ => return None,
+        },
+        // What the rule becomes, switched on or off as it is; one the edit takes off the server
+        // changes the server's rules too.
+        "rules.edit" => {
+            let was = named().is_some_and(there);
+            edited(s, params).map(|r| (r.account, r.id, r.enabled && r.forwards(), false, was || there(&r)))?
+        }
+        // As the rule will be there: that server's account's ([`kept_on_server`]); one kept there
+        // already changes nothing.
+        "rules.keepOnServer" => kept_on_server(s, params)
+            .filter(|r| r.keep != mailcraft_model::Keep::Server)
+            .map(|r| (r.account, r.id, r.enabled && r.known() && r.forwards(), true, true))?,
+        "rules.move" | "rules.remove" => named().map(|r| (r.account, r.id, false, id != "rules.remove", there(r)))?,
+        _ => return None,
+    };
+    let beside = mb
+        .rules
+        .iter()
+        .filter(|x| server && account != 0 && x.account == account && x.enabled && server_forwards(x) && (on || x.id != rule))
+        .collect();
+    Some((makes, beside))
+}
+
+/// What a question about a change to the rules adds when rules beside it forward mail
+/// ([`rules_forward`]): their names (at most five), and why.
+fn forward_beside_said(s: &Session, id: &str, params: &Value) -> String {
+    let Some((_, beside)) = rules_forward(s, id, params) else { return String::new() };
+    let names: Vec<String> = beside.iter().map(|r| quoted(&r.name)).collect();
+    if names.is_empty() {
+        return String::new();
+    }
+    let more = names.len().saturating_sub(5);
+    let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+    let (rule, verb, them) = if names.len() == 1 { ("rule", "forwards", "it") } else { ("rules", "forward", "them") };
+    format!(
+        "; the {rule} {}{more}, switched on, {verb} mail to other people from the server, and a change to the server's rules may let more mail reach {them}",
+        names.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
+    )
+}
+
+/// Whether an undo or redo from the rules of `now` to those of `to` changes them and leaves one
+/// switched on that forwards mail: it brings that rule back or switches it on, or changes the
+/// rules beside it, as [`rules_forward`] asks of a command (#566).
+pub(crate) fn undo_rules_forward(now: &Mailbox, to: &Mailbox) -> bool {
+    to.rules != now.rules && to.rules.iter().any(|r| r.enabled && server_forwards(r))
+}
+
+/// Whether a rule forwards or redirects mail (#566): by what is read of it, also when it has
+/// other parts not known here, or by forwarding its server has that couldn't be read whole. Its
+/// server runs it whole.
+fn server_forwards(r: &mailcraft_model::Rule) -> bool {
+    r.forwards() || r.server.as_ref().is_some_and(|s| s.unknown.iter().any(|u| mailcraft_model::remote_rules::forwarding_not_read(u)))
 }
 
 /// The account whose mail a rule files, or `None` for a rule for every account's.
@@ -2117,12 +2221,12 @@ fn rules_onto_another_server(s: &Session, id: &str, params: &Value) -> bool {
         }
         // The rules that run over the folder: those for its account's mail, or the one named.
         "rules.run" => {
-            let (Ok(folder), Ok(only)) = (p::id_strict(params, "folder"), p::id_strict(params, "id")) else { return false };
+            let (Ok(folder), Ok(running)) = (p::id_strict(params, "folder"), crate::cmd::rules::Running::of(params)) else { return false };
             let from = mb.folder(folder.unwrap_or(s.view.folder)).map(|f| f.account).filter(|a| mb.rules_reach(*a));
             // (Over an online archive's mail, its owner's rules, moving the archive's mail: #2276.)
             from.is_some_and(|a| {
                 let ruled = mb.rules_owner(a);
-                mb.rules.iter().any(|r| r.enabled && r.is_for(ruled) && only.is_none_or(|o| o == r.id) && rule_onto_server(s, r, Some(a)).is_some())
+                mb.rules.iter().any(|r| running.runs(r, ruled) && rule_onto_server(s, r, Some(a)).is_some())
             })
         }
         _ => false,
@@ -3143,6 +3247,9 @@ pub fn describe(s: &Session, id: &str, params: &Value) -> String {
         fields.remove("unsaved");
     }
     let mut what = what_it_does(s, id, &bare);
+    if id.starts_with("rules.") {
+        what.push_str(&forward_beside_said(s, id, &bare));
+    }
     // A category new on a list kept in step with Outlook, which the call gives an item or a rule
     // gives mail, is made there too (#661).
     what.push_str(&made_in_outlook_suffix(s, id, &bare));
@@ -3536,6 +3643,8 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             let names: Vec<String> = names.iter().map(|n| quoted(n)).collect();
             // (Each of these works the undo out on a copy of the mailbox: once.)
             let (places, (rule_names, rule_onto)) = (s.undo_places(redo), s.undo_rules_onto_named(redo));
+            // (Rules with one switched on that forwards mail to other people, #566: said below.)
+            let forwards = s.undo_rules_forward(redo);
             let reverts = s.undo_reverts_with(redo, || !places.is_empty() || !rule_onto.is_empty());
             let what = match reverts {
                 Some(Class::Accounts) => Some("the accounts"),
@@ -3590,6 +3699,10 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 if !with_settings && let Some(last) = does.last_mut() {
                     last.push_str(&rules_made);
                 }
+            }
+            if forwards {
+                // Send for the rules (#566): one that forwards mail from its server is on after it.
+                does.push("leaves a rule switched on that forwards mail to other people from its server".to_string());
             }
             // The categories it deletes in Outlook are named below, and not said twice (#661).
             if s.undo_removes_more_than_outlooks(redo) {
@@ -3682,18 +3795,15 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         // Named whatever it is asked as: the folder, its account and the rules (#566).
         "rules.run" => {
             // (Named wrongly, the command refuses it: not the folder in view or every rule.)
-            let (Ok(folder), Ok(only)) = (p::id_strict(params, "folder"), p::id_strict(params, "id")) else {
+            let (Ok(folder), Ok(which)) = (p::id_strict(params, "folder"), crate::cmd::rules::Running::of(params)) else {
                 return "run the rules on a folder or a rule named in a way that can't be read".to_string();
             };
+            let only = which.one();
             let folder = folder.unwrap_or(s.view.folder);
             let from = s.mailbox.folder(folder).map(|f| f.account);
             // (Over an online archive's mail, its owner's rules, moving the archive's mail: #2276.)
-            let running: Vec<&mailcraft_model::Rule> = s
-                .mailbox
-                .rules
-                .iter()
-                .filter(|r| r.enabled && from.is_some_and(|a| r.is_for(s.mailbox.rules_owner(a))) && only.is_none_or(|o| o == r.id))
-                .collect();
+            let running: Vec<&mailcraft_model::Rule> =
+                s.mailbox.rules.iter().filter(|r| from.is_some_and(|a| which.runs(r, s.mailbox.rules_owner(a)))).collect();
             // The accounts whose servers the run moves mail onto, and those it copies mail onto,
             // each once.
             let (mut moves, mut copies): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
@@ -3730,6 +3840,7 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
             );
             let what = match only.and_then(|o| s.mailbox.rules.iter().find(|r| r.id == o)) {
                 Some(r) => format!("the rule {}", quoted(&r.name)),
+                None if matches!(which, crate::cmd::rules::Running::ForEveryAccount) => "the rules for every account".to_string(),
                 None => "the rules".to_string(),
             };
             let mut text = format!("run {what} on {place}");
@@ -3741,9 +3852,19 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
         "rules.move" => {
             let r = p::id(params, "id").and_then(|r| s.mailbox.rules.iter().find(|r2| r2.id == r));
             let way = if p::str(params, "direction") == Some("down") { "down" } else { "up" };
+            // Why it is asked as a deletion: the rule moved, or the one it changes places with, is
+            // kept on its server and deletes mail there, or has parts MailCraft can't show, which
+            // are asked about as if they did (#786).
+            let deleting = server_rule_moved_that_deletes(s, params).map_or_else(String::new, |d| {
+                let does = if d.known() { "deletes mail on its server" } else { "runs on its server with parts MailCraft can't show" };
+                match r {
+                    Some(r) if r.id == d.id => format!("; it {does}"),
+                    _ => format!("; the rule {}, which {does}, changes places with it", quoted(&d.name)),
+                }
+            });
             match r {
                 Some(r) => format!(
-                    "move the rule {}{} {way}, which changes which rules run first{}",
+                    "move the rule {}{} {way}, which changes which rules run first{deleting}{}",
                     quoted(&r.name),
                     whose(s, r.account),
                     beside_said(s, r.account, r.id, true)

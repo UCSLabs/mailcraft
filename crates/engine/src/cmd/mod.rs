@@ -241,6 +241,8 @@ mod rules_edit_agent_tests;
 #[cfg(test)]
 mod rules_edit_tests;
 #[cfg(test)]
+mod rules_forward_tests;
+#[cfg(test)]
 mod rules_holds_tests;
 #[cfg(test)]
 mod rules_idle_tests;

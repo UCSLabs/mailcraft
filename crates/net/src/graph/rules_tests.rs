@@ -24,6 +24,9 @@ struct Server {
     write_status: Option<u16>,
     /// Answer every look-up of a folder with this status.
     folder_status: Option<u16>,
+    /// Answer a change to a rule it says is read-only with this status; with none, answer yes and
+    /// leave the rule as it was.
+    read_only_status: Option<u16>,
     /// Every request, as `METHOD target` with its `Prefer` header.
     asked: Vec<String>,
     next: u32,
@@ -74,6 +77,13 @@ fn serve(state: &Arc<Mutex<Server>>) -> FakeHttp {
                     // `null` or empty is refused, and a part given replaces the one there.
                     ("PATCH", Some(_)) if refused_part(&json) => raw("400 Bad Request"),
                     ("PATCH", Some(id)) => match server.rules.iter_mut().find(|r| r["id"] == *id) {
+                        Some(rule) if rule["isReadOnly"] == true => {
+                            let rule = rule.to_string();
+                            match server.read_only_status {
+                                Some(status) => raw(&format!("{status} Other")),
+                                None => json_answer("200 OK", &rule),
+                            }
+                        }
                         Some(rule) => {
                             for (k, v) in json.as_object().cloned().unwrap_or_default() {
                                 rule[k] = v;
@@ -151,14 +161,15 @@ fn parts_this_version_does_not_know_are_named() {
     // that does is one with a part not known here.
     let for_good = ["perm", "anentDelete"].concat();
     let mut graph = json!({
-        "id": "A2", "displayName": "Forward", "sequence": 1, "isEnabled": true,
+        "id": "A2", "displayName": "Odd", "sequence": 1, "isEnabled": true,
         "conditions": {"senderContains": ["a@example.org"], "isEncrypted": true, "messageActionFlag": "call"},
         "exceptions": {"subjectContains": ["private"], "isSigned": true},
-        "actions": {"forwardTo": [{"emailAddress": {"address": "c@example.org"}}], "delete": true}
+        // An action Graph doesn't have now, as a later one may add.
+        "actions": {"playSound": true, "delete": true}
     });
     graph["actions"][for_good.as_str()] = json!(true);
     let rule = rule_of(&graph).unwrap();
-    for part in ["isEncrypted", "messageActionFlag", "exceptions.isSigned", "forwardTo", for_good.as_str()] {
+    for part in ["isEncrypted", "messageActionFlag", "exceptions.isSigned", "playSound", for_good.as_str()] {
         assert!(rule.unknown.iter().any(|u| u == part), "{part} in {:?}", rule.unknown);
     }
     assert_eq!(rule.unknown.len(), 5, "{:?}", rule.unknown);
@@ -311,6 +322,49 @@ fn the_servers_flag_for_an_action_is_never_taken_for_the_owners_flag() {
     ] {
         assert!(rule_body(&rule).is_err(), "{rule:?}");
     }
+}
+
+#[test]
+fn forwarding_is_read_whole_and_written_back_by_addresses_alone() {
+    let people = |a: &[&str]| json!(a.iter().map(|a| json!({"emailAddress": {"name": "Somebody", "address": a}})).collect::<Vec<_>>());
+    let rule = rule_of(&json!({
+        "id": "F1", "displayName": "On to the team", "sequence": 1, "isEnabled": true,
+        "conditions": {"senderContains": ["accounts"]},
+        "actions": {"forwardTo": people(&["ann@example.org", "bob@example.org"]), "forwardAsAttachmentTo": people(&["cat@example.org"]),
+                    "redirectTo": people(&["dan@example.org"]), "stopProcessingRules": true}
+    }))
+    .unwrap();
+    assert!(rule.unknown.is_empty(), "{:?}", rule.unknown);
+    for a in [
+        Action::ForwardTo(vec!["ann@example.org".into(), "bob@example.org".into()]),
+        Action::ForwardAsAttachmentTo(vec!["cat@example.org".into()]),
+        Action::RedirectTo(vec!["dan@example.org".into()]),
+    ] {
+        assert!(rule.actions.contains(&a), "{a:?} in {:?}", rule.actions);
+    }
+    // Written back by their addresses alone, as the server keeps them.
+    let body = rule_body(&rule).unwrap();
+    assert_eq!(
+        body["actions"]["forwardTo"],
+        json!([{"emailAddress": {"address": "ann@example.org"}}, {"emailAddress": {"address": "bob@example.org"}}])
+    );
+    assert_eq!(body["actions"]["forwardAsAttachmentTo"], json!([{"emailAddress": {"address": "cat@example.org"}}]));
+    assert_eq!(body["actions"]["redirectTo"], json!([{"emailAddress": {"address": "dan@example.org"}}]));
+    // Somebody without a whole address, or more people than a rule forwards to, isn't known here:
+    // such a rule is only switched on or off, moved or deleted.
+    for actions in [
+        json!({"forwardTo": [{"emailAddress": {"name": "No address"}}]}),
+        json!({"redirectTo": people(&["not an address"])}),
+        json!({"forwardTo": people(&["a1@example.org", "a2@example.org", "a3@example.org", "a4@example.org", "a5@example.org", "a6@example.org"]),
+               "redirectTo": people(&["b1@example.org", "b2@example.org", "b3@example.org", "b4@example.org", "b5@example.org"])}),
+    ] {
+        let odd = rule_of(&json!({"id": "F2", "displayName": "Odd", "conditions": {"subjectContains": ["x"]}, "actions": actions})).unwrap();
+        assert!(!odd.unknown.is_empty(), "{actions}");
+    }
+    // One way twice can't go up: the server keeps one list of people each way.
+    let mut twice = rule.clone();
+    twice.actions.push(Action::ForwardTo(vec!["eve@example.org".into()]));
+    assert!(rule_body(&twice).is_err());
 }
 
 #[test]
@@ -515,6 +569,47 @@ fn a_sign_in_without_leave_to_change_rules_stops_the_upload() {
         assert_eq!(done.outcomes.len(), if more { 2 } else { 1 }, "{status}");
         assert!(!done.outcomes[0].error.contains(TOKEN));
     }
+}
+
+#[test]
+fn a_rule_the_server_wont_move_is_refused_for_itself_and_what_follows_waits() {
+    let rules = || {
+        vec![
+            json!({"id": "P", "displayName": "Company policy", "sequence": 2, "isEnabled": true, "isReadOnly": true}),
+            json!({"id": "N", "displayName": "Newsletters", "sequence": 3, "isEnabled": true}),
+        ]
+    };
+    let ops = || {
+        vec![
+            RuleOp { kind: RuleOpKind::Update, rule: 1, id: "P".into(), sequence: Some(3), locked: true, ..Default::default() },
+            RuleOp { kind: RuleOpKind::Update, rule: 2, id: "N".into(), sequence: Some(2), ..Default::default() },
+        ]
+    };
+    // Refused (a 403 too: never read as the account's), or a yes that leaves it where it was.
+    for status in [Some(403), Some(400), None] {
+        let s = state(rules());
+        s.lock().unwrap().read_only_status = status;
+        let server = serve(&s);
+        let done = push_rules_at(&server.url(""), TOKEN, &upload(ops()));
+        assert_eq!(done.outcomes.len(), 1, "{status:?}: nothing after it goes");
+        assert_eq!(done.outcomes[0].result, RuleResult::Refused, "{status:?}");
+        assert!(!done.outcomes[0].error.is_empty() && !done.outcomes[0].error.contains(TOKEN), "{status:?}");
+        assert_eq!(s.lock().unwrap().rules[1]["sequence"], 3, "{status:?}");
+    }
+    // A server that moves it: the rest goes on.
+    let s = state(rules());
+    s.lock().unwrap().rules[0]["isReadOnly"] = json!(false);
+    let server = serve(&s);
+    let done = push_rules_at(&server.url(""), TOKEN, &upload(ops()));
+    assert_eq!(done.outcomes.iter().map(|o| o.result).collect::<Vec<_>>(), [RuleResult::Done, RuleResult::Done]);
+    let server_rules = s.lock().unwrap().rules.clone();
+    assert_eq!((server_rules[0]["sequence"].clone(), server_rules[1]["sequence"].clone()), (json!(3), json!(2)));
+    // Another rule's 403 is still the account's.
+    let s = state(rules());
+    s.lock().unwrap().write_status = Some(403);
+    let server = serve(&s);
+    let done = push_rules_at(&server.url(""), TOKEN, &upload(ops().split_off(1)));
+    assert_eq!(done.outcomes[0].result, RuleResult::Denied);
 }
 
 #[test]
