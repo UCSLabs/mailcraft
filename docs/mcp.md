@@ -4,8 +4,9 @@
 
 MailCraft speaks the [Model Context Protocol](https://modelcontextprotocol.io) over stdio, so
 agents can read, file and write mail and keep a calendar. Each message is one line of at most
-1 MiB: a longer one is answered with an error (`-32600`, "line too long") and the next line is
-served.
+1 MiB: a longer one is answered with an error (`-32600`, "line too long") that carries the
+request's `id`, so the call fails at once (`null` when the id isn't a string or a number, or is
+over 200 bytes as written), and the next line is served.
 
 ```sh
 mailcraft-cli mcp --file my.mailcraft      # headless session on a mailbox file (no window)
