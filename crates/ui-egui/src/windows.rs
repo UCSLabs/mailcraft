@@ -721,10 +721,13 @@ fn event_state(window: &Open) -> Value {
         "asking": window.asking,
     });
     // How much it matters, whether it is (to be) a Teams meeting, and the link to join it by.
-    if let Some((importance, online, link)) = form.map(|f| f.meeting_state()) {
+    // (`notTeams`: where that link goes when it claims to be Teams and isn't, #3038.)
+    if let Some(form) = form {
+        let (importance, online, link) = form.meeting_state();
         state["importance"] = json!(importance);
         state["online"] = json!(online);
         state["joinUrl"] = json!(link);
+        state["notTeams"] = json!(form.not_teams());
     }
     // What Find a Time last drew, while its page is the one in view.
     if let Some(form) = form.filter(|f| f.page() == crate::forms::Page::Scheduling) {
@@ -898,7 +901,7 @@ pub fn inspect(app: &MailApp) -> Value {
                         Some((event, _)) => json!({"id": w.id, "kind": "event", "event": event, "title": w.title, "embedded": w.embedded}),
                         None => json!({"id": w.id, "kind": "newEvent", "form": form.name(), "title": w.title, "embedded": w.embedded}),
                     };
-                    for key in ["page", "dirty", "asking", "meeting", "importance", "online", "joinUrl"] {
+                    for key in ["page", "dirty", "asking", "meeting", "importance", "online", "joinUrl", "notTeams"] {
                         entry[key] = state[key].clone();
                     }
                     entry
@@ -2289,7 +2292,7 @@ mod tests {
             windows(&mut harness),
             json!([{"id": window, "kind": "newEvent", "form": "event", "title": "New Appointment", "embedded": true,
                 "page": "appointment", "dirty": false, "asking": false,
-                "meeting": false, "importance": "normal", "online": false, "joinUrl": ""}])
+                "meeting": false, "importance": "normal", "online": false, "joinUrl": "", "notTeams": null}])
         );
         assert_eq!((harness.state().windows.new_events(), harness.state().dialog.is_none(), events(&harness)), (1, true, count));
         assert!(harness.state().hit.rect("window", window).is_some());

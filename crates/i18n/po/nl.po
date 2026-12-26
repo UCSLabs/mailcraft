@@ -13295,6 +13295,12 @@ msgid "Not Started"
 msgstr "Niet gestart"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "Geen Teams-koppeling."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
@@ -14069,7 +14075,7 @@ msgid "Online Archive – {address}"
 msgstr "Onlinearchief – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "Onlinevergadering"
@@ -24153,6 +24159,24 @@ msgstr "Deze vergadering is afgezegd door de organisator."
 #, fuzzy
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "De agenda van deze vergadering wordt op deze computer bewaard. Die kan niet aangeven wanneer andere personen bezet zijn: alleen uw eigen agenda wordt weergegeven."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "De beschrijving van deze vergadering bevat koppelingen naar meer dan één Teams-vergadering, dus er is niet één vergadering om aan deel te nemen. Kies de juiste in de beschrijving."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+msgstr "De beschrijving van deze vergadering is te lang om volledig te worden gelezen, dus er wordt geen koppeling om deel te nemen uit gehaald."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "De koppeling om aan deze vergadering deel te nemen gaat naar {host}, niet naar Teams."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

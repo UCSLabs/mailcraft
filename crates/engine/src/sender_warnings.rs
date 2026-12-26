@@ -192,8 +192,9 @@ fn forget(written_to: &mut HashMap<String, u32>, addresses: Vec<String>) -> bool
 const MAX_RESULTS_HASHED: usize = 4_096;
 
 /// What a message's warnings were worked out from: who sent it, where it is and the server of
-/// its account, what that server said, and whether its body is here. The body's links are
-/// fingerprinted on their own ([`html_print`]), only when they are looked at.
+/// its account, what that server said, and whether its body is here. The body itself is
+/// fingerprinted on its own ([`html_print`], [`mailcraft_model::text_hash`]), only when it may
+/// have changed.
 fn fingerprint(m: &Message, account: Option<&Account>) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (m.id, m.account, m.folder, &m.from.name, &m.from.email, m.uid == 0 && m.server.is_none()).hash(&mut hasher);
@@ -204,7 +205,33 @@ fn fingerprint(m: &Message, account: Option<&Account>) -> u64 {
     hasher.finish()
 }
 
-/// A fingerprint of the HTML of `m`, whose links the warnings read.
+/// Where the link that joins the meeting of `m` goes, when `m` is a copy of a Teams invitation
+/// and that is not Teams (#3038): read from the text the reading pane shows, and from its HTML's
+/// links (`links`, each its text and where it goes) when they were looked at.
+fn not_teams<'a>(m: &Message, links: Option<impl IntoIterator<Item = (&'a str, &'a str)>>) -> Option<Warning> {
+    let shown = m.shown_text();
+    let from_text = mailcraft_model::teams::false_join(&shown);
+    let from_html = || links.and_then(|links| mailcraft_model::teams::false_join_link(mailcraft_model::teams::names_teams(&shown), links));
+    from_text.or_else(from_html).map(|host| Warning::NotTeams { host })
+}
+
+/// [`not_teams`] for one look of the HTML of `m` (`env`), which reads to `blocks` and has `links`:
+/// both what names Teams and the link that joins are what that look shows, so that an invitation
+/// that names Teams only in a wide pane is judged there, though not every look says so (#3038
+/// review).
+fn not_teams_in(m: &Message, env: &mailcraft_html::Env, blocks: &[Block], links: &[(String, String)]) -> Option<String> {
+    use mailcraft_model::teams::{false_join, false_join_link, names_teams};
+    // (Most messages name no Teams at all: what the pane shows is worked out only for one that may.)
+    if !names_teams(&mailcraft_html::blocks_to_text(blocks)) {
+        return None;
+    }
+    let shown = m.html_shown_in(env)?;
+    let pairs = links.iter().map(|(text, href)| (text.as_str(), href.as_str()));
+    false_join(&shown).or_else(|| false_join_link(names_teams(&shown), pairs))
+}
+
+/// A fingerprint of the HTML of `m`, whose links the warnings read, and whose text the Teams
+/// check reads whether or not they are looked at.
 fn html_print(m: &Message) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     m.body.html.hash(&mut hasher);
@@ -219,12 +246,26 @@ fn html_at(m: &Message, rev: u64) -> (Id, u64, usize, usize) {
     (m.id, rev, html.len(), html.as_ptr().addr())
 }
 
+/// What tells one text part (`text`) from another without reading it, as [`html_at`] for the
+/// HTML: the text the Teams check reads when there is no HTML is fingerprinted
+/// ([`mailcraft_model::text_hash`]) only when this changed (#3038 review), as a message opened
+/// from its encryption is the stored one with other text.
+fn text_at(text: &str, rev: u64) -> (u64, usize, usize) {
+    (rev, text.len(), text.as_ptr().addr())
+}
+
 /// A message's warnings as they were worked out.
 struct Kept {
     fingerprint: u64,
     generation: u64,
-    /// The body's links were looked at, in the body of this [`html_print`].
-    links: Option<u64>,
+    /// The body's links were looked at.
+    links: bool,
+    /// Where the HTML they were worked out from was ([`html_at`]) and its [`html_print`]: the
+    /// HTML is hashed again only when it may have changed (#3038 review).
+    html: ((Id, u64, usize, usize), u64),
+    /// Where the text part they were worked out from was ([`text_at`]) and its hash
+    /// ([`mailcraft_model::text_hash`]): the text is hashed again only when it may have changed.
+    text: ((u64, usize, usize), u64),
     warnings: Arc<Vec<Warning>>,
 }
 
@@ -278,12 +319,21 @@ pub fn links(blocks: &[Block]) -> Vec<(String, String)> {
 /// is judged as one the default look shows. With them comes whether every look was looked at:
 /// not when the message has more than are tried.
 pub fn links_in_every_look(html: &str) -> (Vec<(String, String)>, bool) {
+    every_look(html, |_, _, _| {})
+}
+
+/// [`links_in_every_look`], with `see` told of each look as it is read: its pane, what it reads to
+/// and its links.
+fn every_look(html: &str, mut see: impl FnMut(&mailcraft_html::Env, &[Block], &[(String, String)])) -> (Vec<(String, String)>, bool) {
     let lists = mailcraft_html::media_lists(html);
     let mut out: Vec<(String, String)> = Vec::new();
     let mut seen: HashSet<(String, String)> = HashSet::new();
     let (envs, every) = mailcraft_html::media_envs(&lists);
     for env in envs {
-        for link in links(&mailcraft_html::parse_in(html, &env).blocks) {
+        let blocks = mailcraft_html::parse_in(html, &env).blocks;
+        let of_look = links(&blocks);
+        see(&env, &blocks, &of_look);
+        for link in of_look {
             if out.len() >= sender_warnings::MAX_LINKS {
                 return (out, every);
             }
@@ -358,31 +408,59 @@ impl Session {
         let generation = checks.known.generation;
         let account = self.mailbox.account(m.account);
         let print = fingerprint(m, account);
-        let html = links.then(|| {
-            let at = html_at(m, self.rev());
-            match checks.last_html {
-                Some((seen, print)) if seen == at => print,
-                _ => {
-                    let print = html_print(m);
-                    checks.last_html = Some((at, print));
-                    print
-                }
+        // (Its text part, hashed: a fingerprint, never read as what the message says.)
+        let text_part = m.body.text.as_str();
+        let text_at = text_at(text_part, self.rev());
+        let text = match checks.kept.get(&m.id) {
+            Some(kept) if kept.text.0 == text_at => kept.text.1,
+            _ => mailcraft_model::text_hash(text_part),
+        };
+        // (Its HTML, hashed as well, its links looked at or not: the Teams check reads the text
+        // it shows.)
+        let html_at = html_at(m, self.rev());
+        let html = match (checks.kept.get(&m.id), checks.last_html) {
+            (Some(kept), _) if kept.html.0 == html_at => kept.html.1,
+            (_, Some((seen, print))) if seen == html_at => print,
+            _ => {
+                let print = html_print(m);
+                checks.last_html = Some((html_at, print));
+                print
             }
-        });
-        if let Some(kept) = checks.kept.get(&m.id)
+        };
+        if let Some(kept) = checks.kept.get_mut(&m.id)
             && kept.fingerprint == print
             && kept.generation == generation
-            && (html.is_none() || kept.links == html)
+            && kept.text.1 == text
+            && kept.html.1 == html
+            && (kept.links || !links)
         {
+            kept.text.0 = text_at;
+            kept.html.0 = html_at;
             let warnings = kept.warnings.clone();
             self.sender_checks = checks;
             return warnings;
         }
         let facts = checks.facts();
         let kind = self.mailbox.folder(m.folder).map(|f| f.kind);
-        let body = links.then(|| m.body.html.as_deref().map(links_in_every_look)).flatten();
+        let mut in_a_look: Option<String> = None;
+        let mut see = |env: &mailcraft_html::Env, blocks: &[Block], links: &[(String, String)]| {
+            if in_a_look.is_none() {
+                in_a_look = not_teams_in(m, env, blocks, links);
+            }
+        };
+        let body = links.then(|| m.body.html.as_deref().map(|html| every_look(html, &mut see))).flatten();
         let pairs = body.as_ref().map(|(pairs, _)| pairs.iter().map(|(text, href)| (text.as_str(), href.as_str())));
         let mut warnings = sender_warnings::check(m, account, kind, &facts, pairs);
+        // A copy of a Teams invitation whose join link goes elsewhere (#3038): a warning, said
+        // after the other warnings and before the cautions, where the sender is judged at all.
+        let pairs = body.as_ref().map(|(pairs, _)| pairs.iter().map(|(text, href)| (text.as_str(), href.as_str())));
+        if !matches!(kind, Some(FolderKind::Sent | FolderKind::Drafts | FolderKind::Outbox))
+            && !facts.is_own(&m.from.email)
+            && let Some(warning) = not_teams(m, pairs).or(in_a_look.map(|host| Warning::NotTeams { host }))
+        {
+            let at = warnings.iter().position(|w| w.level() < sender_warnings::Level::Warning).unwrap_or(warnings.len());
+            warnings.insert(at, warning);
+        }
         // A look not checked may hold a link that goes somewhere else (AU3-14): said, before the
         // External tag, where the links are judged at all.
         if body.as_ref().is_some_and(|(_, every)| !every)
@@ -396,7 +474,8 @@ impl Session {
         if checks.kept.len() >= MAX_KEPT {
             checks.kept.clear();
         }
-        checks.kept.insert(m.id, Kept { fingerprint: print, generation, links: html, warnings: warnings.clone() });
+        let kept = Kept { fingerprint: print, generation, links, html: (html_at, html), text: (text_at, text), warnings: warnings.clone() };
+        checks.kept.insert(m.id, kept);
         self.sender_checks = checks;
         warnings
     }

@@ -446,8 +446,9 @@ fn publish(app: &MailApp, ctx: &egui::Context) {
         .iter()
         .map(|r| Row {
             reminder: r.clone(),
-            // An online meeting that has a link to join by gets a Join button beside Dismiss.
-            join: app.session.mailbox.event(r.event).and_then(|e| e.join_link()).and_then(mailcraft_model::OnlineMeeting::clean_link),
+            // An online meeting that has a link to join by gets a Join button beside Dismiss (one
+            // whose description holds a Teams meeting's link too, #3038).
+            join: app.session.mailbox.event(r.event).and_then(|e| e.link_to_join()).map(|(_, link)| link),
         })
         .collect();
     let twelve_hour = app.session.prefs.twelve_hour;

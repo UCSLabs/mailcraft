@@ -13746,6 +13746,12 @@ msgid "Not Started"
 msgstr "Ni začeto"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "To ni povezava Teams."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
@@ -14526,7 +14532,7 @@ msgid "Online Archive – {address}"
 msgstr "Spletni arhiv – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "Spletno srečanje"
@@ -24866,6 +24872,24 @@ msgstr "To srečanje je odpovedal organizator."
 #, fuzzy
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "Koledar tega srečanja je shranjen v tem računalniku, ki ne ve, kdaj so drugi zasedeni: prikazan je samo vaš koledar."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "Opis tega srečanja vsebuje povezave do več kot enega srečanja v Teams, zato ni jasno, kateremu se pridružiti. Pravo izberite v opisu."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+msgstr "Opis tega srečanja je predolg, da bi bil prebran v celoti, zato se iz njega ne vzame nobena povezava za pridružitev."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "Povezava za pridružitev temu srečanju vodi na {host}, ne v Teams."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

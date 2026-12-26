@@ -727,8 +727,8 @@ fn home_calendar(app: &MailApp) -> Tab {
                 .plain(),
             Item::big_menu("categorize", "categorize", "Categorize", "Categorize", Menu::CategorizeEvent).at(3, 5).plain(),
         ];
-        // An online meeting that has a link to join by.
-        if event.join_link().is_some() {
+        // An online meeting that has a link to join by (its description's Teams link too, #3038).
+        if event.link_to_join().is_some() {
             items.insert(2, Item::small("joinMeeting", "Join", "Join Online Meeting", "ui.joinMeeting", no()).at(3, 4));
         }
         // A meeting: a message to its people, and how they have answered.

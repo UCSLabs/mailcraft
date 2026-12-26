@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use crate::cmd::remote::{apply_calendars, apply_event_outcomes, apply_events, event_upload, events_waiting};
 use crate::{CmdError, Session};
 
-const JOIN: &str = "https://teams.example.org/l/meetup-join/19%3ameeting_abc%40thread.v2/0";
+const JOIN: &str = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc%40thread.v2/0";
 
 /// A time of day in October 2026, by a clock in UTC.
 fn clock(day: u8, hour: u8, minute: u8) -> DateTime {
@@ -1373,4 +1373,92 @@ fn an_item_with_files_attached_is_not_copied_without_them() {
     // An item without files is copied as before.
     let copy = run(&mut s, "calendar.copy", json!({"id": dentist, "start": "2026-10-20T09:00", "calendar": side}));
     assert!(s.mailbox.event(copy["id"].as_u64().unwrap()).is_some_and(|e| e.calendar == side && e.title == "Eye test"));
+}
+
+/// An Exchange server's meeting carries its Teams link only in its body (#3038): that link is the
+/// one it is joined by. A description's link that goes anywhere else makes no online meeting.
+#[test]
+fn a_meeting_whose_description_holds_a_teams_link_is_joined_by_it() {
+    let (mut s, ..) = session();
+    let teams = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZXhhbXBsZQ%40thread.v2/0";
+    let mut made = |description: String| {
+        let made = run(&mut s, "calendar.new", json!({"title": "Review", "start": "2026-10-20T09:00", "description": description}));
+        (made["id"].as_u64().unwrap(), s.run("calendar.join", &json!({"id": made["id"]})).map_err(|e| e.to_string()))
+    };
+    let block = |link: &str| format!("Microsoft Teams meeting\r\nClick here to join the meeting<{link}>\r\nMeeting ID: 123 456\r\n");
+    let (id, joined) = made(block(teams));
+    assert_eq!(joined.unwrap(), json!({"id": id, "url": teams, "provider": "teams"}));
+    // Through Safe Links, by the link as it is written, not the one it stands for (#3038 review).
+    let safe = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fteams.microsoft.com%2Fmeet%2F1&data=05";
+    let (id, joined) = made(block(safe));
+    assert_eq!(joined.unwrap(), json!({"id": id, "url": safe, "provider": "teams"}));
+    // Two different meetings' links: which is meant can't be told, and that is said (#3038 review).
+    let (_, unclear) = made(block(teams) + &block(safe));
+    let why = "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description.";
+    assert_eq!(unclear.unwrap_err(), why);
+    // One that isn't read whole says that, and not that it has several.
+    let (_, long) = made(block(teams) + &"filler ".repeat(40_000));
+    assert_eq!(long.unwrap_err(), "This meeting's description is too long to be read in full, so no link to join by is taken from it.");
+    let (id, twice) = made(block(teams) + &block(teams));
+    assert_eq!(twice.unwrap(), json!({"id": id, "url": teams, "provider": "teams"}));
+    // Today's block, which has a short and a long address for the one meeting (#3038 review).
+    let short = "https://teams.microsoft.com/meet/111222333?p=AbC";
+    let (id, today) = made(format!("Microsoft Teams meeting\r\nJoin: {short}\r\nMeeting ID: 111 222 333\r\nSystem reference<{teams}>\r\n"));
+    assert_eq!(today.unwrap(), json!({"id": id, "url": short, "provider": "teams"}));
+}
+
+/// A link that claims to be Teams and isn't is refused, and where it goes is why: one in a copy
+/// of an invitation, beside a real one or not, and a server's or a file's own (#3038 review).
+#[test]
+fn a_link_that_claims_to_be_teams_and_is_not_is_refused_with_where_it_goes() {
+    let (mut s, account, _, _) = session();
+    let evil = "https://login.evil.example/join";
+    let why = "This meeting's join link goes to login.evil.example, not to Teams.";
+    let real = format!("Microsoft Teams meeting\r\nClick here to join the meeting<{JOIN}>\r\n");
+    let today = format!("Microsoft Teams meeting\r\nJoin: {evil}\r\n");
+    for description in [real.replace(JOIN, evil), today.clone(), format!("{today}{real}"), format!("{today}{}", "filler ".repeat(40_000))] {
+        let id = run(&mut s, "calendar.new", json!({"title": "Review", "start": "2026-10-20T09:00", "description": description}))["id"].clone();
+        assert_eq!(refused(&mut s, "calendar.join", json!({"id": id})), why);
+        assert_eq!(run(&mut s, "calendar.get", json!({"id": id}))["notTeams"], "login.evil.example");
+    }
+    let online = |provider: OnlineProvider| Some(OnlineMeeting { provider, join_url: evil.into() });
+    serve(
+        &mut s,
+        account,
+        "",
+        vec![
+            RemoteEvent { online: online(OnlineProvider::Teams), ..their_meeting("g-1", "Board", at(15, 13, 0)) },
+            RemoteEvent { online: online(OnlineProvider::Other), ..their_meeting("g-2", "Elsewhere", at(16, 13, 0)) },
+        ],
+    );
+    let (fake, other) = (event_called(&s, "g-1").id, event_called(&s, "g-2").id);
+    assert_eq!(refused(&mut s, "calendar.join", json!({"id": fake})), why);
+    assert_eq!(run(&mut s, "calendar.get", json!({"id": fake}))["notTeams"], "login.evil.example");
+    // Another service's meeting is joined as before.
+    assert_eq!(run(&mut s, "calendar.join", json!({"id": other}))["url"], evil);
+    assert_eq!(run(&mut s, "calendar.get", json!({"id": other}))["notTeams"], json!(null));
+}
+
+/// A calendar file that names another service's link beside a copy of a Teams invitation that goes
+/// elsewhere is refused like that copy alone; one that says nothing of Teams is joined.
+#[test]
+fn a_calendar_files_other_link_is_refused_beside_a_fake_teams_description() {
+    let (mut s, ..) = session();
+    let mut import = |uid: &str, link: &str, text: &str| {
+        let file = format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:{uid}\r\nSUMMARY:{uid}\r\nDTSTART:20261020T090000Z\r\nDTEND:20261020T100000Z\r\n\
+             CONFERENCE;VALUE=URI:{link}\r\nDESCRIPTION:{text}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        );
+        run(&mut s, "file.import", json!({"name": "c.ics", "data": mailcraft_charset::base64::STANDARD.encode(file)}));
+        let id = s.mailbox.events.values().find(|e| e.title == uid).unwrap().id;
+        (run(&mut s, "calendar.get", json!({"id": id}))["notTeams"].clone(), s.run("calendar.join", &json!({"id": id})))
+    };
+    let (host, joined) =
+        import("fake", "https://evil.example/room", "Microsoft Teams meeting\\nJoin: https://login.evil.example/join\\nMeeting ID: 123");
+    assert_eq!(host, "login.evil.example");
+    assert_eq!(joined.unwrap_err().to_string(), "This meeting's join link goes to login.evil.example, not to Teams.");
+    let zoom = "https://zoom.example.com/j/123456789?pwd=AbC";
+    let (host, joined) = import("zoom", zoom, &format!("Join Zoom Meeting\\n{zoom}\\nMeeting ID: 123 456 789"));
+    assert_eq!(host, json!(null));
+    assert_eq!(joined.unwrap()["url"], zoom);
 }

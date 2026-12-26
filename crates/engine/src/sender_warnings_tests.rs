@@ -5,6 +5,7 @@
 //!
 //! The people, hosts and addresses are invented.
 
+use mailcraft_model::sender_warnings::Warning;
 use mailcraft_model::sync::{FolderDelta, SyncResult};
 use mailcraft_model::{Address, Body, FolderKind, Id, Message};
 use serde_json::{Value, json};
@@ -344,6 +345,132 @@ fn a_deceptive_link_one_look_alone_shows_is_warned_of() {
     assert_eq!(links.len(), 2, "{links:?}");
     assert!(every);
     assert!(!kinds(&mut s, "narrow").contains(&"linksUnchecked".to_string()));
+}
+
+/// A copy of a Teams invitation whose link to join the meeting goes anywhere but Teams is a
+/// warning (#3038), in an HTML message or one of text, through Safe Links or not. The real one,
+/// and another service's invitation, are not.
+#[test]
+fn a_teams_invitation_whose_join_link_goes_elsewhere_is_warned_of() {
+    let join = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZXhhbXBsZQ%40thread.v2/0";
+    let html = |href: &str| format!("<p>Microsoft Teams meeting</p><p><a href=\"{href}\">Join the meeting now</a></p><p>Meeting ID: 123 456</p>");
+    let text = |link: &str| format!("Microsoft Teams meeting\r\nClick here to join the meeting<{link}>\r\nMeeting ID: 123 456\r\n");
+    let message = |subject: &str, body: Body| Message { body, ..mail("Rae Ito", "rae@lumen.example", subject) };
+    let safe = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fevil.example%2Fjoin&data=05";
+    let (mut s, _) = imap(vec![
+        message("real", Body { text: "Microsoft Teams meeting".into(), html: Some(html(join)) }),
+        message("fake html", Body { text: "Microsoft Teams meeting".into(), html: Some(html("https://login.evil.example/join")) }),
+        message("fake text", Body { text: text("https://login.evil.example/join"), html: None }),
+        message("fake safe", Body { text: text(safe), html: None }),
+        message("real text", Body { text: text(join), html: None }),
+        message("webinar", Body { text: "Webinar\r\nClick here to join the meeting<https://meet.example.org/j/1>\r\n".into(), html: None }),
+    ]);
+    for subject in ["fake html", "fake text", "fake safe"] {
+        assert_eq!(kinds(&mut s, subject), ["notTeams"], "{subject}");
+    }
+    let got = s.run("mail.get", &json!({"id": id_of(&s, "fake text")})).unwrap();
+    assert_eq!(got["warnings"][0], json!({"kind": "notTeams", "level": "warning", "host": "login.evil.example"}));
+    for subject in ["real", "real text", "webinar"] {
+        assert_eq!(kinds(&mut s, subject), Vec::<String>::new(), "{subject}");
+    }
+}
+
+/// Today's invitation says "Join:" and the address: a copy whose line goes elsewhere is warned of
+/// in text and in HTML, where the address behind the line counts, not the one it shows. The real
+/// one is not, nor a "Join:" line in a message that only speaks of Teams (#3038 review).
+#[test]
+fn a_copy_of_todays_teams_invitation_whose_join_line_goes_elsewhere_is_warned_of() {
+    let short = "https://teams.microsoft.com/meet/111222333?p=AbC";
+    let long = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZXhhbXBsZQ%40thread.v2/0";
+    let evil = "https://login.evil.example/x";
+    let html = |href: &str, shown: &str| {
+        format!(
+            "<div>Microsoft Teams meeting</div><div><span>Join: </span><a href=\"{href}\">{shown}</a></div><div>Meeting ID: 111 222 333</div>\
+             <div><a href=\"https://www.example.org/help\">Need help?</a> | <a href=\"{long}\">System reference</a></div>"
+        )
+    };
+    let text = |link: &str| format!("Microsoft Teams meeting\r\nJoin: {link}\r\nMeeting ID: 111 222 333\r\nSystem reference<{long}>\r\n");
+    let message =
+        |subject: &str, text: String, html: Option<String>| Message { body: Body { text, html }, ..mail("Rae Ito", "rae@lumen.example", subject) };
+    let (mut s, _) = imap(vec![
+        message("real html", String::new(), Some(html(short, short))),
+        message("real text", text(short), None),
+        message("fake html", String::new(), Some(html(evil, evil))),
+        message("behind", String::new(), Some(html(evil, "Teams"))),
+        message("bare", String::new(), Some(html(evil, "login.evil.example/x"))),
+        message("fake text", text(evil), None),
+        message("speaks", "Microsoft Teams is down, so we use the other one.\r\nJoin: https://meet.example.org/j/1\r\n".into(), None),
+    ]);
+    for subject in ["fake html", "behind", "bare", "fake text"] {
+        assert_eq!(kinds(&mut s, subject), ["notTeams"], "{subject}");
+    }
+    for subject in ["real html", "real text", "speaks"] {
+        assert_eq!(kinds(&mut s, subject), Vec::<String>::new(), "{subject}");
+    }
+}
+
+/// A copy of a Teams invitation that names Teams, or shows its join link, only in some panes is
+/// judged in each look by what that look shows: warned about when one shows both, and not when
+/// none does, nor for a Teams name no look shows (#3038 review).
+#[test]
+fn a_teams_name_and_its_join_link_are_judged_in_the_same_look() {
+    let html = |css: &str| {
+        format!(
+            "<style>{css}</style><p class=\"brand\">Microsoft Teams meeting</p>\
+             <p class=\"join\"><a href=\"https://login.evil.example/join\">Join the meeting now</a></p><p>See you there.</p>"
+        )
+    };
+    let message = |subject: &str, css: &str| Message {
+        body: Body { text: "See you there.".into(), html: Some(html(css)) },
+        ..mail("Rae Ito", "rae@lumen.example", subject)
+    };
+    let (mut s, _) = imap(vec![
+        message("wide name", "@media (max-width:600px){.brand{display:none}}"),
+        message("wide both", "@media (max-width:600px){.brand,.join{display:none}}"),
+        message("apart", ".join{display:none} @media (max-width:600px){.brand{display:none} .join{display:block}}"),
+        message("never named", ".brand{display:none} @media (max-width:600px){p{color:#333}}"),
+    ]);
+    for (subject, warned) in [("wide name", true), ("wide both", true), ("apart", false), ("never named", false)] {
+        assert_eq!(kinds(&mut s, subject).contains(&"notTeams".to_string()), warned, "{subject}");
+    }
+}
+
+/// A message seen again with other text (the stored copy of an encrypted invitation, then what it
+/// opened to) is checked again, not given the warnings of the first: the Teams check reads the
+/// text (#3038 review).
+#[test]
+fn a_message_with_other_text_is_checked_again() {
+    let (mut s, _) = imap(vec![Message { body: Body { text: "Encrypted".into(), html: None }, ..mail("Rae Ito", "rae@lumen.example", "sealed") }]);
+    let stored = s.mailbox.messages.get(&id_of(&s, "sealed")).unwrap().clone();
+    assert!(!stored.body_is_kept());
+    assert!(s.sender_warnings(&stored, false).is_empty());
+    let mut opened = Message::clone(&stored);
+    opened.body.text = "Microsoft Teams meeting\r\nClick here to join the meeting<https://login.evil.example/join>\r\n".into();
+    let warned = |w: &Warning| matches!(w, Warning::NotTeams { host } if host == "login.evil.example");
+    assert!(s.sender_warnings(&opened, false).iter().any(warned));
+    assert!(s.sender_warnings(&opened, true).iter().any(warned));
+    assert!(s.sender_warnings(&stored, false).is_empty());
+}
+
+/// A message whose HTML is another of the same length (brought down again, or put back by an
+/// undo) is checked again, its links looked at or not: the Teams check reads the text its HTML
+/// shows (#3038 review).
+#[test]
+fn a_message_with_other_html_of_the_same_length_is_checked_again() {
+    let fake = "<p>Microsoft Teams meeting</p><p>Click here to join the meeting https://login.evil.example/join</p>";
+    let plain = format!("<p>{}</p>", "x".repeat(fake.len() - "<p></p>".len()));
+    assert_eq!(plain.len(), fake.len());
+    let m = Message { body: Body { text: "Hello".into(), html: Some(plain) }, ..mail("Rae Ito", "rae@lumen.example", "lunch") };
+    let (mut s, _) = imap(vec![m]);
+    let stored = s.mailbox.messages.get(&id_of(&s, "lunch")).unwrap().clone();
+    assert!(!stored.body_is_kept());
+    assert!(s.sender_warnings(&stored, false).is_empty());
+    let mut other = Message::clone(&stored);
+    other.body.html = Some(fake.to_string());
+    let warned = |w: &Warning| matches!(w, Warning::NotTeams { host } if host == "login.evil.example");
+    assert!(s.sender_warnings(&other, false).iter().any(warned));
+    assert!(s.sender_warnings(&other, true).iter().any(warned));
+    assert!(!s.sender_warnings(&stored, false).iter().any(warned));
 }
 
 /// AU3-14: a message with more looks than are checked is said to be, so that a deceptive link in

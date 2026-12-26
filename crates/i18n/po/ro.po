@@ -13715,6 +13715,12 @@ msgid "Not Started"
 msgstr "Neînceput"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "Nu este un link Teams."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
@@ -14495,7 +14501,7 @@ msgid "Online Archive – {address}"
 msgstr "Arhivă online – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "Întâlnire online"
@@ -24805,6 +24811,24 @@ msgstr "Această întâlnire a fost anulată de organizator."
 #, fuzzy
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "Calendarul acestei întâlniri este păstrat pe acest computer, care nu poate ști când sunt ocupate alte persoane: se afișează doar calendarul dvs."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "Descrierea acestei întâlniri conține linkuri către mai multe întâlniri Teams, așa că nu există una singură la care să participați. Alegeți-o pe cea corectă din descriere."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+msgstr "Descrierea acestei întâlniri este prea lungă pentru a fi citită în întregime, așa că nu se ia din ea niciun link de participare."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "Linkul de participare la această întâlnire duce la {host}, nu la Teams."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs

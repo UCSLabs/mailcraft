@@ -13696,6 +13696,12 @@ msgid "Not Started"
 msgstr "Başlanmadı"
 
 #. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Not a Teams link."
+msgstr "Bu bir Teams bağlantısı değil."
+
+#. interface
 #: crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Not a date"
@@ -14476,7 +14482,7 @@ msgid "Online Archive – {address}"
 msgstr "Çevrimiçi Arşiv – {address}"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Online meeting"
 msgstr "Çevrimiçi toplantı"
@@ -24758,6 +24764,24 @@ msgstr "Bu toplantı düzenleyicisi tarafından iptal edildi."
 #, fuzzy
 msgid "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
 msgstr "Bu toplantının takvimi diğer kişilerin ne zaman meşgul olduğunu bilemeyen bu bilgisayarda tutulur: yalnızca kendi takviminiz gösterilir."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description has links to more than one Teams meeting, so there is no single one to join. Pick the right one from its description."
+msgstr "Bu toplantının açıklamasında birden fazla Teams toplantısının bağlantısı var, bu yüzden katılınacak tek bir toplantı yok. Doğru olanı açıklamadan seçin."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs
+#, fuzzy
+msgid "This meeting's description is too long to be read in full, so no link to join by is taken from it."
+msgstr "Bu toplantının açıklaması tamamı okunamayacak kadar uzun, bu yüzden ondan katılma bağlantısı alınmıyor."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/calendar/meeting.rs crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "This meeting's join link goes to {host}, not to Teams."
+msgstr "Bu toplantıya katılma bağlantısı Teams'e değil, {host} adresine gidiyor."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
