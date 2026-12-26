@@ -46,17 +46,18 @@ pub fn draft_changes(s: &Session, account: Id, limit: usize) -> (Vec<DraftUp>, u
 /// How many drafts of `account` wait to go up (cheap: nothing is compared).
 pub fn pending(mb: &Mailbox, account: Id) -> usize {
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
-    mb.messages
-        .values()
-        .filter(|m| {
-            m.account == account
-                && m.draft
-                && !m.local_only
-                && !to_be_encrypted(m)
-                && Some(m.folder) != outbox
-                && m.server_draft.as_ref().is_some_and(|d| d.pending)
-        })
-        .count()
+    mb.messages.values().filter(|m| waits_to_go(m, account, outbox)).count()
+}
+
+/// Whether `m` is a draft of `account` whose change waits to go ([`pending`]), `outbox` being the
+/// account's Outbox.
+pub(super) fn waits_to_go(m: &Message, account: Id, outbox: Option<Id>) -> bool {
+    m.account == account
+        && m.draft
+        && !m.local_only
+        && !to_be_encrypted(m)
+        && Some(m.folder) != outbox
+        && m.server_draft.as_ref().is_some_and(|d| d.pending)
 }
 
 /// Whether `m` is to go Encrypted (asked for, or planned at Send): what a server would be given of
