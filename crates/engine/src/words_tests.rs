@@ -688,11 +688,14 @@ mod in_step {
         let mut s = session(&path);
         s.view.search.clear();
         let _ = s.rows();
-        if s.word_index() != crate::WordIndex::Complete {
-            assert!(!s.let_go_of_words());
-            assert_ne!(s.word_index(), crate::WordIndex::Off);
-        }
+        // (The build is on a thread of its own, and could end between any two lines here: it is over
+        // first, and then said to be under way for as long as the test needs it.)
         s.wait_for_word_index();
+        let building = |s: &Session, on| s.words().unwrap().shared.building.store(on, std::sync::atomic::Ordering::Relaxed);
+        building(&s, true);
+        assert!(!s.let_go_of_words());
+        assert_ne!(s.word_index(), crate::WordIndex::Off, "still there");
+        building(&s, false);
         assert!(s.let_go_of_words());
         assert_eq!(s.word_index(), crate::WordIndex::Off);
     }
