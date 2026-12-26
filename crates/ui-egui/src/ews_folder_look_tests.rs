@@ -643,3 +643,46 @@ fn a_refused_piece_does_not_count_as_reading_the_folder() {
     }
     assert_eq!(app.folder_look_tick_at(T0 + 5_000.0), Some(account), "it wasn't read: read now");
 }
+
+/// The owner's Send/Receive waits for the read of the folder on screen to stop when the file is read
+/// again: the account whose public folders are asked for goes in line as the owner's, since that
+/// read's end no longer starts it (#1270 review).
+#[test]
+fn a_send_receive_that_waits_for_the_folder_look_keeps_its_browse_across_a_reload() {
+    for browse in [true, false] {
+        let (mut app, account, projects, _, _jobs) = window();
+        app.session.path = Some("mailbox.mailcraft".into());
+        if browse {
+            let listing = mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 4, ..Default::default() };
+            app.session.public_folders.insert(account, listing);
+        }
+        assert_eq!(show(&mut app, projects, T0), Some(account));
+        assert_eq!(app.start_sync(&json!({"account": account})).unwrap()["pending"], "folderLook");
+        let (mailbox, path) = (app.session.mailbox.clone(), app.session.path.clone());
+        app.session.replace_mailbox(mailbox, path);
+        app.drop_secrets_if_replaced();
+        let line: Vec<_> = app.session.driver.round.queue.iter().copied().collect();
+        assert_eq!(line, if browse { vec![(account, false)] } else { Vec::new() });
+    }
+}
+
+/// The Send/Receive that waited for the folder look can't start once that has stopped (another run
+/// is under way by then): the account whose public folders are asked for keeps its turn (#1270 review).
+#[test]
+fn a_send_receive_that_cant_start_after_the_folder_look_keeps_its_browse_in_line() {
+    for browse in [true, false] {
+        let (mut app, account, projects, _, _jobs) = window();
+        if browse {
+            let listing = mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 4, ..Default::default() };
+            app.session.public_folders.insert(account, listing);
+        }
+        assert_eq!(show(&mut app, projects, T0), Some(account));
+        app.start_sync(&json!({"account": account})).unwrap();
+        let then = app.take_after_folder_look();
+        // (A run is under way that is no read of the folder on screen: the start is turned down.)
+        app.folder_look.running = None;
+        app.start_after_folder_look(then);
+        let line: Vec<_> = app.session.driver.round.queue.iter().copied().collect();
+        assert_eq!(line, if browse { vec![(account, false)] } else { Vec::new() });
+    }
+}

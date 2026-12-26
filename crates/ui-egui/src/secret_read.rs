@@ -225,6 +225,7 @@ impl MailApp {
                 object.insert("secretsAsked".into(), Value::Bool(true));
             }
             if let Err(e) = self.start_sync(&p) {
+                self.browse_keeps_its_turn(&p);
                 self.status(e);
             }
         }
@@ -257,6 +258,26 @@ impl MailApp {
         }
     }
 
+    /// The accounts a Send/Receive asked for with `p` is of: the one it names, or all of them.
+    pub(crate) fn accounts_of_run(&self, p: &Value) -> Vec<Id> {
+        p.get("account").and_then(Value::as_u64).map_or_else(|| self.server_accounts(), |account| vec![account])
+    }
+
+    /// The Send/Receive asked for with `p` couldn't start after all: accounts whose public folders are
+    /// still asked for, and that no run under way reads, get a turn in line, or nothing would read
+    /// them (CodeRabbit on #1270).
+    pub(crate) fn browse_keeps_its_turn(&mut self, p: &Value) {
+        if self.data_removed {
+            return;
+        }
+        let quiet = p.get("quiet").and_then(Value::as_bool).unwrap_or(false);
+        for account in self.accounts_of_run(p).into_iter().rev() {
+            if self.session.public_folders.get(&account).is_some_and(|listing| listing.asked) && !self.public_listing_reading(account) {
+                self.session.driver.round.put_back(account, quiet);
+            }
+        }
+    }
+
     /// Send/Receive started by the owner: when the store might know a sign-in nothing here has,
     /// ask it again (this is the owner's act: a locked store may ask to be unlocked) and hold the
     /// run until it has answered. Gives whether the run was held.
@@ -264,11 +285,7 @@ impl MailApp {
         if p.get("secretsAsked").and_then(Value::as_bool).unwrap_or(false) || p.get("password").is_some() {
             return false;
         }
-        let accounts = match p.get("account").and_then(Value::as_u64) {
-            Some(account) => vec![account],
-            None => self.server_accounts(),
-        };
-        if !accounts.into_iter().any(|a| self.store_may_know(a)) {
+        if !self.accounts_of_run(p).into_iter().any(|a| self.store_may_know(a)) {
             return false;
         }
         self.start_secret_read(false);

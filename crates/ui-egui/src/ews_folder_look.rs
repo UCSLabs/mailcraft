@@ -291,10 +291,17 @@ impl MailApp {
         }
     }
 
+    /// The Send/Receive that waits for a light run to stop, taken out: the mailbox is read again, and
+    /// that run's end won't start it.
+    pub(crate) fn take_after_folder_look(&mut self) -> Option<Value> {
+        self.folder_look.then.take()
+    }
+
     /// The Send/Receive asked for while a light run was under way, now that it has stopped.
     pub(crate) fn start_after_folder_look(&mut self, p: Option<Value>) {
         let Some(p) = p else { return };
         if let Err(e) = self.start_sync(&p) {
+            self.browse_keeps_its_turn(&p);
             self.session.sync_status.clear();
             self.status(e);
         }
