@@ -5795,9 +5795,10 @@ pub(crate) mod rules {
             }
         }
 
-        /// The name Always Move Messages From This Sender gives a rule.
+        /// The name Always Move Messages From This Sender gives a rule, as a rule's name is kept.
         fn always_move_name(sender: &str, folder: &str) -> String {
-            crate::i18n::fmt(tl!("{sender} to {folder}"), &[("sender", sender), ("folder", folder)]).chars().take(mailcraft_model::MAX_NAME).collect()
+            let name = crate::i18n::fmt(tl!("{sender} to {folder}"), &[("sender", sender), ("folder", folder)]);
+            mailcraft_model::clean_name(&name).unwrap_or_default()
         }
 
         /// Fill the builder in for the mail of message `id`'s sender to go to `folder`, for the
@@ -5816,8 +5817,10 @@ pub(crate) mod rules {
                 return;
             }
             self.choose(mb, account);
-            self.name = Self::always_move_name(m.from.display(), &target.name);
-            self.named_for = Some((m.from.display().to_string(), self.name.clone()));
+            // (The sender as names are shown, as `rules.fromMessage` names the rule, #454.)
+            let shown = m.from.shown_name(mailcraft_model::MAX_NAME);
+            self.name = Self::always_move_name(&shown, &target.name);
+            self.named_for = Some((shown, self.name.clone()));
             // By the whole address, as `rules.fromMessage` makes it; a sender's that isn't one is
             // looked for as words.
             // (The address whole: one cut short would be somebody else's.)
@@ -5855,9 +5858,11 @@ pub(crate) mod rules {
                 // a sender's that isn't one is looked for as one text.
                 let kind = if by_address(sender) { When::Person } else { When::From };
                 let cond = Cond { kind, text: sender.to_string(), whole: Some(sender.to_string()), ..Default::default() };
-                let who = if m.from.name.trim().is_empty() { sender.to_string() } else { format!("{} <{sender}>", m.from.display()) };
+                // (The name as names are shown, #454; the address alone when it shows nothing.)
+                let name = mailcraft_names::shown(&m.from.name, mailcraft_model::MAX_NAME);
+                let who = if name.is_empty() { sender.to_string() } else { format!("{name} <{sender}>") };
                 let shown = crate::i18n::fmt(tl!("From {sender}"), &[("sender", &who)]);
-                offers.push(Offer { ticked: false, cond, shown, named: m.from.display().to_string() });
+                offers.push(Offer { ticked: false, cond, shown, named: m.from.shown_name(mailcraft_model::MAX_NAME) });
             }
             // A longer subject is looked for by its start: the rule still finds it, where
             // `rules.add` would refuse it whole.
