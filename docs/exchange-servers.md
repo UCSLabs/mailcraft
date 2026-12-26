@@ -22,17 +22,18 @@ month further away is read alone); when the calendar is read by itself as the ow
 public calendar is read for the same days as the account's own. An older version of MailCraft that
 opens such a mailbox takes a public calendar for one of the account's until its next whole list of
 the account's calendars: until then it may remind of what is in it, and put it in a calendar summary
-for a message. To go back to an older version, untick the public calendars and save the mailbox
-first. Public address books are listed but can't be ticked yet: they come in a later step. Requests
-about the public folder tree carry the `X-AnchorMailbox` and `X-PublicFolderMailbox` routing
-headers, and requests about a ticked calendar's items those of the mailbox that holds them, when the
-server says where they are. Autodiscover is asked at the host of the account's Exchange Web Services
-address and nowhere else: `GetUserSettings` for the hierarchy's two values, then the folder's
-replica list and a second Autodiscover request for its items. A server that doesn't say is asked
-without the headers; one that is busy and says for how long is waited for first. The routing has
-been tried against the stand-in server only. A public folder tree, or a ticked calendar, that turns
-down a sign-in the same run's other requests were answered with fails the listing, or the reading of
-the ticked calendars, only: the password is kept and the rest of the run goes on.
+for a message. To go back to an older version, first untick the public calendars in the Public
+Folders window (hiding a calendar in the calendar list is not enough) and save the mailbox. Public
+address books are listed but can't be ticked yet: they come in a later step. Requests about the
+public folder tree carry the `X-AnchorMailbox` and `X-PublicFolderMailbox` routing headers, and
+requests about a ticked calendar's items those of the mailbox that holds them, when the server says
+where they are. Autodiscover is asked at the host of the account's Exchange Web Services address and
+nowhere else: `GetUserSettings` for the hierarchy's two values, then the folder's replica list and a
+second Autodiscover request for its items. A server that doesn't say is asked without the headers;
+one that is busy and says for how long is waited for first. The routing has been tried against the
+stand-in server only. A public folder tree, or a ticked calendar, that turns down a sign-in the same
+run's other requests were answered with fails the listing, or the reading of the ticked calendars,
+only: the password is kept and the rest of the run goes on.
 
 ## Grommunio
 
