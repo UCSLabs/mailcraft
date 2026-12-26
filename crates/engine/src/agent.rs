@@ -625,6 +625,8 @@ const ACCOUNTS: &[&str] = &[
     "ui.connectMicrosoft",
     "ui.automaticRepliesSignIn",
     "ui.connectFavorites",
+    // Looking up the people of the organisation (#2886): a page that asks for a permission.
+    "ui.connectPeople",
     "ui.allowSharedSend",
     "ui.allowSharedCalendars",
     "ui.allowSync",
@@ -699,6 +701,9 @@ const SETTINGS: &[&str] = &[
     "ui.privateTitles",
     "ui.closeToTray",
     "ui.dockBadge",
+    // Suggestions from the organisation (#2886): turned on, what is typed in a recipient line goes
+    // to Microsoft Graph; an agent never turns that on unasked.
+    "ui.suggestOrganisation",
     "ui.repliesInWindow",
     "ui.attachmentPictures",
     "ui.swipeAction",

@@ -354,6 +354,8 @@ enum Doing {
     ChangingReplies,
     /// Ending every sign-in of the owner's ([`end_sessions`]).
     Sessions,
+    /// Looking up the people a name being typed could be (#2886).
+    People,
 }
 
 impl Doing {
@@ -371,6 +373,7 @@ impl Doing {
             Doing::Rules => "rules",
             Doing::Replies | Doing::ChangingReplies => "automatic replies",
             Doing::Sessions => "sign-ins",
+            Doing::People => "people",
         }
     }
 }
@@ -875,6 +878,7 @@ fn refusal(doing: Doing, reply: &Reply, sent: &[&str], now: Timestamp) -> NetErr
                 Doing::Replies => "this account may not read its automatic replies through Microsoft Graph",
                 Doing::ChangingReplies => "this account may not change its automatic replies through Microsoft Graph",
                 Doing::Sessions => "this account may not end its sign-ins through Microsoft Graph",
+                Doing::People => "this account may not look people up through Microsoft Graph",
             };
             NetError::Forbidden(format!("{what}{}", code()))
         }
@@ -2458,6 +2462,11 @@ mod recategorize;
 
 mod settings;
 pub use settings::{MailboxSettings, WorkingHours, mailbox_settings};
+
+mod directory;
+pub use directory::{MAX_SUGGESTED, MAX_TYPED, find_people, search_text};
+#[cfg(test)]
+mod directory_tests;
 
 mod auto_replies;
 pub use auto_replies::{automatic_replies, set_automatic_replies};

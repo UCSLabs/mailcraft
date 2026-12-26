@@ -26,6 +26,7 @@ const TASKS: &str = "https://graph.microsoft.com/Tasks.ReadWrite";
 const SETTINGS_WRITE: &str = "https://graph.microsoft.com/MailboxSettings.ReadWrite";
 const FAVORITES: [&str; 2] = ["https://graph.microsoft.com/MailboxConfigItem.Read", "https://graph.microsoft.com/Mail.ReadBasic"];
 const GROUPS: &str = "https://graph.microsoft.com/Group.Read.All";
+const PEOPLE: &str = "https://graph.microsoft.com/People.Read";
 
 fn oauth() -> OAuth {
     OAuth { provider: OAuthProvider::Microsoft, client_id: "client-1".into(), ..Default::default() }
@@ -113,7 +114,7 @@ fn the_phones_page_asks_for_the_shared_mailboxes_it_reads_and_nothing_it_keeps_n
 }
 
 #[test]
-fn one_approval_is_exactly_what_the_pages_ask_the_favorites_reading_groups_and_ending_sessions() {
+fn one_approval_is_exactly_what_the_pages_ask_the_favorites_reading_groups_ending_sessions_and_people() {
     let mut asked = BTreeSet::new();
     for resource in [Resource::Mail, Resource::Graph, Resource::GraphMail] {
         for page in [Endpoints::for_resource(&oauth(), resource), Endpoints::for_resource_without_sync(&oauth(), resource)] {
@@ -129,6 +130,9 @@ fn one_approval_is_exactly_what_the_pages_ask_the_favorites_reading_groups_and_e
     asked.insert(GROUPS.to_string());
     // (Ending every session, which only an administrator can allow: asked for on its own page.)
     asked.insert(MICROSOFT_GRAPH_END_SESSIONS.to_string());
+    // (Reading people, for the suggestions from the organisation: asked for when the owner turns
+    // them on, #2886.)
+    asked.insert(PEOPLE.to_string());
     assert_eq!(words(&admin_scope()), asked);
 }
 
