@@ -63,6 +63,7 @@ use mailcraft_ui_egui::ews_mail::{EwsFetchJob, EwsJob};
 
 /// What the run says when the secure connection could not be had for a reason the owner can't
 /// answer (an expired certificate, one for another server): in words with nothing of the certificate.
+/// The transport's own reason, when it has one, takes its place ([`Transport::tls_problem`]).
 const NO_SECURE_LINE: &str = "Couldn't set up a secure connection with the server";
 
 /// Why the sign-in could not be had, in words for the run's last line.
@@ -105,6 +106,10 @@ pub(crate) struct Transport {
     trusted: String,
     /// Why the server's certificate was not accepted, when that is what stopped an exchange.
     stopped_at: Mutex<Option<CertificateProblem>>,
+    /// Why the secure connection could not be had, in the transport's words, when that is what
+    /// stopped the run: a server whose suites are all ones MailCraft doesn't use says so (#977),
+    /// and that line takes the place of [`NO_SECURE_LINE`]'s.
+    tls_stopped: Mutex<Option<String>>,
     /// The key NTLM signs in with, when the user name and password can be sent that way.
     ntlm: Option<NtlmCredentials>,
     sign_in: Mutex<SignIn>,
@@ -130,6 +135,7 @@ impl Transport {
         Self {
             trusted: trusted.trim().to_owned(),
             stopped_at: Mutex::new(None),
+            tls_stopped: Mutex::new(None),
             ntlm: None,
             sign_in: Mutex::new(SignIn::default()),
             auth_problem: Mutex::new(None),
@@ -147,6 +153,13 @@ impl Transport {
     /// What the certificate question is, when the run was stopped by one.
     pub(crate) fn problem(&self) -> Option<CertificateProblem> {
         self.stopped_at.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    }
+
+    /// Why the secure connection could not be had, in the transport's words, when that is what
+    /// stopped the run: a server that offers only suites MailCraft doesn't use is told as such
+    /// (#977), rather than as a certificate nobody trusts.
+    pub(crate) fn tls_problem(&self) -> Option<String> {
+        self.tls_stopped.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
     /// How the run signed in, `basic` or `ntlm`, once the server has said; `None` before.
@@ -464,7 +477,12 @@ impl Transport {
                 *self.stopped_at.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(*problem);
                 TransportError::Tls
             }
-            NetError::Tls { .. } => TransportError::Tls,
+            // (The reason is kept: it may be a server with no suite in common, which is worth
+            // saying in its own words, #977.)
+            NetError::Tls { reason, .. } => {
+                *self.tls_stopped.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(reason.to_string());
+                TransportError::Tls
+            }
             NetError::Connect { .. } => TransportError::Unreachable,
             // (One answer past the limit is that message's own fault, not the server being out of reach.)
             too_long if mailcraft_net::https::is_too_long(&too_long) => TransportError::BodyTooLarge,
@@ -487,7 +505,7 @@ impl HttpExchange for Transport {
 /// The last piece of a run, with the certificate question in it when a certificate stopped the run:
 /// the fingerprint of one the owner may be asked about, else the words that it can't be trusted. The
 /// line the run wrote for the secure connection that failed is replaced, not added to.
-pub(crate) fn settled(mut piece: EwsMailResult, problem: Option<&CertificateProblem>, auth: Option<AuthProblem>) -> EwsMailResult {
+pub(crate) fn settled(mut piece: EwsMailResult, problem: Option<&CertificateProblem>, tls: Option<&str>, auth: Option<AuthProblem>) -> EwsMailResult {
     // A sign-in that could not be had is told in words, and is no password to ask for again.
     if let Some(auth) = auth.filter(|_| !piece.partial) {
         piece.auth_refused = false;
@@ -498,7 +516,20 @@ pub(crate) fn settled(mut piece: EwsMailResult, problem: Option<&CertificateProb
         }
         return piece;
     }
-    let Some(problem) = problem.filter(|_| !piece.partial) else { return piece };
+    let Some(problem) = problem.filter(|_| !piece.partial) else {
+        // No certificate question: the transport's own reason for a secure connection that failed
+        // takes the place of the one line that only names the certificate, so that a server whose
+        // suites are all ones MailCraft doesn't use is told as that (#977).
+        if let Some(tls) = tls.filter(|_| !piece.partial) {
+            piece.errors.retain(|line| line != NO_SECURE_LINE);
+            piece.whole = false;
+            if !piece.errors.iter().any(|line| line == tls) {
+                piece.errors.insert(0, tls.to_owned());
+                piece.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
+            }
+        }
+        return piece;
+    };
     piece.errors.retain(|line| line != NO_SECURE_LINE);
     piece.whole = false;
     if problem.can_be_trusted() {
@@ -511,7 +542,12 @@ pub(crate) fn settled(mut piece: EwsMailResult, problem: Option<&CertificateProb
 }
 
 /// The same for a batch fetched: no question can be asked from there, so it is told in words.
-pub(crate) fn settled_fetch(mut result: GraphFetchResult, problem: Option<&CertificateProblem>, auth: Option<AuthProblem>) -> GraphFetchResult {
+pub(crate) fn settled_fetch(
+    mut result: GraphFetchResult,
+    problem: Option<&CertificateProblem>,
+    tls: Option<&str>,
+    auth: Option<AuthProblem>,
+) -> GraphFetchResult {
     if let Some(auth) = auth {
         result.errors.insert(0, format!("Couldn't download the messages from the server: {}", auth.words()));
         return result;
@@ -519,6 +555,9 @@ pub(crate) fn settled_fetch(mut result: GraphFetchResult, problem: Option<&Certi
     if let Some(problem) = problem {
         result.errors.retain(|line| !line.ends_with(NO_SECURE_LINE));
         result.errors.insert(0, format!("Couldn't download the messages from the server: {problem}"));
+    } else if let Some(tls) = tls {
+        result.errors.retain(|line| !line.ends_with(NO_SECURE_LINE));
+        result.errors.insert(0, format!("Couldn't download the messages from the server: {tls}"));
     }
     result
 }
@@ -528,6 +567,7 @@ pub(crate) fn settled_fetch(mut result: GraphFetchResult, problem: Option<&Certi
 pub(crate) fn settled_directory(
     mut result: EwsDirectoryResult,
     problem: Option<&CertificateProblem>,
+    tls: Option<&str>,
     auth: Option<AuthProblem>,
 ) -> EwsDirectoryResult {
     if let Some(auth) = auth {
@@ -540,7 +580,16 @@ pub(crate) fn settled_directory(
         }
         return result;
     }
-    let Some(problem) = problem else { return result };
+    let Some(problem) = problem else {
+        if let Some(tls) = tls {
+            result.errors.retain(|line| line != NO_SECURE_LINE);
+            if !result.errors.iter().any(|line| line == tls) {
+                result.errors.insert(0, tls.to_owned());
+                result.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
+            }
+        }
+        return result;
+    };
     result.errors.retain(|line| line != NO_SECURE_LINE);
     if problem.can_be_trusted() {
         result.untrusted = problem.info().fingerprint.clone();
@@ -682,7 +731,7 @@ pub(crate) fn run_mail_following(
     let mut pause = |ms: u32| wait(cancel, ms);
     let mut lap = Lap::start(transport.requests_asked());
     crate::block_on::block_on(mailcraft_ews::sync_mail_following(&client, &transport, request, cancel, &mut pause, on_screen, &mut |piece| {
-        let mut piece = settled(piece, transport.problem().as_ref(), transport.auth_problem());
+        let mut piece = settled(piece, transport.problem().as_ref(), transport.tls_problem().as_deref(), transport.auth_problem());
         piece.timings = lap.take(phase_of(request.inbox_pass, &piece, lap.phase), transport.requests_asked());
         // How it signed in: File › Info says so.
         if let Some(scheme) = transport.scheme_name() {
@@ -718,7 +767,7 @@ pub(crate) fn run_fetch_with(request: &EwsFetchRequest, password: &str, cancel: 
     let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
     let mut pause = |ms: u32| wait(cancel, ms);
     let result = crate::block_on::block_on(mailcraft_ews::fetch_messages(&client, &transport, request, cancel, &mut pause));
-    settled_fetch(result, transport.problem().as_ref(), transport.auth_problem())
+    settled_fetch(result, transport.problem().as_ref(), transport.tls_problem().as_deref(), transport.auth_problem())
 }
 
 /// Looks names up in the address list of an Exchange server account on a thread of its own
@@ -1001,7 +1050,7 @@ pub(crate) fn run_calendar_with(request: &EwsDirectoryRequest, password: &str, c
     let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
     let mut pause = |ms: u32| wait(cancel, ms);
     let result = crate::block_on::block_on(mailcraft_ews::sync_directory(&client, &transport, request, cancel, &mut pause));
-    let mut result = settled_directory(result, transport.problem().as_ref(), transport.auth_problem());
+    let mut result = settled_directory(result, transport.problem().as_ref(), transport.tls_problem().as_deref(), transport.auth_problem());
     if let Some(scheme) = transport.scheme_name() {
         scheme.clone_into(&mut result.signed_in_with);
     }
