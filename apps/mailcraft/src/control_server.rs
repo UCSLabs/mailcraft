@@ -11,11 +11,16 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 use mailcraft_ui_egui::ControlRequest;
+use mailcraft_ui_egui::control::unanswered;
 use serde_json::{Value, json};
+
+/// How long the window's answer to a request is waited for, before the connection is told that none
+/// came ([`unanswered`]) and its next request is read.
+const ANSWER_WAIT: Duration = Duration::from_secs(60);
 
 /// Longer request lines are refused (and the connection closed).
 const MAX_LINE: usize = 1 << 20;
@@ -107,12 +112,24 @@ pub(crate) fn keys_match(given: &str, key: &str) -> bool {
 }
 
 pub(crate) fn serve_on(listener: TcpListener, ctx: egui::Context, key: String, first: Duration, agents_only: bool) -> Receiver<ControlRequest> {
+    serve_waiting(listener, ctx, key, Waits { first, answer: ANSWER_WAIT }, agents_only)
+}
+
+/// How long the server waits: for a connection's first authorised request, and for the window's
+/// answer to a request.
+#[derive(Clone, Copy)]
+pub(crate) struct Waits {
+    pub first: Duration,
+    pub answer: Duration,
+}
+
+pub(crate) fn serve_waiting(listener: TcpListener, ctx: egui::Context, key: String, waits: Waits, agents_only: bool) -> Receiver<ControlRequest> {
     let (tx, rx) = channel::<ControlRequest>();
     let key: Arc<str> = key.into();
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let (tx, ctx, key) = (tx.clone(), ctx.clone(), key.clone());
-            std::thread::spawn(move || serve(stream, tx, ctx, &key, first, agents_only));
+            std::thread::spawn(move || serve(stream, tx, ctx, &key, waits, agents_only));
         }
     });
     rx
@@ -183,11 +200,11 @@ fn discard_rest_of_line(r: &mut BufReader<Timed>) {
     }
 }
 
-fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key: &str, first: Duration, agents_only: bool) {
+fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key: &str, waits: Waits, agents_only: bool) {
     let Ok(read) = stream.try_clone() else { return };
     let mut out = stream;
     // One overall deadline from accept to the first authorised request; after it, none.
-    let mut reader = BufReader::new(Timed { s: read, deadline: Some(Instant::now() + first) });
+    let mut reader = BufReader::new(Timed { s: read, deadline: Some(Instant::now() + waits.first) });
     let mut authorised = false;
     // The key an `auth` request gave this connection.
     let mut conn_key: Option<String> = None;
@@ -271,11 +288,13 @@ fn serve(stream: TcpStream, tx: Sender<ControlRequest>, ctx: egui::Context, key:
             Some(a) => req.from_agent(mailcraft_ui_egui::control::agent_allow(a)),
             None => req,
         };
+        let ticket = req.ticket().clone();
         if tx.send(req).is_err() {
+            let _ = reply(unanswered(&ticket, true));
             break;
         }
         ctx.request_repaint();
-        let r = rrx.recv_timeout(Duration::from_secs(60)).unwrap_or_else(|_| json!({"ok": false, "error": "timeout"}));
+        let r = rrx.recv_timeout(waits.answer).unwrap_or_else(|why| unanswered(&ticket, why == RecvTimeoutError::Disconnected));
         if !reply(r) {
             break;
         }

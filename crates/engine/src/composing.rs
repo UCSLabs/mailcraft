@@ -61,6 +61,20 @@ impl Session {
         true
     }
 
+    /// `result` is what a command answered that an agent or a script ran with `params` through the
+    /// window's control channel. A message it began with something written in it counts as
+    /// unchanged, since nobody has touched it since, but its text is nowhere else: it is marked ([`Compose::begun`]), so that nothing that closes it drops it.
+    pub fn note_begun(&mut self, params: &Value, result: &Value) {
+        let Some(id) = result.get("compose").and_then(Value::as_u64) else { return };
+        let written = |key: &str| params.get(key).and_then(Value::as_str).is_some_and(|text| !text.trim().is_empty());
+        if !["to", "cc", "bcc", "subject", "body", "mailto"].iter().any(|key| written(key)) {
+            return;
+        }
+        if let Some(c) = self.compose.iter_mut().chain(self.composing.iter_mut()).find(|c| c.id == id && c.draft.is_none()) {
+            c.begun = true;
+        }
+    }
+
     /// Close every message being written, without saving any (all the mailbox's data is removed).
     pub fn close_all_composing(&mut self) {
         self.compose = None;

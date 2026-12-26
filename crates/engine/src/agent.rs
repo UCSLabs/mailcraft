@@ -91,6 +91,35 @@ impl Class {
     }
 }
 
+/// Why a request was never answered with what came of it, as the control channel's `reason` says
+/// it: a caller tells these apart by the code, never by the words. A refusal (the owner's no, the
+/// gate's, the command's own error) has none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unanswered {
+    /// The window didn't take the request in: it was not carried out, and won't be.
+    NotTakenIn,
+    /// The window took it in, or may have: it may have been carried out.
+    MaybeDone,
+    /// The owner didn't answer the question about it in time: it was not carried out.
+    OwnerSilent,
+}
+
+impl Unanswered {
+    pub const ALL: [Unanswered; 3] = [Unanswered::NotTakenIn, Unanswered::MaybeDone, Unanswered::OwnerSilent];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Unanswered::NotTakenIn => "notTakenIn",
+            Unanswered::MaybeDone => "maybeDone",
+            Unanswered::OwnerSilent => "ownerSilent",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Unanswered> {
+        Unanswered::ALL.into_iter().find(|u| u.as_str() == s)
+    }
+}
+
 /// A command's class for agents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {

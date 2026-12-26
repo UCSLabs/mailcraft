@@ -20,6 +20,7 @@
 use std::borrow::Cow;
 use std::sync::mpsc::Sender;
 
+use mailcraft_engine::agent::Unanswered;
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -31,12 +32,64 @@ pub struct ControlRequest {
     /// From an agent (the MCP bridge marks its requests), with what the owner allowed it in
     /// advance; `None`: the owner's own script.
     pub agent: Option<Vec<mailcraft_engine::agent::Class>>,
+    /// Whether the window took it in, or its caller stopped waiting first ([`Ticket`]).
+    ticket: Ticket,
 }
+
+/// What became of a request between its caller and the window, so that the caller's answer is true:
+/// the window carries it out only if it takes it in ([`Ticket::take`]) before the caller stops
+/// waiting ([`Ticket::give_up`]), and whichever comes first is the only one. A window that comes to
+/// it later leaves it alone: the caller was told that it wasn't carried out, and may have asked
+/// again, or done something else.
+#[derive(Clone, Default)]
+pub struct Ticket(std::sync::Arc<std::sync::OnceLock<bool>>);
+
+impl Ticket {
+    /// The window takes the request in: `false` when its caller stopped waiting, and it is not to be
+    /// carried out.
+    pub fn take(&self) -> bool {
+        *self.0.get_or_init(|| true)
+    }
+
+    /// The caller stops waiting: `true` when the window hadn't taken the request in, and never will.
+    pub fn give_up(&self) -> bool {
+        !*self.0.get_or_init(|| false)
+    }
+}
+
+/// What the control channel answers when the window didn't: `ticket` is the request's, `closed`
+/// whether MailCraft closed (else the time it waits went by). It says whether the request was, or
+/// may have been, carried out; of a window that is still there also by a code ([`Unanswered`]),
+/// for a caller to act on. (Closing puts what was being written in Drafts itself.)
+pub fn unanswered(ticket: &Ticket, closed: bool) -> Value {
+    let not_taken_in = ticket.give_up();
+    let error = match (closed, not_taken_in) {
+        (false, true) => "timeout: MailCraft's window didn't take the request in within 60 s. It was not carried out, and won't be",
+        (false, false) => {
+            "timeout: MailCraft took the request in and hasn't answered for 60 s. It may have been carried out, or still be: look before you ask again"
+        }
+        (true, true) => NOT_BEFORE_CLOSING,
+        (true, false) => "MailCraft closed before it answered: the request may have been carried out. Look before you ask again",
+    };
+    let mut answer = json!({"ok": false, "error": error});
+    if !closed {
+        answer["reason"] = json!(if not_taken_in { Unanswered::NotTakenIn } else { Unanswered::MaybeDone }.as_str());
+    }
+    answer
+}
+
+/// What a request that the window hadn't taken in when it closed is answered.
+pub(crate) const NOT_BEFORE_CLOSING: &str = "MailCraft closed before it took the request in: it was not carried out";
 
 impl ControlRequest {
     pub fn new(method: impl Into<String>, params: Value) -> (Self, std::sync::mpsc::Receiver<Value>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        (Self { method: method.into(), params, reply: tx, agent: None }, rx)
+        (Self { method: method.into(), params, reply: tx, agent: None, ticket: Ticket::default() }, rx)
+    }
+
+    /// The request's [`Ticket`], for its caller and for the window.
+    pub fn ticket(&self) -> &Ticket {
+        &self.ticket
     }
 
     /// The same request, as an agent's that was allowed `allow`.

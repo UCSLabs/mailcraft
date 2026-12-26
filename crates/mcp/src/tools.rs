@@ -704,6 +704,22 @@ pub fn call_tool(b: &mut dyn Backend, pol: &Policy, name: &str, a: &Value) -> To
                 fields.extend(said);
             }
             let r = exec(b, "compose.send", send);
+            // The window didn't answer, or its owner didn't: the message goes to Drafts rather than
+            // nowhere, and stays open when it can't be put there (it was sent after all, or the
+            // window is still busy).
+            if let Err(why) = &r
+                && b.unanswered().is_some()
+            {
+                return match exec(b, "compose.saveDraft", this.clone()) {
+                    Ok(_) => {
+                        let _ = exec(b, "compose.close", this);
+                        ToolResult::error(format!("{why}. The message is in Drafts"))
+                    }
+                    Err(_) => ToolResult::error(format!(
+                        "{why}. The message is still open in MailCraft (in Drafts, if MailCraft closed), unless it was sent"
+                    )),
+                };
+            }
             if r.is_err() {
                 // Nothing half-written is left open.
                 let _ = exec(b, "compose.close", this);

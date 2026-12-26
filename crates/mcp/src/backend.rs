@@ -7,6 +7,7 @@ use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::time::Duration;
 
+use mailcraft_engine::agent::Unanswered;
 use serde_json::{Value, json};
 
 /// Something that answers control-channel methods (`engine.execute`, `mailbox.inspect`,
@@ -14,6 +15,11 @@ use serde_json::{Value, json};
 pub trait Backend {
     /// Call one method. `Ok` carries the `result`, `Err` the error message.
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String>;
+    /// Why the last call failed, when it was never answered with what came of it: the error is no
+    /// refusal then.
+    fn unanswered(&self) -> Option<Unanswered> {
+        None
+    }
     /// True when a real UI is attached (`ui.screenshot`, `ui.click`, dialogs… work).
     fn has_ui(&self) -> bool;
     /// Short human description ("headless", "connected to 127.0.0.1:7981").
@@ -50,6 +56,8 @@ pub struct Remote {
     /// `agent` field, set here and never from a tool's arguments: the app knows the request is
     /// an agent's, and asks the owner about the rest.
     allow: Vec<mailcraft_engine::agent::Class>,
+    /// See [`Backend::unanswered`].
+    unanswered: Option<Unanswered>,
 }
 
 /// The control key: `env` (`MAILCRAFT_CONTROL_KEY`) when set, else the app's key file for
@@ -147,7 +155,17 @@ impl Remote {
     }
 
     fn connect_with(addr: &str, find_key: KeyFinder) -> std::io::Result<Self> {
-        let mut r = Self { addr: addr.to_string(), conn: None, next_id: 1, send_key: false, key: None, verified: false, find_key, allow: Vec::new() };
+        let mut r = Self {
+            addr: addr.to_string(),
+            conn: None,
+            next_id: 1,
+            send_key: false,
+            key: None,
+            verified: false,
+            find_key,
+            allow: Vec::new(),
+            unanswered: None,
+        };
         r.reconnect()?;
         if let Some(w) = r.key_warning() {
             log::warn!("{w}");
@@ -297,7 +315,10 @@ impl Remote {
                 Ok(()) if self.send_key && !self.verified => match self.authenticate() {
                     Ok(()) => Ok(()),
                     Err(Auth::Io(e)) => Err(e),
-                    Err(Auth::Refused(why)) => return Err(why),
+                    Err(Auth::Refused(why)) => {
+                        self.unanswered = Some(Unanswered::NotTakenIn);
+                        return Err(why);
+                    }
                 },
                 other => other,
             };
@@ -314,12 +335,14 @@ impl Remote {
                 Err(Trip::NotSent(e)) => {
                     self.conn = None;
                     if !first {
+                        self.unanswered = Some(Unanswered::NotTakenIn);
                         return Err(unreachable(&self.addr, e));
                     }
                     first = false;
                 }
                 Err(Trip::Lost(e)) => {
                     self.conn = None;
+                    self.unanswered = Some(Unanswered::MaybeDone);
                     return Err(format!(
                         "the MailCraft app at {} did not answer ({e}): it may have run the request, so it was not sent again; look at the app before trying again",
                         self.addr
@@ -339,6 +362,7 @@ impl Backend for Remote {
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
         let id = self.next_id;
         self.next_id += 1;
+        self.unanswered = None;
         let unauthorized = |v: &Value| v.get("error").and_then(Value::as_str) == Some("unauthorized");
         let mut v = self.exchange(id, method, &params)?;
         if unauthorized(&v) && self.send_key {
@@ -361,8 +385,13 @@ impl Backend for Remote {
                 |w| format!("unauthorized: {w}"),
             ))
         } else {
+            self.unanswered = v.get("reason").and_then(Value::as_str).and_then(Unanswered::parse);
             Err(v.get("error").and_then(Value::as_str).unwrap_or("unknown error").to_string())
         }
+    }
+
+    fn unanswered(&self) -> Option<Unanswered> {
+        self.unanswered
     }
 
     fn has_ui(&self) -> bool {

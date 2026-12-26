@@ -112,6 +112,9 @@ pub mod compose;
 #[cfg(test)]
 mod confirm_ids_tests;
 pub mod control;
+mod control_leaving;
+#[cfg(test)]
+mod control_leaving_tests;
 #[cfg(test)]
 mod copy_to_folder_tests;
 pub mod credits;
@@ -7608,7 +7611,7 @@ impl MailApp {
     fn report_dirty(&self) {
         if let Some(f) = &self.services.on_dirty {
             // (A message being written keeps its changes to itself until it is saved to Drafts.)
-            f((self.session.dirty && self.session.rev() != self.saved_rev) || self.session.all_composing().any(|c| c.dirty));
+            f((self.session.dirty && self.session.rev() != self.saved_rev) || self.session.all_composing().any(|c| c.dirty || c.begun));
         }
     }
 
@@ -7623,7 +7626,7 @@ impl MailApp {
     /// message an agent is writing doesn't become the owner's by being saved (#577).
     pub(crate) fn draft_autosave_tick(&mut self, ctx: &egui::Context) {
         const EVERY_SECS: i64 = 5 * 60;
-        let due: Vec<u64> = self.session.all_composing().filter(|c| c.dirty).map(|c| c.id).collect();
+        let due: Vec<u64> = self.session.all_composing().filter(|c| c.dirty || c.begun).map(|c| c.id).collect();
         if due.is_empty() {
             // The five minutes start again with the next change.
             self.draft_saved_at = None;
@@ -8170,6 +8173,7 @@ impl MailApp {
     /// already, [`MailApp::close_requested`]: what is left is what changed since, a short one).
     /// `Err` says why the mailbox couldn't be saved.
     pub fn save_on_exit(&mut self) -> Result<(), String> {
+        self.answer_before_leaving();
         // Its data was removed from this computer: writing now would bring some of it back.
         // And a window that was still opening its mailbox has nothing to write.
         if self.data_removed || self.opening.is_some() {
@@ -8206,9 +8210,15 @@ impl MailApp {
     fn drain_control(&mut self, ctx: &egui::Context) {
         let Some(rx) = self.control_rx.take() else { return };
         while let Ok(req) = rx.try_recv() {
+            // Its caller stopped waiting, and was told that it wasn't carried out.
+            if !req.ticket().take() {
+                log::info!("control: a request whose caller stopped waiting is left alone");
+                continue;
+            }
             let reply = req.reply.clone();
             match control::handle(self, ctx, &req) {
                 control::Outcome::Done(v) => {
+                    self.note_written(&req, &v);
                     let _ = reply.send(v);
                 }
                 control::Outcome::Screenshot { path, inline } => {

@@ -159,7 +159,7 @@ an agent's ([control protocol](control-protocol.md#agents)), and the app asks th
 needs them, over the window: "An agent wants to send "Re: Invoice" to someone@example.org with 1
 attachment (report.pdf)." with Send and Don't Send (or Delete, Allow), Don't being the default
 (Enter and Escape say no). The command runs only on the owner's yes; no answer in 50 seconds is a
-no. While the question is up, no click or key from the control channel reaches the window.
+no (a message to be sent is then in Drafts). While the question is up, no click or key from the control channel reaches the window.
 
 **Whom the gate binds.** An agent that reaches MailCraft only through MCP. The control channel
 takes a request without the bridge's `agent` marking for the owner's own script, and runs it
@@ -275,7 +275,7 @@ app's Send/Receive) delivers it.
 | `list_messages` | a folder's list, optionally searched (`from:`, `has:attachment`, `is:unread`, dates…); the window's folder, search and selection stay as they are. The folder is an id, a standard folder's kind (`inbox`, `sent`, `drafts`, `deleted`, `junk`, `archive`, `outbox`), which works whatever the mailbox's language calls it, or a path of the names `list_folders` shows. A kind is of the account `account` names, else of the account the window shows, and comes before a folder of the owner's own called that, which is still reached by its id or its full path. A path without `account` is looked for in the account the window shows before any other. `account` goes with `folder`: an account that is there, whose folder it has to be, and on its own it is refused rather than left unused (#1200). `unsearched` counts the messages a search had no time to read the text of: not listed, and not known not to match; a narrower search reads them. A row whose `snippet` there was no time to read has `snippetUnread` |
 | `read_message` | one message in full, with `authentication` (SPF, DKIM, DMARC as its server says) |
 | `save_attachment` | one attachment's bytes, as base64 `data` (or written inside `--files` when `path` names a new file there) |
-| `send_message` | write and send a new message (`confirmed`, `moveToBcc`: past a send warning, headless only) |
+| `send_message` | write and send a new message (`confirmed`, `moveToBcc`: past a send warning, headless only); when the window doesn't answer the send, or the owner doesn't answer the question about it in time, the message is saved to Drafts; when the owner says no, it is closed and not kept |
 | `list_events` / `list_contacts` / `list_tasks` | the calendar between two days (`calendars` names which calendars, shown or not; an event's `uid` is text from an invitation, framed as untrusted); people and to-dos of every account, whichever one the window shows, unless `account` names one (`all`, `here` or an account's id: for people, one whose contacts are read from its server; for to-dos, one with To Do; another is refused) |
 | `parity` | feature coverage |
 | `status` | whether the mailbox is open; while the window still opens it at launch, every other tool is answered "the mailbox is still opening" |

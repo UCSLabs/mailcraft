@@ -39,6 +39,8 @@ mod clipboard_mime;
 #[cfg(test)]
 mod control_challenge_flow;
 mod control_server;
+#[cfg(test)]
+mod control_unanswered_tests;
 mod dav_find;
 #[cfg(test)]
 mod dav_find_flow;
@@ -123,6 +125,8 @@ mod quit_macos;
 mod rules_job_tests;
 mod secrets;
 mod self_update;
+#[cfg(test)]
+mod send_unanswered_flow;
 mod sender_images;
 #[cfg(test)]
 mod settings_unread_tests;
