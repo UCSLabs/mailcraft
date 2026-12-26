@@ -2977,13 +2977,13 @@ mod event {
             items.push(bar::Item {
                 plain: true,
                 checked: self.importance == Importance::High,
-                ..item("importanceHigh", crate::icons::high_importance(self.importance == Importance::High), tl!("High Importance"), 3, 6)
+                ..item("importanceHigh", "importanceHigh", tl!("High Importance"), 3, 6)
             });
             // (The one that is wanted least of all the row: the first to go behind `…`.)
             items.push(bar::Item {
                 plain: true,
                 checked: self.importance == Importance::Low,
-                ..item("importanceLow", crate::icons::low_importance(self.importance == Importance::Low), tl!("Low Importance"), 3, 8)
+                ..item("importanceLow", "importanceLow", tl!("Low Importance"), 3, 8)
             });
             if organizes {
                 // A Teams meeting is made by the calendar's server: where there is none to make

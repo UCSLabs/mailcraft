@@ -457,14 +457,14 @@ impl Pen<'_> {
     }
 }
 
-/// The drawing on a button that makes something of high importance: red once it is on, else grey.
-pub(crate) fn high_importance(on: bool) -> &'static str {
-    if on { "highImportance" } else { "highImportanceOff" }
-}
-
-/// The drawing on a button that makes something of low importance: coloured once it is on, else grey.
-pub(crate) fn low_importance(on: bool) -> &'static str {
-    if on { "lowImportance" } else { "lowImportanceOff" }
+/// The drawing on a message row's flag button: what the message has, so that one that isn't flagged
+/// never looks as if it were.
+pub(crate) fn row_flag(flag: mailcraft_model::FlagStatus) -> &'static str {
+    match flag {
+        mailcraft_model::FlagStatus::Flagged => "flag",
+        mailcraft_model::FlagStatus::Complete => "complete",
+        mailcraft_model::FlagStatus::None => "flagOff",
+    }
 }
 
 /// Paint icon `name` into `r`, drawn on a 20-unit grid in one stroke.
@@ -594,6 +594,7 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.fill_shape((8.0, 7.0), &[(4.5, 3.5), (16.0, 3.5), (12.5, 7.5), (16.0, 11.5), (4.5, 11.5)], red);
             pen.line(&[(4.5, 2.5), (4.5, 17.5)]);
         }
+        // (On a button for a message that isn't flagged: grey, so its colour says that one is.)
         "flagOff" => {
             pen.fill_shape((8.0, 7.0), &[(4.5, 3.5), (16.0, 3.5), (12.5, 7.5), (16.0, 11.5), (4.5, 11.5)], quiet);
             pen.line_c(&[(4.5, 2.5), (4.5, 17.5)], quiet);
@@ -753,16 +754,13 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.line_c(&[(10.0, 7.0), (10.0, 11.0)], red);
             pen.fcircle(10.0, 13.75, 1.0, red);
         }
-        // (The "Off" of these is a button that is not on: grey, so its colour says it is.)
-        "highImportance" | "importanceHigh" | "highImportanceOff" => {
-            let ink = if name == "highImportanceOff" { quiet } else { red };
-            pen.frect_r(9.0, 2.5, 11.0, 12.5, 1.0, ink);
-            pen.fcircle(10.0, 15.75, 1.25, ink);
+        "highImportance" | "importanceHigh" => {
+            pen.frect_r(9.0, 2.5, 11.0, 12.5, 1.0, red);
+            pen.fcircle(10.0, 15.75, 1.25, red);
         }
-        "lowImportance" | "importanceLow" | "lowImportanceOff" => {
-            let ink = if name == "lowImportanceOff" { quiet } else { a };
-            pen.line_c(&[(10.0, 3.0), (10.0, 16.5)], ink);
-            pen.head(10.0, 16.5, 90.0, 4.5, ink);
+        "lowImportance" | "importanceLow" => {
+            pen.line_c(&[(10.0, 3.0), (10.0, 16.5)], a);
+            pen.head(10.0, 16.5, 90.0, 4.5, a);
         }
         "signature" => {
             pen.path()
@@ -1438,10 +1436,8 @@ pub const NAMES: &[&str] = &[
     "warning",
     "highImportance",
     "importanceHigh",
-    "highImportanceOff",
     "lowImportance",
     "importanceLow",
-    "lowImportanceOff",
     "signature",
     "checkNames",
     "close",

@@ -811,23 +811,3 @@ fn a_control_that_stays_on_is_a_check_box_with_its_state() {
     harness.run_steps(3);
     assert_eq!(harness.get_by_role_and_label(Role::Button, "Junk").accesskit_node().toggled(), None);
 }
-
-#[test]
-fn importance_and_follow_up_buttons_are_grey_until_they_are_on() {
-    let mut a = app();
-    a.run("mail.new", json!({})).unwrap();
-    let drawn = |a: &MailApp| {
-        let tab = describe(a);
-        ["compose.highImportance", "compose.lowImportance", "composeFollowUp"]
-            .map(|key| tab.items().find(|item| item.key == key).map(|item| item.icon).unwrap())
-    };
-    assert_eq!(drawn(&a), ["highImportanceOff", "lowImportanceOff", "flagOff"]);
-    a.run("compose.highImportance", json!({})).unwrap();
-    a.run("compose.followUp", json!({"days": 3})).unwrap();
-    assert_eq!(drawn(&a), ["highImportance", "lowImportanceOff", "flag"]);
-    a.run("compose.lowImportance", json!({})).unwrap();
-    a.run("compose.followUp", json!({"clear": true})).unwrap();
-    assert_eq!(drawn(&a), ["highImportanceOff", "lowImportance", "flagOff"]);
-    a.run("compose.lowImportance", json!({})).unwrap();
-    assert_eq!(drawn(&a), ["highImportanceOff", "lowImportanceOff", "flagOff"]);
-}
