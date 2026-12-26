@@ -21,8 +21,9 @@ ahead at a Send/Receive, with the stretch on screen added when both together sta
 month further away is read alone); when the calendar is read by itself as the owner moves (#1274), a
 public calendar is read for the same days as the account's own. An older version of MailCraft that
 opens such a mailbox takes a public calendar for one of the account's until its next whole list of
-the account's calendars, and may remind of what is in it until then. Public address books are listed
-but can't be ticked yet: they come in a later step. Requests about the public folder tree carry the
+the account's calendars: until then it may remind of what is in it, and put it in a calendar summary
+for a message. To go back to an older version, untick the public calendars and save the mailbox
+first. Public address books are listed but can't be ticked yet: they come in a later step. Requests about the public folder tree carry the
 `X-AnchorMailbox` and `X-PublicFolderMailbox` routing headers, and requests about a ticked
 calendar's items those of the mailbox that holds them, when the server says where they are.
 Autodiscover is asked at the host of the account's Exchange Web Services address and nowhere else:
