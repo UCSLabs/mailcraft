@@ -84,7 +84,7 @@ use mailcraft_model::{FlagStatus, Importance, Message, shown_list_capped};
 use serde_json::json;
 
 pub(crate) use invitation::{options as invitation_options, question as invitation_question, row_marks};
-pub use remote::{Access, PATIENCE_MS as PICTURE_PATIENCE_MS, RemotePictures};
+pub use remote::{Access, NO_HTTPS, PATIENCE_MS as PICTURE_PATIENCE_MS, RemotePictures};
 pub use select::Selections;
 pub(crate) use select::{inspect as selection_inspect, scroll_of, select_all_params};
 pub(crate) use signature::row_seal as signature_seal;
@@ -353,9 +353,14 @@ fn keyed_scroll(app: &mut MailApp, ui: &mut Ui, place: Place) {
 pub(crate) fn unfetched_said(app: &MailApp, m: &Message) -> &'static str {
     if app.fetching.fetching(m.id) {
         tl!("Downloading the whole message…")
-    } else if app.jmap_refused.contains(&m.account) {
+    } else if app.jmap_refused.contains(&m.account)
+        || (app.shown_waits_for_sign_in(m.account) && app.session.sign_in_trouble(m.account, false).is_some())
+    {
         // Its server turned the account's sign-in down: nothing downloads until it is given again.
         tl!("The server turned down the sign-in for this account. Use Send/Receive to sign in again.")
+    } else if app.shown_waits_for_sign_in(m.account) {
+        // A password was just typed: the Send/Receive that tries it goes first (#2804).
+        tl!("Only the beginning of this message is here. The rest downloads with the next Send/Receive.")
     } else if app.session.driver.fetch.offline && !app.session.mailbox.within_window(m, app.session.now()) {
         // Older than its mail to keep offline (#143): only its headers and preview are kept here.
         tl!("Not connected: the rest of this message is on the server")
@@ -616,7 +621,14 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
         signature::bar(app, ui, m, place, &t);
         let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { m.subject.as_str() };
         let mut show_subject = |ui: &mut Ui| {
-            fields.add(ui, select::Field::Subject, egui::Label::new(egui::RichText::new(subject).font(semibold(17.0)).color(t.text)).wrap());
+            // A number or a Latin word in an Arabic or Hebrew subject keeps its order (#2909).
+            let (shown, written) = ui.ctx().fonts_mut(|f| crate::upright::text(f, subject, semibold(17.0)));
+            fields.add_written(
+                ui,
+                select::Field::Subject,
+                egui::Label::new(egui::RichText::new(shown).font(semibold(17.0)).color(t.text)).wrap(),
+                written,
+            );
         };
         if place == Place::Pane {
             let spacing = 4.0;
@@ -672,7 +684,7 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
             }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 1.0);
-                let when = crate::dates::header_label(m.date, app.session.offset_at(m.date), app.session.prefs.twelve_hour);
+                let when = crate::dates::header_label(m.date, app.session.mail_offset_at(m.account, m.date), app.session.prefs.twelve_hour);
                 // The date at the right; the name and address get what is left, cut short when
                 // the pane is narrow rather than run under the date (#630). A pane too narrow
                 // for both puts the date on a line of its own.
@@ -864,6 +876,10 @@ fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, t: &Tokens, pictures:
     if m.forwarded {
         lines.push(("forward", tl!("You forwarded this message.").to_string()));
     }
+    // A message past what MailCraft reads of one: its list of files ends early, and says nothing (#3139).
+    if m.parts_cut {
+        lines.push(("warning", tl!("This message has more parts than MailCraft reads. Some of its files or text may be missing here.").to_string()));
+    }
     for (icon, text) in lines {
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
@@ -896,11 +912,7 @@ fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, t: &Tokens, pictures:
             );
             for id in thread.iter().rev().take(12) {
                 let Some(other) = app.session.mailbox.message(*id) else { continue };
-                let label = format!(
-                    "{} · {}",
-                    other.from.shown_name(SHOWN_NAME),
-                    crate::dates::list_label(other.date, app.session.now(), app.session.offset_at(other.date), app.session.prefs.twelve_hour)
-                );
+                let label = format!("{} · {}", other.from.shown_name(SHOWN_NAME), crate::dates::mail_label(&app.session, other.account, other.date));
                 let button = ui.add_enabled(
                     *id != m.id,
                     egui::Button::new(egui::RichText::new(label).font(regular(11.5))).min_size(vec2(0.0, 22.0)).corner_radius(6),
@@ -990,11 +1002,14 @@ fn chip(app: &mut MailApp, ui: &mut Ui, m: &Message, index: usize, a: &mailcraft
     // The name it is opened and saved under, not the one the sender wrote: a right-to-left
     // override can make `fdp.exe` read as `exe.pdf`.
     let shown = mailcraft_engine::opening::file_name(&a.name);
-    let name_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(shown.clone(), regular(12.0), t.text).size().x).min(220.0);
+    // A number or a Latin word in an Arabic or Hebrew name keeps its order (#2909); what is read
+    // out and opened is the name as it is.
+    let (drawn, _) = ui.ctx().fonts_mut(|f| crate::upright::text(f, &shown, regular(12.0)));
+    let name_w = ui.ctx().fonts_mut(|f| f.layout_no_wrap(drawn.clone(), regular(12.0), t.text).size().x).min(220.0);
     let size = vec2(name_w + 44.0 + crate::ribbon::DROP_W, 38.0);
     file_item(app, ui, m, index, &shown, size, t, |painter, main| {
         icons::paint(painter, Rect::from_center_size(pos2(main.min.x + 17.0, main.center().y), vec2(20.0, 20.0)), "attach", t.icon, t.accent);
-        paint_clipped(painter, pos2(main.min.x + 34.0, main.min.y + 13.0), name_w + 4.0, &shown, regular(12.0), t.text);
+        paint_clipped(painter, pos2(main.min.x + 34.0, main.min.y + 13.0), name_w + 4.0, &drawn, regular(12.0), t.text);
         painter.text(
             pos2(main.min.x + 34.0, main.min.y + 27.0),
             Align2::LEFT_CENTER,
@@ -1107,6 +1122,10 @@ pub(super) fn attachment_menu(ui: &mut Ui, app: &mut MailApp, id: u64, index: us
         ui.close();
     }
     crate::widgets::mi(ui, app, "Open", "mail.openAttachment", json!({"id": id, "index": index}));
+    // (Only where the system has a window to pick the program in, #288.)
+    if app.services.open_file_with.is_some() {
+        crate::widgets::mi(ui, app, "Open With…", "mail.openAttachmentWith", json!({"id": id, "index": index}));
+    }
     crate::widgets::mi(ui, app, "Save As…", "mail.saveAttachment", json!({"id": id, "index": index}));
     crate::widgets::mi(ui, app, "Save All Attachments…", "mail.saveAllAttachments", json!({"id": id}));
     crate::widgets::mi(ui, app, "Remove Attachment", "mail.removeAttachment", json!({"id": id, "index": index}));

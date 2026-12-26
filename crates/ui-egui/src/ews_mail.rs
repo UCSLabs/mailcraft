@@ -38,7 +38,7 @@ use std::sync::{Arc, Mutex};
 
 use mailcraft_engine::cmd::ews_mail::apply_ews_mail;
 use mailcraft_model::Id;
-use mailcraft_model::sync::{EwsFetchRequest, EwsMailRequest, EwsScope, SyncPhase};
+use mailcraft_model::sync::{EwsFetchRequest, EwsMailRequest, EwsMailResult, EwsScope, SyncPhase};
 use serde_json::{Value, json};
 
 use crate::{MailApp, MailRun, dialogs};
@@ -48,7 +48,7 @@ pub struct EwsJob {
     pub request: EwsMailRequest,
     /// The account's password, with the request's user name (or the account's address) the
     /// credential of a Basic sign-in over TLS. Never logged.
-    pub secret: String,
+    pub secret: mailcraft_model::secret::Secret,
     /// Set when the owner stops the run (Cancel): it stops before its next request.
     pub cancel: Arc<AtomicBool>,
     /// The server id of the mail folder on screen now (empty for none), kept up to date by the
@@ -69,11 +69,25 @@ pub fn on_screen_now(shared: &Mutex<String>) -> Option<String> {
     shared.lock().ok().map(|id| id.clone()).filter(|id| !id.is_empty())
 }
 
+/// Whether `piece` says what became of something its run took up: changes of folders or of
+/// messages, drafts, messages sent, copies cleared, or (the host's own piece before the run)
+/// messages held back because they couldn't be signed. Taking it in may lower what waits to go,
+/// and that is the run's own doing, not the owner's. (Only these: what waits to go is counted over
+/// the whole account, too much to count again for every page read.)
+pub(crate) fn says_what_went_up(piece: &EwsMailResult) -> bool {
+    !(piece.changes.is_empty()
+        && piece.messages.is_empty()
+        && piece.drafts.is_empty()
+        && piece.sent.is_empty()
+        && piece.unsigned.is_empty()
+        && piece.cleared.is_empty())
+}
+
 /// What the host is asked to fetch ([`crate::Services::ews_fetch`]).
 pub struct EwsFetchJob {
     pub request: EwsFetchRequest,
     /// As for a run ([`EwsJob::secret`]).
-    pub secret: String,
+    pub secret: mailcraft_model::secret::Secret,
     pub cancel: Arc<AtomicBool>,
 }
 
@@ -107,9 +121,9 @@ impl MailApp {
     pub(crate) fn ews_secret(&self, account: Id) -> Option<String> {
         let account = self.ews_credential_account(account);
         if let Some(typed) = self.passwords.get(&account) {
-            return Some(typed.clone());
+            return Some(typed.to_string());
         }
-        self.remembered("password", account)
+        self.remembered("password", account).map(|p| p.to_string())
     }
 
     /// Whether the server of the Exchange server account `account` turned its password down and no
@@ -280,7 +294,7 @@ impl MailApp {
         // (An online archive signs in as its owner, #1818: the password asked for is the owner's.)
         let holder = self.ews_credential_account(account);
         if let Some(typed) = p.get("password").and_then(Value::as_str).filter(|typed| !typed.is_empty()) {
-            self.passwords.insert(holder, typed.to_string());
+            self.passwords.insert(holder, typed.into());
             // The password dialog that a read of an online archive asks with is its owner's, and
             // runs the owner's Send/Receive: the archives it holds are read again with it (the
             // folder on screen once this run is through), not only after another Refresh (#2156
@@ -325,13 +339,14 @@ impl MailApp {
         // A read of the calendar alone may have been asked for before what this run sends: it is
         // called off, and the run reads the calendar itself (#1274).
         self.ews_calendar_stop();
-        let sent = Some(secret.clone());
+        let sent = Some(secret.as_str().into());
         // (Only a run of every folder reads the folder on screen next, `crate::ews_folder_look`.)
         let follows = request.scope == EwsScope::All && !request.inbox_pass && !request.push_only;
         // What it sends is marked so, on disk, before it leaves (AU3-26).
-        let job = EwsJob { request, secret, cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
+        let job = EwsJob { request, secret: secret.into(), cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
         let pieces = self.hand_ews(account, job)?;
         (self.sync_refused, self.sync_password, self.ews_run_trouble, self.ews_run_stopped) = (false, sent, false, false);
+        self.sync_password_kept = false;
         self.ews_run_said = false;
         self.ews_run_follows = follows;
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
@@ -354,6 +369,10 @@ impl MailApp {
         let lines = |key: &str| -> Vec<String> {
             said[key].as_array().map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default()
         };
+        if said["noArchive"] == true {
+            let name = self.session.mailbox.account(account).map(|a| a.shown_name(200)).unwrap_or_default();
+            self.status(crate::i18n::fmt(tl!("The server has no online archive for this mailbox ({account})"), &[("account", &name)]));
+        }
         // (A light look at the folder on screen read two folders: what File › Info says of the
         // others stays as the last whole run left it.)
         if run_ended && !self.folder_look_running(account) {
@@ -450,7 +469,8 @@ impl MailApp {
             // they were: it is quiet ([`crate::ews_folder_look`]).
             let kept = self.folder_look_running(account).then(|| (self.session.sync_progress.clone(), self.session.sync_status.clone()));
             let quiet_look = kept.is_some();
-            let applied = apply_ews_mail(&mut self.session, piece);
+            let (applied, took) = self.take_counted(account, piece, apply_ews_mail);
+            self.run_line_down(account, took);
             if let Some((progress, status)) = kept {
                 (self.session.sync_progress, self.session.sync_status) = (progress, status);
             }
@@ -543,6 +563,41 @@ impl MailApp {
             let then = self.folder_look_ended(account);
             self.start_after_folder_look(then);
             return;
+        }
+    }
+
+    /// Take in `piece` of a run of `account` with `apply` ([`apply_ews_mail`]): what that answered,
+    /// and how much of what waited to go the piece took when it says what became of something the
+    /// run took up ([`says_what_went_up`]; else none). What waits is counted before and after at
+    /// one time, so that a message whose Send time comes while the piece is taken in counts as
+    /// still waiting both times, not as one taken up less (#2950 review).
+    pub(crate) fn take_counted<R>(
+        &mut self,
+        account: Id,
+        piece: EwsMailResult,
+        apply: impl FnOnce(&mut mailcraft_engine::Session, EwsMailResult) -> R,
+    ) -> (R, usize) {
+        let now = self.session.now();
+        let before = says_what_went_up(&piece).then(|| self.waiting_to_go_at(account, now));
+        let applied = apply(&mut self.session, piece);
+        let took = before.map_or(0, |before| before.saturating_sub(self.waiting_to_go_at(account, now)));
+        (applied, took)
+    }
+
+    /// The run under way of `account` took in a piece that took up `took` of what waited to go
+    /// ([`MailApp::take_counted`]): that lowers the line a change of the owner's is told by
+    /// ([`MailApp::auto_sync`]). The line is what waited when the run began, and the run takes that
+    /// up first: left where it was, a message the owner sends afterwards doesn't cross it, and
+    /// waits in the Outbox for the whole read to end. Lowered only by what the piece itself took,
+    /// so that what the owner did meanwhile still counts.
+    pub(crate) fn run_line_down(&mut self, account: Id, took: usize) {
+        if took == 0 {
+            return;
+        }
+        if let Some((whose, Some(line), called_off, quiet)) = self.sync_run
+            && whose == account
+        {
+            self.sync_run = Some((whose, Some(line.saturating_sub(took)), called_off, quiet));
         }
     }
 

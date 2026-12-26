@@ -58,12 +58,14 @@ mod report_tests;
 pub mod rich;
 mod rule;
 pub mod search;
+pub mod secret;
 pub mod send_warnings;
 pub mod sender_warnings;
 pub mod senders;
 #[cfg(test)]
 mod senders_tests;
 pub mod shown;
+mod sign_in_wait;
 pub mod signature;
 pub mod signing;
 #[cfg(test)]
@@ -90,8 +92,8 @@ pub use calendar::{
 };
 pub use contact::{Contact, ContactKey, KeyKind, Labeled, PostalAddress};
 pub use dav_down::{
-    DavAsk, DavAskCollection, DavCalendar, DavChange, DavDownload, DavKnown, DavListing, DavProblem, DavRead, DavReadState, DavWrite, DavWriteKind,
-    DavWriteResult, DavWritten,
+    DavAsk, DavAskCollection, DavCalendar, DavChange, DavCreate, DavCreated, DavDelete, DavDeleted, DavDownload, DavGone, DavKnown, DavListing,
+    DavProblem, DavPut, DavPutOver, DavRead, DavReadState, DavUpdate, DavUpdated, DavWrite, DavWriteKind, DavWriteResult, DavWritten,
 };
 pub use dav_find::{DavFindFailure, DavFindQuestion, DavFound};
 pub use dav_server::{DavCollectionState, DavServer, origin_of};
@@ -130,6 +132,7 @@ pub use rule::{
     same_word,
 };
 pub use senders::{MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem, clean_sender_addresses};
+pub use sign_in_wait::{MOST_WAIT, SignInWait, wait_after as sign_in_wait_after};
 pub use signature::Signature;
 pub use task::{LocalTasks, MAX_TASK_GONE, SharedTaskList, SharedTaskLists, Task, TaskFields, TaskGone, TaskPatch};
 pub use thread_index::{Joined, ThreadIndex, ThreadKey};

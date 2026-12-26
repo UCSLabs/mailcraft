@@ -36,6 +36,8 @@ mod fields_tests;
 #[cfg(test)]
 mod hidden_text_tests;
 #[cfg(test)]
+mod iso_2022_jp_tests;
+#[cfg(test)]
 mod private_headers_tests;
 #[cfg(test)]
 mod protected_tests;
@@ -82,6 +84,16 @@ pub const DIRECTIONALITY: &str = "X-MS-Exchange-Organization-MessageDirectionali
 /// Most [`AUTH_AS`] fields, and most [`DIRECTIONALITY`] fields, kept from one message.
 pub const MAX_AUTH_AS: usize = 16;
 
+/// Lines a receiving server writes among its own `Authentication-Results` (iCloud's
+/// `X-DMARC-Policy`, its `Received-SPF`…): a run of results goes on past them (#2706). The same
+/// list as `mailcraft_model::headers::RESULTS_ASIDE`.
+pub const RESULTS_ASIDE: &[&str] = &["X-ARC-Info", "X-DMARC-Policy", "X-DMARC-Info", "Received-SPF", "BIMI-Location", "X-BIMI-Indicator-Hash"];
+
+/// Whether a line with this name is one of [`RESULTS_ASIDE`].
+pub fn is_results_aside(name: &str) -> bool {
+    RESULTS_ASIDE.iter().any(|aside| aside.eq_ignore_ascii_case(name))
+}
+
 /// `message` as [`write()`] writes it, for a copy put on a mail server, with [`PLACE_HEADER`]
 /// carrying `marker` first (none when it is empty): for a
 /// Digitally signed or Encrypted message that keeps its original, its body as it came, which a
@@ -125,7 +137,7 @@ pub use media::media_type_for;
 pub use message::{Address, Attachment, Body, FlagStatus, Importance, Message, Timestamp};
 pub use parse::{MAX_CATEGORIES, MAX_READ_HEADER, MAX_RECIPIENTS, parse};
 pub use protected::{MAX_ARMOUR_SCAN, MAX_ORIGINAL, Protection, crlf, has_binary, is_protected, parse_fetched, protection};
-pub use signed::{Sender, SignedKind, SignedParts, sender, signed_parts};
+pub use signed::{Sender, SignedKind, SignedParts, SignedText, sender, signed_parts, signed_text};
 pub use signing::{LayoutError, NOT_SIGNED, SignatureKind, multipart_signed, signed_kind};
 pub use words::{decode_words, encode_words};
 pub use write::{signable, write, writes_original, written_message_id};

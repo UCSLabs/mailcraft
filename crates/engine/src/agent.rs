@@ -132,6 +132,8 @@ const SAFE: &[&str] = &[
     "file.print",
     "file.saveAsPdf",
     "file.info",
+    // Whether the mailbox is encrypted on disk: never its key, and nothing is changed.
+    "file.encryption",
     // Reads what is known of the automatic replies (and has the window read them again).
     "account.automaticReplies",
     "edit.undo",
@@ -258,6 +260,9 @@ const SAFE: &[&str] = &[
     "compose.select",
     "compose.type",
     "compose.replaceText",
+    "compose.setTableCell",
+    "compose.addTableRow",
+    "compose.addTableColumn",
     "compose.replaceSubject",
     "compose.delete",
     "compose.undo",
@@ -319,6 +324,7 @@ const SAFE: &[&str] = &[
     "view.calendar",
     "view.people",
     "view.tasks",
+    "view.folders",
     "view.readingPane",
     "view.gmailCategories",
     // Every account's folder of a kind in one list (#625): only what the window shows.
@@ -370,6 +376,7 @@ const SAFE: &[&str] = &[
     "view.changeView",
     "view.density",
     "view.shadeRows",
+    "view.highlightUnread",
     "view.zoom",
     "view.zoomIn",
     "view.zoomOut",
@@ -689,6 +696,7 @@ const SETTINGS: &[&str] = &[
     "ui.keepPictures",
     "ui.senderImages",
     "ui.desktopAlerts",
+    "ui.privateTitles",
     "ui.closeToTray",
     "ui.dockBadge",
     "ui.repliesInWindow",
@@ -702,6 +710,10 @@ const SETTINGS: &[&str] = &[
 ];
 
 const NEVER: &[&str] = &[
+    // Pictures by plain http, where https didn't bring them: the owner's yes alone.
+    "ui.downloadPicturesUnencrypted",
+    // Every sign-in of the owner's Microsoft account, in every program: the owner's click alone.
+    "ui.endMicrosoftSessions",
     // Opening an Encrypted message again may bring up the owner's PIN or passphrase prompt (#30 part 6).
     "mail.decryptAgain",
     // Which key an account Digitally signs with, and whether always (#30): the owner's alone.
@@ -710,6 +722,11 @@ const NEVER: &[&str] = &[
     "account.setEncryption",
     "ui.signatureFile",
     "ui.chooseSignatureFile",
+    // Whether the mailbox is encrypted on this computer, and its recovery key: the owner's alone.
+    "ui.encryptMailbox",
+    "ui.decryptMailbox",
+    "ui.encryptionLeftovers",
+    "ui.showRecoveryKey",
     // The owner's Dismiss and Snooze of a follow-up reminder (#948): an agent never does either
     // for the owner.
     "mail.dismissReminder",
@@ -793,6 +810,8 @@ const NEVER: &[&str] = &[
     "ui.calendarPaste",
     // A file from a message opened with another program: only ever the owner's own doing.
     "mail.openAttachment",
+    "mail.openAttachmentWith",
+    "ui.openPicture",
     "ui.openDraftAttachment",
     "ui.previewAttachment",
     // Installing a new version, or going back to the one before: only the owner's click.
@@ -3899,10 +3918,11 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                             // The name recipients see and the signature are part of what is asked.
                             let name = x.get("displayName").and_then(Value::as_str).map(plain).filter(|n| !n.is_empty());
                             let signature = x.get("signature").and_then(Value::as_str).map(plain).filter(|n| !n.is_empty());
-                            // Its kind, as the command reads it (#1313): an alias counts as the owner's own.
+                            // Its kind, as the command reads it (#1313). What an alias counts as is said
+                            // once, after the list, to leave room for a long one (#3056).
                             let kind = match x.get("kind") {
-                                None | Some(Value::Null) => "an alias, counted as your own address",
-                                Some(Value::String(k)) if k == "alias" => "an alias, counted as your own address",
+                                None | Some(Value::Null) => "an alias",
+                                Some(Value::String(k)) if k == "alias" => "an alias",
                                 Some(Value::String(k)) if k == "sendAs" => "a send-as address, not yours",
                                 Some(_) => "a kind that isn't one, which will be refused",
                             };
@@ -3916,10 +3936,25 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                         .collect()
                 })
                 .unwrap_or_default();
+            // An alias is the owner's own; a send-as address never is (#1313), as the command reads them.
+            let any_alias = params.get("addresses").and_then(Value::as_array).is_some_and(|list| {
+                list.iter().any(|x| match x.get("kind") {
+                    None | Some(Value::Null) => true,
+                    Some(k) => k.as_str() == Some("alias"),
+                })
+            });
             if listed.is_empty() {
                 format!("replace the account {a}'s whole list of sender addresses with none, so that it sends from its own address only")
-            } else {
+            } else if any_alias {
                 // Every one, in full: the owner is never asked about what they can't read.
+                // What listing an alias does to the warnings is part of the yes (#3056), as
+                // `auth_results::failed_check` and the organisation's domains have it, said
+                // briefly: the whole list has to fit in `MAX_QUESTION` too.
+                format!(
+                    "replace the account {a}'s whole list of sender addresses with: {}. Each alias then counts as the owner's own address: mail from it isn't warned of as a stranger's or tagged External unless the server says it failed DMARC (or SPF, without DMARC), and others at an alias's domain count as the owner's organisation unless it is a public mail provider's",
+                    listed.join(", ")
+                )
+            } else {
                 format!("replace the account {a}'s whole list of sender addresses with: {}", listed.join(", "))
             }
         }

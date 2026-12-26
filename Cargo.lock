@@ -1776,7 +1776,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 [[package]]
 name = "dpi"
 version = "0.1.1"
-source = "git+https://github.com/UCSLabs/winit?rev=1477b126a8c3d3d2add446c93492454ba833074d#1477b126a8c3d3d2add446c93492454ba833074d"
+source = "git+https://github.com/UCSLabs/winit?rev=56160e8212de82ed4e30a4418235f786d75c27a7#56160e8212de82ed4e30a4418235f786d75c27a7"
 
 [[package]]
 name = "dpi"
@@ -3550,7 +3550,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "mailcraft"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "apple-native-keyring-store",
  "arboard",
@@ -3610,6 +3610,7 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "tray-icon",
+ "wgpu",
  "windows 0.101.0",
  "windows-native-keyring-store",
  "winit",
@@ -3624,7 +3625,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-assuan"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "proptest",
  "thiserror 2.0.21",
@@ -3632,11 +3633,11 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-ber"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 
 [[package]]
 name = "mailcraft-charset"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "base64 0.23.1",
  "encoding_rs",
@@ -3645,7 +3646,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-cli"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "mailcraft-charset",
  "mailcraft-dav",
@@ -3657,18 +3658,20 @@ dependencies = [
  "mailcraft-pst",
  "mailcraft-time",
  "serde_json",
+ "winresource",
+ "zeroize",
 ]
 
 [[package]]
 name = "mailcraft-control-key"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "ring",
 ]
 
 [[package]]
 name = "mailcraft-dav"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "mailcraft-ical",
  "mailcraft-link",
@@ -3682,7 +3685,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-engine"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "flate2",
  "image",
@@ -3704,10 +3707,12 @@ dependencies = [
  "mailcraft-smime",
  "mailcraft-spell",
  "mailcraft-time",
+ "mailcraft-tnef",
  "mailcraft-vcard",
  "proptest",
  "quick-xml 0.42.0",
  "ring",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sysinfo",
@@ -3719,7 +3724,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-ews"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "hmac 0.13.0",
  "log",
@@ -3737,7 +3742,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-host"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "log",
  "mailcraft-engine",
@@ -3746,11 +3751,12 @@ dependencies = [
  "mailcraft-net",
  "mailcraft-time",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]
 name = "mailcraft-html"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "mailcraft-link",
  "mailcraft-names",
@@ -3761,14 +3767,14 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-i18n"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "mailcraft-ical"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "mailcraft-model",
  "mailcraft-time",
@@ -3777,7 +3783,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-jmap"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "log",
  "mailcraft-charset",
@@ -3793,7 +3799,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-jmap-types"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "proptest",
  "serde",
@@ -3802,7 +3808,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-keylock"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
@@ -3826,7 +3832,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-link"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "mailcraft-names",
  "proptest",
@@ -3834,7 +3840,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-mcp"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "log",
  "mailcraft-control-key",
@@ -3847,7 +3853,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-mime"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "mailcraft-ber",
  "mailcraft-charset",
@@ -3861,7 +3867,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-mime-model"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "mailcraft-html",
  "mailcraft-mime",
@@ -3873,7 +3879,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-mobile"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "jni",
  "log",
@@ -3896,7 +3902,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-model"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "mailcraft-charset",
  "mailcraft-html",
@@ -3909,11 +3915,12 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "unicode-segmentation",
+ "zeroize",
 ]
 
 [[package]]
 name = "mailcraft-names"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "proptest",
  "unicode-segmentation",
@@ -3921,7 +3928,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-net"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "cryptoki",
  "flate2",
@@ -3949,18 +3956,19 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-oab"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "mailcraft-openpgp"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "aes-kw",
  "ed25519-dalek",
  "hkdf 0.12.4",
+ "mailcraft-charset",
  "mailcraft-names",
  "pgp",
  "proptest",
@@ -3977,7 +3985,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-print"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "flate2",
  "image",
@@ -3990,7 +3998,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-proto"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "log",
  "mailcraft-charset",
@@ -4001,7 +4009,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-pst"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "mailcraft-charset",
  "proptest",
@@ -4009,7 +4017,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-smime"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "aes 0.9.4",
  "aes-gcm 0.11.1",
@@ -4041,14 +4049,14 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-spell"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "mailcraft-time"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "jiff",
  "js-sys",
@@ -4058,7 +4066,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-tnef"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "mailcraft-charset",
  "mailcraft-pst",
@@ -4067,7 +4075,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-ui-egui"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -4089,7 +4097,9 @@ dependencies = [
  "mailcraft-pst",
  "mailcraft-spell",
  "mailcraft-time",
+ "proptest",
  "resvg 0.45.1",
+ "ring",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -4102,7 +4112,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-vcard"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "mailcraft-charset",
  "mailcraft-model",
@@ -4113,7 +4123,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-web"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "eframe",
  "egui",
@@ -4136,7 +4146,7 @@ dependencies = [
 
 [[package]]
 name = "mailcraft-zimbra"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "mailcraft-ews",
  "mailcraft-model",
@@ -4289,8 +4299,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 [[package]]
 name = "naga"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a616d2fb8c89516ac2723a581f69d6c18576046bed761bd6b305e5618e6ae130"
+source = "git+https://github.com/UCSLabs/wgpu?rev=13897ba1a96323e7d77317a232e242d81d2ac67d#13897ba1a96323e7d77317a232e242d81d2ac67d"
 dependencies = [
  "arrayvec",
  "bit-set 0.10.0",
@@ -4315,8 +4324,7 @@ dependencies = [
 [[package]]
 name = "naga-types"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "590afbf58a6f4f62873cd5cff4468061844bafa1cdf399cc954537c22d768d49"
+source = "git+https://github.com/UCSLabs/wgpu?rev=13897ba1a96323e7d77317a232e242d81d2ac67d#13897ba1a96323e7d77317a232e242d81d2ac67d"
 dependencies = [
  "hashbrown 0.17.1",
  "indexmap",
@@ -7894,8 +7902,7 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 [[package]]
 name = "wgpu"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "527ccdf43dd5b2e8676eed9984ce00e2bbb0a1b85b70c1969dcb6cd2eb55ab9e"
+source = "git+https://github.com/UCSLabs/wgpu?rev=13897ba1a96323e7d77317a232e242d81d2ac67d#13897ba1a96323e7d77317a232e242d81d2ac67d"
 dependencies = [
  "arrayvec",
  "bitflags 2.13.2",
@@ -7924,8 +7931,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14c018fce9b6270aa203c2fdd56f3cce996713534bd757e4ea58c8560b121f14"
+source = "git+https://github.com/UCSLabs/wgpu?rev=13897ba1a96323e7d77317a232e242d81d2ac67d#13897ba1a96323e7d77317a232e242d81d2ac67d"
 dependencies = [
  "arrayvec",
  "bit-set 0.10.0",
@@ -7959,8 +7965,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-apple"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "061f3d319a40d39d00b1ecc2c33b89fe21d4e6fe01859df3500a3a8ecccd6b68"
+source = "git+https://github.com/UCSLabs/wgpu?rev=13897ba1a96323e7d77317a232e242d81d2ac67d#13897ba1a96323e7d77317a232e242d81d2ac67d"
 dependencies = [
  "wgpu-hal",
 ]
@@ -7968,8 +7973,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-emscripten"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d98b86cf4abf524a902dd35f18ca6a3f08fc2ae9847c8f10b48e30491b1f0b86"
+source = "git+https://github.com/UCSLabs/wgpu?rev=13897ba1a96323e7d77317a232e242d81d2ac67d#13897ba1a96323e7d77317a232e242d81d2ac67d"
 dependencies = [
  "wgpu-hal",
 ]
@@ -7977,8 +7981,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-wasm"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d260ca2ca8adc654f513a869bf3cac0b47f5b8d3f87803d6942015f8de597aae"
+source = "git+https://github.com/UCSLabs/wgpu?rev=13897ba1a96323e7d77317a232e242d81d2ac67d#13897ba1a96323e7d77317a232e242d81d2ac67d"
 dependencies = [
  "wgpu-hal",
 ]
@@ -7986,8 +7989,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-windows-linux-android"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7586165fd5f6d881cb9ce4bb71f40d6caab2c0f1837e3fc1d9788a197fb6004f"
+source = "git+https://github.com/UCSLabs/wgpu?rev=13897ba1a96323e7d77317a232e242d81d2ac67d#13897ba1a96323e7d77317a232e242d81d2ac67d"
 dependencies = [
  "wgpu-hal",
 ]
@@ -7995,8 +7997,7 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6b7fb58561a792bc237628ba0792e332de418fefe145f13b5ed8201e6d52f58"
+source = "git+https://github.com/UCSLabs/wgpu?rev=13897ba1a96323e7d77317a232e242d81d2ac67d#13897ba1a96323e7d77317a232e242d81d2ac67d"
 dependencies = [
  "android_system_properties",
  "arrayvec",
@@ -8051,8 +8052,7 @@ dependencies = [
 [[package]]
 name = "wgpu-naga-bridge"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2f62e73117bb7a62bfd9c5a5841438a823f6566c6442a808ee269d2d055c081"
+source = "git+https://github.com/UCSLabs/wgpu?rev=13897ba1a96323e7d77317a232e242d81d2ac67d#13897ba1a96323e7d77317a232e242d81d2ac67d"
 dependencies = [
  "naga",
  "wgpu-types",
@@ -8061,8 +8061,7 @@ dependencies = [
 [[package]]
 name = "wgpu-types"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "99dad6f1fbdbbdb4c278a6508b059d44688f5cebddf78d005a46a31340269286"
+source = "git+https://github.com/UCSLabs/wgpu?rev=13897ba1a96323e7d77317a232e242d81d2ac67d#13897ba1a96323e7d77317a232e242d81d2ac67d"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -8549,7 +8548,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/UCSLabs/winit?rev=1477b126a8c3d3d2add446c93492454ba833074d#1477b126a8c3d3d2add446c93492454ba833074d"
+source = "git+https://github.com/UCSLabs/winit?rev=56160e8212de82ed4e30a4418235f786d75c27a7#56160e8212de82ed4e30a4418235f786d75c27a7"
 dependencies = [
  "ahash",
  "android-activity",
@@ -8820,7 +8819,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.18.0"
+version = "0.20.0-rc.1"
 dependencies = [
  "image",
  "mailcraft-charset",

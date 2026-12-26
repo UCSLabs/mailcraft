@@ -122,7 +122,7 @@ pub enum Dialog {
     /// The password for a Send/Receive. Kept in memory only.
     Password {
         account: Id,
-        password: String,
+        password: mailcraft_model::secret::Secret,
         /// The owner clicked its eye: shown until the next click or the dialog's end (#438).
         shown: bool,
         /// The outgoing (SMTP) server's own password, not the account's (#1089).
@@ -504,7 +504,7 @@ impl Dialog {
             }
             "password" => Dialog::Password {
                 account: id("account")?,
-                password: String::new(),
+                password: Default::default(),
                 shown: false,
                 outgoing: params.get("outgoing").and_then(Value::as_bool).unwrap_or(false),
             },
@@ -620,13 +620,21 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
     let question = |title: &str, text: String, action: &str| Some(Question::new(title, text, action, Value::Null));
     match id {
         // Everything MailCraft keeps on this computer (#177).
-        "ui.removeAllData" if app.services.data_wipe.is_some() && !app.data_removed => Some(crate::data_removal::question()),
+        "ui.removeAllData" if !app.data_removed => app.services.data_wipe.as_ref().map(|host| crate::data_removal::question(host.in_browser())),
         // The mailbox kept in the browser, written over for good: a copy offered first.
         "ui.replaceStoredMailbox" => crate::opening::replace_question(app),
         // In the browser, another mailbox where the one kept there is: a copy offered first.
         "file.new" | "file.open" if crate::opening::replaces_kept(app, id, params) => Some(crate::opening::replace_kept_question(app)),
         // A mailbox from a file: where its accounts connect to.
         "ui.confirmServers" if app.unconfirmed => Some(app.confirm_servers_question()),
+        // Every sign-in of a removed Microsoft account: what else stops.
+        "ui.endMicrosoftSessions" => crate::microsoft_removed::question(app),
+        // Pictures that https didn't bring, by plain http: who can see it.
+        "ui.downloadPicturesUnencrypted" => question(
+            tl!("Download Without Encryption"),
+            tl!("Some of this message's pictures couldn't be downloaded over an encrypted connection. Without one, anyone on the network between you and the sender's server can see which pictures you download, and can change them.").to_string(),
+            tl!("Download without encryption"),
+        ),
         // Pictures in all mail, switched on from the bar above a message or File › Options (#910):
         // what it tells every sender. Turning it off asks nothing.
         "ui.downloadPicturesAutomatically" if !app.ui.download_pictures && params.get("value").and_then(Value::as_bool) != Some(false) => {
@@ -657,11 +665,11 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
         "ui.unsubscribe" => crate::reading::unsubscribe::question(app, params),
         // (Several messages' question asks the engine what goes: `MailApp::run` asks it.)
         // An Office file with macros, or a web page, from a message (#126).
-        "mail.openAttachment" => {
-            let (title, text, action) = crate::attachment_open::question(app, params)?;
-            question(&title, text, &action)
-        }
+        // The yes is bound to the file asked about: one removed before it meanwhile opens nothing.
+        "mail.openAttachment" | "mail.openAttachmentWith" => crate::attachment_open::question(app, params),
         crate::attachment_open::OPEN_DRAFT => crate::attachment_open::draft_question(app, params),
+        // A picture of an Encrypted message: opening it leaves a decrypted copy on disk (#288).
+        crate::attachment_open::OPEN_PICTURE => crate::attachment_open::picture_question(app, params),
         "mail.delete" | "mail.deletePermanently" => {
             // What the selection stands for: a conversation's row, every message of it the list
             // shows (#503); a collapsed group's row, nothing (#929). As the command takes it.
@@ -1130,6 +1138,11 @@ pub(crate) fn pin_targets(app: &MailApp, id: &str, mut params: Value) -> Value {
         // (#1207); `null` reads as the selection there too.
         // (Never a collapsed group's row, which stands for no message, #929.)
         "ui.unsubscribe" if params.get("message").is_none_or(Value::is_null) => app.session.reading().map(|m| ("message", json!(m))),
+        // The message whose file the question was about, not whatever is selected when the owner
+        // says yes.
+        "mail.openAttachment" | "mail.openAttachmentWith" | crate::attachment_open::OPEN_PICTURE if !named("id") && !named("ids") => {
+            app.session.reading().map(|m| ("id", json!(m)))
+        }
         "ui.unsubscribeMany" if params.get("ids").is_none_or(Value::is_null) => Some(("ids", json!(app.session.selected_alone_now()))),
         _ => counted_set,
     };
@@ -2175,7 +2188,9 @@ fn only_read(app: &MailApp, id: &str, params: &Value) -> bool {
         ("calendar.edit", Ok(into)) => into.filter(|_| !events.iter().any(|e| about_one(s, e, params))),
         (_, Ok(into)) => into.filter(|_| makes || id == "calendar.paste"),
     };
-    into.is_some_and(|calendar| only_read(s, calendar)) || events.iter().any(|e| may_alter(s, e).is_err())
+    // (A calendar server's series can't be changed from here, but deleted: which is meant is asked, #209 D6.)
+    let refused = |e: &mailcraft_model::Event| may_alter(s, e).is_err() && (id != "calendar.delete" || only_read(s, e.calendar));
+    into.is_some_and(|calendar| only_read(s, calendar)) || events.into_iter().any(refused)
 }
 
 /// Whether a command is what an appointment's form saves: `calendar.edit` with everything the
@@ -2441,27 +2456,42 @@ pub(crate) fn scrim_layer() -> egui::LayerId {
     egui::LayerId::new(egui::Order::Middle, egui::Id::unique("dialog_scrim"))
 }
 
+/// The shade over the whole window, in `layer`, taking every click.
+pub(crate) fn scrim(ctx: &egui::Context, t: &Tokens, layer: egui::LayerId) {
+    let screen = ctx.content_rect();
+    egui::Area::new(layer.id).order(layer.order).fixed_pos(screen.min).show(ctx, |ui| {
+        let resp = ui.allocate_response(screen.size(), egui::Sense::click());
+        ui.painter().rect_filled(screen, 0.0, t.scrim);
+        resp
+    });
+}
+
 /// The frame shared by the dialogs: a centred window with a title. Returns `false` when it was
 /// closed with its close button.
 pub(crate) fn window(ctx: &egui::Context, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
+    window_in(ctx, egui::Id::unique("dialog"), true, title, width, add)
+}
+
+/// [`window`] under an id of its own, with or without the close button (without it the answer is
+/// always `true`).
+pub(crate) fn window_in(ctx: &egui::Context, id: egui::Id, closable: bool, title: &str, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
     let mut open = true;
-    let id = egui::Id::unique("dialog");
     // A click on the scrim lifts it to the top of its order, over the dialog, where it would take
     // every click after (Escape alone still answered): the dialog goes back above it each frame.
     ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, id));
-    egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
+    let window = egui::Window::new(egui::RichText::new(title).font(semibold(14.0)))
         .id(id)
-        .open(&mut open)
         .collapsible(false)
         .resizable(false)
         .anchor(Align2::CENTER_CENTER, vec2(0.0, -40.0))
         .default_width(width)
         .min_width(width)
-        .max_width(width)
-        .show(ctx, |ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            add(ui);
-        });
+        .max_width(width);
+    let window = if closable { window.open(&mut open) } else { window };
+    window.show(ctx, |ui| {
+        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+        add(ui);
+    });
     open
 }
 
@@ -2539,12 +2569,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     let enter = crate::keys::enter(ctx, layer);
     let t = Tokens::get(ctx);
     // A scrim: what is behind the dialog is out of reach until it is answered.
-    let screen = ctx.content_rect();
-    egui::Area::new(scrim_layer().id).order(scrim_layer().order).fixed_pos(screen.min).show(ctx, |ui| {
-        let resp = ui.allocate_response(screen.size(), egui::Sense::click());
-        ui.painter().rect_filled(screen, 0.0, t.scrim);
-        resp
-    });
+    scrim(ctx, &t, scrim_layer());
     let mut close = escape;
     let mut reopen: Option<Dialog> = None;
     // What Senders runs once it has closed, so that the question or dialog it leads to is shown.
@@ -3028,6 +3053,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             };
             // Asked again because the Exchange server turned the last one down (#971).
             let turned_down = app.ews_turned_down(*account);
+            // Asked because a mail server turned the sign-in away without saying why (#2804).
+            let unclear = app.session.password_question(*account).map(|(_, no)| no.said.clone());
             let mut submit = false;
             let open = window(ctx, tl!("Sign In"), 380.0, |ui| {
                 if turned_down {
@@ -3038,24 +3065,38 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                         .color(t.orange),
                     );
                 }
+                if let Some(said) = &unclear {
+                    ui.add(egui::Label::new(egui::RichText::new(said).color(t.orange)).wrap());
+                    ui.label(tl!(
+                        "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+                    ));
+                }
                 ui.label(crate::i18n::fmt(asked, &[("account", &who)]));
                 // (The room round its text that a field has by default.)
                 let room = egui::Margin::from(ui.spacing().button_padding);
-                let resp = crate::secret_field::field(ui, password, shown, watch, room, |edit| edit);
+                let resp = crate::secret_field::field(ui, password.text_mut(), shown, watch, room, |edit| edit);
                 crate::text_menu::hold(&resp);
                 ui.label(
                     egui::RichText::new(tl!("MailCraft keeps it in memory until you close the app. It is never written to disk."))
                         .color(t.text_dim)
                         .size(11.0),
                 );
-                let (ok, cancel) = buttons(ui, tl!("Send/Receive"), !password.is_empty());
-                submit = ok || (enter && !password.is_empty());
+                let again = unclear.is_some() && password.is_empty();
+                let label = if again { tl!("Try Again") } else { tl!("Send/Receive") };
+                let ready = again || !password.is_empty();
+                let (ok, cancel) = buttons(ui, label, ready);
+                submit = ok || (enter && ready);
                 close |= cancel;
             });
             close |= !open;
             if submit {
-                let params =
-                    if *outgoing { json!({"account": account, "smtpPassword": password}) } else { json!({"account": account, "password": password}) };
+                let params = if password.is_empty() {
+                    json!({"account": account})
+                } else if *outgoing {
+                    json!({"account": account, "smtpPassword": password.as_str()})
+                } else {
+                    json!({"account": account, "password": password.as_str()})
+                };
                 let r = app.execute("ui.sync", params);
                 // The typed password doesn't linger in the dialog's memory.
                 password.clear();
@@ -3181,7 +3222,11 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     });
                 } else {
                     button_row(ui, |ui| {
-                        let cancel = ui.add(egui::Button::new(ask.cancel.as_deref().unwrap_or(tl!("Cancel"))).min_size(vec2(72.0, 26.0)));
+                        // (Giving a key up is asked right after its Remove was pressed: Cancel takes
+                        // the half of the row that button was in, so that a double click isn't a yes.)
+                        let after_remove = ask.with.get("stopTracking").is_some();
+                        let wide = if after_remove { ui.available_width() / 2.0 } else { 72.0 };
+                        let cancel = ui.add(egui::Button::new(ask.cancel.as_deref().unwrap_or(tl!("Cancel"))).min_size(vec2(wide, 26.0)));
                         app.hit.add("questionCancel", 0, cancel.rect);
                         if cancel.clicked() {
                             close = true;
