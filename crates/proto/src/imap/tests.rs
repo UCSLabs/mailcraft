@@ -12,7 +12,15 @@ fn mailbox(name: &str, raw: &str, delimiter: Option<char>, flags: &[&str]) -> Ma
 }
 
 fn fetched(uid: u32, flags: &[&str]) -> Fetched {
-    Fetched { uid, flags: flags.iter().map(|f| f.to_string()).collect(), internal_date: None, body: None, gmail_id: None, gmail_labels: None }
+    Fetched {
+        uid,
+        flags: flags.iter().map(|f| f.to_string()).collect(),
+        internal_date: None,
+        body: None,
+        flags_unsaid: false,
+        gmail_id: None,
+        gmail_labels: None,
+    }
 }
 
 /// A FETCH response carrying `body` as a literal, between `before` and `after`.
@@ -343,7 +351,10 @@ fn flags_of_every_message_with_other_news_in_between() {
     server += "A0001 OK done\r\n";
     let mut s = Script::new(server);
     let got = Imap::resume(&mut s).uid_fetch_flags("1:*").unwrap();
-    assert_eq!(got, [fetched(2, &[]), fetched(4, &["\\Seen", "\\Answered"]), fetched(7, &["\\Seen"]), fetched(9, &[])]);
+    assert_eq!(
+        got,
+        [Fetched { flags_unsaid: true, ..fetched(2, &[]) }, fetched(4, &["\\Seen", "\\Answered"]), fetched(7, &["\\Seen"]), fetched(9, &[])]
+    );
     assert_eq!(s.sent(), "A0001 UID FETCH 1:* (UID FLAGS)\r\n");
 
     let mut s = Script::new("A0001 OK nothing there\r\n");
@@ -381,6 +392,7 @@ fn a_message_arrives_whole_whatever_is_in_it() {
     assert_eq!(
         got,
         Fetched {
+            flags_unsaid: false,
             uid: 12,
             flags: vec!["\\Seen".into(), "$Forwarded".into()],
             internal_date: Some("17-Jul-1996 02:44:25 -0700".into()),
@@ -502,6 +514,7 @@ fn a_header_arrives_alone() {
     assert_eq!(
         got,
         Fetched {
+            flags_unsaid: false,
             uid: 12,
             flags: vec!["\\Seen".into()],
             internal_date: Some("17-Jul-1996 02:44:25 -0700".into()),
@@ -592,6 +605,7 @@ fn what_a_mailbox_keeps_is_read() {
     }
     let many = open(&format!("* OK [PERMANENTFLAGS ({})] many\r\n", "k ".repeat(5000)));
     assert_eq!(many.permanent.map(|flags| flags.len()), Some(1000));
+    assert!(open(&format!("* OK [PERMANENTFLAGS ({}\\*)] many, and any\r\n", "k ".repeat(5000))).keeps("work"));
 }
 
 #[test]

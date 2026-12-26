@@ -263,6 +263,55 @@ fn a_yes_that_could_not_be_checked_loses_nothing() {
 }
 
 #[test]
+fn a_server_that_says_nothing_of_the_flags_says_nothing_of_the_categories() {
+    let mut r = Rig::new(ANY);
+    r.categorize("One", "Work", true);
+    r.sync();
+    // Not that they are gone.
+    let two = r.id("Two");
+    r.run("mail.flag", json!({"id": two}));
+    r.imap.world().no_flags = true;
+    r.sync();
+    assert_eq!(r.categories("One"), ["Work"]);
+    // Nor that one was taken off: it is asked for again until that is seen.
+    r.categorize("One", "Work", false);
+    r.sync();
+    assert_eq!((r.categories("One").len(), unpushed(&r.s, r.account)), (0, 1));
+    r.imap.world().no_flags = false;
+    r.set_there("INBOX", 1, "\\Seen work");
+    r.sync();
+    r.sync();
+    assert_eq!((r.there("INBOX", 1), r.categories("One").len(), unpushed(&r.s, r.account)), ("\\Seen".to_string(), 0, 0));
+    // Nor that one was put on: it is sent again when a later list is without it.
+    r.imap.world().no_flags = true;
+    r.imap.world().drops = vec!["home".into()];
+    r.categorize("One", "Home", true);
+    r.sync();
+    (r.imap.world().no_flags, r.imap.world().drops) = (false, Vec::new());
+    r.run("mail.clearFlag", json!({"id": two}));
+    r.sync();
+    r.sync();
+    assert_eq!((r.there("INBOX", 1), r.categories("One")), ("\\Seen home".to_string(), vec!["Home".to_string()]));
+}
+
+#[test]
+fn what_a_folder_was_told_of_outlives_an_undo_of_something_else() {
+    let mut r = Rig::new("\\Seen \\Flagged");
+    let inbox = r.s.mailbox.message(r.id("One")).unwrap().folder;
+    r.categorize("One", "Work", true);
+    let archive = r.s.mailbox.folder_of_kind(r.account, mailcraft_model::FolderKind::Archive).unwrap();
+    for folder in [inbox, archive] {
+        let on = r.s.mailbox.folder(folder).unwrap().favorite;
+        r.run("folder.favorite", json!({"id": folder, "value": !on}));
+    }
+    r.sync();
+    assert_eq!(r.told.len() + usize::from(r.s.mailbox.folder(inbox).unwrap().categories_stay), 2);
+    r.run("edit.undo", json!({}));
+    r.run("edit.undo", json!({}));
+    assert!(r.s.mailbox.folder(inbox).unwrap().categories_stay);
+}
+
+#[test]
 fn a_long_list_of_marks_met_again_sends_no_category_again() {
     let mut r = Rig::new(ANY);
     r.categorize("One", "Work", true);

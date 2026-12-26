@@ -4946,9 +4946,12 @@ impl Mailbox {
                     let Ok(m) = self.message_mut(id) else { break };
                     // Only what it changes counts: a mark it has already is no change.
                     let was = (m.read, m.flag, m.flag_due, m.importance, m.categories.len());
+                    let unsent = m.keywords.kept_here.len().saturating_add(m.keywords.came_with.len());
                     if let Action::Categorize(c) = change {
                         m.keywords.ask_again(c);
                     }
+                    // (A category it has already, and that its server is asked to keep now, counts.)
+                    did |= unsent != m.keywords.kept_here.len().saturating_add(m.keywords.came_with.len());
                     match change {
                         Action::Categorize(c) if !m.has_category(c) => {
                             m.categories.push(c.clone());

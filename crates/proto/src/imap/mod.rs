@@ -217,6 +217,9 @@ impl Selected {
 pub struct Fetched {
     pub uid: u32,
     pub flags: Vec<String>,
+    /// The server was asked for the flags and said nothing of them: that there are none in `flags`
+    /// means nothing.
+    pub flags_unsaid: bool,
     /// INTERNALDATE as written by the server, when asked for.
     pub internal_date: Option<String>,
     /// The whole message (BODY[]), when asked for.
@@ -755,6 +758,7 @@ pub fn uid_sets(uids: &[u32]) -> Vec<(String, Vec<u32>)> {
 fn ignore(_: Vec<Value>) {}
 
 fn include_body(message: &mut Fetched, item: Item, section: Section) {
+    message.flags_unsaid = item.flags.is_none() && message.flags.is_empty();
     if let Some(flags) = item.flags {
         message.flags = flags;
     }
@@ -1126,7 +1130,7 @@ impl<S: Read + Write> Imap<S> {
     }
 
     fn fetch_flags(&mut self, set: &str, ids: bool, labels_wanted: bool) -> Result<Vec<Fetched>, ProtoError> {
-        let mut found: BTreeMap<u32, (Vec<String>, Option<u64>, Option<Vec<String>>)> = BTreeMap::new();
+        let mut found: BTreeMap<u32, (Option<Vec<String>>, Option<u64>, Option<Vec<String>>)> = BTreeMap::new();
         // The bytes of labels and of flags kept so far, all messages together.
         let mut label_bytes = 0usize;
         let mut flag_bytes = 0usize;
@@ -1158,8 +1162,8 @@ impl<S: Read + Write> Imap<S> {
                 }
                 let (flags, id, labels) = found.entry(item.uid).or_default();
                 // When the server speaks of a message twice, its later word counts.
-                if let Some(later) = item.flags {
-                    *flags = later;
+                if item.flags.is_some() {
+                    *flags = item.flags;
                 }
                 if ids && item.gmail_id.is_some() {
                     *id = item.gmail_id;
@@ -1182,7 +1186,15 @@ impl<S: Read + Write> Imap<S> {
         wanted.check()?;
         Ok(found
             .into_iter()
-            .map(|(uid, (flags, gmail_id, gmail_labels))| Fetched { uid, flags, internal_date: None, body: None, gmail_id, gmail_labels })
+            .map(|(uid, (flags, gmail_id, gmail_labels))| Fetched {
+                uid,
+                flags_unsaid: flags.is_none(),
+                flags: flags.unwrap_or_default(),
+                internal_date: None,
+                body: None,
+                gmail_id,
+                gmail_labels,
+            })
             .collect())
     }
 
@@ -1687,7 +1699,10 @@ impl<S: Read + Write> Imap<S> {
             "UIDNEXT" => self.selected.uid_next = line.arg.parse().unwrap_or(0),
             "PERMANENTFLAGS" => {
                 let flags = line.arg.trim_matches(['(', ')']).split_whitespace();
-                self.selected.permanent = Some(flags.filter(|f| f.len() <= MAX_KEYWORD).take(MAX_PERMANENT_FLAGS).map(str::to_string).collect());
+                // (That any can be kept is looked for past the cap too.)
+                let any = flags.clone().find(|f| *f == "\\*");
+                let named = flags.filter(|f| f.len() <= MAX_KEYWORD && Some(*f) != any).take(MAX_PERMANENT_FLAGS);
+                self.selected.permanent = Some(any.into_iter().chain(named).map(str::to_string).collect());
             }
             "COPYUID" if self.copied.len() < 2 => self.copied.push(copied_from(&line.arg)),
             "APPENDUID" if self.appended.len() < 2 => self.appended.push(appended_from(&line.arg)),

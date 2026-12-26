@@ -1887,7 +1887,7 @@ fn message_from(fetched: Fetched) -> Message {
     // The pictures its body draws, now that it is known whether it is a draft (left as it is).
     mailcraft_mime_model::mark_drawn(&mut message);
     message.forwarded |= has(&fetched.flags, "$Forwarded");
-    (message.keywords.words, message.keywords.cut) = (keywords::known(&fetched.flags), keywords::is_cut(&fetched.flags));
+    (message.keywords.words, message.keywords.cut) = (keywords::known(&fetched.flags), fetched.flags_unsaid || keywords::is_cut(&fetched.flags));
     message.received = fetched.internal_date.as_deref().and_then(internal_date).unwrap_or(message.date);
     message
 }
@@ -2206,7 +2206,7 @@ impl FolderSync<'_> {
                 known
                     .iter()
                     .filter_map(|uid| present.get(uid))
-                    .map(|m| MessageKeywords { uid: m.uid, words: keywords::known(&m.flags), cut: keywords::is_cut(&m.flags) })
+                    .map(|m| MessageKeywords { uid: m.uid, words: keywords::known(&m.flags), cut: m.flags_unsaid || keywords::is_cut(&m.flags) })
                     .filter(|m| m.cut || !m.words.is_empty())
                     .collect(),
             ),
@@ -3134,6 +3134,7 @@ mod tests {
             Message-ID: <big@example.org>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\
             X-MailCraft-Not-Downloaded: 1\r\nX-Other: kept\r\n\r\n";
         let fetched = Fetched {
+            flags_unsaid: false,
             uid: 7,
             flags: vec!["\\Seen".into(), "\\Flagged".into()],
             internal_date: Some(" 1-Jul-2003 09:52:37 +0000".into()),

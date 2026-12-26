@@ -196,6 +196,14 @@ fn a_rule_puts_its_category_on_the_list_of_an_account_with_its_own() {
     mb.message_mut(m).unwrap().subject = "Weekly".into();
     mb.apply_rules(m, &clock);
     assert_eq!(mb.categories_of(a), [tagged("From a rule", RED), tagged("Unknown", GREY_CATEGORY)]);
+    // One the message came with, now given by a rule, goes to its server: the rule did something.
+    let (sale, rule) = (crate::keywords::keyword_of("Sale").unwrap(), mb.rules.len() as Id + 9000);
+    let conditions = vec![Condition::SubjectContains(vec!["Weekly".into()])];
+    mb.rules.push(Rule { id: rule, enabled: true, conditions, actions: vec![Action::Categorize("Sale".into())], ..Default::default() });
+    let came = message_of(&mut mb, a, &["Sale"]);
+    let m = mb.message_mut(came).unwrap();
+    (m.subject, m.keywords.came_with) = ("Weekly".into(), vec![sale]);
+    assert_eq!([mb.run_rule(came, rule, &clock), mb.run_rule(came, rule, &clock)], [true, false]);
     // The shared list stays as it was, as it always did for a rule.
     let m = message_of(&mut mb, here, &[]);
     mb.message_mut(m).unwrap().subject = "Weekly".into();

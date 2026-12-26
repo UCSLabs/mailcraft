@@ -463,7 +463,7 @@ fn keywords(
         for (set, _) in uid_sets(&changed) {
             match imap.uid_fetch_flags(&set) {
                 Ok(listed) => listed.iter().for_each(|m| {
-                    if let Some(entry) = pushed.get_mut(&m.uid) {
+                    if let Some(entry) = pushed.get_mut(&m.uid).filter(|_| !m.flags_unsaid) {
                         settle(entry, &m.flags);
                     }
                 }),

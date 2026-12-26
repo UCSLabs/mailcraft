@@ -3005,7 +3005,8 @@ fn keywords_pushed(mb: &mut Mailbox, account: Id, on_server: &OnServer, pushed: 
         let id = here.or_else(|| mb.pending.iter().find_map(moved));
         let Some(id) = id.filter(|id| mb.message(*id).is_some_and(|m| m.account == account)) else { continue };
         let Ok(m) = mb.message_mut(id) else { continue };
-        m.keywords.took(&change.added, &change.removed, &change.kept_here);
+        // (One that wasn't seen to be taken off counts as there still, and is taken off again.)
+        m.keywords.took(&change.added, if change.unsure { &[] } else { &change.removed }, &change.kept_here);
         if change.unsure {
             m.keywords.there_anew();
         }

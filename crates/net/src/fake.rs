@@ -377,6 +377,8 @@ pub struct ImapWorld {
     pub small_keywords: bool,
     /// Say yes to these keywords and keep nothing.
     pub drops: Vec<String>,
+    /// Say that a message is there, asked for its flags, and nothing of them.
+    pub no_flags: bool,
     /// Hang up instead of answering a command whose line has this in it.
     pub hang_up_on: Option<String>,
     /// Once, keep a message put in a mailbox by an APPEND whose line has this in it, and hang up
@@ -1344,7 +1346,8 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                         };
                         reply.extend(format!("* {seq} FETCH (FLAGS ({flags}) UID {uid}{id}{labels})\r\n").bytes());
                     } else {
-                        reply.extend(format!("* {seq} FETCH (FLAGS ({flags}) UID {uid})\r\n").bytes());
+                        let flags = if world.no_flags { String::new() } else { format!("FLAGS ({flags}) ") };
+                        reply.extend(format!("* {seq} FETCH ({flags}UID {uid})\r\n").bytes());
                     }
                 }
                 let end = if refused { "NO [SERVERBUG] that can't be done" } else { "OK done" };
