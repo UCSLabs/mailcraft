@@ -876,6 +876,24 @@ fn whose_an_appointment_is_does_not_depend_on_the_order_of_the_calendars() {
         assert!(reminded(&two, false, turned), "both are the owner's, turned: {turned}");
         assert!(!reminded(&two, true, turned), "it may be the public folder's, turned: {turned}");
     }
+    // Two calendars of this computer's and a public folder's: what was made here is the owner's, what a
+    // server named may be the public folder's (CodeRabbit on #3184).
+    for turned in [false, true] {
+        let mut s = Session::at(mailcraft_model::Mailbox::default(), now(), 0);
+        let own = run(&mut s, "calendar.addCalendar", json!({"name": "Mine"}))["id"].as_u64().unwrap();
+        s.mailbox.calendars.push(Calendar { id: own, name: "Mine too".into(), ..Default::default() });
+        let ex = exchange(&mut s, "ada@example.org");
+        mirror_row(&mut s, ex, own);
+        if turned {
+            s.mailbox.calendars.reverse();
+        }
+        for (id, due) in [("pf-ev", false), ("", true)] {
+            let event = in_public(&mut s, 0, own, "uid-1");
+            let e = s.mailbox.event_mut(event).unwrap();
+            (e.reminder_minutes, e.origin.id) = (Some(60), id.into());
+            assert_eq!(crate::cmd::view::due_reminders(&s, clock(15, 13)).len(), usize::from(due), "{id:?}, turned: {turned}");
+        }
+    }
     // One that a server named and that names no account may be anybody's under that number: beside a
     // calendar only this computer has, a colleague's counts too. One made here is the owner's.
     for turned in [false, true] {
