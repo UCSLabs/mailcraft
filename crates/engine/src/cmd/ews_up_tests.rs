@@ -595,13 +595,13 @@ fn mail_only_here_in_the_servers_outbox_left_out_is_kept_on_this_computer_and_th
 
 /// The server's Outbox is listed (as a folder of its own) while mail is in it, and 0.10.0 listed it
 /// always: put into `s` as the folder `FO`, with its local copy returned.
-fn with_listed_outbox(s: &mut Session, account: Id) -> Id {
+pub(super) fn with_listed_outbox(s: &mut Session, account: Id) -> Id {
     let listed = EwsFolderDeltas { changed: vec![folder("FO", "Outbox", FolderKind::Custom)], ..Default::default() };
     took(s, account, mailcraft_model::sync::EwsMailResult { folders: Some(listed), partial: true, ..piece(account) });
     s.mailbox.folder_by_server(account, "FO").unwrap()
 }
 
-fn outbox_left_out() -> mailcraft_model::sync::EwsMailResult {
+pub(super) fn outbox_left_out() -> mailcraft_model::sync::EwsMailResult {
     let left_out = EwsFolderDeltas { deleted: vec!["FO".into()], left_out: vec!["FO".into()], ..Default::default() };
     mailcraft_model::sync::EwsMailResult { folders: Some(left_out), partial: true, ..Default::default() }
 }
