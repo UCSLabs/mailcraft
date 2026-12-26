@@ -37,7 +37,7 @@ crates/engine/src/cmd/dav_contacts_up.rs 1
 
 crates/engine/src/cmd/dav_sync.rs 4
 
-crates/engine/src/cmd/device_limits.rs 3
+crates/engine/src/cmd/device_limits.rs 6
 
 crates/engine/src/cmd/ews_directory.rs 2
 
@@ -105,9 +105,9 @@ crates/engine/src/sample.rs 1
 
 crates/engine/src/sender_warnings.rs 1
 
-crates/engine/src/session.rs 7
+crates/engine/src/session.rs 10
 
-crates/engine/src/store.rs 2
+crates/engine/src/store.rs 3
 
 crates/engine/src/sync_driver/calendar.rs 1
 
@@ -127,17 +127,21 @@ crates/engine/src/unified.rs 1
 
 crates/engine/src/words.rs 2
 
-crates/mobile/src/accounts.rs 5
+crates/host/src/sync.rs 1
+
+crates/mobile/src/accounts.rs 6
 
 crates/mobile/src/compose.rs 1
 
 crates/mobile/src/limits.rs 2
 
+crates/mobile/src/mail_accounts.rs 1
+
 crates/mobile/src/queries.rs 2
 
 crates/mobile/src/settings.rs 2
 
-crates/mobile/src/sync.rs 2
+crates/mobile/src/sync.rs 4
 
 crates/ui-egui/src/address_book.rs 1
 
@@ -151,7 +155,7 @@ crates/ui-egui/src/compose/from_list.rs 2
 
 crates/ui-egui/src/dav_contacts_job.rs 1
 
-crates/ui-egui/src/dav_job.rs 3
+crates/ui-egui/src/dav_job.rs 4
 
 crates/ui-egui/src/dav_secret_read.rs 1
 
@@ -201,4 +205,4 @@ crates/ui-egui/src/task_sync.rs 1
 
 crates/ui-egui/src/tasks_view.rs 1
 
-crates/ui-egui/src/unconfirmed.rs 2
+crates/ui-egui/src/unconfirmed.rs 3

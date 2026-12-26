@@ -382,7 +382,8 @@ impl DavServer {
 
 /// `path` (after the first `/`) as the reader of a server's answers writes one, without a `/` at its
 /// end: escapes that aren't needed undone and the others in capitals, what needs one escaped, and
-/// dot segments gone. One that can't be written so (an escape cut short, `..` past the root) is as
+/// dot segments gone. What may stand bare is escaped too, as a server may list as `%40` what was
+/// typed as `@` (#2956). One that can't be written so (an escape cut short, `..` past the root) is as
 /// it was: it is no other than itself.
 fn plain_path(path: &str) -> String {
     let plain = || {
@@ -392,7 +393,7 @@ fn plain_path(path: &str) -> String {
             match segment.as_str() {
                 "." => {}
                 ".." => drop(out.pop()?),
-                _ => out.push(segment),
+                _ => out.push("!$&'()*+,;=:@".chars().fold(segment, |s, c| s.replace(c, &format!("%{:02X}", u32::from(c))))),
             }
         }
         Some(out.join("/"))
