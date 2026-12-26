@@ -94,8 +94,8 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
   flagged as if they were production code. `cargo xtask test-files` (part of `cargo xtask ci`)
   fails on a new inline test module. The older ones are listed in `xtask/inline-tests.txt`; when
   you move one out, take its line off the list (the check says so), and never add one.
-- **New Rust files start with the two SPDX lines** (copyright and licence); `cargo xtask spdx --fix`
-  adds them.
+- **New source files start with the two SPDX lines** (copyright and licence): Rust, Kotlin, and
+  shell, Python and PowerShell scripts, there after the `#!` line. `cargo xtask spdx --fix` adds them.
 - **Tests never touch a real mailbox.** Use the fake servers in `crates/net/src/fake.rs` and the
   Graph stand-ins, with `example.org` addresses.
 - **Changes to sync, the store, sign-in and secrets** (the paths in
