@@ -312,7 +312,14 @@ pub fn graph_fetch_request(s: &Session, account: Id, message: Option<Id>, most: 
             let asked = graph_down::still_to_fetch(&s.mailbox, m) || s.asked_for_save(id);
             m.server.as_ref().filter(|_| asked).map(|server| vec![server.id.clone()]).unwrap_or_default()
         }
-        None => graph_down::fetch_queue_passing_over(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable),
+        None => graph_down::fetch_queue_passing_over(
+            &s.mailbox,
+            account,
+            most.clamp(1, 100),
+            s.now(),
+            &s.graph_unfetchable,
+            super::device_limits::whole_after(s, account),
+        ),
     };
     let shared = shared_mailbox(s, account)?;
     Ok(GraphFetchRequest { account, email: a.email.clone(), shared, ids, background: message.is_none(), ..Default::default() })
