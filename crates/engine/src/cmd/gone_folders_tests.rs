@@ -311,6 +311,30 @@ fn a_gone_folder_goes_with_what_is_under_it() {
     assert_eq!(r.s.mailbox.message(only).map(|m| m.folder), Some(sub));
 }
 
+/// A level the server lists as one that can't be opened (#2610: Proton Mail Bridge's `Folders`)
+/// comes with the folders it holds and goes with the last of them: as the account's own it is
+/// settled with that folder, and as anyone else's it would keep the folder following a mailbox
+/// that is no longer there.
+#[test]
+fn a_closed_level_of_the_accounts_own_goes_with_the_last_folder_in_it() {
+    for (theirs, settled) in [(false, true), (true, false)] {
+        let mut r = rig();
+        let level = r.s.mailbox.add_folder(r.account, None, "Folders").unwrap();
+        let work = r.s.mailbox.add_folder(r.account, Some(level), "Work").unwrap();
+        let f = r.s.mailbox.folder_mut(work).unwrap();
+        (f.remote, f.whole, f.theirs) = ("Folders/Work".into(), Some(true), Some(false));
+        let f = r.s.mailbox.folder_mut(level).unwrap();
+        (f.remote, f.holds_only, f.theirs) = ("Folders".into(), true, Some(theirs));
+        let only = r.server_mail(work, 1, "only");
+        for _ in 0..2 {
+            r.listing(&["Old"], true);
+        }
+        let follows = r.s.mailbox.folder(work).is_some_and(|f| f.account == r.account && f.remote == "Folders/Work");
+        assert_eq!(follows, !settled, "theirs: {theirs}");
+        assert!(r.s.mailbox.message(only).is_some(), "theirs: {theirs}");
+    }
+}
+
 #[test]
 fn a_listing_cut_short_counts_for_nothing() {
     let mut r = rig();
