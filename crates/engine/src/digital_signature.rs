@@ -26,6 +26,10 @@
 //! certificate is; a copy of a key kept already, merged with it, brings its revocations whatever
 //! the result.
 
+pub(crate) mod background;
+#[cfg(test)]
+mod background_tests;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -54,6 +58,10 @@ pub(crate) struct SignatureChecks {
     pub(crate) anchors: Arc<mailcraft_smime::Anchors>,
     /// What was found of each message, with what it was worked out from ([`Basis`]).
     kept: HashMap<Id, (Basis, Found)>,
+    /// The checks under way on a thread of the front end's ([`Session::begin_signature_check`]),
+    /// each with what it rests on and its token, and the last token given.
+    pending: HashMap<Id, (Basis, u64)>,
+    tokens: u64,
     /// Whether the host has handed in its authorities yet (`None`: not yet).
     anchors_read: Option<bool>,
     /// Signers' certificates to keep for their addresses at the next command.
@@ -437,6 +445,7 @@ impl SignatureChecks {
     /// Another mailbox took the place of the one these were worked out for.
     pub(crate) fn forget_messages(&mut self) {
         self.kept.clear();
+        self.pending.clear();
         self.to_keep.clear();
         self.to_read_again.clear();
     }
@@ -465,6 +474,7 @@ impl Session {
         self.signatures.anchors = Arc::new(mailcraft_smime::Anchors::new(ders));
         self.signatures.anchors_read = Some(!self.signatures.anchors.is_empty());
         self.signatures.kept.clear();
+        self.signatures.pending.clear();
     }
 
     /// Whether the host has handed in its authorities yet, and whether any could be read.
@@ -510,6 +520,7 @@ impl Session {
     pub(crate) fn forget_signatures<'a>(&mut self, ids: impl IntoIterator<Item = &'a Id>) {
         for id in ids {
             self.signatures.kept.remove(id);
+            self.signatures.pending.remove(id);
         }
     }
 
@@ -522,11 +533,18 @@ impl Session {
             return found.clone();
         }
         let found = self.check_signature(&m);
+        self.keep_found(id, basis, found.clone());
+        found
+    }
+
+    /// Keep what was `found` of message `id`, which rests on `basis`; a check of it still under
+    /// way is waited for no longer.
+    fn keep_found(&mut self, id: Id, basis: Basis, found: Found) {
         if self.signatures.kept.len() >= MAX_KEPT {
             self.signatures.kept.clear();
         }
-        self.signatures.kept.insert(id, (basis, found.clone()));
-        found
+        self.signatures.pending.remove(&id);
+        self.signatures.kept.insert(id, (basis, found));
     }
 
     /// What was found of message `id` already, when it still holds (nothing it rests on changed).
@@ -569,6 +587,7 @@ impl Session {
         self.signatures.gnupg = valid;
         self.signatures.gnupg_revision = self.signatures.gnupg_revision.wrapping_add(1);
         self.signatures.kept.clear();
+        self.signatures.pending.clear();
     }
 
     /// Say that the key `fingerprint` of `format` kept for `address` is the one to encrypt to when

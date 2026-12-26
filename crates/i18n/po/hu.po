@@ -4207,7 +4207,7 @@ msgid "Checking: the report comes in a moment…"
 msgstr "Ellenőrzöm: a jelentés egy pillanat múlva érkezik…"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Checking…"
 msgstr "Ellenőrzöm…"
@@ -5838,8 +5838,8 @@ msgstr "Diagnosztika másolva, de nem küldtek semmit."
 msgid "Diagram"
 msgstr "Ábra"
 
-#. command label
-#: crates/engine/src/cmd/mail.rs
+#. command label, interface
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "Digital Signature"
 msgstr "Digitális aláírás"

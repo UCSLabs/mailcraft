@@ -4101,7 +4101,7 @@ msgid "Checking: the report comes in a moment…"
 msgstr "Bezig met controleren: het rapport komt zo…"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Checking…"
 msgstr "Bezig met controleren…"
@@ -5679,8 +5679,8 @@ msgstr "Diagnose gekopieerd. Er is niets verzonden."
 msgid "Diagram"
 msgstr "Diagram"
 
-#. command label
-#: crates/engine/src/cmd/mail.rs
+#. command label, interface
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/reading/signature.rs
 msgid "Digital Signature"
 msgstr "Digitale ondertekening"
 

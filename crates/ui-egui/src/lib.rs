@@ -201,6 +201,7 @@ mod font_index;
 mod foreign_sign_in_tests;
 #[cfg_attr(target_arch = "wasm32", path = "mailbox_encryption_none.rs")]
 pub mod mailbox_encryption;
+mod signature_checks;
 pub mod signature_files;
 
 #[cfg(test)]
@@ -2594,6 +2595,8 @@ pub struct MailApp {
     /// Never saved.
     decrypting:
         std::collections::HashMap<Id, (u64, std::sync::mpsc::Receiver<Result<mailcraft_engine::decrypt::Plain, mailcraft_engine::decrypt::Failure>>)>,
+    /// Large messages' Digital signatures being checked ([`signature_checks`]). Never saved.
+    signature_checks: signature_checks::Running,
     /// What a sign-in for an account that is being set up came to, until its dialog takes it.
     setup_sign_in: Option<Result<Tokens, String>>,
     /// An administrator's approval the host is waiting on, and what the last came to ([`approval`]).
@@ -3011,6 +3014,7 @@ impl MailApp {
             signed_in_grant: Default::default(),
             setup_client: None,
             decrypting: Default::default(),
+            signature_checks: Default::default(),
             decrypt_dwell: Default::default(),
             owner_chose: Vec::new(),
             epoch: 0,
@@ -7335,6 +7339,7 @@ impl MailApp {
                 ctx.request_repaint_after(self.session.rule_period);
             }
         }
+        self.tick_signature_checks(ctx);
         // One row's Digital signature a frame (#30); one left over asks for the next frame.
         self.row_checks_left = 1;
         if std::mem::take(&mut self.row_checks_wanted) {

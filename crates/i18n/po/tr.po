@@ -4213,7 +4213,7 @@ msgid "Checking: the report comes in a moment…"
 msgstr "Denetleniyor: rapor birazdan gelecek…"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/updates.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt crates/ui-egui/src/reading/signature.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "Checking…"
 msgstr "Denetleniyor…"
@@ -5850,8 +5850,8 @@ msgstr "Tanılama bilgileri kopyalandı. Hiçbir şey gönderilmedi."
 msgid "Diagram"
 msgstr "Diyagram"
 
-#. command label
-#: crates/engine/src/cmd/mail.rs
+#. command label, interface
+#: crates/engine/src/cmd/mail.rs crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "Digital Signature"
 msgstr "Dijital İmza"

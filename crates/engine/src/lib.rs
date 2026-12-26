@@ -114,6 +114,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+pub use digital_signature::background::{SignatureChecked, SignatureJob};
 pub use mailcraft_html as html;
 pub use mailcraft_mime_model as mime;
 pub use mailcraft_model as model;

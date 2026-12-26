@@ -149,7 +149,7 @@ fn sort_mark_x(cell: Rect, written: f32) -> Option<f32> {
 }
 
 /// Metadata only: no body or attachment is loaded to paint a column, but for the seal, whose check
-/// reads the bytes a signed message came as, one row a frame ([`crate::reading::signature_seal`]).
+/// reads the bytes a signed message came as, one row a frame, a large one's on a thread ([`crate::reading::signature_seal`]).
 /// `background` is what the row's layers make under its text ([`crate::theme::RowLayers::under`]).
 pub(super) fn paint(
     app: &mut MailApp,
@@ -246,7 +246,7 @@ pub(super) fn paint(
         // mailbox's.
         if column == Column::From
             && !server
-            && let Some(seal) = crate::reading::signature_seal(app, m)
+            && let Some(seal) = crate::reading::signature_seal(app, ui.ctx(), m)
         {
             let at = Rect::from_center_size(pos2(left + 6.0, cell.center().y), vec2(12.0, 12.0));
             icons::paint(&p, at, seal, t.icon, t.accent);
