@@ -21,6 +21,9 @@ pub enum Rule {
     /// Three forms (`plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2)`): Polish.
     /// One for 1; another for counts ending 2 to 4 except 12 to 14 (2, 22, 104); the third for the rest.
     Polish,
+    /// Three forms (`plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2)`): Russian.
+    /// One for 1, 21, 101; another for counts ending 2 to 4 except 12 to 14 (2, 22, 112); the third for the rest.
+    Russian,
     /// Four forms (`plural=(n%100==1 ? 0 : n%100==2 ? 1 : n%100==3 || n%100==4 ? 2 : 3)`): Slovenian.
     /// Singular when the last two digits are 1 (1, 101); dual when they are 2 (2, 102); the nominative
     /// plural for 3 and 4 (3, 4, 103); the genitive plural for the rest (0, 5, 11, 12, 22, 100).
@@ -40,6 +43,11 @@ impl Rule {
             Rule::Polish => match n {
                 1 => 0,
                 n if (2..=4).contains(&(n % 10)) && !(10..20).contains(&(n % 100)) => 1,
+                _ => 2,
+            },
+            Rule::Russian => match n {
+                n if n % 10 == 1 && n % 100 != 11 => 0,
+                n if (2..=4).contains(&(n % 10)) && !(12..=14).contains(&(n % 100)) => 1,
                 _ => 2,
             },
             Rule::Slovenian => match n % 100 {
@@ -67,7 +75,7 @@ impl Rule {
         match self {
             Rule::Single => 1,
             Rule::NotOne | Rule::AboveOne => 2,
-            Rule::Romanian | Rule::Polish | Rule::Czech => 3,
+            Rule::Romanian | Rule::Polish | Rule::Russian | Rule::Czech => 3,
             Rule::Slovenian => 4,
         }
     }
@@ -90,6 +98,7 @@ impl Rule {
             (Some(2), Some("n>1" | "n>=2" | "n>1?1:0")) => Rule::AboveOne,
             (Some(3), Some("n==1?0:(n==0||(n%100>0&&n%100<20))?1:2")) => Rule::Romanian,
             (Some(3), Some("n==1?0:n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?1:2")) => Rule::Polish,
+            (Some(3), Some("n%10==1&&n%100!=11?0:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?1:2")) => Rule::Russian,
             (Some(4), Some("n%100==1?0:n%100==2?1:n%100==3||n%100==4?2:3")) => Rule::Slovenian,
             (Some(3), Some("n==1?0:(n>=2&&n<=4)?1:2" | "(n==1)?0:(n>=2&&n<=4)?1:2" | "n==1?0:n>=2&&n<=4?1:2")) => Rule::Czech,
             _ => Rule::NotOne,
