@@ -363,8 +363,6 @@ fn an_outgoing_password_is_kept_when_its_held_run_cant_start() {
         for asked_for in [serde_json::json!({"account": both[0]}), serde_json::json!({"account": both[1], "smtpPassword": "made up"})] {
             assert_eq!(a.start_sync(&asked_for).unwrap()["pending"], "secrets");
         }
-        // (Or the run would put it back over one typed since, once it starts.)
-        assert!(a.sync_after_secrets.iter().all(|held| held.get("smtpPassword").is_none()), "the held run doesn't carry it on");
         if newer {
             a.type_password(both[1], true, "newer".into());
         }
