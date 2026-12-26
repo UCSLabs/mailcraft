@@ -155,12 +155,14 @@ struct Confirmed {
     settled: bool,
     /// Whether the room for contacts left out one it was answered with.
     full: bool,
+    /// Whether one that was asked for couldn't be read: not one put off to a later refresh.
+    short: bool,
 }
 
 impl Confirmed {
     /// A confirmation that settled nothing: no copies, no removals, and the book isn't whole.
     fn unsettled(walked: u32) -> Confirmed {
-        Confirmed { contacts: Vec::new(), gone: Vec::new(), walked, settled: false, full: false }
+        Confirmed { contacts: Vec::new(), gone: Vec::new(), walked, settled: false, full: false, short: true }
     }
 
     /// Take the confirmation into the book's download: its copies and removals ride in the book
@@ -865,7 +867,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // no longer lists is gone, and the merge may say so; a partial listing says nothing.)
             out.contact_listed = vec![mailcraft_model::sync::JmapContactPlace { owner: FolderOwner::Own, state: String::new(), books: listed_books }];
         }
-        self.confirm_books(request, false, books.len(), pending, room, out, &mut BTreeSet::new()).await
+        self.confirm_books(request, false, books.len(), pending, room, out, &mut BTreeSet::new(), &mut BTreeSet::new()).await
     }
 
     /// Read one book into `out`: `book` as the mailbox keeps it, and `made`, the contacts this run
@@ -953,7 +955,8 @@ impl<E: HttpExchange> Run<'_, E> {
     /// costs two, and a share of one could never move a window on — and what a book leaves unspent
     /// stays for the books after it. A book that holds nothing to confirm has no part in this at all.
     ///
-    /// `cut` takes in the place of every book the room left a confirmed contact out of.
+    /// `cut` takes in the place of every book the room left a confirmed contact out of, `short` that of
+    /// every one with a contact that couldn't be read.
     pub(crate) async fn confirm_books(
         &mut self,
         request: &mailcraft_model::sync::EwsDirectoryRequest,
@@ -963,6 +966,7 @@ impl<E: HttpExchange> Run<'_, E> {
         room: &mut ContactsRoom,
         out: &mut mailcraft_model::sync::EwsDirectoryResult,
         cut: &mut BTreeSet<usize>,
+        short: &mut BTreeSet<usize>,
     ) -> Result<(), Asked> {
         let held = request.contact_held.iter().flatten().filter(|b| b.public == public);
         let first =
@@ -982,6 +986,9 @@ impl<E: HttpExchange> Run<'_, E> {
             self.route = None;
             if confirmed.full {
                 cut.insert(at);
+            }
+            if confirmed.short {
+                short.insert(at);
             }
             if let Some(download) = out.contacts.get_mut(download_at) {
                 confirmed.apply_to(download, work.whole);
@@ -1292,7 +1299,7 @@ impl<E: HttpExchange> Run<'_, E> {
             self.read_contacts_whole_reporting(&asked, room, true, false, &mut stop_gone, &mut stood, &mut stop_contacts, &mut walked).await;
         self.confirm_at_a_time = outer.saturating_sub(own.saturating_sub(self.confirm_at_a_time));
         match answered {
-            Ok((found, found_whole, full, _hole, missing)) => {
+            Ok((found, found_whole, full, short, missing)) => {
                 // (A candidate whose own answer came back as a body that fits is the server's
                 // word about that candidate alone: it rides in the book even when a later
                 // candidate's refusal, or a candidate the window left unasked, keeps the book
@@ -1301,7 +1308,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // stale for good (#1270 review round 40). Whole means every asked id was
                 // answered: a body or the server's own "not found". Nothing else names an id
                 // gone.)
-                (Confirmed { contacts: found, gone: missing, walked, settled: found_whole && !left_over, full }, None)
+                (Confirmed { contacts: found, gone: missing, walked, settled: found_whole && !left_over, full, short }, None)
             }
             Err(Asked::Stop(stop)) => {
                 // (The stop takes nothing of this book with it: every removal word the
@@ -1313,7 +1320,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (One the server answered with that isn't among those kept had no room: that is
                 // still to be said (CodeRabbit on #3243).)
                 let full = stood.iter().any(|id| !stop_contacts.iter().any(|kept| &kept.id == id));
-                (Confirmed { contacts: stop_contacts, gone: stop_gone, walked, settled: false, full }, Some(Asked::Stop(stop)))
+                (Confirmed { contacts: stop_contacts, gone: stop_gone, walked, settled: false, full, short: false }, Some(Asked::Stop(stop)))
             }
             // (The reader folds every answer it can't use into a hole and a book that isn't whole;
             // an error that still comes out says nothing about the candidates: unsettled.)
@@ -1601,7 +1608,8 @@ impl<E: HttpExchange> Run<'_, E> {
         // read and the list is not whole.)
         let mut out_of_room = false;
         // (An id nobody's answer can bring, or one the run's one-at-a-time budget left unread:
-        // a later pass within the run wouldn't close that (#1270 review).)
+        // a later pass within the run wouldn't close that (#1270 review). Not one a confirmation's
+        // allowance left out: that is put off to a later refresh, and no failure (CodeRabbit on #3243).)
         let mut hole = false;
         // (This read's book saw a batch whose one-at-a-time confirmation reads all failed: it
         // asks no more one at a time this run — see the `!any` block below.)
@@ -1765,7 +1773,7 @@ impl<E: HttpExchange> Run<'_, E> {
                             // (#1270 review round 28).)
                             let budget = if confirm { &mut self.confirm_at_a_time } else { &mut self.one_at_a_time };
                             let Some(left) = budget.checked_sub(1) else {
-                                hole = true;
+                                hole |= !confirm;
                                 whole = false;
                                 break;
                             };
@@ -1862,7 +1870,7 @@ impl<E: HttpExchange> Run<'_, E> {
                         // the rest of the run never touches (#1270 review round 28).)
                         let budget = if confirm { &mut self.confirm_at_a_time } else { &mut self.one_at_a_time };
                         let Some(left) = budget.checked_sub(1) else {
-                            hole = true;
+                            hole |= !confirm;
                             whole = false;
                             break;
                         };

@@ -760,7 +760,7 @@ impl<E: HttpExchange> Run<'_, E> {
             Some(stop) => Err(Asked::Stop(stop)),
             None => {
                 self.confirm_at_a_time = self.confirm_at_a_time.saturating_add(crate::run::CONFIRM_PUBLIC);
-                self.confirm_books(request, true, count, pending, room, out, &mut cut).await
+                self.confirm_books(request, true, count, pending, room, out, &mut cut, &mut short).await
             }
         };
         if !cut.is_empty() {
