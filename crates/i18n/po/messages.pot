@@ -23475,6 +23475,13 @@ msgstr ""
 msgid "delete it"
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/agent.rs
+msgid "delete the folder {folder} and the {n} message in it and request a recoverable deletion on Exchange"
+msgid_plural "delete the folder {folder} and the {n} messages in it and request a recoverable deletion on Exchange"
+msgstr[0] ""
+msgstr[1] ""
+
 #. interface
 #: crates/ui-egui/src/compose_window.rs
 msgid "discard"
@@ -24003,6 +24010,13 @@ msgstr ""
 msgid "move it to {folder} - {who}"
 msgstr ""
 
+#. what a command says
+#: crates/engine/src/agent.rs
+msgid "move the folder {folder} and the {n} message in it to Deleted Items"
+msgid_plural "move the folder {folder} and the {n} messages in it to Deleted Items"
+msgstr[0] ""
+msgstr[1] ""
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "my address is in Cc"
@@ -24502,6 +24516,13 @@ msgstr ""
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "past"
 msgstr ""
+
+#. what a command says
+#: crates/engine/src/agent.rs
+msgid "permanently delete the folder {folder} and the {n} message in it"
+msgid_plural "permanently delete the folder {folder} and the {n} messages in it"
+msgstr[0] ""
+msgstr[1] ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
