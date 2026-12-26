@@ -19437,6 +19437,11 @@ msgid "The signature couldn't be saved: {why}. Close again to leave it unsaved."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+msgid "The signature couldn't be saved: {why}. Leave this page again to discard its changes."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/signature_files.rs
 msgid "The signature file could not be read."
 msgstr ""
@@ -25590,6 +25595,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
 msgid "the pasted items would land outside the years a calendar can hold"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/signature.rs
+msgid "the picture \"{picture}\" is a file on this computer and can't go with the signature: give its address on the web, or embed it as Base64"
 msgstr ""
 
 #. what a command says

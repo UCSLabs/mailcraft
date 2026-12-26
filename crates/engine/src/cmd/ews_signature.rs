@@ -40,7 +40,7 @@
 //!   their look without those pictures.
 
 use mailcraft_model::rich::RichText;
-use mailcraft_model::signature::Signature;
+use mailcraft_model::signature::{MAX_HTML, Signature};
 use mailcraft_model::sync::{EwsSignature, fingerprint};
 use mailcraft_model::{Id, Mailbox, clean_name};
 
@@ -109,9 +109,15 @@ pub(crate) fn take(mb: &mut Mailbox, account: Id, found: &EwsSignature) -> Optio
     let rich = (!html.is_empty()).then(|| mailcraft_mime_model::rich::from_html(html));
     // HTML sent as written, unless it shows pictures it would have to be sent with, or shows
     // nothing at all (then the plain text goes, as it does in the body below).
-    // (Kept as it would go out: cleaned now, not only when it is sent.)
-    let cleaned = if html.is_empty() { String::new() } else { mailcraft_html::quotable(html) };
-    let as_written = rich.as_ref().is_some_and(|rich| !shows_parts(html) && !cleaned.trim().is_empty() && shows_anything(&cleaned, rich));
+    // (Kept as it would go out: cleaned now, not only when it is sent. Its sheet's look on every
+    // element can make it more than a signature holds: then it goes without that look.)
+    let mut cleaned = if html.is_empty() { String::new() } else { mailcraft_html::signature_html(html, None) };
+    if cleaned.len() > MAX_HTML {
+        cleaned = mailcraft_html::quotable(html);
+    }
+    let as_written = rich
+        .as_ref()
+        .is_some_and(|rich| cleaned.len() <= MAX_HTML && !shows_parts(html) && !cleaned.trim().is_empty() && shows_anything(&cleaned, rich));
     // Its words and look as rich text; HTML with no words (a logo alone) shows its pictures'
     // descriptions, as `signature.html` does.
     let body = match rich {

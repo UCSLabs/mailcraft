@@ -1116,3 +1116,130 @@ fn an_expanded_draft_prefix_that_would_be_truncated_leaves_the_saved_draft_intac
     assert!(s.run("compose.saveDraft", &json!({})).is_err());
     assert_eq!(s.mailbox.message(draft).unwrap().body, saved);
 }
+
+/// #1652: an HTML signature is not saved with a picture that is a file on this computer, which
+/// would be missing from every message without a word.
+#[test]
+fn an_html_signature_with_a_picture_from_a_file_is_refused_when_it_is_saved() {
+    let html = |src: &str| format!("<p>Avery Quinn</p><img src=\"{src}\" alt=\"Lumen Studio\">");
+    for src in ["logo.png", "file:///home/avery/logo.png", r"C:\Signatures\logo.png"] {
+        // One that isn't open is saved as it is changed.
+        let mut s = session();
+        run(&mut s, "signature.html", json!({"name": "Standard", "html": "<p>Avery</p>"}));
+        let before = s.mailbox.signature("Standard").cloned();
+        let refused = s.run("signature.html", &json!({"name": "Standard", "html": html(src)})).unwrap_err().to_string();
+        assert!(refused.contains(src), "{refused}");
+        assert_eq!(s.mailbox.signature("Standard").cloned(), before);
+
+        // The open one can hold it while it is written, and not be saved.
+        run(&mut s, "signature.open", json!({"name": "Standard"}));
+        run(&mut s, "signature.html", json!({"html": html(src)}));
+        let refused = s.run("signature.save", &json!({})).unwrap_err().to_string();
+        assert!(refused.contains(src), "{refused}");
+        assert_eq!(s.mailbox.signature("Standard").cloned(), before);
+        let open = s.signature_edit.as_ref().unwrap();
+        assert!(open.dirty && open.signature.html() == Some(html(src).as_str()), "what was written is still there");
+
+        // Put right, or made rich text, it is saved.
+        let mut rich = s.signature_edit.clone();
+        run(&mut s, "signature.html", json!({"html": html("https://lumen.example/logo.png")}));
+        run(&mut s, "signature.save", json!({}));
+        std::mem::swap(&mut s.signature_edit, &mut rich);
+        run(&mut s, "signature.html", json!({"html": null}));
+        run(&mut s, "signature.save", json!({}));
+        assert!(s.mailbox.signature("Standard").unwrap().html().is_none());
+    }
+}
+
+/// A picture's address is said at a length that can be read, without what isn't seen of it.
+#[test]
+fn a_refused_picture_is_named_in_a_few_words() {
+    let why = super::signature::file_picture(&format!("<img src=\"a\u{202e}{}.png\">", "é".repeat(500))).unwrap().to_string();
+    assert!(why.contains(&format!("\"a{}…\"", "é".repeat(79))), "{why}");
+}
+
+/// One saved before that was refused still starts a message, and the message goes out.
+#[test]
+fn a_signature_saved_with_a_picture_from_a_file_still_goes_out() {
+    let mut s = session();
+    let old = s.mailbox.signatures.iter_mut().find(|x| x.name == "Standard").unwrap();
+    let words = old.body().clone();
+    old.set_html(Some("<p><b>Avery Quinn</b></p><img src=\"logo.png\">".into())).unwrap();
+    assert_eq!(old.body(), &words);
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "body": "Hello"}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    let id = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let sent = s.mailbox.message(id).unwrap().body.html.clone().unwrap();
+    assert!(sent.contains("<b>Avery Quinn</b>") && !sent.contains("logo.png"), "{sent}");
+}
+
+/// #1652's own example: the look a signature's style sheet gives it is in the draft, in the draft
+/// opened and saved again, and in the message sent, under a reply too, where it styles nothing of
+/// the original quoted below.
+#[test]
+fn an_html_signature_keeps_the_look_of_its_style_sheet_in_drafts_and_sent_mail() {
+    let signature = "<style>\r\n.card { color:#1f4e79; font-weight:bold; letter-spacing:1px }\r\nP { color:gray }\r\n</style>\
+                     <div class=\"card\">Northwind Studio</div><p>Priya Raman</p>";
+    let card = "<div style=\"color:#1f4e79;font-weight:bold;letter-spacing:1px\" class=\"card\">Northwind Studio</div><p style=\"color:gray\">Priya Raman</p>";
+    for reply in [false, true] {
+        let mut s = session();
+        run(&mut s, "signature.html", json!({"name": "Standard", "html": signature}));
+        run(&mut s, "signature.defaults", json!({"new": "Standard", "reply": "Standard"}));
+        if reply {
+            let original = s
+                .mailbox
+                .messages
+                .values()
+                .find(|m| m.body.html.is_none() && !m.draft && !m.from.email.is_empty() && !m.body.text.is_empty())
+                .map(|m| m.id)
+                .unwrap();
+            s.mailbox.message_mut(original).unwrap().body.html = Some("<p class=\"card\">The original</p>".into());
+            run(&mut s, "mail.reply", json!({"id": original}));
+        } else {
+            run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "body": "Hello"}));
+        }
+        run(&mut s, "compose.formatHtml", json!({}));
+        run(&mut s, "compose.saveDraft", json!({}));
+        let draft = s.compose.as_ref().unwrap().draft.unwrap();
+        for _ in 0..2 {
+            let html = s.mailbox.message(draft).unwrap().body.html.clone().unwrap();
+            assert!(html.contains(card) && !html.contains("<style"), "{html}");
+            assert_eq!(html.contains("<p class=\"card\">The original</p>"), reply, "{html}");
+            run(&mut s, "compose.close", json!({}));
+            run(&mut s, "mail.editDraft", json!({"id": draft}));
+            assert!(s.compose.as_ref().unwrap().signature_html().is_some_and(|html| html.contains(card)), "it is a signature still");
+            run(&mut s, "compose.saveDraft", json!({}));
+        }
+        let id = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+        let sent = s.mailbox.message(id).unwrap().body.html.clone().unwrap();
+        assert!(sent.contains(card) && !sent.contains("<style"), "{sent}");
+        assert_eq!(sent.contains("<p class=\"card\">The original</p>"), reply, "{sent}");
+    }
+}
+
+/// A draft whose original and signature together are more than is read whole (#1652: the look on
+/// every element of a signature adds to it) opens again all the same: its signature is then text of
+/// its own, and the original stays below it.
+#[test]
+fn a_reply_to_a_long_original_opens_again_with_a_signature_of_many_styles() {
+    let signature = format!("<style>b{{color:red;font-family:\"{}\"}}</style><p>{}</p>", "x".repeat(900), "<b>Priya</b> ".repeat(100));
+    let mut s = session();
+    run(&mut s, "signature.html", json!({"name": "Standard", "html": signature}));
+    run(&mut s, "signature.defaults", json!({"new": "Standard", "reply": "Standard"}));
+    let original = s.mailbox.messages.values().find(|m| !m.draft && !m.from.email.is_empty() && !m.body.text.is_empty()).map(|m| m.id).unwrap();
+    let paragraph = format!("<p>{}</p>", "words of the original ".repeat(100));
+    let long = paragraph.repeat((mailcraft_html::MAX_INPUT - 60_000) / paragraph.len());
+    s.mailbox.message_mut(original).unwrap().body.html = Some(long);
+    run(&mut s, "mail.reply", json!({"id": original}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    run(&mut s, "compose.saveDraft", json!({}));
+    let draft = s.compose.as_ref().unwrap().draft.unwrap();
+    let html = s.mailbox.message(draft).unwrap().body.html.clone().unwrap();
+    assert!(html.len() > mailcraft_html::MAX_INPUT && html.contains("color:red"), "{}", html.len());
+    run(&mut s, "compose.close", json!({}));
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    let c = s.compose.as_ref().unwrap();
+    assert_eq!(c.body.plain().matches("Priya").count(), 100, "the signature is there");
+    assert!(!c.body.plain().contains("words of the original"));
+    assert!(c.quote.is_some(), "and the original is below it");
+}

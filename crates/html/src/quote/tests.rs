@@ -299,3 +299,163 @@ fn what_a_style_sheet_hid_is_not_carried() {
     assert!(out.contains("KEPT") && !out.contains("PREHEADER") && !out.contains("MOBILE") && !out.contains("<style"), "{out}");
     assert_eq!(quotable(&out), out);
 }
+
+/// #1652: the picture an HTML signature can't be saved with, as its address is written.
+#[test]
+fn a_signature_names_the_first_picture_that_is_a_file_here() {
+    let found = |html: &str| signature_file_picture(html);
+    for src in [
+        "logo.png",
+        "images/a:b.png",
+        "/images/logo.png",
+        "./logo.png",
+        "file:///home/priya/badge.png",
+        "FILE:logo.png",
+        "fi\nle:///logo.png",
+        r"C:\Signatures\logo.png",
+        "c:/logo.png",
+        r"\\server\share\logo.png",
+        "///share/logo.png",
+        "Standard_files/image001.png",
+    ] {
+        let html = format!("<p>Priya</p><img src=\"https://lumen.example/a.png\"><table><tr><td><img alt=\"Logo\" src=\"{src}\"></td></tr></table>");
+        assert_eq!(found(&html).as_deref(), Some(src));
+        assert!(!signature_html(&html, None).contains("Logo"), "{src} is not sent");
+    }
+    assert_eq!(found("<img src=\"one.png\"><img src=\"two.png\">").as_deref(), Some("one.png"));
+    assert_eq!(found("<img src=\"a&amp;b.png\">").as_deref(), Some("a&b.png"));
+}
+
+/// What goes out, what has no address, and what would not be sent from the web either is no
+/// reason to refuse a signature.
+#[test]
+fn a_signature_with_no_picture_from_a_file_names_none() {
+    for html in [
+        "",
+        "<p>logo.png</p><a href=\"logo.png\">logo</a>",
+        "<img src=\"https://lumen.example/logo.png\"><img src=\"HTTP://lumen.example/logo.png\"><img src=\"//lumen.example/logo.png\">",
+        "<img src=\"cid:logo\"><img src=\"data:image/png;base64,AAAA\"><img src=\"data:nonsense\">",
+        "<img><img src=\"\"><img src=\" \">",
+        "<!-- <img src=\"logo.png\"> --><template><img src=\"logo.png\"></template><noscript><img src=\"logo.png\"></noscript>",
+        "<!--[if gte vml 1]><v:imagedata src=\"Standard_files/image001.png\"/><![endif]-->",
+        "<img hidden src=\"logo.png\"><img style=\"display:none\" src=\"logo.png\"><div hidden><img src=\"logo.png\"></div>",
+        "<style>.no{display:none}</style><img class=\"no\" src=\"logo.png\">",
+        "<img width=\"1\" height=\"1\" src=\"spacer.gif\">",
+        "<img src=\"logo.png\"><body><p>Priya</p></body>",
+    ] {
+        assert_eq!(signature_file_picture(html), None, "{html}");
+    }
+}
+
+/// `html` as the owner's signature goes out.
+fn signed(html: &str) -> String {
+    signature_html(html, None)
+}
+
+/// #1652: what a signature's style sheet says of its elements goes out on them, so that it keeps
+/// its look and can't give one to the rest of the message.
+#[test]
+fn a_signature_keeps_the_look_its_style_sheet_gives_it() {
+    let html = "<style>.card { color:#1f4e79; font-weight:bold }</style>\n<div class=\"card\">Northwind Studio</div>\n<div>Priya Raman</div>";
+    let out = signed(html);
+    assert_eq!(out.trim(), "<div style=\"color:#1f4e79;font-weight:bold\" class=\"card\">Northwind Studio</div>\n<div>Priya Raman</div>");
+    assert_eq!(signed(&out), out, "cleaned again, it stays as it is");
+    // Mail being quoted carries nothing of its sheets, as before.
+    assert!(!quotable(html).contains("color"));
+}
+
+/// The order of the cascade: specificity, the element's own `style`, then `!important`.
+#[test]
+fn a_signatures_own_styles_and_important_rules_keep_their_order() {
+    let html = "<style>td.a{color:red;padding:4px} td{color:green;width:50px!important} #x{margin:0}</style>\
+                <table><tr><td id=\"x\" class=\"a\" style=\"color:blue;width:10px\">Priya</td><td>Raman</td></tr></table>";
+    let out = signed(html);
+    assert!(out.contains("<td style=\"color:red;padding:4px;margin:0;color:blue;width:10px;width:50px\""), "{out}");
+    assert!(out.contains("<td style=\"color:green;width:50px\">Raman"), "{out}");
+}
+
+/// Declarations MailCraft itself has no use for are the recipient's to show; those that load or
+/// run something, and Word's notes to itself, go nowhere.
+#[test]
+fn a_signatures_sheet_is_carried_beyond_what_is_drawn_here_and_never_loads_anything() {
+    let html = "<style><!--\r\n@page WordSection1 {size:612.0pt 792.0pt;}\r\n@font-face {font-family:Calibri; src:url(https://t.example/f.woff)}\r\n\
+                P.MsoNormal {mso-style-parent:\"\"; margin:0cm;\r\n letter-spacing:.5pt; font-family:\"Calibri\",sans-serif}\r\n\
+                .MsoNormal {background:#eef url(https://t.example/p.png) no-repeat; list-style:url(https://t.example/l.png); --brand:red;\
+                behavior:url(x.htc); cursor:u\\72l(https://t.example/c)}\r\n--></style>\
+                <p class=MsoNormal>Priya Raman</p>";
+    let out = signed(html);
+    for kept in ["margin:0cm", "letter-spacing:.5pt", "font-family:&quot;Calibri&quot;,sans-serif", "#eef"] {
+        assert!(out.contains(kept), "{kept} missing from {out}");
+    }
+    for gone in ["t.example", "url", "mso-style", "--brand", "behavior", "@", "cursor"] {
+        assert!(!out.contains(gone), "{gone} in {out}");
+    }
+}
+
+/// Two declarations that are safe apart don't load anything together.
+#[test]
+fn a_signatures_declarations_make_nothing_risky_together() {
+    let out = signed(
+        "<style>p{color:ur/*;font-size:*/l(https://t.example/x)}</style><p style=\"letter-spacing:ur/*;font-size:*/l(https://t.example/y)\">Priya</p>",
+    );
+    assert!(!out.contains("t.example"), "{out}");
+}
+
+/// What a sheet hides is not sent, and what it says for another window than the one the signature
+/// was written in is left out.
+#[test]
+fn a_signature_is_read_in_a_wide_light_window() {
+    let html = "<style>.no{display:none} p{color:navy} @media (max-width:400px){p{color:red}} @media (prefers-color-scheme:dark){p{color:white}} \
+                @media print{p{color:black}} a:hover{color:lime} a:link{color:teal}</style>\
+                <p>Priya</p><p class=\"no\">Hidden</p><a href=\"https://lumen.example\">Lumen</a>";
+    let out = signed(html);
+    assert_eq!(out, "<p style=\"color:navy\">Priya</p><a style=\"color:teal\" href=\"https://lumen.example\">Lumen</a>");
+}
+
+/// The `<body>` is not carried; what its text took over from it is.
+#[test]
+fn a_signatures_body_leaves_its_text_look() {
+    let html = "<html><head><style>BODY{font-family:Georgia;margin:40px;width:800px} p{margin:0}</style></head>\
+                <body style=\"color:#333;padding:9px\"><p>Priya</p></body></html>";
+    assert_eq!(signed(html), "<div style=\"font-family:Georgia;color:#333\"><p style=\"margin:0\">Priya</p></div>");
+    assert_eq!(signed("<body style=\"margin:0\"><p>Priya</p></body>"), "<p>Priya</p>");
+    assert_eq!(quotable(html), "<p>Priya</p>");
+}
+
+/// The colours a `<body>` gives in its attributes go with those it gives in CSS, which count for
+/// more: white text isn't left without the black it was to be read on.
+#[test]
+fn a_signatures_body_colours_stay_together() {
+    for (body, look) in [
+        ("<body bgcolor=\"#000000\" style=\"color:#ffffff\">", "background-color:#000000;color:#ffffff"),
+        ("<style>body{background:black}</style><body text=\"FFFFFF\">", "color:#ffffff;background:black"),
+        ("<body text=\"red\" style=\"color:blue\">", "color:#ff0000;color:blue"),
+    ] {
+        assert_eq!(signed(&format!("{body}<p>Priya</p></body>")), format!("<div style=\"{look}\"><p>Priya</p></div>"));
+    }
+    assert_eq!(signed("<body text=\"red;x:url(a)\" bgcolor=\"nonsense\"><p>Priya</p></body>"), "<p>Priya</p>");
+}
+
+/// A picture the reading pane takes for a spacer is one here too, however much its sheet says of
+/// it that MailCraft has no use for.
+#[test]
+fn a_spacer_with_a_long_rule_is_no_picture_from_a_file() {
+    let more: String = (0..40).map(|n| format!("x{n}:0;")).collect();
+    let html = |width: &str| format!("<style>img{{width:{width};{more}}}</style><p>Priya</p><img src=\"logo.png\">");
+    assert_eq!(signature_file_picture(&html("1px")), None);
+    assert_eq!(signature_file_picture(&html("90px")).as_deref(), Some("logo.png"));
+}
+
+/// A sheet can't make a signature grow without end: past the cap, elements keep their own `style`.
+#[test]
+fn a_signatures_styles_are_bounded() {
+    let html = format!("<style>b{{font-family:\"{}\"}}</style>{}", "x".repeat(1_000), "<b style=\"color:red\">a</b>".repeat(2_000));
+    let out = signed(&html);
+    assert!(out.len() < MAX_SIGNATURE_STYLES + html.len(), "{}", out.len());
+    assert_eq!(
+        out.matches("<b style=\"color:red\">a</b>").count()
+            + out.matches("xxx;color:red\">a</b>").count()
+            + out.matches("x&quot;;color:red\">a</b>").count(),
+        2_000
+    );
+}

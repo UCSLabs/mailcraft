@@ -33,10 +33,12 @@ Outlook users know. No pixel of the target's artwork is used: every icon is draw
 | Add Account | yes | From the address alone: whose servers it uses, then a password that is tried before the account is added, or Microsoft's sign-in page in the browser. The password field (here, in Account Settings and in Send/Receive's Sign In) has an eye at its right end that shows what was typed until the next click, page or close; shown, it is still not copied, cut or read out, and a screenshot of the window has dots. While the browser has the sign-in, the page says so ("Microsoft's sign-in page is open in your browser"), in what order things come for a work or school account (the sign-in, then how Outlook's Favorites are read), and what to do if Microsoft's page asks for an administrator: nothing has to come back for that. "Your organisation has to approve MailCraft first" is a page of its own, shown when the sign-in comes back saying so or from its link: why, and what to do next (an administrator approves on Microsoft's page, opened from there and waited for; anybody else copies a message for one; try again; not now, which leaves nothing behind). A sign-in that ends otherwise says how, in a sentence (the page came back with a no, nothing came back, no browser could be started), with Try again and the way to that page. An account that exists gets the same page as a dialog when a Send/Receive its owner asked for is refused for want of an approval. An address whose domain and mail exchangers MailCraft doesn't know gets servers guessed from its own domain (`imap.` and `smtp.` before it, never another provider's), with a note that says the settings aren't known and the servers are only a guess, and the Microsoft 365 and Exchange server choices beside them on the same page. MailCraft has no web view: the provider's page is in the system's browser, never in this window |
 
 HTML signatures, including those read from a linked file, keep supported inline styles and
-image dimensions. Embedded Base64 PNG, JPEG, GIF and WebP images appear in the signature preview
+image dimensions; what a `<style>` block says of the signature goes out as inline styles too. Embedded Base64 PNG, JPEG, GIF and WebP images appear in the signature preview
 and composer and travel as inline `cid:` parts in HTML drafts and outgoing messages. Pictures on
-the web remain placeholders while composing; relative image paths and `file:` images are not
-loaded. Plain-text messages contain only the signature's text.
+the web remain placeholders while composing; a signature that shows a picture from a file
+(a relative path or `file:`) is refused when it is saved, and the page comes back once when it is
+left with one; a linked file's page says that such a picture is left out. Plain-text messages
+contain only the signature's text.
 Reopening a draft retains an unchanged signature with embedded pictures, its layout and explicit image dimensions,
 including all 32 supported embedded pictures. A plain-text draft retains the signature for a
 later switch to HTML; a plain-text send omits its image parts.
