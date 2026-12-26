@@ -218,3 +218,28 @@ fn the_first_round_waits_for_the_store_and_then_fetches() {
     frames(&mut a, imap, microsoft, 50);
     assert_eq!(seen.lock().unwrap().as_slice(), ["pw"], "fetched by itself once the password was at hand");
 }
+
+/// The outgoing server's password typed for a Send/Receive that waits for the store is called wrong:
+/// the one the store kept is the account's again, also when nothing is remembered any more. An account
+/// whose outgoing server has no sign-in of its own gets none (CodeRabbit on #3184).
+#[test]
+fn a_wrong_outgoing_password_typed_before_the_store_answers_gives_the_kept_one_back() {
+    for own in [true, false] {
+        let (store, _answer) = Locked::new();
+        let (mut a, imap, _, _) = window(&store);
+        a.session.mailbox.account_mut(imap).unwrap().outgoing_own_sign_in = own;
+        let kept = crate::refused_sign_in::tests::Kept::default();
+        let account = a.session.mailbox.account(imap).unwrap();
+        for (kind, password) in [("password", "pw"), ("smtp", "earlier")] {
+            kept.0.lock().unwrap().insert(MailApp::secret_key(kind, account), password.into());
+        }
+        a.services.secrets = Some(Arc::new(kept));
+        assert_eq!(a.start_sync(&json!({"account": imap, "smtpPassword": "made up"})).unwrap()["pending"], "secrets");
+        settle(&mut a);
+        a.outgoing_passwords.entry(imap).or_insert_with(|| "made up".into());
+        a.forget_wrong_password(imap, true, "made up");
+        a.ui.remember_sign_in = false;
+        let now = a.outgoing_passwords.get(&imap).map(|kept| kept.as_str().to_string());
+        assert_eq!(now.as_deref(), own.then_some("earlier"), "its own sign-in: {own}");
+    }
+}
