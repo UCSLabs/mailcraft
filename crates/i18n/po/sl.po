@@ -10114,6 +10114,12 @@ msgid "Keep Rule on Server"
 msgstr "Obdrži pravilo na strežniku"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Keep Style"
+msgstr "Ohrani slog"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "Keep Waiting"
@@ -15571,6 +15577,18 @@ msgstr "Prilepite ali vpišite HTML podpisa"
 msgid "Paste takes no parameters: it puts what was copied or cut where a time is picked"
 msgstr "Prilepi ne sprejme parametrov: vstavi kopirano ali izrezano tja, kjer je izbran čas"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Pasted Look"
+msgstr "Videz prilepljenega besedila"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Pasted text has a look of its own."
+msgstr "Prilepljeno besedilo ima svoj videz."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -16760,6 +16778,12 @@ msgstr "Odstrani skupni nabiralnik"
 #, fuzzy
 msgid "Remove Sign-ins"
 msgstr "Odstrani prijave"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Style"
+msgstr "Odstrani slog"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -29544,6 +29568,12 @@ msgstr "ni česa razveljaviti"
 #, fuzzy
 msgid "nothing to undo in the message"
 msgstr "v sporočilu ni česa razveljaviti"
+
+#. why a command can't run
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "nothing was pasted with a look of its own"
+msgstr "nič z lastnim videzom ni bilo prilepljeno"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

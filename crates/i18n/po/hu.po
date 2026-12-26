@@ -10048,6 +10048,12 @@ msgid "Keep Rule on Server"
 msgstr "Tartsd meg a szabályt a kiszolgálón"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Keep Style"
+msgstr "Stílus megtartása"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "Keep Waiting"
@@ -15493,6 +15499,18 @@ msgstr "Illessze be vagy írja be az aláírás HTML-kódját"
 msgid "Paste takes no parameters: it puts what was copied or cut where a time is picked"
 msgstr "A Beillesztés nem fogad paramétert: oda teszi a másoltat vagy kivágottat, ahol időpont van kiválasztva"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Pasted Look"
+msgstr "Beillesztett szöveg megjelenése"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Pasted text has a look of its own."
+msgstr "A beillesztett szövegnek saját megjelenése van."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -16676,6 +16694,12 @@ msgstr "Megosztott postafiók eltávolítása"
 #, fuzzy
 msgid "Remove Sign-ins"
 msgstr "Bejelentkezések eltávolítása"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Style"
+msgstr "Stílus eltávolítása"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -29369,6 +29393,12 @@ msgstr "Nincs mit visszacsinálni."
 #, fuzzy
 msgid "nothing to undo in the message"
 msgstr "nincs visszavonható művelet az üzenetben"
+
+#. why a command can't run
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "nothing was pasted with a look of its own"
+msgstr "semmi sem lett beillesztve saját megjelenéssel"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

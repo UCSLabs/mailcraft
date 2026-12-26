@@ -9563,6 +9563,12 @@ msgid "Keep Rule on Server"
 msgstr "Regel auf dem Server speichern"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Keep Style"
+msgstr "Stil beibehalten"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "Keep Waiting"
@@ -14751,6 +14757,18 @@ msgstr "Füge den HTML-Code der Signatur ein oder schreibe ihn"
 msgid "Paste takes no parameters: it puts what was copied or cut where a time is picked"
 msgstr "Einfügen nimmt keine Parameter an: Es fügt das Kopierte oder Ausgeschnittene dort ein, wo eine Zeit gewählt ist"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Pasted Look"
+msgstr "Aussehen des Eingefügten"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Pasted text has a look of its own."
+msgstr "Der eingefügte Text hat ein eigenes Aussehen."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -15864,6 +15882,12 @@ msgstr "Freigegebenes Postfach entfernen"
 #, fuzzy
 msgid "Remove Sign-ins"
 msgstr "Anmeldungen entfernen"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Style"
+msgstr "Stil entfernen"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -28020,6 +28044,12 @@ msgstr "nichts rückgängig zu machen"
 #, fuzzy
 msgid "nothing to undo in the message"
 msgstr "in der Nachricht ist nichts rückgängig zu machen"
+
+#. why a command can't run
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "nothing was pasted with a look of its own"
+msgstr "es wurde nichts mit eigenem Aussehen eingefügt"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

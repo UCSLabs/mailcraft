@@ -10067,6 +10067,12 @@ msgid "Keep Rule on Server"
 msgstr "שמירת כלל בשרת"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Keep Style"
+msgstr "שמירת הסגנון"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs
 #, fuzzy
 msgid "Keep Waiting"
@@ -15516,6 +15522,18 @@ msgstr "הדבקה או כתיבה של קוד ה־HTML של החתימה"
 msgid "Paste takes no parameters: it puts what was copied or cut where a time is picked"
 msgstr "הדבקה אינה מקבלת פרמטרים: היא מציבה את מה שהועתק או נגזר במקום שבו נבחרה שעה"
 
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Pasted Look"
+msgstr "מראה הטקסט המודבק"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Pasted text has a look of its own."
+msgstr "לטקסט המודבק יש מראה משלו."
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -16703,6 +16721,12 @@ msgstr "הסרת תיבת דואר משותפת"
 #, fuzzy
 msgid "Remove Sign-ins"
 msgstr "הסרת פרטי התחברות"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Style"
+msgstr "הסרת הסגנון"
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -29411,6 +29435,12 @@ msgstr "אין פעולה לביטול"
 #, fuzzy
 msgid "nothing to undo in the message"
 msgstr "אין פעולה לביטול בהודעה"
+
+#. why a command can't run
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "nothing was pasted with a look of its own"
+msgstr "לא הודבק דבר עם מראה משלו"
 
 #. interface
 #: crates/ui-egui/src/reminders.rs

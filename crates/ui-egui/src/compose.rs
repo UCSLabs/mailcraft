@@ -262,6 +262,48 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     show_in(app, ui, None, true);
 }
 
+/// Under the Subject, right after a paste that brought a look of its own (a colour, a font, a
+/// size…): keep it, or take it off that text alone, so that it is written as the rest of the
+/// message is (a link keeps its address). Text a page or another program
+/// wrote for its own background can be unreadable on the white one a message goes out on. It goes
+/// with the next edit.
+fn pasted_look_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
+    // (The signature editor answers for the edits while it is open: the bar is the message's.)
+    if app.session.signature_edit.is_some() || !app.session.enabled("edit.pastedLook") {
+        return;
+    }
+    // (Set off from the line under the Subject, and ruled off from what is written below, like the
+    // attachments are.)
+    egui::Frame::NONE.inner_margin(egui::Margin { left: 16, right: 12, top: 10, bottom: 8 }).show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
+            ui.label(egui::RichText::new(tl!("Pasted text has a look of its own.")).color(t.text));
+            // The theme's colour for what can be chosen, as Edit original and Remove original have it,
+            // and a line round each, so that they read as buttons.
+            let choice = |text: String| egui::Button::new(egui::RichText::new(text).color(t.accent_text)).stroke(Stroke::new(1.0, t.accent_text));
+            let keep = ui.add(choice(tl!("Keep Style").to_string()));
+            let remove = ui.add(choice(tl!("Remove Style").to_string()));
+            app.hit.add("pastedLookKeep", 0, keep.rect);
+            app.hit.add("pastedLookRemove", 0, remove.rect);
+            let keep_it = if keep.clicked() {
+                Some(true)
+            } else if remove.clicked() {
+                Some(false)
+            } else {
+                None
+            };
+            // The writing goes on in the message, not on the button; a failure shows in the status bar.
+            if let Some(keep_it) = keep_it
+                && app.run("edit.pastedLook", json!({"keep": keep_it})).is_ok()
+            {
+                app.want_body_focus();
+            }
+        });
+    });
+    let r = ui.available_rect_before_wrap();
+    ui.painter().line_segment([pos2(r.min.x + 16.0, r.min.y), pos2(r.max.x - 12.0, r.min.y)], Stroke::new(1.0, t.border));
+}
+
 /// The current message being written: in the reading pane, or in the window of its own numbered
 /// `window` (#286), which has its own way to close (and nothing to pop out of). `keyboard`: it may
 /// take the keyboard when it has just opened and nothing has it (not one that opened behind the
@@ -321,6 +363,7 @@ pub(crate) fn show_in(app: &mut MailApp, ui: &mut Ui, window: Option<u64>, keybo
         header(app, ui, &c, focus_to);
     }
 
+    pasted_look_bar(app, ui, &t);
     signing_line(app, ui, &c);
     encryption_line(app, ui);
 
