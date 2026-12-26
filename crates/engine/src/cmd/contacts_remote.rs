@@ -37,8 +37,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mailcraft_model::contact_sync::{
-    ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactOp, ContactResult, ContactsUpload, ContactsUploaded, LONGEST_WAIT,
-    MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, RemoteContactFolder, delta, wait_after, with_addresses_that_came,
+    ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactOp, ContactResult, ContactsUpload, ContactsUploaded, EWS_CONTACT_READER,
+    LONGEST_WAIT, MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, RemoteContactFolder, delta, wait_after, with_addresses_that_came,
 };
 use mailcraft_model::remote::{ContactsDownload, MAX_CONTACTS, RemoteContact, clean_key};
 use mailcraft_model::sync::JmapContactPlace;
@@ -533,9 +533,15 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
     for c in mailbox.contacts.values().filter(|c| c.origin.account == account && !c.origin.id.is_empty() && c.folder == folder) {
         extra.extend(known.insert(c.origin.id.clone(), c.id));
     }
-    // Deleted here and not told yet: still listed there, and not brought back.
-    let deleting: HashSet<String> =
-        mailbox.contact_changes.iter().filter(|c| c.folder == folder && c.kind == ContactChangeKind::Delete).map(|c| c.remote.clone()).collect();
+    // Deleted here and not told yet: still listed there, and not brought back. (With the server's
+    // mark of the version that was deleted.)
+    let deleting: HashMap<String, String> = mailbox
+        .contact_changes
+        .iter()
+        .filter(|c| c.folder == folder && c.kind == ContactChangeKind::Delete)
+        .map(|c| (c.remote.clone(), c.base.as_deref().map(|base| base.origin.change_key.clone()).unwrap_or_default()))
+        .collect();
+    let (mut newer_passed_over, mut put_off) = (false, false);
     let mut seen: HashSet<String> = HashSet::new();
     for remote in download.contacts.iter().take(MAX_CONTACTS) {
         let mut remote = remote.clone();
@@ -546,7 +552,8 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
             merged.skipped += 1;
             continue;
         }
-        if deleting.contains(&remote.id) {
+        if let Some(deleted) = deleting.get(&remote.id) {
+            newer_passed_over |= *deleted != remote.change_key;
             merged.unchanged += 1;
             continue;
         }
@@ -592,6 +599,7 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                 // are taken.
                 let promoted = mine.is_none() && server != fresh;
                 let deferred = promoted && !can_note(mailbox, old.id);
+                put_off |= deferred && !has_room(mailbox);
                 let new = match &mine {
                     Some(fields) => {
                         let mut new = ContactField::merged(&old, &fresh, fields);
@@ -757,14 +765,28 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
     }
     let position = delta(&download.delta);
     // (A whole list with no position, a folder the server has nothing in, drops one it no longer
-    // has: the next read is whole again, not from a position it forgot.)
+    // has: the next read is whole again, not from a position it forgot. In an Exchange server's
+    // folder, which is found unchanged from its position, that stays where it is while a newer
+    // version of a contact deleted here was passed over: should the deletion be refused, the
+    // folder is to be found changed since, and that version read, #3027 review. So while a change
+    // to send waits for room in the queue: only a read makes it.)
     if whole
+        && !(ews && (newer_passed_over || put_off) && !position.is_empty())
         && (!position.is_empty() || download.complete)
         && let Some(f) = mailbox.contact_folders.iter_mut().find(|f| f.id == folder)
-        && f.delta != position
     {
-        f.delta = position;
-        merged.checked = true;
+        // (What read it, and when, goes with a position a whole read brought: one found unchanged
+        // was not read, and is still to be read again when its day is over.)
+        let read = match (ews && !position.is_empty(), download.complete) {
+            (true, true) => (EWS_CONTACT_READER, download.read_at),
+            (true, false) => (f.read_as, f.read_at),
+            (false, _) => (0, 0),
+        };
+        if f.delta != position || (f.read_as, f.read_at) != read {
+            f.delta = position;
+            (f.read_as, f.read_at) = read;
+            merged.checked = true;
+        }
     }
     merged.checked |= mailbox.contact_changes != queue;
     Ok(merged)
