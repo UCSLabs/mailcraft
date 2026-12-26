@@ -1116,8 +1116,9 @@ impl Index {
         out.extend_from_slice(&self.pending);
         self.new_words_from = count as u32;
         self.pending.clear();
-        match append(&file, self.file_len, &out) {
-            Ok(len) => self.file_len = len,
+        match kept_beside(&file, || append(&file, self.file_len, &out)) {
+            Ok(None) => self.file = None,
+            Ok(Some(len)) => self.file_len = len,
             Err(e) => {
                 log::warn!("search: the word index can't be written ({e}); it is kept in memory this time");
                 self.broken = true;
@@ -1211,8 +1212,9 @@ impl Index {
         self.pending.clear();
         self.shrink_arenas();
         let Some(file) = self.file.clone() else { return };
-        match self.write_whole(&file) {
-            Ok(len) => {
+        match kept_beside(&file, || self.write_whole(&file)) {
+            Ok(None) => self.file = None,
+            Ok(Some(len)) => {
                 self.file_len = len;
                 self.broken = false;
             }
@@ -1307,6 +1309,13 @@ fn record(out: &mut Vec<u8>, kind: u8, payload: &[u8]) {
     out.push(kind);
     out.extend_from_slice(payload);
     out.extend_from_slice(&checksum(kind, payload).to_le_bytes());
+}
+
+/// Write the word index `file` with `write`, unless its mailbox is an encrypted one, which keeps its
+/// index in memory alone (`None`: the words would be there in the clear). Asked at each writing, for
+/// a mailbox is encrypted while its index is in use.
+fn kept_beside<T>(file: &Path, write: impl FnOnce() -> std::io::Result<T>) -> std::io::Result<Option<T>> {
+    crate::store::while_form_stays(|| if crate::store::keeps_words(file) { write().map(Some) } else { Ok(None) })
 }
 
 /// Append `bytes` to `file` after its first `len` bytes (what follows them, a record cut short,
@@ -1681,6 +1690,10 @@ impl Drop for Words {
 /// The index in `file`, or an empty one in its place when it can't be used.
 fn open_or_new(file: &Path, cancel: &AtomicBool) -> Option<Index> {
     let active = || !cancel.load(Ordering::Relaxed);
+    // An encrypted mailbox's index is built anew in memory each time it opens.
+    if !crate::store::keeps_words(file) {
+        return active().then(|| Index::new(None));
+    }
     match Index::open_while(file, &active) {
         Ok(index) => index,
         Err(why) if active() => {
