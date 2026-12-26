@@ -54,7 +54,7 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-const ACCOUNT: &str = r##"{"email": string, "displayName"?: string, "name"?: string (what the folder pane calls the account; empty: its address), "username"?: string, "incoming"?: {"host": string, "port"?: number, "security"?: "tls"|"starttls"|"none"} | null, "outgoing"?: same | null, "outgoingWithoutSignIn"?: bool (the outgoing server takes mail without a sign-in, a relay: it is never shown the password; not for an account that signs in on the provider's page), "outgoingOwnSignIn"?: bool (the outgoing server signs in with a user name and password of its own; not for an account that signs in on the provider's page or has no outgoing server), "outgoingUsername"?: string (the name it knows the owner by; empty: the account's user name), "skipSentAppend"?: bool (an IMAP account: leave saving copies of sent messages to the server; off unless turned on), "auth"?: "password"|"oauth2" (oauth2: sign in on the provider's page), "provider"?: "microsoft"|"google"|"custom" (custom: the owner's own identity provider, an OpenID Connect or OAuth 2.0 server in front of their own IMAP and SMTP servers; an IMAP account only; with `auth` password, microsoft and google are ignored, like `clientId` and `tenant`, and custom is refused), "clientId"?: string (required for custom: the client registered there for MailCraft), "tenant"?: string, "issuer"?: string|null (custom: the identity provider's https:// address, from which its sign-in addresses are found), "authorizeUrl"?: string|null, "tokenUrl"?: string|null, "revokeUrl"?: string|null (custom: its sign-in, token and revocation addresses, https:// ones, as found from the issuer or typed), "scopes"?: string|null (custom: what the tokens are asked for besides openid email offline_access, separated by spaces), "mechanism"?: "auto"|"oauthbearer"|"xoauth2" (custom: how the mail servers are given the token; auto: OAUTHBEARER when the server offers it, else XOAUTH2), "clientAuth"?: "basic"|"post" (custom: how a client secret goes to the token and revocation addresses: basic, the default, in the Authorization header as RFC 6749 §2.3.1 has every provider take it; post, in the form, for a provider that lists only that), "issuerInResponse"?: bool (custom: the provider says its page names itself, `iss`, when it sends the owner back, RFC 9207; then an answer without it is refused, and one naming another issuer always is), "baseScopes"?: string|null (custom: which of openid email offline_access the tokens are asked for, when the provider lists its scopes and lacks some of them, as Discover finds; null: all three), "redirectPort"?: number|null (custom: the port on this computer the provider's page sends the owner back to; null: any free one; refused for microsoft and google, whose sign-ins always take any free port), "hasSecret"?: bool (custom: whether a client secret for it is kept in the system's credential store; the window sets it with the secret), "asCustom"?: bool (with an address, scopes or a mechanism for a Microsoft or Google account: set it up for an own identity provider instead, starting from the values it had; without it such a change is refused), — a client secret is never a parameter, nor is any token: they are kept in the system's credential store, "directory"?: "organisation"|"personal" (which kind of Microsoft account signs in, when the sign-in said), "kind"?: "imap"|"local"|"microsoft"|"jmap"|"exchange"|"zimbra" (microsoft: kept in step through Microsoft Graph, no mail servers; jmap: kept in step over JMAP, no mail servers; exchange: an Exchange server account, kept in step through Exchange Web Services, no mail servers; zimbra: a Zimbra account, kept in step through the Zimbra server's web service, no mail servers, only while Zimbra accounts are being tested: MAILCRAFT_ZIMBRA=1), "zimbra"?: {"url": string (the https:// address of the server's web client), "username"?: string (default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's)} (a Zimbra account's server; the password is never a setting), "ews"?: {"url": string (the https:// address of the server's Exchange Web Services, `…/EWS/Exchange.asmx`), "username"?: string (DOMAIN\user or a UPN; default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's), "cloudArchive"?: bool (the automatic setup found the mailbox's online archive kept in Exchange Online, which isn't shown)} (an Exchange server account's server; the password is never a setting), "jmap"?: {"session": string (the https:// address of the server's JMAP session resource), "bearer"?: bool (the secret is a bearer token, not the account's password)} (a JMAP account's server; the secret is never a setting), "goa"?: {"id": string, "provider": string} (add only: explicit GNOME account selection by the user or an authorised caller, including MCP and the control channel), "color"?: "#RRGGBB" | null (the account's colour: a dot by its name in the folder pane and a stripe on its mail in a list of more than one account's; a new account is given one of the palette's that no other has unless this says, null for none), "timeZone"?: zone | null (the time zone the times of its mail are shown in, in the list and the reading pane, by a name `calendar.timeZones` lists, such as America/Halifax; null: the one in File › Options, this computer's unless another is chosen there, as for a new account)}"##;
+const ACCOUNT: &str = r##"{"email": string, "displayName"?: string, "name"?: string (what the folder pane calls the account; empty: its address), "username"?: string, "incoming"?: {"host": string, "port"?: number, "security"?: "tls"|"starttls"|"none"} | null, "outgoing"?: same | null, "outgoingWithoutSignIn"?: bool (the outgoing server takes mail without a sign-in, a relay: it is never shown the password; not for an account that signs in on the provider's page), "outgoingOwnSignIn"?: bool (the outgoing server signs in with a user name and password of its own; not for an account that signs in on the provider's page or has no outgoing server), "outgoingUsername"?: string (the name it knows the owner by; empty: the account's user name), "skipSentAppend"?: bool (an IMAP account: leave saving copies of sent messages to the server; off unless turned on), "auth"?: "password"|"oauth2" (oauth2: sign in on the provider's page), "provider"?: "microsoft"|"google"|"custom" (custom: the owner's own identity provider, an OpenID Connect or OAuth 2.0 server in front of their own IMAP and SMTP servers; an IMAP account only; with `auth` password, microsoft and google are ignored, like `clientId` and `tenant`, and custom is refused), "clientId"?: string (required for custom: the client registered there for MailCraft), "tenant"?: string, "issuer"?: string|null (custom: the identity provider's https:// address, from which its sign-in addresses are found), "authorizeUrl"?: string|null, "tokenUrl"?: string|null, "revokeUrl"?: string|null (custom: its sign-in, token and revocation addresses, https:// ones, as found from the issuer or typed), "scopes"?: string|null (custom: what the tokens are asked for besides openid email offline_access, separated by spaces), "mechanism"?: "auto"|"oauthbearer"|"xoauth2" (custom: how the mail servers are given the token; auto: OAUTHBEARER when the server offers it, else XOAUTH2), "clientAuth"?: "basic"|"post" (custom: how a client secret goes to the token and revocation addresses: basic, the default, in the Authorization header as RFC 6749 §2.3.1 has every provider take it; post, in the form, for a provider that lists only that), "issuerInResponse"?: bool (custom: the provider says its page names itself, `iss`, when it sends the owner back, RFC 9207; then an answer without it is refused, and one naming another issuer always is), "baseScopes"?: string|null (custom: which of openid email offline_access the tokens are asked for, when the provider lists its scopes and lacks some of them, as Discover finds; null: all three), "redirectPort"?: number|null (custom: the port on this computer the provider's page sends the owner back to; null: any free one; refused for microsoft and google, whose sign-ins always take any free port), "hasSecret"?: bool (custom: whether a client secret for it is kept in the system's credential store; the window sets it with the secret), "asCustom"?: bool (with an address, scopes or a mechanism for a Microsoft or Google account: set it up for an own identity provider instead, starting from the values it had; without it such a change is refused), — a client secret is never a parameter, nor is any token: they are kept in the system's credential store, "directory"?: "organisation"|"personal" (which kind of Microsoft account signs in, when the sign-in said), "kind"?: "imap"|"local"|"microsoft"|"jmap"|"exchange"|"zimbra" (microsoft: kept in step through Microsoft Graph, no mail servers; jmap: kept in step over JMAP, no mail servers; exchange: an Exchange server account, kept in step through Exchange Web Services, no mail servers; zimbra: a Zimbra account, kept in step through the Zimbra server's web service, no mail servers, only while Zimbra accounts are being tested: MAILCRAFT_ZIMBRA=1), "zimbra"?: {"url": string (the https:// address of the server's web client), "username"?: string (default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's)} (a Zimbra account's server; the password is never a setting), "ews"?: {"url": string (the https:// address of the server's Exchange Web Services, `…/EWS/Exchange.asmx`), "username"?: string (DOMAIN\user or a UPN; default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's), "cloudArchive"?: bool (the automatic setup found the mailbox's online archive kept in Exchange Online, which isn't shown), "olderEncryption"?: bool (this account alone may use the older, weaker encryption, TLS 1.2 with CBC suites, of a server that offers nothing newer; Windows only; off unless its owner agreed, and off again when `url` moves to another host without it)} (an Exchange server account's server; the password is never a setting), "jmap"?: {"session": string (the https:// address of the server's JMAP session resource), "bearer"?: bool (the secret is a bearer token, not the account's password)} (a JMAP account's server; the secret is never a setting), "goa"?: {"id": string, "provider": string} (add only: explicit GNOME account selection by the user or an authorised caller, including MCP and the control channel), "color"?: "#RRGGBB" | null (the account's colour: a dot by its name in the folder pane and a stripe on its mail in a list of more than one account's; a new account is given one of the palette's that no other has unless this says, null for none), "timeZone"?: zone | null (the time zone the times of its mail are shown in, in the list and the reading pane, by a name `calendar.timeZones` lists, such as America/Halifax; null: the one in File › Options, this computer's unless another is chosen there, as for a new account)}"##;
 
 fn has_server(s: &Session) -> Option<&'static str> {
     if s.mailbox.accounts.iter().any(|a| a.kind.has_server()) {
@@ -873,7 +873,9 @@ fn jmap_server(v: &Value, before: Option<&JmapServer>) -> Result<JmapServer, Cmd
 
 /// An Exchange server account's server from `ews` in a command's params, over `before` (what it
 /// has, when it has a server): `url`, the address of its Exchange Web Services, `username` and
-/// `trusted`, the fingerprint of the one certificate trusted besides the system's. What is given,
+/// `trusted`, the fingerprint of the one certificate trusted besides the system's, and
+/// `olderEncryption`, the owner's yes to the older encryption that server offers alone (taken back
+/// when `url` moves to another host and the edit doesn't give it again). What is given,
 /// or what a new server has, must be what the model takes ([`EwsServer::problem`]); nothing is
 /// sent to it. (One a mailbox file brought, and that is kept, is refused when a run is asked for,
 /// so that the account can still be put right.)
@@ -895,8 +897,15 @@ fn ews_server(v: &Value, before: Option<&EwsServer>) -> Result<EwsServer, CmdErr
                 Some(Value::Bool(cloud)) => server.cloud_archive = *cloud,
                 Some(_) => return Err(bad("`ews.cloudArchive` is true or false")),
             }
+            match settings.get("olderEncryption") {
+                // The owner's yes is for the server it was given for: another one is asked about
+                // again (#1881 review).
+                None => server.older_encryption &= before.is_some_and(|before| same_host(before, &server)),
+                Some(Value::Bool(agreed)) => (server.older_encryption, given) = (*agreed, true),
+                Some(_) => return Err(bad("`ews.olderEncryption` is true or false")),
+            }
         }
-        Some(_) => return Err(bad("`ews` is {\"url\": string, \"username\"?: string, \"trusted\"?: string}")),
+        Some(_) => return Err(bad("`ews` is {\"url\": string, \"username\"?: string, \"trusted\"?: string, \"olderEncryption\"?: bool}")),
     }
     if (given || before.is_none())
         && let Some(why) = server.problem()
@@ -911,6 +920,14 @@ fn ews_server(v: &Value, before: Option<&EwsServer>) -> Result<EwsServer, CmdErr
         return Err(bad(format!("`ews.{word}` {why}")));
     }
     Ok(server)
+}
+
+/// Whether two Exchange servers' addresses name the same host, whatever their paths or case.
+fn same_host(one: &EwsServer, other: &EwsServer) -> bool {
+    match (one.host(), other.host()) {
+        (Some(one), Some(other)) => one.eq_ignore_ascii_case(other),
+        _ => false,
+    }
 }
 
 /// A Zimbra account's server from `zimbra` in a command's params, over `before` (what it has, when
@@ -1043,10 +1060,17 @@ fn mail_servers_text(a: &Account) -> String {
     }
     if a.kind == AccountKind::Exchange {
         return match a.ews.as_ref().filter(|server| server.problem().is_none()) {
-            Some(server) if !server.trusted.is_empty() => {
-                format!("exchange {}, trusting the certificate {}", jmap_origin(&server.url), pin_text(&server.trusted))
+            Some(server) => {
+                let mut text = format!("exchange {}", jmap_origin(&server.url));
+                if !server.trusted.is_empty() {
+                    text.push_str(&format!(", trusting the certificate {}", pin_text(&server.trusted)));
+                }
+                // (The owner's yes to it is the account's alone, #1881: whoever else sets it says so.)
+                if server.older_encryption {
+                    text.push_str(", allowing older, weaker encryption (TLS 1.2 with CBC suites)");
+                }
+                text
             }
-            Some(server) => format!("exchange {}", jmap_origin(&server.url)),
             None => "exchange, no server address that can be used".to_string(),
         };
     }
@@ -1090,7 +1114,7 @@ fn jmap_shown(a: &Account) -> Option<Value> {
 /// name it signs in with, not the rest of the address.
 fn ews_shown(a: &Account) -> Option<Value> {
     a.ews.as_ref().map(|server| {
-        json!({"server": server.problem().is_none().then(|| jmap_origin(&server.url)), "username": server.username, "trustsCertificate": !server.trusted.is_empty()})
+        json!({"server": server.problem().is_none().then(|| jmap_origin(&server.url)), "username": server.username, "trustsCertificate": !server.trusted.is_empty(), "olderEncryption": server.older_encryption})
     })
 }
 

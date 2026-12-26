@@ -431,6 +431,8 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         url: _,
         username: _,
         trusted: _,
+        // (How the server is spoken to, not where a password goes; its certificate is still checked.)
+        older_encryption: _,
         hierarchy: _,
         parents: _,
         signature_seen: _,
@@ -578,6 +580,7 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
     // Which secret goes, or under what name: the fingerprint.
     let secrets: &[(&str, Change)] = &[
         ("jmap bearer", |a| a.jmap.as_mut().unwrap().bearer = true),
+        ("ews older encryption", |a| a.ews.as_mut().unwrap().older_encryption = true),
         ("ews username", |a| a.ews.as_mut().unwrap().username = "mallory".into()),
         ("zimbra username", |a| a.zimbra.as_mut().unwrap().username = "mallory".into()),
         ("dav username", |a| a.dav.as_mut().unwrap().username = "mallory".into()),

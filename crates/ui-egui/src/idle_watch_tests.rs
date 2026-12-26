@@ -286,6 +286,12 @@ fn news_from_an_exchange_server_queues_the_accounts_run_and_a_changed_server_or_
     app.session.mailbox.account_mut(ews).unwrap().ews.as_mut().unwrap().trusted = "ab".repeat(32);
     app.idle_tick();
     assert_eq!(host.lock().unwrap().asked.len(), 4);
+    // Nor does a watch outlive the owner's yes to older encryption, given or taken back (#2934 review).
+    for (older, asked) in [(true, 5), (false, 6)] {
+        app.session.mailbox.account_mut(ews).unwrap().ews.as_mut().unwrap().older_encryption = older;
+        app.idle_tick();
+        assert_eq!(host.lock().unwrap().asked.len(), asked);
+    }
 }
 
 #[test]

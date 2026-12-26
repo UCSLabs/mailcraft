@@ -328,9 +328,11 @@ impl MailApp {
         let params = json!({"account": account, "background": quiet, "inboxPass": inbox_pass, "light": light});
         let request = self.session.run("sync.ewsRequest", &params).map_err(|e| e.to_string())?;
         let mut request: EwsMailRequest = serde_json::from_value(request).map_err(|e| e.to_string())?;
-        // A certificate a file trusts counts once the owner has confirmed the file (AU3-02).
+        // A certificate a file trusts, and the older encryption it allows, count once the owner has
+        // confirmed the file (AU3-02, #1881).
         if self.unconfirmed {
             request.trusted.clear();
+            request.older_encryption = false;
         }
         if self.services.ews.is_none() {
             return Err(tl!("This build can't connect to mail servers").to_string());
@@ -461,6 +463,11 @@ impl MailApp {
                 // and the archive signs in with the owner's trust, #1834 review.)
                 self.ews_certificate.insert(self.ews_credential_account(account), piece.untrusted.clone());
             }
+            // A server that offers only older encryption: now known to be needed, the choice is
+            // offered (File > Info, the account's settings), never before (#1881).
+            if piece.older_offered {
+                self.ews_older_offered.insert(self.ews_credential_account(account));
+            }
             // The stretch of the calendar it read counts as read (#1274), once it was taken in.
             let stretch = piece.directory.as_deref().and_then(crate::ews_calendar::read_stretch);
             // (Whether it read the folder on screen, which may have been left to it.)
@@ -544,6 +551,7 @@ impl MailApp {
                 // and no piece said so before), and nothing is left of the last run's problems.
                 self.keep_accepted_password(account);
                 self.ews_certificate.remove(&account);
+                self.ews_older_offered.remove(&account);
                 self.note_sync_problems(account, &[], true);
             }
             // (Stopped to make way for something that goes first, and started again after it, a

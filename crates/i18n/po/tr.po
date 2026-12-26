@@ -1227,6 +1227,12 @@ msgid "Account Settings"
 msgstr "Hesap Ayarları"
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Account Settings…"
+msgstr "Hesap Ayarları…"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account name"
@@ -1905,6 +1911,12 @@ msgstr "Başkalarının Takvimlerini Okumaya İzin Ver"
 #, fuzzy
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "Paylaşılan Posta Kutularından Göndermeye İzin Ver"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Allow older encryption"
+msgstr "Eski şifrelemeye izin ver"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -3991,6 +4003,12 @@ msgstr "Değiştirildi: başka bir imza seçtiğinizde veya bu sayfadan ayrıld�
 #, fuzzy
 msgid "Changes to calendars and contacts on a server are not sent yet in this version."
 msgstr "Sunucudaki takvim ve kişi değişiklikleri bu sürümde henüz gönderilmiyor."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Changes when you choose Save."
+msgstr "Kaydet'i seçtiğinizde değişir."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
@@ -6783,7 +6801,7 @@ msgid "Encrypting the mailbox…"
 msgstr "Posta kutusu şifreleniyor…"
 
 #. command label, interface
-#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "Şifreleme"
@@ -12196,6 +12214,12 @@ msgid "More commands"
 msgstr "Diğer komutlar"
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "More information"
+msgstr "Daha fazla bilgi"
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "More results on the server"
@@ -14511,6 +14535,12 @@ msgstr "Yalnızca bu sunucuları tanıyorsanız onaylayın."
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
 msgstr "Yalnızca ekrandaki satırlar için. Veri Tasarrufu açıkken yalnızca bu telefonda zaten saklanan resimler gösterilir."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
+msgstr "Yalnızca bu hesap için: postası ve oturum açması her durumda şifrelenir ve sunucunun sertifikası her zaman denetlenir."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -14966,6 +14996,12 @@ msgstr "Sayfayı aç"
 #, fuzzy
 msgid "Open the page again"
 msgstr "Sayfayı yeniden aç"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
+msgstr "Eski şifrelemeye yalnızca bu hesap için izin verilen veya son verilen hesap ayarlarını açar."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -15554,6 +15590,12 @@ msgstr "Davet edilecek kişiler"
 #, fuzzy
 msgid "Permissions"
 msgstr "İzinler"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Permit the use of older encryption for this account"
+msgstr "Bu hesap için eski şifrelemenin kullanılmasına izin ver"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
@@ -20348,6 +20390,12 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr "Bu hesap için bu sertifikaya güvenmeyi durdur. Sunucu bu sertifikayı yeniden gösterirse ve bu bilgisayar ona güvenmiyorsa size sorulur."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Stop using older encryption"
+msgstr "Eski şifrelemeyi kullanmayı bırak"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Stop using these servers"
@@ -22990,6 +23038,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "Sunucu yanıt verdi ancak bir Exchange sunucusu gibi değil. Sunucu ayarlarından adresini kontrol edin."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "The server at {host} seems to offer only an older kind of encryption, weaker than the one MailCraft uses by default. MailCraft only uses it if you agree."
+msgstr "{host} sunucusu yalnızca, MailCraft'ın varsayılan olarak kullandığından daha zayıf olan eski bir şifreleme türü sunuyor gibi görünüyor. MailCraft bunu yalnızca kabul ederseniz kullanır."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -23138,6 +23192,18 @@ msgid "The server of {account} tells the {n} person invited, so that they know i
 msgid_plural "The server of {account} tells the {n} people invited, so that they know it is cancelled."
 msgstr[0] "{account} sunucusu davet edilen {n} kişiye iptal edildiğini bildirir."
 msgstr[1] "{account} sunucusu davet edilen {n} kişiye iptal edildiğini bildirir."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "The server offers only encryption that uses CBC cipher suites without forward secrecy. MailCraft's own encryption (rustls) leaves these out. If you agree, MailCraft connects to this account's server through your system's own encryption (Schannel on Windows), limited to TLS 1.2, and checks the server's certificate exactly as it does for any other connection. The choice belongs to this account alone: no other account uses it, and it is withdrawn if the account's server address moves to another host. You can turn it off in the account's settings."
+msgstr "Sunucu yalnızca iletme gizliliği olmayan CBC şifre paketlerini kullanan şifreleme sunuyor. MailCraft'ın kendi şifrelemesi (rustls) bunları içermez. Kabul ederseniz MailCraft bu hesabın sunucusuna sisteminizin kendi şifrelemesiyle (Windows'ta Schannel), TLS 1.2 ile sınırlı olarak bağlanır ve sunucunun sertifikasını diğer tüm bağlantılarda olduğu gibi denetler. Seçim yalnızca bu hesaba aittir: başka hiçbir hesap bunu kullanmaz ve hesabın sunucu adresi başka bir ana makineye taşınırsa geri alınır. Hesabın ayarlarından kapatabilirsiniz."
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "The server offers only older encryption, which this account doesn't use."
+msgstr "Sunucu yalnızca bu hesabın kullanmadığı eski şifrelemeyi sunuyor."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -24005,6 +24071,12 @@ msgstr "Bu hesap, sağlayıcısının bir sayfasında oturum açmaz."
 msgid "This account doesn't sign in with Microsoft"
 msgstr "Bu hesap Microsoft ile oturum açmıyor"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
+msgstr "Bu hesap eski şifrelemeyi kullanmıyor. Sunucusu daha yeni bir şey sunmuyorsa MailCraft ona bağlanamaz."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -24070,6 +24142,12 @@ msgstr "Bu hesap Microsoft Graph üzerinden yapılacaklarını kullanamaz"
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "Bu hesap paylaşılan posta kutusunun \"{name}\" takvimini yalnızca okuyabilir: posta kutusunun sahibi düzenleme izni vermemiş (veya izinler henüz okunmamış)."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
+msgstr "Sunucusu daha yeni bir şey sunmadığı için bu hesap eski şifrelemeyi kullanabilir. Güncel sunucuların sunduğundan daha zayıftır."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -26100,6 +26178,12 @@ msgstr "Kendi kimlik sağlayıcımı kullan"
 msgid "Use my own working hours"
 msgstr "Kendi çalışma saatlerimi kullan"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this account?"
+msgstr "Bu hesap için eski şifreleme kullanılsın mı?"
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -27387,6 +27471,12 @@ msgid "Your organisation's rules don't allow this for your account. This is your
 msgstr "Kuruluşunuzun kuralları hesabınız için buna izin vermiyor. Bu, MailCraft'taki bir hata değil, kuruluşunuzun ilkesidir."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Your organisation's server offers only older encryption, and you didn't agree to use it. Connect again to be asked again, or type the server's address in Server settings."
+msgstr "Kuruluşunuzun sunucusu yalnızca eski şifreleme sunuyor ve kullanılmasını kabul etmediniz. Yeniden sorulması için tekrar bağlanın veya sunucunun adresini Sunucu ayarları bölümüne yazın."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
 msgstr "Kuruluşunuz MailCraft'ı engellemiş olabilir: Google Workspace yöneticinizden buna izin vermesini isteyin. Posta kutunuz değiştirilmedi."
@@ -27420,6 +27510,12 @@ msgstr "Kendi anahtarınız yalnızca sizin tarafınızdan, pencerede kaldırıl
 #, fuzzy
 msgid "Your own name."
 msgstr "Kendi adınız."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. If this is your organisation's server, this is how MailCraft can connect to it."
+msgstr "Oturum açmanız ve postanız yine şifrelenir ve sunucunun sertifikası yine denetlenir. Bu, kuruluşunuzun sunucusuysa MailCraft ona bu şekilde bağlanabilir."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -28836,7 +28932,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "kartında bir fotoğraf veya başka türden bir sunucuya taşınamayan ve kaybolacak başka bir şey var"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "adı, sertifika ile doğrulanabilecek bir ad değil"
@@ -30272,7 +30368,7 @@ msgid "the command was refused"
 msgstr "komut reddedildi"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "bağlantı kurulamadı"
@@ -31310,7 +31406,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "sunucu tek parçada {n} bayt gönderdi; bu, MailCraft'ın kabul ettiğinden fazla"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "sunucu çok uzun süre yanıt vermedi"
@@ -32554,6 +32650,12 @@ msgstr "{host}, Mozilla'nın ISP veritabanının {domain} için listelediği sun
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{host}, {domain} tarafından posta programları için yayımlanan sunucudur (autoconfig belgesi)."
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+#, fuzzy
+msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
+msgstr "{host} yalnızca MailCraft'ın onayınız olmadan kullanmadığı eski şifrelemeyi (CBC paketleri) sunuyor"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

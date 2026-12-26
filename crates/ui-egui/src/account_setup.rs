@@ -601,6 +601,9 @@ pub struct AccountSetup {
     exchange: exchange::Exchange,
     /// The settings are of an Exchange server account: where it connects is shown, not changed.
     ews: Option<mailcraft_model::EwsServer>,
+    /// For the settings of an Exchange server account that uses older encryption, or whose server
+    /// is known to need it: the owner's yes, as it was and as it is to be saved (#1881).
+    older_encryption: Option<(bool, bool)>,
 }
 
 impl Drop for AccountSetup {
@@ -743,6 +746,7 @@ impl AccountSetup {
             outgoing_reveal: false,
             exchange: Default::default(),
             ews: None,
+            older_encryption: None,
         }
     }
 
@@ -760,6 +764,11 @@ impl AccountSetup {
             Some(id) if p.get("page").and_then(Value::as_str) == Some("certificate") => AccountSetup::review_certificate(app, id),
             Some(id) => app.session.mailbox.account(id).filter(|a| !a.email.is_empty()).map(|a| {
                 let mut w = AccountSetup::edit(a);
+                // Older encryption is offered once the account's server is known to need it, as well
+                // as shown when the account uses it: nobody is invited to weaken what isn't weak (#1881).
+                if app.ews_older_offered.contains(&a.id) && a.ews.is_some() {
+                    w.older_encryption.get_or_insert((false, false));
+                }
                 if let Some(owner) = a.shared_of {
                     let owner = app.session.mailbox.account(owner).map(|o| line(&o.email, LINE)).unwrap_or_default();
                     w.shared = Some(owner);
@@ -849,6 +858,7 @@ impl AccountSetup {
         }
         if a.kind == AccountKind::Exchange {
             w.ews = Some(a.ews.clone().unwrap_or_default());
+            w.older_encryption = a.ews.as_ref().filter(|server| server.older_encryption).map(|_| (true, true));
         }
         w
     }
@@ -1837,6 +1847,7 @@ impl AccountSetup {
             && self.keep_offline.is_none_or(|(was, keep)| was == keep)
             && self.gmail.is_none_or(|g| !g.changed())
             && self.desktop_mail_alerts.is_none_or(|(was, on)| was == on)
+            && self.older_encryption.is_none_or(|(was, on)| was == on)
             && !self.senders.as_ref().is_some_and(senders::Senders::changed)
     }
 
@@ -1906,6 +1917,14 @@ impl AccountSetup {
             if let Some(x) = self.senders.as_mut() {
                 x.saved();
             }
+        }
+        // The owner's yes to older encryption, given or taken back (#1881).
+        if let Some((_, on)) = self.older_encryption.filter(|(was, on)| was != on) {
+            if let Err(e) = app.execute("account.edit", json!({"id": id, "ews": {"olderEncryption": on}})) {
+                self.error = e;
+                return false;
+            }
+            self.older_encryption = Some((on, on));
         }
         if let Some((_, color)) = self.color.filter(|(was, color)| was != color) {
             if let Err(e) = app.execute("account.edit", json!({"id": id, "color": color.map(Rgb::hex)})) {

@@ -162,6 +162,8 @@ fn send(request: &HttpRequest, patience: Duration) -> Result<HttpResponse, Trans
             max_response: request.max_response_bytes(),
             // No certificate the owner trusts beyond the system's: a JMAP account has none.
             trusted: "",
+            // Nor any question of older encryption.
+            older_encryption: mailcraft_net::https::OlderEncryption::Never,
         },
         patience,
     )

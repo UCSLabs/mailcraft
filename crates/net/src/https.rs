@@ -33,6 +33,7 @@ use std::time::Duration;
 use crate::NetError;
 use crate::cert::{self, CertificateProblem};
 use crate::http::{self, Request as HttpRequest, Url};
+use crate::pinned::Pinned;
 
 /// How long a request has to connect and to be answered.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -53,6 +54,32 @@ pub struct Request<'a> {
     /// The SHA-256 fingerprint (64 hexadecimal digits) of the one certificate the owner chose to
     /// trust for this account although the system doesn't; empty for none.
     pub trusted: &'a str,
+    /// Whether this account's owner agreed to the older encryption its server may offer alone.
+    pub older_encryption: OlderEncryption,
+}
+
+/// Whether a connection may use the older encryption (CBC suites, no forward secrecy) that a
+/// server may offer alone and MailCraft's own TLS leaves out (#1881). It is the answer of one
+/// account's owner, and goes with that account's requests and connections alone: never with
+/// another account's, nor with anything else that reaches the same server.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OlderEncryption {
+    /// Not a question here: a server that offers nothing else is a TLS error, as any other.
+    #[default]
+    Never,
+    /// The owner hasn't agreed, and could be asked: a server that offers only older encryption,
+    /// which the system's TLS speaks, is [`NetError::OlderEncryption`] (on Windows).
+    Ask,
+    /// The owner agreed: on Windows the connection goes through the system's TLS, which speaks
+    /// it, and the certificate gets the same check as on any other connection.
+    Agreed,
+}
+
+impl OlderEncryption {
+    /// For an account whose owner has agreed (`true`), or hasn't and could be asked.
+    pub fn of(agreed: bool) -> OlderEncryption {
+        if agreed { OlderEncryption::Agreed } else { OlderEncryption::Ask }
+    }
 }
 
 impl std::fmt::Debug for Request<'_> {
@@ -118,8 +145,8 @@ pub fn send_with(request: &Request<'_>, patience: Duration) -> Result<Response, 
     if !url.secure {
         return http::request(&url, &http_request).map(response);
     }
-    let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
-    match http::request_with(&url, &http_request, Some(config)) {
+    let (tls, verifier) = settings(&url, pin, request.older_encryption)?;
+    match http::request_with(&url, &http_request, Some(tls)) {
         Ok(reply) => Ok(response(reply)),
         // A handshake that stopped at the certificate says which, and why; any other failure is the usual one.
         Err(error @ NetError::Tls { .. }) => Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem)))),
@@ -165,19 +192,28 @@ fn pin_of(trusted: &str) -> Result<Option<[u8; 32]>, NetError> {
     }
 }
 
+/// The TLS settings of one connection to `url`'s server: the system's check of the certificate,
+/// or the one the owner chose (`pin`), and the owner's answer about older encryption; and the
+/// check itself, which keeps what was wrong with a certificate it refused.
+fn settings(url: &Url, pin: Option<[u8; 32]>, older: OlderEncryption) -> Result<(crate::transport::Tls, std::sync::Arc<Pinned>), NetError> {
+    let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
+    Ok((crate::transport::Tls::new(config, verifier.clone(), older), verifier))
+}
+
 impl Connection {
     /// Connects to `url`'s server (an `https://` address; `http://` only to this machine) and, for
     /// TLS, shakes hands: a certificate that isn't accepted is [`NetError::Certificate`], as for
     /// [`send`], before anything is sent. `trusted` is the fingerprint the owner chose to trust
-    /// ([`Request::trusted`]), or empty.
-    pub fn open(url: &str, trusted: &str) -> Result<Connection, NetError> {
+    /// ([`Request::trusted`]), or empty; `older_encryption` the owner's answer for this account
+    /// ([`Request::older_encryption`]).
+    pub fn open(url: &str, trusted: &str, older_encryption: OlderEncryption) -> Result<Connection, NetError> {
         let url = Url::parse(url)?;
         let pin = pin_of(trusted)?;
         if !url.secure {
             return Ok(Connection { stream: http::connect(&url, PATIENCE)?, url, open: true });
         }
-        let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
-        match http::connect_with(&url, PATIENCE, Some(config)) {
+        let (tls, verifier) = settings(&url, pin, older_encryption)?;
+        match http::connect_with(&url, PATIENCE, Some(tls)) {
             Ok(stream) => Ok(Connection { stream, url, open: true }),
             Err(error @ NetError::Tls { .. }) => Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem)))),
             Err(other) => Err(other),
@@ -198,7 +234,8 @@ impl Connection {
 
     /// Sends `request` on this connection and returns the answer, whatever its status. The
     /// request's address must be this connection's server (its path is the request's own);
-    /// [`Request::trusted`] is not used (the connection was made with it).
+    /// [`Request::trusted`] and [`Request::older_encryption`] are not used (the connection was
+    /// made with them).
     pub fn send(&mut self, request: &Request<'_>) -> Result<Response, NetError> {
         if !self.open {
             return Err(http::closed());
@@ -303,8 +340,8 @@ pub fn listen(request: &Request<'_>, within: Duration, stop: &dyn Fn() -> bool) 
         return Err(http::listen::stopped());
     }
     let mut stream = if url.secure {
-        let (config, verifier) = crate::tls::pinned_config(pin).map_err(|reason| NetError::Tls { host: url.host.clone(), reason: reason.into() })?;
-        match http::connect_with(&url, within, Some(config)) {
+        let (tls, verifier) = settings(&url, pin, request.older_encryption)?;
+        match http::connect_with(&url, within, Some(tls)) {
             Ok(stream) => stream,
             Err(error @ NetError::Tls { .. }) => {
                 return Err(verifier.take_problem().map_or(error, |problem| NetError::Certificate(Box::new(problem))));
@@ -389,3 +426,7 @@ pub fn certificate_problem(error: &NetError) -> Option<&CertificateProblem> {
 #[cfg(test)]
 #[path = "https_tests.rs"]
 mod https_tests;
+
+#[cfg(test)]
+#[path = "older_kinds_tests.rs"]
+mod older_kinds_tests;

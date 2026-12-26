@@ -182,6 +182,13 @@ mod native {
         /// ([`https`](crate::https)): what setup shows is in it. It holds nothing of the
         /// certificate in its text.
         Certificate(Box<CertificateProblem>),
+        /// The server offers only older encryption (CBC suites, no forward secrecy), which MailCraft
+        /// doesn't use by itself but the system's TLS can speak: the owner may agree to it for this
+        /// account ([`https::OlderEncryption`](crate::https::OlderEncryption)), whose requests
+        /// alone it then goes with. Only on Windows, and only where the owner could be asked.
+        OlderEncryption {
+            host: String,
+        },
         /// A shared mailbox Microsoft won't open for the owner of the token (#70), by Graph's own
         /// code: asking again by itself changes nothing.
         SharedRefused(mailcraft_model::sync::SharedRefusal),
@@ -218,6 +225,9 @@ mod native {
                 NetError::ConsentNeeded(text) => Text::verbatim(format!("permission is still to be given: {text}")),
                 NetError::Forbidden(text) | NetError::Busy { text, .. } => Text::verbatim(text.clone()),
                 NetError::Certificate(problem) => Text::verbatim(problem.to_string()),
+                NetError::OlderEncryption { host } => {
+                    said!("{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it", host)
+                }
                 NetError::SharedRefused(refusal) => Text::verbatim(refusal.said()),
             }
         }
@@ -248,7 +258,11 @@ mod native {
                 NetError::ConsentNeeded(text) => NetError::ConsentNeeded(clean(text)),
                 NetError::Forbidden(text) => NetError::Forbidden(clean(text)),
                 NetError::Busy { text, retry_after } => NetError::Busy { text: clean(text), retry_after },
-                unworded @ (NetError::SignInCancelled | NetError::SignInTimedOut | NetError::SharedRefused(_) | NetError::Certificate(_)) => unworded,
+                unworded @ (NetError::SignInCancelled
+                | NetError::SignInTimedOut
+                | NetError::SharedRefused(_)
+                | NetError::Certificate(_)
+                | NetError::OlderEncryption { .. }) => unworded,
             }
         }
 

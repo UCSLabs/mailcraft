@@ -255,9 +255,10 @@ impl MailApp {
         let a = self.session.mailbox.account(account)?;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         if a.kind == AccountKind::Exchange {
-            // The server, the user name, the certificate trusted and the password in memory.
+            // The server, the user name, the certificate trusted, whether older encryption may be
+            // used (a watch keeps its answer for life) and the password in memory.
             let server = a.ews.as_ref()?;
-            (&server.url, &server.username, &server.trusted).hash(&mut hasher);
+            (&server.url, &server.username, &server.trusted, server.older_encryption).hash(&mut hasher);
             self.ews_secret(account).filter(|p| !p.is_empty())?.hash(&mut hasher);
             return Some(hasher.finish());
         }

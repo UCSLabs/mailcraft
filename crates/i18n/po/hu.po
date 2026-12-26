@@ -1228,6 +1228,12 @@ msgid "Account Settings"
 msgstr "Fiókbeállítások"
 
 #. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Account Settings…"
+msgstr "Fiókbeállítások…"
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Account name"
@@ -1904,6 +1910,12 @@ msgstr "Hagyjuk, hogy más emberek naptárait olvassák"
 #, fuzzy
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "Megosztott postafiókák küldése"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Allow older encryption"
+msgstr "Régebbi titkosítás engedélyezése"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
@@ -3985,6 +3997,12 @@ msgstr "Az aláírás mentése automatikus, amikor másik aláírást választ, 
 #, fuzzy
 msgid "Changes to calendars and contacts on a server are not sent yet in this version."
 msgstr "A kiszolgálón lévő naptárak és névjegyek módosításai ebben a verzióban még nem kerülnek elküldésre."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Changes when you choose Save."
+msgstr "A Mentés választásakor változik meg."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs
@@ -6769,7 +6787,7 @@ msgid "Encrypting the mailbox…"
 msgstr "A postafiók titkosítása folyamatban…"
 
 #. command label, interface
-#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "Titkosítás"
@@ -12174,6 +12192,12 @@ msgid "More commands"
 msgstr "További parancsok"
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "More information"
+msgstr "További információ"
+
+#. interface
 #: crates/ui-egui/src/mail_view/server_rows.rs
 #, fuzzy
 msgid "More results on the server"
@@ -14485,6 +14509,12 @@ msgstr "Csak akkor erősítse meg, ha ismeri ezeket a szervereket."
 msgid "Only for the rows on screen. With Data Saver on, only pictures already kept on this phone are shown."
 msgstr "Csak a képernyőn látható sorokra. Bekapcsolt adatforgalom-csökkentőnél csak a már ezen a telefonon tárolt képek jelennek meg."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Only for this account: its mail and sign-in are encrypted either way, and the server's certificate is always checked."
+msgstr "Csak ennél a fióknál: a levelek és a bejelentkezés mindenképpen titkosítva vannak, és a kiszolgáló tanúsítványát a program mindig ellenőrzi."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt
 #, fuzzy
@@ -14940,6 +14970,12 @@ msgstr "Oldal megnyitása"
 #, fuzzy
 msgid "Open the page again"
 msgstr "Nyissa meg újra az oldalt"
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "Open this account's settings, where older encryption is allowed or stopped for it alone."
+msgstr "Megnyitja a fiók beállításait, ahol a régebbi titkosítás csak ennél a fióknál engedélyezhető vagy szüntethető meg."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt
@@ -15528,6 +15564,12 @@ msgstr "Meghívandók"
 #, fuzzy
 msgid "Permissions"
 msgstr "Engedélyek"
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Permit the use of older encryption for this account"
+msgstr "Régebbi titkosítás használatának engedélyezése ennél a fióknál"
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/signatures.rs
@@ -20311,6 +20353,12 @@ msgid "Stop trusting this certificate for this account. If the server shows it a
 msgstr "Ha a szerver újra megmutatja, és ez a számítógép nem bízik benne, akkor kérjük."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Stop using older encryption"
+msgstr "Régebbi titkosítás használatának befejezése"
+
+#. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Stop using these servers"
@@ -22953,6 +23001,12 @@ msgid "The server answered, but not as an Exchange server does. Check its addres
 msgstr "A kiszolgáló válaszolt, de nem úgy, mint egy Exchange szerver. Ellenőrizze a címét a kiszolgáló beállításaiban."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "The server at {host} seems to offer only an older kind of encryption, weaker than the one MailCraft uses by default. MailCraft only uses it if you agree."
+msgstr "A(z) {host} kiszolgáló a jelek szerint csak régebbi típusú titkosítást kínál, amely gyengébb a MailCraft által alapértelmezés szerint használtnál. A MailCraft csak akkor használja, ha Ön beleegyezik."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The server can't keep this change: {why}. Untick the box to take the rule off the server and run it on this computer, while MailCraft is open."
@@ -23101,6 +23155,18 @@ msgid "The server of {account} tells the {n} person invited, so that they know i
 msgid_plural "The server of {account} tells the {n} people invited, so that they know it is cancelled."
 msgstr[0] "A(z) {account} kiszolgálója értesíti a(z) {n} meghívott személyt, hogy tudják, le van mondva."
 msgstr[1] "A(z) {account} kiszolgálója értesíti a(z) {n} meghívott személyt, hogy tudják, le van mondva."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "The server offers only encryption that uses CBC cipher suites without forward secrecy. MailCraft's own encryption (rustls) leaves these out. If you agree, MailCraft connects to this account's server through your system's own encryption (Schannel on Windows), limited to TLS 1.2, and checks the server's certificate exactly as it does for any other connection. The choice belongs to this account alone: no other account uses it, and it is withdrawn if the account's server address moves to another host. You can turn it off in the account's settings."
+msgstr "A kiszolgáló csak olyan titkosítást kínál, amely előre irányuló titkosság nélküli CBC-készleteket használ. A MailCraft saját titkosítása (rustls) ezeket kihagyja. Ha beleegyezik, a MailCraft a rendszer saját titkosításával (Windows rendszeren Schannel), TLS 1.2-re korlátozva csatlakozik ennek a fióknak a kiszolgálójához, és pontosan úgy ellenőrzi a kiszolgáló tanúsítványát, mint bármely más kapcsolatnál. A választás csak erre a fiókra vonatkozik: más fiók nem használja, és érvényét veszti, ha a fiók kiszolgálójának címe másik gazdagépre kerül. A fiók beállításaiban kikapcsolhatja."
+
+#. interface
+#: crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "The server offers only older encryption, which this account doesn't use."
+msgstr "A kiszolgáló csak régebbi titkosítást kínál, amelyet ez a fiók nem használ."
 
 #. interface
 #: crates/ui-egui/src/dav_find.rs
@@ -23968,6 +24034,12 @@ msgstr "Ez a fiók nem a szolgáltatója oldalán jelentkezik be."
 msgid "This account doesn't sign in with Microsoft"
 msgstr "Ez a fiók nem ír alá semmit a Microsoftnál."
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "This account doesn't use older encryption. If its server offers nothing newer, MailCraft can't connect to it."
+msgstr "Ez a fiók nem használ régebbi titkosítást. Ha a kiszolgálója nem kínál újabbat, a MailCraft nem tud csatlakozni hozzá."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -24033,6 +24105,12 @@ msgstr "Ez a fiók nem használhatja a Microsoft Graph-on keresztüli feladatait
 #, fuzzy
 msgid "This account may only read the shared mailbox's calendar \"{name}\": the mailbox's owner hasn't given it edit rights (or they haven't been read yet)."
 msgstr "Ez a fiók csak a megosztott postafiók \"{name}\" naptárát olvashatja: a postafiók tulajdonosa nem adta meg a szerkesztési jogokat (vagy még nem olvasták el)."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/ews_setup.rs
+#, fuzzy
+msgid "This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."
+msgstr "Ez a fiók használhat régebbi titkosítást, mert a kiszolgálója nem kínált újabbat. Gyengébb annál, amit a mai kiszolgálók kínálnak."
 
 #. interface
 #: crates/ui-egui/src/gnome_accounts.rs
@@ -26062,6 +26140,12 @@ msgstr "Saját identitásszolgáltató használata"
 msgid "Use my own working hours"
 msgstr "Saját munkaidő használata"
 
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Use older encryption for this account?"
+msgstr "Régebbi titkosítást használ ehhez a fiókhoz?"
+
 #. name
 #: crates/ui-egui/src/motion.rs crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -27345,6 +27429,12 @@ msgid "Your organisation's rules don't allow this for your account. This is your
 msgstr "A szervezet szabályai nem engedik ezt a fiókjához. Ez a szervezet irányelve, nem a MailCraft hibája."
 
 #. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Your organisation's server offers only older encryption, and you didn't agree to use it. Connect again to be asked again, or type the server's address in Server settings."
+msgstr "A szervezete kiszolgálója csak régebbi titkosítást kínál, és Ön nem egyezett bele a használatába. Csatlakozzon újra, hogy a program ismét megkérdezze, vagy írja be a szerver címét a szerver beállításaiban."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "Your organization may have blocked MailCraft: ask your Google Workspace administrator to allow it. Your mailbox was not changed."
 msgstr "Lehet, hogy a szervezete blokkolta a MailCraft-t: kérje meg a Google Workspace adminisztrátorát, hogy engedélyezze. A postafiókja nem változott."
@@ -27378,6 +27468,12 @@ msgstr "A saját kulcsodat csak te távolítod el, az ablakban."
 #, fuzzy
 msgid "Your own name."
 msgstr "A saját neved."
+
+#. interface
+#: crates/ui-egui/src/account_setup/exchange.rs
+#, fuzzy
+msgid "Your sign-in and mail are still encrypted, and the server's certificate is still checked. If this is your organisation's server, this is how MailCraft can connect to it."
+msgstr "A bejelentkezés és a levelek továbbra is titkosítva vannak, és a program továbbra is ellenőrzi a kiszolgáló tanúsítványát. Ha ez a szervezete kiszolgálója, a MailCraft így tud csatlakozni hozzá."
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
@@ -28795,7 +28891,7 @@ msgid "its card has a photo, or something else that can't be moved to another ki
 msgstr "a kártyáján fénykép van, vagy más olyasmi, ami nem helyezhető át másfajta kiszolgálóra, és elveszne"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "its name isn't one a certificate can be checked against"
 msgstr "A neve nem olyan, amivel egy tanúsítvány ellen lehet ellenőrizni"
@@ -30231,7 +30327,7 @@ msgid "the command was refused"
 msgstr "a parancsot elutasították"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the connection couldn't be set up"
 msgstr "A kapcsolat nem volt beépítve."
@@ -31269,7 +31365,7 @@ msgid "the server sent {n} bytes in one piece, more than MailCraft accepts"
 msgstr "a szerver egy darabban küldte a {n} bájtokat, többet, mint amennyit MailCraft elfogad"
 
 #. why a mail server couldn't be used
-#: crates/net/src/transport.rs
+#: crates/net/src/transport.rs crates/net/src/transport_system_tls.rs
 #, fuzzy
 msgid "the server took too long"
 msgstr "a szerver túl sokáig tartott"
@@ -32513,6 +32609,12 @@ msgstr "{host} az, ami Mozilla ISP adatbázisában van {domain} számára."
 #, fuzzy
 msgid "{host} is what {domain} publishes for mail programs (its autoconfig document)."
 msgstr "{host} az, amit {domain} közzé a levelezőprogramok (az autoconfig dokumentum)."
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+#, fuzzy
+msgid "{host} offers only older encryption (CBC suites) that MailCraft doesn't use unless you agree to it"
+msgstr "A(z) {host} csak régebbi titkosítást (CBC-készleteket) kínál, amelyet a MailCraft az Ön beleegyezése nélkül nem használ"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

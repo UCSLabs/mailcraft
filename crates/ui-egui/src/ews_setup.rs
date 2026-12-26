@@ -35,6 +35,12 @@ pub struct EwsSetupJob {
     /// The SHA-256 fingerprint of the one certificate the owner has just agreed to trust for this
     /// account although the system doesn't; empty for none.
     pub trusted: String,
+    /// The owner has agreed to the older encryption (CBC suites) of the server at `url`, when a
+    /// question named it, during the search or at the test ([`EwsSetupEnd::OlderEncryption`]): the
+    /// test uses it only if the server offers nothing newer. Never set for a search, where each
+    /// server is asked about. A look at a saved account's certificate goes as its runs do, with
+    /// it when the account has it.
+    pub older_encryption: bool,
     /// Only look at the certificate the server at `url` shows: nothing is signed in, so no
     /// password is sent ([`MailApp::review_ews_certificate`]).
     pub certificate_only: bool,
@@ -68,6 +74,29 @@ pub enum EwsConsentReason {
     SignIn,
     /// A host the domain's `autodiscover` name is an alias of, not named by its SRV record.
     Alias,
+    /// A host of the search offers only older encryption, and no other place answered (#1881): may
+    /// this account use it there? The owner's yes is for that server alone, and kept on the account
+    /// only if its Exchange server is that one. Nothing has been sent there.
+    OlderEncryption,
+}
+
+/// A server that offers only older encryption, which the owner may be asked to agree to for this
+/// account (#1881).
+#[derive(Clone, PartialEq, Eq)]
+pub struct EwsOlderEncryption {
+    /// The address of the server that offers it: the test is made again against it once the
+    /// owner agrees, and the account is added with it.
+    pub url: String,
+    /// The search that found the server found the mailbox's online archive kept in Exchange
+    /// Online (#1818): the test made again says so too.
+    pub cloud_archive: bool,
+}
+
+impl std::fmt::Debug for EwsOlderEncryption {
+    /// The server's address is an organisation's own: not for a log.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EwsOlderEncryption").field("url", &!self.url.is_empty()).field("cloud_archive", &self.cloud_archive).finish()
+    }
 }
 
 /// A certificate the owner may be asked to trust for this account.
@@ -138,6 +167,8 @@ pub enum EwsSetupFailure {
     SignInRefused,
     /// Too many redirects in a row.
     TooManyRedirects,
+    /// The search's server offers only older encryption, and the owner said no to it (#1881).
+    OlderEncryption,
     /// The organisation has switched Exchange Web Services off, or doesn't allow it.
     NotAllowed,
     /// The server answered, but not as an Exchange server does.
@@ -161,6 +192,9 @@ pub enum EwsSetupEnd {
         signed_in_with: String,
         /// The automatic setup found the mailbox's online archive kept in Exchange Online (#1818).
         cloud_archive: bool,
+        /// The server offers only older encryption, and the owner's yes to it was used: the account
+        /// keeps it. A yes the server didn't need is not kept (#1881).
+        older_encryption: bool,
     },
     /// The mailbox is in Microsoft 365. Nothing was sent there; it is a Microsoft account.
     ExchangeOnline,
@@ -168,6 +202,9 @@ pub enum EwsSetupEnd {
     Certificate(EwsCertificate),
     /// A job that only looked at the certificate: nothing needs the owner's say now.
     CertificateFine,
+    /// The server offers only older, weaker encryption (CBC suites) that MailCraft doesn't use
+    /// unless the owner agrees, for this account.
+    OlderEncryption(EwsOlderEncryption),
     /// It didn't work, and why.
     Failed(EwsSetupFailure),
 }
@@ -239,6 +276,28 @@ pub(crate) fn info_rows(app: &mut MailApp, ui: &mut egui::Ui, t: &crate::theme::
                 shown(&server.trusted, 120)
             };
             ui.label(egui::RichText::new(text).monospace().size(11.0).color(t.text_dim));
+        });
+    }
+    // Older encryption: that the account uses it, or that its server needs it and the owner hasn't
+    // agreed; both lead to the account's settings (#1881).
+    let older = if server.older_encryption {
+        Some((
+            tl!("This account may use older encryption, because its server offered nothing newer. It is weaker than what current servers offer."),
+            t.text_dim,
+        ))
+    } else if app.ews_older_offered.contains(&a.id) {
+        Some((tl!("The server offers only older encryption, which this account doesn't use."), t.orange))
+    } else {
+        None
+    };
+    if let Some((text, color)) = older {
+        ui.horizontal(|ui| {
+            ui.add_space(36.0);
+            ui.label(egui::RichText::new(text).font(regular(11.5)).color(color));
+            let tip = tl!("Open this account's settings, where older encryption is allowed or stopped for it alone.");
+            if ui.link(tl!("Account Settings…")).on_hover_text(tip).clicked() {
+                let _ = app.run("ui.dialog", json!({"name": "account", "id": a.id}));
+            }
         });
     }
     if app.ews_certificate.contains_key(&a.id) {

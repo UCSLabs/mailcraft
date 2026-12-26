@@ -26,8 +26,11 @@ use std::time::Duration;
 
 use mailcraft_ews::autodiscover::{ConsentReason, Failure, Outcome, Step};
 use mailcraft_ews::{Autodiscover, Error, HttpRequest, HttpResponse, PolicyReason, ResponseCode, Secret, TransportError};
+use mailcraft_net::https::OlderEncryption;
 use mailcraft_net::{CertificateFault, CertificateProblem, NetError};
-use mailcraft_ui_egui::ews_setup::{EwsCertificate, EwsCertificateFault, EwsConsentReason, EwsSetupEnd, EwsSetupEvent, EwsSetupFailure, EwsSetupJob};
+use mailcraft_ui_egui::ews_setup::{
+    EwsCertificate, EwsCertificateFault, EwsConsentReason, EwsOlderEncryption, EwsSetupEnd, EwsSetupEvent, EwsSetupFailure, EwsSetupJob,
+};
 
 use crate::ews_runner::{AuthProblem, Transport, client, ntlm_key};
 
@@ -49,6 +52,8 @@ pub(crate) enum Probed {
     Works(&'static str),
     /// The system doesn't trust the certificate: nothing was sent.
     Certificate(CertificateProblem),
+    /// The server offers only older encryption (CBC suites): the owner is asked whether to use it.
+    OlderEncryption,
     /// It did not work.
     Failed(EwsSetupFailure),
 }
@@ -62,10 +67,12 @@ pub(crate) trait World {
     /// The hosts and ports of the domain's `_autodiscover._tcp` SRV record (`None` when the lookup
     /// failed), and the hosts `autodiscover.<domain>` is an alias of, kept apart.
     fn srv(&self, name: &str) -> (Option<Vec<(String, u16)>>, Vec<String>);
-    /// Test the account at `url`: one request for the Inbox.
-    fn probe(&self, url: &str, who: &Who, trusted: &str) -> Probed;
+    /// Test the account at `url`: one request for the Inbox, trusting the certificate `trusted`
+    /// besides the system's, with older encryption if the owner agreed to it for this account
+    /// (`older_encryption`).
+    fn probe(&self, url: &str, who: &Who, trusted: &str, older_encryption: bool) -> Probed;
     /// Look at the certificate of the server at `url`, signing nobody in.
-    fn look(&self, url: &str, trusted: &str) -> Probed;
+    fn look(&self, url: &str, trusted: &str, older_encryption: bool) -> Probed;
 }
 
 /// The desktop's way into the world.
@@ -75,10 +82,19 @@ pub(crate) struct Real;
 fn transport_failure(error: NetError) -> TransportError {
     match error {
         NetError::Certificate(_) | NetError::Tls { .. } => TransportError::Tls,
+        // A server that offers only older encryption: asked about once no other place answered (#1881).
+        NetError::OlderEncryption { .. } => TransportError::OlderEncryption,
         NetError::Connect { .. } => TransportError::Unreachable,
         error if mailcraft_net::https::is_too_long(&error) => TransportError::BodyTooLarge,
         _ => TransportError::Other,
     }
+}
+
+/// What a request of the search may do about a server that offers only older encryption: use it
+/// where the owner agreed to it for that very host during the search (`Agreed`); else the owner
+/// could be asked (`Ask`), and the transport says so (`NetError::OlderEncryption`) (#1881).
+fn older_encryption_of(request: &HttpRequest) -> OlderEncryption {
+    OlderEncryption::of(request.older_encryption())
 }
 
 impl World for Real {
@@ -92,6 +108,7 @@ impl World for Real {
             body: request.body(),
             max_response: request.max_response_bytes(),
             trusted: "",
+            older_encryption: older_encryption_of(request),
         };
         mailcraft_net::https::send(&ask).map(Transport::response).map_err(transport_failure)
     }
@@ -112,21 +129,23 @@ impl World for Real {
         }
     }
 
-    fn probe(&self, url: &str, who: &Who, trusted: &str) -> Probed {
+    fn probe(&self, url: &str, who: &Who, trusted: &str, older_encryption: bool) -> Probed {
         let Ok(client) = client(url, &who.username, &who.email, &who.password) else { return Probed::Failed(EwsSetupFailure::BadSettings) };
-        let transport = Transport::new(trusted).with_ntlm(ntlm_key(&who.username, &who.email, &who.password));
+        let transport = Transport::new(trusted, older_encryption).with_ntlm(ntlm_key(&who.username, &who.email, &who.password));
         match crate::block_on::block_on(client.check(&transport)) {
             Ok(_) => Probed::Works(transport.scheme_name().unwrap_or("basic")),
             Err(error) => judged(&transport, &error),
         }
     }
 
-    fn look(&self, url: &str, trusted: &str) -> Probed {
-        let ask = mailcraft_net::https::Request { method: "GET", url, fields: &[], body: &[], max_response: 16 * 1024, trusted };
+    fn look(&self, url: &str, trusted: &str, older_encryption: bool) -> Probed {
+        let older_encryption = OlderEncryption::of(older_encryption);
+        let ask = mailcraft_net::https::Request { method: "GET", url, fields: &[], body: &[], max_response: 16 * 1024, trusted, older_encryption };
         match mailcraft_net::https::send(&ask) {
             Ok(_) => Probed::Works("basic"),
             Err(NetError::Certificate(problem)) => Probed::Certificate(*problem),
             Err(NetError::Config(_)) => Probed::Failed(EwsSetupFailure::BadSettings),
+            Err(NetError::OlderEncryption { .. }) => Probed::OlderEncryption,
             Err(NetError::Tls { .. }) => Probed::Failed(EwsSetupFailure::SecureConnection),
             Err(_) => Probed::Failed(EwsSetupFailure::Unreachable),
         }
@@ -138,6 +157,9 @@ pub(crate) fn judged(transport: &Transport, error: &Error) -> Probed {
     // A certificate that wasn't accepted comes first: it stopped the exchange before anything went.
     if let Some(problem) = transport.problem() {
         return Probed::Certificate(problem);
+    }
+    if transport.older_encryption() {
+        return Probed::OlderEncryption;
     }
     if let Some(problem) = transport.auth_problem() {
         return Probed::Failed(match problem {
@@ -172,6 +194,7 @@ fn failure_of(failure: Failure) -> EwsSetupFailure {
         Failure::Declined => EwsSetupFailure::Declined,
         Failure::SignInRefused => EwsSetupFailure::SignInRefused,
         Failure::TooManyRedirects => EwsSetupFailure::TooManyRedirects,
+        Failure::OlderEncryption => EwsSetupFailure::OlderEncryption,
         _ => EwsSetupFailure::Other,
     }
 }
@@ -183,6 +206,7 @@ fn reason_of(reason: ConsentReason) -> EwsConsentReason {
         ConsentReason::MailServer => EwsConsentReason::MailServer,
         ConsentReason::SignIn => EwsConsentReason::SignIn,
         ConsentReason::Alias => EwsConsentReason::Alias,
+        ConsentReason::OlderEncryption => EwsConsentReason::OlderEncryption,
     }
 }
 
@@ -220,19 +244,48 @@ fn answer(job: &EwsSetupJob) -> Option<bool> {
     }
 }
 
-/// Test the account at each address in turn, the first that answers deciding.
-fn test(world: &dyn World, urls: &[String], who: &Who, trusted: &str, cloud_archive: bool) -> EwsSetupEnd {
-    let mut last = EwsSetupFailure::Unreachable;
+/// Test the account at each address in turn, the first that answers deciding. An address whose
+/// server offers only older encryption waits until every other was tried with MailCraft's own
+/// (#1881). Then `agreed` says whether the owner agreed to it for the server at that address: if
+/// so the test is made with it, and the end says that the yes was needed, for the account to keep;
+/// if not, the owner is asked, that server named, and nothing has gone to it.
+fn test(world: &dyn World, urls: &[String], who: &Who, trusted: &str, cloud_archive: bool, agreed: &dyn Fn(&str) -> bool) -> EwsSetupEnd {
+    let works = |url: &str, with: &str, older_encryption| EwsSetupEnd::Works {
+        url: url.to_owned(),
+        signed_in_with: with.to_owned(),
+        cloud_archive,
+        older_encryption,
+    };
+    let mut older = Vec::new();
     for url in urls {
-        match world.probe(url, who, trusted) {
-            Probed::Works(with) => return EwsSetupEnd::Works { url: url.clone(), signed_in_with: with.to_owned(), cloud_archive },
-            Probed::Certificate(problem) => return certificate_end(url, problem, cloud_archive),
+        match world.probe(url, who, trusted, false) {
+            Probed::Works(with) => return works(url, with, false),
+            Probed::OlderEncryption => older.push(url),
             // (Only a server that wasn't there makes the next address worth a try.)
-            Probed::Failed(EwsSetupFailure::Unreachable) => last = EwsSetupFailure::Unreachable,
+            Probed::Failed(EwsSetupFailure::Unreachable) => {}
+            // A password turned down is tried nowhere else.
+            Probed::Failed(EwsSetupFailure::SignInRefused) => return EwsSetupEnd::Failed(EwsSetupFailure::SignInRefused),
+            // (Anything else says less than the address before it, which is still to be asked about.)
+            _ if !older.is_empty() => {}
+            Probed::Certificate(problem) => return certificate_end(url, problem, cloud_archive),
             Probed::Failed(failure) => return EwsSetupEnd::Failed(failure),
         }
     }
-    EwsSetupEnd::Failed(last)
+    for url in older {
+        // (What the search found of the online archive holds for the test made again, #1818.)
+        let ask = EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: url.clone(), cloud_archive });
+        if !agreed(url) {
+            return ask;
+        }
+        match world.probe(url, who, trusted, true) {
+            Probed::Works(with) => return works(url, with, true),
+            Probed::Certificate(problem) => return certificate_end(url, problem, cloud_archive),
+            Probed::OlderEncryption => return ask,
+            Probed::Failed(EwsSetupFailure::Unreachable) => {}
+            Probed::Failed(failure) => return EwsSetupEnd::Failed(failure),
+        }
+    }
+    EwsSetupEnd::Failed(EwsSetupFailure::Unreachable)
 }
 
 /// Whether `url` is on one of Microsoft's mail hosts (Exchange Online, Outlook.com).
@@ -248,8 +301,10 @@ fn decide(world: &dyn World, job: &EwsSetupJob, emit: &mut dyn FnMut(EwsSetupEve
         if on_microsoft(&job.url) {
             return EwsSetupEnd::ExchangeOnline;
         }
-        return match world.look(&job.url, &job.trusted) {
+        // (A saved account's look goes as its runs do: with what its owner said of older encryption.)
+        return match world.look(&job.url, &job.trusted, job.older_encryption) {
             Probed::Certificate(problem) => certificate_end(&job.url, problem, false),
+            Probed::OlderEncryption => EwsSetupEnd::OlderEncryption(EwsOlderEncryption { url: job.url.clone(), cloud_archive: false }),
             Probed::Works(_) => EwsSetupEnd::CertificateFine,
             Probed::Failed(failure) => EwsSetupEnd::Failed(failure),
         };
@@ -262,7 +317,7 @@ fn decide(world: &dyn World, job: &EwsSetupJob, emit: &mut dyn FnMut(EwsSetupEve
         }
         // (Typed, or the address a search found and whose certificate the owner then trusted: what
         // that search found of the online archive holds, #1818.)
-        return test(world, &[job.url.trim().to_owned()], &who, &job.trusted, job.cloud_archive);
+        return test(world, &[job.url.trim().to_owned()], &who, &job.trusted, job.cloud_archive, &|_| job.older_encryption);
     }
     let name = if who.username.trim().is_empty() { who.email.trim() } else { who.username.trim() };
     let Ok(secret) = Secret::basic(name, &who.password) else { return EwsSetupEnd::Failed(EwsSetupFailure::BadSettings) };
@@ -300,7 +355,9 @@ fn decide(world: &dyn World, job: &EwsSetupJob, emit: &mut dyn FnMut(EwsSetupEve
             let urls: Vec<String> = found.urls().into_iter().map(str::to_owned).collect();
             // (An online archive kept in Exchange Online is told of, never sent anything, #1818.)
             let cloud = found.archive().is_some_and(|archive| archive.in_exchange_online());
-            test(world, &urls, &who, &job.trusted, cloud)
+            // (A yes to older encryption during the search is for the server the question named,
+            // and goes with the test only at an address on that one, #1881.)
+            test(world, &urls, &who, &job.trusted, cloud, &|url| search.older_encryption_agreed(url))
         }
         Outcome::ExchangeOnline => EwsSetupEnd::ExchangeOnline,
         Outcome::Failed(failure) => EwsSetupEnd::Failed(failure_of(failure)),

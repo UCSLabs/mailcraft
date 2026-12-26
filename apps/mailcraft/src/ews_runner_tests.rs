@@ -94,7 +94,7 @@ fn a_calendar_read_that_cannot_begin_ends_with_a_line() {
 
 #[test]
 fn a_failed_exchange_is_told_by_its_kind_and_a_certificate_is_kept_apart() {
-    let transport = Transport::new(" ");
+    let transport = Transport::new(" ", false);
     assert_eq!(transport.problem(), None);
     assert_eq!(transport.judged(NetError::Connect { host: "mail.example.org".into(), reason: "refused".into() }), TransportError::Unreachable);
     assert_eq!(transport.judged(NetError::Config("x".into())), TransportError::Other);
@@ -108,7 +108,7 @@ fn a_failed_exchange_is_told_by_its_kind_and_a_certificate_is_kept_apart() {
 /// reach; any other garbled answer is still told no more than it was.
 #[test]
 fn an_answer_past_the_size_limit_is_told_apart_from_an_unreachable_server() {
-    let transport = Transport::new(" ");
+    let transport = Transport::new(" ", false);
     let said = |why: &str| NetError::Proto(mailcraft_proto::ProtoError::Protocol(why.into()));
     assert_eq!(transport.judged(said("the server's answer is longer than 64 KB")), TransportError::BodyTooLarge);
     assert_eq!(transport.judged(said("the server's answer is garbled")), TransportError::Other);
@@ -116,7 +116,7 @@ fn an_answer_past_the_size_limit_is_told_apart_from_an_unreachable_server() {
 
 #[test]
 fn the_count_of_requests_stops_at_the_most_it_holds() {
-    let transport = Transport::new(" ");
+    let transport = Transport::new(" ", false);
     transport.count_request();
     assert_eq!(transport.requests_asked(), 1);
     transport.asked.store(u32::MAX - 1, Ordering::Relaxed);

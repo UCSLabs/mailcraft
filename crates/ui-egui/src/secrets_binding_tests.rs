@@ -71,6 +71,7 @@ fn exchange(id: u64, email: &str, trusted: &str) -> Account {
             url: URL.into(),
             username: String::new(),
             trusted: trusted.into(),
+            older_encryption: false,
             hierarchy: String::new(),
             parents: false,
             ..Default::default()
