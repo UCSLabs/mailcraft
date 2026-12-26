@@ -323,6 +323,31 @@ fn a_password_question_is_not_put_over_by_the_next_held_run() {
     }
 }
 
+/// A run that comes with its outgoing server's password waits for the store, and then behind the
+/// question for another account, or can't start beside that one's run: the password isn't lost with it,
+/// and isn't asked for again. An account whose outgoing server takes the incoming one's sign-in has none
+/// of its own (CodeRabbit on #3287).
+#[test]
+fn an_outgoing_password_is_kept_when_its_held_run_cant_start() {
+    for (own, question) in [(true, true), (true, false), (false, true), (false, false)] {
+        let (mut a, both, started) = two_that_need_the_store();
+        if question {
+            a.services.secrets = Some(std::sync::Arc::new(Kept::default()));
+        }
+        a.session.public_folders.clear();
+        let second = a.session.mailbox.account_mut(both[1]).unwrap();
+        (second.kind, second.ews, second.outgoing_own_sign_in) = (mailcraft_model::AccountKind::Imap, None, own);
+        for asked_for in [serde_json::json!({"account": both[0]}), serde_json::json!({"account": both[1], "smtpPassword": "made up"})] {
+            assert_eq!(a.start_sync(&asked_for).unwrap()["pending"], "secrets");
+        }
+        crate::secret_read_tests::settle(&mut a);
+        let asks = matches!(&a.dialog, Some(crate::dialogs::Dialog::Password { account, .. }) if *account == both[0]);
+        assert_eq!((asks, started.borrow().len()), (question, usize::from(!question)), "the first one's question, or its run");
+        let kept = a.outgoing_passwords.get(&both[1]).map(|kept| kept.as_str().to_string());
+        assert_eq!(kept.as_deref(), own.then_some("made up"), "its own sign-in: {own}, question: {question}");
+    }
+}
+
 /// Stop while one account's run is under way and another's waits for the credential store: the one that
 /// waits doesn't start once the store has answered, its listing has failed, and the password the store
 /// gave is there for the next (CodeRabbit on #1270).
@@ -1021,6 +1046,7 @@ fn a_list_that_cant_start_keeps_its_turn_or_says_to_ask_again() {
         assert_eq!(error.contains("List again"), !waits, "waits {waits}: {error}");
         let (error, waiting) = (error.clone(), "The list is read at the next Send/Receive.");
         let shown = said(&mut a, account, &error);
+        assert!(shown.iter().any(|text| text.contains("also sends the mail")), "what a List does beside listing: {shown:?}");
         assert!(shown.contains(&error) && shown.iter().any(|text| text == waiting) == waits, "waits {waits}: {shown:?}");
         assert_eq!(a.session.driver.round.round() == vec![account], waits, "waits {waits}: {:?}", a.session.driver.round.round());
     }

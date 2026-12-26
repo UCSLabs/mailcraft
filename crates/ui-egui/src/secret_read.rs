@@ -227,6 +227,7 @@ impl MailApp {
         let mut in_line: Vec<Id> = Vec::new();
         for mut p in std::mem::take(&mut self.sync_after_secrets) {
             if let Some(asked_for) = &asking {
+                self.keep_typed_passwords(&p);
                 in_line.extend(self.accounts_of_run(&p).into_iter().filter(|account| !asked_for.contains(account)));
                 continue;
             }
@@ -237,6 +238,7 @@ impl MailApp {
                 Ok(said) if asks(&said) => asking = Some(self.accounts_of_run(&p)),
                 Ok(_) => {}
                 Err(e) => {
+                    self.keep_typed_passwords(&p);
                     in_line.extend(self.browses_without_a_run(&p));
                     self.status(e);
                 }
@@ -269,6 +271,14 @@ impl MailApp {
             client_missing || !kept && !self.secret_cache.contains_key(&Self::secret_key("refresh", a))
         } else {
             !self.passwords.contains_key(&account) && !self.secret_cache.contains_key(&Self::secret_key("password", a))
+        }
+    }
+
+    /// A held run asked for with `p` doesn't start now: the outgoing server's password it came with is
+    /// its account's all the same, since the line only knows accounts (CodeRabbit on #3287).
+    fn keep_typed_passwords(&mut self, p: &Value) {
+        if let Some(account) = p.get("account").and_then(Value::as_u64) {
+            self.take_typed_passwords(account, p);
         }
     }
 
