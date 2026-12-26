@@ -5157,6 +5157,12 @@ msgstr "DMARC"
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMAIN\\Benutzer oder you@example.org; leer lassen, um Ihre eigene Adresse zu verwenden"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Daily"
+msgstr "Täglich"
+
 #. android, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
 msgid "Dark"
@@ -11546,6 +11552,12 @@ msgstr "Montag"
 #, fuzzy
 msgid "Month"
 msgstr "Monat"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Monthly"
+msgstr "Monatlich"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -25118,6 +25130,12 @@ msgstr "Kalenderwochen"
 msgid "Week starts on"
 msgstr "Woche beginnt am"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Weekly"
+msgstr "Wöchentlich"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -25642,6 +25660,12 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Yearly"
+msgstr "Jährlich"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -27013,6 +27037,12 @@ msgid "expected and replacement must be on one line"
 msgstr "Suchtext und Ersatztext müssen auf einer Zeile stehen"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fifth"
+msgstr "fünften"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
@@ -27023,6 +27053,12 @@ msgstr "Dateien von einer früheren Änderung der Verschlüsselung liegen noch n
 #, fuzzy
 msgid "find your identity provider's sign-in addresses (Discover), or enter them"
 msgstr "ermitteln Sie die Anmeldeadressen Ihres Identitätsanbieters („Ermitteln“), oder geben Sie sie ein"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "first"
+msgstr "ersten"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -27124,6 +27160,12 @@ msgstr "Ordner {p} gehört nicht zum angegebenen Konto"
 #: crates/model/src/mailbox.rs
 msgid "folders are nested too deeply"
 msgstr "Ordner sind zu tief verschachtelt"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fourth"
+msgstr "vierten"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -27489,6 +27531,12 @@ msgstr "Schlüssel von {names} sind mit deren Post eingetroffen und wurden von I
 #: crates/ui-egui/src/opened_message.rs
 msgid "larger than {mb} MB: bring it in with File › Import"
 msgstr "größer als {mb} MB: Importiere sie über Datei › Importieren"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "last"
+msgstr "letzten"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -28250,6 +28298,12 @@ msgstr "speichern oder schließen Sie zuerst die bearbeitete Signatur"
 #, fuzzy
 msgid "save the mailbox to a file first: the switch keeps a copy of it beside that file"
 msgstr "speichern Sie das Postfach zuerst in einer Datei: Beim Wechsel wird daneben eine Kopie davon abgelegt"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "second"
+msgstr "zweiten"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
@@ -30156,6 +30210,12 @@ msgstr "diese Ergebnisse waren für ein anderes Postfach, nicht für {name}"
 #: crates/engine/src/cmd/calendar_settings.rs
 msgid "these settings are for another account, not for {who}"
 msgstr "diese Einstellungen sind für ein anderes Konto, nicht für {who}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "third"
+msgstr "dritten"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs

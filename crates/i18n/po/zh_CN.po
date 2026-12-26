@@ -5366,6 +5366,12 @@ msgstr "DMARC"
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMAIN\\user 或 you@example.org；留空则使用您的地址"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Daily"
+msgstr "每天"
+
 #. android, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -12115,6 +12121,12 @@ msgstr "星期一"
 #, fuzzy
 msgid "Month"
 msgstr "月份"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Monthly"
+msgstr "每月"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -26299,6 +26311,12 @@ msgstr "周次"
 msgid "Week starts on"
 msgstr "一周的第一天"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Weekly"
+msgstr "每周"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -26848,6 +26866,12 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Yearly"
+msgstr "每年"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -28276,6 +28300,12 @@ msgid "expected and replacement must be on one line"
 msgstr "要查找的文本和替换文本都必须各占一行"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fifth"
+msgstr "第五个"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
@@ -28286,6 +28316,12 @@ msgstr "邮箱旁边仍有之前更改加密时留下的文件；未做任何更
 #, fuzzy
 msgid "find your identity provider's sign-in addresses (Discover), or enter them"
 msgstr "查找身份提供程序的登录地址（发现），或手动输入"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "first"
+msgstr "第一个"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28390,6 +28426,12 @@ msgstr "文件夹 {p} 不属于该账户"
 #, fuzzy
 msgid "folders are nested too deeply"
 msgstr "文件夹嵌套层级过深"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fourth"
+msgstr "第四个"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28774,6 +28816,12 @@ msgstr "{names} 的密钥随其邮件到达，你尚未核对"
 #, fuzzy
 msgid "larger than {mb} MB: bring it in with File › Import"
 msgstr "超过 {mb} MB：请通过文件 › 导入导入"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "last"
+msgstr "最后一个"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -29571,6 +29619,12 @@ msgstr "先保存或关闭正在编辑的签名"
 #, fuzzy
 msgid "save the mailbox to a file first: the switch keeps a copy of it beside that file"
 msgstr "请先将邮箱保存为文件：切换时会在该文件旁保留一份邮箱副本"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "second"
+msgstr "第二个"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
@@ -31536,6 +31590,12 @@ msgstr "这些结果属于另一个邮箱，不属于 {name}"
 #, fuzzy
 msgid "these settings are for another account, not for {who}"
 msgstr "这些设置属于另一个账户，不属于 {who}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "third"
+msgstr "第三个"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs

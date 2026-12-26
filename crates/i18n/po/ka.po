@@ -5375,6 +5375,12 @@ msgstr "DMARC"
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMAIN\\user ან you@example.org; თქვენი მისამართისთვის ცარიელი დატოვეთ"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Daily"
+msgstr "დღიური"
+
 #. android, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -12143,6 +12149,12 @@ msgstr "ორშაბათი"
 #, fuzzy
 msgid "Month"
 msgstr "თვე"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Monthly"
+msgstr "თვიური"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -26372,6 +26384,12 @@ msgstr "კვირების ნომრები"
 msgid "Week starts on"
 msgstr "კვირის პირველი დღე"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Weekly"
+msgstr "კვირეული"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -26921,6 +26939,12 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Yearly"
+msgstr "წლიური"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -28353,6 +28377,12 @@ msgid "expected and replacement must be on one line"
 msgstr "მოსალოდნელი და ჩამნაცვლებელი ტექსტი ერთ სტრიქონზე უნდა იყოს"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fifth"
+msgstr "მეხუთე"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
@@ -28363,6 +28393,12 @@ msgstr "საფოსტო ყუთის გვერდით ჯერ �
 #, fuzzy
 msgid "find your identity provider's sign-in addresses (Discover), or enter them"
 msgstr "იპოვეთ თქვენი იდენტობის პროვაიდერის შესვლის მისამართები („აღმოჩენა“) ან შეიყვანეთ ისინი"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "first"
+msgstr "პირველი"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28467,6 +28503,12 @@ msgstr "საქაღალდე {p} იმ ანგარიშს არ �
 #, fuzzy
 msgid "folders are nested too deeply"
 msgstr "საქაღალდეები ზედმეტად ღრმადაა ჩადგმული"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fourth"
+msgstr "მეოთხე"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28851,6 +28893,12 @@ msgstr "{names}-ის გასაღებები მათ წერილ�
 #, fuzzy
 msgid "larger than {mb} MB: bring it in with File › Import"
 msgstr "{mb} მბ-ზე დიდია: შემოიტანეთ მენიუდან ფაილი › იმპორტი"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "last"
+msgstr "ბოლო"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -29648,6 +29696,12 @@ msgstr "ჯერ შეინახეთ ან დახურეთ რე�
 #, fuzzy
 msgid "save the mailbox to a file first: the switch keeps a copy of it beside that file"
 msgstr "ჯერ შეინახეთ საფოსტო ყუთი ფაილში: გადართვა მის ასლს იმ ფაილის გვერდით ინახავს"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "second"
+msgstr "მეორე"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
@@ -31613,6 +31667,12 @@ msgstr "ეს შედეგები სხვა საფოსტო ყ�
 #, fuzzy
 msgid "these settings are for another account, not for {who}"
 msgstr "ეს პარამეტრები სხვა ანგარიშისთვისაა და არა ანგარიშისთვის {who}"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "third"
+msgstr "მესამე"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs

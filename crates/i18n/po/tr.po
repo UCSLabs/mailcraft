@@ -5378,6 +5378,12 @@ msgstr "DMARC"
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "ETKİALANI\\kullanıcı veya siz@example.org; kendi adresiniz için boş bırakın"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Daily"
+msgstr "Günlük"
+
 #. android, name
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
 #, fuzzy
@@ -12146,6 +12152,12 @@ msgstr "Pazartesi"
 #, fuzzy
 msgid "Month"
 msgstr "Ay"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Monthly"
+msgstr "Aylık"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingToolbar.kt
@@ -26376,6 +26388,12 @@ msgstr "Hafta Numaraları"
 msgid "Week starts on"
 msgstr "Hafta başlangıcı"
 
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Weekly"
+msgstr "Haftalık"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -26923,6 +26941,12 @@ msgstr "Yahoo"
 #, fuzzy
 msgid "Yahoo Mail"
 msgstr "Yahoo Mail"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Yearly"
+msgstr "Yıllık"
 
 #. interface
 #: crates/ui-egui/src/ribbon.rs
@@ -28354,6 +28378,12 @@ msgid "expected and replacement must be on one line"
 msgstr "beklenen ve değiştirilecek metin aynı satırda olmalıdır"
 
 #. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fifth"
+msgstr "beşinci"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
@@ -28364,6 +28394,12 @@ msgstr "posta kutusunun yanında hâlâ önceki bir şifreleme değişikliğinde
 #, fuzzy
 msgid "find your identity provider's sign-in addresses (Discover), or enter them"
 msgstr "kimlik sağlayıcınızın oturum açma adreslerini bulun (Keşfet) veya girin"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "first"
+msgstr "birinci"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28468,6 +28504,12 @@ msgstr "{p} klasörü o hesaba ait değil"
 #, fuzzy
 msgid "folders are nested too deeply"
 msgstr "klasörler çok fazla iç içe yerleştirilmiş"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "fourth"
+msgstr "dördüncü"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28852,6 +28894,12 @@ msgstr "{names} adlı kişilerin anahtarları postalarıyla geldi ve siz denetle
 #, fuzzy
 msgid "larger than {mb} MB: bring it in with File › Import"
 msgstr "{mb} MB'tan büyük: Dosya › İçe Aktar ile içeri alın"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "last"
+msgstr "son"
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -29649,6 +29697,12 @@ msgstr "önce düzenlenmekte olan imzayı kaydedin veya kapatın"
 #, fuzzy
 msgid "save the mailbox to a file first: the switch keeps a copy of it beside that file"
 msgstr "önce posta kutusunu bir dosyaya kaydedin: geçiş işlemi bu dosyanın yanında bir kopyasını saklar"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "second"
+msgstr "ikinci"
 
 #. why a command can't run
 #: crates/engine/src/cmd/view.rs
@@ -31614,6 +31668,12 @@ msgstr "bu sonuçlar {name} için değil, başka bir posta kutusu içindi"
 #, fuzzy
 msgid "these settings are for another account, not for {who}"
 msgstr "bu ayarlar {who} için değil, başka bir hesap içindir"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "third"
+msgstr "üçüncü"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs

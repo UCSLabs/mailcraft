@@ -775,7 +775,9 @@ pub(crate) mod kit {
         let t = Tokens::get(ui.ctx());
         let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 0.0);
         for (i, (option, label)) in options.iter().enumerate() {
-            let (r, resp) = ui.allocate_exact_size(vec2(78.0, ROW_H), Sense::click());
+            // As wide as its word needs: "Hebdomadaire" is longer than "Weekly".
+            let word = crate::theme::text_width(ui.painter(), label, &regular(12.0), 0.0, t.text);
+            let (r, resp) = ui.allocate_exact_size(vec2((word + 12.0).max(78.0), ROW_H), Sense::click());
             let on = *value == *option;
             let (left, right) = (if i == 0 { 4 } else { 0 }, if i + 1 == options.len() { 4 } else { 0 });
             let corners = CornerRadius { nw: left, sw: left, ne: right, se: right };
@@ -1291,12 +1293,12 @@ mod event {
 
     fn ordinal(nth: i8) -> &'static str {
         match nth {
-            1 => "first",
-            2 => "second",
-            3 => "third",
-            4 => "fourth",
-            5 => "fifth",
-            _ => "last",
+            1 => tl_later!("first"),
+            2 => tl_later!("second"),
+            3 => tl_later!("third"),
+            4 => tl_later!("fourth"),
+            5 => tl_later!("fifth"),
+            _ => tl_later!("last"),
         }
     }
 
@@ -1427,10 +1429,10 @@ mod event {
 
     fn freq_label(freq: Freq) -> &'static str {
         match freq {
-            Freq::Daily => "Daily",
-            Freq::Weekly => "Weekly",
-            Freq::Monthly => "Monthly",
-            Freq::Yearly => "Yearly",
+            Freq::Daily => tl_later!("Daily"),
+            Freq::Weekly => tl_later!("Weekly"),
+            Freq::Monthly => tl_later!("Monthly"),
+            Freq::Yearly => tl_later!("Yearly"),
         }
     }
 
