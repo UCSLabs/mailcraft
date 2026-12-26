@@ -6,8 +6,10 @@
 //!
 //! The files that did when the check came in are listed in `xtask/account-list-readers.txt`, each
 //! with how many times. A file that does it more often than listed fails, and so does one that
-//! does it less (lower its count, or take it off), so the list only shrinks. Tests (a file brought
-//! in with `#[cfg(test)] mod name;` too) and examples may read the accounts as they like.
+//! does it less (lower its count, or take it off), so the list shrinks. A count goes up only for
+//! what no call there does: an undo that changes every account of the mailbox it goes back to
+//! (`for a in &mut out.accounts`). Tests (a file brought in with `#[cfg(test)] mod name;` too) and
+//! examples may read the accounts as they like.
 //!
 //! Every `.accounts` field counts, read or changed, whatever the mailbox is called there (`mb`,
 //! `now`, `self.mailbox`) and with any line breaks around the dot; a call (`.accounts()`), a
@@ -19,6 +21,7 @@
 //! another. Review keeps those out, and a count that went up.
 
 use std::collections::HashSet;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::process::Command;
 
@@ -68,13 +71,16 @@ pub fn reads(path: &str, text: &str) -> Vec<usize> {
         .collect()
 }
 
-/// The item `marked` begins with: what follows a `#[cfg(test)]`, past any other attributes and `pub`.
+/// The item `marked` begins with: what follows a `#[cfg(test)]`, past any other attributes and
+/// `pub` or `pub(…)`.
 fn item(marked: &str) -> &str {
     let mut item = marked.trim_start();
     while let Some((_, after)) = item.strip_prefix("#[").and_then(|a| a.split_once(']')) {
         item = after.trim_start();
     }
-    item.strip_prefix("pub ").unwrap_or(item)
+    let Some(public) = item.strip_prefix("pub") else { return item };
+    let public = public.strip_prefix('(').and_then(|p| p.split_once(')')).map_or(public, |(_, after)| after);
+    public.strip_prefix(char::is_whitespace).map_or(item, str::trim_start)
 }
 
 /// The files the `#[cfg(test)] mod name;`s of `text`, the file at `path`, may be in: tests under
@@ -151,17 +157,29 @@ pub fn problems(found: &[(String, Vec<usize>)], listed: &[(&str, usize)]) -> (Ve
     (more, fewer)
 }
 
+/// The text of the file at `path`, `None` when it is gone (deleted, and git not told yet). One that
+/// is there and can't be read is an error: its reads would pass unseen.
+pub fn text_of(root: &Path, path: &str) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(root.join(path)) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{path}: {e}")),
+    }
+}
+
 pub fn run(root: &Path) -> Result<(), String> {
     let out = Command::new("git")
         .current_dir(root)
-        .args(["ls-files", "--cached", "--others", "--exclude-standard", "*.rs"])
+        .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.rs"])
         .output()
         .map_err(|e| format!("git ls-files: {e}"))?;
-    let files: Vec<(String, String)> = String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .filter(|f| is_checked(f))
-        .filter_map(|f| std::fs::read_to_string(root.join(f)).ok().map(|text| (f.to_owned(), text)))
-        .collect();
+    // (`-z`: names as they are; without it git quotes one with other letters than A to Z.)
+    let mut files: Vec<(String, String)> = Vec::new();
+    for path in String::from_utf8_lossy(&out.stdout).split('\0').filter(|f| !f.is_empty() && is_checked(f)) {
+        if let Some(text) = text_of(root, path)? {
+            files.push((path.to_owned(), text));
+        }
+    }
     let tests: HashSet<String> = files.iter().flat_map(|(f, text)| test_modules(f, text)).collect();
     let found: Vec<(String, Vec<usize>)> = files
         .iter()
@@ -181,9 +199,14 @@ pub fn run(root: &Path) -> Result<(), String> {
              - one that can do something: `Mailbox::suitable_account(preferred, AccountRow::can_…)`\n  \
              - what an account can do: the `can_…` checks of `AccountRow`\n  \
              - whose an address is: `Mailbox::is_owners(email)`, `Mailbox::account_row_with_own_address(email)`\n\
-             Something about the accounts that isn't there yet is added there. \
-             Code moved from another file takes its count in {LIST} along. An `accounts` that isn't the \
-             mailbox's goes into NOT_THE_MAILBOX in xtask/src/account_list.rs. Where:\n  {}",
+             Something about the accounts that isn't there yet is added there.\n\
+             Raising a count in {LIST} is fine for two things:\n  \
+             - code moved from another file, which takes its count along\n  \
+             - an undo that changes every account of the mailbox it goes back to (`for a in &mut out.accounts`): \
+             no call above does that. Say so in the pull request\n\
+             Code that repairs a mailbox goes into `Mailbox::repair` in crates/model, which this doesn't check.\n\
+             An `accounts` that isn't the mailbox's goes into NOT_THE_MAILBOX in xtask/src/account_list.rs.\n\
+             Where:\n  {}",
             more.join("\n  ")
         ));
     }

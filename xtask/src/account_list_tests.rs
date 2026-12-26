@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use super::{is_checked, problems, reads, test_modules};
+use std::path::Path;
+
+use super::{is_checked, problems, reads, test_modules, text_of};
 
 const FILE: &str = "crates/engine/src/list.rs";
 
@@ -60,6 +62,10 @@ fn an_inline_test_module_does_not_count_and_what_follows_it_does() {
     assert_eq!(reads(FILE, code), [6]);
     assert_eq!(reads(FILE, "#[cfg(test)]\nmod tests;\nfn g() { mb.accounts.len(); }"), [3]);
     assert_eq!(reads(FILE, "#[cfg(test)]\nuse a::b;\nfn g() { mb.accounts.len(); }"), [3]);
+    for module in ["pub mod testing", "pub(crate) mod testing", "pub(super) mod testing", "pub(in crate::a) mod testing"] {
+        let code = format!("#[cfg(test)]\n{module} {{\n    fn f() {{ mb.accounts.len(); }}\n}}\nfn g() {{ mb.accounts.len(); }}\n");
+        assert_eq!(reads(FILE, &code), [5], "{module}");
+    }
     // Never closed: nothing after it, and no panic.
     assert!(reads(FILE, "#[cfg(test)]\nmod tests { mb.accounts").is_empty());
 }
@@ -70,6 +76,7 @@ fn a_file_brought_in_for_tests_only_is_a_test_whatever_its_name() {
     let app = ["src/mail_flow.rs", "src/mail_flow/mod.rs", "src/ports.rs", "src/ports/mod.rs"];
     assert_eq!(test_modules("src/main.rs", code), app);
     assert_eq!(test_modules("src/mail.rs", "#[cfg(test)]\nmod flow;"), ["src/mail/flow.rs", "src/mail/flow/mod.rs"]);
+    assert_eq!(test_modules("src/mail.rs", "#[cfg(test)]\npub(crate) mod flow;"), ["src/mail/flow.rs", "src/mail/flow/mod.rs"]);
     assert!(test_modules("src/main.rs", "mod a;\n// #[cfg(test)]\nmod b;").is_empty());
 }
 
@@ -101,4 +108,13 @@ fn the_list_is_what_the_code_does() {
     let (more, fewer) = problems(&[("a.rs".into(), vec![1])], &listed);
     assert!(more.is_empty());
     assert_eq!(fewer, ["a.rs: 1, 2 listed", "b.rs: take the line off"]);
+}
+
+#[test]
+fn a_file_that_cannot_be_read_is_an_error_and_a_deleted_one_is_not() {
+    let xtask = Path::new(env!("CARGO_MANIFEST_DIR"));
+    assert!(text_of(xtask, "src/main.rs").unwrap().is_some());
+    assert_eq!(text_of(xtask, "src/deleted.rs"), Ok(None));
+    // (A folder can't be read as a file.)
+    assert!(text_of(xtask, "src").unwrap_err().starts_with("src: "));
 }

@@ -54,7 +54,7 @@ commands:
   text-part       a message's text part is read as it is (`body.text`) only where xtask/text-part-readers.txt
                   says so; what a message says is `Message::shown_text()` (GHSA-xh67-66vf-wmp6)
   account-list    code outside crates/model asks crates/model/src/accounts.rs about accounts; the older reads of
-                  `mailbox.accounts` are listed in xtask/account-list-readers.txt, which only shrinks (#775)
+                  `mailbox.accounts` are listed in xtask/account-list-readers.txt, to be brought down (#775)
   layers          enforce the crate dependency layering (docs/architecture.md)
   workflows       no job of .github/workflows that holds signing material builds or runs what was built;
                   no `permissions: read-all`; curl only with `--proto =https` (docs/releasing.md)
