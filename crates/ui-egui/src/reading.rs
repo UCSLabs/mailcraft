@@ -580,14 +580,26 @@ fn recipients_open_height(pane: f32) -> f32 {
 
 /// `text` as it is, or its first `max` bytes (at a character) and an ellipsis.
 fn capped(text: &str, max: usize) -> String {
-    if text.len() <= max {
-        return text.to_string();
-    }
-    let mut end = max;
+    let start = first_bytes(text, max);
+    if start.len() == text.len() { text.to_string() } else { format!("{start}…") }
+}
+
+/// `text`, or no more than its first `max` bytes (at a character).
+fn first_bytes(text: &str, max: usize) -> &str {
+    let mut end = max.min(text.len());
     while !text.is_char_boundary(end) {
         end = end.saturating_sub(1);
     }
-    format!("{}…", text.get(..end).unwrap_or_default())
+    text.get(..end).unwrap_or_default()
+}
+
+/// A recipients line (`said`, with `{names}` to fill) opened: no more than
+/// [`RECIPIENTS_OPEN_BYTES`] of its `names`, and `tail`; and how many characters from its start
+/// are there before the names are cut.
+fn opened(said: &str, names: &str, tail: &str) -> (String, usize) {
+    let text = crate::i18n::fmt(said, &[("names", &format!("{}{tail}", capped(names, RECIPIENTS_OPEN_BYTES)))]);
+    let before = said.split("{names}").next().unwrap_or_default();
+    (text, before.chars().count() + first_bytes(names, RECIPIENTS_OPEN_BYTES).chars().count())
 }
 
 /// The control at the end of a cut-off recipients line: an arrow that opens it or folds it.
@@ -786,11 +798,12 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                         // A line that is cut short has a control at its end that wraps it whole (#2734).
                         let open = app.text_selection.state(place).is_some_and(|s| s.recipients_open.get(which).copied().unwrap_or(false));
                         // (Opened, no more than a bounded amount of it is laid out.)
-                        let shown = if open && line_text.len() > RECIPIENTS_OPEN_BYTES {
+                        let (shown, whole) = if open && line_text.len() > RECIPIENTS_OPEN_BYTES {
                             let head = names.get(..names.len().saturating_sub(tail.len())).unwrap_or_default();
-                            crate::i18n::fmt(said, &[("names", &format!("{}{tail}", capped(head, RECIPIENTS_OPEN_BYTES)))])
+                            let (text, cut) = opened(said, head, &tail);
+                            (text, Some((line_text, cut)))
                         } else {
-                            line_text
+                            (line_text, None)
                         };
                         let text = egui::RichText::new(shown).font(regular(11.5)).color(t.text_dim);
                         let pane = ui.clip_rect().height();
@@ -807,7 +820,7 @@ fn header(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place, pictur
                                             .max_height(height)
                                             .auto_shrink([false, true])
                                             .show(ui, |ui| {
-                                                fields.add(ui, field, egui::Label::new(text).wrap());
+                                                fields.add_part(ui, field, egui::Label::new(text).wrap(), whole);
                                             });
                                     } else {
                                         fields.add(ui, field, egui::Label::new(text).truncate());
