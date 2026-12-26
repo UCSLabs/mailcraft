@@ -870,7 +870,7 @@ fn a_shut_store_is_asked_once_for_the_sealed_names_too() {
     store.0.lock().unwrap().tells = true;
     store.breaks(Some(StoreTrouble::Locked));
     let keys = NOTED.map(String::from).to_vec();
-    let entries = crate::data_removal::forget_in_store(Some(&store), Vec::new(), keys, &["00".into()], Default::default());
+    let entries = crate::data_removal::forget_in_store(Some(&store), Vec::new(), keys, Vec::new(), &["00".into()], Default::default());
     assert!(entries.unread);
     let inner = store.0.lock().unwrap();
     assert_eq!((inner.searches, inner.prompts.as_slice()), (1, &[crate::private_settings::STORE_KEY.to_string()][..]));

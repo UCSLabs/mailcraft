@@ -91,9 +91,12 @@ impl Shared {
     }
 
     /// Wait until no thread is at work: nothing is left to do then, unless a store panicked or no thread
-    /// is to be had.
-    pub(crate) fn wait(&self) {
-        drop(self.idle.wait_while(self.state(), |state| state.running).unwrap_or_else(PoisonError::into_inner));
+    /// is to be had. Gives the entries that were taken back too late and that the store didn't let go of:
+    /// their names may be noted nowhere else (CodeRabbit on #3287).
+    #[must_use]
+    pub(crate) fn wait(&self) -> Vec<String> {
+        let state = self.idle.wait_while(self.state(), |state| state.running).unwrap_or_else(PoisonError::into_inner);
+        state.ended.iter().filter(|(.., ended)| *ended == Ended::Stayed).map(|(_, key, _)| key.clone()).collect()
     }
 
     /// [`Self::wait`] for `most` at most; whether nothing is left to do.
@@ -419,6 +422,10 @@ impl MailApp {
     pub(crate) fn poll_secret_writes(&mut self) {
         // (After a store that panicked, or while no thread was to be had.)
         self.secret_writes.start();
+        // (Removing all data goes by them itself: [`Shared::wait`].)
+        if self.data_removed {
+            return;
+        }
         let ended = std::mem::take(&mut self.secret_writes.shared.state().ended);
         for (number, key, ended) in ended {
             if ended == Ended::Stayed {

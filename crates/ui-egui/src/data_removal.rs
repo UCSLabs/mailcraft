@@ -286,16 +286,19 @@ impl<T: Send + 'static> Parked<T> {
 /// The sign-ins and imported keys taken out of the credential store, those that only the settings'
 /// parts in `sealed` name too, and the keys of the settings and of the mailbox: what may still be
 /// there of each, and why the store couldn't be used. Its state is asked once for all (one prompt,
-/// not one for each), and those that fail leave the others their turn.
+/// not one for each), and those that fail leave the others their turn. `late`: the entries the store
+/// wouldn't let go of a moment ago ([`crate::secret_write::Shared::wait`]).
 pub(crate) fn forget_in_store(
     store: Option<&dyn crate::SecretStore>,
     imported: Vec<crate::own_keys::ImportedKey>,
     keys: Vec<String>,
+    late: Vec<String>,
     sealed: &[String],
     mailbox: MailboxKeys,
 ) -> Entries {
     let Some(store) = store else { return Entries { unread: !sealed.is_empty(), ..Entries::default() } };
     let settings_key = crate::private_settings::STORE_KEY.to_string();
+    let keys = with(keys, late.clone());
     let (mut sealing, keys): (Vec<String>, Vec<String>) = keys.into_iter().partition(|key| *key == settings_key);
     sealing.extend(mailbox.going);
     let first = if sealed.is_empty() { imported.first().map(|k| &k.store_key).or(keys.first()).or(sealing.first()) } else { Some(&settings_key) };
@@ -307,7 +310,7 @@ pub(crate) fn forget_in_store(
     } else {
         crate::private_settings::named_in(Some(store), sealed)
     };
-    let noted = named.keys.clone();
+    let noted = with(named.keys.clone(), late);
     let (mut imported, keys) = (with(imported, named.imported), with(keys, named.keys));
     let (names_left, first) = run.forget(imported.iter().map(|k| k.store_key.clone()).collect());
     let (mut keys_left, second) = run.forget(keys);
@@ -477,12 +480,12 @@ impl MailApp {
         let (imported, keys, parts) = self.entries_to_forget();
         // (What the store is busy with would come back after it. Waited for while the settings, which
         // name the entries, are still there: it may take until the owner has answered a prompt.)
-        self.secret_writes.shared().wait();
+        let late = self.secret_writes.shared().wait();
         let Some(host) = self.services.data_wipe.as_ref() else { return Err(String::new()) };
         let report = host.erase(mailbox.as_deref());
         // Only now the entries go, after the files.
         let mailbox_keys = sort_sealed_keys(mailbox.as_deref(), sealed);
-        let entries = forget_in_store(self.services.secrets.as_deref(), imported, keys, &parts, mailbox_keys);
+        let entries = forget_in_store(self.services.secrets.as_deref(), imported, keys, late, &parts, mailbox_keys);
         Ok(self.report_entries(report, entries, false))
     }
 
@@ -506,11 +509,11 @@ impl MailApp {
         let done = parked.start(move || {
             let sealed = sealed_keys(mailbox.as_deref());
             // (As in [`MailApp::remove_all_data`]: before the settings go, which name the entries.)
-            writes.wait();
+            let late = writes.wait();
             let report = host.erase_reporting(mailbox.as_deref(), &shared);
             shared.enter(Area::SignIns);
             let mailbox_keys = sort_sealed_keys(mailbox.as_deref(), sealed);
-            let entries = forget_in_store(store.as_deref(), imported, keys, &parts, mailbox_keys);
+            let entries = forget_in_store(store.as_deref(), imported, keys, late, &parts, mailbox_keys);
             // (The window may be asleep, minimised or behind another. This asks before the answer
             // is sent, so the frame it brings may find nothing yet: `poll_data_removal` asks again.)
             if let Some(ctx) = &ctx {
@@ -666,23 +669,24 @@ impl MailApp {
                 if removal.recovering {
                     // (Dead again: what was to go is listed as still there.)
                     let (sealing_left, names) = keys.into_iter().partition(|key| key == crate::private_settings::STORE_KEY);
-                    let keys_left = crate::Stayed { names, there: Vec::new() };
+                    let there = writes.wait();
+                    let keys_left = crate::Stayed { names: with(names, there.clone()), there };
                     let unread = !parts.is_empty();
                     self.report_entries(died(), Entries { imported_left: imported, keys_left, sealing_left, unread, ..Entries::default() }, true);
                     return;
                 }
                 let Some(parked) = parked else {
                     // No thread to be had: the window takes them out itself, the last resort.
-                    writes.wait();
-                    let entries = forget_in_store(store.as_deref(), imported, keys, &parts, MailboxKeys::default());
+                    let late = writes.wait();
+                    let entries = forget_in_store(store.as_deref(), imported, keys, late, &parts, MailboxKeys::default());
                     self.finish_removal(Finished { report: died(), host: None, entries });
                     return;
                 };
                 let (ctx, shared) = (self.ctx.clone(), removal.progress.clone());
                 let done = parked.start(move || {
                     shared.enter(Area::SignIns);
-                    writes.wait();
-                    let entries = forget_in_store(store.as_deref(), imported, keys, &parts, MailboxKeys::default());
+                    let late = writes.wait();
+                    let entries = forget_in_store(store.as_deref(), imported, keys, late, &parts, MailboxKeys::default());
                     if let Some(ctx) = &ctx {
                         ctx.request_repaint();
                     }

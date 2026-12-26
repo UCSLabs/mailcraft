@@ -760,7 +760,7 @@ fn the_key_of_before_encryption_was_turned_off_goes_or_is_told() {
     let remove = || {
         store.set(&entry, "key").unwrap();
         let sorted = sort_sealed_keys(Some(&file), sealed_keys(Some(&file)));
-        forget_in_store(Some(&store), Vec::new(), Vec::new(), &[], sorted).kept.into_iter().map(|(key, _)| key).collect::<Vec<_>>()
+        forget_in_store(Some(&store), Vec::new(), Vec::new(), Vec::new(), &[], sorted).kept.into_iter().map(|(key, _)| key).collect::<Vec<_>>()
     };
     assert!(remove().is_empty() && store.get(&entry).is_none());
     let copies = dir.join("mailbox.mailcraft.sealed");
@@ -799,7 +799,7 @@ fn the_key_of_a_mailbox_whose_link_alone_went_stays() {
     let keys = sealed_keys(Some(&link));
     std::fs::remove_file(&link).unwrap();
     let sorted = sort_sealed_keys(Some(&link), keys);
-    forget_in_store(Some(&store), Vec::new(), Vec::new(), &[], sorted);
+    forget_in_store(Some(&store), Vec::new(), Vec::new(), Vec::new(), &[], sorted);
     assert!(file.exists() && store.get(&entry).is_some());
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -848,7 +848,8 @@ fn a_name_the_settings_noted_is_told_when_the_store_says_nothing() {
     }
     let store = Store::default();
     let sealed = sealed_names(&store).sealed;
-    let entries = forget_in_store(Some(&HalfLocked(store)), Vec::new(), Vec::new(), std::slice::from_ref(&sealed), MailboxKeys::default());
+    let entries =
+        forget_in_store(Some(&HalfLocked(store)), Vec::new(), Vec::new(), Vec::new(), std::slice::from_ref(&sealed), MailboxKeys::default());
     let name = "password:kit@elsewhere.example".to_string();
     assert!(entries.keys_left.names.contains(&name) && entries.keys_left.there.contains(&name));
 }

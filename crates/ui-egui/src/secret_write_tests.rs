@@ -43,6 +43,8 @@ struct Inside {
     once: bool,
     /// The next write panics.
     breaks: bool,
+    /// The next question about its state panics.
+    breaks_asked: bool,
 }
 
 /// A credential store that can be locked: a write waits at its prompt until that is answered.
@@ -115,6 +117,7 @@ impl SecretStore for Store {
         })
     }
     fn state(&self) -> StoreState {
+        assert!(!self.change(|i| std::mem::take(&mut i.breaks_asked)), "a store that breaks when asked");
         match self.change(|i| (i.refuses, i.partly)) {
             (true, _) => StoreState::Shut,
             (_, true) => StoreState::PartlyShut,
@@ -497,6 +500,96 @@ fn removing_all_data_waits_for_the_write_in_hand() {
             answers.join().unwrap();
         }
         assert_eq!(store.kept(&refresh), None, "by hand: {by_hand}");
+    }
+}
+
+/// How a removal goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Way {
+    /// A script asks for it: the call waits.
+    Script,
+    ByHand,
+    /// The thread at the files dies, and one of recovery takes the entries out.
+    Dies,
+    /// So does that one.
+    DiesTwice,
+    /// There is none of recovery to be had: the window takes them out itself.
+    DiesAlone,
+}
+
+/// A host that removes nothing: the store lets go of its entries from then on, or the thread dies.
+struct Files {
+    store: Store,
+    lets_go: bool,
+    way: Way,
+}
+
+impl crate::data_removal::DataWipe for Files {
+    fn erase(&self, _: Option<&std::path::Path>) -> crate::data_removal::WipeReport {
+        self.store.change(|i| (i.clings, i.breaks_asked) = (i.clings && !self.lets_go, self.way == Way::DiesTwice));
+        assert!(matches!(self.way, Way::Script | Way::ByHand), "a removal that dies");
+        Default::default()
+    }
+}
+
+/// An account goes while its sign-in is being written, Remove all data comes before the store has
+/// answered, and the store then doesn't let go of the entry: the removal tries it once more, and the
+/// report names it if it stays, also when the store is locked by then (CodeRabbit on #3287).
+#[test]
+fn removing_all_data_knows_of_a_late_write_the_store_keeps() {
+    // (The store lets go of it later; it is locked after the write.)
+    let cases = [
+        (Way::ByHand, false, false),
+        (Way::ByHand, true, false),
+        (Way::ByHand, false, true),
+        (Way::Dies, false, false),
+        (Way::Dies, true, false),
+        (Way::Dies, false, true),
+        (Way::DiesTwice, false, false),
+        (Way::DiesAlone, false, false),
+        (Way::DiesAlone, true, false),
+        (Way::DiesAlone, false, true),
+        (Way::Script, false, false),
+        (Way::Script, true, false),
+        (Way::Script, false, true),
+    ];
+    for case @ (way, lets_go, once) in cases {
+        let store = Store::default();
+        let (mut a, microsoft, _, refresh, _) = window(&store);
+        a.services.data_wipe = Some(Box::new(Files { store: store.clone(), lets_go, way }));
+        store.change(|i| i.prompt = true);
+        a.remember("refresh", microsoft, "renewed");
+        store.at_prompt();
+        let gone = a.session.mailbox.account(microsoft).cloned().unwrap();
+        a.forget_account_secrets(&gone);
+        a.session.mailbox.accounts.retain(|account| account.id != microsoft);
+        assert!(!a.ui.remembered_keys.contains(&refresh));
+        store.change(|i| (i.clings, i.once) = (true, once));
+        if way != Way::Script {
+            a.run("ui.removeAllData", json!({"confirmed": true})).unwrap();
+            store.answer(true);
+            // (The window goes on meanwhile, and hears how the write ended before the removal does.)
+            assert!(a.secret_writes.shared().wait_up_to(Duration::from_secs(20)));
+            a.poll_secret_writes();
+            crate::data_removal::NO_THREAD.with(|n| n.set(way == Way::DiesAlone));
+            crate::data_removal::tests::finish(&mut a);
+            crate::data_removal::NO_THREAD.with(|n| n.set(false));
+        } else {
+            let owner = store.clone();
+            let answers = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(100));
+                owner.answer(true);
+            });
+            a.execute("ui.removeAllData", json!({})).unwrap();
+            answers.join().unwrap();
+        }
+        let said = match &a.dialog {
+            Some(crate::dialogs::Dialog::Report { lines, .. }) => lines.join("\n"),
+            _ => String::new(),
+        };
+        assert_eq!(store.kept(&refresh).is_some(), !lets_go, "{case:?}");
+        assert_eq!(said.contains(&refresh), !lets_go, "{case:?}: {said}");
+        assert_eq!(a.ui.remembered_keys.contains(&refresh), !lets_go, "{case:?}");
     }
 }
 
