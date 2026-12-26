@@ -27,13 +27,14 @@ use crate::NetError;
 use crate::http;
 
 /// Largest message taken (Microsoft's own limit is 150 MB).
-const MAX_MIME: usize = 160 * 1024 * 1024;
+const MAX_MIME: usize = mailcraft_model::sync::MAX_GRAPH_MESSAGE;
 // What is asked for is what comes: a body is never cut to less than this (#175).
 const _: () = assert!(MAX_MIME <= http::MAX_LARGE_BODY);
-/// How long one message may take to come.
 /// What an error answer's body may add to a message's room (Graph's are a kilobyte or so): the
-/// reader's limit applies to every body, and an error's must not read as a message too large.
+/// reader's limit applies to every body, and what an error says is worth having. One longer still
+/// is told by its status.
 const ERROR_BODY_ROOM: usize = 64 * 1024;
+/// How long one message may take to come.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(300);
 /// Messages refused one after another before the batch stops: by then it is likely the request,
 /// not the messages.
@@ -78,7 +79,11 @@ pub(crate) fn fetch_messages_with(
         // (No more than the batch has room for, nor than one message may be.)
         let room = most.min(most_total.saturating_sub(brought));
         let ask = room.saturating_add(ERROR_BODY_ROOM).min(http::MAX_LARGE_BODY);
-        let reply = match graph.call(Kind::Read, &url, "GET", &[], None, FETCH_TIMEOUT, ask) {
+        let reply = graph.call(Kind::Read, &url, "GET", &[], None, FETCH_TIMEOUT, ask).or_else(|e| {
+            // (An error's answer carries no message: too long to be read, it is told by its status.)
+            http::too_long_refusal(&e).map(|status| http::Reply { status, ..Default::default() }).ok_or(e)
+        });
+        let reply = match reply {
             Ok(reply) => reply,
             // Busy, or no way through: the rest wait.
             Err(e) if e.is_unreachable() || matches!(e, NetError::Busy { .. }) => {

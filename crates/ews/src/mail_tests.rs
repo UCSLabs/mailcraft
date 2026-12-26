@@ -636,6 +636,8 @@ fn a_message_is_fetched_whole_and_the_missing_and_the_refused_are_told() {
         email: "ada@example.org".into(),
         url: URL.into(),
         ids: vec![id.clone(), "AAMkAGV4aXN0c19ub3QA".into()],
+        // (As listed: small, so that both are asked for in one fetch.)
+        sizes: vec![1_000, 1_000],
         ..Default::default()
     };
     let cancel = AtomicBool::new(false);

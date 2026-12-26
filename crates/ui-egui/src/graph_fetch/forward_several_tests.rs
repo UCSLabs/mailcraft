@@ -514,21 +514,133 @@ fn a_message_opened_while_a_batch_is_on_its_way_is_fetched_after_it() {
     assert_eq!(asked(&jobs), [(two, vec!["AA1M0".to_string()])]);
 }
 
+/// What the reading pane says of a message that isn't here whole.
+fn pane(app: &MailApp, m: Id) -> String {
+    crate::reading::unfetched_said(app, app.session.mailbox.message(m).unwrap())
+}
+
+/// #3003 review: a message opened doesn't wait for another that was only opened, however large it
+/// is: it takes its place, as a reply does.
 #[test]
-fn a_message_opened_while_another_downloads_comes_after_it() {
+fn a_message_opened_takes_the_place_of_another_only_opened() {
     let (mut app, [[a, _, c], _], jobs) = window();
     let one = app.session.mailbox.message(a).unwrap().account;
     app.session.sel.messages = vec![a];
     app.drive_fetch();
-    // The owner goes on to another before the first has come: one at a time.
+    // The owner goes on to another before the first has come.
     app.session.sel.messages = vec![c];
     app.drive_fetch();
-    assert_eq!(asked(&jobs), [(one, vec!["AA0M0".to_string()])]);
-    let said = crate::reading::unfetched_said(&app, app.session.mailbox.message(c).unwrap());
-    assert_eq!(said, "This message downloads once the messages being downloaded now are here.");
-    assert_eq!(called_off(&jobs), [false]);
+    assert_eq!(asked(&jobs), [(one, vec!["AA0M0".to_string()]), (one, vec!["AA0M2".to_string()])]);
+    assert_eq!(called_off(&jobs), [true, false]);
+    assert_eq!(pane(&app, c), "Downloading the whole message…");
     answer(&mut app, &jobs, &[], &[]);
-    assert_eq!(asked(&jobs), [(one, vec!["AA0M2".to_string()])]);
+    let whole = |app: &MailApp, m: Id| !app.session.mailbox.message(m).unwrap().unfetched;
+    assert!(whole(&app, c) && !whole(&app, a));
+    // The one that gave way wasn't refused: it says so of itself nowhere, and downloads when it is
+    // opened again.
+    assert!(!app.session.too_large_to_download(app.session.mailbox.message(a).unwrap()));
+    assert_eq!(pane(&app, a), "Only the beginning of this message is here. The rest downloads with the next Send/Receive.");
+    app.session.sel.messages = vec![a];
+    app.drive_fetch();
+    assert_eq!(asked(&jobs), [(one, vec!["AA0M0".to_string()])]);
+    answer(&mut app, &jobs, &[], &[]);
+    assert!(whole(&app, a));
+}
+
+/// Down the list with the arrow keys: a download called off is let end before another is, so that no
+/// more than two are under way, and the message the owner stops at is the one that comes.
+#[test]
+fn messages_opened_one_after_another_leave_no_more_than_one_download_behind() {
+    let (mut app, [[a, _, c], [x, _, z]], jobs) = window();
+    for m in [a, c, x, z] {
+        app.session.view.folder = app.session.mailbox.message(m).unwrap().folder;
+        app.session.sel.messages = vec![m];
+        app.drive_fetch();
+    }
+    assert_eq!(called_off(&jobs), [true, false]);
+    assert_eq!(pane(&app, z), "This message downloads once the messages being downloaded now are here.");
+    // The first has ended: the second gives way to the message open now.
+    let first = jobs.lock().unwrap().remove(0);
+    first.1.send(GraphFetchResult::default()).unwrap();
+    app.drive_fetch();
+    assert_eq!(called_off(&jobs), [true, false]);
+    assert_eq!(jobs.lock().unwrap()[1].0.request.ids, ["AA1M2"]);
+}
+
+/// What a command waits for isn't let go of for a message that is only looked at, nor is one that is
+/// open in a window of its own, which nothing would ask for again.
+#[test]
+fn a_message_waited_for_or_in_a_window_of_its_own_does_not_give_way() {
+    for command in [true, false] {
+        let (mut app, [[a, _, c], _], jobs) = window();
+        app.session.sel.messages = vec![a];
+        app.drive_fetch();
+        if command {
+            assert_eq!(app.run("mail.reply", json!({"id": a})).unwrap()["pending"], "download");
+        } else {
+            app.run("ui.openWindow", json!({"message": a})).unwrap();
+        }
+        app.session.sel.messages = vec![c];
+        app.drive_fetch();
+        assert_eq!(called_off(&jobs), [false], "command {command}");
+        assert_eq!(pane(&app, c), "This message downloads once the messages being downloaded now are here.");
+        answer(&mut app, &jobs, &[], &[]);
+        assert!(!app.session.mailbox.message(a).unwrap().unfetched);
+        assert_eq!(asked(&jobs)[0].1, ["AA0M2"], "then the one opened");
+    }
+}
+
+/// #3003 review: Stop and Work Offline end the download of a message the owner opened, with a
+/// Send/Receive under way or not.
+#[test]
+fn stop_and_work_offline_end_the_download_of_a_message_opened() {
+    for offline in [false, true] {
+        let (mut app, [[a, ..], _], jobs) = window();
+        assert!(!app.enabled("ui.cancelSync") && !app.enabled("sync.cancel"), "nothing to stop");
+        app.session.sel.messages = vec![a];
+        app.drive_fetch();
+        assert!(app.enabled("ui.cancelSync") && app.enabled("sync.cancel"));
+        if offline {
+            app.run("sync.offline", json!({"value": true})).unwrap();
+        } else {
+            assert_eq!(app.run("sync.cancel", json!({})).unwrap()["cancelling"], true);
+        }
+        assert_eq!(called_off(&jobs), [true], "offline {offline}");
+        assert!(!app.enabled("ui.cancelSync") && app.session.sync_status.is_empty(), "nothing is left to stop, nor said to be stopping");
+        assert_eq!(pane(&app, a), "Only the beginning of this message is here. The rest downloads with the next Send/Receive.");
+        assert!(!app.session.too_large_to_download(app.session.mailbox.message(a).unwrap()));
+        // It stays stopped while it stays open, and what still comes of it is nobody's.
+        answer(&mut app, &jobs, &[], &[]);
+        assert!(asked(&jobs).is_empty() && app.session.mailbox.message(a).unwrap().unfetched);
+        // Opened again, it downloads; so it does while it stays open, once a Send/Receive lets the
+        // downloads go on.
+        if offline {
+            app.run("sync.offline", json!({"value": false})).unwrap();
+            app.resume_fetch();
+        } else {
+            app.session.sel.messages.clear();
+            app.drive_fetch();
+            app.session.sel.messages = vec![a];
+        }
+        app.drive_fetch();
+        assert_eq!(asked(&jobs)[0].1, ["AA0M0"], "offline {offline}");
+        answer(&mut app, &jobs, &[], &[]);
+        assert!(!app.session.mailbox.message(a).unwrap().unfetched);
+    }
+}
+
+#[test]
+fn stop_calls_off_the_reply_that_waits_for_a_download_and_says_so() {
+    let (mut app, [[a, ..], _], jobs) = window();
+    assert_eq!(app.run("mail.reply", json!({"id": a})).unwrap()["pending"], "download");
+    app.run("ui.cancelSync", json!({})).unwrap();
+    assert_eq!(said(&app), "The download was stopped, and what was waiting for it was called off.");
+    answer(&mut app, &jobs, &[], &[]);
+    assert!(app.session.compose.is_none() && app.session.mailbox.message(a).unwrap().unfetched);
+    // Asked for again, it waits and opens as ever.
+    app.run("mail.reply", json!({"id": a})).unwrap();
+    answer(&mut app, &jobs, &[], &[]);
+    assert_eq!(app.session.compose.as_ref().unwrap().source, Some(a));
 }
 
 #[test]

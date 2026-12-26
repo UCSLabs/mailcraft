@@ -814,17 +814,30 @@ pub fn fetch_queue_passing_over(
     passed_over: &HashSet<(Id, String)>,
     after: Option<(Timestamp, Id)>,
 ) -> Vec<String> {
+    fetch_queue_with_sizes(mb, account, most, now, passed_over, after).into_iter().map(|(id, _)| id).collect()
+}
+
+/// [`fetch_queue_passing_over`], each with the size its server listed it at: 0 when it isn't known,
+/// as of a message being moved out (what is kept of it is where it goes).
+pub(crate) fn fetch_queue_with_sizes(
+    mb: &Mailbox,
+    account: Id,
+    most: usize,
+    now: Timestamp,
+    passed_over: &HashSet<(Id, String)>,
+    after: Option<(Timestamp, Id)>,
+) -> Vec<(String, u64)> {
     // (This account's, by server id: asked without making a copy of each message's id, #2594.)
     let passed: HashSet<&str> = passed_over.iter().filter(|(a, _)| *a == account).map(|(_, id)| id.as_str()).collect();
     let skip = |id: &str| !passed.is_empty() && passed.contains(id);
     // Messages being moved out of the account first, whatever their size: the move ends only
     // once they are whole here (S19).
-    let mut out: Vec<String> = mb
+    let mut out: Vec<(String, u64)> = mb
         .messages
         .values()
         // (Only a message being moved out matters here: tested first, as it is rare.)
         .filter(|m| m.moving_out.is_some() && (still_to_fetch(mb, m) || wants_from_source(m)) && !m.incomplete)
-        .filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account && !skip(&out.id)).map(|out| out.id.clone()))
+        .filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account && !skip(&out.id)).map(|out| (out.id.clone(), 0)))
         .take(most)
         .collect();
     out.extend(fetch_queue_of_account(mb, account, most.saturating_sub(out.len()), now, &skip, after));
@@ -838,7 +851,7 @@ fn fetch_queue_of_account(
     now: Timestamp,
     skip: &dyn Fn(&str) -> bool,
     after: Option<(Timestamp, Id)>,
-) -> Vec<String> {
+) -> Vec<(String, u64)> {
     let limit = keeps_whole(mb, account);
     let window = OfflineWindow::of(mb, now);
     // This walks every message of the mailbox, again for each batch, on the window's thread
@@ -846,7 +859,7 @@ fn fetch_queue_of_account(
     // a message's folder by a walk over the folders), and the window, which hashes the message's
     // folder on the server, is asked last.
     let outboxes: Vec<Id> = mb.folders.iter().filter(|f| f.kind == FolderKind::Outbox).map(|f| f.id).collect();
-    let mut waiting: Vec<(i64, &str)> = mb
+    let mut waiting: Vec<(i64, &str, u64)> = mb
         .messages
         .values()
         .filter(|m| m.account == account && waits_to_be_fetched(m, &outboxes) && Some(super::device_limits::age(m)) > after)
@@ -854,7 +867,7 @@ fn fetch_queue_of_account(
             m.server
                 .as_ref()
                 .filter(|s| !s.gone && limit.is_none_or(|limit| s.size <= limit) && !skip(&s.id) && window.within(m))
-                .map(|s| (m.received, s.id.as_str()))
+                .map(|s| (m.received, s.id.as_str(), s.size))
         })
         .collect();
     let most = most.min(waiting.len());
@@ -867,7 +880,7 @@ fn fetch_queue_of_account(
         waiting.truncate(most);
     }
     waiting.sort_by_key(|w| std::cmp::Reverse(w.0));
-    waiting.into_iter().map(|(_, id)| id.to_string()).collect()
+    waiting.into_iter().map(|(_, id, size)| (id.to_string(), size)).collect()
 }
 
 /// How many messages of `account` are kept in full here, and how many of them are still to be

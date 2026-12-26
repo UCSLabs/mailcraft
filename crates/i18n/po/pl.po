@@ -14613,6 +14613,18 @@ msgid "Only the beginning of this message is here. The rest downloads with the n
 msgstr "Jest tu tylko początek tej wiadomości. Reszta zostanie pobrana przy następnym Wyślij/Odbierz."
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is larger than {mb} MB, the most MailCraft downloads."
+msgstr "Jest tu tylko początek tej wiadomości: cała wiadomość ma ponad {mb} MB, a tyle najwyżej pobiera MailCraft."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is too large to download."
+msgstr "Jest tu tylko początek tej wiadomości: cała wiadomość jest za duża, by ją pobrać."
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Only the first {n} are shown: type more of the name to find somebody else."
@@ -21920,6 +21932,12 @@ msgstr "Domena {domain} wskazuje serwer automatycznej konfiguracji (Autodiscover
 #, fuzzy
 msgid "The download was called off."
 msgstr "Pobieranie zostało anulowane."
+
+#. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "The download was stopped, and what was waiting for it was called off."
+msgstr "Pobieranie zostało zatrzymane, a to, co na nie czekało, zostało odwołane."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs

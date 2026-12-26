@@ -14564,6 +14564,18 @@ msgid "Only the beginning of this message is here. The rest downloads with the n
 msgstr "Csak az üzenet kezdete van itt. A többi letöltés a következő Küldés/Értékelés."
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is larger than {mb} MB, the most MailCraft downloads."
+msgstr "Csak az üzenet eleje van itt: a teljes üzenet nagyobb {mb} MB-nál, ennyit tölt le legfeljebb a MailCraft."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is too large to download."
+msgstr "Csak az üzenet eleje van itt: a teljes üzenet túl nagy a letöltéshez."
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Only the first {n} are shown: type more of the name to find somebody else."
@@ -21849,6 +21861,12 @@ msgstr "A domain {domain} névre szerver automatikus beállítás (Autodiscover)
 #, fuzzy
 msgid "The download was called off."
 msgstr "A letöltés megszakadt."
+
+#. interface
+#: crates/ui-egui/src/graph_fetch.rs
+#, fuzzy
+msgid "The download was stopped, and what was waiting for it was called off."
+msgstr "A letöltés leállt, és ami arra várt, az megszakadt."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs

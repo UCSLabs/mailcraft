@@ -40,6 +40,11 @@ fn allowed_time(patience: Duration, moved: u64) -> Duration {
     patience.saturating_add(Duration::from_secs((moved / BYTES_PER_SECOND).min(MAX_EXTRA_SECONDS)))
 }
 
+/// [`allowed_time`] without its [`MAX_EXTRA_SECONDS`] cap ([`Stream::without_cap`]).
+pub(crate) fn allowed_time_uncapped(patience: Duration, moved: u64) -> Duration {
+    patience.saturating_add(Duration::from_secs(moved / BYTES_PER_SECOND))
+}
+
 /// How long the TLS handshake may take.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long saying goodbye may take: nobody waits for the answer.
@@ -105,11 +110,22 @@ pub(crate) struct Stream<'a> {
     moved: u64,
     /// The last thing done was a read: the next write begins a new command.
     answered: bool,
+    /// The bytes that moved give a command more time without end ([`Stream::without_cap`]).
+    uncapped: bool,
 }
 
 impl<'a> Stream<'a> {
     fn over(io: Io) -> Stream<'a> {
-        Stream { io, cancel: None, patience: COMMAND_TIMEOUT, since: Instant::now(), moved: 0, answered: false }
+        Stream { io, cancel: None, patience: COMMAND_TIMEOUT, since: Instant::now(), moved: 0, answered: false, uncapped: false }
+    }
+
+    /// With `on`, the bytes that moved give a command another second for every
+    /// [`BYTES_PER_SECOND`] of them without the [`MAX_EXTRA_SECONDS`] cap: for an answer that may
+    /// be very large over a slow line (a message downloaded whole), which is bounded by its size
+    /// and by [`IO_TIMEOUT`] of silence instead. A server that sends less than that on average
+    /// still can't keep the thread.
+    pub(crate) fn without_cap(&mut self, on: bool) {
+        self.uncapped = on;
     }
 
     /// Stop at the next read or write once `cancel` is set (`None`: go on whatever happens, for
@@ -221,6 +237,26 @@ impl<'a> Stream<'a> {
         }
     }
 
+    /// Have a read give up after `poll` of silence from now on, for an answer read with
+    /// [`Stream::read_heard`]: writes, and the time a command has, are as they were.
+    /// ([`Stream::wait_for`] puts the reads back.)
+    pub(crate) fn look_every(&mut self, poll: Duration) -> std::io::Result<()> {
+        let tcp = match &self.io {
+            Io::Plain(tcp) => tcp,
+            Io::Tls(tls) => &tls.sock,
+        };
+        tcp.set_read_timeout(Some(poll.max(Duration::from_millis(1))))
+    }
+
+    /// [`Stream::read_watched`] for the answer of an ordinary command: like any other read of one it
+    /// has the time the command has ([`Stream::without_cap`]), and what it brings is counted in.
+    pub(crate) fn read_heard(&mut self, buf: &mut [u8], go_on: &mut dyn FnMut() -> bool) -> std::io::Result<usize> {
+        self.before(false)?;
+        let n = self.read_watched(buf, go_on)?;
+        self.moved = self.moved.saturating_add(n as u64);
+        Ok(n)
+    }
+
     /// The DER of the certificate the server showed first (its end-entity certificate), on an
     /// encrypted connection whose handshake is done: for channel binding.
     pub(crate) fn server_certificate(&self) -> Option<Vec<u8>> {
@@ -239,7 +275,7 @@ impl<'a> Stream<'a> {
             (self.since, self.moved) = (Instant::now(), 0);
         }
         self.answered = !writing;
-        let allowed = allowed_time(self.patience, self.moved);
+        let allowed = if self.uncapped { allowed_time_uncapped(self.patience, self.moved) } else { allowed_time(self.patience, self.moved) };
         if self.since.elapsed() > allowed {
             return Err(ErrorKind::TimedOut.into());
         }

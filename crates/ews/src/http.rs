@@ -17,11 +17,17 @@
 use std::fmt;
 use std::future::Future;
 
-/// The most an answer may weigh, in octets. (Messages come down in pieces, never as one
-/// answer of this size.)
+use mailcraft_model::sync::MAX_EWS_WHOLE_ANSWER;
+
+/// The most an answer may weigh, in octets: any answer but one that carries a whole message
+/// ([`MAX_RESPONSE_LIMIT`]).
 pub const RESPONSE_LIMIT: usize = 16 * 1024 * 1024;
-/// The most an answer may ever weigh: [`HttpRequest::with_response_limit`] can't go past it.
-pub const MAX_RESPONSE_LIMIT: usize = 32 * 1024 * 1024;
+/// The most an answer may ever weigh: [`HttpRequest::with_larger_response_limit`] can't go past
+/// it. The answer to an Exchange server's `GetItem` of a whole message is one: the message comes
+/// in base64, a third larger than itself, so this is the base64 of the largest message downloaded
+/// ([`MAX_EWS_MESSAGE`], 150 MiB) with a mebibyte for the envelope around it
+/// ([`MAX_EWS_WHOLE_ANSWER`], about 206 MiB).
+pub const MAX_RESPONSE_LIMIT: usize = MAX_EWS_WHOLE_ANSWER;
 /// The longest address a request goes to.
 const MAX_ADDRESS: usize = 2_048;
 /// The longest header field value the response keeps; longer ones are dropped.
@@ -161,6 +167,9 @@ pub struct HttpRequest {
     headers: Vec<(String, String)>,
     body: Vec<u8>,
     max_response: usize,
+    /// Its answer carries a whole message ([`HttpRequest::with_larger_response_limit`]): it may
+    /// take longer to come than any other.
+    whole: bool,
     /// Doing it twice is the same as doing it once (a read, a set of a property). False for a
     /// request that makes or sends something: if its answer is lost after it went out, it may
     /// have happened, and it is never sent again.
@@ -179,7 +188,7 @@ impl HttpRequest {
             .take(MAX_FIELDS)
             .map(|(name, value)| ((*name).to_owned(), value.chars().filter(|c| !c.is_control()).collect()))
             .collect();
-        Ok(Self { method, url: url.to_owned(), headers, body, max_response: RESPONSE_LIMIT, repeatable: true })
+        Ok(Self { method, url: url.to_owned(), headers, body, max_response: RESPONSE_LIMIT, whole: false, repeatable: true })
     }
 
     /// A `POST` of the SOAP document `body` to `url`, with `authorization` in its `Authorization`
@@ -196,11 +205,21 @@ impl HttpRequest {
         self
     }
 
-    #[doc = "Explicitly sets a larger response budget for whole-message downloads, capped at [`MAX_RESPONSE_LIMIT`]."]
+    /// For a request whose answer carries a whole message: the largest response body accepted is
+    /// `bytes`, at most [`MAX_RESPONSE_LIMIT`], and the request is marked as one whose answer may
+    /// take longer to come than any other ([`HttpRequest::carries_whole_message`]).
     #[must_use]
     pub fn with_larger_response_limit(mut self, bytes: usize) -> Self {
         self.max_response = bytes.min(MAX_RESPONSE_LIMIT);
+        self.whole = true;
         self
+    }
+
+    /// Whether its answer carries a whole message ([`HttpRequest::with_larger_response_limit`]):
+    /// a transport gives it the time such an answer needs on a slow connection, not only the
+    /// time any other answer is given.
+    pub fn carries_whole_message(&self) -> bool {
+        self.whole
     }
 
     /// Marks the request as one that is never sent twice: when its answer is lost after it went
@@ -358,6 +377,9 @@ pub enum TransportError {
     Tls,
     /// The body was longer than [`HttpRequest::max_response_bytes`].
     BodyTooLarge,
+    /// There wasn't the memory to hold the body, whose length is no trouble in itself: it may be
+    /// had another time.
+    OutOfMemory,
     /// The server redirected the request and the program, as asked, did not follow.
     RedirectRefused,
     /// The exchange was cancelled.
@@ -376,6 +398,7 @@ impl fmt::Display for TransportError {
             Self::Unreachable => "the server could not be reached; check its address and the network connection",
             Self::Tls => "no secure connection could be set up, for example because the server's certificate is not trusted",
             Self::BodyTooLarge => "the answer passed the size limit set for this request and was not read further",
+            Self::OutOfMemory => "there was not enough memory to hold the answer",
             Self::RedirectRefused => "the server redirected the request elsewhere and the redirect was not followed",
             Self::Aborted => "the request was cancelled before it completed",
             Self::Lost => "the connection failed after the request went out, so it may have been done",

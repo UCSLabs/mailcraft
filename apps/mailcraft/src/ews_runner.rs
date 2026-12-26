@@ -31,6 +31,10 @@
 //! they did), so that the window stops and the account says it needs the certificate question. A
 //! certificate nobody may trust (expired, for another name) is told in words and never offered.
 //!
+//! **Stopping.** A run called off is over at its next request, but for a message being downloaded
+//! whole, whose answer may be very large and slow: that one is given up on where it is
+//! ([`Transport::with_stop`]), its connection is closed, and the message is left as not downloaded.
+//!
 //! **Waiting.** A busy server asks the run to wait; the thread sleeps in small steps, so that Cancel
 //! is heard, and gives up only when the run is called off.
 //!
@@ -64,6 +68,12 @@ use mailcraft_ui_egui::ews_mail::{EwsFetchJob, EwsJob};
 /// What the run says when the secure connection could not be had for a reason the owner can't
 /// answer (an expired certificate, one for another server): in words with nothing of the certificate.
 const NO_SECURE_LINE: &str = "Couldn't set up a secure connection with the server";
+
+/// How long the answer that carries a whole message ([`HttpRequest::carries_whole_message`]) may go
+/// without a byte before it is given up on. It has no other limit on its time: a message of 150 MB
+/// is some 200 MB of base64, which a slow line takes a long while to bring. (Any other answer has
+/// 30 seconds in all.)
+const WHOLE_MESSAGE_QUIET: Duration = Duration::from_secs(60);
 
 /// Why the sign-in could not be had, in words for the run's last line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,6 +122,10 @@ pub(crate) struct Transport {
     auth_problem: Mutex<Option<AuthProblem>>,
     /// How many EWS requests the run has made, for its timings ([`Transport::requests_asked`]).
     asked: AtomicU32,
+    /// What calls the run off, looked at while a whole message comes ([`Transport::with_stop`]).
+    stop: Option<Arc<AtomicBool>>,
+    /// [`WHOLE_MESSAGE_QUIET`] (a test's own is shorter).
+    quiet: Duration,
 }
 
 /// The host of an address (`mail.example.org` of `https://mail.example.org:444/EWS/…`), for the
@@ -134,7 +148,30 @@ impl Transport {
             sign_in: Mutex::new(SignIn::default()),
             auth_problem: Mutex::new(None),
             asked: AtomicU32::new(0),
+            stop: None,
+            quiet: WHOLE_MESSAGE_QUIET,
         }
+    }
+
+    /// With what calls the run off: once it is set, the answer that carries a whole message
+    /// ([`Transport::quiet_for`]) is given up on, wherever it is, and its connection closed
+    /// ([`TransportError::Aborted`]). Any other request is waited for as ever, for 30 seconds at
+    /// most.
+    #[must_use]
+    pub(crate) fn with_stop(mut self, stop: &Arc<AtomicBool>) -> Self {
+        self.stop = Some(stop.clone());
+        self
+    }
+
+    /// Whether the run was called off.
+    fn stopped(&self) -> bool {
+        self.stop.as_ref().is_some_and(|stop| stop.load(Ordering::Relaxed))
+    }
+
+    /// How long `request`'s answer may go without a byte, when it is waited for that way rather
+    /// than for the usual 30 seconds in all: a whole message's.
+    fn quiet_for(&self, request: &HttpRequest) -> Option<Duration> {
+        request.carries_whole_message().then_some(self.quiet)
     }
 
     /// With the key NTLM signs in with, for a server that offers it.
@@ -224,7 +261,11 @@ impl Transport {
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
         };
-        mailcraft_net::https::send(&ask).map_err(|error| self.judged_for(error, request))
+        let answer = match self.quiet_for(request) {
+            Some(quiet) => mailcraft_net::https::send_quiet(&ask, quiet, &|| self.stopped()),
+            None => mailcraft_net::https::send(&ask),
+        };
+        answer.map_err(|error| self.judged_for(error, request))
     }
 
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
@@ -246,10 +287,12 @@ impl Transport {
                     url: request.url(),
                     fields: &fields,
                     body: &[],
-                    max_response: request.max_response_bytes(),
+                    // (Only how to sign in comes back: no message, however large the request's own
+                    // answer may be.)
+                    max_response: request.max_response_bytes().min(mailcraft_ews::http::RESPONSE_LIMIT),
                     trusted: &self.trusted,
                 };
-                let answer = probe.send(&ask).map_err(|error| self.judged_for(error, request))?;
+                let answer = probe.send(&ask).map_err(|error| self.judged_signing_in(error, request))?;
                 if answer.status != 401 {
                     state.scheme = Some(Scheme::Basic);
                     return self.alone(request, true).map(Self::response);
@@ -294,6 +337,10 @@ impl Transport {
                 Some(connection) => connection,
                 None => Connection::open(request.url(), &self.trusted).map_err(|e| self.judged_for(e, request))?,
             };
+            // (Called off while it connected, which some servers take seconds over: no sign-in.)
+            if self.stopped() {
+                return Err(TransportError::Aborted);
+            }
             let hash = connection.end_point_hash();
             let context = ntlm::Context {
                 client_challenge: mailcraft_net::https::client_challenge().map_err(|_| TransportError::Other)?,
@@ -324,7 +371,7 @@ impl Transport {
         match signed {
             Ok(secret) => Ok(Ok((connection, secret))),
             // (The connection failed before the request went: nothing was done.)
-            Err(ntlm::SignInError::Exchange(error)) => Err(self.judged_for(error, request)),
+            Err(ntlm::SignInError::Exchange(error)) => Err(self.judged_signing_in(error, request)),
             // The server answered something else than a challenge: that answer is the run's.
             Err(ntlm::SignInError::Unexpected(status)) => Ok(Err(HttpResponse::new(status, Vec::new()))),
             Err(ntlm::SignInError::Ntlm(_)) => {
@@ -415,7 +462,11 @@ impl Transport {
                 max_response: request.max_response_bytes(),
                 trusted: &self.trusted,
             };
-            match connection.send(&ask) {
+            let answer = match self.quiet_for(request) {
+                Some(quiet) => connection.send_quiet(&ask, quiet, &|| self.stopped()),
+                None => connection.send(&ask),
+            };
+            match answer {
                 // A server that keeps no sign-in past one request (IIS `Persistent-Auth: false`)
                 // answers a request sent on a signed-in connection without credentials with 401:
                 // the server did nothing with it, so sign in again on a new connection and send
@@ -455,6 +506,17 @@ impl Transport {
         if after_write { TransportError::Lost } else { judged }
     }
 
+    /// [`Transport::judged_for`] an exchange that only signs in, before `request` itself goes: no
+    /// message comes back to it, so an answer too long says nothing of how large the one asked for is.
+    /// Whatever went wrong, a run called off meanwhile was called off, not failed by its server.
+    fn judged_signing_in(&self, error: NetError, request: &HttpRequest) -> TransportError {
+        match self.judged_for(error, request) {
+            _ if request.carries_whole_message() && self.stopped() => TransportError::Aborted,
+            TransportError::BodyTooLarge | TransportError::OutOfMemory if request.carries_whole_message() => TransportError::Other,
+            judged => judged,
+        }
+    }
+
     /// What a failed exchange is to the run. A certificate that is not accepted is kept apart (never
     /// a plain TLS error to the run's machine: it ends the run at once and asks); the rest is
     /// told by its kind.
@@ -466,8 +528,11 @@ impl Transport {
             }
             NetError::Tls { .. } => TransportError::Tls,
             NetError::Connect { .. } => TransportError::Unreachable,
+            // (The owner's doing, or a message no longer waited for: no failure of the server's.)
+            stopped if mailcraft_net::https::is_stopped(&stopped) => TransportError::Aborted,
             // (One answer past the limit is that message's own fault, not the server being out of reach.)
             too_long if mailcraft_net::https::is_too_long(&too_long) => TransportError::BodyTooLarge,
+            unheld if mailcraft_net::https::is_out_of_memory(&unheld) => TransportError::OutOfMemory,
             other => {
                 log::warn!("ews transport: a failure of no known kind: {other}");
                 TransportError::Other
@@ -715,7 +780,7 @@ pub(crate) fn run_fetch_with(request: &EwsFetchRequest, password: &str, cancel: 
             return GraphFetchResult { account: request.account, email: request.email.clone(), errors: vec![why.to_owned()], ..Default::default() };
         }
     };
-    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password)).with_stop(cancel);
     let mut pause = |ms: u32| wait(cancel, ms);
     let result = crate::block_on::block_on(mailcraft_ews::fetch_messages(&client, &transport, request, cancel, &mut pause));
     settled_fetch(result, transport.problem().as_ref(), transport.auth_problem())
@@ -1011,3 +1076,7 @@ pub(crate) fn run_calendar_with(request: &EwsDirectoryRequest, password: &str, c
 #[cfg(test)]
 #[path = "ews_runner_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ews_sign_in_wait_tests.rs"]
+mod sign_in_wait_tests;

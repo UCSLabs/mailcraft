@@ -28,6 +28,8 @@ use quick_xml::Reader;
 use quick_xml::escape::resolve_xml_entity;
 use quick_xml::events::{BytesRef, BytesStart, Event};
 
+use crate::b64;
+
 /// Deepest the elements may nest.
 pub const MAX_DEPTH: usize = 40;
 /// Most elements in one answer.
@@ -41,9 +43,11 @@ const MAX_ATTRIBUTE: usize = 2_048;
 const MAX_TAG_ATTRIBUTES: usize = 64;
 /// Longest text kept of one element (bytes): an id, a name, a property in base64.
 pub const MAX_TEXT: usize = 8_192;
-/// Longest text kept of a `MimeContent` (bytes): a whole message in base64, which the answer to
-/// `GetItem` carries in one element. (Charged at its real size, like any text.)
-pub const MAX_MIME_TEXT: usize = 16 * 1024 * 1024;
+/// Most bytes a `MimeContent` is kept of: a whole message, which the answer to `GetItem` carries
+/// in base64 in one element. Its text is never kept: it is decoded as it is read
+/// ([`Node::content`]), and what it decodes to is charged like any text. One that would decode to
+/// more is empty and [`Node::text_cut`], [`Node::text_too_long`] too.
+pub const MAX_MIME_BYTES: usize = mailcraft_model::sync::MAX_EWS_MESSAGE;
 /// Longest text kept of an item's `Body` or `TextBody` (bytes): the notes of an appointment, which
 /// the mailbox keeps up to 100,000 characters of. A longer one is empty and [`Node::text_cut`].
 pub const MAX_BODY_TEXT: usize = 512 * 1024;
@@ -66,8 +70,12 @@ pub const MAX_DICTIONARY_TEXT: usize = 96 * 1024;
 /// allocator's share of the block that holds it in its parent's `children`. (The vectors of a
 /// node are shrunk to fit when it is closed, so that a vector's spare room is no further cost.)
 const NODE_COST: usize = std::mem::size_of::<Node>() + 48;
-/// What the whole tree may cost, whatever the body weighs (bytes).
+/// What the whole tree may cost, whatever the body weighs (bytes), besides what a `MimeContent`
+/// decodes to ([`MAX_CONTENT_BUDGET`]).
 const MAX_BUDGET: usize = 64 * 1024 * 1024;
+/// What the `MimeContent` of a document may decode to in all (bytes): one message of the largest
+/// size, and a little room the allocator may add. A second message in one answer is no answer.
+const MAX_CONTENT_BUDGET: usize = MAX_MIME_BYTES.saturating_add(64 * 1024);
 
 /// What a tree of a document of `body_len` bytes may cost: sixteen times the document and a
 /// little more, never above 64 MiB. Every element costs a fixed amount and what it holds; a
@@ -109,6 +117,13 @@ pub struct Node {
     /// Its text was left out for being longer than is kept, or for a reference in it: `text` is
     /// empty then, and a reader that must not take that for an empty value can tell (#566).
     pub text_cut: bool,
+    /// Of a [`Node::text_cut`] text, that it was cut for its length alone, with no reference in
+    /// it before that: more than is kept of a good text, not a broken one.
+    pub text_too_long: bool,
+    /// Of a `MimeContent`, the bytes its base64 stands for, decoded as it was read: its `text` is
+    /// empty, the base64 never having been kept. Empty when it isn't base64 (and `text_cut`, not
+    /// `text_too_long`) or decodes to more than [`MAX_MIME_BYTES`] (both).
+    pub content: Arc<Vec<u8>>,
     /// The elements inside it.
     pub children: Vec<Node>,
 }
@@ -169,16 +184,28 @@ fn clean(text: &str) -> Cow<'_, str> {
     if text.chars().all(allowed) { Cow::Borrowed(text) } else { Cow::Owned(text.chars().filter(|c| allowed(*c)).collect()) }
 }
 
-/// An element that is being read: the node so far, and whether its text is still good.
+/// An element that is being read: the node so far, whether its text is still good, and whether
+/// it was spoiled first by its length. A `MimeContent`'s text goes through its `decoder` onto
+/// `content` instead.
 struct Open {
     node: Node,
     spoiled: bool,
+    long: bool,
+    decoder: Option<b64::Decoder>,
+    content: Vec<u8>,
 }
 
 /// What a string of `len` bytes costs on the heap: a small block is not smaller than the
 /// allocator's least (32 bytes), and nothing costs nothing but the empty string.
 fn heap(len: usize) -> usize {
     if len == 0 { 0 } else { len.max(32) }
+}
+
+/// How much room a buffer that has room for `have` is given to hold `needed`, when it may hold
+/// `most`: what it has when that will do, else what it needs, or twice what it has when that is more
+/// (so that a text in many small pieces isn't copied again for every one), never past the most.
+pub(crate) fn room_for(have: usize, needed: usize, most: usize) -> usize {
+    if needed <= have { have } else { have.saturating_mul(2).min(most).max(needed) }
 }
 
 fn name_of(local: &str) -> String {
@@ -192,6 +219,11 @@ struct Walk {
     /// What the tree has cost so far, and what it may.
     spent: usize,
     budget: usize,
+    /// What `MimeContent` has decoded to so far: it is charged to [`MAX_CONTENT_BUDGET`], not to
+    /// `budget` (a message is far heavier than the tree of any answer).
+    content_spent: usize,
+    /// The most one `MimeContent` decodes to: [`MAX_MIME_BYTES`] (less in the tests).
+    mime_most: usize,
     /// The namespaces of the document, each once.
     spaces: HashSet<Arc<str>>,
 }
@@ -264,7 +296,8 @@ impl Walk {
             self.charge(heap(name.len()).saturating_add(heap(value.len())).saturating_add(48))?;
             node.attributes.push((name, value));
         }
-        Ok(Open { node, spoiled: false })
+        let decoder = (node.name == "MimeContent").then(b64::Decoder::default);
+        Ok(Open { node, spoiled: false, long: false, decoder, content: Vec::new() })
     }
 
     fn open(&mut self, start: &BytesStart<'_>) -> Result<(), Malformed> {
@@ -287,9 +320,19 @@ impl Walk {
 
     fn close(&mut self) -> Result<(), Malformed> {
         let Some(mut done) = self.stack.pop() else { return Err(Malformed) };
+        if let Some(decoder) = done.decoder {
+            // (Base64 that ends with more padding than it may is not base64.)
+            done.spoiled |= !decoder.finish();
+            if !done.spoiled {
+                // (Room it was given for white space is not kept: a node is what it holds.)
+                done.content.shrink_to_fit();
+                done.node.content = Arc::new(std::mem::take(&mut done.content));
+            }
+        }
         if done.spoiled {
             done.node.text.clear();
             done.node.text_cut = true;
+            done.node.text_too_long = done.long;
         }
         // (The room a vector grew by is not kept: a node is what it holds.)
         done.node.children.shrink_to_fit();
@@ -303,14 +346,21 @@ impl Walk {
         Ok(())
     }
 
+    /// Whether the element that is open is a `MimeContent`: its text goes to [`Walk::mime_text`].
+    fn in_content(&self) -> bool {
+        self.stack.last().is_some_and(|open| open.decoder.is_some())
+    }
+
     fn text(&mut self, text: &str) -> Result<(), Malformed> {
+        if self.in_content() {
+            return self.mime_text(text);
+        }
         let text = clean(text);
         let parent = self.stack.iter().rev().nth(1).map(|parent| parent.node.name.as_str());
         let in_dictionary = parent == Some("DictionaryValue");
         let in_reply = matches!(parent, Some("InternalReply" | "ExternalReply"));
         let Some(open) = self.stack.last_mut() else { return Ok(()) };
         let cap = match open.node.name.as_str() {
-            "MimeContent" => MAX_MIME_TEXT,
             "SyncState" => MAX_SYNC_STATE,
             // (An automatic reply's HTML, [MS-OXWOOF]: the schema advises 128 000 bytes at most.)
             "Message" if in_reply => MAX_MESSAGE_TEXT,
@@ -319,6 +369,9 @@ impl Walk {
             _ => MAX_TEXT,
         };
         if open.node.text.len().saturating_add(text.len()) > cap {
+            // (After a reference the text is no longer measured: that one is broken, whatever its
+            // length.)
+            open.long |= !open.spoiled;
             open.spoiled = true;
         } else if !open.spoiled {
             let before = heap(open.node.text.len());
@@ -327,6 +380,57 @@ impl Walk {
             self.charge(more)?;
         }
         Ok(())
+    }
+
+    /// A piece of a `MimeContent`'s text, as it stands in the document: decoded onto what came
+    /// before it, never kept itself, and never copied either (base64 takes any line's end, so none
+    /// is made another; what XML has no place for is passed over). The room is charged before it is
+    /// taken: as much as the piece can decode to (no more than is kept), or more when it comes in
+    /// many ([`room_for`]), and whatever more it grew to.
+    fn mime_text(&mut self, text: &str) -> Result<(), Malformed> {
+        let Some(open) = self.stack.last_mut() else { return Ok(()) };
+        if open.spoiled || open.decoder.is_none() {
+            return Ok(());
+        }
+        // (Four characters of base64 are three bytes; one more three for what the last piece left.)
+        let held = open.content.len();
+        let room = (text.len() / 4).saturating_add(1).saturating_mul(3).min(self.mime_most.saturating_sub(held));
+        let before = open.content.capacity();
+        let most = self.mime_most;
+        let to = room_for(before, held.saturating_add(room), most);
+        let wanted = to.saturating_sub(before);
+        // (Charged first: what can't be afforded is never asked for.)
+        self.charge_content(wanted)?;
+        let Some(open) = self.stack.last_mut() else { return Ok(()) };
+        open.content.try_reserve_exact(to.saturating_sub(held)).map_err(|_| Malformed)?;
+        let mut fed = b64::Fed::Taken;
+        if let Some(decoder) = open.decoder.as_mut() {
+            for piece in text.split(|c| !allowed(c)) {
+                fed = decoder.feed(piece.as_bytes(), &mut open.content, most);
+                if fed != b64::Fed::Taken {
+                    break;
+                }
+            }
+        }
+        let grown = open.content.capacity().saturating_sub(before.saturating_add(wanted));
+        match fed {
+            b64::Fed::Taken => {}
+            b64::Fed::NotBase64 => open.spoiled = true,
+            b64::Fed::TooLong => {
+                open.long = true;
+                open.spoiled = true;
+            }
+        }
+        if open.spoiled {
+            // (What it held so far is let go of now, not when the element ends.)
+            open.content = Vec::new();
+        }
+        self.charge_content(grown)
+    }
+
+    fn charge_content(&mut self, bytes: usize) -> Result<(), Malformed> {
+        self.content_spent = self.content_spent.saturating_add(bytes);
+        if self.content_spent > MAX_CONTENT_BUDGET { Err(Malformed) } else { Ok(()) }
     }
 
     /// A reference in the text: a character by its number, or one of XML's own five. Any other
@@ -362,14 +466,21 @@ pub fn parse(body: &[u8]) -> Result<Node, Malformed> {
     parse_with_cost(body).map(|(tree, _)| tree)
 }
 
-/// Like [`parse`], and what the tree cost against its [`budget`]: `(tree, cost)`.
+/// Like [`parse`], and what it cost: `(tree, cost)`, the tree against its [`budget`] and what a
+/// `MimeContent` decoded to against its own.
 pub fn parse_with_cost(body: &[u8]) -> Result<(Node, usize), Malformed> {
+    parse_within(body, MAX_MIME_BYTES)
+}
+
+/// [`parse_with_cost`] with a `MimeContent` decoded to `mime_most` bytes at the most.
+pub(crate) fn parse_within(body: &[u8], mime_most: usize) -> Result<(Node, usize), Malformed> {
     let body = body.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(body);
     let xml = std::str::from_utf8(body).map_err(|_| Malformed)?;
     let mut reader = Reader::from_str(xml);
     let config = reader.config_mut();
     (config.check_end_names, config.allow_unmatched_ends, config.expand_empty_elements) = (true, false, false);
-    let mut walk = Walk { stack: Vec::new(), root: None, nodes: 0, spent: 0, budget: budget(body.len()), spaces: HashSet::new() };
+    let mut walk =
+        Walk { stack: Vec::new(), root: None, nodes: 0, spent: 0, budget: budget(body.len()), content_spent: 0, mime_most, spaces: HashSet::new() };
     // Every event takes at least a byte of the document, which bounds the loop.
     for _ in 0..=xml.len() {
         match reader.read_event().map_err(|_| Malformed)? {
@@ -379,6 +490,10 @@ pub fn parse_with_cost(body: &[u8]) -> Result<(Node, usize), Malformed> {
                 walk.close()?;
             }
             Event::End(_) => walk.close()?,
+            // (A message's base64 is read where it stands: made one kind of line's end, as other
+            // text is, it would be a second copy of the whole of it.)
+            Event::Text(text) if walk.in_content() => walk.text(&text)?,
+            Event::CData(text) if walk.in_content() => walk.text(&text)?,
             Event::Text(text) => walk.text(&text.xml10_content())?,
             Event::CData(text) => walk.text(&text.xml10_content())?,
             Event::GeneralRef(reference) => walk.reference(&reference)?,
@@ -392,7 +507,8 @@ pub fn parse_with_cost(body: &[u8]) -> Result<(Node, usize), Malformed> {
     if !walk.stack.is_empty() {
         return Err(Malformed);
     }
-    let spent = walk.spent;
+    // (What it cost in all: the tree, and what a message in it decoded to.)
+    let spent = walk.spent.saturating_add(walk.content_spent);
     walk.root.map(|tree| (tree, spent)).ok_or(Malformed)
 }
 
