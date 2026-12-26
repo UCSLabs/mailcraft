@@ -22,8 +22,10 @@
 //! - **A folder listed afresh** (its link was no longer taken, S11) marks all its messages gone
 //!   first: what the complete new listing brings is kept, and the rest goes at the end of the run.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Weak};
 
+use mailcraft_model::messages::Chunk;
 use mailcraft_model::sync::{GraphMessage, GraphProgress, MessagePage, ServerMessage, merge_categories};
 use mailcraft_model::time::Timestamp;
 use mailcraft_model::{AccountKind, Address, Body, FlagStatus, FolderKind, Id, Listed, Mailbox, Message, OfflineWindow};
@@ -38,6 +40,32 @@ pub struct ServerIndex {
     /// How many messages the mailbox had when this was last right: anything else that added or
     /// removed one makes it walk again.
     count: usize,
+    /// The messages being moved out of a server's mailbox, for each page to ask of.
+    moving: MovingOut,
+}
+
+/// The messages with a [`Message::moving_out`], by the chunk of the map of messages they are in: a
+/// page looks again only into the chunks changed since the one before it, as
+/// [`crate::rules_due`] does (each chunk is held weakly there for the same reason).
+#[derive(Debug, Default)]
+struct MovingOut {
+    chunks: BTreeMap<Id, (Weak<Chunk>, Vec<(Id, String)>)>,
+}
+
+impl MovingOut {
+    /// The server ids of the messages being moved out of `account`.
+    fn of(&mut self, mb: &Mailbox, account: Id) -> HashSet<String> {
+        let chunks = mb.messages.chunks();
+        self.chunks.retain(|key, _| chunks.contains_key(key));
+        for (key, chunk) in chunks {
+            if self.chunks.get(key).is_some_and(|(seen, _)| std::ptr::eq(seen.as_ptr(), Arc::as_ptr(chunk))) {
+                continue;
+            }
+            let moving = chunk.values().filter_map(|m| m.moving_out.as_ref().map(|out| (out.account, out.id.clone()))).collect();
+            self.chunks.insert(*key, (Arc::downgrade(chunk), moving));
+        }
+        self.chunks.values().flat_map(|(_, moving)| moving).filter(|(of, _)| *of == account).map(|(_, id)| id.clone()).collect()
+    }
 }
 
 impl ServerIndex {
@@ -194,8 +222,7 @@ pub fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, page: &
         _ => Vec::new(),
     };
     // The server's copies of messages being moved out of the account are not new mail.
-    let mut moving_out: HashSet<String> =
-        mb.messages.values().filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account).map(|out| out.id.clone())).collect();
+    let mut moving_out: HashSet<String> = index.moving.of(mb, account);
     if page.afresh {
         for m in mb.messages.values_mut() {
             if m.account == account
@@ -1497,3 +1524,7 @@ mod attachments_tests;
 #[cfg(test)]
 #[path = "graph_down_hidden_tests.rs"]
 mod hidden_tests;
+
+#[cfg(test)]
+#[path = "graph_down_moving_out_tests.rs"]
+mod moving_out_tests;
