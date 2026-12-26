@@ -533,7 +533,8 @@ fn sent_copies_in_step(out: &mut Mailbox, now: &Mailbox) {
     let used_up: Vec<Id> = out
         .messages
         .values()
-        .filter(|m| m.sent_clear && m.server.is_none() && !now.messages.contains_key(&m.id))
+        // (Deleted for good, or moved to another account: #2952 review.)
+        .filter(|m| m.sent_clear && m.server.is_none() && now.message(m.id).is_none_or(|n| n.account != m.account))
         .filter(|m| out.folder(m.folder).is_none_or(|f| f.kind != FolderKind::Outbox))
         .filter(|m| !waiting.contains(&(m.account, m.message_id.as_str())))
         .map(|m| m.id)
@@ -1456,6 +1457,7 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
                 (f.whole, f.server, f.awaiting_listing, f.unlisted, f.unlisted_runs) =
                     (c.whole, c.server.clone(), c.awaiting_listing, c.unlisted, c.unlisted_runs);
                 (f.imap_status, f.theirs) = (c.imap_status, c.theirs);
+                (f.not_here, f.older_there, f.not_opened) = (c.not_here, c.older_there, c.not_opened);
                 kept.push(f);
             }
             (true, None) => kept.push(t),
