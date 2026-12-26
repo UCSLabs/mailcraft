@@ -3,7 +3,8 @@
 //! The Sieve script (RFC 5228) MailCraft keeps on an IMAP account's server, through ManageSieve:
 //! written from what the owner set, and read back. One script, [`SCRIPT_NAME`], holds what
 //! MailCraft keeps there: for now the Automatic Replies (a `vacation` action, RFC 5230; the time
-//! range a `currentdate` test, RFC 5260 with RFC 5231's relational match).
+//! range a `currentdate` test, RFC 5260 with RFC 5231's relational match). What the owner set
+//! that no `vacation` holds (the texts while the replies are off) is kept in comments.
 //!
 //! **Nothing in a value becomes Sieve.** Every value (a reply, an address, a time) goes into the
 //! script as one quoted string ([`quoted`]): a quote or a backslash in it is escaped, and a line
@@ -12,8 +13,10 @@
 //! same grammar read back, bounded, and is what the tests check every script against.
 //!
 //! **What is read back** is only ever the shape MailCraft writes ([`read_vacation`]); a script
-//! that has another shape, or was changed elsewhere, is not taken for MailCraft's own (the host
-//! compares its digest with the one kept, `mailcraft_model::SieveKept`).
+//! that has another shape, or was changed elsewhere, is not taken for MailCraft's own: it is
+//! MailCraft's when its digest is the one kept (`mailcraft_model::SieveKept`), or when it is
+//! byte for byte what MailCraft writes for what it says ([`read_own`]), as one another computer
+//! wrote is.
 
 use std::ops::Range;
 
@@ -28,13 +31,22 @@ pub const MAX_SCRIPT: usize = 1 << 20;
 const MAX_TOKENS: usize = 100_000;
 /// How many days pass before the same sender is answered again (RFC 5230 §4.1).
 pub const DAYS: u32 = 7;
-/// The `:handle` of each reply, which is also how the reader tells them apart.
+/// What the `:handle` of each reply starts with, which is also how the reader tells them apart.
+/// A `-` and a short digest of the reply's text and time range follow ([`handle`]).
 const INSIDE: &str = "mailcraft-internal";
 const OUTSIDE: &str = "mailcraft-external";
+/// How many hexadecimal digits of the digest a handle carries.
+const HANDLE_DIGITS: usize = 16;
 /// What stands in a script for a reply whose text is blank, after its handle in a comment: no
 /// `vacation` is written for it, so nobody is sent an empty message (#2058), and the reader still
 /// knows the replies were on.
 const BLANK: &str = "the reply is blank, so none is sent";
+/// What follows a reply's handle in the comment that keeps its text while no `vacation` holds it
+/// (the replies are off, or nobody outside gets one): `# <handle> kept: "<text>"`, the text on
+/// one line ([`kept_text`]). A comment is nothing to the server, so a reply kept is never sent.
+const KEPT: &str = " kept: ";
+/// The comment of a script whose replies are off that says people outside got one too.
+const AUDIENCE_ALL: &str = "mailcraft-audience: all";
 /// The first line of every script MailCraft writes.
 pub(crate) const HEADER: &str = "# MailCraft: automatic replies kept on this server. Changed elsewhere, MailCraft leaves it as it is.";
 
@@ -432,6 +444,8 @@ pub fn script(vacation: &Vacation, owner: &Owner, rules: &[RuleScript]) -> Strin
     } else {
         out.push_str("# Automatic replies are off.\r\n");
     }
+    // Before the rules: what is read back as the replies' ends where the first rule begins.
+    out.push_str(&kept_section(vacation, owner, replies));
     for rule in rules {
         out.push_str(&rule_section(rule));
     }
@@ -453,16 +467,75 @@ pub fn rule_section(rule: &RuleScript) -> String {
 /// What the comment naming a Sieve rule starts with, after its `# `.
 const RULE_NAME: &str = "Sieve rule: ";
 
+/// What the owner set that no `vacation` of the script holds, as comments after the replies' part, so that it
+/// comes back as it was (#2107): both texts and who outside gets one while the replies are off,
+/// and the text for outside while nobody outside gets one. A blank text isn't kept.
+fn kept_section(vacation: &Vacation, owner: &Owner, replies: bool) -> String {
+    let inside_written = replies && !owner.domain.is_empty();
+    let outside_written = replies && vacation.audience != ExternalAudience::None;
+    let mut out = String::new();
+    for (written, handle, text) in [(inside_written, INSIDE, &vacation.internal), (outside_written, OUTSIDE, &vacation.external)] {
+        if !written && !is_blank(text) {
+            out.push_str(&format!("# {handle}{KEPT}\"{}\"\r\n", kept_text(text)));
+        }
+    }
+    if !replies && vacation.audience != ExternalAudience::None {
+        out.push_str(&format!("# {AUDIENCE_ALL}\r\n"));
+    }
+    out
+}
+
+/// A reply's text on one line, for a comment: as [`as_written`] has it, a backslash doubled and
+/// a line break as `\n`. Nothing in it ends the comment's line.
+fn kept_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in as_written(text).chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// The handle and the text of a comment that keeps a reply ([`KEPT`]), [`kept_text`] read back.
+fn kept_reply(comment: &str) -> Option<(&str, String)> {
+    let (handle, text) = comment.split_once(KEPT)?;
+    let text = text.strip_prefix('"')?.strip_suffix('"')?;
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                other => out.push(other),
+            },
+            c => out.push(c),
+        }
+    }
+    Some((handle, out))
+}
+
 /// The replies, to go first in the script.
 fn vacation_section(vacation: &Vacation, owner: &Owner, scheduled: bool) -> String {
     let mut out = String::new();
     let addresses: Vec<String> = owner.addresses.iter().map(|a| quoted(a)).collect();
+    let period = match (scheduled, vacation.start, vacation.end) {
+        (true, Some(start), Some(end)) => format!("{}/{}", utc(start), utc(end)),
+        _ => String::new(),
+    };
     // A blank reply isn't sent: in its place a comment says so (#2058).
-    let reply = |handle: &str, text: &str| {
+    let reply = |which: &str, text: &str| {
         if is_blank(text) {
-            format!("# {handle}: {BLANK}\r\n")
+            format!("# {which}: {BLANK}\r\n")
         } else {
-            format!("vacation :days {DAYS} :addresses [{}] :handle {} {};\r\n", addresses.join(", "), quoted(handle), quoted(text))
+            format!(
+                "vacation :days {DAYS} :addresses [{}] :handle {} {};\r\n",
+                addresses.join(", "),
+                quoted(&handle(which, text, &period)),
+                quoted(text)
+            )
         }
     };
     let mut body = String::new();
@@ -491,6 +564,21 @@ fn vacation_section(vacation: &Vacation, owner: &Owner, scheduled: bool) -> Stri
         out.push_str(&body);
     }
     out
+}
+
+/// A reply's `:handle`: `which` ([`INSIDE`] or [`OUTSIDE`]), then a digest of its text and its
+/// time range. A server answers a sender once in [`DAYS`] days for each handle, whatever the text
+/// (RFC 5230 §4.2), and need not forget whom it answered when the script changes: a corrected
+/// text, or another absence, is a reply of its own, and reaches those already answered (#2107).
+fn handle(which: &str, text: &str, period: &str) -> String {
+    let all = digest(&format!("{period}\n{}", as_written(text)));
+    format!("{which}-{}", all.get(..HANDLE_DIGITS).unwrap_or_default())
+}
+
+/// Whether `handle` is one of `which`'s: `which` alone (as scripts had it before the digest), or
+/// with a `-` and anything after it.
+fn is_handle(handle: &str, which: &str) -> bool {
+    handle.strip_prefix(which).is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
 }
 
 /// Whether a reply's text is blank as the script would have it: nothing but spaces and line
@@ -531,17 +619,67 @@ fn indented(body: &str) -> String {
 pub fn replies_intact(script: &str, owner: &Owner) -> Option<Vacation> {
     let vacation = read_vacation(script)?;
     let scheduled = vacation.status == AutoReplyStatus::Scheduled && vacation.start.is_some() && vacation.end.is_some();
-    let section = if vacation.status == AutoReplyStatus::Disabled {
-        "# Automatic replies are off.\r\n".to_string()
-    } else {
-        vacation_section(&vacation, owner, scheduled)
-    };
-    script.contains(&section).then_some(vacation)
+    let replies = vacation.status != AutoReplyStatus::Disabled;
+    let mut section = if replies { vacation_section(&vacation, owner, scheduled) } else { "# Automatic replies are off.\r\n".to_string() };
+    // With what is kept in comments after them (#2107), which is read back too.
+    section.push_str(&kept_section(&vacation, owner, replies));
+    // A text changed elsewhere still has the handle of the text before it: the handles' digests
+    // aside, as a reply reworded there is the replies' part as MailCraft writes it all the same.
+    plain_handles(script).contains(&plain_handles(&section)).then_some(vacation)
+}
+
+/// `script` with the digest taken out of each reply's `:handle` ([`handle`]): `which` alone.
+fn plain_handles(script: &str) -> String {
+    let mut out = script.to_string();
+    for which in [INSIDE, OUTSIDE] {
+        let start = format!(":handle \"{which}-");
+        let mut done = String::with_capacity(out.len());
+        let mut rest = out.as_str();
+        while let Some((before, after)) = rest.split_once(&start) {
+            done.push_str(before);
+            done.push_str(&format!(":handle \"{which}"));
+            // Up to the quote that ends the handle: MailCraft's own has only hex digits there.
+            rest = after.trim_start_matches(|c: char| c.is_ascii_hexdigit());
+        }
+        done.push_str(rest);
+        out = done;
+    }
+    out
 }
 
 /// The Automatic Replies a script MailCraft wrote holds, read back through [`tokens`]; `None` for
 /// a script that isn't one of MailCraft's shape.
 pub fn read_vacation(script: &str) -> Option<Vacation> {
+    read_with_owner(script).map(|(vacation, _)| vacation)
+}
+
+/// The replies of a script that is byte for byte what MailCraft writes for them, for the owner
+/// the script itself names: MailCraft's own, whichever computer wrote it (#2107). The addresses
+/// are the script's, not this computer's, which may know other aliases. `None` for any other
+/// text, one MailCraft wrote and somebody changed too, and one with rules in it.
+pub fn read_own(script: &str) -> Option<Vacation> {
+    read_own_with(script, |_| Vec::new())
+}
+
+/// [`read_own`] for a script that may hold rules (#2108): byte for byte what MailCraft writes
+/// for the replies it says with no rule, or with `rules` (the rules this computer would write
+/// with those replies). A script with other rules in it isn't taken as written here: a write
+/// from here would drop them.
+pub fn read_own_with(text: &str, rules: impl FnOnce(&Vacation) -> Vec<RuleScript>) -> Option<Vacation> {
+    let (vacation, owner) = read_with_owner(text)?;
+    if script(&vacation, &owner, &[]) == text {
+        return Some(vacation);
+    }
+    let rules = rules(&vacation);
+    (!rules.is_empty() && script(&vacation, &owner, &rules) == text).then_some(vacation)
+}
+
+/// Most addresses read back from one `:addresses`.
+const MAX_ADDRESSES: usize = 256;
+
+/// [`read_vacation`], with the owner the script names: the domain its `address` test compares
+/// with and the `:addresses` of its first `vacation`.
+fn read_with_owner(script: &str) -> Option<(Vacation, Owner)> {
     if !script.starts_with(HEADER) {
         return None;
     }
@@ -559,10 +697,29 @@ pub fn read_vacation(script: &str) -> Option<Vacation> {
         external: String::new(),
         audience: ExternalAudience::None,
     };
+    let mut owner = Owner::default();
     let mut replies = 0;
-    // A blank reply, which a comment stands for (#2058): on, with no text.
+    let mut kept_audience = false;
     for c in lexed.comments.iter().filter(|c| c.at.start < rules_from) {
-        match c.text(script).trim().strip_suffix(BLANK).map(|h| h.trim_end().trim_end_matches(':')) {
+        let said = c.text(script).trim();
+        // What is kept while no `vacation` holds it (#2107): a text, or who outside got one.
+        match kept_reply(said) {
+            Some((INSIDE, text)) => {
+                vacation.internal = text;
+                continue;
+            }
+            Some((OUTSIDE, text)) => {
+                vacation.external = text;
+                continue;
+            }
+            _ => {}
+        }
+        if said == AUDIENCE_ALL {
+            kept_audience = true;
+            continue;
+        }
+        // A blank reply, which a comment stands for (#2058): on, with no text.
+        match said.strip_suffix(BLANK).map(|h| h.trim_end().trim_end_matches(':')) {
             Some(INSIDE) => replies += 1,
             Some(OUTSIDE) => {
                 vacation.audience = ExternalAudience::All;
@@ -581,9 +738,15 @@ pub fn read_vacation(script: &str) -> Option<Vacation> {
                 let args = tokens.get(at.checked_add(1)?..end)?;
                 let handle = args.iter().position(|t| *t == Tok::Tag("handle".into())).and_then(|i| args.get(i.checked_add(1)?));
                 let Some(Tok::Str(text)) = args.last() else { return None };
+                if owner.addresses.is_empty()
+                    && let Some(list) = args.iter().position(|t| *t == Tok::Tag("addresses".into())).and_then(|i| args.get(i.checked_add(2)?..))
+                {
+                    let named = list.iter().take_while(|t| **t != Tok::Punct(']')).take(MAX_ADDRESSES);
+                    owner.addresses = named.filter_map(|t| if let Tok::Str(a) = t { Some(a.clone()) } else { None }).collect();
+                }
                 match handle {
-                    Some(Tok::Str(h)) if h == INSIDE => vacation.internal = text.clone(),
-                    Some(Tok::Str(h)) if h == OUTSIDE => {
+                    Some(Tok::Str(h)) if is_handle(h, INSIDE) => vacation.internal = text.clone(),
+                    Some(Tok::Str(h)) if is_handle(h, OUTSIDE) => {
                         vacation.external = text.clone();
                         vacation.audience = ExternalAudience::All;
                     }
@@ -591,6 +754,13 @@ pub fn read_vacation(script: &str) -> Option<Vacation> {
                 }
                 replies += 1;
                 at = end;
+            }
+            Tok::Ident(word) if word == "address" => {
+                // address :domain :is "from" "<domain>"
+                if let Some([Tok::Tag(_), Tok::Tag(_), Tok::Str(_), Tok::Str(domain)]) = tokens.get(at.checked_add(1)?..at.checked_add(5)?) {
+                    owner.domain = domain.clone();
+                }
+                at = at.checked_add(1)?;
             }
             Tok::Ident(word) if word == "currentdate" => {
                 // currentdate :zone "+0000" :value "ge"|"lt" "iso8601" "<time>"
@@ -608,10 +778,13 @@ pub fn read_vacation(script: &str) -> Option<Vacation> {
             _ => at = at.checked_add(1)?,
         }
     }
+    if replies == 0 && kept_audience {
+        vacation.audience = ExternalAudience::All;
+    }
     vacation.status = match (replies, vacation.start, vacation.end) {
         (0, _, _) => AutoReplyStatus::Disabled,
         (_, Some(_), Some(_)) => AutoReplyStatus::Scheduled,
         _ => AutoReplyStatus::AlwaysEnabled,
     };
-    Some(vacation)
+    Some((vacation, owner))
 }

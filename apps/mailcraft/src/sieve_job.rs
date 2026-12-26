@@ -59,7 +59,13 @@ pub(crate) fn sieve_job(job: SieveJob) -> SieveResult {
             }
         }
     } else if let Some(write) = &job.write {
-        let change = ScriptChange { name: &write.name, text: &write.text, last_written: write.last_written.as_deref(), activate: write.activate };
+        let change = ScriptChange {
+            name: &write.name,
+            text: &write.text,
+            last_written: write.last_written.as_deref(),
+            activate: write.activate,
+            deactivate: write.deactivate,
+        };
         match sieve::write(&job.account, &server, &job.secret, &change) {
             Ok(Written::Done { .. }) => out.written = Some("done".into()),
             Ok(Written::AnotherActive { .. }) => out.written = Some("anotherActive".into()),

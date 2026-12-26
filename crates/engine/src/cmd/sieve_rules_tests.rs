@@ -550,3 +550,69 @@ fn a_rules_write_carries_a_waiting_replies_change() {
     // Only a script of MailCraft's replies.
     assert!(s.run("sync.sieveScript", &json!({"account": account, "replies": "keep;"})).is_err());
 }
+
+/// A rule the server can keep, added to `account`; its id.
+fn add_rule(s: &mut Session, account: Id, lists: Id) -> Id {
+    let rule = json!({"name": "Lists", "account": account, "conditions": [{"type": "fromContains", "value": "list"}], "actions": [{"type": "moveTo", "value": lists}]});
+    run(s, "rules.add", rule)["id"].as_u64().unwrap()
+}
+
+/// The replies turned off with a rule in the script (#2107, #2108): their texts are kept before
+/// the rules and read back, and the script stays the active one while it holds a rule. With no
+/// rule left it runs nothing, and isn't left active.
+#[test]
+fn replies_turned_off_keep_their_texts_before_the_rules_and_the_script_stays_active_while_it_has_one() {
+    let (mut s, account, lists) = session(&ALL);
+    run(&mut s, "sync.applySieve", json!({"account": account, "state": state(None, None)}));
+    let id = add_rule(&mut s, account, lists);
+    let on =
+        run(&mut s, "account.setAutomaticReplies", json!({"account": account, "status": "alwaysEnabled", "internal": "Away.", "external": "Out."}));
+    assert_eq!((&on["sieve"]["activate"], &on["sieve"]["deactivate"]), (&json!(true), &json!(false)));
+    put_ours(&mut s, account, on["sieve"]["text"].as_str().unwrap());
+    let off = run(&mut s, "account.setAutomaticReplies", json!({"account": account, "status": "disabled"}));
+    let text = off["sieve"]["text"].as_str().unwrap().to_string();
+    assert!(text.find("kept: \"Away.\"").unwrap() < text.find(&format!("# rule {id}")).unwrap(), "{text}");
+    let read = read_vacation(&text).unwrap();
+    assert_eq!((read.internal.as_str(), read.external.as_str()), ("Away.", "Out."));
+    assert_eq!((&off["sieve"]["activate"], &off["sieve"]["deactivate"]), (&json!(true), &json!(false)));
+    put_ours(&mut s, account, &text);
+    assert!(script_due(&s, account, false, None).is_none());
+    // The rule removed: nothing is left to run.
+    run(&mut s, "rules.remove", json!({"id": id}));
+    let due = script_due(&s, account, false, None).unwrap();
+    assert_eq!((&due["activate"], &due["deactivate"]), (&json!(false), &json!(true)), "{due}");
+    assert!(due["text"].as_str().unwrap().contains("kept: \"Away.\""), "{due}");
+}
+
+/// MailCraft's script as another computer wrote it (#2107), with a rule in it (#2108): known as
+/// MailCraft's own where this computer would write the same rules, and one changed elsewhere
+/// where it wouldn't, as a write from here would drop the rule.
+#[test]
+fn a_script_with_rules_written_on_another_computer_is_its_own_only_with_the_same_rules_here() {
+    let (mut there, account, lists) = session(&ALL);
+    run(&mut there, "sync.applySieve", json!({"account": account, "state": state(None, None)}));
+    add_rule(&mut there, account, lists);
+    let set = run(&mut there, "account.setAutomaticReplies", json!({"account": account, "status": "alwaysEnabled", "internal": "Away."}));
+    let with_rule = set["sieve"]["text"].as_str().unwrap().to_string();
+    assert!(with_rule.contains("# rule "), "{with_rule}");
+
+    // The same rule here, and nothing written from here yet.
+    let (mut here, account, lists) = session(&ALL);
+    add_rule(&mut here, account, lists);
+    put_theirs(&mut here, account, &with_rule);
+    assert!(!here.sieve[&account].changed_elsewhere);
+    assert_eq!(here.mailbox.account(account).unwrap().sieve_digest(), Some(digest(&with_rule).as_str()));
+    assert_eq!(here.auto_replies[&account].internal, "Away.");
+    // No such rule here.
+    let (mut bare, account, _) = session(&ALL);
+    put_theirs(&mut bare, account, &with_rule);
+    assert!(bare.sieve[&account].changed_elsewhere);
+    assert_eq!(bare.mailbox.account(account).unwrap().sieve_digest(), None);
+    // A script with no rule in it is MailCraft's own here too, rules here or not.
+    let (mut plain, plain_account) = replace_session();
+    let replies = run(&mut plain, "account.setAutomaticReplies", json!({"account": plain_account, "status": "alwaysEnabled", "internal": "Away."}));
+    let (mut here, account, lists) = session(&ALL);
+    add_rule(&mut here, account, lists);
+    put_theirs(&mut here, account, replies["sieve"]["text"].as_str().unwrap());
+    assert!(!here.sieve[&account].changed_elsewhere);
+}

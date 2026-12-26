@@ -10,7 +10,8 @@
 //! and `sync.applySieve` takes in what the server has and what became of a write.
 //!
 //! **Nothing of the owner's is written over.** The script is MailCraft's only while its digest is
-//! the one kept: one changed or removed elsewhere is left alone, and the replies can't be changed
+//! the one kept, or while it is byte for byte what MailCraft writes (another computer's MailCraft
+//! wrote it, [`crate::sieve::read_own`]): one changed or removed elsewhere is left alone, and the replies can't be changed
 //! from here until the owner sorts it out ([`CHANGED_ELSEWHERE`]). Another script the owner has
 //! active stays active: MailCraft's is written beside it and the window says so (`active`).
 //!
@@ -23,7 +24,7 @@ use serde_json::{Value, json};
 
 use super::auto_replies::{Known, NOT_READ, known_json, reply_param, time_param};
 use super::{bad, fail};
-use crate::sieve::{MAX_SCRIPT, Owner, SCRIPT_NAME, Vacation, digest, read_vacation, script};
+use crate::sieve::{MAX_SCRIPT, Owner, SCRIPT_NAME, Vacation, digest, read_own_with, read_vacation, script};
 use crate::{CmdResult, CommandSpec, Session, p};
 
 /// Why an IMAP account's replies can't be set: its server keeps no Sieve scripts with replies.
@@ -107,11 +108,23 @@ pub fn is_sieve_account(a: &Account) -> bool {
     a.keeps_sieve()
 }
 
-/// The owner a script is written for: the account address's domain and the address itself.
+/// Most of the owner's addresses a script names (a file may hold any number of aliases).
+const MAX_OWN: usize = 64;
+
+/// The owner a script is written for: the account address's domain, and the owner's own addresses
+/// ([`Account::own_addresses`]: the account's, then its aliases; never one of others' the owner
+/// sends as). The server takes mail to any of them as mail to the owner (RFC 5230 §4.5), so mail
+/// to an alias it doesn't know is answered too.
 fn owner_of(a: &Account) -> Owner {
     let email = a.email.trim().to_ascii_lowercase();
     let domain = email.rsplit_once('@').map(|(_, d)| d.trim_end_matches('.').to_string()).unwrap_or_default();
-    Owner { domain, addresses: if email.is_empty() { Vec::new() } else { vec![email] } }
+    let mut addresses: Vec<String> = Vec::new();
+    for own in a.own_addresses().map(str::to_ascii_lowercase) {
+        if addresses.len() < MAX_OWN && !addresses.contains(&own) {
+            addresses.push(own);
+        }
+    }
+    Owner { domain, addresses }
 }
 
 /// Whether `account.setAutomaticReplies` with these params writes over MailCraft's script on a
@@ -187,7 +200,9 @@ pub(super) fn set(s: &Session, account: Id, status: AutoReplyStatus, audience: O
     let last_written = if sieve.changed_elsewhere { sieve.now.clone() } else { a.sieve_digest().map(str::to_string) };
     Ok(json!({
         "account": account,
-        "sieve": {"name": SCRIPT_NAME, "text": text, "lastWritten": last_written, "activate": activate},
+        // A script that runs nothing isn't left the active one (#2107): a server's default script
+        // runs only while the owner has none.
+        "sieve": {"name": SCRIPT_NAME, "text": text, "lastWritten": last_written, "activate": activate, "deactivate": !activate},
         "pending": "automaticReplies",
     }))
 }
@@ -293,7 +308,8 @@ pub fn script_due(s: &Session, account: Id, replace: bool, pending: Option<&Vaca
         return None;
     }
     let last_written = if sieve.changed_elsewhere { there } else { a.sieve_digest().map(str::to_string) };
-    Some(json!({"name": SCRIPT_NAME, "text": text, "lastWritten": last_written, "activate": activate}))
+    // (With no rule left and the replies off it runs nothing, and isn't left active: #2107.)
+    Some(json!({"name": SCRIPT_NAME, "text": text, "lastWritten": last_written, "activate": activate, "deactivate": !activate}))
 }
 
 fn script_command(s: &mut Session, v: &Value) -> CmdResult {
@@ -347,20 +363,22 @@ fn keep_written(s: &mut Session, account: Id, v: &Value) -> Result<(), crate::Cm
     let result = written.get("result").and_then(Value::as_str).unwrap_or_default();
     let text = written.get("text").and_then(Value::as_str).filter(|t| t.len() <= MAX_SCRIPT);
     match (result, text) {
-        ("done" | "anotherActive", Some(text)) => {
-            let kept = digest(text);
-            let a = s.mailbox.account_mut(account).map_err(|e| fail(e.to_string()))?;
-            if a.sieve_written != kept {
-                a.sieve_written = kept;
-                // What the server was told can't be undone there.
-                s.forget_history();
-                s.mailbox_changed();
-            }
-            Ok(())
-        }
+        ("done" | "anotherActive", Some(text)) => keep_digest(s, account, digest(text)),
         ("changedElsewhere", _) => Ok(()),
         _ => Err(bad("`written` is {\"result\": \"done\"|\"anotherActive\"|\"changedElsewhere\", \"text\"}")),
     }
+}
+
+/// Keeps `kept` as the digest of MailCraft's script on `account`'s server.
+fn keep_digest(s: &mut Session, account: Id, kept: String) -> Result<(), crate::CmdError> {
+    let a = s.mailbox.account_mut(account).map_err(|e| fail(e.to_string()))?;
+    if a.sieve_written != kept {
+        a.sieve_written = kept;
+        // What the server was told, or has, can't be undone there.
+        s.forget_history();
+        s.mailbox_changed();
+    }
+    Ok(())
 }
 
 fn apply_command(s: &mut Session, v: &Value) -> CmdResult {
@@ -400,6 +418,17 @@ fn apply_command(s: &mut Session, v: &Value) -> CmdResult {
     let vacation = match (script, kept.as_deref()) {
         (None, None) => Some(None),
         (Some(text), Some(kept)) if digest(text) == kept => read_vacation(text).map(Some),
+        // Or not the one kept here, yet byte for byte what MailCraft writes (#2107): written by
+        // MailCraft on another computer, or before a reinstall. It is kept as the one written,
+        // so that the replies are shown and changed here without a question.
+        // With rules in it, only when they are the rules this computer would write (#2108).
+        (Some(text), _) => match read_own_with(text, |v| super::sieve_rules::blocks(&s.mailbox, account, v.status != AutoReplyStatus::Disabled).0) {
+            Some(own) => {
+                keep_digest(s, account, digest(text))?;
+                Some(Some(own))
+            }
+            None => None,
+        },
         _ => None,
     };
     let changed_elsewhere = vacation.is_none();
