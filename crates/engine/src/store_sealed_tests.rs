@@ -1413,3 +1413,49 @@ fn a_content_folder_is_gone_only_when_nothing_is_left_in_its_place() {
         assert!(gone(), "sealed: {sealed}, its own folder again");
     }
 }
+
+/// A content folder made anew by a save that put only header lines in it (a short message that came)
+/// is there and whole: what went with the old one is still gone. Not when nothing in the pack reads.
+#[test]
+fn a_content_folder_made_anew_with_header_lines_alone_is_whole() {
+    use crate::io::ContentSource as _;
+    for (sealed, reopened) in [(false, false), (false, true), (true, false), (true, true)] {
+        let why = format!("sealed: {sealed}, reopened: {reopened}");
+        let tmp = Temp::new(&format!("folder-anew-{sealed}-{reopened}"));
+        let path = tmp.file();
+        let mut mb = secret_mailbox(8);
+        for (n, m) in mb.messages.values_mut().enumerate() {
+            std::sync::Arc::make_mut(m).header_block.data = format!("X-Old: {n} {}\r\n", "old ".repeat(700 + 40 * n)).into_bytes().into();
+        }
+        save(&path, &mb).unwrap();
+        if sealed {
+            Sealed::new().encrypt(&path);
+        }
+        let dir = blob_dir(&path);
+        let r = mb.messages.values().flat_map(|m| content_names(m.id, m)).find(|r| blob_path(&dir, &Digest(r.sha256)).unwrap().1.exists()).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+        clear_cache();
+        let mut now = open(&path).unwrap().mailbox;
+        assert!(Content.gone_with_folder(&path, &r), "{why}, the folder is gone");
+        let id = now.alloc_id();
+        let mut m = Message::clone(now.messages.values().next().unwrap());
+        (m.id, m.body, m.kept) = (id, Default::default(), None);
+        m.body.text = "Short.".into();
+        (m.attachments, m.original, m.hidden_text) = (Vec::new(), None, String::new());
+        m.header_block = Default::default();
+        m.header_block.data = format!("X-New: {}\r\n", "new ".repeat(1_500)).into_bytes().into();
+        now.messages.insert(id, std::sync::Arc::new(m));
+        save(&path, &now).unwrap();
+        let packs = pack::on_disk(&dir);
+        assert!(packs.len() == 1 && fs::read_dir(&dir).unwrap().flatten().all(|e| !e.path().is_dir()), "{why}, a pack alone");
+        if reopened {
+            clear_cache();
+            open(&path).unwrap();
+        }
+        assert!(Content.gone_with_folder(&path, &r), "{why}, header lines alone are there");
+        // Nothing in it is what it says.
+        let len = fs::metadata(&packs[0].1).unwrap().len() as usize;
+        fs::write(&packs[0].1, vec![0u8; len]).unwrap();
+        assert!(!Content.gone_with_folder(&path, &r), "{why}, a pack that doesn't read");
+    }
+}

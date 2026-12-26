@@ -1863,9 +1863,10 @@ impl Folders {
     }
 
     /// Whether the content folder `dir` is there and whole, by a content file in it that reads
-    /// ([`one_reads`], `sub` looked in first): looked at once.
+    /// ([`one_reads`], `sub` looked in first), or header lines in one of its packs
+    /// ([`pack::one_reads`]: a folder made anew may hold nothing else yet): looked at once.
     fn whole(&self, dir: &Path, sub: &Path) -> bool {
-        *self.1.get_or_init(|| one_reads(dir, sub))
+        *self.1.get_or_init(|| one_reads(dir, sub) || pack::one_reads(dir))
     }
 }
 
