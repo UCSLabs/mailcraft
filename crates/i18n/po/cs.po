@@ -12286,7 +12286,7 @@ msgid "Move All…"
 msgstr "Přesunout vše…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "Posunout dolů"
@@ -12346,7 +12346,7 @@ msgid "Move These Appointments?"
 msgstr "Přesunout tyto události?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "Posunout nahoru"

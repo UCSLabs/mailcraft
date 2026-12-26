@@ -1168,6 +1168,49 @@ fn one_of_two_addresses_that_say_the_same_is_edited_under_its_key() {
     assert_eq!(addresses_sent(&upload(&mut s, account).ops[0]), [("9 Quay", "a1"), ("1 Hill Street", "a2")]);
 }
 
+/// #3041: another device puts another e-mail address, number and postal address first while a change
+/// to each list waits here: the download takes that order in beside the change. One the owner put
+/// in another order here stays in that.
+#[test]
+fn an_order_given_elsewhere_while_a_change_waits_is_taken_in() {
+    for moved in [false, true] {
+        let (mut s, account) = session();
+        let bo_with = |turned: bool| {
+            let mut bo = person("c-bo", "Bo");
+            bo.emails = vec![Labeled::new("work", "one@example.org"), Labeled::new("home", "two@example.org")];
+            bo.phones = vec![Labeled::new("work", "+1 555 0100"), Labeled::new("home", "+1 555 0101")];
+            bo.addresses = vec![keyed("a1", "home", "1 Hill Street", ""), keyed("a2", "work", "2 Dock Road", "")];
+            if turned {
+                bo.emails.reverse();
+                bo.phones.reverse();
+                bo.addresses.reverse();
+            }
+            download(account, vec![bo])
+        };
+        run(&mut s, "sync.applyContacts", json!({"download": bo_with(false)}));
+        let bo = called(&s, "Bo");
+        let mut now = run(&mut s, "people.get", json!({"id": bo}));
+        let mut edit = json!({"id": bo});
+        for (list, part) in [("emails", "label"), ("phones", "label"), ("addresses", "city")] {
+            now[list][0][part] = json!("other");
+            if moved {
+                now[list].as_array_mut().unwrap().reverse();
+            }
+            edit[list] = now[list].clone();
+        }
+        run(&mut s, "people.edit", edit);
+        // Twice: the second changes nothing, and the order goes up as it is here.
+        for _ in 0..2 {
+            run(&mut s, "sync.applyContacts", json!({"download": bo_with(!moved)}));
+            let op = upload(&mut s, account).ops.remove(0);
+            let values = |list: &[Labeled]| list.iter().map(|l| format!("{} {}", l.label, l.value)).collect::<Vec<_>>();
+            assert_eq!(values(&op.values.emails), ["home two@example.org", "other one@example.org"], "{moved}");
+            assert_eq!(values(&op.values.phones), ["home +1 555 0101", "other +1 555 0100"], "{moved}");
+            assert_eq!(op.values.addresses.iter().map(|a| a.key.as_str()).collect::<Vec<_>>(), ["a2", "a1"], "{moved}");
+        }
+    }
+}
+
 /// #3105: another device adds an address while a change to the addresses waits here: the download
 /// takes it in beside the change, it goes up with it, and removed here afterwards it goes. An
 /// address removed here before stays removed.
@@ -1254,8 +1297,8 @@ fn an_address_changed_elsewhere_while_a_change_waits_is_taken_in() {
     let (added, edited) =
         (json!({"label": "other", "street": "5 New Row"}), json!({"key": "a1", "label": "home", "street": "3 Hill Street", "city": "Hull"}));
     assert_eq!(after(json!([row(&x), row(&w), added]), &[&y, &w]), ["9 Oak Ave a1", "2 Dock Road a2", "5 New Row "]);
-    assert_eq!(after(json!([edited, row(&w)]), &[&y, &w]), ["3 Hill Street ", "2 Dock Road a2", "9 Oak Ave a1"]);
-    assert_eq!(after(json!([row(&w), added]), &[&y, &w]), ["2 Dock Road a2", "5 New Row ", "9 Oak Ave a1"]);
+    assert_eq!(after(json!([edited, row(&w)]), &[&y, &w]), ["3 Hill Street ", "9 Oak Ave a1", "2 Dock Road a2"]);
+    assert_eq!(after(json!([row(&w), added]), &[&y, &w]), ["9 Oak Ave a1", "5 New Row ", "2 Dock Road a2"]);
     assert_eq!(after(json!([edited, row(&w)]), &[&x, &w]), ["3 Hill Street a1", "2 Dock Road a2"]);
     assert_eq!(after(json!([row(&w), added]), &[&x, &w]), ["2 Dock Road a2", "5 New Row "]);
     // Changed there into the one added here: it is there once, so nothing is left to send.
@@ -1266,7 +1309,7 @@ fn an_address_changed_elsewhere_while_a_change_waits_is_taken_in() {
     assert_eq!(after(json!([row(&x), row(&w), added]), &[&twin, &w]), ["2 Dock Road a1", "2 Dock Road a2", "5 New Row "]);
     // The server gave its entries new keys: "a1" is another address, and the one it was is there.
     let moved = PostalAddress { key: "a3".into(), ..x.clone() };
-    assert_eq!(after(json!([row(&x), row(&w), added]), &[&y, &w, &moved]), ["1 Hill Street a3", "2 Dock Road a2", "5 New Row ", "9 Oak Ave a1"]);
+    assert_eq!(after(json!([row(&x), row(&w), added]), &[&y, &w, &moved]), ["9 Oak Ave a1", "2 Dock Road a2", "5 New Row ", "1 Hill Street a3"]);
 }
 
 /// #3105: two of a contact's addresses at one place (home and work), one changed elsewhere: it isn't

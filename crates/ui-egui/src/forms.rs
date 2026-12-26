@@ -3591,7 +3591,9 @@ mod contact {
     use mailcraft_time::Date;
     use serde_json::{Map, Value, json};
 
-    use super::kit::{Pass, body, category_chips, changes, date_hint, date_ok, date_value, error, footer, multiline, object, row, shown, tall_row};
+    use super::kit::{
+        Pass, body, category_chips, changes, date_hint, date_ok, date_value, error, field_id, footer, multiline, object, row, shown, tall_row,
+    };
     use crate::MailApp;
     use crate::files::base64_lite::encode;
     use crate::widgets::icon_button;
@@ -3681,22 +3683,72 @@ mod contact {
         );
     }
 
-    /// The rows of e-mail addresses or phone numbers, with a button that adds one more.
+    /// The room the buttons after a row of a list take: the one that adds a row, and those that move
+    /// one, where there are several.
+    fn buttons_room(ui: &Ui, count: usize) -> f32 {
+        30.0 + if count > 1 { 2.0 * (20.0 + ui.spacing().item_spacing.x) } else { 0.0 }
+    }
+
+    /// The buttons that move row `i` of the `count` rows of the list `key` up and down, where there
+    /// are several. The one pressed says in `moved` which row goes where.
+    fn move_buttons(ui: &mut Ui, key: &'static str, i: usize, count: usize, moved: &mut Option<(usize, usize)>) {
+        if count < 2 {
+            return;
+        }
+        // The keyboard follows the row moved, so pressing again moves it on.
+        let follow = field_id("contact row moved");
+        let last = i + 1 == count;
+        for (icon, tip, up, can) in [("moveUp", tl!("Move Up"), true, i > 0), ("moveDown", tl!("Move Down"), false, !last)] {
+            let resp = ui.add_enabled_ui(can, |ui| icon_button(ui, icon, tip, 12.0, can)).inner;
+            if can && ui.data(|d| d.get_temp::<(&'static str, usize, bool)>(follow)) == Some((key, i, up)) {
+                ui.data_mut(|d| d.remove::<(&'static str, usize, bool)>(follow));
+                resp.request_focus();
+                resp.scroll_to_me(None);
+            }
+            if can && resp.clicked() {
+                let to = if up { i - 1 } else { i + 1 };
+                *moved = Some((i, to));
+                if resp.has_focus() {
+                    // (At the end of the list, that button is off: the other one.)
+                    let on = if up { to > 0 } else { to + 1 < count };
+                    ui.data_mut(|d| d.insert_temp(follow, (key, to, up == on)));
+                }
+            }
+        }
+    }
+
+    /// Swap the two rows of `moved`. Undo in their text fields (`fields` of each row) doesn't bring
+    /// back what the other one said.
+    fn swap_rows<T>(ui: &Ui, rows: &mut [T], moved: Option<(usize, usize)>, fields: &[&'static str]) {
+        let Some((a, b)) = moved.filter(|(a, b)| a.max(b) < &rows.len()) else { return };
+        rows.swap(a, b);
+        for id in fields.iter().flat_map(|key| [field_id((*key, a)), field_id((*key, b))]) {
+            if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), id) {
+                state.clear_undoer();
+                state.store(ui.ctx(), id);
+            }
+        }
+    }
+
+    /// The rows of e-mail addresses or phone numbers, with buttons that move one up or down, and
+    /// one that adds one more.
     fn labeled_rows(ui: &mut Ui, pass: &mut Pass, title: &str, key: &'static str, rows: &mut Vec<Labeled>, labels: &[&str], more: &str) {
         let count = rows.len();
-        let mut add = false;
+        let (mut add, mut moved) = (false, None);
         for (i, entry) in rows.iter_mut().enumerate() {
             row(ui, if i == 0 { title } else { "" }, |ui| {
                 label_combo(ui, (key, "label", i), &mut entry.label, labels);
                 let last = i + 1 == count && count < MAX_ROWS;
                 // Every row leaves the room the button takes, so the fields line up.
-                let width = ui.available_width() - 30.0;
+                let width = ui.available_width() - buttons_room(ui, count);
                 pass.text(ui, (key, i), &mut entry.value, width, "");
+                move_buttons(ui, key, i, count, &mut moved);
                 if last && icon_button(ui, "plus", more, 12.0, true).clicked() {
                     add = true;
                 }
             });
         }
+        swap_rows(ui, rows, moved, &[key]);
         if add {
             let label = free_label(labels, rows.iter().map(|r| r.label.as_str()));
             rows.push(Labeled::new(label, ""));
@@ -3713,16 +3765,18 @@ mod contact {
         PostalAddress { label: label.into(), ..Default::default() }
     }
 
-    /// The postal addresses, each with its label and its fields, with a button that adds one more.
+    /// The postal addresses, each with its label and its fields, with buttons that move one up or
+    /// down, and one that adds one more.
     fn address_rows(ui: &mut Ui, pass: &mut Pass, list: &mut Vec<PostalAddress>) {
         let count = list.len();
-        let mut add = false;
+        let (mut add, mut moved) = (false, None);
         for (i, a) in list.iter_mut().enumerate() {
             row(ui, tl!("Address"), |ui| {
                 label_combo(ui, ("address", "label", i), &mut a.label, &ADDRESS_LABELS);
+                // Under the buttons of the rows above.
+                ui.add_space(ui.available_width() - buttons_room(ui, count) + ui.spacing().item_spacing.x);
+                move_buttons(ui, "address", i, count, &mut moved);
                 if i + 1 == count && count < MAX_ROWS {
-                    // Under the buttons of the rows above.
-                    ui.add_space(ui.available_width() - 30.0 + ui.spacing().item_spacing.x);
                     add = icon_button(ui, "plus", tl!("Add another address"), 12.0, true).clicked();
                 }
             });
@@ -3742,6 +3796,7 @@ mod contact {
                 pass.text(ui, ("country", i), &mut a.country, f32::INFINITY, "");
             });
         }
+        swap_rows(ui, list, moved, &["street", "city", "region", "postal", "country"]);
         if add {
             let label = free_label(&ADDRESS_LABELS, list.iter().map(|a| a.label.as_str()));
             list.push(no_address(label));
@@ -4037,6 +4092,8 @@ mod contact {
 
         /// Lay out the form. Returns `true` when the dialog should close.
         pub fn show(&mut self, app: &mut MailApp, ui: &mut Ui) -> bool {
+            // A held Space on Move Down is one press: its repeats would take the row to the end and back.
+            ui.input_mut(|i| crate::keys::drop_repeats(i, &[egui::Key::Space]));
             let mut add_key = false;
             let mut pass = Pass::new(ui, &app.session, &mut self.focus);
             // A new contact takes the categories of the account it goes to.

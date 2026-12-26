@@ -11905,7 +11905,7 @@ msgid "Move All…"
 msgstr "Alles verplaatsen…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "Omlaag"
@@ -11961,7 +11961,7 @@ msgid "Move These Appointments?"
 msgstr "Deze afspraken verplaatsen?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "Omhoog"

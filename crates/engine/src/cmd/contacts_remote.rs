@@ -38,7 +38,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mailcraft_model::contact_sync::{
     ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactOp, ContactResult, ContactsUpload, ContactsUploaded, LONGEST_WAIT,
-    MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, RemoteContactFolder, delta, wait_after, with_addresses_that_came,
+    MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, RemoteContactFolder, addresses_merged, delta, in_their_order, same_value, wait_after,
+    with_addresses_that_came,
 };
 use mailcraft_model::remote::{ContactsDownload, MAX_CONTACTS, RemoteContact, clean_key};
 use mailcraft_model::sync::JmapContactPlace;
@@ -595,10 +596,19 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                 let new = match &mine {
                     Some(fields) => {
                         let mut new = ContactField::merged(&old, &fresh, fields);
-                        if fields.contains(&ContactField::Addresses)
-                            && let Some(base) = waiting.and_then(|c| c.base.as_deref())
-                        {
-                            new.addresses = with_addresses_that_came(&old.addresses, &base.addresses, &fresh.addresses);
+                        if let Some(base) = waiting.and_then(|c| c.base.as_deref()) {
+                            // (After a lost answer the server's order may be one sent from here: the
+                            // owner's stands.)
+                            let sure = waiting.is_some_and(|c| c.unsure.is_none());
+                            if fields.contains(&ContactField::Addresses) {
+                                let merged = if sure { addresses_merged } else { with_addresses_that_came };
+                                new.addresses = merged(&old.addresses, &base.addresses, &fresh.addresses);
+                            }
+                            // (Where they aren't the owner's, they are the server's, in its order.)
+                            if sure {
+                                in_their_order(&mut new.emails, &base.emails, &fresh.emails, same_value);
+                                in_their_order(&mut new.phones, &base.phones, &fresh.phones, same_value);
+                            }
                         }
                         new
                     }
@@ -802,6 +812,8 @@ pub fn contact_upload(s: &Session, account: Id) -> Result<ContactsUpload, CmdErr
             }
             _ => continue,
         };
+        // What the server was last known to have of a list that goes up.
+        let known = |field| change.base.as_deref().filter(|_| change.kind == ContactChangeKind::Change && change.fields.contains(&field));
         ops.push(ContactOp {
             kind: change.kind,
             contact: change.contact,
@@ -810,11 +822,9 @@ pub fn contact_upload(s: &Session, account: Id) -> Result<ContactsUpload, CmdErr
             owner: folder.owner.clone(),
             fields,
             values,
-            known_addresses: change
-                .base
-                .as_deref()
-                .filter(|_| change.kind == ContactChangeKind::Change && change.fields.contains(&ContactField::Addresses))
-                .map(|base| base.addresses.clone()),
+            known_addresses: known(ContactField::Addresses).map(|base| base.addresses.clone()),
+            known_emails: known(ContactField::Emails).map(|base| base.emails.clone()).unwrap_or_default(),
+            known_phones: known(ContactField::Phones).map(|base| base.phones.clone()).unwrap_or_default(),
         });
     }
     Ok(ContactsUpload { ops, ..Default::default() }.for_account(owner))
