@@ -6,10 +6,10 @@
 
 use std::collections::BTreeSet;
 
-use mailcraft_model::Labeled;
 use mailcraft_model::contact_sync::{ContactChangeKind, ContactField, ContactOp, ContactResult, FolderOwner};
 use mailcraft_model::remote::{ContactsDownload, RemoteContact};
 use mailcraft_model::sync::{JmapContactPlace, JmapContactsRequest, JmapMailRequest, JmapMailResult};
+use mailcraft_model::{Labeled, PostalAddress};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
@@ -260,6 +260,135 @@ fn changes_go_up_as_a_new_card_a_patch_of_what_changed_and_a_destroy() {
     // The download after it shows what was made (taken in after the outcomes).
     let got = downloads(&pieces);
     assert!(names(folder_named(&got, "Personal")).contains("Ed New"));
+}
+
+/// #3105: a list of addresses that waited goes up after another device added one the owner's list
+/// never knew: that one stays on the card as it is, and what the owner removed goes. An address of
+/// the owner's that arrived before, its answer lost, isn't there twice.
+#[test]
+fn an_address_added_elsewhere_while_a_change_waited_stays_on_the_card() {
+    let (stand_in, [personal, ..]) = served();
+    let address = |street: &str, flat: &str| json!({"components": [{"kind": "name", "value": street}, {"kind": "apartment", "value": flat}]});
+    let card = |addresses: Value| {
+        let mut card = person("Bo Park", "bo@example.org", &personal);
+        card["addresses"] = addresses;
+        card
+    };
+    let read = |key: &str, street: &str| {
+        let a = PostalAddress { street: street.into(), ..Default::default() };
+        PostalAddress { key: key.into(), read_as: a.said(), ..a }
+    };
+    let made = json!({"components": [{"kind": "name", "value": "7 Ropery Row"}]});
+    let bo = stand_in.with(|d| {
+        let all = json!({"a1": address("1 Mill Lane", "A"), "a2": address("2 Engine Row", "B"), "a3": address("9 Oak Ave", "C"), "a4": made});
+        d.contacts.card(ACCOUNT, card(all))
+    });
+    let edited = PostalAddress { street: "11 Mill Lane".into(), ..read("a1", "1 Mill Lane") };
+    let own = PostalAddress { label: "work".into(), key: String::new(), read_as: String::new(), ..read("", "7 Ropery Row") };
+    let values = RemoteContact { addresses: vec![edited, own], ..Default::default() };
+    let known_addresses = Some(vec![read("a1", "1 Mill Lane"), read("a2", "2 Engine Row")]);
+    let op = ContactOp { known_addresses, ..op(ContactChangeKind::Change, 1, &bo, &[ContactField::Addresses], values) };
+    run_stand_in(&stand_in, &ask(JmapContactsRequest { ops: vec![op], ..Default::default() }));
+    stand_in.with(|d| {
+        let card = d.contacts.get(&bo).unwrap();
+        let now = card["addresses"].as_object().unwrap();
+        let part = |a: &Value, kind: &str| {
+            let of = a["components"].as_array().unwrap().iter().find(|p| p["kind"] == kind);
+            of.map(|p| p["value"].as_str().unwrap().to_string()).unwrap_or_default()
+        };
+        let mut said: Vec<(String, String)> = now.values().map(|a| (part(a, "name"), part(a, "apartment"))).collect();
+        said.sort();
+        let want = [("11 Mill Lane", "A"), ("7 Ropery Row", ""), ("9 Oak Ave", "C")].map(|(s, f)| (s.to_string(), f.to_string()));
+        assert_eq!(said, want);
+        assert_eq!(now["a3"], address("9 Oak Ave", "C"));
+    });
+}
+
+/// #3105: another device changes an address on the card, under its key, and the owner's list, made
+/// before, goes up: the change stays with all of its entry, the address it was isn't back, one
+/// edited here too is beside it, and one the owner removed or edited that nobody else touched goes
+/// or is edited as ever.
+#[test]
+fn an_address_changed_elsewhere_while_a_change_waited_stays_on_the_card() {
+    let address = |street: &str, flat: &str| json!({"components": [{"kind": "name", "value": street}, {"kind": "apartment", "value": flat}]});
+    let read = |key: &str, street: &str| {
+        let a = PostalAddress { street: street.into(), ..Default::default() };
+        PostalAddress { key: key.into(), read_as: a.said(), ..a }
+    };
+    let (mill, dock) = (read("a1", "1 Mill Lane"), read("a2", "2 Engine Row"));
+    let own = PostalAddress { street: "7 Ropery Row".into(), ..Default::default() };
+    let edited = PostalAddress { street: "11 Mill Lane".into(), ..mill.clone() };
+    let after_known = |known: &PostalAddress, mine: Vec<PostalAddress>, there: &str| {
+        let (stand_in, [personal, ..]) = served();
+        let bo = stand_in.with(|d| {
+            let mut card = person("Bo Park", "bo@example.org", &personal);
+            card["addresses"] = json!({"a1": address(there, "A"), "a2": address("2 Engine Row", "B")});
+            d.contacts.card(ACCOUNT, card)
+        });
+        let values = RemoteContact { addresses: mine, ..Default::default() };
+        let known_addresses = Some(vec![known.clone(), dock.clone()]);
+        let op = ContactOp { known_addresses, ..op(ContactChangeKind::Change, 1, &bo, &[ContactField::Addresses], values) };
+        run_stand_in(&stand_in, &ask(JmapContactsRequest { ops: vec![op], ..Default::default() }));
+        stand_in.with(|d| {
+            let now = d.contacts.get(&bo).unwrap()["addresses"].as_object().cloned().unwrap();
+            let part = |a: &Value, kind: &str| {
+                let of = a["components"].as_array().unwrap().iter().find(|p| p["kind"] == kind);
+                of.map(|p| p["value"].as_str().unwrap().to_string()).unwrap_or_default()
+            };
+            let mut said: Vec<String> = now.values().map(|a| format!("{} {}", part(a, "name"), part(a, "apartment"))).collect();
+            said.sort();
+            said
+        })
+    };
+    let after = |mine: Vec<PostalAddress>, there: &str| after_known(&mill, mine, there);
+    assert_eq!(after(vec![mill.clone(), dock.clone(), own.clone()], "9 Oak Ave"), ["2 Engine Row B", "7 Ropery Row ", "9 Oak Ave A"]);
+    assert_eq!(after(vec![edited.clone(), dock.clone()], "9 Oak Ave"), ["11 Mill Lane ", "2 Engine Row B", "9 Oak Ave A"]);
+    assert_eq!(after(vec![edited, dock.clone()], "1 Mill Lane"), ["11 Mill Lane A", "2 Engine Row B"]);
+    assert_eq!(after(vec![dock.clone(), own], "1 Mill Lane"), ["2 Engine Row B", "7 Ropery Row "]);
+    // Kept here without the control character the server has in it: it is still the one it was.
+    let tidied = PostalAddress { street: "1 Mill Lane".into(), ..read("a1", "1 Mill\u{7} Lane") };
+    let edited = PostalAddress { street: "11 Mill Lane".into(), ..tidied.clone() };
+    assert_eq!(after_known(&tidied, vec![edited, dock.clone()], "1 Mill\u{7} Lane"), ["11 Mill Lane A", "2 Engine Row B"]);
+}
+
+/// #3105: an address another device added at the place of one the card had, or of one added here,
+/// while a change waited stays on the card, with what this program doesn't show of it.
+#[test]
+fn an_address_added_elsewhere_at_the_place_of_another_stays_on_the_card() {
+    let at = |context: &str, flat: &str| json!({"contexts": {context: true}, "components": [{"kind": "name", "value": "1 Hill Street"}, {"kind": "apartment", "value": flat}]});
+    let row = |label: &str| PostalAddress { label: label.into(), street: "1 Hill Street".into(), ..Default::default() };
+    let home = PostalAddress { key: "a1".into(), read_as: row("home").said(), ..row("home") };
+    let elsewhere = PostalAddress { street: "7 Ropery Row".into(), ..Default::default() };
+    let after = |known: &[&PostalAddress], mine: &[&PostalAddress], there: Value| {
+        let [known, mine] = [known, mine].map(|l| l.iter().map(|a| (*a).clone()).collect::<Vec<_>>());
+        let (stand_in, [personal, ..]) = served();
+        let bo = stand_in.with(|d| {
+            let mut card = person("Bo Park", "bo@example.org", &personal);
+            card["addresses"] = there;
+            d.contacts.card(ACCOUNT, card)
+        });
+        let values = RemoteContact { addresses: mine, ..Default::default() };
+        let op = ContactOp { known_addresses: Some(known), ..op(ContactChangeKind::Change, 1, &bo, &[ContactField::Addresses], values) };
+        run_stand_in(&stand_in, &ask(JmapContactsRequest { ops: vec![op], ..Default::default() }));
+        stand_in.with(|d| {
+            let now = d.contacts.get(&bo).unwrap()["addresses"].as_object().cloned().unwrap();
+            let mut flats: Vec<String> = now
+                .values()
+                .flat_map(|a| a["components"].as_array().unwrap())
+                .filter(|p| p["kind"] == "apartment")
+                .map(|p| p["value"].as_str().unwrap().to_string())
+                .collect();
+            flats.sort();
+            (now.len(), flats.join(" "))
+        })
+    };
+    // Beside the one the card had, whatever its label; the change waiting is an address added here.
+    for context in ["work", "private"] {
+        let there = json!({"a1": at("private", "A"), "a3": at(context, "C")});
+        assert_eq!(after(&[&home], &[&home, &elsewhere], there), (3, "A C".to_string()), "{context}");
+    }
+    // At the place of the one added here: once, and it is the entry that is there.
+    assert_eq!(after(&[], &[&row("home")], json!({"a3": at("work", "C")})), (1, "C".to_string()));
 }
 
 #[test]

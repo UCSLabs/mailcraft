@@ -478,7 +478,10 @@ fn rule_account(s: &Session, v: &Value) -> Result<Id, CmdError> {
             let fits = |a: &Id| mb.account(*a).is_some_and(|a| !a.is_shared() && !a.is_archive() && a.kind != mailcraft_model::AccountKind::Unknown);
             match mb.folder(s.view.folder).map(|f| own_account(mb, f.account)).filter(fits) {
                 Some(account) => account,
-                None if mb.accounts.is_empty() => return Ok(0),
+                // (No account at all: the default one falls back on the first, whatever it is.
+                // Not `account_rows`, which leaves out online archives, and a file can leave one
+                // with no owner.)
+                None if mb.default_account_row().is_none() => return Ok(0),
                 None => return Err(bad("say whose mail the rule is for (`account`): the folder in view is no account's")),
             }
         }
