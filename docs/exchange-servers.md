@@ -8,6 +8,20 @@ yet). This page says what has been seen
 working on servers other than Microsoft's, one at a time, and what has not. Everything here was
 tried with made-up mail on a server running on the same computer; no real mailbox was used.
 
+The calendars and address books of the organisation's public folders (#1263) are listed only when
+the owner asks for the list (Public Folders, on the Calendar's and People's Home tabs): the next
+Send/Receive, a whole one that also sends what is waiting, as the window says,
+walks the public folder tree from its top one level at a time (`FindFolder`,
+`Shallow`, within caps on the folders, the depth and the requests) and keeps the folders whose
+class is a calendar or an address book, with the names of the folders they lie in; the listing is
+kept on this computer only. Requests about the public folder tree carry the `X-AnchorMailbox` and
+`X-PublicFolderMailbox` routing headers when the server says where the folder mailboxes are.
+Autodiscover is asked at the host of the account's Exchange Web Services address and nowhere
+else: `GetUserSettings` for the hierarchy's two values. A server that doesn't say is asked
+without the headers. The routing has been tried against the stand-in server only. A public folder
+tree that turns down a sign-in the same run's other requests were answered with fails the listing
+only: the password is kept and the rest of the run goes on.
+
 ## Grommunio
 
 **Seen:** Grommunio's own container deployment, Gromox 3.13.33 (October 2026), one domain, three
@@ -181,7 +195,8 @@ server, with the numbers published on #964; the stand-in's tests reproduce what 
 ## Not yet tried
 
 Exchange Server Subscription Edition, SmarterMail, changes sent up, sending and the calendar against Exchange Server itself, NTLM against a real server, Kerberos
-and modern sign-in (not built), a shared mailbox, and Autodiscover from an address.
+and modern sign-in (not built), a shared mailbox, Autodiscover from an address, and the public
+folders' routing against a real organisation.
 
 ## Revision history
 

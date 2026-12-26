@@ -102,6 +102,7 @@ fn the_address_goes_to_the_credential_store_and_to_no_file_of_ours() {
     let id = subscribe(&mut app);
     looks(&mut app);
     let name = app.session.mailbox.calendar(id).unwrap().subscription.as_ref().unwrap().secret_name(id);
+    crate::secret_write::tests::settle(&mut app);
     assert_eq!(store.get(&name).as_deref(), Some(ADDRESS));
     assert!(name.contains("cal.example.org") && !name.contains(SECRET));
     // Not in the mailbox, nor the settings (which name the entry, never its contents).
@@ -120,6 +121,7 @@ fn without_remembering_the_address_lives_in_memory_and_the_store_is_left_alone()
     answers.lock().unwrap().push_back(changed(""));
     let id = subscribe(&mut app);
     looks(&mut app);
+    crate::secret_write::tests::settle(&mut app);
     assert!(store.kept.lock().unwrap().is_empty());
     assert!(!app.subscription_needs_address(id));
     assert_eq!(asked.lock().unwrap().len(), 1);
@@ -156,6 +158,7 @@ fn a_remembered_address_is_found_again_in_the_store_after_a_restart() {
     answers.lock().unwrap().push_back(changed(""));
     let id = subscribe(&mut app);
     looks(&mut app);
+    crate::secret_write::tests::settle(&mut app);
     let saved = serde_json::to_string(&app.session.mailbox).unwrap();
     let mailbox: mailcraft_model::Mailbox = serde_json::from_str(&saved).unwrap();
     let (mut again, asked, _) = window(Some(&store), true);
@@ -255,6 +258,7 @@ fn unsubscribing_forgets_the_address_everywhere() {
     let id = subscribe(&mut app);
     looks(&mut app);
     let name = app.session.mailbox.calendar(id).unwrap().subscription.as_ref().unwrap().secret_name(id);
+    crate::secret_write::tests::settle(&mut app);
     assert!(store.get(&name).is_some() && app.ui.remembered_keys.contains(&name));
     app.execute("calendar.unsubscribe", json!({"id": id, "confirmed": true})).unwrap();
     assert!(app.session.mailbox.calendar(id).is_none());
@@ -273,6 +277,7 @@ fn a_refused_address_asks_nothing_and_keeps_nothing() {
     assert!(!error.contains(SECRET), "{error}");
     assert_eq!(MailApp::https_offer("http://cal.example.org/x.ics?t=1").as_deref(), Some("https://cal.example.org/x.ics?t=1"));
     looks(&mut app);
+    crate::secret_write::tests::settle(&mut app);
     assert!(asked.lock().unwrap().is_empty() && store.kept.lock().unwrap().is_empty());
     assert!(app.session.mailbox.calendars.iter().all(|c| !c.is_subscribed()));
 }
@@ -298,6 +303,7 @@ fn an_entry_the_store_would_not_delete_stays_listed_for_the_next_try() {
     let id = subscribe(&mut app);
     looks(&mut app);
     let name = app.session.mailbox.calendar(id).unwrap().subscription.as_ref().unwrap().secret_name(id);
+    crate::secret_write::tests::settle(&mut app);
     *store.stuck.lock().unwrap() = true;
     app.execute("calendar.unsubscribe", json!({"id": id, "confirmed": true})).unwrap();
     // The calendar is gone and its address is out of memory, but the entry is still in the store,
@@ -313,6 +319,7 @@ fn turning_remembering_off_keeps_the_addresses_already_read_for_the_session() {
     answers.lock().unwrap().push_back(changed(""));
     let id = subscribe(&mut app);
     looks(&mut app);
+    crate::secret_write::tests::settle(&mut app);
     let saved = serde_json::to_string(&app.session.mailbox).unwrap();
     let mailbox: mailcraft_model::Mailbox = serde_json::from_str(&saved).unwrap();
     // A restart: the address is the store's, read in the background.
@@ -324,6 +331,7 @@ fn turning_remembering_off_keeps_the_addresses_already_read_for_the_session() {
     assert!(!again.subscription_needs_address(id));
     again.execute("ui.rememberSignIn", json!({"value": false})).unwrap();
     // The store has let go of it, the window has not.
+    crate::secret_write::tests::settle(&mut again);
     assert!(store.get(&name).is_none() && again.secret_cache.is_empty());
     assert!(!again.subscription_needs_address(id));
     looks(&mut again);

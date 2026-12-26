@@ -311,6 +311,7 @@ fn row(kind: JobKind, change: Change) -> (bool, bool) {
         JobKind::Imap | JobKind::Ews | JobKind::Jmap | JobKind::SignIn | JobKind::AccountSetup | JobKind::AdminConsent => {}
     }
     assert!(!app.job_running(kind), "{kind:?}: the answer was let in");
+    crate::secret_write::tests::settle(&mut app);
     let remembered = store.holds(RENEWED);
     let kept = |t: &Tokens| t.refresh == RENEWED || t.access == RENEWED_ACCESS;
     let in_memory = app.tokens.values().chain(app.graph_tokens.values()).chain(app.shared_calendar_tokens.values()).any(kept);
@@ -353,6 +354,7 @@ fn a_check_that_gave_way_keeps_its_token_only_for_its_own_sign_in() {
         tx.send(GraphResult { account: owner, tokens: Some(tokens(RENEWED_ACCESS, RENEWED)), ..Default::default() }).unwrap();
         app.inbox_check_tick();
         let same = change == Change::Nothing;
+        crate::secret_write::tests::settle(&mut app);
         assert_eq!(store.holds(RENEWED), same, "{change:?}");
         assert_eq!(app.graph_tokens.get(&owner).is_some_and(|t| t.refresh == RENEWED), same, "{change:?}");
     }
@@ -418,6 +420,7 @@ fn undo_and_redo_of_another_client_or_directory_let_go_of_the_sign_in() {
         change.make(&mut app, owner);
         for (command, refresh) in [("edit.undo", "of-the-changed"), ("edit.redo", "of-the-first")] {
             sign_in(&mut app, owner, refresh);
+            crate::secret_write::tests::settle(&mut app);
             assert!(store.holds(refresh) && app.secret_cache.values().any(|s| s == refresh));
             app.execute(command, json!({})).unwrap();
             assert!(!app.tokens.contains_key(&owner), "{change:?}, {command}");
@@ -429,6 +432,7 @@ fn undo_and_redo_of_another_client_or_directory_let_go_of_the_sign_in() {
     app.execute("account.edit", json!({"id": owner, "displayName": "Noor"})).unwrap();
     sign_in(&mut app, owner, "kept");
     app.execute("edit.undo", json!({})).unwrap();
+    crate::secret_write::tests::settle(&mut app);
     assert!(app.tokens.contains_key(&owner) && app.graph_tokens.contains_key(&owner) && store.holds("kept"));
 }
 
@@ -449,6 +453,8 @@ const KEEPS: &[&str] = &[
     "okens.insert(",
     "okens.entry(",
     "secret_cache.insert(",
+    "secret_cache.entry(",
+    "keep_in_store(",
     "store.set(",
     ".adopt_tokens(",
     ".adopt_tokens_covering(",
@@ -490,7 +496,7 @@ const KEEPERS: &[(&str, &str, &str)] = &[
     ("lib.rs", "adopt_tokens", "its callers, in account_setup.rs"),
     ("lib.rs", "poll_graph", "job_sign_in_held"),
     ("lib.rs", "poll_sign_in", "its own snapshot, same_sign_in_identity"),
-    ("lib.rs", "remember", "its callers, all listed here: it keeps in memory what the store wouldn't take"),
+    ("lib.rs", "remember", "its callers, all listed here"),
     ("mobile/accounts.rs", "grant_permission", PHONE),
     ("mobile/accounts.rs", "permission_state", "take_renewed and keep: in place of the token the check began with alone"),
     ("mobile/accounts.rs", "sign_in_microsoft", PHONE),
@@ -508,6 +514,10 @@ const KEEPERS: &[(&str, &str, &str)] = &[
     ("scheduling.rs", "poll_free_busy", "job_sign_in_held"),
     ("secret_read.rs", "poll_secret_read", "under the name it was read by; what was forgotten meanwhile is let go of"),
     ("secret_read.rs", "read", "moves an entry from its old name to the account's"),
+    ("secret_write.rs", "keep", "what its callers gave, under the name they gave"),
+    ("secret_write.rs", "keep_in_store", "its callers, all listed here"),
+    ("secret_write.rs", "poll_secret_writes", "what the store wouldn't take stays in memory, for the account whose name it is kept under still"),
+    ("secret_write.rs", "take_unwritten", "under the name it is about to be read by; what was forgotten meanwhile is let go of"),
     ("server_search.rs", "finish_search_renewal", "search_identity"),
     ("server_sync.rs", "sync_signed_in", "its caller: poll_sign_in"),
     ("shared_calendars.rs", "keep_shared_calendar_tokens", "its caller: poll_calendar (#2328)"),

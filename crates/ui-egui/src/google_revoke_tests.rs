@@ -95,10 +95,12 @@ fn removal_revokes_the_token_and_says_nothing_when_google_agrees() {
     let (mut a, sent) = app(&store, Some(true));
     let id = add(&mut a, "one@example.org", true);
     a.adopt_tokens(id, tokens("one@example.org", "revoke-test-refresh-1"));
+    crate::secret_write::tests::settle(&mut a);
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert_eq!(*sent.lock().unwrap(), both("revoke-test-refresh-1"));
     a.poll_revoking();
     assert!(said(&a).is_empty(), "{}", said(&a));
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().is_empty());
     assert!(!a.tokens.contains_key(&id));
 }
@@ -112,10 +114,12 @@ fn removal_clears_every_local_secret_even_when_revocation_fails_and_tells_the_ow
         let other = add(&mut a, "two@example.org", true);
         a.adopt_tokens(id, tokens("one@example.org", "revoke-test-refresh-1"));
         a.adopt_tokens(other, tokens("two@example.org", "revoke-test-refresh-2"));
+        crate::secret_write::tests::settle(&mut a);
         a.execute("account.remove", json!({"id": id})).unwrap();
         // Local removal is complete at once, before any answer is read.
         assert!(a.session.mailbox.account(id).is_none());
         assert!(!a.tokens.contains_key(&id) && !a.passwords.contains_key(&id));
+        crate::secret_write::tests::settle(&mut a);
         assert_eq!(store.0.lock().unwrap().values().collect::<Vec<_>>(), vec!["revoke-test-refresh-2"]);
         assert!(!a.secret_cache.values().any(|v| v == "revoke-test-refresh-1"));
         assert_eq!(*sent.lock().unwrap(), both("revoke-test-refresh-1"));
@@ -136,6 +140,7 @@ fn a_token_held_only_by_the_credential_store_is_revoked_too() {
     store.set(&key, "revoke-test-stored").unwrap();
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert_eq!(*sent.lock().unwrap(), vec!["revoke-test-stored".to_string()]);
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().is_empty());
 }
 
@@ -145,6 +150,7 @@ fn the_same_token_in_memory_and_in_the_store_is_revoked_once() {
     let (mut a, sent) = app(&store, Some(true));
     let id = add(&mut a, "one@example.org", true);
     a.adopt_tokens(id, tokens("one@example.org", "revoke-test-refresh-1"));
+    crate::secret_write::tests::settle(&mut a);
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert_eq!(*sent.lock().unwrap(), both("revoke-test-refresh-1"));
 }
@@ -177,6 +183,7 @@ fn a_failed_removal_revokes_nothing() {
     let (mut a, sent) = app(&store, Some(true));
     let id = add(&mut a, "one@example.org", true);
     a.adopt_tokens(id, tokens("one@example.org", "revoke-test-refresh-1"));
+    crate::secret_write::tests::settle(&mut a);
     assert!(a.execute("account.remove", json!({"id": 987_654})).is_err());
     assert!(sent.lock().unwrap().is_empty());
     assert!(a.tokens.contains_key(&id));
@@ -189,8 +196,10 @@ fn a_host_that_cannot_revoke_still_removes_and_tells_the_owner() {
     a.services.revoke_google = None;
     let id = add(&mut a, "one@example.org", true);
     a.adopt_tokens(id, tokens("one@example.org", "revoke-test-refresh-1"));
+    crate::secret_write::tests::settle(&mut a);
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert!(a.session.mailbox.account(id).is_none());
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().is_empty());
     assert!(said(&a).contains("Third-party connections"));
 }
@@ -201,6 +210,7 @@ fn a_failure_notice_stays_until_the_owner_has_seen_it() {
     let (mut a, _) = app(&store, Some(false));
     let id = add(&mut a, "one@example.org", true);
     a.adopt_tokens(id, tokens("one@example.org", "revoke-test-refresh-1"));
+    crate::secret_write::tests::settle(&mut a);
     a.execute("account.remove", json!({"id": id})).unwrap();
     a.poll_revoking();
     // Something else says its piece in the status bar before the frame is drawn.
@@ -220,6 +230,7 @@ fn the_notice_waits_for_another_dialog_to_close() {
     let (mut a, _) = app(&store, None);
     let id = add(&mut a, "one@example.org", true);
     a.adopt_tokens(id, tokens("one@example.org", "revoke-test-refresh-1"));
+    crate::secret_write::tests::settle(&mut a);
     a.execute("account.remove", json!({"id": id})).unwrap();
     a.poll_revoking();
     a.set_dialog(Some(crate::dialogs::Dialog::Refused { text: "something else".into() }));
@@ -268,6 +279,7 @@ fn a_grant_another_account_still_signs_in_with_is_not_revoked() {
     a.session.mailbox.accounts.push(twin);
     a.adopt_tokens(id, tokens("one@example.org", "revoke-test-refresh-1"));
     a.adopt_tokens(other, tokens("one@example.org", "revoke-test-refresh-2"));
+    crate::secret_write::tests::settle(&mut a);
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert!(sent.lock().unwrap().is_empty());
     assert!(a.tokens.contains_key(&other));
@@ -320,6 +332,7 @@ fn a_sign_in_that_answers_after_removal_is_revoked_never_adopted() {
     assert_eq!(*sent.lock().unwrap(), both("revoke-test-late"));
     assert!(!a.tokens.contains_key(&id));
     assert!(a.revoking_sign_ins.is_empty());
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().is_empty());
 }
 
@@ -387,6 +400,7 @@ fn removal_revokes_the_access_token_too() {
     let (mut a, sent) = app(&store, Some(true));
     let id = add(&mut a, "one@example.org", true);
     a.adopt_tokens(id, tokens("one@example.org", "revoke-test-refresh-1"));
+    crate::secret_write::tests::settle(&mut a);
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert_eq!(*sent.lock().unwrap(), both("revoke-test-refresh-1"));
     a.poll_revoking();
@@ -399,6 +413,7 @@ fn an_empty_access_token_sends_nothing_more() {
     let (mut a, sent) = app(&store, Some(true));
     let id = add(&mut a, "one@example.org", true);
     a.adopt_tokens(id, Tokens { access: String::new().into(), ..tokens("one@example.org", "revoke-test-refresh-1") });
+    crate::secret_write::tests::settle(&mut a);
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert_eq!(*sent.lock().unwrap(), vec!["revoke-test-refresh-1".to_string()]);
 }
@@ -417,6 +432,7 @@ fn one_failed_revocation_does_not_stop_the_other_and_the_owner_is_told() {
     }));
     let id = add(&mut a, "one@example.org", true);
     a.adopt_tokens(id, tokens("one@example.org", "revoke-test-refresh-1"));
+    crate::secret_write::tests::settle(&mut a);
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert_eq!(*sent.lock().unwrap(), both("revoke-test-refresh-1"));
     a.poll_revoking();
@@ -433,6 +449,7 @@ fn an_access_token_alone_is_no_proof_the_grant_is_gone() {
     let (mut a, sent) = app(&store, Some(true));
     let id = add(&mut a, "one@example.org", true);
     a.adopt_tokens(id, Tokens { refresh: String::new().into(), ..tokens("one@example.org", "revoke-test-refresh-1") });
+    crate::secret_write::tests::settle(&mut a);
     a.execute("account.remove", json!({"id": id})).unwrap();
     assert_eq!(*sent.lock().unwrap(), vec!["revoke-test-refresh-1-access".to_string()]);
     a.poll_revoking();

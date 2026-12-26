@@ -129,19 +129,7 @@ impl MailApp {
         if !self.ui.remember_sign_in || self.data_removed || self.unconfirmed {
             return;
         }
-        let Some(store) = &self.services.secrets else { return };
-        match store.set(&name, address) {
-            Ok(()) => {
-                self.secret_cache.insert(name.clone(), address.into());
-                self.index_secret_key(name);
-            }
-            Err(_) => {
-                // (A store's error can echo what it was given: nothing of it is shown or logged.)
-                log::warn!("couldn't keep a calendar's address in the operating system's credential store");
-                store.delete(&name);
-                self.secret_cache.remove(&name);
-            }
-        }
+        self.keep_in_store(name, address, None);
     }
 
     /// Forget the address of a calendar that goes: memory, the store's entry, and its name in the

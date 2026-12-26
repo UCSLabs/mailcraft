@@ -253,7 +253,11 @@ impl eframe::App for App {
         if let Some(guard) = &self.4
             && !self.0.is_opening()
         {
-            guard.follow(self.0.session.path.as_deref());
+            let left = guard.follow(self.0.session.path.as_deref(), self.0.writes_sign_ins());
+            if left {
+                // (Looked at again soon, also when nothing else happens in the window.)
+                ctx.request_repaint_after(std::time::Duration::from_secs(1));
+            }
         }
         save_prefs_when_changed(&self.0, ctx);
         self.3.show(frame);
@@ -323,6 +327,10 @@ impl eframe::App for App {
             if let Err(e) = self.0.save_on_exit() {
                 log::error!("saving the mailbox on exit failed: {e}");
             }
+        }
+        // A sign-in the system's credential store is still to keep (a locked one isn't waited for long).
+        if self.0.finish_secret_writes() && !self.0.is_opening() {
+            save_prefs(&self.0);
         }
         // The attachments opened in this run (#126).
         if let Some(opened) = OPENED.get() {

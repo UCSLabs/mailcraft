@@ -137,12 +137,17 @@ impl MailApp {
             .filter_map(|c| c.subscription.as_ref().map(|sub| (c.id, sub)))
             .take(mailcraft_model::subscription::MAX_SUBSCRIBED);
         asks.extend(subscribed.map(|(id, sub)| Ask { key: sub.secret_name(id), old: None }));
+        let asked: std::collections::HashSet<String> = asks.iter().map(|ask| ask.key.clone()).collect();
+        let overtaken = self.overtaken_before_read(&asked);
         let (send, receive) = mpsc::channel();
         let job = std::thread::Builder::new().name("secret-read".into()).spawn(move || {
             let _ = send.send(read(&*store, asks, forget, migrate));
         });
         match job {
-            Ok(_) => self.secret_read = Some((self.session.openings(), receive)),
+            Ok(_) => {
+                self.secret_read = Some((self.session.openings(), receive));
+                self.read_forgotten.extend(overtaken);
+            }
             Err(e) => log::warn!("couldn't start reading the credential store: {e}"),
         }
     }
@@ -150,7 +155,9 @@ impl MailApp {
     /// Once a frame: take in what the read brought, and start the read for a mailbox that has
     /// not had one (and again when remembering is switched on).
     pub(crate) fn secrets_tick(&mut self) {
+        self.poll_secret_writes();
         self.poll_dav_forgetting();
+        self.poll_refused_sign_ins();
         self.poll_secret_read();
         if self.secret_read.is_some() || self.data_removed || self.unconfirmed || self.services.secrets.is_none() {
             return;
@@ -194,7 +201,7 @@ impl MailApp {
                     if matches!(overtaken, None | Some(crate::Overtaken::Stayed)) {
                         self.index_secret_key(key.clone());
                     }
-                    if overtaken.is_none() {
+                    if overtaken.is_none() && !self.is_refused_sign_in(&key, &secret) {
                         self.secret_cache.insert(key, secret.into());
                     }
                 }
@@ -213,14 +220,38 @@ impl MailApp {
             }
         }
         // The Send/Receive the owner pressed while it was out goes on, with the answer in.
-        for mut p in std::mem::take(&mut self.sync_after_secrets) {
+        // (One that has to ask the owner for a password isn't asked over by the next: the accounts of
+        // those after it wait in line until it has its answer, CodeRabbit on #1270.)
+        let asks = |said: &Value| matches!(said.get("pending").and_then(Value::as_str), Some("password" | "outgoingPassword"));
+        let mut asking: Option<Vec<Id>> = None;
+        let mut in_line: Vec<Id> = Vec::new();
+        let mut held = std::mem::take(&mut self.sync_after_secrets);
+        // (The outgoing server's password one came with is its account's from here on, also when the run
+        // is put in line, which only knows accounts, or can't start: CodeRabbit on #3287.)
+        for p in &mut held {
+            if let Some(account) = p.get("smtpAccount").and_then(Value::as_u64) {
+                self.take_typed_passwords(account, p);
+                p.as_object_mut().and_then(|p| p.remove("smtpPassword"));
+            }
+        }
+        for mut p in held {
+            if let Some(asked_for) = &asking {
+                in_line.extend(self.accounts_of_run(&p).into_iter().filter(|account| !asked_for.contains(account)));
+                continue;
+            }
             if let Some(object) = p.as_object_mut() {
                 object.insert("secretsAsked".into(), Value::Bool(true));
             }
-            if let Err(e) = self.start_sync(&p) {
-                self.status(e);
+            match self.start_sync(&p) {
+                Ok(said) if asks(&said) => asking = Some(self.accounts_of_run(&p)),
+                Ok(_) => {}
+                Err(e) => {
+                    in_line.extend(self.browses_without_a_run(&p));
+                    self.status(e);
+                }
             }
         }
+        self.first_in_line(&in_line, false);
     }
 
     /// Whether the store could still say something about what the account needs to sign in that
@@ -250,6 +281,49 @@ impl MailApp {
         }
     }
 
+    /// The outgoing server's password of `account` was typed, or that server is another one now: the one a
+    /// held run came with isn't its password any more (CodeRabbit on #3184 and #1270).
+    pub(crate) fn held_outgoing_password_is_old(&mut self, account: Id) {
+        let of_it = |p: &&mut Value| p.get("smtpAccount").and_then(Value::as_u64) == Some(account);
+        for p in self.sync_after_secrets.iter_mut().filter(of_it) {
+            p.as_object_mut().and_then(|p| p.remove("smtpPassword"));
+        }
+    }
+
+    /// The accounts a Send/Receive asked for with `p` is of: the one it names, or all of them.
+    pub(crate) fn accounts_of_run(&self, p: &Value) -> Vec<Id> {
+        p.get("account").and_then(Value::as_u64).map_or_else(|| self.server_accounts(), |account| vec![account])
+    }
+
+    /// The accounts of the Send/Receive asked for with `p` whose public folders are still asked for
+    /// and that no run under way reads.
+    pub(crate) fn browses_without_a_run(&self, p: &Value) -> Vec<Id> {
+        let waits =
+            |account: &Id| self.session.public_folders.get(account).is_some_and(|listing| listing.asked) && !self.public_listing_reading(*account);
+        self.accounts_of_run(p).into_iter().filter(waits).collect()
+    }
+
+    /// The Send/Receive asked for with `p` couldn't start after all: accounts whose public folders are
+    /// still asked for get a turn in line, or nothing would read them (CodeRabbit on #1270).
+    pub(crate) fn browse_keeps_its_turn(&mut self, p: &Value) {
+        let quiet = p.get("quiet").and_then(Value::as_bool).unwrap_or(false);
+        self.first_in_line(&self.browses_without_a_run(p), quiet);
+    }
+
+    /// Put `accounts` first in line, in their order.
+    fn first_in_line(&mut self, accounts: &[Id], quiet: bool) {
+        if self.data_removed {
+            return;
+        }
+        // (Each goes to the front, so the last put back is first: from the end. One named twice counts
+        // where it is named first.)
+        for (at, account) in accounts.iter().enumerate().rev() {
+            if !accounts.iter().take(at).any(|earlier| earlier == account) {
+                self.session.driver.round.put_back(*account, quiet);
+            }
+        }
+    }
+
     /// Send/Receive started by the owner: when the store might know a sign-in nothing here has,
     /// ask it again (this is the owner's act: a locked store may ask to be unlocked) and hold the
     /// run until it has answered. Gives whether the run was held.
@@ -257,11 +331,7 @@ impl MailApp {
         if p.get("secretsAsked").and_then(Value::as_bool).unwrap_or(false) || p.get("password").is_some() {
             return false;
         }
-        let accounts = match p.get("account").and_then(Value::as_u64) {
-            Some(account) => vec![account],
-            None => self.server_accounts(),
-        };
-        if !accounts.into_iter().any(|a| self.store_may_know(a)) {
+        if !self.accounts_of_run(p).into_iter().any(|a| self.store_may_know(a)) {
             return false;
         }
         self.start_secret_read(false);
@@ -269,7 +339,13 @@ impl MailApp {
         if self.secret_read.is_none() || self.sync_after_secrets.len() >= 4 {
             return false;
         }
-        self.sync_after_secrets.push(p.clone());
+        // (The outgoing server's password it came with is of the account it starts with, settled now: by
+        // the time the store answers another may be the first, CodeRabbit on #1270.)
+        let mut held = p.clone();
+        if let (Some(held), Some(account)) = (held.as_object_mut(), self.accounts_of_run(p).first()) {
+            held.insert("smtpAccount".into(), (*account).into());
+        }
+        self.sync_after_secrets.push(held);
         true
     }
 }

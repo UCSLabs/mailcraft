@@ -694,7 +694,11 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   from `Debug` output (`SyncRequest`, `Tokens` in `crates/model/src/sync.rs`) and from error text. Access tokens are never stored.
   `ui.json` holds the key names of the entries MailCraft wrote, moved or read (`rememberedKeys`,
   names only), so that the full wipe and turning Remember sign-in off delete all of them, whichever
-  mailbox they were for, and report any that stay (AU2-18, AU3-18). Those names are sealed with the
+  mailbox they were for, and report any that stay (AU2-18, AU3-18). An entry is written in the
+  background (a locked store waits for its owner), its name noted first; one the owner
+  removes before it was written isn't written, and one being written just then is deleted again. A password
+  a server refused is deleted there too, and only while it is the one kept
+  (`crates/ui-egui/src/secret_write.rs`). Those names are sealed with the
   settings: while they can't be read (the credential store is locked, or has another key), turning it
   off deletes the entries of the accounts of the mailbox that is open, says that others may remain, and
   deletes the others once the names can be read, even if it is on again by then; removing an account deletes

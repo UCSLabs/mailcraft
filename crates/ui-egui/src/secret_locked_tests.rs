@@ -290,6 +290,7 @@ fn with_a_second_keyring_locked_only_what_was_noted_and_not_found_stays() {
     let mut a = app(&store);
     let (account, key) = add_kit(&mut a);
     a.remember("password", account, SECRET);
+    crate::secret_write::tests::settle(&mut a);
     store.0.lock().unwrap().state = Some(StoreState::PartlyShut);
     store.0.lock().unwrap().hidden = vec![NOTED[1].to_string()];
     for _ in 0..3 {
@@ -333,6 +334,7 @@ fn removing_one_thing_says_what_may_have_stayed() {
     let mut a = app(&store);
     let (account, key) = add_kit(&mut a);
     a.remember("password", account, SECRET);
+    crate::secret_write::tests::settle(&mut a);
     store.0.lock().unwrap().state = Some(StoreState::Shut);
     a.execute("account.remove", json!({"id": account})).unwrap();
     assert!(said(&a).starts_with("What was remembered may still be"), "{}", said(&a));
@@ -389,6 +391,7 @@ fn a_subscribed_calendars_address_goes_without_its_name_being_noted() {
     let mut a = app(&store);
     a.execute("calendar.subscribe", json!({"address": "https://cal.example.org/private/T0KEN/basic.ics"})).unwrap();
     store.0.lock().unwrap().entries.retain(|k, _| !NOTED.contains(&k.as_str()));
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.names().len(), 1, "{:?}", store.names());
     a.ui.remembered_keys.clear();
     turn(&mut a, false);
@@ -453,6 +456,7 @@ fn the_next_start_deletes_nothing_by_itself_and_a_sign_in_remembered_again_stays
     let account =
         a.execute("account.add", json!({"email": "kit@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
     a.remember("password", account, "invented-old");
+    crate::secret_write::tests::settle(&mut a);
     let key = MailApp::secret_key("password", a.session.mailbox.account(account).unwrap());
     store.breaks(Some(StoreTrouble::Locked));
     turn(&mut a, false);
@@ -474,6 +478,7 @@ fn the_next_start_deletes_nothing_by_itself_and_a_sign_in_remembered_again_stays
     wait(&mut b);
     b.remember("password", account, "invented-new");
     wait(&mut b);
+    crate::secret_write::tests::settle(&mut b);
     assert_eq!(store.get(&key).as_deref(), Some("invented-new"));
     assert!(noted(&b, &key) && NOTED.iter().all(|k| noted(&b, k)));
     // Off again, with the store working: all of it goes.
@@ -614,6 +619,7 @@ fn removing_an_account_keeps_the_name_of_an_entry_not_shown_to_be_gone() {
     let account =
         a.execute("account.add", json!({"email": "kit@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
     a.remember("password", account, SECRET);
+    crate::secret_write::tests::settle(&mut a);
     let key = MailApp::secret_key("password", a.session.mailbox.account(account).unwrap());
     store.0.lock().unwrap().refuses = Some(key.clone().leak());
     a.execute("account.remove", json!({"id": account})).unwrap();
@@ -736,6 +742,7 @@ fn a_removed_accounts_secrets_leave_memory_with_the_store_locked() {
     let mut a = app(&store);
     let (account, key) = add_kit(&mut a);
     a.remember("password", account, SECRET);
+    crate::secret_write::tests::settle(&mut a);
     assert!(a.secret_cache.contains_key(&key));
     store.breaks(Some(StoreTrouble::Locked));
     a.execute("account.remove", json!({"id": account})).unwrap();
@@ -758,6 +765,7 @@ fn removing_all_data_reports_an_entry_never_noted_that_is_there() {
         a.services.data_wipe = Some(Box::new(Host));
         let (account, key) = add_kit(&mut a);
         a.remember("password", account, SECRET);
+        crate::secret_write::tests::settle(&mut a);
         a.ui.remembered_keys.clear();
         store.0.lock().unwrap().entries.retain(|k, _| *k == key);
         setup(&mut store.0.lock().unwrap(), key.clone().leak());
@@ -786,6 +794,7 @@ fn turning_remembering_off_notes_an_entry_it_found_and_couldnt_delete() {
     let mut a = app(&store);
     let (account, key) = add_kit(&mut a);
     a.remember("password", account, SECRET);
+    crate::secret_write::tests::settle(&mut a);
     a.ui.remembered_keys.clear();
     store.0.lock().unwrap().entries.retain(|k, _| *k == key);
     store.0.lock().unwrap().refuses = Some(key.clone().leak());
@@ -861,7 +870,7 @@ fn a_shut_store_is_asked_once_for_the_sealed_names_too() {
     store.0.lock().unwrap().tells = true;
     store.breaks(Some(StoreTrouble::Locked));
     let keys = NOTED.map(String::from).to_vec();
-    let entries = crate::data_removal::forget_in_store(Some(&store), Vec::new(), keys, &["00".into()], Default::default());
+    let entries = crate::data_removal::forget_in_store(Some(&store), Vec::new(), keys, Vec::new(), &["00".into()], Default::default());
     assert!(entries.unread);
     let inner = store.0.lock().unwrap();
     assert_eq!((inner.searches, inner.prompts.as_slice()), (1, &[crate::private_settings::STORE_KEY.to_string()][..]));

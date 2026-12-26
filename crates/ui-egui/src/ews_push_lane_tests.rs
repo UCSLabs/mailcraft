@@ -225,10 +225,12 @@ fn the_password_of_a_run_beside_the_first_is_kept_once_the_server_takes_it() {
     let store = Store::default();
     a.services.secrets = Some(Arc::new(store.clone()));
     a.ui.remember_sign_in = true;
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().is_empty());
     let answer = EwsMailResult { folders: Some(EwsFolderDeltas::default()), ..piece(second, "bo@example.org") };
     pipes.lock().unwrap()[&second].send(answer).unwrap();
     a.poll_sync();
+    crate::secret_write::tests::settle(&mut a);
     let kept: Vec<String> = store.0.lock().unwrap().values().cloned().collect();
     assert_eq!(kept, ["invented-password"], "kept for that account alone");
 }
@@ -243,6 +245,7 @@ fn the_password_a_server_turned_down_is_not_kept() {
     let answer = EwsMailResult { auth_refused: true, folders: Some(EwsFolderDeltas::default()), ..piece(second, "bo@example.org") };
     pipes.lock().unwrap()[&second].send(answer).unwrap();
     a.poll_sync();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.lock().unwrap().is_empty());
 }
 

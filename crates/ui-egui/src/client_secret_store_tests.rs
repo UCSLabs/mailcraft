@@ -73,6 +73,7 @@ fn the_client_secret_is_in_the_store_and_back_after_a_restart() {
     let id = own_account(&mut a);
     a.set_client_secret(id, SECRET);
     let key = MailApp::secret_key(OAUTH_CLIENT, a.session.mailbox.account(id).unwrap());
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.get(&key).as_deref(), Some(SECRET), "the client secret wasn't remembered");
     // A restart: the same mailbox, nothing in memory but what the store gives back.
     let mailbox = a.session.mailbox.clone();
@@ -89,6 +90,7 @@ fn nothing_is_remembered_when_sign_ins_are_not() {
     a.ui.remember_sign_in = false;
     let id = own_account(&mut a);
     a.set_client_secret(id, SECRET);
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.held.lock().unwrap().is_empty());
     // Still there for this session.
     assert_eq!(a.client_secret_of(id), SECRET);
@@ -151,15 +153,18 @@ fn a_secret_kept_under_settings_that_changed_is_taken_out_of_the_store() {
     a.set_client_secret(id, SECRET);
     let before = a.session.mailbox.account(id).cloned().unwrap();
     let old = MailApp::secret_key(OAUTH_CLIENT, &before);
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get(&old).is_some());
     a.execute("account.edit", json!({"id": id, "tokenUrl": format!("{ISSUER}/other-token")})).unwrap();
     a.drop_stale_client_secret(&before);
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get(&old).is_none(), "left behind under the old settings");
     // Unchanged settings keep it.
     a.set_client_secret(id, SECRET);
     let kept = a.session.mailbox.account(id).cloned().unwrap();
     a.execute("account.edit", json!({"id": id, "displayName": "Alice"})).unwrap();
     a.drop_stale_client_secret(&kept);
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get(&MailApp::secret_key(OAUTH_CLIENT, &kept)).is_some());
 }
 
@@ -194,6 +199,7 @@ fn a_setup_secret_typed_for_other_settings_is_not_adopted() {
     a.adopt_tokens(id, tokens.clone());
     assert_eq!(a.client_secret_of(id), "");
     assert!(!a.client_secrets.contains_key(&0), "the setup secret is let go of either way");
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get(&MailApp::secret_key(OAUTH_CLIENT, a.session.mailbox.account(id).unwrap())).is_none());
     // Typed for the settings it has: it is the account's.
     let own = a.session.mailbox.account(id).unwrap().oauth.clone().unwrap();

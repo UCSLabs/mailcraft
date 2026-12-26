@@ -524,6 +524,7 @@ fn a_check_that_gives_way_keeps_the_sign_in_it_renewed_and_the_round_goes_with_i
     app.execute("ui.sync", json!({})).unwrap();
     assert_eq!(host.lock().unwrap().refreshes, ["ref-1", "ref-2"], "the round goes with the renewed refresh token");
     assert_eq!(app.tokens[&owner].refresh, "ref-2");
+    crate::secret_write::tests::settle(&mut app);
     assert!(store.0.lock().unwrap().values().any(|s| s == "ref-2"), "remembered as a finished check's would be");
 }
 

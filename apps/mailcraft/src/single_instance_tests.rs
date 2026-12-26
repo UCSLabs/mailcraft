@@ -291,7 +291,7 @@ fn another_mailbox_in_the_window_takes_its_lock_before_the_old_one_goes() {
 
     // B is another window's: refused, and A stays this window's, with its lock and `.instance`.
     assert!(!claimer.claim(&b));
-    mine.follow(Some(&a));
+    mine.follow(Some(&a), false);
     assert!(matches!(start_within(&a, &[], Duration::from_millis(500)), Start::Handed));
     assert_eq!(mine.handed_over(), Some(Handed::default()));
 
@@ -305,16 +305,53 @@ fn another_mailbox_in_the_window_takes_its_lock_before_the_old_one_goes() {
     assert!(matches!(start_within(&b, &[], Duration::from_millis(300)), Start::Unreachable(_)), "nobody opens B meanwhile");
 
     // The window has B open: later starts on B reach it, and A is free.
-    mine.follow(Some(&b));
+    mine.follow(Some(&b), false);
     assert!(beside(&b, "instance").exists() && !beside(&a, "instance").exists());
     assert!(matches!(start_within(&b, &[], Duration::from_millis(500)), Start::Handed));
     assert_eq!(mine.handed_over(), Some(Handed::default()));
     drop(first_of(start(&a, &[])));
 
     // File › New keeps nothing in a file: nothing is held.
-    mine.follow(None);
+    mine.follow(None, false);
     assert!(!beside(&b, "instance").exists());
     drop(first_of(start(&b, &[])));
+    drop(mine);
+    let _ = std::fs::remove_dir_all(a.parent().unwrap());
+}
+
+/// While the window still writes sign-ins to the credential store, the mailbox it had open before stays
+/// locked: another window that opened it could have its own newer sign-in written over (CodeRabbit on
+/// #3287). The window itself can go back to it.
+#[test]
+fn a_mailbox_left_stays_locked_until_its_sign_ins_are_written() {
+    let a = temp_mailbox("writing");
+    let b = a.with_file_name("other.mailcraft");
+    let mine = first_of(start(&a, &[]));
+    let elsewhere = |mailbox: &Path| matches!(start_within(mailbox, &[], Duration::from_millis(300)), Start::Unreachable(_));
+    assert!(mine.claimer().claim(&b));
+    assert!(mine.follow(Some(&b), true), "the one before is still held");
+    assert!(mine.follow(Some(&b), true), "and in the next frame");
+    assert!(elsewhere(&a));
+
+    // Back to it, and on again: each is held once, and the one that is open is no longer one left.
+    for _ in 0..3 {
+        assert!(mine.claimer().claim(&a), "it is this window's still");
+        assert!(mine.follow(Some(&a), true));
+        assert!(mine.claimer().claim(&b));
+        assert!(mine.follow(Some(&b), true));
+    }
+    assert_eq!(mine.held().left.len(), 1);
+
+    // File › New: nothing is open, and both are held.
+    assert!(mine.follow(None, true));
+    assert!(elsewhere(&a) && elsewhere(&b));
+    assert!(mine.claimer().claim(&b));
+    assert!(mine.follow(Some(&b), true));
+
+    // Written: it is free, and the one that is open isn't.
+    assert!(!mine.follow(Some(&b), false));
+    drop(first_of(start(&a, &[])));
+    assert!(matches!(start_within(&b, &[], Duration::from_millis(500)), Start::Handed));
     drop(mine);
     let _ = std::fs::remove_dir_all(a.parent().unwrap());
 }
@@ -328,12 +365,12 @@ fn a_lock_for_a_mailbox_not_opened_goes_and_the_sample_holds_one_without_listeni
     let b = a.with_file_name("other.mailcraft");
     let mine = first_of(start(&a, &[]));
     assert!(mine.claimer().claim(&b));
-    mine.follow(Some(&a));
+    mine.follow(Some(&a), false);
     first_of(start(&b, &[])).close();
 
     let sample = none();
     assert!(sample.claimer().claim(&b));
-    sample.follow(Some(&b));
+    sample.follow(Some(&b), false);
     assert!(!beside(&b, "instance").exists());
     assert!(matches!(start_within(&b, &[], Duration::from_millis(300)), Start::Unreachable(_)));
     assert!(!sample.claimer().claim(&a), "the first window's");

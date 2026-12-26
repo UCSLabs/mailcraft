@@ -177,12 +177,14 @@ impl MailApp {
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
         self.services.sync_cancel.store(false, Ordering::Relaxed);
+        self.sync_stopped = false;
         self.remote_pictures.run_started(account, &secret);
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let pieces = self.hand_jmap(account, JmapJob { request, secret: secret.into(), cancel: self.services.sync_cancel.clone() })?;
         self.sync_refused = false;
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
+        self.sync_stopped = false;
         self.jmap_made = 0;
         self.sync_rx = Some(MailRun::Jmap { account, opening: self.session.openings(), pieces });
         // (Send/Receive Progress: under way from now, the server's mailboxes first.)

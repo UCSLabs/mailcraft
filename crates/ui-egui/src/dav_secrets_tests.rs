@@ -128,6 +128,7 @@ fn a_dropped_key_leaves_the_store_and_the_note_when_the_store_answers() {
     a.execute("account.davSet", json!({"id": id, "username": "grace"})).unwrap();
     assert!(a.ui.remembered_keys.contains(&key), "noted until the store has said it is gone");
     settle(&mut a);
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get(&key).is_none() && !a.secret_cache.contains_key(&key) && !a.ui.remembered_keys.contains(&key));
 }
 
@@ -193,6 +194,7 @@ fn the_window_thread_never_reads_the_store_to_forget() {
     a.index_secret_key(key.clone());
     a.execute("account.davSet", json!({"id": id, "username": "grace"})).unwrap();
     settle(&mut a);
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.0.get(&key).is_none() && !a.ui.remembered_keys.contains(&key));
 }
 
@@ -223,6 +225,7 @@ fn a_change_of_mail_server_leaves_the_calendar_and_contacts_passwords() {
     assert!(store.get(&key).is_some() && a.dav_passwords.len() == 2);
     // Removing the account takes them.
     a.execute("account.remove", json!({"id": id})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
     assert!(store.get(&key).is_none());
 }
 
@@ -325,6 +328,22 @@ fn a_queued_forget_yields_to_a_key_the_settings_give_again() {
     assert_eq!(store.get(&key).as_deref(), Some("replacement"), "never removed");
     assert!(a.ui.remembered_keys.contains(&key));
     assert!(!a.dav_forget_pending(&key));
+}
+
+/// A password whose removal waits, for the store or for a thread, is one of the sign-ins still being
+/// written, after the window has gone on to another mailbox too: that one's file stays locked until it is
+/// through (CodeRabbit on #3287).
+#[test]
+fn a_password_still_to_be_removed_keeps_the_mailbox_left_locked() {
+    let (mut a, _, store, key) = gated();
+    a.execute("file.new", json!({})).unwrap();
+    crate::secret_write::tests::settle(&mut a);
+    assert!(a.writes_sign_ins(), "waiting for the store");
+    store.release();
+    settle(&mut a);
+    assert!(!a.writes_sign_ins());
+    a.dav_forget_queue.push(key);
+    assert!(a.writes_sign_ins(), "waiting for a thread");
 }
 
 #[test]

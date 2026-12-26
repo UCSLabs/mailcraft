@@ -32,8 +32,10 @@
 //! ([`Claimer::claim`]); when another MailCraft has it, the window refuses and its own mailbox
 //! stays open and locked. Once the window has the other file open ([`Guard::follow`], once a
 //! frame), that file is the one later starts are told of (its `.instance`, with the same port and
-//! key), and then the lock of the one before is let go of, so a start on that one opens it. After
-//! File › New, which keeps nothing in a file, nothing is held. A run that started without a lock
+//! key), and then the lock of the one before is let go of, so a start on that one opens it; not
+//! before the window's sign-ins are in the system's credential store, though (#3285): until then a
+//! start on that one says it is open elsewhere. After File › New, which keeps nothing in a file,
+//! nothing more is held. A run that started without a lock
 //! (the sample) takes one the same way but doesn't listen: a later start on that file says it is
 //! open elsewhere.
 //! A lock left by a run that crashed was let go of by the system; its `.instance` file names a
@@ -97,6 +99,8 @@ struct Held {
     open: Option<(PathBuf, Option<Lock>)>,
     /// Locks taken for another mailbox ([`Claimer::claim`]) that the window hasn't opened yet.
     claimed: Vec<(PathBuf, Option<Lock>)>,
+    /// Mailboxes the window had open before, whose sign-ins it is still writing ([`Guard::follow`]).
+    left: Vec<(PathBuf, Option<Lock>)>,
     /// The `.instance` file later starts read, while there is one.
     info: Option<PathBuf>,
     /// What it says (the port and the key), where this window listens.
@@ -115,6 +119,11 @@ impl Claimer {
         let path = whole_path(path);
         let mut held = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if held.open.as_ref().is_some_and(|(p, _)| *p == path) || held.claimed.iter().any(|(p, _)| *p == path) {
+            return true;
+        }
+        // (Held still, from when the window had it open.)
+        if let Some(left) = held.left.iter().find(|(p, _)| *p == path).cloned() {
+            held.claimed.push(left);
             return true;
         }
         match lock(&path) {
@@ -171,18 +180,29 @@ impl Guard {
     /// one held and later starts are told of it, and then the one before is let go of. Locks taken
     /// for a mailbox the window didn't open (it couldn't be read, it was a copy, the owner changed
     /// their mind) are let go of too.
-    pub fn follow(&self, now: Option<&Path>) {
+    ///
+    /// `writing`: sign-ins are still being written to the system's credential store. They have the
+    /// same names there in any window, so the lock of the mailbox before is kept until they are
+    /// through: a window that opened it meanwhile could have its newer sign-in written over
+    /// (CodeRabbit on #3287). Gives whether one is.
+    pub fn follow(&self, now: Option<&Path>, writing: bool) -> bool {
         let mut held = self.held();
+        self.follow_to(&mut held, now);
+        if !writing {
+            held.left.clear();
+        }
+        !held.left.is_empty()
+    }
+
+    fn follow_to(&self, held: &mut Held, now: Option<&Path>) {
         let now = now.map(whole_path);
         if held.open.as_ref().map(|(p, _)| p) == now.as_ref() {
             held.claimed.clear();
             return;
         }
-        let taken = now.map(|path| match held.claimed.iter().position(|(p, _)| *p == path) {
-            Some(i) => {
-                let (_, file) = held.claimed.swap_remove(i);
-                (path, file)
-            }
+        let had = held.claimed.iter().chain(&held.left).find(|(p, _)| Some(p) == now.as_ref()).cloned();
+        let taken = now.map(|path| match had {
+            Some(had) => had,
             // Not asked for first: taken now if it can be (the window has it open already).
             None => {
                 let file = lock(&path).unwrap_or_else(|Taken| {
@@ -210,8 +230,10 @@ impl Guard {
         if let Some(old) = std::mem::replace(&mut held.info, info) {
             let _ = std::fs::remove_file(old);
         }
-        // Last, the lock of the one before goes.
-        held.open = taken;
+        // Last, the lock of the one before goes ([`Self::follow`] says when).
+        let before = std::mem::replace(&mut held.open, taken);
+        held.left.retain(|(p, _)| held.open.as_ref().is_none_or(|(open, _)| open != p));
+        held.left.extend(before);
     }
 }
 

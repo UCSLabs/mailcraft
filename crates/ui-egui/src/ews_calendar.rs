@@ -36,6 +36,7 @@ use mailcraft_model::sync::{EwsDirectoryRequest, EwsDirectoryResult};
 use mailcraft_model::{AccountKind, Id};
 use mailcraft_time::Timestamp;
 
+use crate::refused_sign_in::RunSignIn;
 use crate::{MailApp, MailRun};
 
 /// How long a stretch that was read counts as current while the calendar is in front
@@ -64,6 +65,8 @@ struct Job {
     /// The mailbox opening it started under: an answer for another mailbox is nobody's.
     opening: u64,
     stretch: (Timestamp, Timestamp),
+    /// What it signed in with: what a refusal is of.
+    used: Option<RunSignIn>,
     cancel: Arc<AtomicBool>,
     rx: Receiver<EwsDirectoryResult>,
 }
@@ -144,8 +147,9 @@ impl MailApp {
             let Some(run) = self.services.ews_calendar.as_ref() else { return false };
             let cancel = Arc::new(AtomicBool::new(false));
             let stretch = (request.from, request.to);
+            let used = self.ews_run_sign_in(account, &secret);
             let rx = run(EwsCalendarJob { request, secret: secret.into(), cancel: cancel.clone() });
-            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, cancel, rx });
+            self.ews_calendar.job = Some(Job { account, opening: self.session.openings(), stretch, used, cancel, rx });
             return true;
         }
         false
@@ -230,8 +234,9 @@ impl MailApp {
         }
         let account = job.account;
         if result.auth_refused {
-            // As a Send/Receive does: the next one asks for the password again.
-            self.ews_password_refused(account);
+            // As a Send/Receive does: the next one asks for the password again, unless the owner has
+            // given another meanwhile, which is read with next.
+            self.ews_run_refused(account, job.used);
             return;
         }
         if !result.untrusted.is_empty() {

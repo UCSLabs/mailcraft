@@ -59,6 +59,7 @@ fn a_refresh_token_the_store_refuses_keeps_send_receive_going_from_memory() {
     a.finish_inbox_pass(id, GraphResult { account: id, tokens: Some(tokens), ..Default::default() });
 
     // Nothing looks remembered that isn't: the store's entry and the copy read from it are gone.
+    crate::secret_write::tests::settle(&mut a);
     assert_eq!(store.deleted.lock().unwrap().as_slice(), [key]);
     assert_eq!(a.remembered("refresh", id), None);
     // But the session keeps the new token, and the next rounds and Inbox checks, which all ask
