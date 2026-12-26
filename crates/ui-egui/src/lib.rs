@@ -428,6 +428,9 @@ pub mod task_sync;
 #[cfg(test)]
 mod task_sync_tests;
 pub mod tasks_view;
+#[cfg(test)]
+#[path = "testing_tests.rs"]
+mod testing;
 mod text_menu;
 #[cfg(test)]
 mod text_menu_gesture_tests;
