@@ -99,6 +99,53 @@ fn the_card_says_where_it_is_kept_and_what_waits() {
     assert_eq!(card(&w, mine), (Some("Contacts (ada@example.org)".to_string()), false, true));
 }
 
+/// A card too narrow for where the contact is kept has all of it on hover: what tells two accounts with
+/// one address apart comes last (CodeRabbit on #3243).
+#[test]
+fn a_narrow_card_says_on_hover_where_the_contact_is_kept() {
+    let mut w = testing::window("view.people");
+    let server = |host: &str| json!({"email": "ada@example.org", "kind": "exchange", "ews": {"url": format!("https://{host}/EWS/Exchange.asmx")}});
+    let first = w.state_mut().execute("account.add", server("exch01.example.org")).unwrap()["id"].as_u64().unwrap();
+    let mut twin = w.state().session.mailbox.account(first).unwrap().clone();
+    twin.id = 9_100;
+    twin.ews.as_mut().unwrap().url = "https://exch02.example.org/EWS/Exchange.asmx".into();
+    w.state_mut().session.mailbox.accounts.push(twin);
+    // (A public folder can only be read; one of the account's own can be written to.)
+    let own = ("Suppliers", FolderOwner::Own, first, "Suppliers (ada@example.org)");
+    let book = |account, host| ("Phone list", FolderOwner::Public, account, host);
+    for (name, owner, account, end) in [book(first, "exch01.example.org"), book(9_100, "exch02.example.org"), own] {
+        let writable = owner == FolderOwner::Own;
+        let id = w.state().session.mailbox.contact_folders.len() as u64 + 9_200;
+        if owner == FolderOwner::Public {
+            let kind = mailcraft_model::PublicFolderKind::Contacts;
+            let pick = mailcraft_model::PublicFolder { id: format!("remote-{id}"), name: name.into(), kind };
+            w.state_mut().session.mailbox.account_mut(account).unwrap().opened_public.push(pick);
+        }
+        w.state_mut().session.mailbox.contact_folders.push(mailcraft_model::contact_sync::ContactFolder {
+            id,
+            account,
+            remote: format!("remote-{id}"),
+            name: name.into(),
+            owner,
+            writable,
+            ..Default::default()
+        });
+        let origin = mailcraft_model::Origin { account, id: "c-1".into(), ..Default::default() };
+        let c = Contact { folder: id, display_name: "Front desk".into(), origin, ..Default::default() };
+        let app = w.state();
+        assert_eq!(read_only_here(app, &c), !writable, "{end}");
+        let mut card = Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(vec2(160.0, 400.0)).build_ui(|ui| {
+            card_kept_in(app, ui, &c);
+        });
+        card.run_steps(5);
+        assert!(card.query_by_label_contains(end).is_none(), "nothing is said before");
+        card.hover_at(pos2(60.0, 32.0));
+        card.run_steps(60);
+        assert!(card.query_by_label_contains(end).is_some(), "{end}");
+        assert_eq!(card.query_by_label_contains("can only be read").is_some(), !writable, "{end}");
+    }
+}
+
 #[test]
 fn the_card_says_when_a_new_exchange_contact_is_waiting_for_confirmation() {
     use mailcraft_engine::cmd::contacts_remote::{apply_contact_outcomes, contact_upload};

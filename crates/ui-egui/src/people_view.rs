@@ -763,13 +763,21 @@ fn card(app: &mut MailApp, ui: &mut Ui, total: usize) {
                     .wrap(),
                 );
             }
-            if let Some(note) = agent_note(&c) {
+            if let Some(note) = public_note(app, &c).or_else(|| agent_note(&c)) {
                 ui.add_space(8.0);
                 ui.add(egui::Label::new(RichText::new(note).font(regular(12.0)).color(t.text_dim)).wrap());
             }
             card_recent(app, ui, &c);
         });
     });
+}
+
+/// What the card says of a contact in a public folder's address book (#1263): others write there, so
+/// its addresses don't count as the owner's own either.
+fn public_note(app: &MailApp, c: &Contact) -> Option<String> {
+    app.session.mailbox.public_books().contains(&(c.folder, c.origin.account)).then(|| {
+        tl!("This contact is in a public address book, not among your own contacts. Its addresses don't bring pictures in mail from your contacts.").to_string()
+    })
 }
 
 /// What the card says of a contact an agent made, or gave an address, which the owner hasn't
@@ -912,6 +920,12 @@ pub(crate) fn folder_name(mailbox: &Mailbox, folder: Id) -> String {
         FolderOwner::Person(address) if f.is_main() => {
             return crate::i18n::fmt(tl!("{person}'s shared contacts"), &[("person", &who(mailbox, address))]);
         }
+        // (A public folder's name already carries the folders it lies in; the account keeps two
+        // servers' copies of one apart, as the card shows the label after the picker closes.)
+        // (By the server's host as well where two accounts have one address, CodeRabbit on #3243.)
+        FolderOwner::Public => mailbox
+            .account(f.account)
+            .map_or_else(|| widgets::place_name(mailbox, f.account), |a| one_line(&mailcraft_engine::cmd::public_folders::named(mailbox, a), 200)),
         FolderOwner::Own => widgets::place_name(mailbox, f.account),
         FolderOwner::Mailbox(address) | FolderOwner::Person(address) => who(mailbox, address),
     };
@@ -957,12 +971,14 @@ fn card_kept_in(app: &MailApp, ui: &mut Ui, c: &Contact) {
     let Some(place) = kept_in(app, c) else { return };
     ui.add_space(10.0);
     let line = crate::i18n::fmt(tl!("Kept in: {folder}"), &[("folder", &place)]);
+    // (Whole on hover: a narrow card cuts it off, and what tells two accounts with one address apart
+    // comes last, CodeRabbit on #3243.)
     if read_only_here(app, c) {
-        field(ui, "account", &line, tl!("(read only)"), false).on_hover_text(tl!(
+        field(ui, "account", &line, tl!("(read only)"), false).on_hover_text(&line).on_hover_text(tl!(
             "This contacts folder can only be read, so this contact can't be edited or deleted here. Favorite is kept on this computer."
         ));
     } else {
-        field(ui, "account", &line, "", false);
+        field(ui, "account", &line, "", false).on_hover_text(&line);
     }
     if let Some(change) = app.session.mailbox.contact_changes.iter().find(|change| change.contact == c.id && change.wanted(&app.session.mailbox)) {
         if change.unconfirmed != 0 {

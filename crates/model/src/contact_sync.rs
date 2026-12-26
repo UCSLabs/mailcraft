@@ -49,6 +49,9 @@ pub enum FolderOwner {
     Mailbox(String),
     /// A folder a person shared with the account's owner, by that person's address.
     Person(String),
+    /// A folder of the organisation's public folders (#1263), read with the account's sign-in
+    /// and never written here.
+    Public,
 }
 
 impl FolderOwner {
@@ -59,7 +62,7 @@ impl FolderOwner {
     /// The address of the mailbox the folder is in; `None` for the account's own.
     pub fn address(&self) -> Option<&str> {
         match self {
-            FolderOwner::Own => None,
+            FolderOwner::Own | FolderOwner::Public => None,
             FolderOwner::Mailbox(a) | FolderOwner::Person(a) => Some(a),
         }
     }
@@ -71,12 +74,13 @@ impl FolderOwner {
             FolderOwner::Own => Some(FolderOwner::Own),
             FolderOwner::Mailbox(a) => clean(a).map(FolderOwner::Mailbox),
             FolderOwner::Person(a) => clean(a).map(FolderOwner::Person),
+            FolderOwner::Public => Some(FolderOwner::Public),
         }
     }
 }
 
 /// A contacts folder of an account: its own contacts (and their subfolders), a shared mailbox's,
-/// or one another person shared.
+/// one another person shared, or one of the organisation's public folders.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ContactFolder {
@@ -98,6 +102,22 @@ pub struct ContactFolder {
     /// Where the server's list of changes was last read up to; empty until it was.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub delta: String,
+    /// How many by-id confirmation windows this book has spent: its own reads step the window
+    /// along, so a deletion waiting behind the window is reached even when other reads — the
+    /// days on screen, another account's books — run between two reads of this book
+    /// (#1270 review round 37).
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub confirm_cursor: u64,
+}
+
+fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
+}
+
+/// How many folders of `owner`'s kind an account may have here: the public folders' address books
+/// have places of their own, one for each folder that can be shown.
+pub fn folder_cap(owner: &FolderOwner) -> usize {
+    if *owner == FolderOwner::Public { crate::MAX_PUBLIC_FOLDERS } else { MAX_CONTACT_FOLDERS }
 }
 
 /// The name a main contacts folder is given until its server says another.
@@ -128,6 +148,11 @@ impl ContactFolder {
             self.name = MAIN_FOLDER_NAME.into();
         }
         self.owner = self.owner.tidied()?;
+        // (A public folder is read-only here, whatever a saved file says: a change queued for one
+        // would go to the server as a write.)
+        if self.owner == FolderOwner::Public {
+            self.writable = false;
+        }
         self.delta = delta(&self.delta);
         Some(self)
     }

@@ -587,7 +587,8 @@ pub(crate) fn book_choice(app: &mut MailApp, ui: &mut Ui) {
 }
 
 /// The contacts folders of `account`, as a list of folders shows them: its own main folder
-/// first, its other own folders, then shared mailboxes' and people's, each by name.
+/// first, its other own folders, then shared mailboxes', people's and the public folders, each
+/// by name.
 pub(crate) fn contact_folders(mailbox: &mailcraft_model::Mailbox, account: Id) -> Vec<Id> {
     use mailcraft_model::contact_sync::FolderOwner;
     let mut folders: Vec<_> = mailbox.contact_folders.iter().filter(|f| f.account == account).collect();
@@ -595,6 +596,7 @@ pub(crate) fn contact_folders(mailbox: &mailcraft_model::Mailbox, account: Id) -
         FolderOwner::Own => 0,
         FolderOwner::Mailbox(_) => 1,
         FolderOwner::Person(_) => 2,
+        FolderOwner::Public => 3,
     };
     folders.sort_by_cached_key(|f| (rank(&f.owner), f.owner.address().map(str::to_lowercase), !f.is_main(), f.name.to_lowercase(), f.id));
     folders.into_iter().map(|f| f.id).collect()
@@ -748,9 +750,11 @@ fn new_email(app: &mut MailApp, person: &DirectoryPerson) {
     let _ = app.run("mail.new", json!({"to": person.address().full(), "account": account}));
 }
 
-/// The contact that already has `person`'s address, if any: Add to Contacts makes no second one.
+/// The owner's contact that already has `person`'s address, if any: Add to Contacts makes no second
+/// one. (One in a public folder's address book isn't theirs.)
 fn known_contact(app: &MailApp, person: &DirectoryPerson) -> Option<Id> {
-    (!person.email.trim().is_empty()).then(|| app.session.mailbox.contact_by_email(&person.email).map(|c| c.id)).flatten()
+    let theirs = || mailcraft_engine::cmd::contacts_remote::own_by_email(&app.session.mailbox, &person.email).map(|c| c.id);
+    (!person.email.trim().is_empty()).then(theirs).flatten()
 }
 
 /// The contact `id` shown among the contacts, leaving the address list.

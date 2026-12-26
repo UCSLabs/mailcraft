@@ -268,7 +268,13 @@ impl NameChoice {
         let Some((text, people)) = self.names.front() else { return true };
         let t = crate::theme::Tokens::get(ui.ctx());
         crate::rtl::body(ui, |ui| {
-            ui.label(crate::i18n::fmt(tl!("More than one person matches \"{name}\". Choose one:"), &[("name", text)]));
+            let public_alone = matches!(people.as_slice(), [one] if one["from"] == json!("publicFolder"));
+            let question = if public_alone {
+                tl!("The only match found for \"{name}\" is in a public address book. Is this who you mean?")
+            } else {
+                tl!("More than one person matches \"{name}\". Choose one:")
+            };
+            ui.label(crate::i18n::fmt(question, &[("name", text)]));
             if self.more.contains(text) {
                 ui.label(
                     egui::RichText::new(tl!("The address list has more people of that name than it shows: type more of it to find one not listed."))
@@ -345,7 +351,7 @@ fn first_line(person: &Value) -> String {
 
 /// What tells them apart: the job title, department and company, what kind of recipient it is
 /// when it isn't a person, and where it was found.
-fn second_line(person: &Value) -> String {
+pub(crate) fn second_line(person: &Value) -> String {
     let mut parts: Vec<String> = ["title", "department", "company"].iter().filter_map(|key| person[*key].as_str()).map(str::to_string).collect();
     match person["kind"].as_str() {
         Some("list") => parts.push(tl!("Distribution list").to_string()),
@@ -356,6 +362,7 @@ fn second_line(person: &Value) -> String {
     }
     parts.push(match person["from"].as_str() {
         Some("contacts") => tl!("Contacts").to_string(),
+        Some("publicFolder") => tl!("Public address book").to_string(),
         _ => tl!("Address list").to_string(),
     });
     parts.join(" · ")

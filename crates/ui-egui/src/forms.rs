@@ -1481,9 +1481,11 @@ mod event {
         (timed, if end < timed { timed.add_minutes(30) } else { end }, timed)
     }
 
-    /// An attendee line with the names on it that stand for exactly one contact replaced by
+    /// An attendee line with the names on it that stand for exactly one person replaced by
     /// that contact (as the composer's Check Names does it), and what on it is neither an
-    /// address nor anybody's name. An address is left as it was typed.
+    /// address nor anybody's name. An address is left as it was typed. One that only a public
+    /// folder's address book has is left too: others may add whom they like there (#1263), so it is
+    /// put in only when it is picked among the suggestions.
     pub fn check_names(s: &Session, line: &str) -> (String, Vec<String>) {
         let mut unresolved = Vec::new();
         let list: Vec<Address> = Address::parse_list(line)
@@ -1494,17 +1496,31 @@ mod event {
                     return a;
                 }
                 let typed = a.email.clone();
-                let mut hits = s.mailbox.contacts.values().filter(|k| k.matches(&typed)).filter_map(|k| k.address()).filter(Address::is_valid);
-                match (hits.next(), hits.next()) {
-                    (Some(one), None) => one,
-                    _ => {
-                        unresolved.push(typed.chars().filter(|c| !c.is_control()).take(80).collect());
-                        a
-                    }
-                }
+                let hits = mailcraft_engine::cmd::contacts_remote::typed(&s.mailbox, &typed);
+                let hits = hits.into_iter().filter_map(|(k, own)| Some((k.address().filter(Address::is_valid)?, own)));
+                the_one(hits).unwrap_or_else(|| {
+                    unresolved.push(typed.chars().filter(|c| !c.is_control()).take(80).collect());
+                    a
+                })
             })
             .collect();
         (format_list(&list), unresolved)
+    }
+
+    /// The one person among the owner's own contacts that `hits` come down to, each with whether it
+    /// is the owner's own, those first. Several with one address are one person, by the name of the
+    /// first, in the owner's contacts and in a public book alike. The comparing ends at the second
+    /// person: a book may hold thousands that match.
+    fn the_one(hits: impl Iterator<Item = (Address, bool)>) -> Option<Address> {
+        let mut one: Option<(Address, bool)> = None;
+        for (address, own) in hits {
+            match &one {
+                None => one = Some((address, own)),
+                Some((hit, _)) if hit.same_mailbox(&address) => {}
+                Some(_) => return None,
+            }
+        }
+        one.filter(|(_, own)| *own).map(|(address, _)| address)
     }
 
     /// The people an attendee line names, as it reads while nobody is typing in it: each by

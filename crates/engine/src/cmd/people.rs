@@ -61,7 +61,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"account"?: number} (an Exchange server account; default: the first down the folder pane) — People shows that account's organisation's address list in place of the contacts, searched for what is typed in its search box: the window looks it up on the account's server, and who is found is shown there and kept nowhere (a script or an agent is shown nothing of it and has nothing looked up). view.peopleAccount goes back to the contacts"#)
             .when(needs_address_list),
         CommandSpec::new("people.fromMessage", "Add to Contacts", "Home › Actions", from_message)
-            .params(r#"{"id"?: number} (a message; default: the selected one) — a new contact is kept on this computer; the list moves to show the contact"#)
+            .params(r#"{"id"?: number} (a message; default: the selected one) — a new contact is kept on this computer; the list moves to show the contact. One that has the address already is shown instead, unless it is in a public folder's address book"#)
             .selection(needs_message),
     ]
 }
@@ -583,7 +583,7 @@ fn from_message(s: &mut Session, v: &Value) -> CmdResult {
     if !from.is_valid() {
         return Err(fail("the sender has no usable e-mail address"));
     }
-    if let Some(existing) = s.mailbox.contact_by_email(&from.email).map(|c| c.id) {
+    if let Some(existing) = contacts_remote::own_by_email(&s.mailbox, &from.email).map(|c| c.id) {
         s.sel.contact = Some(existing);
         reveal(s, existing);
         s.view.module = Module::People;

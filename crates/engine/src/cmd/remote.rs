@@ -94,7 +94,7 @@ use super::{bad, fail};
 use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 
 /// Most calendars a mailbox has, as for the ones made here.
-const MAX_CALENDARS: usize = 200;
+pub(crate) const MAX_CALENDARS: usize = 200;
 /// Longest text of a parameter error handed back.
 const MAX_SHOWN: usize = 200;
 /// Most outcomes taken from one answer, and most lines said about them.
@@ -118,7 +118,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"download": EventsDownload} — what a host brought from the account's server: {"account": number, "email"?: string, "calendar"?: string, "from": seconds, "to": seconds, "complete": bool, "events": [RemoteEvent]} — answers {"added", "updated", "removed", "unchanged", "skipped", "complete", "calendar", "verified" (changes that were sent and are now seen there), "putBack" (changes the server said it took and doesn't show: the events are as the server has them again), "unverified", "messages": [string], "dropped": {"count", "reasons": [string], "messages": [string]}}"#),
         CommandSpec::new("sync.applyContacts", "Apply Downloaded Contacts", "Send / Receive", apply_contacts_command)
             .pure()
-            .params(r#"{"download": ContactsDownload} — what a host brought of one contacts folder from the account's server: {"account": number, "email"?: string, "complete": bool, "contacts": [RemoteContact], "folder"?: {"id": string (none: the main one), "name", "parent"?: string, "owner"?: {"mailbox": address} | {"person": address}, "writable": bool} (none: the account's own main folder), "gone"?: [string] (contacts the server deleted), "delta"?: string (where its list of changes is read up to)} — a contact changed here keeps the fields the owner changed (field by field), and one deleted there that was changed here is made again"#),
+            .params(r#"{"download": ContactsDownload} — what a host brought of one contacts folder from the account's server: {"account": number, "email"?: string, "complete": bool, "contacts": [RemoteContact], "folder"?: {"id": string (none: the main one), "name", "parent"?: string, "owner"?: {"mailbox": address} | {"person": address} | "public" (an address book of the public folders, taken only while the owner has it shown, and always read-only), "writable": bool} (none: the account's own main folder), "gone"?: [string] (contacts the server deleted), "delta"?: string (where its list of changes is read up to)} — a contact changed here keeps the fields the owner changed (field by field), and one deleted there that was changed here is made again"#),
         CommandSpec::new("sync.applyCalendars", "Apply Downloaded Calendar List", "Send / Receive", apply_calendars_command)
             .pure()
             .params(r#"{"download": CalendarsDownload} — the account's calendars as a host brought them from its server: {"account": number, "email"?: string, "complete": bool, "calendars": [{"id": string, "name": string, "color"?: [r, g, b], "group"?: string, "readOnly": bool, "main": bool}]}"#),
@@ -792,15 +792,42 @@ pub fn stays_here(mailbox: &Mailbox, id: Id) -> bool {
 
 /// Whether the events of `calendar` are the owner's own to be reminded of (#70): those of the
 /// account's own calendars and of the ones kept on this computer. Not a shared mailbox's, not a
-/// calendar somebody shares with the account (they are the other person's to be reminded of), and
-/// not one that is only free and busy blocks.
+/// calendar somebody shares with the account (they are the other person's to be reminded of), not
+/// one that is only free and busy blocks, and not a public folder's.
 pub fn is_own_calendar(mailbox: &Mailbox, calendar: &Calendar) -> bool {
     match keeper(mailbox, &calendar.origin) {
         // (Not a copy of somebody's calendar on the web either: nothing in it is the owner's.)
         None => !calendar.is_subscribed(),
         Some(account) => {
-            !account.is_shared() && calendar.rights != Rights::FreeBusy && !super::calendar_settings::is_shared_with(mailbox, account, calendar)
+            !account.is_shared()
+                && calendar.rights != Rights::FreeBusy
+                && !super::public_folders::is_mirror_row(mailbox, calendar)
+                && !super::calendar_settings::is_shared_with(mailbox, account, calendar)
         }
+    }
+}
+
+/// Whether an event is in one of the owner's own calendars ([`is_own_calendar`]); one in no calendar
+/// at all counts as the owner's. Where a damaged file left several under one number, their order says
+/// nothing (CodeRabbit on #3243): one that may be a public folder's isn't the owner's
+/// ([`super::public_folders::holds_on_mirror`]), and otherwise the ordinary ones of its account decide,
+/// or all of them where it names none of theirs. Those that decide have to agree.
+pub(crate) fn owns_events(mailbox: &Mailbox) -> impl Fn(&Event) -> bool {
+    // (Of each: its account, whether it is a public folder's, whether it is the owner's own.)
+    let mut rows: HashMap<Id, Vec<(Id, bool, bool)>> = HashMap::new();
+    for c in &mailbox.calendars {
+        let mirror = super::public_folders::is_mirror_row(mailbox, c);
+        rows.entry(c.id).or_default().push((c.origin.account, mirror, is_own_calendar(mailbox, c)));
+    }
+    move |e| {
+        let Some(rows) = rows.get(&e.calendar) else { return true };
+        if rows.iter().any(|(_, mirror, _)| *mirror) && super::public_folders::holds_on_mirror(mailbox, e) {
+            return false;
+        }
+        let nobodys = e.origin.account == 0 && !(e.origin.id.is_empty() && e.origin.series.is_empty());
+        let of_account = rows.iter().filter(|(account, mirror, _)| !nobodys && *account == e.origin.account && !*mirror);
+        let said = of_account.map(|(.., own)| *own).reduce(|all, own| all && own);
+        said.unwrap_or_else(|| rows.iter().all(|(.., own)| *own))
     }
 }
 
@@ -866,7 +893,7 @@ pub(super) fn new_token(event: Id, salt: u64) -> String {
 /// read here: what is done with their meetings goes as mail.
 pub fn acts_itself(mailbox: &Mailbox, event: &Event) -> bool {
     keeper(mailbox, &event.origin).is_some_and(|account| account.kind != mailcraft_model::AccountKind::Jmap)
-        && !mailbox.calendar(event.calendar).is_some_and(|calendar| from_dav(mailbox, calendar))
+        && !row_of(mailbox, event.calendar, event.origin.account).is_some_and(|calendar| from_dav(mailbox, calendar))
 }
 
 /// Whether a calendar comes from its account's calendar server (#209), not from the server the
@@ -881,15 +908,29 @@ pub fn from_dav(mailbox: &Mailbox, calendar: &Calendar) -> bool {
 /// Whether a noted change is about something on a calendar server (#209), whose address no other
 /// server is told: its event or series is at one, or the calendar it is (or was) in.
 fn about_dav(mailbox: &Mailbox, change: &EventChange) -> bool {
-    at_address(&change.remote)
-        || at_address(&change.series)
-        || change_calendar(mailbox, change).and_then(|id| mailbox.calendar(id)).is_some_and(|c| from_dav(mailbox, c))
+    at_address(&change.remote) || at_address(&change.series) || change_calendar(mailbox, change).is_some_and(|c| from_dav(mailbox, c))
 }
 
 /// Refuse to change what is in a calendar that an account's server keeps and the account may
 /// only read (somebody else's, a calendar of holidays): the server would refuse it anyway.
 pub(crate) fn writable(mailbox: &Mailbox, calendar: Id) -> Result<(), CmdError> {
-    match mailbox.calendar(calendar) {
+    writable_of(mailbox, calendar, 0)
+}
+
+/// The row of `calendar` that something of `account` in it belongs to: a damaged file can leave
+/// two rows under one number, and then the account tells them apart. With no row of that account
+/// (and for a number asked for on its own, account 0, no row of the mailbox's own) it is the first.
+pub(crate) fn row_of(mailbox: &Mailbox, calendar: Id, account: Id) -> Option<&mailcraft_model::Calendar> {
+    mailbox.calendars.iter().find(|c| c.id == calendar && c.origin.account == account).or_else(|| mailbox.calendar(calendar))
+}
+
+/// The same, asked of a change to something in `calendar` that belongs to `account`: when an
+/// ambiguous split left an ordinary calendar and a public mirror under one number, the row of
+/// the appointment's own account decides — an appointment of the ordinary account is not judged
+/// by the mirror's read-only rights (#1270 review round 40). An account that names no row, and
+/// a unique number, keep the single-row answer.
+pub(crate) fn writable_of(mailbox: &Mailbox, calendar: Id, account: Id) -> Result<(), CmdError> {
+    match row_of(mailbox, calendar, account) {
         // A copy of a calendar on the web (Internet Calendars): the next look would take a change back.
         Some(c) if c.is_subscribed() => Err(failed!("The calendar \"{name}\" is a copy of one on the web: it can only be read here.", name = c.name)),
         // A shared mailbox's calendar, with the rights this account has on it (#70): the owner
@@ -911,7 +952,7 @@ pub(crate) fn writable(mailbox: &Mailbox, calendar: Id) -> Result<(), CmdError> 
         // what [`writable_for_new`] and [`dav_changeable`] allow (D6), and nothing else yet; one
         // it doesn't is read only. (Whatever rights a file says it has: the server says them.)
         Some(c) if from_dav(mailbox, c) => {
-            if dav_addable(mailbox, calendar) {
+            if dav_addable_of(mailbox, calendar, c.origin.account) {
                 Err(failed!("The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet.", name = c.name))
             } else {
                 Err(failed!(
@@ -939,7 +980,15 @@ pub(crate) fn writable(mailbox: &Mailbox, calendar: Id) -> Result<(), CmdError> 
 /// D6): the server said the owner may write to it and that it holds events. What it has already
 /// may change from here as far as [`dav_changeable`] lets it.
 pub fn dav_addable(mailbox: &Mailbox, calendar: Id) -> bool {
-    let Some(c) = mailbox.calendar(calendar) else { return false };
+    dav_addable_of(mailbox, calendar, 0)
+}
+
+/// [`dav_addable`], asked of something in `calendar` that belongs to `account`: when a damaged
+/// file left two rows under one number, the row of that account decides, as in [`writable_of`] —
+/// a public folder's mirror under the number of a calendar server's calendar takes nothing of
+/// that server's (#1270 review).
+pub fn dav_addable_of(mailbox: &Mailbox, calendar: Id, account: Id) -> bool {
+    let Some(c) = row_of(mailbox, calendar, account) else { return false };
     let Some(server) = mailbox.account(c.origin.account).and_then(|a| a.dav.as_ref()) else { return false };
     !c.origin.id.is_empty()
         && server.collections.iter().any(|k| {
@@ -997,7 +1046,7 @@ pub(crate) fn dav_changeable(before: &Event, after: &Event) -> Result<(), CmdErr
 /// made here and not read back has nothing more in it, and for any other the caller asks that its
 /// document is kept.
 pub(crate) fn dav_shown(s: &Session, e: &Event) -> Result<(), CmdError> {
-    if e.origin.id.is_empty() || !dav_addable(&s.mailbox, e.calendar) {
+    if e.origin.id.is_empty() || !dav_addable_of(&s.mailbox, e.calendar, e.origin.account) {
         return Ok(());
     }
     let Some(raw) = s.path.as_deref().and_then(|file| super::dav_sync::raw::read(file, e.origin.account, &e.origin.id, &e.origin.change_key)) else {
@@ -1026,13 +1075,19 @@ pub(super) fn shown_whole(raw: &str, e: &Event) -> bool {
 /// may go into ([`dav_addable`]), while changes go up at all ([`Session::dav_writes_on`]):
 /// otherwise nothing would send the change, so it is refused.
 pub(crate) fn writable_for_new(s: &Session, calendar: Id) -> Result<(), CmdError> {
-    if !dav_addable(&s.mailbox, calendar) {
-        return writable(&s.mailbox, calendar);
+    writable_for_new_of(s, calendar, 0)
+}
+
+/// [`writable_for_new`], asked of something in `calendar` that belongs to `account`: judged by the
+/// row of that account ([`row_of`]), a calendar server's or not.
+pub(crate) fn writable_for_new_of(s: &Session, calendar: Id, account: Id) -> Result<(), CmdError> {
+    if !dav_addable_of(&s.mailbox, calendar, account) {
+        return writable_of(&s.mailbox, calendar, account);
     }
     if s.dav_writes_on() {
         return Ok(());
     }
-    let name = s.mailbox.calendar(calendar).map(|c| c.name.as_str()).unwrap_or_default();
+    let name = row_of(&s.mailbox, calendar, account).map(|c| c.name.as_str()).unwrap_or_default();
     Err(failed!("The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet.", name = name))
 }
 
@@ -1045,7 +1100,8 @@ pub(crate) fn note_created(s: &mut Session, id: Id) -> Result<(), CmdError> {
     let mailbox = &s.mailbox;
     let Some(event) = mailbox.event(id) else { return Ok(()) };
     let dav = dav_addable(mailbox, event.calendar);
-    let account = mailbox.calendar(event.calendar).and_then(|calendar| keeper(mailbox, &calendar.origin)).map(|account| account.id);
+    // (The row that let it in is the one whose account keeps it.)
+    let account = row_of(mailbox, event.calendar, 0).and_then(|calendar| keeper(mailbox, &calendar.origin)).map(|account| account.id);
     let Some(account) = account else { return Ok(()) };
     room_for_change(mailbox)?;
     let token = new_token(id, s.rev() ^ s.now().unsigned_abs().rotate_left(32));
@@ -1071,15 +1127,15 @@ pub(crate) fn note_changed(mailbox: &mut Mailbox, before: &Event, offset_at: &dy
     let Some(account) = keeper(mailbox, &now.origin).map(|account| account.id) else { return Ok(()) };
     // One the server doesn't have yet is sent as it is when it goes.
     if now.origin.id.is_empty() {
-        return if dav_addable(mailbox, now.calendar) { dav_new_fits(&now) } else { Ok(()) };
+        return if dav_addable_of(mailbox, now.calendar, account) { dav_new_fits(&now) } else { Ok(()) };
     }
-    if dav_addable(mailbox, before.calendar) {
+    if dav_addable_of(mailbox, before.calendar, before.origin.account) {
         dav_changeable(before, &now)?;
     }
     let waiting = |change: &EventChange| change.kind == EventChangeKind::Update && change.account == account && change.remote == now.origin.id;
     // (Against what the server has, not a longer text typed here since.)
     let theirs = mailbox.event_changes.iter().find(|change| waiting(change)).and_then(|change| change.base.as_deref()).unwrap_or(before);
-    if dav_addable(mailbox, before.calendar) && super::dav_sync::writes_over_cut(theirs, before, &now) {
+    if dav_addable_of(mailbox, before.calendar, before.origin.account) && super::dav_sync::writes_over_cut(theirs, before, &now) {
         return Err(fail(
             "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server.",
         ));
@@ -1135,7 +1191,7 @@ pub(crate) fn note_deleted(mailbox: &mut Mailbox, before: &Event) -> Result<(), 
         // never went, [`EventChange::unsettled`], leaves nothing to delete.)
         let sent_to =
             mailbox.event_changes.iter().find(making).filter(|change| change.replaces.is_empty() && change.unsettled()).and_then(|change| {
-                let calendar = mailbox.calendar(before.calendar).filter(|c| dav_addable(mailbox, c.id))?;
+                let calendar = row_of(mailbox, before.calendar, account).filter(|c| dav_addable_of(mailbox, c.id, account))?;
                 Some((super::dav_sync::resource_at(&calendar.origin.id, &change.token), calendar.origin.id.clone(), change.tried.clone()))
             });
         mailbox.event_changes.retain(|change| !(change.kind == EventChangeKind::Create && change.account == account && change.event == before.id));
@@ -1294,10 +1350,12 @@ fn holds(mailbox: &Mailbox, change: &EventChange, here: &HashSet<(Id, &str)>) ->
     unfit(mailbox, change, here).is_none()
 }
 
-/// The calendar here that a noted change is about: where its event is, or was.
-fn change_calendar(mailbox: &Mailbox, change: &EventChange) -> Option<Id> {
+/// The calendar here that a noted change is about: where its event is, or was; the row of the
+/// change's own account, where a damaged file left two under one number ([`row_of`]).
+fn change_calendar<'a>(mailbox: &'a Mailbox, change: &EventChange) -> Option<&'a Calendar> {
     let now = mailbox.event(change.event).filter(|event| event.origin.account == change.account || change.kind == EventChangeKind::Create);
-    now.map(|event| event.calendar).or_else(|| change.base.as_deref().map(|base| base.calendar))
+    let number = now.map(|event| event.calendar).or_else(|| change.base.as_deref().map(|base| base.calendar))?;
+    row_of(mailbox, number, change.account)
 }
 
 /// Whether a noted change is held back for want of rights (#70): the calendar it is about is one
@@ -1305,9 +1363,7 @@ fn change_calendar(mailbox: &Mailbox, change: &EventChange) -> Option<Id> {
 /// shrank). It is not sent and not dropped: it waits here, and the owner is told
 /// ([`held_for_rights`]).
 fn lacks_rights(mailbox: &Mailbox, change: &EventChange) -> bool {
-    change_calendar(mailbox, change)
-        .and_then(|calendar| mailbox.calendar(calendar))
-        .is_some_and(|calendar| !calendar.can_edit() && keeper(mailbox, &calendar.origin).is_some())
+    change_calendar(mailbox, change).is_some_and(|calendar| !calendar.can_edit() && keeper(mailbox, &calendar.origin).is_some())
 }
 
 /// The calendars of `account` that changes are held back for, because the account may no longer
@@ -1316,7 +1372,7 @@ fn lacks_rights(mailbox: &Mailbox, change: &EventChange) -> bool {
 pub fn held_for_rights(mailbox: &Mailbox, account: Id) -> Vec<(Id, String, usize)> {
     let mut held: Vec<(Id, String, usize)> = Vec::new();
     for change in mailbox.event_changes.iter().filter(|change| change.account == account && lacks_rights(mailbox, change)) {
-        let Some(calendar) = change_calendar(mailbox, change).and_then(|id| mailbox.calendar(id)).filter(|c| !from_dav(mailbox, c)) else { continue };
+        let Some(calendar) = change_calendar(mailbox, change).filter(|c| !from_dav(mailbox, c)) else { continue };
         match held.iter_mut().find(|(id, ..)| *id == calendar.id) {
             Some((.., n)) => *n += 1,
             None => held.push((calendar.id, calendar.name.clone(), 1)),
@@ -1363,7 +1419,38 @@ fn events_here(mailbox: &Mailbox) -> HashSet<(Id, &str)> {
     if !mailbox.event_changes.iter().any(asks) {
         return HashSet::new();
     }
-    mailbox.events.values().filter(|event| !event.origin.id.is_empty()).map(|event| (event.origin.account, event.origin.id.as_str())).collect()
+    // (A copy that stands on a number only a public mirror answers to never answers for the
+    // ordinary queue: the merge can keep an ordinary appointment and the mirror's copy of the
+    // same server item under one account, and the read-only mirror can neither hold the
+    // ordinary deletion up nor take it. A number an ordinary row of its account stands under too
+    // keeps its say — there the copies can't be told apart, and the ordinary presence must still
+    // count (#1270 review round 40).)
+    // (Under a number of both, an event whose account has only the mirror's row there is the
+    // mirror's: another account's rows say nothing about it. One of the mailbox's own, which names
+    // no account, could hold it (CodeRabbit on #3243).)
+    let is_mirror = |c: &Calendar| {
+        c.group == mailcraft_model::PUBLIC_GROUP
+            && mailbox.account(c.origin.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
+    };
+    let (mut mirrors, mut ordinary) = (HashSet::<(Id, Id)>::new(), HashSet::<(Id, Id)>::new());
+    for c in &mailbox.calendars {
+        let rows = if is_mirror(c) { &mut mirrors } else { &mut ordinary };
+        rows.insert((c.id, c.origin.account));
+    }
+    let mirrored: HashSet<Id> = mirrors.iter().map(|(number, _)| *number).collect();
+    let shared: HashSet<Id> = ordinary.iter().map(|(number, _)| *number).collect();
+    let on_mirror = |event: &Event| {
+        let (number, account) = (event.calendar, event.origin.account);
+        mirrored.contains(&number)
+            && (!shared.contains(&number)
+                || (mirrors.contains(&(number, account)) && !ordinary.contains(&(number, account)) && !ordinary.contains(&(number, 0))))
+    };
+    mailbox
+        .events
+        .values()
+        .filter(|event| !event.origin.id.is_empty() && !on_mirror(event))
+        .map(|event| (event.origin.account, event.origin.id.as_str()))
+        .collect()
 }
 
 /// Give up the noted changes that no longer hang together with the mailbox (their event is gone,
@@ -1427,18 +1514,51 @@ fn says_nothing(mailbox: &Mailbox, change: &EventChange) -> bool {
     }
 }
 
+/// The events of `calendar` made or changed here and not sent yet: nothing else has them so.
+fn unsent_in(mailbox: &Mailbox, calendar: Id) -> impl Iterator<Item = Id> + '_ {
+    let waits = |change: &&EventChange| matches!(change.kind, EventChangeKind::Create | EventChangeKind::Update);
+    let there = move |id: &Id| mailbox.event(*id).is_some_and(|event| event.calendar == calendar);
+    mailbox.event_changes.iter().filter(waits).map(|change| change.event).filter(there)
+}
+
+/// Whether `calendar` can go without taking what wasn't sent yet with it: there is none, or a
+/// calendar of the mailbox's own is here to take it ([`give_up_calendar`]), so that none is made and
+/// the place is really free.
+pub(crate) fn can_give_up(mailbox: &Mailbox, calendar: Id) -> bool {
+    let own = |c: &Calendar| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed() && !super::public_folders::is_mirror(mailbox, c.id);
+    unsent_in(mailbox, calendar).next().is_none() || mailbox.calendars.iter().any(own)
+}
+
+/// Remove `calendar`, one the server no longer lists, for the place it takes. What was made or
+/// changed on it here and not sent yet is kept in a calendar of the mailbox's own first, as when a
+/// download removes it ([`keep_unsent`], CodeRabbit on #3243). Only one that [`can_give_up`].
+pub(crate) fn give_up_calendar(mailbox: &mut Mailbox, calendar: Id) {
+    let unsent: HashSet<Id> = unsent_in(mailbox, calendar).collect();
+    for id in &unsent {
+        if keep_on_this_computer(mailbox, *id) {
+            log::warn!("calendar: an event not yet sent was in a calendar the server no longer lists; kept on this computer");
+        }
+    }
+    // (A deletion stays, as in [`forget_calendars`]: of the original of one that was moved here.)
+    mailbox.event_changes.retain(|change| change.kind == EventChangeKind::Delete || !unsent.contains(&change.event));
+    forget_calendars(mailbox, &[calendar]);
+}
+
 /// Take an event that can't be on a server out of the server's calendar and keep it in one of
 /// the mailbox's own (made when there is none): what the owner wrote is never thrown away.
-/// Whether it is kept so.
-pub(super) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
+/// Whether it is kept so. One whose number a public folder's calendar has too (a damaged file) is
+/// taken only when no other can be made: the event would be held for the public folder's (#3184
+/// review).
+pub(crate) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
     if mailbox.event(id).is_none() {
         return false;
     }
-    let own = mailbox
-        .calendars
-        .iter()
-        .find(|calendar| keeper(mailbox, &calendar.origin).is_none() && !calendar.is_subscribed())
-        .map(|calendar| calendar.id);
+    let locals = || {
+        let local = |calendar: &&Calendar| keeper(mailbox, &calendar.origin).is_none() && !calendar.is_subscribed();
+        mailbox.calendars.iter().filter(local).map(|calendar| calendar.id)
+    };
+    let own = locals().find(|id| !super::public_folders::is_mirror(mailbox, *id));
+    let any = locals().next();
     let own = match own {
         Some(own) => own,
         None if mailbox.calendars.len() < MAX_CALENDARS => {
@@ -1446,7 +1566,10 @@ pub(super) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
             mailbox.calendars.push(Calendar { id: calendar, name: LOCAL_CALENDAR.into(), color, visible: true, ..Default::default() });
             calendar
         }
-        None => return false,
+        None => match any {
+            Some(any) => any,
+            None => return false,
+        },
     };
     match mailbox.event_mut(id) {
         Ok(event) => {
@@ -1472,8 +1595,8 @@ fn give_up(mailbox: &mut Mailbox, change: &EventChange, reason: &'static str) ->
             // The day is the series' own again.
             if let Some(one) = &here {
                 let _ = mailbox.remove_event(one.id);
-                let series = mailbox.events.values().find(|event| event.origin.account == change.account && event.origin.id == change.series);
-                if let (Some(series), Some(day)) = (series.map(|series| series.id), one.origin.occurrence)
+                let series = event_called(mailbox, change.account, change.event, &change.series);
+                if let (Some(series), Some(day)) = (series, one.origin.occurrence)
                     && let Ok(series) = mailbox.event_mut(series)
                 {
                     series.exceptions.retain(|skipped| *skipped != day);
@@ -1609,7 +1732,9 @@ pub fn event_upload(s: &Session, account: Id) -> Result<EventsUpload, CmdError> 
         // The server's calendar the event is in (a new one goes into the one that its calendar
         // here follows): an event of another calendar than the main one is asked for through
         // that calendar. One that is gone here says where it was.
-        let home = |calendar: Id| mailbox.calendar(calendar).filter(|c| c.origin.account == account).map(|c| c.origin.id.clone()).unwrap_or_default();
+        let home = |calendar: Id| {
+            row_of(mailbox, calendar, account).filter(|c| c.origin.account == account).map(|c| c.origin.id.clone()).unwrap_or_default()
+        };
         // (What is deleted is where it was: the end of a move to another calendar has the copy
         // here under the id the original had, in the other calendar.)
         let calendar = match (change.kind, event, change.base.as_deref()) {
@@ -1621,10 +1746,10 @@ pub fn event_upload(s: &Session, account: Id) -> Result<EventsUpload, CmdError> 
         // A meeting the owner called is called off, which tells the people invited; the owner
         // said yes to that, or the change would not be here ([`permitted`]).
         let invited = |event: &Event| !event.origin.guest && !event.attendees.is_empty();
-        let series = || mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == change.series);
+        let series = || event_called(mailbox, account, change.event, &change.series).and_then(|id| mailbox.event(id));
         let cancel = change.kind == EventChangeKind::Delete
             && change.send
-            && if change.of_occurrence() { series().is_some_and(|series| invited(series)) } else { change.base.as_deref().is_some_and(invited) };
+            && if change.of_occurrence() { series().is_some_and(invited) } else { change.base.as_deref().is_some_and(invited) };
         // Whether people are invited to it, before the change or after, whoever organizes it: a
         // server may write to them for any change of it (AU3-V2).
         let meeting = event.is_some_and(|event| !event.attendees.is_empty())
@@ -2287,7 +2412,7 @@ pub(crate) fn note_moved(s: &mut Session, id: Id, before: &Event) -> Result<(), 
     let token = new_token(id, s.rev() ^ s.now().unsigned_abs().rotate_left(16));
     // The account that keeps the calendar it is in now: the original's, or (#70) another's, a
     // shared mailbox's say, when the appointment goes across.
-    let target = s.mailbox.event(id).and_then(|event| s.mailbox.calendar(event.calendar)).map(|calendar| calendar.origin.account);
+    let target = s.mailbox.event(id).and_then(|event| row_of(&s.mailbox, event.calendar, 0)).map(|calendar| calendar.origin.account);
     let account = target.filter(|account| *account != 0).unwrap_or(before.origin.account);
     let event = s.mailbox.event_mut(id)?;
     // A new event as far as the server goes, with a name of its own to come.
@@ -2350,7 +2475,7 @@ fn move_refused(mailbox: &mut Mailbox, noted: EventChange, outcome: &EventOutcom
 /// (deleting it would send every one of them a cancellation nobody was asked about): then it
 /// stays, and `false` says so.
 fn take_back_copy(mailbox: &mut Mailbox, account: Id, copy: &str) -> bool {
-    let found = mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == copy).cloned();
+    let found = event_called(mailbox, account, 0, copy).and_then(|id| mailbox.event(id)).cloned();
     if found.as_ref().is_some_and(|event| !event.attendees.is_empty()) {
         return false;
     }
@@ -2366,7 +2491,7 @@ fn take_back_copy(mailbox: &mut Mailbox, account: Id, copy: &str) -> bool {
         kind: EventChangeKind::Delete,
         event: found.id,
         remote: copy.to_string(),
-        base: Some(Box::new(found.as_ref().clone())),
+        base: Some(Box::new(found)),
         ..Default::default()
     });
     true
@@ -2503,7 +2628,7 @@ fn one_occurrence(
         return;
     };
     let changing = op.kind == EventChangeKind::Update;
-    let series = mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == op.series).map(|event| event.id);
+    let series = event_called(mailbox, account, op.event, &op.series);
     // The event the occurrence is here, for one that was changed.
     let one = mailbox
         .event_changes
@@ -2688,6 +2813,29 @@ fn responded(mailbox: &mut Mailbox, account: Id, outcome: &EventOutcome, now: Ti
     }
 }
 
+/// The event here that `account`'s server calls `remote`: `id`, the one asked about, while it is
+/// still that; else another of that name, one that is surely no public folder's copy first
+/// ([`super::public_folders::holds_on_mirror`]). A copy, which can carry the same name and has no
+/// change of its own, is never it: with the event gone there is none. One under a number that a
+/// damaged file gave a mirror and calendars of the account's own may be its own, and is found.
+fn event_called(mailbox: &Mailbox, account: Id, id: Id, remote: &str) -> Option<Id> {
+    let is_it = |event: &Event| event.origin.account == account && event.origin.id == remote;
+    if mailbox.event(id).is_some_and(is_it) {
+        return Some(id);
+    }
+    let own_row = |c: &Calendar| c.origin.account == account && c.group != mailcraft_model::PUBLIC_GROUP;
+    let mut maybe = None;
+    for event in mailbox.events.values().filter(|event| is_it(event)) {
+        if !super::public_folders::holds_on_mirror(mailbox, event) {
+            return Some(event.id);
+        }
+        if maybe.is_none() && mailbox.calendars.iter().any(|c| c.id == event.calendar && own_row(c)) {
+            maybe = Some(event.id);
+        }
+    }
+    maybe
+}
+
 /// The answer to changing an event.
 fn updated(
     mailbox: &mut Mailbox,
@@ -2704,7 +2852,7 @@ fn updated(
     }
     let about = |change: &EventChange| change.account == account && change.remote == op.remote && change.kind != EventChangeKind::Create;
     let at = mailbox.event_changes.iter().position(about);
-    let event = mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == op.remote).map(|event| event.id);
+    let event = event_called(mailbox, account, op.event, &op.remote);
     match outcome.result {
         EventResult::Done => {
             *told = true;
@@ -2893,11 +3041,7 @@ fn deleted(mailbox: &mut Mailbox, account: Id, outcome: &EventOutcome, now: Time
             // has it. An appointment of the owner's own is made anew there; somebody else's
             // meeting can't be, and goes here too.
             mailbox.event_changes.retain(|change| !(change.account == account && change.remote == op.remote));
-            let Some(id) =
-                mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == op.remote).map(|event| event.id)
-            else {
-                return;
-            };
+            let Some(id) = event_called(mailbox, account, op.event, &op.remote) else { return };
             let own = mailbox.event(id).is_some_and(|event| !event.origin.guest && event.attendees.is_empty() && event.origin.series.is_empty());
             if own && mailbox.event_changes.len() < MAX_EVENT_CHANGES {
                 if let Ok(event) = mailbox.event_mut(id) {
@@ -2958,9 +3102,46 @@ fn deleted(mailbox: &mut Mailbox, account: Id, outcome: &EventOutcome, now: Time
 /// The calendar in the mailbox that follows the server's calendar `remote` of `account`
 /// (`remote` empty: the account's main one), made when there is none yet. With the id: whether
 /// it was made just now.
-fn calendar_for(mailbox: &mut Mailbox, account: Id, remote: &str) -> Result<(Id, bool), CmdError> {
-    if let Some(calendar) = mailbox.calendars.iter().find(|calendar| calendar.origin.account == account && calendar.origin.id == remote) {
-        return Ok((calendar.id, false));
+fn calendar_for(mailbox: &mut Mailbox, account: Id, remote: &str, group: &str) -> Result<(Id, bool), CmdError> {
+    // (An ordinary calendar and a public mirror can answer to one server id, and the row that
+    // takes the events is the one of the download's own kind: ordinary events into an ordinary
+    // row with ordinary rights, a public folder's into its read-only mirror — never ordinary
+    // appointments onto the mirror, whose sweep would answer for days it never read. Only a
+    // download that names no group keeps the fallback of taking any row that answers, a mirror
+    // included (#1270 review round 20).)
+    // (The label only asks for a mirror where mirrors exist: on an account that signs in
+    // through Graph a group named like the public folders is a group like any other, and its
+    // download joins the ordinary row the server's id names. And a stored row counts as a
+    // mirror only under such an account too: a Graph server can list a group of that very
+    // name, whose row such a download just made is an ordinary book — classing it as a mirror
+    // would exclude it from its own kind and have every refresh make it a second time (#1270
+    // review round 21).)
+    let can_have_public = mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
+    // (The group is read as the calendar list reads it: a padded label is the label, and the row
+    // made under it carries the exact one — every stored mirror says `Public Folders`, whatever
+    // spacing the host sent (#1270 review round 28).)
+    let wants_public = mailcraft_model::is_public_group(group) && can_have_public;
+    let is_public_row = |calendar: &mailcraft_model::Calendar| mailcraft_model::is_public_group(&calendar.group) && can_have_public;
+    // (White space alone names no group, exactly the way the merge's admission reads it — the
+    // same `clean_name` question. A raw `is_empty` here made a white-space-only group a named
+    // ordinary one: the admission took the download as group-less, the row selection did not,
+    // and a read that only a mirror answers for built a fresh editable row beside it
+    // (#1270 review round 32).)
+    let names_group = mailcraft_model::clean_name(group).is_some();
+    let of_its_kind = |calendar: &mailcraft_model::Calendar| !names_group || is_public_row(calendar) == wants_public;
+    // (Rows answering under one server id are taken by kind, not by storage order: a group-less
+    // download the directory wrapper admitted because an ordinary row stands (ews_directory)
+    // lands on that row — ordinary appointments onto the mirror would have its sweep answer for
+    // days it never read. The mirror stays the fallback when no ordinary row answers, as the
+    // direct-host case leaves only the picked mirror (#1270 review round 22).)
+    let answering: Vec<(Id, bool)> = mailbox
+        .calendars
+        .iter()
+        .filter(|calendar| calendar.origin.account == account && calendar.origin.id == remote && of_its_kind(calendar))
+        .map(|calendar| (calendar.id, is_public_row(calendar)))
+        .collect();
+    if let Some((id, _)) = answering.iter().copied().find(|(_, public)| !*public).or_else(|| answering.first().copied()) {
+        return Ok((id, false));
     }
     if mailbox.calendars.len() >= MAX_CALENDARS {
         return Err(fail("there are too many calendars"));
@@ -2975,7 +3156,21 @@ fn calendar_for(mailbox: &mut Mailbox, account: Id, remote: &str) -> Result<(Id,
     let color = super::calendar::next_color(mailbox);
     let id = mailbox.alloc_id();
     let origin = Origin { account, id: remote.to_string(), ..Default::default() };
-    mailbox.calendars.push(Calendar { id, name, color, visible: true, origin, ..Default::default() });
+    // (A calendar of the public group is read-only from its first moment, whatever download made
+    // it: the default would let local edits queue against a folder that never takes them. Only
+    // an account that can have public folders makes one: another server's group of that name is
+    // an ordinary book, and its new calendar keeps the ordinary default (#1270 review).)
+    let rights = if wants_public { mailcraft_model::Rights::Read } else { Default::default() };
+    mailbox.calendars.push(Calendar {
+        id,
+        name,
+        color,
+        visible: true,
+        group: if wants_public { mailcraft_model::PUBLIC_GROUP.to_owned() } else { group.to_owned() },
+        rights,
+        origin,
+        ..Default::default()
+    });
     Ok((id, true))
 }
 
@@ -3030,7 +3225,7 @@ fn settle_calendars(mailbox: &mut Mailbox) {
 /// before #1050) is on that server nowhere, and nothing would ever send it: it goes to a calendar
 /// on this computer, which says where it is and offers to move it to the account's calendar.
 fn rehome_strays(mailbox: &mut Mailbox) {
-    let served = |mailbox: &Mailbox, calendar: Id| mailbox.calendar(calendar).is_some_and(|c| keeper(mailbox, &c.origin).is_some());
+    let served = |mailbox: &Mailbox, calendar: Id| row_of(mailbox, calendar, 0).is_some_and(|c| keeper(mailbox, &c.origin).is_some());
     // What is on its way to a server is never a stray: one made or moved into a server's
     // calendar has that account in its origin from then on ([`note_created`], [`note_moved`]),
     // and anything a waiting change names stays where it is all the same.
@@ -3128,6 +3323,7 @@ fn check_sent(
     waiting: &HashMap<String, EventChangeKind>,
     email: &str,
     offset_at: &dyn Fn(Timestamp) -> i32,
+    public: bool,
     merged: &mut Merged,
 ) -> Checked {
     let mut checked = Checked::default();
@@ -3160,8 +3356,8 @@ fn check_sent(
         }
         if check.of_occurrence() {
             // One day of a series that was deleted there: the series is not to have it.
-            let of = mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == check.series);
-            let Some(of) = of.map(|of| of.as_ref().clone()) else { continue };
+            let of = event_called(mailbox, account, check.event, &check.series).and_then(|id| mailbox.event(id).cloned());
+            let Some(of) = of else { continue };
             if of.calendar != calendar || !asked(check.occurrence) {
                 still.push(check);
                 continue;
@@ -3194,8 +3390,21 @@ fn check_sent(
             still.push(check);
             continue;
         }
-        let here = mailbox.events.values().find(|event| event.origin.account == account && event.origin.id == check.remote);
-        let here = here.map(|event| event.as_ref().clone());
+        // (The check answers for its own appointment, by its local id: a copy the account
+        // holds under the same server name — a public folder's mirror of it — is neither
+        // "here" for it nor proof of where it stands; a check whose event is gone is
+        // held by the base it saved below (#1270 review round 29).)
+        let here = mailbox.event(check.event).filter(|event| event.origin.account == account && event.origin.id == check.remote).cloned();
+        // (A public folder's read answers for its own events; a check whose appointment the
+        // mailbox keeps in another calendar it says nothing about — that calendar was never
+        // read, and a field-for-field match with the folder's copy would settle an ordinary
+        // calendar's write from a book the server merely shows. A check with no local copy is
+        // held to its base's calendar; a base-less one public reads could never settle
+        // anyway (#1270 review round 26).)
+        if public && !here.as_ref().is_some_and(|e| e.calendar == calendar) && !check.base.as_deref().is_some_and(|b| b.calendar == calendar) {
+            still.push(check);
+            continue;
+        }
         match (check.kind, theirs.get(check.remote.as_str())) {
             (EventChangeKind::Delete, found) => {
                 // Still there, itself or (a series) in one of its days?
@@ -3232,7 +3441,12 @@ fn check_sent(
                 let told = match check.base.as_deref() {
                     Some(base) if base.recurrence.is_some() => complete && base.calendar == calendar,
                     Some(base) => covers(base),
-                    None => complete,
+                    // (A base-less check is settled by a whole read of the calendar it names — which
+                    // the check doesn't carry: a complete public folder's read that leaves the id
+                    // out says nothing of an ordinary calendar's event. Whether the read is a
+                    // public folder's is the resolved row's say, not the payload's group, which a
+                    // host may leave out (#1270 review).)
+                    None => complete && !public,
                 };
                 if told {
                     seen(merged, &check);
@@ -3334,13 +3548,123 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     if remote_calendar.len() > MAX_KEY || remote_calendar.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err(bad("`calendar` isn't what a server calls a calendar"));
     }
-    let (calendar, new_calendar) = calendar_for(mailbox, account, remote_calendar)?;
-    let mut merged = Merged { calendar, new_calendar, ..Default::default() };
     // A calendar whose events can't be listed, only its free and busy times (#70), is shown as
     // that; one whose events can be listed again is at least read.
-    if let Some(shown) = mailbox.calendars.iter_mut().find(|shown| shown.id == calendar) {
+    let exchange_account = mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
+    // (The download's group as the calendar list reads it: the label is the label however padded,
+    // and white space alone says no group at all (#1270 review round 28).)
+    let says_public = mailcraft_model::is_public_group(&download.group);
+    let names_group = mailcraft_model::clean_name(&download.group).is_some();
+    // (A download of the public folders for an id that stands for one of the account's own
+    // calendars here: a server handing one folder id twice, or a run that couldn't check the
+    // inventory. Taking it would make the owner's own calendar read-only — it is refused
+    // (#1270 review). The public folders are an Exchange thing, and only an Exchange download
+    // can be one: an id a Microsoft calendar happens to share is nobody's collision, the same
+    // gate the rights check below holds to (#1365 review).)
+    if exchange_account
+        && says_public
+        && mailbox
+            .calendars
+            .iter()
+            .any(|own| own.origin.account == account && own.origin.id == remote_calendar && own.group != mailcraft_model::PUBLIC_GROUP)
+    {
+        return Err(bad("the download names a public folder, but the server's id stands for one of the account's own calendars"));
+    }
+    // (A public folder the owner doesn't have shown: closing the pick is the owner's word that
+    // the mirror is done with, and a host payload that arrives late must not raise its calendar
+    // and events from the dead. The directory apply asks this of its picks before it ever reads
+    // the folder; this is the same question where the events merge is asked on its own. The
+    // pick is the only word that the folder is shown — a row standing here is no authorization
+    // of its own, as a late calendar list can re-raise one — and a payload that leaves the
+    // group out is public too when the row it would merge into is a mirror (#1270, #1365
+    // reviews).)
+    if exchange_account
+        && (says_public
+            || mailbox
+                .calendars
+                .iter()
+                .any(|c| c.origin.account == account && c.origin.id == remote_calendar && c.group == mailcraft_model::PUBLIC_GROUP))
+        && !mailbox
+            .account(account)
+            .is_some_and(|a| a.opened_public.iter().any(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar && o.id == remote_calendar))
+    {
+        return Err(bad("the download names a public folder the owner doesn't have shown"));
+    }
+    // (A public folder's row that shares its local number with another calendar: the appointments
+    // the merge would add under it are told by the number alone from there on — the rights check
+    // and the edits find the first row of that number, and an editable calendar of the file's
+    // would hand its rights to the folder's appointments. Nothing is merged; closing the pick and
+    // opening it again gives the folder a number of its own (#1270 review).)
+    // (The shared number is judged against the row this download resolves to, not the first row
+    // of the server id: an ordinary download beside a mirror joins the ordinary row with a
+    // number of its own, and only a download that joins the mirror waits for the mirror's
+    // shared one. The predicate is the one `calendar_for` picks the row by (#1270 review
+    // round 21).)
+    // (And the preference too: `calendar_for` takes the ordinary row of a group-less download
+    // first, so a mirror stored before it must not refuse the download over its shared number
+    // before the resolution ever reaches the ordinary row (#1270 review round 29).)
+    let resolves = |c: &&mailcraft_model::Calendar| {
+        c.origin.account == account && c.origin.id == remote_calendar && (!names_group || (c.group == mailcraft_model::PUBLIC_GROUP) == says_public)
+    };
+    let chosen = mailbox
+        .calendars
+        .iter()
+        .find(|c| resolves(c) && c.group != mailcraft_model::PUBLIC_GROUP)
+        .or_else(|| mailbox.calendars.iter().find(|c| resolves(c)));
+    // (One local number held by two rows tells nothing about which row an appointment under it
+    // belongs to: the mirror's own read merges onto its row, and the ordinary read's index and
+    // sweep claim the very same number. The mirror side deferred the merge here already; the
+    // ordinary row defers too while a public folder's calendar shares its number — closing and
+    // reopening the folder gives the calendars numbers of their own. An ordinary row whose
+    // number no mirror shares is taken as before, and a number shared only with another
+    // ordinary row stays the repaired file's own question (#1270 review round 32).)
+    let shared_number = chosen.is_some_and(|c| {
+        if c.group == mailcraft_model::PUBLIC_GROUP {
+            mailbox.calendars.iter().filter(|o| o.id == c.id).count() > 1
+        } else {
+            // (And the label makes a mirror only on an account that can have one: a Microsoft
+            // calendar repaired into a group named "Public Folders" shares the number without
+            // sharing the mirror's question — only a mirror standing on an Exchange account
+            // defers the ordinary read (#1270 review round 33, the rights rule of round 20).)
+            mailbox.calendars.iter().any(|o| {
+                o.id == c.id
+                    && o.group == mailcraft_model::PUBLIC_GROUP
+                    && mailbox.account(o.origin.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
+            })
+        }
+    });
+    if exchange_account && shared_number {
+        return Err(bad(
+            "the calendar this read answers for shares its number with another calendar; close the public folder and open it again to give the calendars numbers of their own",
+        ));
+    }
+    let (calendar, new_calendar) = calendar_for(mailbox, account, remote_calendar, &download.group)?;
+    let mut merged = Merged { calendar, new_calendar, ..Default::default() };
+    // (The row the resolution settled on, by one predicate for every later question: admission,
+    // rights and the merge's classification all follow that one row. A damaged file can leave
+    // another calendar sharing the local number, and the first row by number alone could be that
+    // one — the read-only promise would then fall on an own calendar while the mirror kept its
+    // writable rights (#1270 review). And a group-less download prefers the ordinary row, as
+    // `calendar_for` does: a mirror stored before it must not classify this download's events as
+    // the mirror's, or the ordinary appointment's category update is suppressed by the merge
+    // (#1270 review rounds 20 and 30).)
+    let resolved = mailbox
+        .calendars
+        .iter()
+        .position(|c| c.id == calendar && resolves(&c) && c.group != mailcraft_model::PUBLIC_GROUP)
+        .or_else(|| mailbox.calendars.iter().position(|c| c.id == calendar && resolves(&c)))
+        .or_else(|| mailbox.calendars.iter().position(|c| c.id == calendar));
+    let public_row = exchange_account && resolved.is_some_and(|at| mailbox.calendars[at].group == mailcraft_model::PUBLIC_GROUP);
+    if let Some(shown) = resolved.map(|at| &mut mailbox.calendars[at]) {
         let rights = if download.free_busy {
             Rights::FreeBusy
+        } else if exchange_account && (says_public || shown.group == mailcraft_model::PUBLIC_GROUP) {
+            // (The read-only promise holds for a reused row too, and holds on the stored row's
+            // own identity: a host's payload that leaves out the group finds an Exchange public
+            // calendar just as read-only, while a Graph calendar's group of the same name is
+            // nobody's public book — the label makes a mirror only on an account that can have
+            // one (#1365 review).)
+            Rights::Read
         } else if shown.rights == Rights::FreeBusy {
             Rights::Read
         } else {
@@ -3354,9 +3678,39 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // What the mailbox has from this account's server, by what the server calls it: a name is
     // one event's, whichever calendar it sits in here (one that strayed is put back in its own).
     // Two of the same (only a file from elsewhere could hold that) leave one.
+    // (A mirror's download only meets its mirror's events: the server's name space crosses its
+    // folders, and an ordinary appointment the public folder happens to call by the same name
+    // is not the mirror's to reuse or replace — the gone sweep below holds to the same line
+    // (#1270 review round 25).)
     let mut known: HashMap<String, Id> = HashMap::new();
     let mut extra: Vec<Id> = Vec::new();
-    for event in mailbox.events.values().filter(|event| event.origin.account == account && !event.origin.id.is_empty()) {
+    // (And an ordinary read never indexes a mirror's events either: the mirror stands under its
+    // own row, and one appointment the mirror lists beside the ordinary calendar's is not the
+    // ordinary read's to keep or to sweep — indexing both left the ordinary read calling its own
+    // calendar's appointment the extra copy and removing it over its waiting change, whose queue
+    // entry the next run then dropped (#1270 review round 27). The mirror's read holds to its
+    // row alone above, and ordinary-to-ordinary moves keep reconciling here.)
+    let on_mirror = |event: &&std::sync::Arc<mailcraft_model::Event>| {
+        // (A number a mirror answers to, even where an ordinary row answers to it as much: the
+        // read that would resolve to that ordinary row is refused over the shared number
+        // anyway, while a download for one of the run's other calendars used to carry such an
+        // event off to its own — the ordinary row's own appointment, or the mirror's copy,
+        // indistinguishable under the shared number. Move reconciliation keeps running between
+        // unambiguous ordinary numbers, and a label standing on an account that can't have
+        // mirrors is no mirror here either (#1270 review round 27, mixed numbers round 33).)
+        exchange_account
+            && mailbox.calendars.iter().any(|c| {
+                c.id == event.calendar
+                    && c.group == mailcraft_model::PUBLIC_GROUP
+                    && mailbox.account(c.origin.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
+            })
+    };
+    for event in mailbox
+        .events
+        .values()
+        .filter(|event| event.origin.account == account && !event.origin.id.is_empty() && (!public_row || event.calendar == calendar))
+        .filter(|event| public_row || !on_mirror(event))
+    {
         extra.extend(known.insert(event.origin.id.clone(), event.id));
     }
     // What was changed or deleted here and not sent yet, by what the server calls the event; what
@@ -3367,12 +3721,18 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     let mut waiting_days: HashMap<String, Vec<Timestamp>> = HashMap::new();
     // (An appointment on its way here from another account's calendar leaves the original on
     // that server until the copy is seen: the download of that one leaves it out too.)
-    for change in mailbox.event_changes.iter().filter(|change| change.account != account && !change.replaces.is_empty()) {
+    // (Neither says anything of a public folder's calendar, which has no changes of its own: an
+    // ordinary appointment of the same server name that waits to be deleted leaves the mirror's
+    // copy to its own server (#3184 review).)
+    let of_this_read = |change: &&EventChange| {
+        !public_row || change_calendar(mailbox, change).is_some_and(|c| c.id == calendar && c.group == mailcraft_model::PUBLIC_GROUP)
+    };
+    for change in mailbox.event_changes.iter().filter(|change| !public_row && change.account != account && !change.replaces.is_empty()) {
         if change.base.as_deref().is_some_and(|base| base.origin.account == account) {
             waiting.insert(change.replaces.clone(), EventChangeKind::Delete);
         }
     }
-    for change in mailbox.event_changes.iter().filter(|change| change.account == account) {
+    for change in mailbox.event_changes.iter().filter(|change| change.account == account).filter(of_this_read) {
         // An appointment on its way into another calendar: its original, which the server still
         // has, is as good as deleted here. And a meeting that is being forwarded is as it is on
         // the server: a download goes on telling what it is.
@@ -3414,7 +3774,7 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // What was sent to the server and is yet to be seen there: is it in this download as it was
     // sent? What isn't yet stays as it is here for now, as what waits to be sent does.
     let before_checks = mailbox.event_checks.clone();
-    let checked = check_sent(mailbox, account, calendar, download, &series, &rest, &waiting, &email, offset_at, &mut merged);
+    let checked = check_sent(mailbox, account, calendar, download, &series, &rest, &waiting, &email, offset_at, public_row, &mut merged);
     waiting.extend(checked.held);
     for (name, days) in checked.held_days {
         waiting_days.entry(name).or_default().extend(days);
@@ -3539,13 +3899,17 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
                 if !download.has_options {
                     keep_options(&old, &mut fresh);
                 }
-                replace(mailbox, account, &old, fresh, download.has_categories, &mut merged);
+                replace(mailbox, account, &old, fresh, download.has_categories, public_row, &mut merged);
             }
             None => {
                 // One that was made here: the server has it, though its answer never came (or is
                 // still on its way). It is that event, not a second one.
                 let mine = made.get(&remote.token).copied().filter(|_| !remote.token.is_empty() && remote.series.is_empty());
-                let mine = mine.filter(|id| mailbox.event(*id).is_some_and(|event| event.origin.account == account && event.origin.id.is_empty()));
+                let mine = mine.filter(|id| {
+                    mailbox.event(*id).is_some_and(|event| {
+                        event.origin.account == account && event.origin.id.is_empty() && (!public_row || event.calendar == calendar)
+                    })
+                });
                 if let Some(id) = mine {
                     adopt(mailbox, account, id, fresh, &remote.token, offset_at);
                     known.insert(remote.id.clone(), id);
@@ -3588,13 +3952,17 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
                 if !download.has_options {
                     keep_options(&old, &mut fresh);
                 }
-                replace(mailbox, account, &old, fresh, download.has_categories, &mut merged);
+                replace(mailbox, account, &old, fresh, download.has_categories, public_row, &mut merged);
             }
             None => {
                 // A series that was made here, and is on the server before its answer came.
                 let token = series.iter().find(|master| master.id == *name).map(|master| master.token.clone()).unwrap_or_default();
                 let mine = made.get(&token).copied().filter(|_| !token.is_empty());
-                let mine = mine.filter(|id| mailbox.event(*id).is_some_and(|event| event.origin.account == account && event.origin.id.is_empty()));
+                let mine = mine.filter(|id| {
+                    mailbox.event(*id).is_some_and(|event| {
+                        event.origin.account == account && event.origin.id.is_empty() && (!public_row || event.calendar == calendar)
+                    })
+                });
                 if let Some(id) = mine {
                     adopt(mailbox, account, id, fresh, &token, offset_at);
                     known.insert(name.clone(), id);
@@ -3608,8 +3976,12 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     }
     // What was kept of a series' occurrences when a series came as nothing but them: the series
     // has them now. (An occurrence that is an event of its own says which day it stands for.)
+    // (Only the calendar this download answers for: a mirror's series is no home for an
+    // occurrence an ordinary read cached as an event of its own on another calendar — that
+    // calendar's read, or its owner, decides what becomes of it (#1270 review round 28).)
     let absorbed = |event: &Event| {
         event.origin.account == account
+            && event.calendar == calendar
             && event.origin.occurrence.is_none()
             && event.recurrence.is_none()
             && !event.origin.series.is_empty()
@@ -3621,10 +3993,48 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     // one whose rule can't be said here any more goes as a series, and its occurrences are
     // events of their own again.
     let mut going: Vec<Id> = old_way;
-    for name in download.gone.iter().take(MAX_OUTCOMES).map(|name| clean_key(name)).filter(|name| !name.is_empty()) {
-        if !waiting.contains_key(&name) && !shapes.contains_key(&name) && !ruleless.contains(&name) {
-            let of_it = |event: &&std::sync::Arc<Event>| event.origin.account == account && (event.origin.id == name || event.origin.series == name);
-            going.extend(mailbox.events.values().filter(of_it).map(|event| event.id));
+    // (The numbers a mirror answers to, settled once — shared with an ordinary row or not: an
+    // ordinary download says nothing of events under them, and the read that would answer for
+    // the ordinary side is refused over the shared number anyway. A label on an account that
+    // can't have mirrors is no mirror (#1270 review round 29, mixed numbers round 33).)
+    let mirror_numbers: std::collections::HashSet<Id> = if exchange_account && !public_row {
+        mailbox
+            .calendars
+            .iter()
+            .filter(|c| {
+                c.group == mailcraft_model::PUBLIC_GROUP
+                    && mailbox.account(c.origin.account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange)
+            })
+            .map(|c| c.id)
+            .collect()
+    } else {
+        Default::default()
+    };
+    // (Not under a number another calendar shares: the ask of the one number already took in the
+    // other calendar's series, and its NotFound answer comes back as gone here. An event of the
+    // number may be that other calendar's — neither a name the server calls gone nor a stretch it
+    // says is whole is credited to this download alone (#1270 review).)
+    let exclusive = mailbox.calendars.iter().filter(|c| c.id == calendar).count() <= 1;
+    if exclusive {
+        for name in download.gone.iter().take(MAX_OUTCOMES).map(|name| clean_key(name)).filter(|name| !name.is_empty()) {
+            if !waiting.contains_key(&name) && !shapes.contains_key(&name) && !ruleless.contains(&name) {
+                // (A mirror's gone answer speaks for the mirror's row: the server's name space
+                // crosses the account's folders, and an ordinary event under the same name on
+                // another calendar is not the folder's to remove. The exclusive number only
+                // rules out a shared local number, not the account's other calendars (#1270
+                // review round 23).)
+                let of_it = |event: &&std::sync::Arc<Event>| {
+                    event.origin.account == account
+                        && (event.origin.id == name || event.origin.series == name)
+                        && (!public_row || event.calendar == calendar)
+                        // (The same line the index holds above: an ordinary download says
+                        // nothing of an appointment standing under a number a mirror answers
+                        // to — shared or not, the mirror's own read answers for it (#1270
+                        // review round 29, mixed numbers round 33).)
+                        && !mirror_numbers.contains(&event.calendar)
+                };
+                going.extend(mailbox.events.values().filter(of_it).map(|event| event.id));
+            }
         }
     }
     for name in ruleless.iter().filter(|name| !waiting.contains_key(*name)) {
@@ -3637,8 +4047,9 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     }
     // What the server no longer has: of this calendar, in the stretch that was asked about. A
     // download that isn't all there is says nothing about that. (A series is not in a stretch as
-    // its occurrences are: it goes when the server says it is gone.)
-    if download.complete && download.events.len() <= MAX_EVENTS && download.from < download.to {
+    // its occurrences are: it goes when the server says it is gone.) The shared number was held
+    // out of this above.
+    if download.complete && exclusive && download.events.len() <= MAX_EVENTS && download.from < download.to {
         let within = |event: &Event| event.calendar == calendar && (download.from..download.to).contains(&server_start(event, offset_at));
         // (Not one that a change waits for, or that was just sent and isn't seen there yet: it
         // may be elsewhere on the server than it is here, outside what was asked for. The
@@ -3668,7 +4079,11 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     merged.checked = mailbox.event_checks != before_checks;
     // And beside the server's calendar, the mailbox's own says where it lives, or goes.
     let listed: Vec<(Id, String)> = mailbox.calendars.iter().map(|calendar| (calendar.id, calendar.name.clone())).collect();
-    settle_calendars(mailbox);
+    // (A public folder's events say nothing of the mailbox's own calendars, whether or not the
+    // download names the group.)
+    if !public_row {
+        settle_calendars(mailbox);
+    }
     merged.settled |= mailbox.calendars.len() != listed.len() || mailbox.calendars.iter().zip(&listed).any(|(now, was)| now.name != was.1);
     Ok(merged)
 }
@@ -3684,7 +4099,7 @@ const MAX_STRETCH_DAYS: i64 = 1_200;
 /// given here while they were kept here only, on an event the server hasn't changed since (its
 /// mark of the version is the same, and it has none): the server never heard of them. They stay,
 /// and are noted to go up.
-fn replace(mailbox: &mut Mailbox, account: Id, old: &Event, mut fresh: Event, has_categories: bool, merged: &mut Merged) {
+fn replace(mailbox: &mut Mailbox, account: Id, old: &Event, mut fresh: Event, has_categories: bool, mirror: bool, merged: &mut Merged) {
     if !has_categories {
         fresh.categories = old.categories.clone();
     } else if fresh.categories.is_empty() && !old.categories.is_empty() && old.origin.change_key == fresh.origin.change_key {
@@ -3693,7 +4108,10 @@ fn replace(mailbox: &mut Mailbox, account: Id, old: &Event, mut fresh: Event, ha
         // (Not by itself for a meeting the owner called: nothing is written to the server about
         // one of those that the owner didn't just do. The category stays here.)
         let own_meeting = !fresh.origin.guest && !fresh.attendees.is_empty();
-        if !own_meeting && mailbox.event_changes.len() < MAX_EVENT_CHANGES {
+        // (Nor in a public folder's calendar, which is only read: the change would wait for good.
+        // Whether this download's calendar is one is the caller's word, told by the row's
+        // identity: another calendar sharing the number is not the folder (#1270 review).)
+        if !own_meeting && !mirror && mailbox.event_changes.len() < MAX_EVENT_CHANGES {
             mailbox.event_changes.push(EventChange {
                 account,
                 kind: EventChangeKind::Update,
@@ -3945,6 +4363,51 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     // away (Graph never calls one complete): one empty answer is no reason to lose every calendar.
     let none_listed = kind == mailcraft_model::AccountKind::Jmap && download.complete && download.calendars.is_empty();
     let mut download = download.clone();
+    // (A public descriptor is never the account's main calendar, never one of its own calendars,
+    // and only stands while the owner shows the folder. Such a descriptor is refused twice: here,
+    // before `tidy` normalizes the ids and lets the first `main` claim settle which calendar the
+    // list calls main — a bogus public descriptor may not take that flag from the real main one,
+    // nor a tidied list's deduplication slot from an ordinary descriptor it stands in front of —
+    // and again below on the tidied list. Only an Exchange account has public folders to clash
+    // with: another server may name a calendar group like the label, and such a list is nobody's
+    // mirror (#1270, #1365 review).)
+    let exchange = s.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
+    let own_ids: HashSet<&str> = s
+        .mailbox
+        .calendars
+        .iter()
+        .filter(|calendar| calendar.origin.account == account && calendar.group != mailcraft_model::PUBLIC_GROUP)
+        .map(|calendar| calendar.origin.id.as_str())
+        .collect();
+    // (The public folders the owner has shown: a directory list describes them whether or not
+    // they are still picked, and a closed one must not be raised from the dead by a list read
+    // while its answer was on the way — the events merge asks the same question (#1270 review).)
+    let picks: HashSet<String> = s
+        .mailbox
+        .account(account)
+        .filter(|a| a.kind == mailcraft_model::AccountKind::Exchange)
+        .map(|a| a.opened_public.iter().filter(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar).map(|o| o.id.clone()).collect())
+        .unwrap_or_default();
+    // (The ordinary descriptors of the list itself count as the account's own too: a picked folder
+    // with no cached row yet has none to collide with, and `tidy` would keep whichever of two
+    // descriptors of one id came first — the stored calendar would then depend on the order the
+    // server listed them in (#1270 review).)
+    let incoming_own: HashSet<String> = download
+        .calendars
+        .iter()
+        .filter(|remote| mailcraft_model::clean_name(&remote.group).unwrap_or_default() != mailcraft_model::PUBLIC_GROUP)
+        .map(|remote| mailcraft_model::remote::key(&remote.id))
+        .collect();
+    let raw_kept = download.calendars.len();
+    download.calendars.retain(|remote| {
+        let id = mailcraft_model::remote::key(&remote.id);
+        !(exchange
+            && mailcraft_model::clean_name(&remote.group).unwrap_or_default() == mailcraft_model::PUBLIC_GROUP
+            && (remote.main || own_ids.contains(id.as_str()) || incoming_own.contains(&id) || !picks.contains(id.as_str())))
+    });
+    // (A descriptor refused on its way in says nothing of the id it named either: the list keeps
+    // its incompleteness from here, not only from the second refusal (#1270 review).)
+    let refused_before = download.calendars.len() < raw_kept;
     download.tidy();
     // Calendars opened by address (#70) come from the host, never from a server's list, and
     // only for an address the owner opened under this account.
@@ -3956,14 +4419,50 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     if let Some(owner) = s.mailbox.account(account).filter(|a| !a.is_shared()) {
         download.calendars.retain(|calendar| calendar.main || is_opened(&calendar.id) || !owner.hides_listed(calendar.owner.as_ref()));
     }
+    // (The same refusal again on the tidied list, where every id is normalized: a server that
+    // hands out one folder id twice — a public descriptor whose id stands for one of the
+    // account's own calendars here would turn that calendar read-only, and closing the pick
+    // would remove it with its events. Whatever the run checked, the own calendar stands here
+    // too; non-conflicting picks are untouched. And no public folder is ever the account's main
+    // calendar: a descriptor claiming both is read under the main calendar's empty id and would
+    // turn that calendar into a read-only mirror (#1365 review). This comes before the list is
+    // asked which calendar is its main one: a refused claim is no main, and the list then stands
+    // as one that never said — its ordinary descriptors are no reason to settle calendars the
+    // no-main policy would leave alone (#1270 review).)
+    let kept = download.calendars.len();
+    download.calendars.retain(|remote| {
+        !(exchange
+            && remote.group == mailcraft_model::PUBLIC_GROUP
+            && (remote.main || own_ids.contains(remote.id.as_str()) || !picks.contains(remote.id.as_str())))
+    });
+    if refused_before || download.calendars.len() < kept {
+        // (A refused descriptor leaves the list saying nothing about the id it named: taken whole,
+        // the sweep below would remove the own calendar standing there with its events — the very
+        // loss the refusal is there to prevent (#1270 review).)
+        download.complete = false;
+    }
     // A list that doesn't say which calendar is the main one can't be told from the calendar
     // that is here already (its events would come a second time, under another calendar's
-    // name): nothing is made of it.
-    if !none_listed && !download.calendars.iter().any(|calendar| calendar.main) {
-        return Ok(json!({"added": 0, "updated": 0, "removed": 0, "complete": false}));
+    // name): nothing of the account's own is made of it. The read-only calendars of the public
+    // folders are told apart by their group and their rights and stand on such a list — the run
+    // that brings them without a main calendar has one the owner picked and can't be waiting for
+    // the account's own (#1270 review). Such a list never removes anything.
+    let no_main = !none_listed && !download.calendars.iter().any(|calendar| calendar.main);
+    if no_main {
+        download
+            .calendars
+            .retain(|calendar| calendar.group == mailcraft_model::PUBLIC_GROUP && calendar.rights == Rights::Read && picks.contains(&calendar.id));
+        if download.calendars.is_empty() {
+            return Ok(json!({"added": 0, "updated": 0, "removed": 0, "complete": false}));
+        }
+        download.complete = false;
     }
     let mailbox = &mut s.mailbox;
     let (mut added, mut updated) = (0usize, 0usize);
+    // (Picks the list retired, and mirrors it took with them: a pick is a selection the list
+    // takes away even when the ordinary row beside it needs no word, and that change must move
+    // the revision for callers who run this outside the directory wrapper (#1270 review).)
+    let mut retired = 0usize;
     // (Listed calendars the mailbox had no room for: the list is then not taken whole.)
     let mut skipped = 0usize;
     let mut listed: HashSet<String> = HashSet::new();
@@ -3971,18 +4470,60 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         // The main one has no name of its own here: it is "the account's calendar".
         let named = if remote.main { String::new() } else { remote.id.clone() };
         let title = if remote.name.is_empty() { SERVER_CALENDAR.to_string() } else { remote.name.clone() };
+        // (A public folder is read-only, whatever rights a list carries beside a main calendar:
+        // the no-main filter's Read check only guards lists of public descriptors alone, and an
+        // Edit here would let local changes queue against a folder that never takes them
+        // (#1270 review).)
+        let rights = if exchange && remote.group == mailcraft_model::PUBLIC_GROUP { Rights::Read } else { remote.rights };
         listed.insert(named.clone());
-        let at = mailbox.calendars.iter().position(|calendar| calendar.origin.account == account && calendar.origin.id == named);
+        let mut at = mailbox.calendars.iter().position(|calendar| calendar.origin.account == account && calendar.origin.id == named);
+        // (The pick of a folder the list now calls an ordinary calendar is no pick of anything: it
+        // goes with the first ordinary descriptor whether or not a mirror was ever downloaded for
+        // it — left standing, every later run would ask for the folder as a public one and be
+        // refused again (#1270 review).)
+        let picked = exchange
+            && remote.group != mailcraft_model::PUBLIC_GROUP
+            && mailbox
+                .account(account)
+                .is_some_and(|a| a.opened_public.iter().any(|o| o.kind == mailcraft_model::PublicFolderKind::Calendar && o.id == remote.id));
+        if picked && !at.is_some_and(|place| mailbox.calendars.get(place).is_some_and(|row| row.group == mailcraft_model::PUBLIC_GROUP)) {
+            retired += usize::from(super::public_folders::forget(mailbox, account, &remote.id).is_ok());
+            at = mailbox.calendars.iter().position(|calendar| {
+                calendar.origin.account == account && calendar.origin.id == named && calendar.group != mailcraft_model::PUBLIC_GROUP
+            });
+        }
+        if exchange
+            && remote.group != mailcraft_model::PUBLIC_GROUP
+            && at.is_some_and(|place| mailbox.calendars.get(place).is_some_and(|row| row.group == mailcraft_model::PUBLIC_GROUP))
+        {
+            // (A cached public mirror of the very server id the list now calls an ordinary
+            // calendar: the mirror row must not be turned into that calendar in place. Its
+            // cached appointments outside the read window would sit on a row that no longer
+            // reads as a mirror — no longer read-only, and closing the pick would no longer
+            // sweep them, since the sweep only follows mirrors. The mirror goes here exactly as
+            // closing its pick would — by the server identity, the dead pick with it, and the
+            // closed account's own events by their account, never by the local number alone,
+            // which an own calendar can share and which would then lose its appointments and
+            // queued edits with the mirror (#1270, #1365 review).)
+            retired += usize::from(super::public_folders::forget(mailbox, account, &remote.id).is_ok());
+            // (Re-resolve as the branch above does: repair can leave the mirror and an ordinary
+            // row under one identity, and the list's descriptor belongs to the survivor —
+            // starting from nothing would make a second ordinary row for a calendar the mailbox
+            // already holds, and the complete-list sweep would keep both (#1270 review).)
+            at = mailbox.calendars.iter().position(|calendar| {
+                calendar.origin.account == account && calendar.origin.id == named && calendar.group != mailcraft_model::PUBLIC_GROUP
+            });
+        }
         if let Some(calendar) = at.and_then(|at| mailbox.calendars.get_mut(at)) {
             let color = remote.color.unwrap_or(calendar.color);
             let same = calendar.name == title
                 && calendar.color == color
                 && calendar.group == remote.group
-                && calendar.rights == remote.rights
+                && calendar.rights == rights
                 && calendar.owner == remote.owner;
             if !same {
                 (calendar.name, calendar.color, calendar.group) = (title, color, remote.group.clone());
-                (calendar.rights, calendar.owner) = (remote.rights, remote.owner.clone());
+                (calendar.rights, calendar.owner) = (rights, remote.owner.clone());
                 updated += 1;
             }
             // What its meetings may be held online with, when the list says (else: as it was).
@@ -4003,7 +4544,7 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
                 // Only the account's own calendar is ticked to begin with.
                 visible: remote.main || own.is_some_and(|o| o.ticked),
                 origin,
-                rights: remote.rights,
+                rights,
                 owner: remote.owner.clone(),
                 group: remote.group.clone(),
                 online_providers: remote.online_providers.clone(),
@@ -4015,7 +4556,7 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         }
     }
     // What the server no longer lists: never the main one, and only when the list is all of it.
-    let gone: Vec<Id> = if download.complete {
+    let gone_rows: Vec<(Id, Id, String)> = if download.complete {
         // (One opened by address goes only when the owner removes it: a list that hasn't it, for
         // a calendar that couldn't be read just now, takes nothing away. And one from the account's
         // calendar server (#209) is never on this list: that server's own says when it goes.)
@@ -4025,24 +4566,59 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
                 && !listed.contains(&calendar.origin.id)
                 && !is_opened(&calendar.origin.id)
                 && !from_dav(mailbox, calendar)
+                // (A public mirror stands or goes by the owner's pick, not by this list: a
+                // complete list of the account's own calendars says nothing about the public
+                // folders, and would remove a mirror restored by Undo mid-run — the request it
+                // answers was made before the pick was there. Mirrors leave by closing the pick,
+                // by the repair of a clamped one, or by a collision that says the id is the
+                // account's own (#1365 review).)
+                && !(exchange && calendar.group == mailcraft_model::PUBLIC_GROUP)
         };
-        mailbox.calendars.iter().filter(followed).map(|calendar| calendar.id).collect()
+        // (The rows by their identity: a public mirror can share the local number the repair left
+        // it on, and the removal must not take the sharer's row down with the listed one.)
+        mailbox.calendars.iter().filter(followed).map(|calendar| (calendar.id, calendar.origin.account, calendar.origin.id.clone())).collect()
     } else {
         Vec::new()
     };
+    let gone: Vec<Id> = gone_rows.iter().map(|(id, _, _)| *id).collect();
     let mut dropped: Vec<Dropped> = Vec::new();
     if !gone.is_empty() {
         // (The calendars go first: a mailbox with as many calendars as it may have then has room
-        // for one of its own to keep what wasn't sent.)
-        mailbox.calendars.retain(|calendar| !gone.contains(&calendar.id));
-        dropped = keep_unsent(mailbox, account, &gone);
-        let events: Vec<Id> = mailbox.events.values().filter(|event| gone.contains(&event.calendar)).map(|event| event.id).collect();
+        // for one of its own to keep what wasn't sent. Only the named rows go — the filter above
+        // already kept public mirrors out, and a removal by the number alone would take a mirror
+        // sharing it back in (#1270 review).)
+        // (The mirror stays out of the removal's predicate as it does of the candidates': a
+        // repaired file can hold a picked mirror and an ordinary row under one number, account
+        // and remote id, and the three marks alone would take both (#1270 review).)
+        mailbox.calendars.retain(|calendar| {
+            (exchange && calendar.group == mailcraft_model::PUBLIC_GROUP)
+                || !gone_rows.iter().any(|(id, acc, oid)| calendar.id == *id && calendar.origin.account == *acc && calendar.origin.id == *oid)
+        });
+        // (Nothing on a number a surviving row still claims is moved or dropped: an event
+        // naming the shared number may be the survivor's own, and carrying it off to a local
+        // calendar with its queued change would hand the survivor an edit it never made
+        // (#1270 review).)
+        let survivors: std::collections::HashSet<Id> = mailbox.calendars.iter().map(|calendar| calendar.id).collect();
+        let movable: Vec<Id> = gone.iter().copied().filter(|id| !survivors.contains(id)).collect();
+        dropped = keep_unsent(mailbox, account, &movable);
+        // (Events leave only where no surviving row still claims the number the removal took: a
+        // sharer's events naming it may be its own, and an ambiguous owner is no licence to
+        // delete (#1270 review).)
+        let events: Vec<Id> = mailbox
+            .events
+            .values()
+            .filter(|event| gone.contains(&event.calendar) && !survivors.contains(&event.calendar))
+            .map(|event| event.id)
+            .collect();
         for id in events {
             let _ = mailbox.remove_event(id);
         }
         dropped.extend(tidy_changes(mailbox));
     }
-    settle_calendars(mailbox);
+    // (A list of public calendars alone says nothing of the others: none of them is tidied away.)
+    if !no_main {
+        settle_calendars(mailbox);
+    }
     let before = s.mailbox.account(account).map(|a| a.opened_calendars.clone());
     // A Microsoft 365 group opened by its address (#2353): its id is kept with the address, and
     // its calendar is read at the group from now on, without asking at the address again.
@@ -4057,7 +4633,7 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     }
     let about_opened = super::calendar_opened::after_list(s, account, &download.refused);
     let changed_list = s.mailbox.account(account).map(|a| a.opened_calendars.clone()) != before;
-    if added + updated + gone.len() > 0 || changed_list {
+    if added + updated + gone.len() + retired > 0 || changed_list {
         s.mailbox_changed();
     }
     Ok(json!({
@@ -4228,22 +4804,45 @@ fn apply_favorites_command(s: &mut Session, v: &Value) -> CmdResult {
     apply_favorites(s, &download_of::<FavoritesDownload>(v)?)
 }
 
-/// The series of an account that the mailbox expects to happen between `from` and `to` (Unix
-/// seconds) in the server's calendar `calendar` (empty: the main one), by what the server calls
-/// them: for a host to ask about by name when a download of the stretch brings nothing of them.
-pub fn expected_series(s: &Session, account: Id, calendar: &str, from: Timestamp, to: Timestamp) -> Vec<String> {
+/// The series of `account` that the mailbox expects to happen between `from` and `to` (Unix
+/// seconds) in the calendar rows `rows`, by what the server calls them: for a host to ask about
+/// by name when a download of the stretch brings nothing of them. Rows that share one ask
+/// collect together here, so their series stand in event order across the rows before duplicates
+/// drop and the cap falls — a row that fills the list must not push another row's earlier series
+/// past the host's own cap (#1270 review round 29).
+pub fn expected_series_rows(s: &Session, account: Id, rows: &[Id], from: Timestamp, to: Timestamp) -> Vec<String> {
     let offset_at = offset_of(s);
     let day = |instant: Timestamp| DateTime::from_timestamp(instant, offset_at(instant)).date;
     let (first, last) = (day(from), day(to));
-    let here: Vec<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == calendar).map(|c| c.id).collect();
     let expected = |event: &&std::sync::Arc<Event>| {
         event.origin.account == account
             && !event.origin.id.is_empty()
             && event.recurrence.is_some()
-            && here.contains(&event.calendar)
+            && rows.contains(&event.calendar)
             && !event.occurrences_in(first, last, &offset_at).is_empty()
     };
-    s.mailbox.events.values().filter(expected).map(|event| event.origin.id.clone()).take(MAX_SERIES).collect()
+    let mut out: Vec<String> = Vec::new();
+    // (A set beside the list: `out.contains` walks every name kept so far for every event, and
+    // this runs over the whole mailbox for Graph and JMAP asks as well as EWS ones (#1270
+    // review). The list keeps its order: first occurrence wins, as before.)
+    let mut named: std::collections::HashSet<&str> = Default::default();
+    for event in s.mailbox.events.values().filter(expected) {
+        let id = event.origin.id.as_str();
+        if named.insert(id) {
+            out.push(id.to_owned());
+            if out.len() >= MAX_SERIES {
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// One row's expected series, by what the server calls them; see [`expected_series_rows`]. One
+/// row's series, never every row of the same server id: an ordinary calendar and a public mirror
+/// can answer to one id, and each read asks about the row it reads (#1270 review).
+pub fn expected_series(s: &Session, calendar: &Calendar, from: Timestamp, to: Timestamp) -> Vec<String> {
+    expected_series_rows(s, calendar.origin.account, &[calendar.id], from, to)
 }
 
 /// The download in a command's parameters.

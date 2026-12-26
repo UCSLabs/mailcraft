@@ -160,7 +160,8 @@ fn day_said(w: Dated, d: Date) -> String {
 fn calendars(s: &Session, v: &Value) -> Result<(Vec<Id>, Option<String>), CmdError> {
     match p::id_strict(v, "calendar")? {
         Some(id) => {
-            let c = s.mailbox.calendar(id).ok_or_else(|| failed!("no calendar with id {id}", id))?;
+            let own = s.mailbox.calendars.iter().find(|c| c.id == id && remote::is_own_calendar(&s.mailbox, c));
+            let c = own.or_else(|| s.mailbox.calendar(id)).ok_or_else(|| failed!("no calendar with id {id}", id))?;
             if !remote::is_own_calendar(&s.mailbox, c) {
                 return Err(fail("only your own calendars can be put in a message"));
             }
@@ -186,12 +187,12 @@ impl Summary {
             Some(d) => d.as_str().and_then(Detail::parse).ok_or_else(|| bad("`detail` is availability, limited or full"))?,
         };
         let (shown, name) = calendars(s, v)?;
-        let here = remote::offset_of(s);
+        let (here, own) = (remote::offset_of(s), remote::owns_events(&s.mailbox));
         let mut occurrences: Vec<(mailcraft_model::Occurrence, &Event)> = s
             .mailbox
             .events
             .values()
-            .filter(|e| shown.contains(&e.calendar) && !e.cancelled)
+            .filter(|e| shown.contains(&e.calendar) && !e.cancelled && own(e))
             .flat_map(|e| e.occurrences_in(from, to, &here).into_iter().map(move |o| (o, e.as_ref())))
             // (An appointment that ends as the first day starts is not on it.)
             .filter(|(o, _)| o.end > DateTime::at_midnight(from) || o.start >= DateTime::at_midnight(from))

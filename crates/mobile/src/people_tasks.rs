@@ -35,19 +35,23 @@ fn folder_kind(owner: &FolderOwner) -> &'static str {
         FolderOwner::Own => "own",
         FolderOwner::Mailbox(_) => "mailbox",
         FolderOwner::Person(_) => "person",
+        FolderOwner::Public => "public",
     }
 }
 
 /// What the card calls a contacts folder of `account` named `name`: with whose it is in brackets
-/// (the account's address, or the shared mailbox's); one a person shared goes by its own name.
+/// (the account's address, or the shared mailbox's — a public folder's with the account it was
+/// opened under, since two accounts can open one alike); one a person shared goes by its own name.
 fn folder_name(mailbox: &Mailbox, account: Id, name: &str, owner: &FolderOwner) -> String {
     let whose = match owner {
-        FolderOwner::Own => mailbox.account(account).map(|a| a.email.as_str()).unwrap_or_default(),
-        FolderOwner::Mailbox(address) => address,
-        FolderOwner::Person(_) => "",
+        FolderOwner::Own => mailbox.account(account).map(|a| a.email.clone()).unwrap_or_default(),
+        // (And by its server where two accounts have one address, CodeRabbit on #3243.)
+        FolderOwner::Public => mailbox.account(account).map(|a| mailcraft_engine::cmd::public_folders::named(mailbox, a)).unwrap_or_default(),
+        FolderOwner::Mailbox(address) => address.clone(),
+        FolderOwner::Person(_) => String::new(),
     };
     let name = text::clip(name, MAX_NAME);
-    if whose.is_empty() { name } else { format!("{name} ({})", text::clip(whose, MAX_ADDRESS)) }
+    if whose.is_empty() { name } else { format!("{name} ({})", text::clip(&whose, MAX_ADDRESS)) }
 }
 
 fn folder_record(mailbox: &Mailbox, f: &ContactFolder) -> ContactFolderRecord {

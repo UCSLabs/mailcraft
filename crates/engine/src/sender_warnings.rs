@@ -7,7 +7,7 @@
 //!
 //! The known correspondents are the contacts' addresses and whoever mail in Sent Items or the
 //! Outbox went to. The same set says whose pictures sender images may ask for
-//! ([`Session::knows`]).
+//! ([`Session::knows`]). The public folders' address books (#1263) are left out: others write there.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -36,6 +36,9 @@ struct Known {
     /// The contacts read, and their addresses with their names. Holding them makes any change to
     /// one a new one (`Arc::make_mut`), so comparing them with the mailbox's finds what changed.
     contacts: BTreeMap<Id, Arc<Contact>>,
+    /// The public folders' address books they were read with: whoever may write to one may add a
+    /// contact, so its contacts are nobody the owner is known to know.
+    public: HashSet<(Id, Id)>,
     of_contacts: HashSet<String>,
     contact_names: Vec<(String, String)>,
     /// Whoever mail in Sent Items or the Outbox went to (by address alone: the name the owner
@@ -86,11 +89,14 @@ impl Known {
         }
         let same = self.contacts.len() == mailbox.contacts.len()
             && self.contacts.iter().zip(&mailbox.contacts).all(|((was, kept), (id, now))| was == id && Arc::ptr_eq(kept, now));
-        if fresh || !same {
+        let public = mailbox.public_books();
+        if fresh || !same || public != self.public {
             self.contacts = mailbox.contacts.clone();
+            self.public = public;
             self.contact_names = self
                 .contacts
                 .values()
+                .filter(|c| !self.public.contains(&(c.folder, c.origin.account)))
                 .flat_map(|c| {
                     let name = c.name();
                     c.emails.iter().map(move |e| (e.value.trim().to_lowercase(), name.clone()))

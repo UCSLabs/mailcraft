@@ -2604,7 +2604,10 @@ fn every_calendar_of_the_account_is_a_calendar_here() {
     );
     push_done(&mut s, account);
     assert_eq!(s.mailbox.event(gym["id"].as_u64().unwrap()).map(|e| e.origin.id.clone()), Some("made-0".to_string()));
-    let expected = |s: &Session, calendar: &str, from: Timestamp, to: Timestamp| super::expected_series(s, account, calendar, from, to);
+    let expected = |s: &Session, calendar: &str, from: Timestamp, to: Timestamp| {
+        let row = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == calendar).unwrap();
+        super::expected_series(s, row, from, to)
+    };
     assert_eq!(expected(&s, "cal-team", at(2026, 10, 1, 0, 0), at(2026, 11, 1, 0, 0)), ["made-0"]);
     assert!(expected(&s, "", at(2026, 10, 1, 0, 0), at(2026, 11, 1, 0, 0)).is_empty());
     assert!(expected(&s, "cal-team", at(2026, 11, 1, 0, 0), at(2026, 12, 1, 0, 0)).is_empty(), "three times, and over by November");
@@ -2988,6 +2991,68 @@ fn an_event_of_another_calendar_is_sent_through_that_calendar() {
     assert!(ops(&s, account).iter().any(|op| op.remote == "e-1" && op.calendar.is_empty()));
 }
 
+/// An appointment in a calendar of this computer that names the account and is on no server is no copy
+/// of itself: it goes up, and isn't removed as one the server has (CodeRabbit on #3243).
+#[test]
+fn an_appointment_that_names_the_account_is_not_taken_for_its_own_copy() {
+    let (mut s, account, _, _, server) = served();
+    let local = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).map(|c| c.id).unwrap();
+    let new = json!({"title": "Only here", "start": "2026-10-20T09:00", "end": "2026-10-20T10:00", "calendar": local});
+    let id = run(&mut s, "calendar.new", new)["id"].as_u64().unwrap();
+    s.mailbox.event_mut(id).unwrap().origin.account = account;
+    run(&mut s, "calendar.moveToAccount", json!({"send": false}));
+    assert_eq!(s.mailbox.event(id).map(|e| e.calendar), Some(server), "the only copy stands, in the account's calendar");
+    assert!(ops(&s, account).iter().any(|op| op.kind == EventChangeKind::Create && op.event == id), "and goes up");
+}
+
+/// The account's copy of an appointment is one its server has. One in a public folder isn't the
+/// owner's, and one that only names the account is on no server: neither makes the owner's go when it
+/// is moved to the account.
+#[test]
+fn only_what_the_accounts_server_has_stands_for_an_appointment_that_is_moved() {
+    for public in [true, false] {
+        let (mut s, account, _, _, server) = served();
+        let local = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).map(|c| c.id).unwrap();
+        let new = json!({"title": "Team meeting", "start": "2026-10-20T10:00", "end": "2026-10-20T11:00", "calendar": local});
+        let mine = run(&mut s, "calendar.new", new)["id"].as_u64().unwrap();
+        let mut other = s.mailbox.event(mine).unwrap().clone();
+        other.origin.account = account;
+        if public {
+            s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+            (other.calendar, other.origin.id) = (9_001, "pf-ev".into());
+            let origin = Origin { account, id: "pf-t".into(), ..Default::default() };
+            let group = mailcraft_model::PUBLIC_GROUP.into();
+            s.mailbox.calendars.push(mailcraft_model::Calendar { id: 9_001, name: "Team".into(), group, origin, ..Default::default() });
+        } else {
+            // (People are invited to that one, so it stays here.)
+            other.attendees = vec![mailcraft_model::Attendee { address: Address::new("Bo", "bo@example.org"), ..Default::default() }];
+        }
+        s.mailbox.add_event(other).unwrap();
+        run(&mut s, "calendar.moveToAccount", json!({"send": false}));
+        assert_eq!(s.mailbox.event(mine).map(|e| e.calendar), Some(server), "public: {public}");
+    }
+}
+
+/// A damaged file can leave a public folder's calendar under the number of one on this computer: what the
+/// folder holds isn't made in the owner's calendar, and nobody is invited to it in their name.
+#[test]
+fn a_public_folders_meeting_under_a_local_calendars_number_is_not_moved_to_the_account() {
+    let (mut s, account, _, _, _) = served();
+    let local = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).map(|c| c.id).unwrap();
+    s.mailbox.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+    let origin = Origin { account, id: "pf-t".into(), ..Default::default() };
+    let group = mailcraft_model::PUBLIC_GROUP.into();
+    s.mailbox.calendars.push(mailcraft_model::Calendar { id: local, name: "Team".into(), group, origin, ..Default::default() });
+    let attendees = vec![Attendee { address: Address::new("Bo", "bo@example.org"), ..Default::default() }];
+    let origin = Origin { account, id: "pf-ev".into(), ..Default::default() };
+    let theirs = Event { calendar: local, title: "Team meeting".into(), attendees, origin, ..Default::default() };
+    let theirs = s.mailbox.add_event(theirs).unwrap();
+    let before = s.mailbox.event(theirs).cloned();
+    run(&mut s, "calendar.moveToAccount", json!({"send": true}));
+    assert_eq!(s.mailbox.event(theirs).cloned(), before);
+    assert!(s.mailbox.event_changes.iter().all(|c| c.event != theirs), "{:?}", s.mailbox.event_changes);
+}
+
 #[test]
 fn what_is_only_on_this_computer_says_so_and_can_be_moved_to_the_account() {
     // The sample's own events, beside a server calendar that has two.
@@ -3173,4 +3238,23 @@ fn a_calendar_that_goes_keeps_what_was_not_sent_yet_on_this_computer() {
     }
     super::apply_calendars(&mut s, &list(vec![entry("cal-main", true)])).unwrap();
     assert!(s.mailbox.event(made).is_some_and(|kept| kept.origin.is_local() && s.mailbox.calendar(kept.calendar).is_some()));
+}
+
+/// The Graph server lists a group of the very name the label reserves for public folders: its
+/// row is an ordinary calendar, made once — a repeated download reuses it instead of adding a
+/// calendar on every refresh (#1270 review round 21).
+#[test]
+fn a_group_named_like_the_public_ones_reuses_its_row_across_downloads() {
+    let (mut s, account) = session();
+    let download = EventsDownload {
+        calendar: "cal-shared".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        events: vec![remote("e-one", "Shared", at(2026, 10, 12, 13, 0), 30)],
+        ..october(account, Vec::new())
+    };
+    apply_events(&mut s, &download).unwrap();
+    apply_events(&mut s, &download).unwrap();
+    let rows: Vec<Id> = s.mailbox.calendars.iter().filter(|c| c.origin.account == account && c.origin.id == "cal-shared").map(|c| c.id).collect();
+    assert_eq!(rows.len(), 1, "the second download reused the row: {rows:?}");
+    assert_eq!(s.mailbox.events.values().filter(|e| e.origin.id == "e-one").count(), 1, "and did not double the appointment");
 }

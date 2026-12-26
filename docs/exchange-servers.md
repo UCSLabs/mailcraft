@@ -8,6 +8,47 @@ yet). This page says what has been seen
 working on servers other than Microsoft's, one at a time, and what has not. Everything here was
 tried with made-up mail on a server running on the same computer; no real mailbox was used.
 
+The calendars and address books of the organisation's public folders (#1263) are listed only when
+the owner asks for the list (Public Folders, on the Calendar's and People's Home tabs): the next
+Send/Receive, a whole one that also sends what is waiting, as the window says,
+walks the public folder tree from its top one level at a time (`FindFolder`, `Shallow`,
+within caps on the folders, the depth and the requests) and keeps the folders whose class is a
+calendar or an address book, with the names of the folders they lie in; the listing is kept on this
+computer only. The calendars and address books the owner ticks (at most 20 together) are read at
+each Send/Receive beside the account's own, read-only, listed under Public Folders; nothing in them
+is written, nothing in a calendar is reminded of or put in a calendar summary for a message, and a
+meeting's copy in one is never the one an answer or a cancellation goes to. A public calendar is
+read from three months back to a year ahead at a Send/Receive, with the stretch on screen added when
+both together stay under two years (a month further away is read alone); when the calendar is read
+by itself as the owner moves (#1274), a public calendar is read for the same days as the account's
+own. A public address book is read as the account's own are: whole at each Send/Receive, a contact
+that a listing of several pages leaves out asked for by its own id before it goes from here. The
+public address books have places of their own beside the account's 250 contacts folders, and room of
+their own beside the account's contacts in what one Send/Receive holds: books too big for it are
+read in part, the same part each time while nothing changes, which is said, and nothing is taken for
+gone because it wasn't read. Its contacts aren't the owner's own: they bring no pictures in mail
+from contacts, make no sender a known one, Check Names puts none in unasked, and Add to Contacts
+makes a contact of the owner's own beside them. A contact made here that lies in a public book, or
+one of another account, stays when the book is taken off. An older version of MailCraft that opens
+such a mailbox doesn't know the ticks and drops them when it saves: a public calendar goes with the
+next whole list of the account's calendars, until which it is taken for one of the account's and may
+be reminded of or put in a calendar summary for a message, and the contacts of a public address book
+are kept as contacts on this computer, the owner's own from then on, which this version then shows
+beside the book when it is ticked again. That version writes down nothing of where they came from,
+so they count as contacts of the owner's in this one too (for pictures, sender warnings and Check
+Names) until they are deleted. To go back to an older version, first untick the public calendars and
+address books in the Public Folders window (hiding a calendar in the calendar list is not enough)
+and save the mailbox. Requests about the public folder tree carry the `X-AnchorMailbox` and
+`X-PublicFolderMailbox` routing headers, and requests about a ticked folder's items those of the
+mailbox that holds them, when the server says where they are. Autodiscover is asked at the host of
+the account's Exchange Web Services address and nowhere else: `GetUserSettings` for the hierarchy's
+two values, then the folder's replica list and a second Autodiscover request for its items. A server
+that doesn't say is asked without the headers; one that is busy and says for how long is waited for
+first. The routing has been tried against the stand-in server only. A public folder tree, or a
+ticked folder, that turns down a sign-in the same run's other requests were answered with fails the
+listing, or the reading of the ticked folders, only: the password is kept and the rest of the run
+goes on.
+
 ## Grommunio
 
 **Seen:** Grommunio's own container deployment, Gromox 3.13.33 (October 2026), one domain, three
@@ -68,6 +109,26 @@ a calendar other than the main one, a series deleted on the server, and any of i
 Exchange Server. Notes or people that MailCraft keeps only in part (notes longer than it keeps,
 somebody with no address it can write back) are never written back; that was tried only against
 made-up answers.
+
+### Address books (own books, #1270)
+
+An Exchange server account's own address books are read from the server's contacts folders. A
+listing of several pages can step over a contact that is still there, so a contact the listing
+leaves out is not taken for deleted: it is asked for under its own id first, and only the
+server's own "not found" for that id removes the copy. An answer that speaks of other ids, or in
+another order, settles nothing and the rows are asked again one at a time. A run makes a capped
+number of these lookups, shared by the account's books and going round them from one refresh to
+the next; a book whose lookups are all refused stops asking for the rest of the run.
+A book's window moves on by the number of contacts it asked about: contacts removed from the book
+meanwhile can make the next window pass over as many, which a later turn of the window reaches.
+A new contact whose answer was lost waits for a whole read of its book to say whether the server
+made it; when no read of the book stands whole for a day (a book whose listing leaves out more
+contacts than a refresh can ask about), it is sent again, as for a JMAP account, and may then be
+made twice.
+
+**Not tried:** all of this ran only against made-up answers of an in-process stand-in server,
+never against an Exchange Server; a run against the owner's Exchange Server 2019 is still to
+come.
 
 ## Exchange Server 2019
 
@@ -181,7 +242,8 @@ server, with the numbers published on #964; the stand-in's tests reproduce what 
 ## Not yet tried
 
 Exchange Server Subscription Edition, SmarterMail, changes sent up, sending and the calendar against Exchange Server itself, NTLM against a real server, Kerberos
-and modern sign-in (not built), a shared mailbox, and Autodiscover from an address.
+and modern sign-in (not built), a shared mailbox, Autodiscover from an address, and the public
+folders' routing against a real organisation.
 
 ## Revision history
 

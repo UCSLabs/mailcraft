@@ -627,3 +627,71 @@ fn an_undo_that_a_zone_move_after_the_gate_makes_take_an_event_is_refused_to_an_
         assert_eq!(title(&s, first).as_deref(), Some("Budget review"), "{allow:?}");
     }
 }
+
+/// A run between the step and the undo can take a server's calendar away and recover an
+/// appointment whose edit still waits to go up onto a calendar of the mailbox's own: the undo
+/// carries that calendar and appointment across before it counts capacity — freeing a slot must
+/// not delete the only copy of the owner's unsent work (#1270 review round 26).
+#[test]
+fn undo_carries_a_recovered_appointment_and_its_calendar_over_a_full_table() {
+    use mailcraft_model::remote::{CalendarsDownload, RemoteCalendar};
+    let (mut s, account, first, second) = served();
+    // (A second ordinary calendar of the account, as its server lists it, and the appointment
+    // standing on it: the inventory below will omit just this one.)
+    crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![
+                RemoteCalendar { id: "cal-main".into(), name: String::new(), main: true, ..Default::default() },
+                RemoteCalendar { id: "cal-b".into(), name: "Second".into(), ..Default::default() },
+            ],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let other = s.mailbox.calendars.iter().find(|c| c.origin.account == account && c.origin.id == "cal-b").unwrap().id;
+    s.mailbox.event_mut(second).unwrap().calendar = other;
+    s.mailbox_changed();
+    // (An edit that waits to go up.)
+    run(&mut s, "calendar.edit", json!({"id": second, "title": "Dentist II"}));
+    // (A file may hold a fuller table than a merge fills — calendars of this computer's own,
+    // which no server list takes away.)
+    let mut spare = 900u64;
+    while s.mailbox.calendars.len() <= crate::cmd::remote::MAX_CALENDARS {
+        s.mailbox.calendars.push(mailcraft_model::Calendar { id: spare, name: format!("Spare {spare}"), ..Default::default() });
+        spare += 1;
+    }
+    s.mailbox_changed();
+    // (The step to undo: it touches the other appointment alone.)
+    run(&mut s, "calendar.edit", json!({"id": first, "title": "Budget II"}));
+    // (What the run between did: the server's list no longer has the calendar, and recovery
+    // moved the appointment with the waiting edit onto one of the mailbox's own — its server's
+    // name taken off and the unsent note dropped, as `keep_unsent` does (#1270 review
+    // round 29).)
+    crate::cmd::remote::apply_calendars(
+        &mut s,
+        &CalendarsDownload {
+            account,
+            complete: true,
+            calendars: vec![RemoteCalendar { id: "cal-main".into(), name: String::new(), main: true, ..Default::default() }],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let recovered = s.mailbox.event(second).unwrap().calendar;
+    assert_ne!(recovered, other, "recovery moved the appointment off the gone calendar");
+    assert!(s.mailbox.event(second).is_some_and(|e| e.origin.id.is_empty()), "and took the gone server's name off it");
+    run(&mut s, "edit.undo", json!({}));
+    assert!(s.mailbox.event(second).is_some(), "the recovered appointment with the unsent edit survives the undo");
+    assert_eq!(s.mailbox.event(second).unwrap().calendar, recovered, "…on the calendar it was recovered onto");
+    assert!(s.mailbox.calendars.iter().any(|c| c.id == recovered), "and that calendar came across with it");
+    assert_eq!(title(&s, first).as_deref(), Some("Budget review"), "the undone edit is back");
+    assert_eq!(title(&s, second).as_deref(), Some("Dentist II"), "the waiting title the recovery carried across survived the undo too");
+    assert!(
+        !ops(&s, account).iter().any(|(_, remote)| remote == "e-2"),
+        "the note recovery dropped does not come back over the undo: {:?}",
+        ops(&s, account)
+    );
+}

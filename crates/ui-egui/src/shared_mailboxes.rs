@@ -131,6 +131,7 @@ impl MailApp {
             return Err(tl!("This build can't connect to Microsoft").to_string());
         }
         self.services.sync_cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        self.sync_stopped = false;
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let opening = self.session.openings();
         let rx = self.hand_graph(account, ask)?;
@@ -144,6 +145,7 @@ impl MailApp {
             self.session.driver.sending.allowed(account);
         }
         self.sync_run = Some((account, None, false, quiet));
+        self.sync_stopped = false;
         self.graph_rx = Some((account, quiet, false, opening, rx));
         self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
         self.session.sync_status = tl!("Sending and receiving…").to_string();

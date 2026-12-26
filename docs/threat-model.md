@@ -121,7 +121,8 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   ASCII only and letter case aside, never a lookalike or another address at its domain;
   `reading::remote::from_contact`; the server's word below is for the sender's domain, not the
   mailbox, so whoever may send authenticated mail for a contact's domain can write the contact's
-  address, and File › Options says the switch trusts no more than that; and not a contact an
+  address, and File › Options says the switch trusts no more than that; not a contact of a public
+  folder's address book (#1263), where others may add whom they like; and not a contact an
   agent made or gave an address to: `people.new`, `people.edit`, `people.fromMessage` and a vCard
   or .pst import are safe for agents, so the engine marks what they add (`Contact::by_agent`,
   `agent::mark_agent_contacts`, whatever the command, `file.open` with `data` included, and a
@@ -278,7 +279,9 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   `crates/model/src/sender_warnings.rs`; the known correspondents are gathered in
   `crates/engine/src/sender_warnings.rs`. What they rely on: the server's verdict (a server that
   writes none, or a message from a file, gives no failed check: MailCraft does no DNS, DKIM or SPF
-  of its own); the owner's contacts and Sent Items (an attacker who was once written to is known
+  of its own); the owner's contacts (without the public folders' address books, `Mailbox::public_books`;
+  an older version that saves the mailbox turns those into contacts of the owner's, with nothing
+  left to tell them by, `docs/exchange-servers.md`) and Sent Items (an attacker who was once written to is known
   for lookalikes; for names only contacts and the owner's own count, since a name the owner wrote
   is not the correspondent's word); a short look-alike table and a short public-suffix list (a
   lookalike they miss is not caught; neither makes a known domain look strange). A public mail
@@ -454,7 +457,8 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   (`crates/net/src/oauth.rs`).
 - **An address list is a server's word, read as hostile** (#1262). Check Names asks an Exchange
   server account's address list (`ResolveNames`, the directory alone) only on the owner's press,
-  and only for the names typed that the contacts don't settle: at most ten, each one line of at
+  and only for the names typed that the contacts don't settle (a contact that only a public folder's
+  address book has, #1263, never settles one: it is a choice for the owner): at most ten, each one line of at
   most 256 characters; People's Address Book asks it for what the owner types in its search box,
   one text at a time, once typing pauses, and lets go of a look-up that what is typed has passed.
   Of each answer at most 100 people are read, each a name, an SMTP address that has one `@` and

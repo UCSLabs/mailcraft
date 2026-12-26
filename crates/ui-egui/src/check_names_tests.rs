@@ -329,3 +329,31 @@ fn ctrl_k_in_the_to_line_checks_names() {
     h.run_steps(4);
     assert_eq!(asked.lock().unwrap().len(), 1, "looked up; status {:?}", status(h.state()));
 }
+
+/// Somebody only a public folder's address book has, where others may add whom they like, is asked
+/// about by themselves, and the dialog says where they are from (#3243).
+#[test]
+fn a_person_only_a_public_book_has_is_asked_about() {
+    use mailcraft_model::contact_sync::{ContactFolder, FolderOwner};
+    let (mut app, account, _) = writing("zelda");
+    let mailbox = &mut app.session.mailbox;
+    mailbox.contact_folders.push(ContactFolder { id: 9_000, account, remote: "pf-1".into(), owner: FolderOwner::Public, ..Default::default() });
+    mailbox.add_contact(mailcraft_model::Contact {
+        display_name: "Zelda Outside".into(),
+        emails: vec![mailcraft_model::Labeled::new("work", "zelda@outside.example")],
+        folder: 9_000,
+        origin: mailcraft_model::Origin { account, id: "c-1".into(), ..Default::default() },
+        ..Default::default()
+    });
+    app.run("compose.checkNames", json!({})).unwrap();
+    app.poll_resolving();
+    let mut h = window(app);
+    h.run_steps(3);
+    assert_eq!(to_line(h.state()), "zelda");
+    h.get_by_label("The only match found for \"zelda\" is in a public address book. Is this who you mean?");
+    let Some(Dialog::NameChoice(choice)) = &h.state().dialog else { panic!("no question") };
+    assert_eq!(choice.names[0].1.iter().map(crate::check_names::second_line).collect::<Vec<_>>(), ["Public address book"]);
+    h.get_by_label("OK").click();
+    h.run_steps(3);
+    assert_eq!(to_line(h.state()), "Zelda Outside <zelda@outside.example>");
+}

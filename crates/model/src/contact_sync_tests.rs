@@ -850,3 +850,44 @@ fn a_kept_entry_is_held_out_by_two_when_the_server_lets_two_places_go_at_once() 
     let held = hold_graph_overflow(&fresh, &old, sent);
     assert_eq!(numbers(&held), ["+1 555 0101", "+1 555 0102", "+1 555 0103"], "the mobile number doesn't go back");
 }
+
+/// The public folders' address books have places of their own (#1263): an account whose folders are
+/// all taken still has room for each public folder shown, a load keeps both, and more public ones
+/// than can be shown are cut without costing the account one of its others.
+#[test]
+fn public_address_books_have_places_beside_a_full_account() {
+    let mut mb = Mailbox::default();
+    let account = mb.add_account(Account { email: "ada@example.org".into(), kind: crate::AccountKind::Exchange, ..Default::default() });
+    let own = |n: usize| ContactFolder { account, remote: format!("f-{n}"), name: format!("Own {n}"), ..Default::default() };
+    let public =
+        |n: usize| ContactFolder { account, remote: format!("pf-{n}"), name: format!("Book {n}"), owner: FolderOwner::Public, ..Default::default() };
+    for n in 0..crate::MAX_PUBLIC_FOLDERS {
+        assert!(mb.add_contact_folder(public(n)).is_some());
+        mb.account_mut(account).unwrap().opened_public.push(crate::PublicFolder {
+            id: format!("pf-{n}"),
+            name: format!("Book {n}"),
+            kind: crate::PublicFolderKind::Contacts,
+        });
+    }
+    for n in 0..MAX_CONTACT_FOLDERS {
+        assert!(mb.add_contact_folder(own(n)).is_some());
+    }
+    assert!(mb.add_contact_folder(own(MAX_CONTACT_FOLDERS)).is_none() && mb.add_contact_folder(public(crate::MAX_PUBLIC_FOLDERS)).is_none());
+    let said = mb.clone().repair();
+    assert!(said.is_empty(), "a file with both full is whole: {said:?}");
+    // One a file holds twice, under two numbers: one row is kept, and every other book its place.
+    // The second row's cached contact goes with it, as the next refresh reads the book whole; one
+    // made here that lies in it stays, on this computer.
+    let id = mb.alloc_id();
+    mb.contact_folders.insert(1, ContactFolder { id, ..public(0) });
+    let cached = mb.add_contact(Contact { folder: id, origin: Origin { account, id: "c-1".into(), ..Default::default() }, ..Default::default() });
+    let mine = mb.add_contact(Contact { folder: id, origin: Origin { account, ..Default::default() }, ..Default::default() });
+    mb.repair();
+    let books: std::collections::HashSet<&str> =
+        mb.contact_folders.iter().filter(|f| f.owner == FolderOwner::Public).map(|f| f.remote.as_str()).collect();
+    assert_eq!(books.len(), crate::MAX_PUBLIC_FOLDERS, "no book lost its place to the other's second row");
+    assert!(mb.contact(cached).is_none());
+    assert_eq!(mb.contact(mine).map(|c| (c.folder, c.origin.account)), Some((0, 0)));
+    let count = |public: bool| mb.contact_folders.iter().filter(|f| (f.owner == FolderOwner::Public) == public).count();
+    assert_eq!((count(true), count(false)), (crate::MAX_PUBLIC_FOLDERS, MAX_CONTACT_FOLDERS));
+}

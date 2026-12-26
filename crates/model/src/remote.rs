@@ -439,6 +439,10 @@ pub struct EventsDownload {
     /// What the server calls the calendar; empty for the account's main one.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub calendar: String,
+    /// The group the server lists the calendar under — a public folder download says so, so a
+    /// calendar made from one is known as public from its first moment (#1270 review).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub group: String,
     /// The stretch that was asked for (Unix seconds, UTC): from `from` up to, not including, `to`.
     pub from: Timestamp,
     pub to: Timestamp,
@@ -502,6 +506,21 @@ pub struct ContactsDownload {
     /// didn't make it ([`crate::contact_sync::ContactChange::unconfirmed`]).
     #[serde(skip_serializing_if = "is_zero_time")]
     pub read_at: Timestamp,
+    /// How many positions from the front of this book's by-id confirmation window this read
+    /// got an answer for — a row its own batch brought or a lookup it put to the server one
+    /// at a time, whatever the answer said: the engine steps the book's confirmation cursor by
+    /// this many ([`crate::contact_sync::ContactFolder::confirm_cursor`]), so the next
+    /// window's head stands behind the positions this book's confirmations settled and skips
+    /// no deletion the allowance couldn't reach (#1270 review rounds 38–39).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub confirm_walked: u32,
+    /// Where this book's confirmation cursor stood when the read began: the cursor its
+    /// request carried ([`crate::sync::BookHeld::cursor`]). The engine steps the cursor only
+    /// while it still stands there, so the same result taken in twice, or a read that began
+    /// before another read of the book moved the cursor on, steps it no further
+    /// ([`ContactsDownload::confirm_walked`]).
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub confirm_from: u64,
 }
 
 impl ContactsDownload {
@@ -680,6 +699,10 @@ impl EventChange {
     pub fn of_occurrence(&self) -> bool {
         self.remote.is_empty() && !self.series.is_empty() && self.kind != EventChangeKind::Create
     }
+}
+
+fn is_zero_u64(n: &u64) -> bool {
+    *n == 0
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -1180,6 +1203,11 @@ pub struct CalendarAsk {
     /// What the server calls the calendar; empty for the account's main one.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub calendar: String,
+    /// The group the asking row is filed under: an ordinary calendar and a public mirror can
+    /// answer to one server id, and the read of one must not take the other's series (#1270
+    /// review).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
     /// The series the mailbox has in that calendar that should happen in the stretch, by what
     /// the server calls them: one the stretch brings nothing of is asked about by name.
     pub series: Vec<String>,
@@ -1249,7 +1277,8 @@ pub struct OpenedRefusal {
     pub why: OpenedWhy,
 }
 
-/// Most calendars one account is taken to have, and most categories a mailbox.
+/// Most calendars one account is taken to have (the public folders' beside them have a count of
+/// their own, [`crate::MAX_PUBLIC_FOLDERS`]), and most categories a mailbox.
 pub const MAX_REMOTE_CALENDARS: usize = 100;
 pub const MAX_REMOTE_CATEGORIES: usize = 200;
 
@@ -1309,18 +1338,25 @@ impl CalendarsDownload {
     }
 
     /// Cut to size: calendars without an id or said twice go, names are one line, the list is
-    /// capped, and one calendar at most is the main one.
+    /// capped, and one calendar at most is the main one. The calendars of public folders have
+    /// [`crate::MAX_PUBLIC_FOLDERS`] places beside those of the account's own (#3184 review). Past
+    /// them, one named so takes an own place: another kind of server may call a group of the
+    /// account's own calendars that, and none of those may be missing from a list that is whole.
     pub fn tidy(&mut self) {
         let mut seen: Vec<String> = Vec::new();
+        let (mut own, mut public) = (0usize, 0usize);
         let mut main = false;
         self.refused.retain(|refusal| crate::mailbox_address(&refusal.address).is_some());
         self.refused.truncate(crate::MAX_OPENED_CALENDARS);
         let listed = std::mem::take(&mut self.calendars);
         for mut calendar in listed {
             calendar.id = key(&calendar.id);
-            if calendar.id.is_empty() || seen.contains(&calendar.id) || seen.len() >= MAX_REMOTE_CALENDARS {
+            let beside = public < crate::MAX_PUBLIC_FOLDERS && crate::is_public_group(&calendar.group);
+            let (count, most) = if beside { (&mut public, crate::MAX_PUBLIC_FOLDERS) } else { (&mut own, MAX_REMOTE_CALENDARS) };
+            if calendar.id.is_empty() || seen.contains(&calendar.id) || *count >= most {
                 continue;
             }
+            *count = count.saturating_add(1);
             seen.push(calendar.id.clone());
             // (A server knows a calendar by its id: its names are kept as names are, #454.)
             calendar.name = crate::clean_name(&calendar.name).unwrap_or_default();
@@ -1818,7 +1854,7 @@ fn mark(text: &str) -> String {
 }
 
 /// An id or a change key from outside: as it came, or nothing when it couldn't be one.
-pub(crate) fn key(text: &str) -> String {
+pub fn key(text: &str) -> String {
     let text = text.trim();
     if text.len() > MAX_KEY || text.chars().any(|c| c.is_control() || c.is_whitespace()) { String::new() } else { text.to_string() }
 }

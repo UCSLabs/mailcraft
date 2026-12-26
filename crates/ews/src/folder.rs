@@ -58,6 +58,9 @@ pub enum DistinguishedFolder {
     /// The archive's Inbox (`archiveinbox`): a later schema's name, which an older server doesn't
     /// know, so it is only ever asked for in a request of its own.
     ArchiveInbox,
+    /// The top of the organisation's public folders (`publicfoldersroot`), #1263. Never asked for
+    /// in a mailbox named by address.
+    PublicFoldersRoot,
 }
 
 impl DistinguishedFolder {
@@ -83,6 +86,7 @@ impl DistinguishedFolder {
             Self::ArchiveInbox => "archiveinbox",
             Self::Calendar => "calendar",
             Self::Contacts => "contacts",
+            Self::PublicFoldersRoot => "publicfoldersroot",
         }
     }
 }
@@ -288,7 +292,7 @@ fn read_folder(message: &Node) -> Result<FolderInfo, Error> {
 /// `msgfolderroot`), with the class and the rights of each.
 #[derive(Clone, PartialEq, Eq)]
 pub struct FindFolder {
-    parent: DistinguishedFolder,
+    parent: Parent,
     mailbox: String,
     deep: bool,
     offset: u32,
@@ -301,6 +305,13 @@ impl std::fmt::Debug for FindFolder {
     }
 }
 
+/// The folder a listing is of: one with a name of its own, or one by the server's id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Parent {
+    Named(DistinguishedFolder),
+    Id(FolderId),
+}
+
 /// One page of a folder listing.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct FoldersPage {
@@ -308,9 +319,84 @@ pub struct FoldersPage {
     pub folders: Vec<FolderInfo>,
     /// There are no more folders after this page.
     pub last: bool,
+    /// The server said so itself: not said, or said otherwise, is not `ended`.
+    pub ended: bool,
     /// How many folders the server put in the page, read or not: what the next page starts
     /// after, and more than `folders` when one couldn't be read.
     pub listed: usize,
+    /// `TotalItemsInView` as the server said it: how many folders the whole view holds. A page
+    /// that names a view fuller than what it reached and claims to end it without bringing the
+    /// rest is not a trustworthy empty listing (#1270 review).
+    pub total: Option<u32>,
+    /// The server gave a `TotalItemsInView` that isn't a count: said, but unreadable — not the
+    /// same as leaving it out, and no ground for reading the page as a view of nothing (#1270
+    /// review).
+    pub total_invalid: bool,
+    /// The answer carried neither a `t:Folders` container nor a `TotalItemsInView` at all: an
+    /// answer that says nothing about the view, whatever its end flag claims. An empty tree is
+    /// told by an empty container with a count of zero, not by an answer with nothing in it
+    /// (#1270 review round 28). Nor does one with several `t:Folders` say what the view holds.
+    pub payload_missing: bool,
+}
+
+/// What the pages of one list of folders said so far, for [`FoldersPage::holds_back`].
+#[derive(Default)]
+pub(crate) struct ListedSoFar {
+    /// Where the next page starts: at the folder the page before ended with, which it must begin
+    /// with again. When it begins with another, the list moved in between (a folder deleted
+    /// further up, say, with one made further down, so that the count stayed), and the page may
+    /// have stepped over a folder.
+    pub offset: u32,
+    /// The folder the page before ended with.
+    ended_with: Option<FolderId>,
+    /// The first count a page gave.
+    counted: Option<u32>,
+    /// The folders they brought, at most [`MAX_SEEN`], each by a hash of its id: an id may be long,
+    /// and a server may list what it likes. (Two that share one make a list unfinished, no more.)
+    seen: std::collections::HashSet<u64>,
+}
+
+/// How many folders of one list are told apart: all that a run asks for, 200 pages of 512.
+pub(crate) const MAX_SEEN: usize = 200 * 512;
+
+impl ListedSoFar {
+    /// Whether `page` begins with the folder the page before ended with, as it is to.
+    pub(crate) fn begins_again(&self, page: &FoldersPage) -> bool {
+        self.ended_with.is_some() && self.ended_with.as_ref() == page.folders.first().map(|folder| &folder.id)
+    }
+}
+
+impl FoldersPage {
+    /// Whether the page, asked for from `so_far.offset`, holds back something of the list: a folder
+    /// that couldn't be read, what it holds or how much the view holds not said, or an end that
+    /// isn't where the server's count has it; or whether the list changed since the page before: it
+    /// begins with another folder than that one ended with, gives another count, or lists a folder
+    /// again (or more of them than are told apart). A page of a single folder with more to come is
+    /// one too, as the next has nothing to be held to. A list with such a page is not the whole
+    /// list, whatever the other pages say. `so_far` takes in this page, and where the next starts.
+    pub(crate) fn holds_back(&self, so_far: &mut ListedSoFar) -> bool {
+        use std::hash::BuildHasher as _;
+        so_far.counted = so_far.counted.or(self.total);
+        let mut changed = self.total.is_some() && self.total != so_far.counted;
+        let again = so_far.begins_again(self);
+        changed |= so_far.ended_with.take().is_some() && !again;
+        for folder in self.folders.iter().skip(usize::from(again)) {
+            let id = so_far.seen.hasher().hash_one(&folder.id);
+            changed |= so_far.seen.len() >= MAX_SEEN || !so_far.seen.insert(id);
+        }
+        let listed = u32::try_from(self.listed).unwrap_or(u32::MAX);
+        let reached = so_far.offset.saturating_add(listed);
+        if listed > 1 {
+            so_far.ended_with = self.folders.last().map(|folder| folder.id.clone());
+        }
+        so_far.offset = if so_far.ended_with.is_some() { reached.saturating_sub(1) } else { reached };
+        self.payload_missing
+            || self.total_invalid
+            || changed
+            || self.folders.len() < self.listed
+            || (!self.last && so_far.ended_with.is_none())
+            || (self.last && so_far.counted.is_some_and(|total| total != reached))
+    }
 }
 
 impl std::fmt::Debug for FoldersPage {
@@ -323,7 +409,13 @@ impl FindFolder {
     /// Lists the folders below `parent`: all of them when `deep`, else its own children, `max` at
     /// a time from `offset`.
     pub fn new(parent: DistinguishedFolder, deep: bool, offset: u32, max: u32) -> Self {
-        Self { parent, mailbox: String::new(), deep, offset, max: max.clamp(1, 1_000) }
+        Self { parent: Parent::Named(parent), mailbox: String::new(), deep, offset, max: max.clamp(1, 1_000) }
+    }
+
+    /// Lists the folders directly in the folder `parent` (by the server's id: a public folder),
+    /// `max` at a time from `offset`.
+    pub fn below(parent: &FolderId, offset: u32, max: u32) -> Self {
+        Self { parent: Parent::Id(parent.clone()), mailbox: String::new(), deep: false, offset, max: max.clamp(1, 1_000) }
     }
 
     /// Lists them in the mailbox at `address`.
@@ -344,10 +436,16 @@ impl FindFolder {
             .attr("MaxEntriesReturned", &self.max.to_string())
             .attr("Offset", &self.offset.to_string())
             .attr("BasePoint", "Beginning");
-        let mut parent = Element::new("t:DistinguishedFolderId").attr("Id", self.parent.as_str());
-        if !self.mailbox.is_empty() {
-            parent = parent.child(mailbox(&self.mailbox));
-        }
+        let parent = match &self.parent {
+            Parent::Named(named) => {
+                let mut parent = Element::new("t:DistinguishedFolderId").attr("Id", named.as_str());
+                if !self.mailbox.is_empty() && *named != DistinguishedFolder::PublicFoldersRoot {
+                    parent = parent.child(mailbox(&self.mailbox));
+                }
+                parent
+            }
+            Parent::Id(id) => Element::new("t:FolderId").attr("Id", id.as_str()),
+        };
         Element::new("m:FindFolder")
             .attr("Traversal", if self.deep { "Deep" } else { "Shallow" })
             .child(shape)
@@ -362,6 +460,14 @@ impl FindFolder {
         let node = message.ok()?;
         let root = node.child_in(MESSAGES, "RootFolder").ok_or(Error::Unexpected)?;
         let mut page = FoldersPage::default();
+        let said = root.attribute("TotalItemsInView");
+        // (Neither the folders nor the count the view holds: the answer says nothing about the
+        // view, and its end flag alone must not read as a tree of nothing (#1270 review
+        // round 28).)
+        // (More than one list of them: only the first is read, so what is here isn't all the server
+        // put in the page (CodeRabbit on #3243).)
+        let lists = root.children.iter().filter(|child| child.is(TYPES, "Folders")).count();
+        page.payload_missing = lists > 1 || (lists == 0 && said.is_none());
         if let Some(folders) = root.child_in(TYPES, "Folders") {
             for folder in &folders.children {
                 if *folder.namespace != *TYPES {
@@ -375,7 +481,17 @@ impl FindFolder {
                 }
             }
         }
-        page.last = root.attribute("IncludesLastItemInRange").is_none_or(|last| !last.trim().eq_ignore_ascii_case("false"));
+        page.total = said.and_then(|total| total.trim().parse().ok());
+        page.total_invalid = said.is_some() && page.total.is_none();
+        // (An `xs:boolean`: "0" says there is more, as "false" does.)
+        page.last = root.attribute("IncludesLastItemInRange").is_none_or(|last| {
+            let last = last.trim();
+            !(last.eq_ignore_ascii_case("false") || last == "0")
+        });
+        page.ended = root.attribute("IncludesLastItemInRange").is_some_and(|last| {
+            let last = last.trim();
+            last.eq_ignore_ascii_case("true") || last == "1"
+        });
         Ok(page)
     }
 }

@@ -669,8 +669,10 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
             let mut own_uids: std::collections::HashMap<(String, String), (mailcraft_model::Id, mailcraft_model::Id)> =
                 std::collections::HashMap::new();
             for x in s.mailbox.events.values() {
-                // (Not a copy of a calendar on the web: the next refresh would take the import away.)
-                if !x.uid.is_empty() && x.origin.is_local() && s.mailbox.calendar(x.calendar).is_none_or(|c| !c.is_subscribed()) {
+                // (Not a copy of a calendar on the web: the next refresh would take the import away. Nor
+                // what may be a public folder's, which is only read.)
+                let own = x.origin.is_local() && !crate::cmd::calendar::may_be_a_mirrors(s, x);
+                if !x.uid.is_empty() && own && s.mailbox.calendar(x.calendar).is_none_or(|c| !c.is_subscribed()) {
                     own_uids.entry((x.uid.clone(), organizer_key(x))).or_insert((x.id, x.calendar));
                 }
             }

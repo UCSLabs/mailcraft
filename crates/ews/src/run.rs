@@ -155,6 +155,17 @@ impl Outcome {
 /// How many items, all told, a run asks for one at a time when the batch they were in failed.
 pub(crate) const ONE_AT_A_TIME: u32 = 200;
 
+/// How many contacts, all told, a run asks for one at a time to confirm an omission a listing
+/// claimed, apart from the budget everything else spends: calendar failures before a book is
+/// read must not leave its deletions unconfirmable, and a multi-id answer can't tell which of
+/// its contacts a "not found" means (#1270 review round 28).
+pub(crate) const CONFIRM_ONE_AT_A_TIME: u32 = 200;
+
+/// How many more the public folders' address books shown have beside what the account's own books
+/// left of [`CONFIRM_ONE_AT_A_TIME`]: own books that spend it whole must not leave the public ones'
+/// deletions unconfirmed at every refresh.
+pub(crate) const CONFIRM_PUBLIC: u32 = 50;
+
 pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) client: &'a Client,
     pub(crate) exchange: &'a E,
@@ -184,6 +195,26 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     /// How many more items a batch `GetItem` failed for may be asked for one at a time this
     /// run (none once a batch's every item failed so too).
     pub(crate) one_at_a_time: u32,
+    /// How often a request was sent, those sent again for a busy server included.
+    pub(crate) sends: usize,
+    /// No request is sent again once [`Run::sends`] has reached this.
+    pub(crate) send_cap: usize,
+    /// The routing fields the next requests carry (public folders, [`crate::routing`]).
+    pub(crate) route: Option<crate::routing::Route>,
+    /// Whether the server answered a request of this run: the sign-in was taken, whatever the
+    /// answer said. A refusal later is then the refusal of what was asked, not of the sign-in
+    /// (the public folders' hierarchy, CodeRabbit on #1270).
+    pub(crate) answered: bool,
+    /// Where each picked public folder's items are, by folder id.
+    pub(crate) routes: std::collections::HashMap<String, crate::routing::Route>,
+    /// The same allowance held apart for confirming omissions from a contacts listing, so a
+    /// spent run-wide budget can't leave a book's deletions unconfirmed ([`CONFIRM_ONE_AT_A_TIME`];
+    /// #1270 review round 28).
+    pub(crate) confirm_at_a_time: u32,
+    /// The read of contacts that a stop ended had one before that couldn't be read, or its book's listing
+    /// wasn't whole: the stop takes the read's answer with it, and this is still to be said (CodeRabbit
+    /// on #3243).
+    pub(crate) stopped_with_hole: bool,
     /// Which store the run reads and writes the folders of (#1818): where its folder list is read
     /// from and where a folder made at the top goes.
     pub(crate) store: Store,
@@ -222,6 +253,13 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             needs_change_key: false,
             recipients_unsaid: false,
             one_at_a_time: crate::run::ONE_AT_A_TIME,
+            sends: 0,
+            send_cap: usize::MAX,
+            route: None,
+            answered: false,
+            routes: Default::default(),
+            confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
+            stopped_with_hole: false,
             store: Store::Primary,
             on_screen: &no_folder,
             page: PAGE,
@@ -256,7 +294,28 @@ impl<E: HttpExchange> Run<'_, E> {
             if self.cancel.load(Ordering::Relaxed) {
                 return Err(Asked::Stop(Stop::Cancelled));
             }
-            let called = if once { self.client.call_once(self.exchange, operation).await } else { self.client.call(self.exchange, operation).await };
+            self.sends = self.sends.saturating_add(1);
+            let mut again = false;
+            let mut heard = false;
+            let called = if once {
+                self.client.call_once_heard(self.exchange, operation, &mut heard).await
+            } else if self.sends >= self.send_cap {
+                // (The last request allowed: not asked once more in an older version either.)
+                self.client.call_single(self.exchange, operation, self.route.as_ref(), &mut heard).await
+            } else {
+                self.client.call_routed(self.exchange, operation, self.route.as_ref(), &mut again, &mut heard).await
+            };
+            // (Asked once more in an older version: that was a request too.)
+            if again {
+                self.sends = self.sends.saturating_add(1);
+            }
+            // (Any answer of the service's own — a fault, a busy one, the first of two versions
+            // included — took the sign-in, whatever this call ends as: `heard` is set where the
+            // answer is read, before a busy one or an unknown version is turned into what the call
+            // returns, CodeRabbit on #1270.)
+            if heard {
+                self.answered = true;
+            }
             let outcome = match called {
                 Ok(reply) => read(&reply),
                 Err(error) => Err(error),
@@ -274,6 +333,14 @@ impl<E: HttpExchange> Run<'_, E> {
             match error {
                 Error::Busy { back_off_ms } => {
                     tries = tries.saturating_add(1);
+                    // (Nothing more may be sent of this: the caller keeps what it has. What it
+                    // asks next still waits as long as the server said.)
+                    if self.sends >= self.send_cap {
+                        if !(self.wait)(back_off_ms) {
+                            return Err(Asked::Stop(Stop::Cancelled));
+                        }
+                        return Err(Asked::Bad);
+                    }
                     if tries > waits {
                         return Err(Asked::Stop(Stop::Busy(back_off_ms.div_ceil(1000).max(1))));
                     }
@@ -685,7 +752,8 @@ async fn store_run<E: HttpExchange>(mut run: Run<'_, E>, request: &EwsMailReques
     if let Some(directory) =
         request.directory.as_deref().filter(|_| !request.push_only && !out.auth_refused && !out.stopped && out.busy_for.is_none())
     {
-        let result = crate::directory_run::sync_directory(client, exchange, directory, cancel, &mut *run.wait).await;
+        let answered = run.answered;
+        let result = crate::directory_run::sync_directory_after(client, exchange, directory, cancel, &mut *run.wait, answered).await;
         if result.auth_refused {
             out.auth_refused = true;
         }
@@ -698,6 +766,24 @@ async fn store_run<E: HttpExchange>(mut run: Run<'_, E>, request: &EwsMailReques
             result.events.len(),
             result.uploaded.as_ref().map_or(0, |upload| upload.outcomes.len()),
         );
+        emit(EwsMailResult { directory: Some(Box::new(result)), partial: true, ..base(request) });
+    } else if let Some(directory) = request.directory.as_deref().filter(|d| d.browse_public && !request.push_only) {
+        // (The directory phase never came — the mail sign-in was turned down, the owner stopped
+        // the run, or the server asked to be left alone: a listing the owner asked for is
+        // settled as failed here, with its own token, or the dialog would wait forever for a
+        // result that is never sent. Carrying the exact token keeps a newer browse unsettleed
+        // by this one; the dialog lets the owner ask again once the worker stops
+        // (#1270 review round 30).)
+        let mut result = mailcraft_model::sync::EwsDirectoryResult {
+            account: directory.account,
+            email: directory.email.clone(),
+            url: directory.url.clone(),
+            username: directory.username.clone(),
+            public_browsed: true,
+            public_browse_token: directory.browse_token,
+            ..Default::default()
+        };
+        result.errors.push("Couldn't list the public folders: the run stopped before the folders were asked".to_owned());
         emit(EwsMailResult { directory: Some(Box::new(result)), partial: true, ..base(request) });
     }
     // Then the conversations of mail listed before they were asked for (#795), unless the run was

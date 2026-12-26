@@ -127,7 +127,7 @@ fn mailbox_of(c: &Calendar) -> (Id, Option<String>) {
 /// and break its replies); what would not arrive whole, or would write to other people on the
 /// way, stays where it is and is told why.
 pub(super) fn movable(s: &Session, before: &Event, e: &Event, who: &str) -> Result<(), CmdError> {
-    let target = s.mailbox.calendar(e.calendar).ok_or_else(|| fail("the calendar is gone"))?;
+    let target = remote::row_of(&s.mailbox, e.calendar, 0).ok_or_else(|| fail("the calendar is gone"))?;
     if remote::keeper(&s.mailbox, &target.origin).is_none() {
         return Err(failed!(
             "This event is kept by the server of {who}. It can be moved to another calendar of that account, not out of it: taking it out would delete it there.",
@@ -135,8 +135,8 @@ pub(super) fn movable(s: &Session, before: &Event, e: &Event, who: &str) -> Resu
         ));
     }
     remote::writable(&s.mailbox, target.id)?;
-    remote::writable(&s.mailbox, before.calendar)?;
-    let across = s.mailbox.calendar(before.calendar).is_none_or(|from| mailbox_of(from) != mailbox_of(target));
+    remote::writable_of(&s.mailbox, before.calendar, before.origin.account)?;
+    let across = remote::row_of(&s.mailbox, before.calendar, before.origin.account).is_none_or(|from| mailbox_of(from) != mailbox_of(target));
     if across && (before.origin.guest || !before.attendees.is_empty() || !e.attendees.is_empty()) {
         return Err(fail(
             "A meeting can't be moved to another mailbox's calendar: that would send everyone invited a cancellation, and their replies would no longer reach it. Forward the meeting, or create it again in that calendar.",
@@ -309,6 +309,14 @@ fn recipients(v: &Value) -> Result<Vec<Address>, CmdError> {
 fn forward(s: &mut Session, v: &Value) -> CmdResult {
     let id = super::target(s, v)?;
     let event = s.mailbox.event(id).cloned().ok_or_else(|| fail("the event is gone"))?;
+    // (A public folder's calendar is only read: no people make this possible, so it is said
+    // before anything is asked — the form's button reaches here with none yet (#1270 review).
+    // The mirror's own row says it, whatever the appointment's origin names: a loaded item whose
+    // account went missing sits on the mirror all the same, and the dialog refuses it — the
+    // command must not let through what the dialog keeps out (#1270 review).)
+    if crate::cmd::public_folders::holds_on_mirror(&s.mailbox, &event) {
+        return Err(fail("This item is in a public folder, which is only read: it can't be forwarded from there."));
+    }
     let to = recipients(v)?;
     if p::bool(v, "send") != Some(true) {
         let who = if to.len() == 1 { "1 person".to_string() } else { format!("{} people", to.len()) };
