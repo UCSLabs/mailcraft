@@ -225,6 +225,169 @@ fn only_a_failed_check_or_a_hidden_address_marks_the_row() {
     }
 }
 
+/// The address Maya's contact has, letter case aside.
+fn mayas_has(harness: &Window, address: &str) -> bool {
+    harness.state().session.mailbox.contacts.values().any(|c| c.name() == "Maya Okafor" && c.has_email(address))
+}
+
+/// "It's them" (#2959): a known name on another address is answered from the banner, and the
+/// address joins the contact's; later mail from it is not warned of, and an undo brings the
+/// warning back.
+#[test]
+fn its_them_adds_the_address_to_the_contact_and_the_warning_goes() {
+    // A shot of the banner in each theme when `MAILCRAFT_SHOTS_DIR` says where.
+    if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+        for theme in ["light", "dark"] {
+            let mut harness = window();
+            harness.state_mut().execute("ui.theme", json!({ "value": theme })).unwrap();
+            open(&mut harness, "Hidden");
+            harness.render().unwrap().save(std::path::Path::new(&dir).join(format!("its-them-{theme}.png"))).unwrap();
+        }
+    }
+    let mut harness = window();
+    let hidden = open(&mut harness, "Hidden");
+    assert!(says(&harness, "The name of someone you know."));
+    assert!(harness.state().hit.rect("addSenderAddress", hidden).is_some());
+    harness.get_by_label("It's them").click();
+    harness.run_steps(4);
+    assert!(mayas_has(&harness, "maya.okafor@freemail.example"));
+    assert!(harness.state().hit.rect("senderWarnings", hidden).is_none());
+    assert!(!says(&harness, "The name of someone you know."));
+    // The row's mark goes with it.
+    assert!(harness.state().hit.rect("messageWarning", hidden).is_none());
+    harness.state_mut().execute("edit.undo", json!({})).unwrap();
+    harness.run_steps(4);
+    assert!(!mayas_has(&harness, "maya.okafor@freemail.example"));
+    assert!(says(&harness, "The name of someone you know."));
+}
+
+/// In Junk E-mail the warning stands and has no answer; moved out, the message has it again.
+#[test]
+fn its_them_is_not_offered_in_junk_mail() {
+    let mut harness = window();
+    let hidden = id(&harness, "Hidden");
+    let account = harness.state().session.mailbox.message(hidden).unwrap().account;
+    let folder = |harness: &Window, kind| harness.state().session.mailbox.folder_of_kind(account, kind).unwrap();
+    for (kind, offered) in [(FolderKind::Inbox, true), (FolderKind::Junk, false), (FolderKind::Inbox, true)] {
+        let to = folder(&harness, kind);
+        harness.state_mut().execute("mail.move", json!({"id": hidden, "folder": to})).unwrap();
+        harness.state_mut().execute("folder.select", json!({"id": to})).unwrap();
+        open(&mut harness, "Hidden");
+        assert!(says(&harness, "The name of someone you know."), "{kind:?}");
+        assert_eq!(says(&harness, "It's them"), offered, "{kind:?}");
+    }
+}
+
+/// Offered only where the name is all the banner warns of, and only for the owner's own click.
+#[test]
+fn its_them_is_offered_only_for_a_known_name_alone_and_only_to_the_owners_hand() {
+    let mut harness = window();
+    for subject in ["Failed", "Lookalike", "Link"] {
+        open(&mut harness, subject);
+        assert!(!says(&harness, "It's them"), "{subject}");
+    }
+    // A failed check beside the known name: not offered.
+    let hidden = open(&mut harness, "Hidden");
+    assert!(says(&harness, "It's them"));
+    let headers = harness.state().session.mailbox.message(hidden).unwrap().headers.clone();
+    harness.state_mut().session.mailbox.message_mut(hidden).unwrap().headers =
+        vec![("Authentication-Results".into(), "mx.lumen.example; dmarc=fail header.from=freemail.example".into())];
+    harness.run_steps(4);
+    assert!(says(&harness, "Failed check."));
+    assert!(!says(&harness, "It's them"));
+    assert!(harness.state().hit.rect("addSenderAddress", hidden).is_none());
+    harness.state_mut().session.mailbox.message_mut(hidden).unwrap().headers = headers;
+    harness.run_steps(4);
+    // A click the control channel put in (an agent's, through `click`) does nothing.
+    harness.state_mut().driven = true;
+    harness.get_by_label("It's them").click();
+    harness.run_steps(4);
+    harness.state_mut().driven = false;
+    assert!(!mayas_has(&harness, "maya.okafor@freemail.example"));
+    assert!(says(&harness, "The name of someone you know."));
+}
+
+/// A request over the control channel, as a script sends it: not marked as an agent's.
+fn request(harness: &mut Window, method: &str, params: serde_json::Value) -> serde_json::Value {
+    let (req, _reply) = crate::ControlRequest::new(method, params);
+    let ctx = harness.ctx.clone();
+    match crate::control::handle(harness.state_mut(), &ctx, &req) {
+        crate::control::Outcome::Done(answer) => answer,
+        _ => panic!("{method} was not answered at once"),
+    }
+}
+
+/// Frames as the desktop runs them, each with what the control channel put in for it
+/// (`raw_input_hook`), until all of it is in, and a few more.
+fn driven_frames(harness: &mut Window) {
+    for _ in 0..50 {
+        let last = harness.state().synthetic.is_empty();
+        let mut raw = std::mem::take(harness.input_mut());
+        harness.state_mut().raw_input_hook(&mut raw);
+        *harness.input_mut() = raw;
+        harness.step();
+        if last {
+            break;
+        }
+    }
+    harness.run_steps(4);
+}
+
+/// Search Commands lists "It's them" too, and a request names the command by its id: keys the
+/// control channel put in that pick it there, and its request, marked as an agent's or not, add
+/// nothing. The owner's own Enter in Search Commands adds the address.
+#[test]
+fn its_them_from_command_search_or_a_request_is_the_owners_alone() {
+    let mut harness = window();
+    let hidden = open(&mut harness, "Hidden");
+    // A script opens Search Commands on it and presses Enter.
+    let opened =
+        request(&mut harness, "engine.execute", json!({"command": "ui.dialog", "params": {"name": "commands", "query": "people.addSenderAddress"}}));
+    assert_eq!(opened["ok"], true, "{opened}");
+    driven_frames(&mut harness);
+    assert_eq!(crate::people_view::testing::dialog(&harness), Some("commands"), "fixture: Search Commands is open");
+    let pressed = request(&mut harness, "ui.key", json!({"key": "Enter"}));
+    assert_eq!(pressed["ok"], true, "{pressed}");
+    driven_frames(&mut harness);
+    assert_ne!(crate::people_view::testing::dialog(&harness), Some("commands"), "Enter picked the command");
+    assert!(!mayas_has(&harness, "maya.okafor@freemail.example"));
+    assert!(says(&harness, "The name of someone you know."));
+    // Asked for by its id, with no agent named: refused all the same.
+    let asked = request(&mut harness, "engine.execute", json!({"command": "people.addSenderAddress", "params": {"id": hidden}}));
+    assert_eq!(asked["ok"], false, "{asked}");
+    harness.run_steps(4);
+    assert!(!mayas_has(&harness, "maya.okafor@freemail.example"));
+    assert!(says(&harness, "The name of someone you know."));
+    // The owner's own keys, in a window the control channel hasn't touched.
+    let mut harness = window();
+    open(&mut harness, "Hidden");
+    harness.state_mut().execute("ui.dialog", json!({"name": "commands", "query": "people.addSenderAddress"})).unwrap();
+    harness.run_steps(3);
+    assert_eq!(crate::people_view::testing::dialog(&harness), Some("commands"), "fixture: Search Commands is open");
+    for pressed in [true, false] {
+        harness.input_mut().events.push(egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    }
+    harness.run_steps(8);
+    assert!(mayas_has(&harness, "maya.okafor@freemail.example"));
+    assert!(!says(&harness, "The name of someone you know."));
+}
+
+/// Its tooltip names the address whole, the domain at its end too, as the banner's line does
+/// (#2842): cut at 60 characters, a long address lost the part that says whose it is.
+#[test]
+fn its_them_names_a_long_address_whole() {
+    let tip = super::warnings::its_them_tip(LONG, "Maya Okafor");
+    assert!(tip.contains(LONG), "{tip}");
+    assert!(tip.contains("Maya Okafor"), "{tip}");
+}
+
 #[test]
 fn what_the_banner_shows_never_turns_round() {
     // A right-to-left override would show `lumen.example` for `lumen.elpmaxe`.

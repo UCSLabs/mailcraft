@@ -70,7 +70,15 @@ fn table(s: &Session) -> Vec<(&'static str, Reads, Value)> {
     t.push(("mail.categorize", Reads::Messages, json!({"category": "Strict"})));
     t.push(("mail.move", Reads::Messages, json!({"folder": folder})));
     t.push(("mail.copy", Reads::Messages, json!({"folder": folder})));
-    for c in ["mail.get", "mail.findFromSender", "file.exportMessage", "calendar.fromMessage", "tasks.fromMessage", "people.fromMessage"] {
+    for c in [
+        "mail.get",
+        "mail.findFromSender",
+        "file.exportMessage",
+        "calendar.fromMessage",
+        "tasks.fromMessage",
+        "people.fromMessage",
+        "people.addSenderAddress",
+    ] {
         t.push((c, Reads::Message, json!({})));
     }
     t.push(("mail.itemFromMessage", Reads::Message, json!({"as": "task"})));
@@ -96,6 +104,7 @@ fn table(s: &Session) -> Vec<(&'static str, Reads, Value)> {
     }
     // The rule commands (#566): Always Move's message, the rule to switch, the one rule to run.
     t.push(("rules.fromMessage", Reads::Message, json!({"folder": folder})));
+    t.push(("people.removeKeptAddress", Reads::Item, json!({"address": "ana@work.example"})));
     t.push(("rules.enable", Reads::Item, json!({})));
     t.push(("rules.run", Reads::Item, json!({})));
     t

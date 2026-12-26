@@ -21,8 +21,8 @@ mod sweep;
 use crate::oauth::{ClientAuth, SaslChoice};
 use crate::sync::{RemoteFlags, same_category};
 use crate::{
-    Action, Answers, Calendar, Contact, DavServer, Event, EwsServer, Id, JmapServer, KeepOffline, Message, ModelError, Rgb, Rule, Signature, Task,
-    ThreadIndex, ZimbraServer, clean_name,
+    Action, Answers, Calendar, Contact, DavServer, Event, EwsServer, Id, JmapServer, KeepOffline, KnownAlias, Message, ModelError, Rgb, Rule,
+    Signature, Task, ThreadIndex, ZimbraServer, clean_name,
 };
 #[cfg(test)]
 pub(crate) use bulk::{MOVE_EACH_CALLS, WAITING_SCANS};
@@ -1691,6 +1691,13 @@ pub struct Mailbox {
     /// until they have.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contact_place: Option<Id>,
+    /// Addresses the owner said are a contact's ("It's them", #2959) that MailCraft keeps beside
+    /// the contact, as its server has no room for them or refused them ([`KnownAlias`]), at most
+    /// [`KnownAlias::MAX`]. By the contact's id, which no download, merge or refusal of the
+    /// contact changes: none of those writes this list, and nothing of it is sent anywhere. A
+    /// contact deleted takes its own with it ([`Mailbox::remove_contact`]).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
+    pub known_aliases: Vec<KnownAlias>,
     pub calendars: Vec<Calendar>,
     #[serde(deserialize_with = "crate::load_limit::capped_map")]
     pub events: BTreeMap<Id, Arc<Event>>,
@@ -1937,6 +1944,7 @@ impl Default for Mailbox {
             contact_folders: Vec::new(),
             contact_changes: Vec::new(),
             contact_place: None,
+            known_aliases: Vec::new(),
             calendars: Vec::new(),
             events: BTreeMap::new(),
             tasks: BTreeMap::new(),
@@ -4991,8 +4999,73 @@ impl Mailbox {
         self.contacts.get_mut(&id).map(Arc::make_mut).ok_or(not_found("contact", id))
     }
 
+    /// Remove contact `id`, and the addresses kept beside it ([`Mailbox::known_aliases`]).
     pub fn remove_contact(&mut self, id: Id) -> Result<(), ModelError> {
-        self.contacts.remove(&id).map(|_| ()).ok_or(not_found("contact", id))
+        self.contacts.remove(&id).map(|_| ()).ok_or(not_found("contact", id))?;
+        self.known_aliases.retain(|a| a.contact != id);
+        Ok(())
+    }
+
+    /// The addresses kept beside contact `id` as its own ([`KnownAlias`]): not those still on their
+    /// way to its server on the contact itself.
+    pub fn kept_aliases(&self, id: Id) -> impl Iterator<Item = &str> {
+        self.known_aliases.iter().filter(move |a| a.contact == id && !a.sent).map(|a| a.address.as_str())
+    }
+
+    /// Give the addresses kept beside contact `from` to contact `to` (a contact moved under a new
+    /// id, or merged into another), each once, within [`KnownAlias::MAX_PER_CONTACT`].
+    pub fn move_known_aliases(&mut self, from: Id, to: Id) {
+        if from == to {
+            return;
+        }
+        let mut has: HashSet<String> = self.known_aliases.iter().filter(|a| a.contact == to).map(|a| a.address.trim().to_lowercase()).collect();
+        let mut moved: Vec<KnownAlias> = Vec::new();
+        for a in std::mem::take(&mut self.known_aliases) {
+            if a.contact != from {
+                moved.push(a);
+            } else if has.len() < KnownAlias::MAX_PER_CONTACT && has.insert(a.address.trim().to_lowercase()) {
+                moved.push(KnownAlias { contact: to, ..a });
+            }
+        }
+        self.known_aliases = moved;
+    }
+
+    /// Drop each address that was on its way to a contact's server ([`KnownAlias::sent`]) once
+    /// nothing of that contact waits to go up any more: the server took it, or the contact is gone
+    /// or on this computer alone. Whether any was dropped.
+    pub fn settle_known_aliases(&mut self) -> bool {
+        let before = self.known_aliases.len();
+        let (contacts, changes) = (&self.contacts, &self.contact_changes);
+        self.known_aliases.retain(|a| !a.sent || (contacts.contains_key(&a.contact) && changes.iter().any(|c| c.contact == a.contact)));
+        self.known_aliases.len() != before
+    }
+
+    /// The addresses kept beside contacts as a file had them, made sound: of a contact that is
+    /// here, usable ([`KnownAlias::usable`]), each once, within the caps. Whether any was dropped.
+    fn repair_known_aliases(&mut self) -> bool {
+        let before = self.known_aliases.len();
+        let contacts = &self.contacts;
+        let mut kept: Vec<KnownAlias> = Vec::new();
+        let mut per: HashMap<Id, usize> = HashMap::new();
+        let mut seen: HashSet<(Id, String)> = HashSet::new();
+        for mut a in std::mem::take(&mut self.known_aliases) {
+            if kept.len() >= KnownAlias::MAX {
+                break;
+            }
+            a.address = a.address.trim().to_string();
+            let n = per.entry(a.contact).or_default();
+            if *n >= KnownAlias::MAX_PER_CONTACT
+                || !contacts.contains_key(&a.contact)
+                || !KnownAlias::usable(&a.address)
+                || !seen.insert((a.contact, a.address.to_lowercase()))
+            {
+                continue;
+            }
+            *n += 1;
+            kept.push(a);
+        }
+        self.known_aliases = kept;
+        self.known_aliases.len() != before
     }
 
     pub fn contact_folder(&self, id: Id) -> Option<&crate::contact_sync::ContactFolder> {
@@ -6673,6 +6746,12 @@ impl Mailbox {
                 Arc::make_mut(c).moved_from = *new;
             }
         }
+        // So do the addresses kept beside a contact (#2959).
+        for a in &mut self.known_aliases {
+            if let Some(new) = moved.get(&a.contact) {
+                a.contact = *new;
+            }
+        }
         let misnamed: Vec<Id> = self.messages.iter().filter(|(k, m)| m.id != **k).map(|(k, _)| *k).collect();
         for k in &misnamed {
             if let Some(m) = self.messages.get_mut(k) {
@@ -6685,6 +6764,9 @@ impl Mailbox {
             + rekey(&mut self.tasks, |t| &mut t.id);
         if rehomed + rekeyed > 0 {
             fixed.push(format!("{} item id(s) corrected", rehomed.max(rekeyed)));
+        }
+        if self.repair_known_aliases() {
+            fixed.push("addresses kept beside contacts tidied".to_string());
         }
         // A file can't hold more accounts, folders or colour categories than a person has: the
         // rest are dropped (their messages go to the Inbox below), so the work on a hostile file

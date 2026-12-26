@@ -260,6 +260,9 @@ pub mod search_server;
 mod search_suggest_tests;
 pub mod send_later;
 pub mod send_receive;
+pub mod sender_address;
+#[cfg(test)]
+mod sender_address_tests;
 pub mod senders;
 #[cfg(test)]
 mod senders_tests;
@@ -339,6 +342,7 @@ pub fn registry() -> Registry {
     v.extend(zones::specs());
     v.extend(people::specs());
     v.extend(people_merge::specs());
+    v.extend(sender_address::specs());
     v.extend(imported_dupes::specs());
     v.extend(tasks::specs());
     v.extend(todo::specs());

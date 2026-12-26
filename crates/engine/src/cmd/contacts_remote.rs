@@ -1045,6 +1045,9 @@ pub fn apply_contact_outcomes(s: &mut Session, uploaded: &ContactsUploaded) -> R
     for f in mailbox.contact_folders.iter_mut().filter(|f| refused.contains(&f.id)) {
         f.writable = false;
     }
+    // An address of "It's them" (#2959) on its way to a contact's server whose contact has nothing
+    // waiting now is through, or the contact is on this computer alone: no longer marked.
+    mailbox.settle_known_aliases();
     applied.waiting = s.mailbox.contact_changes.iter().filter(|c| c.account == account).count();
     if !uploaded.outcomes.is_empty() {
         s.mailbox_changed();
@@ -1101,16 +1104,31 @@ pub(super) fn give_up(
             // Only what was sent and refused goes back, and only where the owner hasn't changed
             // it again since; anything else changed here still waits to go up.
             let sent = contact_from_remote(&outcome.op.values);
-            if let Some(now) = mailbox.contact(change.contact).cloned()
-                && let Ok(c) = mailbox.contact_mut(change.contact)
-            {
+            if let Some(now) = mailbox.contact(change.contact).cloned() {
                 let mut back = now.clone();
                 for field in &outcome.op.fields {
                     if !field.differs(&now, &sent) {
                         field.copy(&base, &mut back);
                     }
                 }
-                *c = back;
+                // An address the owner said is the contact's ("It's them", #2959) that this takes
+                // off it again is kept beside it instead: the answer stands.
+                let lost = |a: &mailcraft_model::KnownAlias| now.has_email(&a.address) && !back.has_email(&a.address);
+                let kept: Vec<usize> = mailbox
+                    .known_aliases
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, a)| a.sent && a.contact == change.contact && lost(a))
+                    .map(|(at, _)| at)
+                    .collect();
+                if let Ok(c) = mailbox.contact_mut(change.contact) {
+                    *c = back;
+                }
+                for at in kept {
+                    if let Some(a) = mailbox.known_aliases.get_mut(at) {
+                        a.sent = false;
+                    }
+                }
                 // (The refused note is gone: there is room for this one.)
                 let _ = note_contact(mailbox, change.contact, Some(*base));
             }

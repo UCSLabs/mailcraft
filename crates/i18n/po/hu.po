@@ -1321,6 +1321,12 @@ msgstr "Feladó hozzáadása"
 msgid "Add Sender to Contacts"
 msgstr "Feladó hozzáadása a névjegyekhez"
 
+#. command label
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "Add Sender's Address to Contact"
+msgstr "A feladó címének hozzáadása a névjegyhez"
+
 #. command label, interface
 #: crates/engine/src/cmd/shared.rs crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -1564,6 +1570,12 @@ msgstr "Hozzáadás a feladatokhoz"
 #, fuzzy
 msgid "Add to calendar"
 msgstr "Hozzáadás a naptárhoz"
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "Add {address} to {name}'s contact, so that mail from it isn't warned of. Only if you know the address is theirs."
+msgstr "{address} hozzáadása {name} névjegyéhez, hogy az innen érkező levelekre ne jelenjen meg figyelmeztetés. Csak akkor, ha tudja, hogy a cím valóban az övé."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -9823,6 +9835,12 @@ msgstr "Azelőtt töltődött le, hogy a MailCraft megőrizte volna az érkezés
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "Régebbi titkosítással küldték, amely nem tudja megállapítani, hogy útközben módosították-e, ezért a képei soha nem töltődnek le."
 
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
+#, fuzzy
+msgid "It's them"
+msgstr "Valóban ő az"
+
 #. android, command label, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -14661,6 +14679,12 @@ msgstr "Csak Ön szüntetheti meg a bejelentkezések követését, az ablakban"
 msgid "Only you choose how this account signs, in the window"
 msgstr "Hogy ez a fiók hogyan írjon alá, csak Ön döntheti el, az ablakban"
 
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you say whose an address is, yourself, in the window"
+msgstr "Csak Ön mondhatja meg, saját kezűleg, az ablakban, hogy kié egy cím"
+
 #. android, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
@@ -15512,7 +15536,7 @@ msgid "Pending development"
 msgstr "Fejlesztés alatt"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "People"
 msgstr "Névjegyek"
@@ -16214,7 +16238,7 @@ msgid ""
 msgstr "Olvasóablak"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reading Pane"
 msgstr "Olvasóablak"
@@ -16553,6 +16577,12 @@ msgstr ""
 msgid "Remove Account"
 msgstr "Fiók törlése"
 
+#. command label
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "Remove Address Kept Beside Contact"
+msgstr "A névjegy mellett tárolt cím eltávolítása"
+
 #. command label, interface
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/reading.rs
 #, fuzzy
@@ -16808,7 +16838,7 @@ msgid "Remove this action"
 msgstr "Művelet eltávolítása"
 
 #. interface
-#: crates/ui-egui/src/account_setup/senders.rs
+#: crates/ui-egui/src/account_setup/senders.rs crates/ui-egui/src/people_view.rs
 #, fuzzy
 msgid "Remove this address"
 msgstr "Cím eltávolítása"
@@ -29149,7 +29179,7 @@ msgid "no message is being written"
 msgstr "nincs megnyitva szerkesztésre üzenet"
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "no message with id {id}"
 msgstr "nincs ilyen azonosítójú üzenet: {id}"
@@ -29443,6 +29473,12 @@ msgid "only the headers of “{subject}” are here, so it can't be saved as a m
 msgstr "„{subject}” esetében csak a fejlécek vannak meg, ezért nem menthető üzenetként"
 
 #. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "only the owner says that an address is someone's, in the window"
+msgstr "csak a tulajdonos mondhatja meg az ablakban, hogy egy cím valakié"
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/share.rs
 #, fuzzy
 msgid "only your own calendars can be put in a message"
@@ -29628,7 +29664,7 @@ msgid "select a conversation in conversation view first"
 msgstr "először egy beszélgetést válasszon a beszélgetési nézetben"
 
 #. what a command says, why a command can't run
-#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
+#: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/sender_address.rs crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/unsubscribe.rs crates/engine/src/print.rs
 #, fuzzy
 msgid "select a message first"
 msgstr "először válasszon ki egy üzenetet"
@@ -29821,6 +29857,18 @@ msgstr "a tárgy vagy a szöveg tartalmazza: {words}"
 #, fuzzy
 msgid "that account isn't an online archive"
 msgstr "ez a fiók nem online archívum"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "that address isn't kept beside the contact"
+msgstr "ez a cím nincs a névjegy mellett tárolva"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "that contact doesn't go by the sender's name"
+msgstr "ez a névjegy nem a feladó nevét viseli"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
@@ -30237,7 +30285,7 @@ msgid "the connection couldn't be set up"
 msgstr "A kapcsolat nem volt beépítve."
 
 #. what a command says
-#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs
+#: crates/engine/src/cmd/people.rs crates/engine/src/cmd/people_merge.rs crates/engine/src/cmd/sender_address.rs
 #, fuzzy
 msgid "the contact is gone"
 msgstr "A kapcsolat eltűnt."
@@ -30723,6 +30771,12 @@ msgid "the message isn't Encrypted"
 msgstr "a levél nincs titkosítva"
 
 #. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "the message isn't in your mailbox: move it to a folder first"
+msgstr "az üzenet nincs a postaládájában: előbb helyezze át egy mappába"
+
+#. what a command says
 #: crates/engine/src/cmd/mail.rs
 #, fuzzy
 msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
@@ -30915,7 +30969,7 @@ msgid "the sender has no address to put on the list"
 msgstr "a feladónak nincs címe, amit felírhatna a listára"
 
 #. what a command says
-#: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/people.rs
+#: crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/sender_address.rs
 #, fuzzy
 msgid "the sender has no usable e-mail address"
 msgstr "a feladónak nincs használható e-mail-címe"
@@ -30925,6 +30979,12 @@ msgstr "a feladónak nincs használható e-mail-címe"
 #, fuzzy
 msgid "the sender's address is longer than a rule looks for ({n} characters)"
 msgstr "a feladó címe hosszabb annál, amit egy szabály keres ({n} karakter)"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "the sender's name is nobody's in your contacts"
+msgstr "a feladó nevét senki sem viseli a névjegyei között"
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs
@@ -31851,6 +31911,12 @@ msgid "this message has no subject to look for"
 msgstr "Ez az üzenet nem tárgya, hogy keresse"
 
 #. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "this message is in Junk E-mail: move it out of there first"
+msgstr "ez az üzenet a levélszemét között van: előbb helyezze át onnan"
+
+#. what a command says
 #: crates/model/src/mailbox_snooze.rs
 #, fuzzy
 msgid "this message is in the Snoozed folder already"
@@ -31867,6 +31933,12 @@ msgstr "ez az üzenet még nincs letöltve: nyissa meg, ha online van, majd vál
 #, fuzzy
 msgid "this message isn't downloaded: open it once you're online, then send it again"
 msgstr "Ez az üzenet nincs letöltve: nyissa meg, ha már online van, majd küldje el újra"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "this message isn't warned of only for carrying the name of someone you know on another address"
+msgstr "erre az üzenetre nem csupán azért van figyelmeztetés, mert egy ismerőse nevét viseli más címmel"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_send.rs
@@ -31937,6 +32009,12 @@ msgstr "címzett: {recipient}"
 #, fuzzy
 msgid "token"
 msgstr "token"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+#, fuzzy
+msgid "too many addresses are kept for your contacts on this computer"
+msgstr "túl sok címet tárol ez a számítógép a névjegyeihez"
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs

@@ -657,6 +657,8 @@ fn merge(s: &mut Session, v: &Value) -> CmdResult {
     let contact = merged(&s.mailbox, keep, &others, &picks(v)?)?;
     *s.mailbox.contact_mut(keep)? = contact;
     for id in &others {
+        // The addresses kept beside it (#2959) are the merged contact's.
+        s.mailbox.move_known_aliases(*id, keep);
         s.mailbox.remove_contact(*id)?;
     }
     if s.sel.contact.is_none_or(|c| others.contains(&c) || c == keep) {

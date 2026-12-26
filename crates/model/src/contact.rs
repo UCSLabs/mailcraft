@@ -308,6 +308,47 @@ impl Contact {
     }
 }
 
+/// An address the owner said is a contact's ("It's them", #2959) that MailCraft keeps itself,
+/// beside the contact rather than in it: because the contact's server has no room for another
+/// address (an Exchange contact holds three), its folder can only be read, or the server refused
+/// the change that would have put it there. The known-name sender warning counts it as that
+/// contact's address. It is this computer's only: never sent to any server, never written by a
+/// download of the contact ([`crate::Mailbox::known_aliases`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct KnownAlias {
+    /// The contact it is an address of.
+    pub contact: Id,
+    /// The address, as the message it came from had it.
+    pub address: String,
+    /// Not kept here yet: the address was put on the contact, and the change is on its way to the
+    /// contact's server. Not counted (the contact has it); should the server refuse the change, the
+    /// address is kept here from then on, so it is not lost. Dropped once nothing waits to go up.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sent: bool,
+}
+
+impl KnownAlias {
+    /// Most addresses kept for one contact, and in all.
+    pub const MAX_PER_CONTACT: usize = 100;
+    pub const MAX: usize = 5_000;
+
+    /// Whether `address` is one an alias may be: one line with nothing that could carry it out of
+    /// a header, no longer than an address can be, and written as an address is.
+    pub fn usable(address: &str) -> bool {
+        let address = address.trim();
+        address.chars().count() <= crate::MAX_ADDRESS
+            && !address.chars().any(char::is_control)
+            && crate::sender_warnings::address_key(address).is_some()
+            && crate::search::is_address(address)
+    }
+
+    /// Whether it is `address` of `contact` (an address in any case).
+    pub fn is(&self, contact: Id, address: &str) -> bool {
+        self.contact == contact && self.address.trim().eq_ignore_ascii_case(address.trim())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
