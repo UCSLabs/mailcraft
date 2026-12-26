@@ -3905,6 +3905,7 @@ impl MailApp {
             self.graph_tokens.remove(&account);
             self.passwords.remove(&account);
             self.outgoing_passwords.remove(&account);
+            self.held_outgoing_password_is_old(account);
             self.older_passwords.retain(|(id, _), _| *id != account);
             self.dav_passwords.retain(|(id, _), _| *id != account);
             // An own identity provider is given its refresh token back, when it says where
@@ -3958,6 +3959,7 @@ impl MailApp {
                 self.forget_mail_secrets(&before);
                 self.passwords.remove(&before.id);
                 self.outgoing_passwords.remove(&before.id);
+                self.held_outgoing_password_is_old(before.id);
                 self.tokens.remove(&before.id);
                 self.graph_tokens.remove(&before.id);
                 self.forget_favorites(before.id);
@@ -3968,6 +3970,7 @@ impl MailApp {
             } else if outgoing_key_changed {
                 self.forget_outgoing_secret(&before);
                 self.outgoing_passwords.remove(&before.id);
+                self.held_outgoing_password_is_old(before.id);
             }
         }
         // Likewise when Undo or Redo changed them: what was typed for the ones it had goes to none
@@ -3993,12 +3996,14 @@ impl MailApp {
                     }
                     self.passwords.remove(&account);
                     self.outgoing_passwords.remove(&account);
+                    self.held_outgoing_password_is_old(account);
                     self.tokens.remove(&account);
                     self.graph_tokens.remove(&account);
                     self.jmap_refused.remove(&account);
                     self.ews_refused.remove(&account);
                 } else if now.as_ref().is_none_or(|[_, _, smtp]| *smtp != was_smtp) {
                     self.outgoing_passwords.remove(&account);
+                    self.held_outgoing_password_is_old(account);
                 }
             }
         }
@@ -5427,6 +5432,9 @@ impl MailApp {
             && self.session.mailbox.account(account).is_some_and(gives_back)
         {
             self.older_passwords.insert((account, outgoing), OlderPassword { key, password: before, waits });
+        }
+        if outgoing {
+            self.held_outgoing_password_is_old(account);
         }
         let held = if outgoing { &mut self.outgoing_passwords } else { &mut self.passwords };
         held.insert(account, password);

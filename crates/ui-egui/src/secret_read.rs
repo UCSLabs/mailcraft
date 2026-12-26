@@ -225,7 +225,16 @@ impl MailApp {
         let asks = |said: &Value| matches!(said.get("pending").and_then(Value::as_str), Some("password" | "outgoingPassword"));
         let mut asking: Option<Vec<Id>> = None;
         let mut in_line: Vec<Id> = Vec::new();
-        for mut p in std::mem::take(&mut self.sync_after_secrets) {
+        let mut held = std::mem::take(&mut self.sync_after_secrets);
+        // (The outgoing server's password one came with is its account's from here on, also when the run
+        // is put in line, which only knows accounts, or can't start: CodeRabbit on #3287.)
+        for p in &mut held {
+            if let Some(account) = p.get("smtpAccount").and_then(Value::as_u64) {
+                self.take_typed_passwords(account, p);
+                p.as_object_mut().and_then(|p| p.remove("smtpPassword"));
+            }
+        }
+        for mut p in held {
             if let Some(asked_for) = &asking {
                 in_line.extend(self.accounts_of_run(&p).into_iter().filter(|account| !asked_for.contains(account)));
                 continue;
@@ -269,6 +278,15 @@ impl MailApp {
             client_missing || !kept && !self.secret_cache.contains_key(&Self::secret_key("refresh", a))
         } else {
             !self.passwords.contains_key(&account) && !self.secret_cache.contains_key(&Self::secret_key("password", a))
+        }
+    }
+
+    /// The outgoing server's password of `account` was typed, or that server is another one now: the one a
+    /// held run came with isn't its password any more (CodeRabbit on #3184 and #1270).
+    pub(crate) fn held_outgoing_password_is_old(&mut self, account: Id) {
+        let of_it = |p: &&mut Value| p.get("smtpAccount").and_then(Value::as_u64) == Some(account);
+        for p in self.sync_after_secrets.iter_mut().filter(of_it) {
+            p.as_object_mut().and_then(|p| p.remove("smtpPassword"));
         }
     }
 
@@ -321,15 +339,11 @@ impl MailApp {
         if self.secret_read.is_none() || self.sync_after_secrets.len() >= 4 {
             return false;
         }
-        // (The outgoing server's password it came with is its account's from here on: the run may be put
-        // in line, which only knows accounts, and one typed meanwhile is the newer, CodeRabbit on
-        // #3287 and #3184.)
+        // (The outgoing server's password it came with is of the account it starts with, settled now: by
+        // the time the store answers another may be the first, CodeRabbit on #1270.)
         let mut held = p.clone();
-        if let Some(account) = p.get("account").and_then(Value::as_u64) {
-            self.take_typed_passwords(account, p);
-            if let Some(held) = held.as_object_mut() {
-                held.remove("smtpPassword");
-            }
+        if let (Some(held), Some(account)) = (held.as_object_mut(), self.accounts_of_run(p).first()) {
+            held.insert("smtpAccount".into(), (*account).into());
         }
         self.sync_after_secrets.push(held);
         true
