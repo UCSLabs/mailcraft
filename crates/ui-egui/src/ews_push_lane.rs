@@ -128,9 +128,16 @@ impl MailApp {
     /// Whether Stop has something to stop: a Send/Receive under way, or a run beside the first,
     /// also one that only goes up and outlives the reads ([`MailApp::syncing`] is for what the round
     /// waits for, and does not count it). One the owner asked for that waits for the credential store
-    /// is there to stop too: it would start with the store's answer (CodeRabbit on #1270).
+    /// is there to stop too: it would start with the store's answer. So is one in line, as behind a
+    /// question for a password; not a turn nobody asked for, unless a listing of the public folders
+    /// waits for it (CodeRabbit on #1270). Behind a sign-in page or a message on its way through
+    /// Microsoft Graph it isn't: the first has its own Cancel, and Stop doesn't reach the second.
     pub(crate) fn stoppable(&self) -> bool {
-        self.a_run_to_stop() || !self.sync_after_secrets.is_empty()
+        let asked = |account: &Id| self.session.public_folders.get(account).is_some_and(|listing| listing.asked);
+        let elsewhere = self.graph_rx.is_some() || self.signing_in.is_some() || self.approving();
+        self.a_run_to_stop()
+            || !self.sync_after_secrets.is_empty()
+            || !elsewhere && self.session.driver.round.queue.iter().any(|(account, quiet)| !quiet || asked(account))
     }
 
     /// Whether a run is under way that Stop calls off, as [`Self::stoppable`] says.
