@@ -4,19 +4,17 @@
 //! that have a password of their own, when an origin the settings name has none in this session
 //! and the store gave none either.
 //!
-//! File › Info says so under the account, with Enter Password…; the dialog has one field for each
-//! origin that wants one (calendars and contacts on one server share it). What is typed is never
-//! a command's parameter: it is held for its origin ([`MailApp::hold_dav_password`]) and the
-//! account's next job tries it at once. It is remembered only once a server took it, and only
+//! File › Accounts says so on its Connection tab, with Enter Password…; the dialog has one field
+//! for each origin that wants one (calendars and contacts on one server share it). What is typed
+//! is never a command's parameter: it is held for its origin ([`MailApp::hold_dav_password`]) and
+//! the account's next job tries it at once. It is remembered only once a server took it, and only
 //! when the owner lets sign-ins be remembered (`dav_secret_read.rs`).
 
-use egui::Ui;
 use mailcraft_model::Id;
-use serde_json::json;
 
 use crate::MailApp;
 use crate::dialogs::{buttons, window};
-use crate::theme::{Tokens, regular};
+use crate::theme::Tokens;
 
 /// The dialog's state.
 pub struct DavPasswordAsk {
@@ -127,22 +125,4 @@ pub fn show(ctx: &egui::Context, d: &mut DavPasswordAsk, app: &mut MailApp, t: &
         return Outcome::Close;
     }
     Outcome::Open
-}
-
-/// The account's line in File › Info when its calendar servers want a password.
-pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: Id) {
-    // One the store may still hold isn't wanted yet: it hasn't been read (the app started offline),
-    // or the read is out.
-    if app.dav_origins_wanting_password(account).iter().all(|origin| app.dav_secret_may_come(account, origin)) {
-        return;
-    }
-    ui.horizontal(|ui| {
-        ui.add_space(36.0);
-        ui.label(egui::RichText::new(tl!("The calendar server needs its password.")).font(regular(11.5)).color(t.orange));
-        let tip = tl!("Give the password of this account's calendars and contacts. Nothing is sent until the server asks for it.");
-        if ui.link(tl!("Enter Password…")).on_hover_text(tip).clicked() {
-            let _ = app.run("ui.dialog", json!({"name": "davPassword", "id": account}));
-        }
-    });
-    ui.add_space(4.0);
 }

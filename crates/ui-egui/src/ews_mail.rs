@@ -373,7 +373,7 @@ impl MailApp {
             let name = self.session.mailbox.account(account).map(|a| a.name.clone()).unwrap_or_default();
             self.status(crate::i18n::fmt(tl!("The server has no online archive for this mailbox ({account})"), &[("account", &name)]));
         }
-        // (A light look at the folder on screen read two folders: what File › Info says of the
+        // (A light look at the folder on screen read two folders: what File › Accounts says of the
         // others stays as the last whole run left it.)
         if run_ended && !self.folder_look_running(account) {
             self.tell_cloud_archive(account);

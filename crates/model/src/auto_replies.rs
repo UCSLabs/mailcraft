@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Automatic replies (File › Info › Automatic Replies, the "out of office" of a mailbox), as
+//! Automatic replies (File › Accounts › Automatic Replies, the "out of office" of a mailbox), as
 //! plain data like [`crate::remote`]: the setting as a Microsoft account's server keeps it
 //! (`automaticRepliesSetting` of its mailbox settings, in Microsoft Graph's own names), which a
 //! host with sockets brings down and takes up; the engine says what is to be asked

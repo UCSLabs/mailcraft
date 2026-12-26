@@ -14,7 +14,7 @@
 //! (`ui.allowSync`, `mailcraft_net::oauth::sign_in_for_sync`; Microsoft shows only what wasn't
 //! given yet). A question that goes away unanswered is not put again by itself in this session;
 //! the owner's own doing (a send from a shared mailbox, a calendar opened by address) puts it
-//! again. File › Info has one line per account, with Ask again.
+//! again. File › Accounts says so for each account, with Allow….
 
 use mailcraft_model::Id;
 use serde_json::{Value, json};
@@ -33,10 +33,17 @@ pub(crate) enum Perm {
     Asking,
 }
 
-/// How much of a refusal's reason File › Info and the Categories window show: the reasons the one
+/// How much of a refusal's reason File › Accounts and the Categories window show: the reasons the one
 /// question gives are whole in every language (the longest is about 160 characters), and a
 /// server's own words are cut after this many.
 pub(crate) const REASON_SHOWN: usize = 200;
+
+/// What the switch that asks to keep an account in step with Outlook does (#1129).
+pub(crate) fn ask_sync_tip() -> &'static str {
+    tl!(
+        "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; Allow… under Sync with Outlook on the General tab still asks."
+    )
+}
 
 impl MailApp {
     /// The answers of the to-dos', rules', calendar's and categories' jobs, taken in at `now`: a
@@ -86,7 +93,7 @@ impl MailApp {
         self.put_sync_question(account)
     }
 
-    /// File › Info's Ask again, and the Categories window's Allow: the question, whatever was
+    /// File › Accounts' Allow…, and the Categories window's Allow: the question, whatever was
     /// answered before.
     pub(crate) fn ask_sync_again(&mut self, account: Id) -> bool {
         if self.dialog.is_some() || self.signing_in.is_some() {
@@ -141,7 +148,7 @@ impl MailApp {
         self.smtp_send_waiting(account) && !self.sync_four_wait(account) && !self.shared_sync_waits(account)
     }
 
-    /// File › Info's tip for Ask again, saying only what `account` keeps in step.
+    /// File › Accounts' tip for Allow…, saying only what `account` keeps in step.
     pub(crate) fn sync_tip(&self, account: Id) -> &'static str {
         if self.sync_only_smtp(account) {
             return tl!(
@@ -275,7 +282,7 @@ impl MailApp {
     }
 
     /// The owner said no, and no again: kept with the account, so that the question isn't put at
-    /// the next start (#1129). Account Settings has the switch, File › Info Ask again asks.
+    /// the next start (#1129). Account Settings has the switch, File › Accounts Allow… asks.
     pub(crate) fn decline_sync(&mut self, account: Id) -> Result<Value, String> {
         let owner = self.session.mailbox.owner_of(account).map_or(account, |o| o.id);
         self.execute("account.edit", json!({"id": owner, "askToKeepInStep": false}))?;
@@ -452,9 +459,9 @@ impl MailApp {
             }
             Err(e) if e == NEEDS_APPROVAL => {
                 let said = if only_shared {
-                    tl!("Your organisation's administrator has to approve MailCraft reading shared mailboxes and calendars once: File › Info")
+                    tl!("Your organisation's administrator has to approve MailCraft reading shared mailboxes and calendars once: File › Accounts")
                 } else {
-                    tl!("Your organisation's administrator has to approve MailCraft keeping this mailbox in step with Outlook once: File › Info")
+                    tl!("Your organisation's administrator has to approve MailCraft keeping this mailbox in step with Outlook once: File › Accounts")
                 };
                 let _ = self.run("ui.approvalHelp", json!({"account": account}));
                 Some((said.to_string(), "approval"))
@@ -496,7 +503,7 @@ impl MailApp {
             )),
         };
         if let Some((said, kind)) = refusal {
-            // (Not put again by itself: File › Info has Ask again.)
+            // (Not put again by itself: File › Accounts has Allow….)
             self.sync_declined.insert(account);
             self.tasks_sync_refused(account, &said);
             self.rules_sync_refused(account, &said);
@@ -516,10 +523,24 @@ impl MailApp {
         self.shared_sync_waits_again(account, said);
     }
 
-    /// What File › Info says under a Microsoft account's card: one line for the four, what each
-    /// of them stands at (for the tip), and whether Ask again is offered. `None` for an account
+    /// What File › Accounts says under a Microsoft account's card: one line for the four, what each
+    /// of them stands at (for the tip), and whether Allow… is offered. `None` for an account
     /// none of them is kept for.
     pub(crate) fn sync_line(&self, account: Id) -> Option<(String, String, bool)> {
+        let (state, details, again) = self.sync_state(account)?;
+        let line = match state {
+            Overall::Asking => tl!("Sync with Outlook: asking for your permission…"),
+            Overall::Off => tl!("Sync with Outlook: off"),
+            Overall::PartlyOn => tl!("Sync with Outlook: partly on"),
+            Overall::On => tl!("Sync with Outlook: on"),
+        };
+        Some((line.to_string(), details, again))
+    }
+
+    /// Where Sync with Outlook stands for `account` as a whole, what each of the four (and the
+    /// shared mailboxes) stands at, one to a line, and whether Allow… is offered. `None` for an
+    /// account none of them is kept for. (File › Accounts' lines.)
+    pub(crate) fn sync_state(&self, account: Id) -> Option<(Overall, String, bool)> {
         let parts: Vec<(String, bool, Perm)> = [
             self.tasks_sync_part(account),
             self.rules_sync_part(account),
@@ -539,15 +560,28 @@ impl MailApp {
         // A part is off while it waits, or has a way to ask again; the line says on or off only
         // when every part is, and partly on when they differ (their tip says which).
         let off = |(_, again, p): &(String, bool, Perm)| *again || *p == Perm::Waits;
-        let line = if parts.iter().any(|(.., p)| *p == Perm::Asking) {
-            tl!("Sync with Outlook: asking for your permission…")
+        let state = if parts.iter().any(|(.., p)| *p == Perm::Asking) {
+            Overall::Asking
         } else if parts.iter().all(off) {
-            tl!("Sync with Outlook: off")
+            Overall::Off
         } else if parts.iter().any(off) {
-            tl!("Sync with Outlook: partly on")
+            Overall::PartlyOn
         } else {
-            tl!("Sync with Outlook: on")
+            Overall::On
         };
-        Some((line.to_string(), details, again))
+        Some((state, details, again))
     }
+}
+
+/// Where Sync with Outlook stands for an account as a whole ([`MailApp::sync_state`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Overall {
+    /// Every part is kept in step.
+    On,
+    /// Some are, some wait.
+    PartlyOn,
+    /// None is: each waits, or has a way to ask again.
+    Off,
+    /// The owner is being asked, on Microsoft's page.
+    Asking,
 }

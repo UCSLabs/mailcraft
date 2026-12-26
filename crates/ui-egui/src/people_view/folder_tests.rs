@@ -142,7 +142,7 @@ fn the_card_says_when_a_new_exchange_contact_is_waiting_for_confirmation() {
     mailcraft_engine::cmd::contacts_remote::wait_for_permission(&mut w.state_mut().session, account);
     w.run();
     assert!(w.query_by_label(waiting).is_some());
-    let reason = "Waiting for your permission to change this account's contacts on its server: File › Info › Ask again";
+    let reason = "Waiting for your permission to change this account's contacts on its server: File › Accounts › General › Sync with Outlook";
     assert!(w.query_by_label(reason).is_some(), "the confirmation status should not hide the permission reason");
 }
 

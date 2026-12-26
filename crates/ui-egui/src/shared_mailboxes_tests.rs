@@ -643,7 +643,7 @@ fn a_shared_mailbox_problem_names_the_mailbox_and_says_what_happens_next() {
     app.execute("ui.sync", json!({"account": shared})).unwrap();
     app.poll_graph();
     let said = app.session.sync_status.clone();
-    assert!(said.contains(SHARED) && said.contains("no mailbox at this address") && said.contains("File › Info"), "{said}");
+    assert!(said.contains(SHARED) && said.contains("no mailbox at this address") && said.contains("File › Accounts"), "{said}");
     assert!(app.shared_refused.contains_key(&shared) && !said.contains("try again at the next"));
     no_imap();
 }

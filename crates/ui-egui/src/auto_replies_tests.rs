@@ -16,7 +16,7 @@ use mailcraft_model::auto_replies::{AutoReplies, AutoReplyStatus, ExternalAudien
 use mailcraft_model::sync::Tokens;
 use serde_json::json;
 
-use crate::auto_replies::{Again, AutoRepliesJob, AutoRepliesResult, Draft, Permission, Trouble, Unchanged};
+use crate::auto_replies::{AutoRepliesJob, AutoRepliesResult, Draft, Permission, Trouble, Unchanged};
 use crate::dialogs::Dialog;
 use crate::{MailApp, Services, SignInRequest};
 
@@ -86,8 +86,7 @@ fn a_job_reads_them_and_the_status_bar_says_they_are_on() {
     app.poll_auto_replies();
     assert_eq!(jobs.lock().unwrap()[0], (owner, None));
     assert_eq!(app.auto_replies_on(), vec![owner]);
-    let (line, again) = app.auto_replies_line(owner).unwrap();
-    assert!(again.is_none() && line.contains("on, until you turn them off"), "{line}");
+    assert_eq!(app.auto_replies_now(owner).unwrap(), "On until you turn them off");
     // Not again for a while.
     assert!(!app.auto_replies_tick_at(60_000.0));
 }
@@ -151,12 +150,10 @@ fn a_change_without_the_permission_asks_the_owner_and_goes_once_he_allows_it() {
     app.poll_auto_replies();
     assert_eq!(app.session.driver.auto_replies.perm.get(&owner), Some(&Permission::Given));
     assert!(said(&app).contains("off"), "{}", said(&app));
-    let (line, again) = app.auto_replies_line(owner).unwrap();
-    assert!(again.is_none() && line.contains("may change them"), "{line}");
 }
 
 #[test]
-fn a_question_that_goes_away_drops_the_change_and_file_info_asks_again() {
+fn a_question_that_goes_away_drops_the_change_and_file_accounts_asks_again() {
     let (mut app, owner, answers, jobs, sign_ins) = window();
     read(&mut app, owner, &answers);
     answers.lock().unwrap().push_back(AutoRepliesResult { account: owner, write_consent_needed: true, ..Default::default() });
@@ -167,8 +164,6 @@ fn a_question_that_goes_away_drops_the_change_and_file_info_asks_again() {
     app.auto_replies_tick_at(1.0);
     assert_eq!(app.session.driver.auto_replies.perm.get(&owner), Some(&Permission::Declined));
     assert!(said(&app).contains("weren't changed"), "{}", said(&app));
-    let (line, again) = app.auto_replies_line(owner).unwrap();
-    assert!(again.is_none() && line.contains("waits for your permission"), "{line}");
     // File › Info's one line offers Ask again (#661).
     assert!(app.sync_line(owner).unwrap().2);
     // The next change asks at once, without a job.
@@ -261,7 +256,6 @@ fn a_new_sign_in_of_any_kind_lets_them_be_read_again() {
     assert!(app.auto_replies_tick_at(0.0));
     app.poll_auto_replies();
     assert!(matches!(app.session.driver.auto_replies.trouble.get(&owner), Some(Trouble::SignInOver(_))));
-    assert_eq!(app.auto_replies_line(owner).unwrap().1, Some(Again::SignIn));
     // Not tried again with the same sign-in, however long.
     assert!(!app.auto_replies_tick_at(24.0 * 3_600_000.0));
     // Signed in again some other way (Send/Receive): read again.
@@ -366,8 +360,6 @@ fn the_organisations_no_is_said_without_asking_again() {
     app.execute("account.setAutomaticReplies", json!({"account": owner, "status": "disabled"})).unwrap();
     app.poll_auto_replies();
     assert_eq!(app.session.driver.auto_replies.perm.get(&owner), Some(&Permission::Denied));
-    let (line, again) = app.auto_replies_line(owner).unwrap();
-    assert!(again.is_none() && line.contains("organisation"), "{line}");
     assert!(app.dialog.is_none());
 }
 
@@ -397,7 +389,7 @@ fn the_question_is_not_put_over_another_window() {
     });
     let before = jobs.lock().unwrap().len();
     let refused = app.execute("account.setAutomaticReplies", json!({"account": owner, "status": "disabled"})).unwrap_err();
-    assert!(refused.contains("Ask again"), "{refused}");
+    assert!(refused.contains("File › Accounts › Automatic Replies"), "{refused}");
     assert!(matches!(&app.dialog, Some(Dialog::Confirm { command, .. }) if command == "ui.nothing"));
     assert_eq!(jobs.lock().unwrap().len(), before);
 }
@@ -409,7 +401,7 @@ fn an_account_without_them_is_refused() {
         app.execute("account.add", json!({"email": "bo@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
     let refused = app.execute("account.automaticReplies", json!({"account": imap})).unwrap_err();
     assert!(refused.contains("Sieve"), "{refused}");
-    assert!(app.auto_replies_line(imap).is_none());
+    assert!(app.auto_replies_now(imap).is_none());
     assert!(app.run("ui.allowAutomaticReplies", json!({"account": imap, "confirmed": true})).is_err());
 }
 
@@ -474,11 +466,14 @@ fn why_automatic_replies_werent_changed_is_one_heading_and_a_reason() {
                 (Unchanged::Offline, "Your automatic replies weren't changed: you are working offline."),
                 (
                     Unchanged::NeedsPermission,
-                    "Your automatic replies weren't changed: MailCraft needs your permission first (File › Info › Ask again).",
+                    "Your automatic replies weren't changed: MailCraft needs your permission first (File › Accounts › Automatic Replies).",
                 ),
                 (Unchanged::Denied, "Your automatic replies weren't changed: your organisation doesn't let MailCraft change them."),
                 (Unchanged::NotAllowed, "Your automatic replies weren't changed: MailCraft wasn't allowed to change them."),
-                (Unchanged::SignInToRead, "Your automatic replies weren't changed: sign in again to let MailCraft read them (File › Info)."),
+                (
+                    Unchanged::SignInToRead,
+                    "Your automatic replies weren't changed: sign in again to let MailCraft read them (File › Accounts › Automatic Replies).",
+                ),
                 (Unchanged::SignInOver, "Your automatic replies weren't changed: Microsoft no longer takes your sign-in."),
                 (failed(), "Your automatic replies weren't changed: the server didn't answer"),
                 (Unchanged::Unknown, "Your automatic replies weren't changed"),
@@ -490,13 +485,13 @@ fn why_automatic_replies_werent_changed_is_one_heading_and_a_reason() {
                 (Unchanged::Offline, "Uw automatische antwoorden zijn niet gewijzigd: u werkt offline."),
                 (
                     Unchanged::NeedsPermission,
-                    "Uw automatische antwoorden zijn niet gewijzigd: MailCraft heeft eerst uw toestemming nodig (Bestand › Info › Opnieuw vragen).",
+                    "Uw automatische antwoorden zijn niet gewijzigd: MailCraft heeft eerst uw toestemming nodig (Bestand › Accounts › Automatische antwoorden).",
                 ),
                 (Unchanged::Denied, "Uw automatische antwoorden zijn niet gewijzigd: uw organisatie staat MailCraft niet toe ze te wijzigen."),
                 (Unchanged::NotAllowed, "Uw automatische antwoorden zijn niet gewijzigd: MailCraft mocht ze niet wijzigen."),
                 (
                     Unchanged::SignInToRead,
-                    "Uw automatische antwoorden zijn niet gewijzigd: meld u opnieuw aan zodat MailCraft ze kan lezen (Bestand › Info).",
+                    "Uw automatische antwoorden zijn niet gewijzigd: meld u opnieuw aan zodat MailCraft ze kan lezen (Bestand › Accounts › Automatische antwoorden).",
                 ),
                 (Unchanged::SignInOver, "Uw automatische antwoorden zijn niet gewijzigd: Microsoft accepteert uw aanmelding niet meer."),
                 (failed(), "Uw automatische antwoorden zijn niet gewijzigd: the server didn't answer"),
@@ -549,4 +544,186 @@ fn a_sign_in_as_somebody_else_drops_the_change_that_waited_and_a_later_yes_sends
     let jobs = jobs.lock().unwrap();
     assert!(jobs.len() > before, "read again when due");
     assert!(jobs.iter().skip(before).all(|(_, change)| change.is_none()), "nothing of the old change goes");
+}
+
+/// Where the replies stand now, by their time range: scheduled ahead, on until its end while it
+/// runs, and off once it has ended (the server keeps them scheduled, and sends none).
+#[test]
+fn automatic_replies_now_follows_their_time_range() {
+    let (mut app, owner, ..) = window();
+    let known = |start: i64, end: i64| mailcraft_engine::cmd::auto_replies::Known {
+        status: AutoReplyStatus::Scheduled,
+        start: Some(start),
+        end: Some(end),
+        ..Default::default()
+    };
+    let day = 86_400;
+    app.session.auto_replies.insert(owner, known(NOW + day, NOW + 2 * day));
+    assert!(app.auto_replies_now(owner).unwrap().starts_with("Scheduled "), "{:?}", app.auto_replies_now(owner));
+    app.session.auto_replies.insert(owner, known(NOW - day, NOW + day));
+    assert!(app.auto_replies_now(owner).unwrap().starts_with("On until "), "{:?}", app.auto_replies_now(owner));
+    app.session.auto_replies.insert(owner, known(NOW - 2 * day, NOW - day));
+    assert_eq!(app.auto_replies_now(owner).unwrap(), "Off: their time range has ended");
+}
+
+/// A reply typed and not saved is a change even while it can't be saved (offline): leaving asks
+/// about it rather than dropping it.
+#[test]
+fn a_reply_typed_stays_a_change_while_it_cant_be_saved() {
+    let (mut app, owner, answers, ..) = window();
+    read(&mut app, owner, &answers);
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    draft.fill(&app);
+    assert!(!draft.changed());
+    draft.internal.push_str(" Back on Monday.");
+    assert!(draft.changed());
+    app.session.prefs.offline = true;
+    assert!(!draft.can_save(&app) && draft.changed(), "kept as a change while offline");
+}
+
+/// What the server has changes while the form is open (Outlook, or their own window): what was
+/// changed here stays, the rest follows the server, and a Save sends only what was changed here,
+/// never the older audience again.
+#[test]
+fn a_save_sends_only_what_was_changed_here() {
+    let (mut app, owner, answers, jobs, _) = window();
+    read(&mut app, owner, &answers);
+    app.stand_in_auto_replies(owner, &away(), true).unwrap();
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    assert!(draft.outside && !draft.contacts_only);
+    draft.internal = "Back on Monday.".into();
+    let narrowed =
+        AutoReplies { external_audience: Some(ExternalAudience::ContactsOnly), external_reply_message: Some("<p>Away.</p>".into()), ..away() };
+    app.stand_in_auto_replies(owner, &narrowed, true).unwrap();
+    draft.fill(&app);
+    assert!(draft.contacts_only && draft.external == "Away.", "as the server has them now");
+    assert!(draft.internal == "Back on Monday." && draft.changed(), "what was typed here stays");
+    assert!(draft.save(&mut app), "{}", draft.error);
+    app.poll_auto_replies();
+    app.auto_replies_tick_at(10.0);
+    let change = jobs.lock().unwrap().iter().rev().find_map(|(_, change)| change.clone()).expect("a change");
+    assert!(change.internal_reply_message.is_some_and(|text| text.contains("Back on Monday.")));
+    assert_eq!((change.external_reply_message, change.external_audience), (None, None), "left alone");
+}
+
+/// With nothing changed here, the form follows the server's setting.
+#[test]
+fn an_unchanged_form_follows_the_server() {
+    let (mut app, owner, answers, ..) = window();
+    read(&mut app, owner, &answers);
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    app.stand_in_auto_replies(owner, &AutoReplies { status: Some(AutoReplyStatus::Disabled), ..away() }, true).unwrap();
+    draft.fill(&app);
+    assert!(!draft.on && !draft.changed());
+}
+
+/// A read that brings another setting while a Save waits its turn is not the Save's answer: the
+/// form shows what was saved until the change is through.
+#[test]
+fn a_read_meanwhile_is_not_the_answer_to_a_save() {
+    let (mut app, owner, answers, ..) = window();
+    read(&mut app, owner, &answers);
+    app.stand_in_auto_replies(owner, &away(), true).unwrap();
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    app.poll_auto_replies();
+    let saved = AutoReplies { internal_reply_message: Some("<p>Back on Monday.</p>".into()), ..away() };
+    answers.lock().unwrap().push_back(AutoRepliesResult { account: owner, setting: Some(saved), changed: true, ..Default::default() });
+    draft.internal = "Back on Monday.".into();
+    assert!(draft.save(&mut app), "{}", draft.error);
+    assert!(app.auto_replies_on_way(owner));
+    let elsewhere = AutoReplies { internal_reply_message: Some("<p>Typed in Outlook.</p>".into()), ..away() };
+    app.stand_in_auto_replies(owner, &elsewhere, true).unwrap();
+    draft.fill(&app);
+    assert_eq!(draft.internal, "Back on Monday.", "the change is still on its way");
+    // It goes, and the server has it.
+    for now in 1..5 {
+        app.auto_replies_tick_at(f64::from(now));
+        app.poll_auto_replies();
+    }
+    assert!(!app.auto_replies_on_way(owner));
+    draft.fill(&app);
+    assert!(draft.internal == "Back on Monday." && !draft.changed());
+}
+
+/// Why a Save was refused goes from the form once a Save goes through.
+#[test]
+fn a_save_that_goes_through_clears_the_last_refusal() {
+    let (mut app, owner, answers, ..) = window();
+    read(&mut app, owner, &answers);
+    app.stand_in_auto_replies(owner, &away(), true).unwrap();
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    app.poll_auto_replies();
+    draft.ranged = true;
+    std::mem::swap(&mut draft.start_date, &mut draft.end_date);
+    assert!(!draft.save(&mut app) && !draft.error.is_empty());
+    std::mem::swap(&mut draft.start_date, &mut draft.end_date);
+    assert!(draft.save(&mut app), "{}", draft.error);
+    assert_eq!(draft.error, "");
+}
+
+/// Two Saves before the first one goes, and the server takes neither: all that was typed is a
+/// change again, what the first Save had too.
+#[test]
+fn two_saves_the_server_didnt_take_are_both_a_change_again() {
+    let (mut app, owner, answers, ..) = window();
+    read(&mut app, owner, &answers);
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    // (A read is under way: the change waits for it, and Save can be pressed again.)
+    app.auto_replies_read_now(owner);
+    assert_eq!(app.auto_replies.busy_for(owner), Some(false));
+    draft.internal = "Back on Monday.".into();
+    assert!(draft.save(&mut app), "{}", draft.error);
+    draft.fill(&app);
+    draft.external = "Write to Sam.".into();
+    assert!(draft.save(&mut app), "{}", draft.error);
+    answers.lock().unwrap().push_back(AutoRepliesResult { account: owner, error: "no network".into(), ..Default::default() });
+    for now in 1..5 {
+        app.poll_auto_replies();
+        app.auto_replies_tick_at(f64::from(now));
+    }
+    app.poll_auto_replies();
+    assert!(!app.auto_replies_on_way(owner));
+    draft.fill(&app);
+    assert_eq!((draft.internal.as_str(), draft.external.as_str()), ("Back on Monday.", "Write to Sam."));
+    assert!(draft.changed() && !draft.error.is_empty());
+    // It got there after all, as a later read shows: nothing is left to save, or to say.
+    let there = AutoReplies {
+        internal_reply_message: Some("<p>Back on Monday.</p>".into()),
+        external_reply_message: Some("<p>Write to Sam.</p>".into()),
+        ..away()
+    };
+    app.stand_in_auto_replies(owner, &there, true).unwrap();
+    draft.fill(&app);
+    assert!(!draft.changed() && draft.error.is_empty(), "{}", draft.error);
+}
+
+/// A Save that can't even leave, with no sign-in to send it with, didn't go through: the form
+/// stays, with what was typed.
+#[test]
+fn a_save_with_no_sign_in_to_send_it_with_doesnt_go_through() {
+    let (mut app, owner, answers, ..) = window();
+    read(&mut app, owner, &answers);
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    // (The read that opening it asked for is done.)
+    app.poll_auto_replies();
+    app.tokens.remove(&owner);
+    draft.internal = "Back on Monday.".into();
+    assert!(!draft.save(&mut app));
+    assert!(draft.changed() && draft.internal == "Back on Monday.");
+    assert!(draft.error.contains("Sign in with Send/Receive first"), "{}", draft.error);
+}
+
+/// The server took the change, and the read after it failed: the form shows what was saved, not
+/// what the server had before.
+#[test]
+fn a_change_taken_but_not_read_back_is_shown_as_saved() {
+    let (mut app, owner, answers, ..) = window();
+    read(&mut app, owner, &answers);
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    answers.lock().unwrap().push_back(AutoRepliesResult { account: owner, changed: true, error: "no network".into(), ..Default::default() });
+    draft.on = false;
+    assert!(draft.save(&mut app), "{}", draft.error);
+    app.poll_auto_replies();
+    draft.fill(&app);
+    assert!(!draft.on && !draft.changed() && draft.error.is_empty(), "{}", draft.error);
 }

@@ -138,7 +138,7 @@ fn a_folder_is_not_read_so_again_within_a_minute() {
     assert_eq!(count(&jobs), 3);
 }
 
-/// A light run ends as any run does, and leaves what File › Info says of the folders a whole run
+/// A light run ends as any run does, and leaves what File › Accounts says of the folders a whole run
 /// couldn't read as it was.
 #[test]
 fn a_light_run_leaves_the_last_whole_runs_word_on_unreadable_folders() {

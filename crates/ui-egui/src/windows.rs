@@ -1621,7 +1621,7 @@ fn contents(app: &mut MailApp, ui: &mut Ui, id: u64, what: &mut What, own_keys: 
         What::Event { form, .. } => {
             // The form's fields are this window's own; in a window of the system it has the
             // whole of it to fill.
-            let host = Host { id, fill: own_keys };
+            let host = Host { id, fill: own_keys, bar: false };
             crate::forms::kit::hosted(host, || form.show_in_window(app, ui, ask))
         }
         // (Laid out by `compose_window::contents`.)

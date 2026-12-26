@@ -593,14 +593,14 @@ pub(crate) struct AccountDrag(pub Id);
 
 /// The owner's own accounts, top to bottom: what a drag puts in another order. A shared mailbox
 /// goes with the account it is opened through.
-fn owners(mb: &Mailbox) -> Vec<Id> {
+pub(crate) fn owners(mb: &Mailbox) -> Vec<Id> {
     mb.accounts_in_order().into_iter().filter(|a| !a.is_shared() && !a.is_archive()).map(|a| a.id).collect()
 }
 
 /// What `account.move` is told to put `account` one place up (`up`) or down among the owner's
 /// own accounts `own`: the account it goes before, `None` inside for the end. `None` at the top
 /// for Move Up, at the bottom for Move Down, and for an account that isn't among them.
-fn move_before(own: &[Id], account: Id, up: bool) -> Option<Option<Id>> {
+pub(crate) fn move_before(own: &[Id], account: Id, up: bool) -> Option<Option<Id>> {
     let at = own.iter().position(|a| *a == account)?;
     if up {
         own.get(at.checked_sub(1)?).map(|a| Some(*a))
@@ -661,17 +661,17 @@ fn edge_scroll(pane: Rect, y: f32) -> f32 {
 /// Where an account of the owner's own starts in the pane, for a drag of one (#702): its
 /// heading's top, and the height a line there is drawn at (on the rule above the heading).
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Block {
-    account: Id,
-    top: f32,
-    line: f32,
+pub(crate) struct Block {
+    pub(crate) account: Id,
+    pub(crate) top: f32,
+    pub(crate) line: f32,
 }
 
 /// The gap between the owner's accounts that a pointer at height `y` points at: 0 before the
 /// first, `blocks.len()` after the last. Over an account (its heading, its folders, its shared
 /// mailboxes) the gap above it in its upper half and the one below in its lower half; above the
 /// first (over Favorites) the first gap, below the last the last. `end` is where the last ends.
-fn gap_at(blocks: &[Block], end: f32, y: f32) -> usize {
+pub(crate) fn gap_at(blocks: &[Block], end: f32, y: f32) -> usize {
     for (n, block) in blocks.iter().enumerate() {
         let bottom = blocks.get(n + 1).map_or(end, |next| next.top);
         if y < block.top {

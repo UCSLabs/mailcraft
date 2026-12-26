@@ -302,10 +302,10 @@ fn the_reason_an_administrator_has_to_approve_is_said_whole() {
     let (_, details, _) = app.sync_line(owner).unwrap();
     for part in ["Tasks:", "Categories:"] {
         let line = details.lines().find(|l| l.starts_with(part)).unwrap_or_default();
-        assert!(line.contains("once: File › Info"), "{part} {details}");
+        assert!(line.contains("once: File › Accounts"), "{part} {details}");
     }
     let (said, _) = app.categories_read_only_line(owner).unwrap();
-    assert!(said.contains("once: File › Info"), "{said}");
+    assert!(said.contains("once: File › Accounts"), "{said}");
 }
 
 /// File › Info's one line says on or off only when every part is: a list not yet known to be

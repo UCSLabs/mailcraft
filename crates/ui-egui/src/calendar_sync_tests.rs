@@ -223,7 +223,7 @@ fn a_change_the_account_may_not_make_asks_for_permission_and_waits() {
     assert_eq!(app.session.mailbox.event(review).map(|e| e.start.iso()), Some("2026-10-15T09:00:00".to_string()));
     assert_eq!(app.session.mailbox.event_changes.len(), 1);
     let said = app.status_msg.as_ref().map(|(text, _)| text.clone()).unwrap_or_default();
-    assert_eq!(said, "Changing the calendar needs your permission: File › Info › Connect calendar and contacts");
+    assert_eq!(said, "Changing the calendar needs your permission: File › Accounts › General");
     assert!(!app.calendar_tick_at(true, t0 + 400.0 * SECOND));
     // "Connect calendar and contacts": the permission is given, and the change goes.
     server.lock().unwrap().say = None;

@@ -48,9 +48,10 @@ macro_rules! tl_later {
 
 #[cfg(test)]
 mod accent_custom_tests;
-#[cfg(test)]
-mod account_card_tests;
 mod account_setup;
+pub mod accounts_page;
+#[cfg(test)]
+mod accounts_page_tests;
 pub mod address_book;
 mod advanced_search;
 pub mod agent_gate;
@@ -1689,7 +1690,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"name": string (signature; or "account": number for its default)} — desktop owner only; opens the system file picker"#,
     ),
     ("ui.tab", "Show Ribbon Tab", "Ribbon", r#"{"tab": "Home"|"Send / Receive"|"Folder"|"View"|"Help"}"#),
-    ("ui.backstage", "File", "Ribbon", r#"{"value"?: bool, "page"?: "info"|"open"|"options"|"about"}"#),
+    (
+        "ui.backstage",
+        "File",
+        "Ribbon",
+        r#"{"value"?: bool, "page"?: "info"|"accounts"|"open"|"options"|"signatures"|"about", "account"?: number, "tab"?: "general"|"connection"|"automaticReplies"|"categories"} — on "accounts" (File › Accounts), the account in view (default: the one chosen last, else the default account) and its tab (default: General; an account has only the tabs its kind has). Refused while File › Accounts has changes that aren't saved and this would leave them. Answers {"value", "page"}, and on "accounts" also {"account", "tab", "tabs"}"#,
+    ),
     ("ui.collapseRibbon", "Collapse the Ribbon", "Ribbon", r#"{"value"?: bool}"#),
     ("ui.ribbonMode", "Ribbon Layout", "View › Layout", r#"{"value": "simplified"|"classic"}"#),
     (
@@ -1897,37 +1903,37 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     (
         "ui.graphSwitch",
         "Switch to Microsoft Graph",
-        "File › Info",
+        "File › Accounts",
         r#"{"account"?: number} — the page that offers a Microsoft account kept in step by IMAP the switch to Microsoft Graph"#,
     ),
     (
         "ui.switchToGraph",
         "Switch to Microsoft Graph",
-        "File › Info",
+        "File › Accounts",
         r#"{"account"?: number, "answer": "switch"|"switchWithout"|"later"} — the page's answer: switch goes ahead once nothing waits for the IMAP server (a Send/Receive first, when something does), with a copy of the mailbox kept beside it; switchWithout goes ahead at once, leaving what waits for the IMAP server in that copy; later keeps the account on IMAP"#,
     ),
     (
         "ui.allowSharedCalendars",
         "Allow Reading Other People's Calendars",
-        "File › Info and File › Open & Export",
+        "File › Accounts and File › Open & Export",
         r#"{"account": number (a shared mailbox, or a Microsoft account), "confirmed": true} — the same as `ui.allowSync`, for the account a shared mailbox is opened through (a sign-in's page asks for Calendars.ReadWrite.Shared with everything else; this is for an account that signed in before). Answers {"pending": "signIn", "account": number}"#,
     ),
     (
         "ui.allowSync",
         "Keep in Step with Outlook",
-        "File › Info",
-        r#"{"account": number (a Microsoft account, not a shared mailbox), "confirmed": true, "decline"?: true} — with `decline`, nothing is asked: the owner's no is kept with the account (the window's question does not come again by itself; `account.edit` `askToKeepInStep` turns it back on, File › Info's Ask again asks whatever it says). Otherwise asks the owner, on Microsoft's page in the browser, for everything a sign-in's page asks for today that the account's older sign-in doesn't cover (Microsoft shows only what wasn't given yet): keeping its to-dos, the rules of its server, its automatic replies and its list of categories in step with Outlook (Tasks.ReadWrite, MailboxSettings.ReadWrite) and, for an account that isn't a personal one, reading and sending from the shared mailboxes the owner was given access to and reading the calendars shared with him (Mail.ReadWrite.Shared, Mail.Send.Shared, Calendars.ReadWrite.Shared). One page for all of it; a page that can't have the shared ones is asked again without them. Only an account kept in step through Microsoft Graph (kind microsoft) has its rules and categories kept so: a Microsoft account still on IMAP keeps only its to-dos and its automatic replies in step, and the question names only those. The window asks first, when something finds the sign-in doesn't cover it (the first of the four; a send or a meeting answer from a shared mailbox; a shared mailbox's calendar ticked; a calendar opened by address), and File › Info has "Ask again" (the Categories window "Allow"); a shared mailbox the owner asked to be read opens the page without a question. Until it is allowed, tasks and rules stay on this computer, a change of the automatic replies waits for the answer, the account's categories are read-only here, nothing of a shared mailbox it lacks is read, mail and meeting answers from a shared mailbox wait (nothing goes from the owner's own address instead), and calendars shared with him aren't read. Allowed, all of it goes on at the next look; refused, or when an administrator has to approve first, the window says what to do next. Answers {"pending": "signIn", "account": number}"#,
+        "File › Accounts",
+        r#"{"account": number (a Microsoft account, not a shared mailbox), "confirmed": true, "decline"?: true} — with `decline`, nothing is asked: the owner's no is kept with the account (the window's question does not come again by itself; `account.edit` `askToKeepInStep` turns it back on, Allow… on File › Accounts' General tab asks whatever it says). Otherwise asks the owner, on Microsoft's page in the browser, for everything a sign-in's page asks for today that the account's older sign-in doesn't cover (Microsoft shows only what wasn't given yet): keeping its to-dos, the rules of its server, its automatic replies and its list of categories in step with Outlook (Tasks.ReadWrite, MailboxSettings.ReadWrite) and, for an account that isn't a personal one, reading and sending from the shared mailboxes the owner was given access to and reading the calendars shared with him (Mail.ReadWrite.Shared, Mail.Send.Shared, Calendars.ReadWrite.Shared). One page for all of it; a page that can't have the shared ones is asked again without them. Only an account kept in step through Microsoft Graph (kind microsoft) has its rules and categories kept so: a Microsoft account still on IMAP keeps only its to-dos and its automatic replies in step, and the question names only those. The window asks first, when something finds the sign-in doesn't cover it (the first of the four; a send or a meeting answer from a shared mailbox; a shared mailbox's calendar ticked; a calendar opened by address), and File › Accounts' General tab has "Allow…" (the Categories window "Allow"); a shared mailbox the owner asked to be read opens the page without a question. Until it is allowed, tasks and rules stay on this computer, a change of the automatic replies waits for the answer, the account's categories are read-only here, nothing of a shared mailbox it lacks is read, mail and meeting answers from a shared mailbox wait (nothing goes from the owner's own address instead), and calendars shared with him aren't read. Allowed, all of it goes on at the next look; refused, or when an administrator has to approve first, the window says what to do next. Answers {"pending": "signIn", "account": number}"#,
     ),
     (
         "ui.allowTasks",
         "Allow Keeping Tasks in Step with Microsoft To Do",
-        "File › Info",
+        "File › Accounts",
         r#"{"account": number (a Microsoft account), "confirmed": true} — the same as `ui.allowSync` (#661: one page for the to-dos, the rules, the automatic replies and the categories). Answers {"pending": "signIn", "account": number}"#,
     ),
     (
         "ui.allowRules",
         "Allow Keeping Rules on the Server",
-        "File › Info",
+        "File › Accounts",
         r#"{"account": number (a Microsoft account), "confirmed": true} — the same as `ui.allowSync` (#661: one page for the to-dos, the rules, the automatic replies and the categories). Answers {"pending": "signIn", "account": number}"#,
     ),
     (
@@ -1939,31 +1945,31 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     (
         "ui.keepOffline",
         "Mail to Keep Offline",
-        "File › Info",
+        "File › Accounts",
         r#"{"account": number (a Microsoft or Exchange server account, not a shared mailbox, or an IMAP account), "keepOffline": "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all", "confirmed"?: true} — the slider's: how far back the account's mail (and its shared mailboxes') is kept in full on this computer. Shorter asks first, saying how much space it frees (`account.offlineSize`), unless "confirmed"; then the mail now outside goes back to its headers and preview at once (`account.thinOffline`, a few hundred messages a frame) and its files leave the disk with the next save. It stays on the server. Longer fetches the newly covered mail in the background, newest first. Answers {"account", "keepOffline", "changed": bool}"#,
     ),
     (
         "ui.connectMicrosoft",
         "Connect Calendar and Contacts",
-        "File › Info",
+        "File › Accounts",
         r#"{"account"?: number} — signs in for sending, calendar and contacts through Microsoft"#,
     ),
     (
         "ui.automaticRepliesSignIn",
         "Sign In Again for Automatic Replies",
-        "File › Info",
+        "File › Accounts",
         r#"{"account": number (a Microsoft account)} — signs in again on Microsoft's page in the browser, for an account whose sign-in doesn't read its mailbox's settings or is over; its automatic replies are read again once it is done. Answers {"pending": "signIn", "account": number}"#,
     ),
     (
         "ui.allowAutomaticReplies",
         "Allow Changing Automatic Replies",
-        "File › Info",
+        "File › Accounts",
         r#"{"account": number (a Microsoft account), "confirmed": true} — the same as `ui.allowSync` (#661: one page for the to-dos, the rules, the automatic replies and the categories). Answers {"pending": "signIn", "account": number}"#,
     ),
     (
         "ui.checkCalendar",
         "Check Calendar Connection",
-        "File › Info",
+        "File › Accounts",
         r#"{"account"?: number, "confirmed": true} — on the account's real server: makes one appointment called "MailCraft connection check" a year from today in its main calendar, reads it back, changes its time (once as an instant, once said in this computer's time zone), reads it back each time, and deletes it; nothing else is read or changed and nobody is written to. Every step is reported with the server's status and words, in a report dialog ("calendarCheck") and in the log. It asks first; a script says "confirmed": true. Answers {"pending": "calendarCheck", "account"}"#,
     ),
     (
@@ -2343,6 +2349,8 @@ pub struct MailApp {
     pub(crate) spelling_rev: u64,
     pub services: Services,
     pub dialog: Option<dialogs::Dialog>,
+    /// File › Accounts (#798): the account and the tab in view, and the form of that tab.
+    pub(crate) accounts_page: accounts_page::AccountsPage,
     /// The contacts picked together in the People list with Ctrl (⌘ on a Mac) and a click, the
     /// selected one among them; empty when one contact alone is selected. The window's own: a
     /// command is given the ids (Merge Contacts…, #506).
@@ -2520,7 +2528,7 @@ pub struct MailApp {
     /// a job that still finds them missing doesn't open it again by itself.
     pub(crate) shared_page_given: std::collections::HashSet<Id>,
     /// Why mail waiting in one of an account's shared mailboxes was held when its page was
-    /// refused: File › Info keeps saying so, with Ask again, until the owner allows it.
+    /// refused: File › Accounts keeps saying so, with Allow…, until the owner allows it.
     pub(crate) shared_send_refused: std::collections::HashMap<Id, String>,
     pub(crate) tasks: task_sync::TaskSync,
     pub(crate) rules: rule_sync::RuleSync,
@@ -2918,6 +2926,7 @@ impl MailApp {
             read_wait: None,
             services,
             dialog: None,
+            accounts_page: Default::default(),
             people_picked: Vec::new(),
             status_msg: None,
             integrated_titlebar: false,
@@ -4036,18 +4045,29 @@ impl MailApp {
             }
             "ui.backstage" => {
                 let was_open = self.ui.backstage;
-                self.ui.backstage = b("value").unwrap_or(!self.ui.backstage);
+                let open = b("value").unwrap_or(!self.ui.backstage);
+                if let Some(page) = s("page")
+                    && !backstage::PAGES.iter().any(|(code, _, _)| *code == page)
+                {
+                    return Some(Err(format!("no File page \"{page}\"")));
+                }
                 // As in Outlook, File opens on Info; a page is kept only while it stays open.
-                if self.ui.backstage && !was_open {
-                    self.ui.backstage_page = "info".into();
+                let page =
+                    s("page").map(str::to_string).unwrap_or_else(|| if open && !was_open { "info".into() } else { self.ui.backstage_page.clone() });
+                // File › Accounts says no to leaving what isn't saved, and to an account or a tab that isn't there.
+                if let Err(e) = accounts_page::check(self, p, open.then_some(page.as_str())) {
+                    return Some(Err(e));
                 }
-                if let Some(page) = s("page") {
-                    if !backstage::PAGES.iter().any(|(code, _, _)| *code == page) {
-                        return Some(Err(format!("no File page \"{page}\"")));
-                    }
-                    self.ui.backstage_page = page.to_string();
+                self.ui.backstage = open;
+                self.ui.backstage_page = page;
+                let mut answer = json!({"value": self.ui.backstage, "page": self.ui.backstage_page});
+                if self.ui.backstage
+                    && self.ui.backstage_page == "accounts"
+                    && let (Some(answer), Value::Object(shown)) = (answer.as_object_mut(), accounts_page::choose(self, p))
+                {
+                    answer.extend(shown);
                 }
-                Ok(json!({"value": self.ui.backstage, "page": self.ui.backstage_page}))
+                Ok(answer)
             }
             "ui.swipeAction" => {
                 let Some(action) = s("action").and_then(swipe::Action::from_code) else {
@@ -5244,7 +5264,9 @@ impl MailApp {
                 return Err(tl!("Waiting for the system's credential store…").to_string());
             }
             return Err(i18n::fmt(
-                tl!("The client secret for {account} isn't stored on this computer: enter it again in Account Settings (File › Info)"),
+                tl!(
+                    "The client secret for {account} isn't stored on this computer: enter it again in Account Settings (File › Accounts › Connection)"
+                ),
                 &[("account", email)],
             ));
         }
@@ -6330,7 +6352,7 @@ impl MailApp {
         if result.consent_needed {
             // (An account kept in step through Graph is asked below, for its mail.)
             if self.session.driver.calendar.consent_needed.insert(account) && !quiet && !kept_in_step {
-                self.status(tl!("Calendar and contacts need your permission: File › Info › Connect calendar and contacts"));
+                self.status(tl!("Calendar and contacts need your permission: File › Accounts › General"));
             }
         } else {
             self.session.driver.calendar.consent_needed.remove(&account);
@@ -7608,7 +7630,8 @@ impl MailApp {
     fn report_dirty(&self) {
         if let Some(f) = &self.services.on_dirty {
             // (A message being written keeps its changes to itself until it is saved to Drafts.)
-            f((self.session.dirty && self.session.rev() != self.saved_rev) || self.session.all_composing().any(|c| c.dirty));
+            let changed = self.session.dirty && self.session.rev() != self.saved_rev;
+            f(changed || self.session.all_composing().any(|c| c.dirty) || self.accounts_page.unsaved() || self.accounts_page.typing());
         }
     }
 
@@ -8017,6 +8040,8 @@ impl MailApp {
         advanced_search::escape(self, &ctx);
         // Shortcuts first, so the frame shows what the key did.
         keys::global_shortcuts(self, &ctx);
+        // File › Accounts lets its form go once it is out of view (#798).
+        accounts_page::follow(self);
         if self.ui.backstage {
             backstage::show(self, ui);
         } else {
@@ -8130,6 +8155,11 @@ impl MailApp {
                 return false;
             }
             Err(_) => {}
+        }
+        // Settings on File › Accounts that aren't saved are shown, saying so; the next close
+        // leaves them unsaved (#798).
+        if accounts_page::hold_quit(self) {
+            return false;
         }
         // What closing waited for is written, or couldn't be (the owner was told): it closes.
         if ready || anyway {

@@ -162,7 +162,7 @@ impl MailApp {
             Ok(plan) => plan,
             Err(AroundRefused::Busy) => return Err(tl!("The calendar is being updated already.").to_string()),
             Err(AroundRefused::Consent) => {
-                return Err(tl!("Calendar and contacts need your permission: File › Info › Connect calendar and contacts").to_string());
+                return Err(tl!("Calendar and contacts need your permission: File › Accounts › General").to_string());
             }
         };
         if self.calendar_job(&plan, now_ms()) {
@@ -294,7 +294,7 @@ impl MailApp {
         came.let_go = changed;
         let taken = self.session.calendar_answered(account, carried, started, now_ms(), &came);
         if taken.consent_asked {
-            self.status(tl!("Calendar and contacts need your permission: File › Info › Connect calendar and contacts"));
+            self.status(tl!("Calendar and contacts need your permission: File › Accounts › General"));
         }
         // The Favorites as Outlook has them, when they came along ([`crate::favorites_sync`]).
         self.take_in_favorites(account, &mut result);
@@ -489,7 +489,7 @@ impl MailApp {
             self.favorites_token_is_plain(account);
         }
         if result.consent_needed && self.session.driver.calendar.consent_needed.insert(account) {
-            self.status(tl!("Calendar and contacts need your permission: File › Info › Connect calendar and contacts"));
+            self.status(tl!("Calendar and contacts need your permission: File › Accounts › General"));
         }
         let whose = self
             .session

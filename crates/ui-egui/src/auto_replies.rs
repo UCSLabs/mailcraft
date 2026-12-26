@@ -36,6 +36,7 @@
 //! **What a server says** is the engine's to make text of: the replies are shown as plain text in
 //! plain text fields, never as a page, and what the owner types goes up as simple HTML.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
@@ -54,7 +55,7 @@ use crate::{MailApp, Tokens as SignIn, now_ms};
 
 /// How wide the dialog is, and how many lines its reply fields show.
 pub const WIDTH: f32 = 560.0;
-const REPLY_ROWS: usize = 7;
+pub(crate) const REPLY_ROWS: usize = 7;
 
 /// What the host is asked to do with one account's automatic replies
 /// ([`crate::Services::graph_auto_replies`]).
@@ -121,16 +122,13 @@ pub struct AutoRepliesSync {
     used: Option<String>,
     /// The mailbox opening all of this is about ([`mailcraft_engine::Session::openings`]).
     opening: u64,
+    /// How many changes of each account its server took.
+    taken: HashMap<Id, u64>,
+    /// Why each account's last change didn't reach its server, as it was said.
+    not_taken: HashMap<Id, String>,
 }
 
 pub(crate) use mailcraft_engine::sync_driver::{Permission, RepliesTrouble as Trouble};
-
-/// The way back that File › Info offers under an account.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Again {
-    /// Sign in again (the sign-in doesn't read them, or is over).
-    SignIn,
-}
 
 /// Why a change the owner asked for didn't reach the server: said as "Your automatic replies
 /// weren't changed" and then the reason, each translated once ([`crate::i18n::with_reason`]).
@@ -161,12 +159,12 @@ impl Unchanged {
         let reason = match self {
             Unchanged::Offline => tlc!("why automatic replies weren't changed", "you are working offline."),
             Unchanged::NeedsPermission => {
-                tlc!("why automatic replies weren't changed", "MailCraft needs your permission first (File › Info › Ask again).")
+                tlc!("why automatic replies weren't changed", "MailCraft needs your permission first (File › Accounts › Automatic Replies).")
             }
             Unchanged::Denied => tlc!("why automatic replies weren't changed", "your organisation doesn't let MailCraft change them."),
             Unchanged::NotAllowed => tlc!("why automatic replies weren't changed", "MailCraft wasn't allowed to change them."),
             Unchanged::SignInToRead => {
-                tlc!("why automatic replies weren't changed", "sign in again to let MailCraft read them (File › Info).")
+                tlc!("why automatic replies weren't changed", "sign in again to let MailCraft read them (File › Accounts › Automatic Replies).")
             }
             Unchanged::SignInOver => tlc!("why automatic replies weren't changed", "Microsoft no longer takes your sign-in."),
             Unchanged::Failed(why) => why.as_str(),
@@ -205,6 +203,19 @@ impl MailApp {
         self.session.auto_replies.get(&account)
     }
 
+    /// Whether a change of `account`'s replies is on its way to its server: being sent, waiting
+    /// for the job under way, or held for the owner's permission.
+    pub(crate) fn auto_replies_on_way(&self, account: Id) -> bool {
+        let driver = &self.session.driver.auto_replies;
+        self.auto_replies.busy_for(account) == Some(true) || driver.waiting.contains_key(&account) || driver.held.contains_key(&account)
+    }
+
+    /// Where `account`'s automatic replies stand now, once they are read: Off, On until you turn
+    /// them off, Scheduled from when to when, or On until when.
+    pub(crate) fn auto_replies_now(&self, account: Id) -> Option<String> {
+        self.auto_replies_known(account).map(|known| state_now(self, known))
+    }
+
     /// The refresh token a job for `account` is given.
     fn auto_replies_refresh(&self, account: &Account) -> String {
         let kept = self.tokens.get(&account.id).map(|t| t.refresh.clone()).filter(|r| !r.is_empty());
@@ -239,6 +250,13 @@ impl MailApp {
         }
     }
 
+    /// A change of `account`'s replies didn't reach its server: `said` in the status bar, and on
+    /// the form it was made on ([`Draft::fill`]).
+    fn auto_replies_not_taken(&mut self, account: Id, said: String) {
+        self.auto_replies.not_taken.insert(account, said.clone());
+        self.status(said);
+    }
+
     /// Hand the host a job for `account`: read its replies, after changing them as `change` says.
     fn start_auto_replies_job(&mut self, account: Id, change: Option<AutoReplies>, now: f64) -> bool {
         if is_ews(&self.session.mailbox, account) {
@@ -250,7 +268,7 @@ impl MailApp {
         if refresh.is_empty() {
             // (Nothing to renew with yet: Send/Receive signs in first.)
             if change.is_some() {
-                self.status(tl!("Sign in with Send/Receive first, then change your automatic replies."));
+                self.auto_replies_not_taken(account, tl!("Sign in with Send/Receive first, then change your automatic replies.").to_string());
             }
             return false;
         }
@@ -275,7 +293,8 @@ impl MailApp {
         }
         let Some(secret) = self.ews_secret(account).filter(|secret| !secret.is_empty()) else {
             if change.is_some() {
-                self.status(tl!("Type the account's password with Send/Receive first, then change your automatic replies."));
+                let said = tl!("Type the account's password with Send/Receive first, then change your automatic replies.");
+                self.auto_replies_not_taken(account, said.to_string());
             }
             return false;
         };
@@ -342,7 +361,8 @@ impl MailApp {
             AutoChange::Held => {}
             AutoChange::MustAsk => {
                 if self.dialog.is_some() || self.signing_in.is_some() || !self.ask_sync_again(account) {
-                    return Err(tl!("MailCraft needs your permission to change your automatic replies first: File › Info › Ask again.").to_string());
+                    return Err(tl!("MailCraft needs your permission to change your automatic replies first: File › Accounts › Automatic Replies.")
+                        .to_string());
                 }
                 self.session.driver.auto_replies.hold(account, change);
             }
@@ -421,6 +441,10 @@ impl MailApp {
         if change.is_none() || asked {
             return;
         }
+        if result.changed {
+            let taken = self.auto_replies.taken.entry(account).or_default();
+            *taken = taken.saturating_add(1);
+        }
         // A change the owner asked for: said whichever way it went. When the read after it failed,
         // what is known is from before it: what was set is the change's (#2255 review).
         let set = change.as_ref().and_then(|c| c.status).filter(|_| result.setting.is_none());
@@ -451,7 +475,9 @@ impl MailApp {
                     None => Unchanged::Unknown,
                 }
             };
-            unchanged.said()
+            let said = unchanged.said();
+            self.auto_replies.not_taken.insert(account, said.clone());
+            said
         };
         self.status(said);
     }
@@ -512,7 +538,7 @@ impl MailApp {
             driver.answered_no(account, Permission::Declined);
         }
         if driver.drop_held(account) {
-            self.status(Unchanged::NotAllowed.said());
+            self.auto_replies_not_taken(account, Unchanged::NotAllowed.said());
         }
     }
 
@@ -525,7 +551,7 @@ impl MailApp {
             driver.needed(account);
         }
         if driver.drop_held(account) {
-            self.status(Unchanged::Failed(tl!("you signed in as somebody else").to_string()).said());
+            self.auto_replies_not_taken(account, Unchanged::Failed(tl!("you signed in as somebody else").to_string()).said());
         }
     }
 
@@ -583,53 +609,6 @@ impl MailApp {
             && self.ews_secret(account).is_none_or(|secret| secret.is_empty())
     }
 
-    /// What File › Info says of `account`'s automatic replies, and the way back it offers.
-    /// `None` for an account that has none here.
-    pub(crate) fn auto_replies_line(&self, account: Id) -> Option<(String, Option<Again>)> {
-        if !self.auto_replies_hosted_for(account) {
-            return None;
-        }
-        if !reply_accounts(&self.session.mailbox).contains(&account) {
-            return None;
-        }
-        let shown = |why: &str| kit::shown(why, crate::server_sync::REASON_SHOWN);
-        Some(match self.session.driver.auto_replies.trouble.get(&account) {
-            Some(Trouble::SignInToRead) => {
-                (tl!("Automatic replies: MailCraft needs you to sign in again to read them").to_string(), Some(Again::SignIn))
-            }
-            Some(Trouble::SignInOver(_)) => (tl!("Automatic replies: Microsoft no longer takes the sign-in").to_string(), Some(Again::SignIn)),
-            Some(Trouble::Failed(why)) => {
-                (crate::i18n::fmt(tl!("Automatic replies: couldn't be read ({why})"), &[("why", shown(why).as_str())]), None)
-            }
-            None => match self.session.driver.auto_replies.perm.get(&account) {
-                Some(Permission::Needed | Permission::Declined) => {
-                    (tl!("Automatic replies: changing them waits for your permission").to_string(), None)
-                }
-                Some(Permission::Asking) => (tl!("Automatic replies: asking for your permission to change them…").to_string(), None),
-                Some(Permission::Denied) => (tl!("Automatic replies: your organisation doesn't let MailCraft change them").to_string(), None),
-                Some(Permission::Refused(why)) => {
-                    (crate::i18n::fmt(tl!("Automatic replies: changing them not allowed ({why})"), &[("why", shown(why).as_str())]), None)
-                }
-                given => {
-                    let line = match self.auto_replies_known(account) {
-                        Some(known) => summary(self, known),
-                        None if self.auto_replies.busy_for(account).is_some() => tl!("Automatic replies: reading…").to_string(),
-                        None if self.auto_replies_need_password(account) => crate::i18n::fmt(
-                            tl!("Automatic replies: couldn't be read ({why})"),
-                            &[("why", tl!("The account's password is needed first: press Send/Receive and type it"))],
-                        ),
-                        None => tl!("Automatic replies: not read yet").to_string(),
-                    };
-                    if given.is_some() {
-                        (crate::i18n::fmt(tl!("{line} · MailCraft may change them"), &[("line", &line)]), None)
-                    } else {
-                        (line, None)
-                    }
-                }
-            },
-        })
-    }
-
     /// The accounts whose automatic replies go out now, for the status bar.
     pub(crate) fn auto_replies_on(&self) -> Vec<Id> {
         let now = self.session.now();
@@ -642,7 +621,7 @@ impl MailApp {
     pub fn stand_in_auto_replies(&mut self, account: Id, setting: &AutoReplies, allowed: bool) -> Result<Value, String> {
         let params = json!({"account": account, "setting": setting});
         let answer = self.session.run("sync.applyAutomaticReplies", &params).map_err(|e| e.to_string())?;
-        // (A host that never answers, so that File › Info and the status bar have them.)
+        // (A host that never answers, so that File › Accounts and the status bar have them.)
         if is_ews(&self.session.mailbox, account) {
             if self.services.ews_auto_replies.is_none() {
                 self.services.ews_auto_replies = Some(Box::new(|_| std::sync::mpsc::channel().1));
@@ -658,21 +637,23 @@ impl MailApp {
     }
 }
 
-/// One line of what is known: off, on, or on between two times.
-fn summary(app: &MailApp, known: &Known) -> String {
+/// Where `known` replies stand now, in a few words.
+fn state_now(app: &MailApp, known: &Known) -> String {
     let when = |at: mailcraft_time::Timestamp| {
         let wall = app.session.zone().wall(at);
         format!("{} {}", crate::dates::medium(wall.date), wall.time_short(app.session.prefs.twelve_hour))
     };
-    match known.status {
-        AutoReplyStatus::Disabled => tl!("Automatic replies: off").to_string(),
-        AutoReplyStatus::AlwaysEnabled => tl!("Automatic replies: on, until you turn them off").to_string(),
-        AutoReplyStatus::Scheduled => match (known.start, known.end) {
-            (Some(start), Some(end)) => {
-                crate::i18n::fmt(tl!("Automatic replies: from {start} to {end}"), &[("start", &when(start)), ("end", &when(end))])
-            }
-            _ => tl!("Automatic replies: during a time range").to_string(),
-        },
+    let now = app.session.now();
+    match (known.status, known.start, known.end) {
+        (AutoReplyStatus::Disabled, ..) => tl!("Off").to_string(),
+        (AutoReplyStatus::AlwaysEnabled, ..) => tl!("On until you turn them off").to_string(),
+        (AutoReplyStatus::Scheduled, Some(start), Some(end)) if start > now => {
+            crate::i18n::fmt(tl!("Scheduled {start} – {end}"), &[("start", &when(start)), ("end", &when(end))])
+        }
+        (AutoReplyStatus::Scheduled, _, Some(end)) if end > now => crate::i18n::fmt(tl!("On until {end}"), &[("end", &when(end))]),
+        // (The server keeps them scheduled once their time is over, and sends none.)
+        (AutoReplyStatus::Scheduled, _, Some(_)) => tl!("Off: their time range has ended").to_string(),
+        (AutoReplyStatus::Scheduled, ..) => tl!("During a time range").to_string(),
     }
 }
 
@@ -684,8 +665,9 @@ pub enum Tab {
     Outside,
 }
 
-/// File › Info › Automatic Replies: it only collects what the owner wants, then runs
-/// `account.setAutomaticReplies`.
+/// Automatic Replies, on File › Accounts' tab of theirs or in their window: it only collects what
+/// the owner wants, then runs `account.setAutomaticReplies`.
+#[derive(Clone)]
 pub struct Draft {
     pub account: Id,
     /// Who it is for, as the title says.
@@ -705,11 +687,32 @@ pub struct Draft {
     pub outside: bool,
     pub contacts_only: bool,
     /// Whether the fields were filled from what the server has (else from nothing, while it is
-    /// read): they are filled once, when it comes.
+    /// read).
     pub filled: bool,
     pub error: String,
     /// The first field takes the keyboard once.
     focus: bool,
+    /// What [`Draft::params`] said once the fields were filled: anything else is a change that
+    /// isn't saved (File › Accounts asks about it, #798).
+    filled_params: Option<Value>,
+    /// The fields as they were filled last, or as they were saved: one that differs was changed
+    /// here, and stays when the server's setting is another.
+    was: Option<Box<Draft>>,
+    /// The server's setting the fields were filled from.
+    from: Option<Known>,
+    /// Save sent a change from here: the fields stay as saved until it is no longer on its way,
+    /// whatever a read brings meanwhile.
+    sent: Option<Sent>,
+}
+
+/// What a [`Draft`] was before its Save, or before the first of several that wait to go together,
+/// for when the server doesn't take the change.
+#[derive(Clone)]
+struct Sent {
+    /// How many changes the server had taken.
+    taken: u64,
+    was: Option<Box<Draft>>,
+    from: Option<Known>,
 }
 
 impl Draft {
@@ -741,6 +744,10 @@ impl Draft {
             filled: false,
             error: String::new(),
             focus: false,
+            filled_params: None,
+            was: None,
+            from: None,
+            sent: None,
         };
         draft.default_range(app);
         draft.fill(app);
@@ -757,12 +764,50 @@ impl Draft {
         (self.end_date, self.end_time) = wall(app, zone, end);
     }
 
-    /// Fill the fields from what is known, once it is.
-    fn fill(&mut self, app: &MailApp) {
-        if self.filled {
+    /// Fill the fields from what is known, once it is, and again whenever that is another setting
+    /// (their window or Outlook changed it): what was changed here meanwhile stays, and the rest
+    /// is as the server has it, so that a Save never puts an older setting back.
+    pub(crate) fn fill(&mut self, app: &MailApp) {
+        if self.sent.is_some() && app.auto_replies_on_way(self.account) {
             return;
         }
-        let Some(known) = app.auto_replies_known(self.account) else { return };
+        if let Some(sent) = self.sent.take() {
+            if app.auto_replies.taken.get(&self.account).copied().unwrap_or_default() == sent.taken {
+                // It wasn't taken: what was saved is a change again, beside any made since.
+                self.error = app.auto_replies.not_taken.get(&self.account).cloned().unwrap_or_else(|| Unchanged::Unknown.said());
+                if let Some(was) = sent.was {
+                    self.filled_as(*was);
+                }
+            } else {
+                // Taken: what was known before it, still there when the read after it failed, is
+                // older than what was saved.
+                self.from = sent.from;
+            }
+        }
+        let Some(known) = app.auto_replies_known(self.account).filter(|known| self.from.as_ref() != Some(*known)) else { return };
+        let was = self.was.take();
+        let mut server = was.as_deref().unwrap_or(self).clone();
+        server.set_to(app, known);
+        match was {
+            Some(was) => self.take_unchanged(&was, &server),
+            None => self.set_to(app, known),
+        }
+        self.from = Some(known.clone());
+        self.filled_as(server);
+        if !self.changed() {
+            // (The server has it all: a change said not to have got there did.)
+            self.error.clear();
+        }
+    }
+
+    /// The fields count as filled with what `now` has.
+    fn filled_as(&mut self, now: Draft) {
+        self.filled_params = Some(now.params());
+        self.was = Some(Box::new(Draft { was: None, sent: None, ..now }));
+    }
+
+    /// The fields as `known` has them.
+    fn set_to(&mut self, app: &MailApp, known: &Known) {
         let zone = app.session.zone();
         self.on = known.status != AutoReplyStatus::Disabled;
         self.ranged = known.status == AutoReplyStatus::Scheduled;
@@ -777,6 +822,71 @@ impl Draft {
         self.outside = known.audience != ExternalAudience::None;
         self.contacts_only = known.audience == ExternalAudience::ContactsOnly;
         self.filled = true;
+    }
+
+    /// Each field that is still as it `was` becomes the `server`'s.
+    fn take_unchanged(&mut self, was: &Draft, server: &Draft) {
+        fn take<T: PartialEq + Clone>(now: &mut T, was: &T, server: &T) {
+            if now == was {
+                now.clone_from(server);
+            }
+        }
+        take(&mut self.on, &was.on, &server.on);
+        take(&mut self.ranged, &was.ranged, &server.ranged);
+        take(&mut self.start_date, &was.start_date, &server.start_date);
+        take(&mut self.start_time, &was.start_time, &server.start_time);
+        take(&mut self.end_date, &was.end_date, &server.end_date);
+        take(&mut self.end_time, &was.end_time, &server.end_time);
+        take(&mut self.internal, &was.internal, &server.internal);
+        take(&mut self.external, &was.external, &server.external);
+        take(&mut self.outside, &was.outside, &server.outside);
+        take(&mut self.contacts_only, &was.contacts_only, &server.contacts_only);
+    }
+
+    /// Whether something was changed since the fields were filled from the server's setting.
+    /// (Whether it can be saved now or not: what was typed is kept, and asked about, while the
+    /// window is offline or waits for a sign-in.)
+    pub(crate) fn changed(&self) -> bool {
+        self.filled && self.filled_params.as_ref() != Some(&self.params())
+    }
+
+    /// Whether the time range, when it is asked for, is a date and a time at each end.
+    fn dates_ok(&self) -> bool {
+        !self.on
+            || !self.ranged
+            || (kit::date_ok(&self.start_date, true)
+                && kit::date_ok(&self.end_date, true)
+                && kit::time_ok(&self.start_time, true)
+                && kit::time_ok(&self.end_time, true))
+    }
+
+    /// Set them on the server, as OK does: `true` when that went through, else why not is on the
+    /// form.
+    pub(crate) fn save(&mut self, app: &mut MailApp) -> bool {
+        // (An answer that came in this very pass counts too.)
+        self.fill(app);
+        if !self.editable(app) || !self.dates_ok() {
+            return false;
+        }
+        let taken = app.auto_replies.taken.get(&self.account).copied().unwrap_or_default();
+        app.auto_replies.not_taken.remove(&self.account);
+        match app.run("account.setAutomaticReplies", self.params()) {
+            Ok(_) => {
+                // (Kept as saved while the change is on its way, not filled again from what the
+                // server had before it.)
+                self.error.clear();
+                let before = self.sent.take().unwrap_or_else(|| Sent { taken, was: self.was.take(), from: self.from.take() });
+                self.filled_as(self.clone());
+                (self.sent, self.from) = (Some(before), None);
+                // (With no password or sign-in to send it with, it is known by now not to go.)
+                self.fill(app);
+                self.error.is_empty()
+            }
+            Err(e) => {
+                self.error = e;
+                false
+            }
+        }
     }
 
     /// What `account.setAutomaticReplies` is given.
@@ -927,24 +1037,24 @@ impl Draft {
             });
         });
         kit::error(ui, &self.error);
-        let dates_ok = !self.on
-            || !self.ranged
-            || (kit::date_ok(&self.start_date, true)
-                && kit::date_ok(&self.end_date, true)
-                && kit::time_ok(&self.start_time, true)
-                && kit::time_ok(&self.end_time, true));
+        let dates_ok = self.dates_ok();
         let changing = app.auto_replies.busy_for(self.account) == Some(true);
         let footer = kit::footer(ui, tl!("OK"), editable && dates_ok && !changing, false);
         if footer.cancel {
             return true;
         }
-        if (footer.ok || pass.submit) && editable && dates_ok {
-            match app.run("account.setAutomaticReplies", self.params()) {
-                Ok(_) => return true,
-                Err(e) => self.error = e,
-            }
-        }
-        false
+        (footer.ok || pass.submit) && editable && dates_ok && self.save(app)
+    }
+
+    /// Whether File › Accounts' Save would save it now (#798): it may be changed, its dates are
+    /// right and in order, and no change of it is on its way to the server.
+    pub(crate) fn can_save(&self, app: &MailApp) -> bool {
+        self.editable(app) && self.dates_ok() && self.range_ok() && app.auto_replies.busy_for(self.account) != Some(true)
+    }
+
+    /// Whether the time range, when it is asked for and its dates are right, ends after it starts.
+    pub(crate) fn range_ok(&self) -> bool {
+        !self.on || !self.ranged || !self.dates_ok() || kit::stamp(&self.start_date, &self.start_time) < kit::stamp(&self.end_date, &self.end_time)
     }
 
     /// Whether the owner may change anything in it, and say OK: only once the server's setting
@@ -984,58 +1094,6 @@ fn notice(ui: &mut Ui, t: &Tokens, text: &str, add: impl FnOnce(&mut Ui)) {
         },
     );
     ui.add_space(4.0);
-}
-
-/// File › Info's Automatic Replies: a tile for each account that has them here, filled while
-/// replies go out, as Outlook's is; a click opens the dialog. Nothing for a mailbox without one.
-pub(crate) fn info_tiles(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
-    let accounts: Vec<Id> = reply_accounts(&app.session.mailbox).into_iter().filter(|a| app.auto_replies_hosted_for(*a)).collect();
-    if accounts.is_empty() {
-        return;
-    }
-    ui.add_space(10.0);
-    ui.label(RichText::new(tl!("Automatic Replies")).font(crate::theme::semibold(14.0)).color(t.accent_text));
-    let now = app.session.now();
-    for account in accounts {
-        let on = app.auto_replies_known(account).is_some_and(|k| k.on_at(now));
-        let address = app.session.mailbox.account(account).map(|a| a.email.trim().to_string()).unwrap_or_default();
-        let (line, _) = app.auto_replies_line(account).unwrap_or_default();
-        let detail = if app.auto_replies_known(account).is_some() || app.session.driver.auto_replies.trouble.contains_key(&account) {
-            line
-        } else {
-            tl!("Let people know you're away or can't answer for a while: your mailbox replies by itself").to_string()
-        };
-        let title = if on {
-            crate::i18n::fmt(tl!("Automatic replies are being sent for {address}"), &[("address", &address)])
-        } else {
-            crate::i18n::fmt(tl!("Automatic Replies for {address}"), &[("address", &address)])
-        };
-        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 52.0), egui::Sense::click());
-        let fill = match (on, resp.hovered()) {
-            (true, _) => t.flagged_row,
-            (false, true) => t.hover,
-            (false, false) => t.panel,
-        };
-        ui.painter().rect(r, 6.0, fill, egui::Stroke::new(1.0, if on { t.orange } else { t.border }), egui::StrokeKind::Inside);
-        // Hebrew: the icon at the right end, the two lines starting beside it.
-        let (rtl, text_x) = (crate::rtl::is_rtl(), crate::rtl::x_at(r, 52.0));
-        let icon = egui::Rect::from_center_size(egui::pos2(crate::rtl::x_at(r, 26.0), r.center().y), vec2(24.0, 24.0));
-        crate::icons::paint(ui.painter(), icon, "reply", t.icon, t.accent);
-        crate::theme::paint_clipped_from(
-            ui.painter(),
-            egui::pos2(text_x, r.min.y + 18.0),
-            r.width() - 64.0,
-            &title,
-            crate::theme::semibold(13.0),
-            t.text,
-            rtl,
-        );
-        crate::theme::paint_clipped_from(ui.painter(), egui::pos2(text_x, r.min.y + 36.0), r.width() - 64.0, &detail, regular(11.5), t.text_dim, rtl);
-        app.hit.add("autoRepliesTile", account, r);
-        if resp.clicked() {
-            let _ = app.run("ui.dialog", json!({"name": "automaticReplies", "account": account}));
-        }
-    }
 }
 
 /// The status bar's word while replies go out for some account, as Outlook's: a click opens the

@@ -11,7 +11,7 @@ use mailcraft_engine::cmd::folder::{favorites, favorites_from_server};
 use mailcraft_model::remote::{ContactsDownload, EventsDownload};
 use mailcraft_model::sync::{SyncRequest, SyncResult, Tokens};
 use mailcraft_model::{Directory, FolderKind, Id};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::*;
 use crate::{GraphRequest, Services, SignInRequest};
@@ -545,26 +545,35 @@ fn the_offer_is_one_line_under_the_heading_and_in_the_options() {
     assert_eq!(host.lock().unwrap().sign_ins, [(true, true)]);
     assert!(at(&harness, "favoritesOffer", account).is_none());
 
-    // File › Options: the switch, and the same offer while it stands.
+    // File › Options: the switch; the same offer, while it stands, is on the account's General tab
+    // in File › Accounts (#798).
     let mut rig = Rig::new();
     rig.host.lock().unwrap().unconsented = true;
     rig.app.graph_tokens.clear();
     rig.look(0.0);
     let (mut harness, host, [account, ..]) = window(rig);
-    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
-    harness.run_steps(3);
+    let file = |h: &mut egui_kittest::Harness<'static, MailApp>, page: Value| {
+        h.state_mut().execute("ui.backstage", page).unwrap();
+        h.run_steps(3);
+    };
+    file(&mut harness, json!({"value": true, "page": "options"}));
+    assert!(at(&harness, "favoritesOption", 0).is_some(), "the switch");
+    assert!(at(&harness, "favoritesConnect", account).is_none(), "the offer is the account's");
+    file(&mut harness, json!({"value": true, "page": "accounts", "account": account}));
     harness.get_by_label("Connect Outlook's Favorites").scroll_to_me();
     harness.run_steps(3);
-    let switch = at(&harness, "favoritesOption", 0).expect("the switch");
     let connect = at(&harness, "favoritesConnect", account).expect("the offer");
-    assert!(connect.min.y >= switch.max.y - 0.5);
     click(&mut harness, connect.center());
     harness.run_steps(4);
     assert_eq!(host.lock().unwrap().sign_ins, [(true, true)]);
-    // Switched off there, nothing of Outlook's is offered or shown.
+    // Switched off in File › Options, nothing of Outlook's is offered or shown.
+    file(&mut harness, json!({"value": true, "page": "options"}));
+    harness.get_by_label("Show the Favorites from Outlook in the folder pane").scroll_to_me();
+    harness.run_steps(3);
     let switch = at(&harness, "favoritesOption", 0).unwrap();
     click(&mut harness, egui::pos2(switch.min.x + 9.0, switch.center().y));
     assert!(harness.state().session.prefs.own_favorites);
+    file(&mut harness, json!({"value": true, "page": "accounts", "account": account}));
     assert!(at(&harness, "favoritesConnect", account).is_none());
     // The setting is saved with the others, and restored.
     let saved = serde_json::to_string(&harness.state().prefs()).unwrap();
@@ -783,7 +792,7 @@ fn what_stands_in_the_way_is_a_sentence_under_the_heading_with_a_row_for_each_th
 }
 
 #[test]
-fn file_options_offers_an_organisations_account_the_same_connection_as_any_other() {
+fn file_accounts_offers_an_organisations_account_the_same_connection_as_any_other() {
     let mut rig = Rig::organisation();
     rig.host.lock().unwrap().unconsented = true;
     rig.app.graph_tokens.clear();
@@ -792,15 +801,17 @@ fn file_options_offers_an_organisations_account_the_same_connection_as_any_other
     let at = |h: &egui_kittest::Harness<'static, MailApp>, kind: &str, id: Id| h.state().hit.rect(kind, id);
     harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
     harness.run_steps(3);
-    harness.get_by_label("Connect Outlook's Favorites").scroll_to_me();
-    harness.run_steps(3);
-    let switch = at(&harness, "favoritesOption", 0).expect("the switch");
-    // No ways to choose from: the switch, and the offer to connect them.
+    assert!(at(&harness, "favoritesOption", 0).is_some(), "the switch");
+    // No ways to choose from: the switch, and the offer to connect them on the account's General
+    // tab in File › Accounts (#798).
     for gone in ["favoritesGraph", "favoritesEws", "favoritesNone"] {
         assert!(at(&harness, gone, account).is_none(), "{gone}");
     }
+    harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "accounts", "account": account})).unwrap();
+    harness.run_steps(3);
+    harness.get_by_label("Connect Outlook's Favorites").scroll_to_me();
+    harness.run_steps(3);
     let connect = at(&harness, "favoritesConnect", account).expect("the offer");
-    assert!(connect.min.y >= switch.max.y - 0.5);
     click(&mut harness, connect.center());
     harness.run_steps(4);
     assert_eq!(host.lock().unwrap().sign_ins, [(true, true)]);

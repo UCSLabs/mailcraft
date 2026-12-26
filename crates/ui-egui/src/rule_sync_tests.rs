@@ -431,7 +431,7 @@ fn changes_held_back_from_the_server_say_the_server_still_has_the_rule_as_it_was
     app.execute("rules.remove", json!({"id": club})).unwrap();
     let r = app.session.mailbox.rules.iter().find(|r| r.id == shop).unwrap().clone();
     let mark = crate::forms::rules::mark(&app, &r, owner);
-    assert!(mark.starts_with("On the server, still as it was") && mark.contains("File › Info"), "{mark}");
+    assert!(mark.starts_with("On the server, still as it was") && mark.contains("File › Accounts"), "{mark}");
     // Allowed, the change is the rule's own again.
     app.session.driver.rules.perm.remove(&owner);
     assert_eq!(crate::forms::rules::mark(&app, &r, owner), "On the server");
@@ -440,7 +440,8 @@ fn changes_held_back_from_the_server_say_the_server_still_has_the_rule_as_it_was
     app.execute("ui.dialog", json!({"name": "rules"})).unwrap();
     app.session.driver.set_auto_sync(false);
     let h = shown(app);
-    let said = "1 rule deleted here is still on the server until MailCraft may change the server's rules (File › Info › Ask again).";
+    let said =
+        "1 rule deleted here is still on the server until MailCraft may change the server's rules (File › Accounts › General › Sync with Outlook).";
     assert!(h.query_by_label(said).is_some());
 }
 

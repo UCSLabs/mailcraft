@@ -72,7 +72,7 @@ impl MailApp {
     /// address is put on the list and read by the next calendar job, which starts at once.
     pub(crate) fn begin_open_shared(&mut self, account: Id, address: &str) -> Result<(), String> {
         if self.session.driver.calendar.consent_needed.contains(&account) {
-            return Err(tl!("The calendar needs your permission first: File › Info › Connect calendar and contacts").to_string());
+            return Err(tl!("The calendar needs your permission first: File › Accounts › General").to_string());
         }
         let opened = self.execute("calendar.openShared", json!({"account": account, "address": address}))?;
         let address = opened.get("address").and_then(Value::as_str).unwrap_or(address).to_string();

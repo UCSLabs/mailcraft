@@ -43,7 +43,7 @@
 //! turn that off for the computer from the start, and `{"host": {"updates": "didntStart 0.4.2"}}`
 //! has the running version be one newly installed that didn't start twice running, with 0.4.2
 //! kept to go back to.
-//! `{"host": {"davFind": true}}` has Find in File › Info › Calendars and Contacts search a stand-in
+//! `{"host": {"davFind": true}}` has Find in File › Accounts › Connection search a stand-in
 //! (#209): it asks once about `dav.example.net`, and on a yes finds two calendars and an address
 //! book there (nothing is sent). `{"click": "label"}` clicks the last thing with that label (the
 //! one in front), and `{"typePassword": "text"}` types into the password field in front.

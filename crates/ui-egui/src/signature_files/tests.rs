@@ -775,7 +775,9 @@ fn missing_file_with_no_usual_signature_still_opens_a_message_and_warns() {
 }
 
 #[test]
-fn file_tab_previews_the_file_and_preserves_the_original_account_selectors() {
+fn file_tab_previews_the_file() {
+    // (The account's default signatures, on its Signatures tab in File › Accounts, stay as they are:
+    // accounts_page_tests.)
     use egui::accesskit::Role;
     use egui_kittest::kittest::{NodeT as _, Queryable as _};
     let mut w = crate::people_view::testing::window("view.mail");
@@ -791,9 +793,6 @@ fn file_tab_previews_the_file_and_preserves_the_original_account_selectors() {
     assert!(!w.get_by_role_and_label(Role::Button, tl!("Choose…")).accesskit_node().is_disabled());
     assert!(!w.get_by_label(tl!("Rich text")).accesskit_node().is_disabled());
     assert!(!w.get_by_label(tl!("HTML")).accesskit_node().is_disabled());
-    for label in [tl!("New messages"), tl!("Replies and forwards")] {
-        assert!(!w.get_by_role_and_label(Role::ComboBox, label).accesskit_node().is_disabled());
-    }
     let dir = tempfile::tempdir().unwrap();
     let path = write(&dir, "preview.txt", b"Immediate file preview");
     configure(w.state_mut(), account, &path, true);
@@ -805,9 +804,6 @@ fn file_tab_previews_the_file_and_preserves_the_original_account_selectors() {
     assert!(!setting(w.state(), account).enabled);
     assert!(w.query_by_role_and_label(Role::Button, tl!("Choose…")).is_none());
     assert!(!w.get_by_label(tl!("Rich text")).accesskit_node().is_disabled());
-    for label in [tl!("New messages"), tl!("Replies and forwards")] {
-        assert!(!w.get_by_role_and_label(Role::ComboBox, label).accesskit_node().is_disabled());
-    }
     let file = w.state().hit.rect("signatureFileTab", 0).unwrap();
     crate::people_view::testing::click(&mut w, file.center(), egui::PointerButton::Primary, 1);
     w.run_steps(3);

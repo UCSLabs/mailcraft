@@ -3,7 +3,7 @@
 //! The dialogs and File pages that mirror in Hebrew (#1683) draw without a panic (egui refuses a
 //! right-aligned layout over an unbounded width with a NaN rectangle) and stay inside the window.
 
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use serde_json::json;
 
 use crate::i18n::RestoreLanguage;
@@ -21,13 +21,14 @@ fn window(language: &str, theme: &str) -> Window {
 }
 
 /// A dialog (`ui.dialog`) or a File page, and what to call its shot.
-const SHOWN: [(&str, &str); 8] = [
+const SHOWN: [(&str, &str); 9] = [
     ("addReminder", "reminder"),
     ("folderProperties", "folder-properties"),
     ("viewSource", "view-source"),
     ("goToDate", "go-to-date"),
     ("about", "about-dialog"),
     ("page:info", "file-info"),
+    ("page:accounts", "file-accounts"),
     ("page:options", "file-options"),
     ("page:about", "file-about"),
 ];
@@ -59,7 +60,7 @@ fn hebrew_dialogs_and_pages_draw_inside_the_window() {
 }
 
 /// Every other screen the layout touches: how to bring it up on a window that has the sample mailbox in front.
-const MORE: [(&str, fn(&mut Window)); 16] = [
+const MORE: [(&str, fn(&mut Window)); 21] = [
     ("advanced-search", |h| drop(h.state_mut().execute("ui.advancedSearch", json!({})))),
     ("find", |h| compose_dialog(h, "find")),
     ("replace", |h| compose_dialog(h, "replace")),
@@ -87,6 +88,47 @@ const MORE: [(&str, fn(&mut Window)); 16] = [
     ("settings-notice", |h| h.state_mut().settings_unread = Some(crate::SettingsUnread::SetAside("ui.json.old".into()))),
     ("settings-notice-left", |h| h.state_mut().settings_unread = Some(crate::SettingsUnread::LeftInPlace)),
     ("page-open", |h| page(h, "open")),
+    // File › Accounts (#798): each tab, the Save bar, and Edit Order's arrows.
+    ("page-accounts-connection", |h| accounts_tab(h, "connection")),
+    ("page-accounts-categories", |h| accounts_tab(h, "categories")),
+    ("page-accounts-replies", |h| {
+        // An account that has them (a Microsoft 365 one, invented) and a host to read them from.
+        let app = h.state_mut();
+        app.services.graph_auto_replies = Some(Box::new(|_| std::sync::mpsc::channel().1));
+        let added = app
+            .execute("account.add", json!({"email": "nora@northwind.example", "kind": "microsoft", "auth": "oauth2", "directory": "organisation"}));
+        if let Some(owner) = added.ok().and_then(|a| a["id"].as_u64()) {
+            let off = mailcraft_model::auto_replies::AutoReplies::from_graph(&json!({"status": "disabled"}));
+            let _ = app.stand_in_auto_replies(owner, &off, true);
+            let _ = app.execute("ui.backstage", json!({"value": true, "page": "accounts", "account": owner, "tab": "automaticReplies"}));
+        }
+    }),
+    ("page-accounts-unsaved", |h| {
+        let app = h.state_mut();
+        let added = app.execute(
+            "account.add",
+            json!({"email": "work@example.org", "incoming": {"host": "imap.work.example"}, "outgoing": {"host": "smtp.work.example"}}),
+        );
+        if let Some(work) = added.ok().and_then(|a| a["id"].as_u64()) {
+            let _ = app.execute("ui.backstage", json!({"value": true, "page": "accounts", "account": work, "tab": "connection"}));
+            h.run_steps(4);
+            let field =
+                h.query_all_by_value("imap.work.example").find(|n| n.accesskit_node().role() == egui::accesskit::Role::TextInput).map(|f| f.focus());
+            if field.is_some() {
+                h.run_steps(2);
+                h.event(egui::Event::Text("x".into()));
+            }
+        }
+    }),
+    ("page-accounts-order", |h| {
+        let app = h.state_mut();
+        let _ = app.execute("account.add", json!({"email": "work@example.org", "incoming": {"host": "imap.work.example"}}));
+        page(h, "accounts");
+        h.run_steps(4);
+        if let Some(order) = h.state().hit.rect("accountsOrder", 0) {
+            testing::click(h, order.center(), egui::PointerButton::Primary, 1);
+        }
+    }),
     ("page-signatures", |h| page(h, "signatures")),
     ("options-scrolled", |h| {
         page(h, "options");
@@ -134,6 +176,11 @@ fn compose(h: &mut Window) {
 fn compose_dialog(h: &mut Window, name: &str) {
     compose(h);
     h.state_mut().run("ui.dialog", json!({"name": name})).unwrap();
+}
+
+/// File › Accounts on the default account's `tab`.
+fn accounts_tab(h: &mut Window, tab: &str) {
+    let _ = h.state_mut().execute("ui.backstage", json!({"value": true, "page": "accounts", "tab": tab}));
 }
 
 fn page(h: &mut Window, page: &str) {

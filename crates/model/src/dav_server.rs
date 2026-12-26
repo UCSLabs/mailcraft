@@ -290,7 +290,17 @@ impl DavServer {
     /// The name of the server the first home is on (`dav.example.org`), when the address may be
     /// used: for telling the owner which server it is, without the rest of the address.
     pub fn host(&self) -> Option<&str> {
-        self.calendar_homes.iter().chain(&self.contact_homes).find_map(|home| crate::jmap_server::accepted(home).ok())
+        self.calendar_host().or_else(|| self.contact_host())
+    }
+
+    /// The name of the server the first calendar home is on, as [`DavServer::host`] gives it.
+    pub fn calendar_host(&self) -> Option<&str> {
+        self.calendar_homes.iter().find_map(|home| crate::jmap_server::accepted(home).ok())
+    }
+
+    /// The name of the server the first contacts home is on, as [`DavServer::host`] gives it.
+    pub fn contact_host(&self) -> Option<&str> {
+        self.contact_homes.iter().find_map(|home| crate::jmap_server::accepted(home).ok())
     }
 
     /// What a read of these calendars is made under, for the account at `email`: the address, the

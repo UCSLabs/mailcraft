@@ -847,7 +847,8 @@ pub fn contacts_due(mailbox: &Mailbox, account: Id, now: mailcraft_time::Timesta
 /// ("Not sent yet"), and isn't tried again before the owner allows it
 /// ([`retry_contact_changes`]) or a long wait is over.
 pub fn wait_for_permission(s: &mut Session, account: Id) {
-    let why = said!("Waiting for your permission to change this account's contacts on its server: File › Info › Ask again").to_string();
+    let why = said!("Waiting for your permission to change this account's contacts on its server: File › Accounts › General › Sync with Outlook")
+        .to_string();
     let later = s.now().saturating_add(LONGEST_WAIT);
     let mut any = false;
     for change in s.mailbox.contact_changes.iter_mut().filter(|c| c.account == account) {
