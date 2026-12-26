@@ -271,6 +271,18 @@ fn a_drafts_table_with_every_cell_empty_does_not_come_back() {
     assert!(!saved.contains("<table"), "{saved}");
 }
 
+/// A draft's table whose blank cells carry padding of their own is no grid either: the spacers the
+/// reading pane keeps (#2163) give the composer nothing to write in.
+#[test]
+fn a_drafts_table_of_padded_blank_cells_does_not_come_back() {
+    let cell = r#"<td colspan="1" rowspan="1" align="left" style="padding:4px"></td>"#;
+    let html = format!(
+        r#"<table data-mailcraft-grid="1" border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse"><tr>{cell}{cell}</tr><tr>{cell}{cell}</tr></table>"#
+    );
+    let saved = to_html(&from_html_with_pictures(&html, &mut |_| None));
+    assert!(!saved.contains("<table"), "{saved}");
+}
+
 /// Cells whose text the reading pane hides give the table sent no shape of theirs: no spans, no
 /// header cell, no empty rows.
 #[test]

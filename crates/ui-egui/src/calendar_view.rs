@@ -118,7 +118,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
     if app.session.view.folder_pane {
         side_pane(app, ui);
     }
-    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.surface)).show(ui, |ui| {
+    let main = egui::CentralPanel::default().frame(crate::nav::right_frame(&t, true)).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         let mut frame = Frame::begin(ui);
         header(app, ui);
@@ -160,6 +160,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
             d.insert_temp(egui::Id::unique(KEYS_ID), free);
         });
     });
+    crate::nav::sheet_right(ui.painter(), main.response.rect, &t, true);
 }
 
 // ---- pure parts ----
@@ -788,10 +789,7 @@ fn pane_views(app: &MailApp) -> Vec<PaneView> {
     let panes = calendar_settings::panes(&app.session);
     // A tab says its calendar's name, and whose calendar it is only where two of those in view
     // are called the same (two accounts' "Calendar").
-    let plain = |calendar: &mailcraft_model::Calendar| {
-        let name = calendar.name.trim();
-        if name.is_empty() { tl!("Calendar").to_string() } else { tl!(clip_text(name, 200)).to_string() }
-    };
+    let plain = calendar_name;
     let names: Vec<String> = panes.iter().flat_map(|pane| &pane.calendars).filter_map(|id| mailbox.calendar(*id)).take(400).map(plain).collect();
     let mut views: Vec<PaneView> = Vec::new();
     for (n, pane) in panes.into_iter().take(MAX_PANES).enumerate() {
@@ -825,12 +823,37 @@ fn pane_of(panes: &[PaneView], calendar: Id) -> usize {
     panes.iter().position(|pane| pane.tabs.iter().any(|tab| tab.id == calendar)).unwrap_or(0)
 }
 
-/// Whether a calendar is one the account may read and not change.
+/// What a calendar is called where it is shown: its name on one line and not too long, or
+/// "Calendar" for one with no name.
+pub(crate) fn calendar_name(calendar: &mailcraft_model::Calendar) -> String {
+    let name = calendar.name.trim();
+    if name.is_empty() { tl!("Calendar").to_string() } else { tl!(clip_text(name, 200)).to_string() }
+}
+
+/// A click on a calendar's name, in Calendar or in the Folders view (#2727): it becomes the one
+/// new items go to, and comes in front of the calendars it lies over. One that can only be read
+/// says so instead.
+pub(crate) fn pick(app: &mut MailApp, calendar: Id) {
+    if read_only(app, calendar) {
+        app.status(tl!("This calendar can only be read: new items can't go to it"));
+        return;
+    }
+    let _ = app.run("calendar.setCurrent", json!({"id": calendar}));
+    let visible = app.session.mailbox.calendar(calendar).is_some_and(|c| c.visible);
+    if visible && calendar_settings::overlaid(&app.session) && app.session.view.overlay.contains(&calendar) {
+        let _ = app.execute("view.frontCalendar", json!({"calendar": calendar}));
+    }
+}
+
+/// Whether a calendar is one the account may read and not change. (A calendar server's calendar
+/// that takes new events is written to from here while changes go up, although it is kept as read: #209 D6.)
 pub(crate) fn read_only(app: &MailApp, calendar: Id) -> bool {
+    use mailcraft_engine::cmd::remote::{dav_addable, keeper};
     let mailbox = &app.session.mailbox;
-    mailbox
-        .calendar(calendar)
-        .is_some_and(|c| c.is_subscribed() || (!c.can_edit() && mailcraft_engine::cmd::remote::keeper(mailbox, &c.origin).is_some()))
+    mailbox.calendar(calendar).is_some_and(|c| {
+        c.is_subscribed()
+            || (!c.can_edit() && keeper(mailbox, &c.origin).is_some() && !(app.session.dav_writes_on() && dav_addable(mailbox, calendar)))
+    })
 }
 
 /// Working in a block makes its calendar the one being worked in (where the ribbon's New
@@ -1141,14 +1164,10 @@ impl Blocks {
 
 fn side_pane(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    let width = if app.ui.folder_pane_width.is_finite() { app.ui.folder_pane_width.clamp(200.0, 360.0) } else { 230.0 };
-    let panel = egui::Panel::left("calendar_side")
-        .default_size(width)
-        .size_range(200.0..=360.0)
-        .resizable(true)
-        .frame(egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border)));
-    panel.show(ui, |ui| {
-        crate::nav::module_foot(app, ui);
+    crate::nav::restore_side_width(app, ui);
+    let panel = crate::nav::side_panel(app).show_separator_line(t.pane_rule).frame(egui::Frame::NONE.fill(t.canvas));
+    let shown = panel.show(ui, |ui| {
+        crate::nav::left_sheet(app, ui, &t, t.panel);
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         // As many months as the pane has room for over the list of calendars; one at the least.
         let groups = calendar_groups(app);
@@ -1171,6 +1190,7 @@ fn side_pane(app: &mut MailApp, ui: &mut Ui) {
             ui.add_space(8.0);
         });
     });
+    crate::nav::keep_side_width(app, ui, shown.response.rect);
 }
 
 /// Days being dragged over in the date navigator: from the one the drag began on to the one
@@ -2011,15 +2031,7 @@ fn calendar_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, row: &CalendarRow, c
         let cant = tl!("This calendar can only be read: new items can't go to it");
         let tip = if row.read_only { cant } else { tl!("New items go to the calendar that is picked here") };
         if named.on_hover_text(tip).clicked() {
-            if row.read_only {
-                app.status(cant);
-            } else {
-                let _ = app.run("calendar.setCurrent", json!({"id": id}));
-                // Of the calendars that lie over one another, it comes to the front.
-                if row.overlaid {
-                    let _ = app.execute("view.frontCalendar", json!({"calendar": id}));
-                }
-            }
+            pick(app, id);
         }
     }
 }
@@ -2548,14 +2560,16 @@ fn opens(resp: &Response) -> bool {
 
 /// Whether an event is a meeting somebody else organizes, to which the mailbox's owner is
 /// invited (its server says so, or its organizer is none of the owner's accounts); and what the
-/// owner has answered so far, when the owner is among the people invited.
+/// owner has answered so far, when the owner is among the people invited: for a meeting an
+/// account's server keeps, that account's answer, as an answer from here writes it (CodeRabbit on
+/// #2809).
 pub(crate) fn invitation(app: &MailApp, ev: &Event) -> (bool, Option<Reply>) {
     let own = |address: &mailcraft_model::Address| {
         let email = address.email.trim();
         !email.is_empty() && app.session.mailbox.accounts.iter().take(50).any(|account| account.email.trim().eq_ignore_ascii_case(email))
     };
     let invited = ev.is_meeting() && (ev.origin.guest || ev.organizer.as_ref().is_some_and(|who| !own(who)));
-    (invited, ev.attendees.iter().take(500).find(|a| own(&a.address)).map(|a| a.response))
+    (invited, mailcraft_engine::cmd::calendar::owners_answer(&app.session, ev))
 }
 
 /// Clicks on a drawn event: select (an ordinary click replaces the set, Command toggles one item,
@@ -2607,8 +2621,9 @@ fn event_input(app: &mut MailApp, resp: Response, item: &Item, items: &[Item], t
         calendars.filter(fits).map(|c| (c.id, calendar_label(&app.session, c))).collect()
     };
     let importance = item.ev.importance;
-    let takes = item.ev.response_options.allow_proposals && !mailcraft_engine::cmd::calendar::only_read(&app.session, item.ev.calendar);
-    let proposable = !own && item.ev.origin.guest && takes;
+    // (`may_alter` last: for an appointment it may read a file, and this is drawn at every frame.)
+    let takes = !own && item.ev.origin.guest && item.ev.response_options.allow_proposals;
+    let proposable = takes && mailcraft_engine::cmd::calendar::may_alter(&app.session, &item.ev).is_ok();
     // The link to join an online meeting by, when its server gave one that is one.
     let join = item.ev.join_link().and_then(mailcraft_model::OnlineMeeting::clean_link);
     let online = item.ev.online.as_ref().map(|online| online.provider.label());

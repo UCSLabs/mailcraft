@@ -238,12 +238,16 @@ impl Core {
             if default_date {
                 session.view.date = session.today();
             }
+            // The phone has no reading pane beside its list: it shows what the owner opens, and
+            // marks it read by its own setting. Nothing the session selects is shown, so nothing
+            // is marked read for being selected (the message a removal goes to, #2004).
+            session.view.reading_pane = mailcraft_engine::Pane::Off;
             session
         };
         let (jobs, inbox) = mpsc::sync_channel::<Job>(MAX_WAITING_JOBS);
         let memory_budget = host.memory_budget();
         // The phone runs Microsoft (Graph) accounts only, for a clock-started round as for an asked one.
-        let mut send_receive = send_receive.graph_only();
+        let mut send_receive = send_receive.own_kinds_only();
         // Held before the driver starts, so that its first wake already leaves them out (an
         // account that is gone is let go when the app says the hold again: `hold_background_sync`).
         for account in held.iter().take(MOST_HELD) {

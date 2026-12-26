@@ -623,6 +623,18 @@ msgid "A calendar link was left alone: close the open dialog, then open the link
 msgstr "Odkaz na kalendář zůstal nepoužit: zavřete otevřené dialogové okno a otevřete odkaz znovu"
 
 #. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A calendar server's calendar takes appointments from here, not meetings yet: the server could send invitations by itself. Keep the meeting in a calendar on this computer."
+msgstr "Kalendář na kalendářovém serveru odsud přijímá schůzky, zatím ne porady: server by mohl sám rozesílat pozvánky. Ponechte poradu v kalendáři v tomto počítači."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A calendar server's calendar takes single appointments from here, not series yet. Keep the series in a calendar on this computer."
+msgstr "Kalendář na kalendářovém serveru odsud přijímá jen jednotlivé schůzky, zatím ne série. Ponechte sérii v kalendáři v tomto počítači."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/selection.rs crates/engine/src/cmd/calendar_extra.rs
 #, fuzzy
 msgid "A calendar that only shows when people are busy has no appointment to copy: open one of the calendars that can be read."
@@ -639,6 +651,21 @@ msgstr "Kalendář, který ukazuje jen to, kdy jsou lidé zaneprázdnění, neob
 #, fuzzy
 msgid "A certificate or key to sign with is chosen"
 msgstr "Je vybrán certifikát nebo klíč pro podepisování"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A change of this mailbox's encryption left these files and folders beside it:"
+msgstr "Změna šifrování této schránky vedle ní nechala tyto soubory a složky:"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "A change still waiting to be sent to the previous calendar server is lost: {titles}."
+msgid_plural "Changes to {n} events still waiting to be sent to the previous calendar server are lost: {titles}."
+msgstr[0] "Změna, která ještě čekala na odeslání na předchozí kalendářový server, je ztracena: {titles}."
+msgstr[1] "Změny {n} událostí, které ještě čekaly na odeslání na předchozí kalendářový server, jsou ztraceny: {titles}."
+msgstr[2] "Změny {n} událostí, které ještě čekaly na odeslání na předchozí kalendářový server, jsou ztraceny: {titles}."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -814,6 +841,12 @@ msgstr "Schůzku nelze přesunout do kalendáře jiné poštovní schránky: vš
 msgid "A meeting is forwarded to {n} people at most at once."
 msgstr "Schůzka se najednou přeposílá nejvýše {n} lidem."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A meeting on a calendar server can't be deleted from here yet: the server could send cancellations by itself."
+msgstr "Poradu na kalendářovém serveru zatím odsud nelze smazat: server by mohl sám rozesílat zrušení."
+
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
@@ -910,8 +943,8 @@ msgstr "Obrázek na webu prozradí odesílateli, že jste zprávu otevřeli a kd
 msgid "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
 msgstr "Obrázek, o který jste požádali, se uchová měsíc, aby se při opětovném čtení zprávy znovu nedotazoval server odesílatele. Nic uchovaného se nikdy nespouští a před zobrazením se kontroluje jako nové stažení."
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "A port is a number from 1 to 65535"
 msgstr "Port je číslo od 1 do 65535"
@@ -977,6 +1010,12 @@ msgid "A series and one of its days are both named; nothing was changed."
 msgstr "Je uvedena řada i jeden z jejích dnů; nic se nezměnilo."
 
 #. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "A series or a meeting on a calendar server can't be changed from here yet: change it on the server."
+msgstr "Opakovanou událost nebo poradu na kalendářovém serveru zatím odsud nelze změnit: změňte ji na serveru."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "A series that the account's server keeps can't be moved to another calendar from here: the server has no way of moving one, and days of it that were changed on their own could be lost in making it again."
@@ -1031,10 +1070,22 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "Textový soubor podpisu může mít nejvýše 10 000 znaků."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "A time zone of its own"
+msgstr "Vlastní časové pásmo"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "A web address, an email address, a phone number (tel:) or another address such as ms-settings:network-vpn. With nothing selected, the address is put in as it is."
 msgstr "Webová adresa, e-mailová adresa, telefonní číslo (tel:) nebo jiná adresa, například ms-settings:network-vpn. Když není nic vybráno, adresa se vloží tak, jak je."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "A whole part of the mailbox's content isn't here: its folder, or a file that holds the headers of many messages. Most often a disk or share isn't connected, or the folder is still being copied. Nothing was changed yet."
+msgstr "Chybí celá část obsahu poštovní schránky: její složka, nebo soubor, který obsahuje záhlaví mnoha zpráv. Nejčastěji není připojen disk nebo sdílená složka, nebo se složka ještě kopíruje. Zatím se nic nezměnilo."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -1282,17 +1333,35 @@ msgstr "Přidat sdílenou poštovní schránku"
 msgid "Add Shared Mailbox…"
 msgstr "Přidat sdílenou poštovní schránku…"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#. command label
+#: crates/engine/src/cmd/format.rs
 #, fuzzy
-msgid "Add a Microsoft account to read your mail here."
-msgstr "Přidejte účet Microsoft, abyste zde mohli číst poštu."
+msgid "Add Table Column"
+msgstr "Přidat sloupec tabulky"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Add Table Row"
+msgstr "Přidat řádek tabulky"
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a column"
+msgstr "Přidat sloupec"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs
 #, fuzzy
 msgid "Add a mail server account in File › Add Account to send and receive."
 msgstr "Chcete-li odesílat a přijímat, přidejte účet poštovního serveru v Soubor › Přidat účet."
+
+#. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "Add a row"
+msgstr "Přidat řádek"
 
 #. interface
 #: crates/ui-egui/src/tasks_view.rs
@@ -1378,11 +1447,23 @@ msgstr "Přidat účet"
 msgid "Add an account first"
 msgstr "Nejprve přidejte účet"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Add an account to read your mail here."
+msgstr "Přidejte účet a čtěte si zde svou poštu."
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Add another account"
 msgstr "Přidat další účet"
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "Add another address"
+msgstr "Přidat další adresu"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -1633,6 +1714,12 @@ msgstr "Agenda"
 msgid "Agree to the addresses outside your identity provider's domain, or enter others"
 msgstr "Odsouhlaste adresy mimo doménu vašeho zprostředkovatele identity, nebo zadejte jiné"
 
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Alerts say only that mail arrived or a reminder is due. For a shared screen, or alerts shown while the computer is locked."
+msgstr "Upozornění řeknou jen to, že přišla pošta nebo že nastal čas připomenutí. Hodí se pro sdílenou obrazovku nebo pro upozornění zobrazovaná, když je počítač zamčený."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -1657,14 +1744,14 @@ msgstr "Zarovnat text"
 msgid "All"
 msgstr "Vše"
 
-#. command label, interface
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
+#. android, command label, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt crates/engine/src/cmd/view.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Accounts"
 msgstr "Všechny účty"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Archives"
 msgstr "Všechny archivy"
@@ -1687,20 +1774,20 @@ msgstr "Všechny kategorie"
 msgid "All Categories…"
 msgstr "Všechny kategorie…"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Deleted Items"
 msgstr "Veškerá odstraněná pošta"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Drafts"
 msgstr "Všechny koncepty"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Inboxes"
 msgstr "Všechny doručené"
@@ -1711,8 +1798,8 @@ msgstr "Všechny doručené"
 msgid "All Mailboxes"
 msgstr "Všechny poštovní schránky"
 
-#. interface
-#: crates/ui-egui/src/nav.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/UnifiedFolder.kt crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "All Sent Items"
 msgstr "Veškerá odeslaná pošta"
@@ -1999,6 +2086,12 @@ msgstr "ID aplikace tvoří písmena, číslice, tečky a pomlčky"
 msgid "An appointment marked private shows only that you are busy. Nobody invited to anything is named."
 msgstr "Událost označená jako soukromá ukazuje jen, že jste zaneprázdněni. Nikdo pozvaný se nejmenuje."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "An appointment on a calendar server can't be moved to another calendar from here yet."
+msgstr "Schůzku na kalendářovém serveru zatím odsud nelze přesunout do jiného kalendáře."
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -2010,6 +2103,12 @@ msgstr "Událost, kterou by to přesunulo, se právě mění ve vlastním okně 
 #, fuzzy
 msgid "An authority on the way to a trusted one doesn't allow the certificate to be used this way."
 msgstr "Autorita na cestě k důvěryhodné autoritě nedovoluje certifikát takto použít."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "An encrypted mailbox was kept here, and the file in its place isn't encrypted, or is gone."
+msgstr "Byla tu zašifrovaná poštovní schránka a soubor na jejím místě není zašifrovaný, nebo chybí."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -2084,6 +2183,12 @@ msgid "Another MailCraft tab keeps the mailbox stored in this browser, or that i
 msgstr "Poštovní schránku uloženou v tomto prohlížeči spravuje jiná karta MailCraftu, nebo se to zatím neví: druhá schránka se sem neukládá. Jakmile to této kartě bude dovoleno, přepíše jí uloženou schránku natrvalo jen Nahradit uloženou schránku."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Another mailbox was opened meanwhile, so nothing was changed. Start again for the mailbox you want."
+msgstr "Mezitím byla otevřena jiná poštovní schránka, takže se nic nezměnilo. Začněte znovu u schránky, kterou chcete."
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "Another mailbox was opened: the import stopped."
@@ -2136,6 +2241,12 @@ msgstr "Odpovězte na pozvánku. Budete dotázáni, zda to sdělit organizátoro
 #, fuzzy
 msgid "Any other mail server"
 msgstr "Jakýkoli jiný poštovní server"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Any provider that offers IMAP. You sign in with a password, or with an app password where the provider asks for one."
+msgstr "Jakýkoli poskytovatel, který nabízí IMAP. Přihlásíte se heslem, nebo heslem aplikace, pokud ho poskytovatel vyžaduje."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -2538,6 +2649,12 @@ msgid "Ask once more for the pictures that couldn't be downloaded."
 msgstr "Znovu požádat o obrázky, které se nepodařilo stáhnout."
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Ask the Credential Store Again"
+msgstr "Zeptat se úložiště přihlašovacích údajů znovu"
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Ask the account's server for the calendar round this meeting now."
@@ -2602,6 +2719,12 @@ msgstr "Zjišťuji od serveru, kdy mají všichni volno…"
 #, fuzzy
 msgid "Asking the server…"
 msgstr "Dotazuji se serveru…"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Asking the system's credential store…"
+msgstr "Dotazuji se úložiště přihlašovacích údajů systému…"
 
 #. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
@@ -2777,6 +2900,12 @@ msgstr "Přílohy zde nelze otevřít."
 #, fuzzy
 msgid "Attachments can't be opened here: save it with Save As instead."
 msgstr "Přílohy zde nelze otevřít: uložte ji pomocí Uložit jako."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Attachments, calendars and contacts"
+msgstr "Přílohy, kalendáře a kontakty"
 
 #. interface
 #: crates/ui-egui/src/printing.rs
@@ -3243,6 +3372,12 @@ msgstr "Podle důležitosti"
 #. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
+msgid "By Read"
+msgstr "Podle přečtení"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
 msgid "By Size"
 msgstr "Podle velikosti"
 
@@ -3313,6 +3448,12 @@ msgid "Calendar and contacts"
 msgstr "Kalendář a kontakty"
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Calendar and contacts documents"
+msgstr "Dokumenty kalendáře a kontaktů"
+
+#. interface
 #: crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "Calendar and contacts need your permission: File › Info › Connect calendar and contacts"
@@ -3335,6 +3476,12 @@ msgstr "Kalendáře a kontakty"
 #, fuzzy
 msgid "Calendars and contacts from another server: not set up"
 msgstr "Kalendáře a kontakty z jiného serveru: nenastaveno"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
+msgid "Calendars and contacts wait until the mail server accepts the password they share with it."
+msgstr "Kalendáře a kontakty čekají, až poštovní server přijme heslo, které s ním sdílejí."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -3463,7 +3610,7 @@ msgid "Can't sign"
 msgstr "Nelze podepsat"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "Zrušit"
@@ -3525,6 +3672,12 @@ msgstr "Zrušit přihlášení"
 #, fuzzy
 msgid "Cancel This Meeting?"
 msgstr "Zrušit tuto schůzku?"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Cancel, bring it back and try again. Only if you know that it is gone for good, go on: you are asked once more."
+msgstr "Zrušte akci, vraťte ji zpět a zkuste to znovu. Pokračujte jen tehdy, když víte, že je nenávratně pryč: budete dotázáni ještě jednou."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -3781,6 +3934,12 @@ msgstr "Změnit nastavení účtu"
 msgid "Change email address"
 msgstr "Změnit e-mailovou adresu"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Change password"
+msgstr "Změnit heslo"
+
 #. interface
 #: crates/ui-egui/src/widgets.rs
 #, fuzzy
@@ -3792,6 +3951,12 @@ msgstr "Změnit barvu"
 #, fuzzy
 msgid "Change the name the folder pane shows for this shared mailbox, and its colour"
 msgstr "Změnit název, pod kterým podokno složek ukazuje tuto sdílenou poštovní schránku, a její barvu"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Change the server settings"
+msgstr "Změnit nastavení serverů"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4314,7 +4479,7 @@ msgid "Clock"
 msgstr "Hodiny"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/find_replace.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/senders.rs crates/ui-egui/src/spelling_dialog.rs crates/ui-egui/src/symbol.rs crates/ui-egui/src/sync_panel.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Close"
 msgstr "Zavřít"
@@ -4600,7 +4765,7 @@ msgid "Contact Changes to Send"
 msgstr "Změny kontaktů k odeslání"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/printing.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Contacts"
 msgstr "Kontakty"
@@ -4636,10 +4801,16 @@ msgid "Contacts that stay where they were, because they weren't moved to the ser
 msgstr "Kontakty, které zůstávají na svém místě, protože ještě nebyly přesunuty na server: {n}."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Continue"
 msgstr "Pokračovat"
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Continue Without It"
+msgstr "Pokračovat bez něj"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -4696,7 +4867,7 @@ msgid "Copies a short message with the address of Microsoft's page where an admi
 msgstr "Zkopíruje krátkou zprávu s adresou stránky Microsoftu, kde správce vaší organizace MailCraft schválí, jednou pro všechny. Nic se neodešle: vložte ji sami do e-mailu nebo chatu."
 
 #. command label, interface, name, ribbon
-#: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/view_source.rs
+#: crates/engine/src/cmd/format.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Copy"
 msgstr "Kopírovat"
@@ -5071,8 +5242,8 @@ msgstr "„{subject}“ se nepodařilo odeslat: {error}"
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "‚{subject}‘ se nepodařilo odeslat: {why}. Je zadržena ve složce Pošta k odeslání."
 
-#. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/mobile/src/mail_accounts.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send mail"
 msgstr "Poštu se nepodařilo odeslat"
@@ -5244,6 +5415,12 @@ msgstr "Tmavý motiv"
 #, fuzzy
 msgid "Data Saver is on, so the pictures wait until you ask for them."
 msgstr "Spořič dat je zapnutý, takže obrázky počkají, až o ně požádáte."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Data in this browser"
+msgstr "Data v tomto prohlížeči"
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -5988,6 +6165,12 @@ msgstr "Stahovat zprávy celé"
 msgid "Download Pictures"
 msgstr "Stáhnout obrázky"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Download Pictures Without Encryption"
+msgstr "Stáhnout obrázky bez šifrování"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -6011,6 +6194,12 @@ msgstr "Stahovat obrázky v poště automaticky"
 #, fuzzy
 msgid "Download Pictures in Mail from Contacts"
 msgstr "Stahovat obrázky ve zprávách od kontaktů"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Download Without Encryption"
+msgstr "Stáhnout bez šifrování"
 
 #. command label
 #: crates/engine/src/cmd/zimbra_mail.rs
@@ -6096,6 +6285,18 @@ msgstr "Znovu stáhnout bajty, v nichž tato zpráva přišla"
 msgid "Download the bytes this message came as again, to check its Digital signature"
 msgstr "Znovu stáhnout bajty, ve kterých tato zpráva přišla, a ověřit její digitální podpis"
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Download without encryption"
+msgstr "Stáhnout bez šifrování"
+
+#. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "Download without encryption…"
+msgstr "Stáhnout bez šifrování…"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt
 #, fuzzy
@@ -6103,10 +6304,22 @@ msgid "Downloaded automatically"
 msgstr "Staženo automaticky"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded pictures"
+msgstr "Stažené obrázky"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "Downloaded pictures and opened attachments can't be told apart by account: File › Info › Remove MailCraft's data from this computer clears them."
 msgstr "Stažené obrázky a otevřené přílohy nelze rozlišit podle účtu: vymaže je Soubor › Informace › Odstranit data MailCraftu z tohoto počítače."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Downloaded updates"
+msgstr "Stažené aktualizace"
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
@@ -6372,6 +6585,12 @@ msgid "Edit Signature as Text"
 msgstr "Upravit podpis jako text"
 
 #. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Edit Table Cell"
+msgstr "Upravit buňku tabulky"
+
+#. command label
 #: crates/engine/src/cmd/tasks.rs
 #, fuzzy
 msgid "Edit Task"
@@ -6453,8 +6672,8 @@ msgstr "Poslat kalendář e-mailem"
 msgid "Email Message"
 msgstr "E-mailová zpráva"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Email address"
 msgstr "E-mailová adresa"
@@ -6518,10 +6737,22 @@ msgid "Enable Rule"
 msgstr "Zapnout pravidlo"
 
 #. command label, interface, ribbon, ribbon location
-#: crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/signing.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/signing.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Encrypt"
 msgstr "Zašifrovat"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Encrypt This Mailbox"
+msgstr "Zašifrovat tuto poštovní schránku"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Encrypt This Mailbox…"
+msgstr "Zašifrovat tuto poštovní schránku…"
 
 #. interface
 #: crates/ui-egui/src/encryption.rs
@@ -6550,8 +6781,14 @@ msgstr[0] "Zašifrováno při odeslání {n} příjemci a vám"
 msgstr[1] "Zašifrováno při odeslání {n} příjemcům a vám"
 msgstr[2] "Zašifrováno při odeslání {n} příjemcům a vám"
 
-#. command label
-#: crates/engine/src/cmd/encrypting.rs
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Encrypting the mailbox…"
+msgstr "Šifruji poštovní schránku…"
+
+#. command label, interface
+#: crates/engine/src/cmd/encrypting.rs crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Encryption"
 msgstr "Šifrování"
@@ -6788,6 +7025,12 @@ msgid "Everything else is gone. MailCraft quits when you close this."
 msgstr "Vše ostatní je pryč. MailCraft se po zavření tohoto okna ukončí."
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Everything else is gone. MailCraft starts again when you close this."
+msgstr "Všechno ostatní je pryč. Až toto zavřete, MailCraft se spustí znovu."
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Everything here in one .mailcraft file"
@@ -6798,6 +7041,12 @@ msgstr "Vše zde v jednom souboru .mailcraft"
 #, fuzzy
 msgid "Everything in \"{folder}\" will be permanently deleted."
 msgstr "Vše ve složce „{folder}“ bude trvale odstraněno."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Everything is written again and read back before the mailbox is switched to it. If the computer stops meanwhile, the mailbox stays whole."
+msgstr "Než se poštovní schránka přepne na nové soubory, všechno se znovu zapíše a pro kontrolu přečte. Pokud se počítač mezitím zastaví, zůstane poštovní schránka celá."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt
@@ -7041,6 +7290,36 @@ msgstr "Podpis ze souboru"
 msgid "File:"
 msgstr "Soubor:"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Files Left by a Change of Encryption"
+msgstr "Soubory zbylé po změně šifrování"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. They may hold the only copy of some mail:"
+msgstr "Vedle schránky jsou stále soubory ze změny jejího šifrování a neodpovídají jejímu nynějšímu souboru: ten mohl být nahrazen nebo změněn na jiném počítači. Může v nich být jediná kopie některých zpráv:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted:"
+msgstr "Vedle schránky jsou stále soubory ze změny jejího šifrování a mohou obsahovat nezašifrovanou poštu:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of its encryption are still beside it:"
+msgstr "Vedle schránky jsou stále soubory ze změny jejího šifrování:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files from a change of the mailbox's encryption are still beside it: see File › Info."
+msgstr "Vedle schránky jsou stále soubory ze změny jejího šifrování: viz Soubor › Informace."
+
 #. interface
 #: crates/ui-egui/src/reading.rs
 #, fuzzy
@@ -7052,6 +7331,12 @@ msgstr "Soubory v zašifrované zprávě zatím nelze otevřít ani uložit"
 #, fuzzy
 msgid "Files like this can carry macros, which run as programs do. Open it only if you know who sent it and expect it."
 msgstr "Takové soubory mohou obsahovat makra, která se spouštějí jako programy. Otevřete ho, jen pokud víte, kdo ho poslal, a očekáváte ho."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner), then remove them in File › Info."
+msgstr "Soubory zapsané kvůli změně nešlo znovu odebrat a mohou obsahovat nezašifrovanou poštu. Zavřete, co je může používat (zálohování, antivirový program), a pak je odeberte v Soubor › Informace."
 
 #. android, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListBar.kt crates/ui-egui/src/ribbon.rs
@@ -7347,8 +7632,8 @@ msgstr "Název složky"
 msgid "Folder {folder} ({n} of {of})"
 msgstr "Složka {folder} ({n} z {of})"
 
-#. name
-#: crates/model/src/sync/progress.rs
+#. command label, interface, name
+#: crates/engine/src/cmd/view.rs crates/model/src/sync/progress.rs crates/ui-egui/src/nav.rs
 #, fuzzy
 msgid "Folders"
 msgstr "Složky"
@@ -7482,6 +7767,12 @@ msgstr "Zatím úkoly zůstávají v tomto počítači a vaše automatické odpo
 #, fuzzy
 msgid "For now, your automatic replies aren't changed: {error}"
 msgstr "Zatím se vaše automatické odpovědi nemění: {error}"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options."
+msgstr "Pro časy pošty tohoto účtu v seznamu a v podokně čtení. Bez něj se řídí nastavením v Soubor › Možnosti."
 
 #. interface
 #: crates/ui-egui/src/ews_setup.rs
@@ -7858,7 +8149,7 @@ msgid "Get Task"
 msgstr "Získat úkol"
 
 #. interface
-#: crates/ui-egui/src/opening.rs
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Getting ready…"
 msgstr "Připravuji…"
@@ -8023,6 +8314,12 @@ msgstr "Přejít"
 msgid "Go Back to the Previous Version"
 msgstr "Vrátit se k předchozí verzi"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Go On Without Them"
+msgstr "Pokračovat bez nich"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/calendar_extra.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -8034,6 +8331,12 @@ msgstr "Přejít na"
 #, fuzzy
 msgid "Go back to version {version}"
 msgstr "Vrátit se k verzi {version}"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Go on the way I was going"
+msgstr "Pokračovat stejným směrem"
 
 #. command label, interface, ribbon
 #: crates/engine/src/cmd/view.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/ribbon.rs
@@ -8246,6 +8549,12 @@ msgid "Group"
 msgstr "Skupina"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Group of the recovery key"
+msgstr "Skupina obnovovacího klíče"
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "Group {n} of {total}"
@@ -8401,6 +8710,12 @@ msgstr "Skrýt podrobnosti"
 msgid "Hide MailCraft"
 msgstr "Skrýt MailCraft"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Hide Names and Subjects in Titles and Alerts"
+msgstr "Skrýt jména a předměty v titulcích a upozorněních"
+
 #. command label, interface
 #: crates/engine/src/cmd/ews_mail.rs crates/ui-egui/src/nav.rs
 #, fuzzy
@@ -8418,6 +8733,12 @@ msgstr "Skrýt tuto kopii"
 #, fuzzy
 msgid "Hide details"
 msgstr "Skrýt podrobnosti"
+
+#. interface
+#: crates/ui-egui/src/alerts.rs
+#, fuzzy
+msgid "Hide names and subjects in desktop alerts and window titles"
+msgstr "Skrýt jména a předměty v upozorněních na ploše a v titulcích oken"
 
 #. interface
 #: crates/ui-egui/src/secret_field.rs
@@ -8496,6 +8817,22 @@ msgstr "Vysoká nahoře"
 #, fuzzy
 msgid "Highlight"
 msgstr "Zvýraznění"
+
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"Highlight\n"
+"Unread"
+msgstr ""
+"Zvýraznit\n"
+"nepřečtené"
+
+#. command label
+#: crates/engine/src/cmd/view/display.rs
+#, fuzzy
+msgid "Highlight Unread Messages"
+msgstr "Zvýraznit nepřečtené zprávy"
 
 #. command label
 #: crates/engine/src/cmd/graph_send.rs
@@ -8576,6 +8913,12 @@ msgid "I Have the Copy: Replace It"
 msgstr "Kopii mám: nahradit"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "I have kept it"
+msgstr "Klíč mám uložený"
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "I trust these addresses"
@@ -8624,6 +8967,12 @@ msgid "If Google's page says the setting isn't available, either 2-Step Verifica
 msgstr "Pokud stránka Google hlásí, že nastavení není dostupné, je buď vypnuté dvoufázové ověření, nebo účet hesla aplikací nepovoluje (některé pracovní a školní účty, účty s Pokročilou ochranou a účty, jejichž dvoufázové ověření používá jen bezpečnostní klíče)."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If another computer shares this folder, let it finish and let the folder be brought up to date first. If you put a file back from a backup, or aren't sure, move them aside: they are renamed where they are, and nothing is lost."
+msgstr "Pokud tuto složku sdílí jiný počítač, nechte ho nejdřív dokončit práci a složku aktualizovat. Pokud jste vrátili soubor ze zálohy nebo si nejste jisti, odložte je stranou: přejmenují se na místě a nic se neztratí."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "If no browser opened, check that this computer has a default browser (on Windows: Settings, Apps, Default apps), then press Open the page again."
@@ -8658,6 +9007,12 @@ msgstr "Pokud ta stránka hlásí, že potřebujete schválení správce"
 #, fuzzy
 msgid "If the option isn't there, {service} doesn't offer app passwords for that account."
 msgstr "Pokud tato možnost chybí, {service} hesla aplikací pro tento účet nenabízí."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If they may still come back (from a backup, a cloud drive or another disk), cancel, bring them back and try again. If you go on, everything else is converted, and what is damaged stays where it is."
+msgstr "Pokud se ještě mohou vrátit (ze zálohy, z cloudového disku nebo z jiného disku), zrušte akci, vraťte je zpět a zkuste to znovu. Pokud budete pokračovat, převede se všechno ostatní a to, co je poškozené, zůstane, kde je."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -8712,6 +9067,18 @@ msgstr "Pokud máte vlastní účet správce, první volba vám umožní přihl�
 #, fuzzy
 msgid "If you have one, paste its application (client) ID here. It comes from a Microsoft Entra app registration: a public client with the redirect URI http://localhost, for accounts in any directory and personal accounts."
 msgstr "Pokud ho máte, vložte sem jeho ID aplikace (klienta). Pochází z registrace aplikace v Microsoft Entra: veřejný klient s URI přesměrování http://localhost, pro účty v libovolném adresáři a osobní účty."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If you remove them, what only they hold is gone for good."
+msgstr "Pokud je odeberete, to, co je jen v nich, bude nenávratně pryč."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "If you use what is there now, the mail MailCraft keeps here from now on isn't encrypted. Encrypted content beside it is left where it is."
+msgstr "Použijete-li to, co je tu teď, pošta, kterou tu MailCraft od této chvíle uchovává, nebude zašifrovaná. Zašifrovaný obsah vedle ní zůstane, kde je."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -9129,6 +9496,12 @@ msgstr "Při odpovědi zahrnout původní zprávu"
 msgid "Incoming mail (IMAP)"
 msgstr "Příchozí pošta (IMAP)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Incoming mail server (IMAP)"
+msgstr "Server příchozí pošty (IMAP)"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9309,6 +9682,12 @@ msgstr "Vystavil:"
 msgid "Issued to"
 msgstr "Vystaveno pro"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It Is Gone for Good"
+msgstr "Je nenávratně pryč"
+
 #. what a command says
 #: crates/engine/src/cmd/signing.rs
 #, fuzzy
@@ -9326,6 +9705,12 @@ msgstr "Nepodařilo se ji zašifrovat: {why}. Nebyla odeslána; Odeslat znovu to
 #, fuzzy
 msgid "It couldn't be opened: the key doesn't open it, or it was damaged."
 msgstr "Nepodařilo se ji otevřít: klíč ji neotevře, nebo byla poškozená."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "It doesn't protect the mailbox while you are signed in to this computer. Messages you export or save, attachments you open and MailCraft's settings aren't encrypted. An older MailCraft can't open the mailbox. Search builds its index anew at each start."
+msgstr "Nechrání poštovní schránku, když jste k tomuto počítači přihlášeni. Zprávy, které exportujete nebo uložíte, přílohy, které otevřete, a nastavení MailCraftu šifrované nejsou. Starší MailCraft tuto schránku neotevře. Vyhledávání si při každém spuštění vytváří rejstřík znovu."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
@@ -9522,8 +9907,8 @@ msgstr "Jeho pošta se synchronizuje přes Microsoft Graph, bez poštovních ser
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
 #, fuzzy
-msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from Microsoft's servers, and you can add the account again later."
-msgstr "Jeho pošta v tomto telefonu a jeho přihlášení se odstraní. Ze serverů Microsoftu se nic neodstraní a účet můžete později přidat znovu."
+msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
+msgstr "Pošta účtu v tomto telefonu i jeho přihlášení se odeberou. Z poštovního serveru se nic neodstraní a účet můžete později znovu přidat."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -9906,6 +10291,12 @@ msgstr "Uchováváno jen v tomto počítači"
 msgid "Kept on this computer only: invitations and repeating events aren't sent to the server yet"
 msgstr "Uchováváno jen v tomto počítači: pozvánky a opakované události se zatím na server neodesílají"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Kept only in this phone's secure store."
+msgstr "Uchovává se jen v zabezpečeném úložišti tohoto telefonu."
+
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
@@ -10267,7 +10658,13 @@ msgid "Location"
 msgstr "Místo"
 
 #. interface
-#: crates/ui-egui/src/reading/invitation.rs
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Logs"
+msgstr "Protokoly"
+
+#. interface
+#: crates/ui-egui/src/opening.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "Look Again"
 msgstr "Podívat se znovu"
@@ -10337,6 +10734,12 @@ msgstr "Hledám váš server Exchange…"
 #, fuzzy
 msgid "Looking for your certificates and keys…"
 msgstr "Hledají se vaše certifikáty a klíče…"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Looking for your mail servers…"
+msgstr "Hledají se vaše poštovní servery…"
 
 #. interface
 #: crates/ui-egui/src/check_names.rs
@@ -10620,6 +11023,12 @@ msgstr "Pošta, nebo modul, který byl otevřený při zavření MailCraftu: Po�
 msgid "MailCraft can now keep {account} in step with Microsoft through Microsoft Graph, the way Outlook on the web does, instead of IMAP. Your folders, flags, categories and drafts then match what you see in Outlook, and your mail keeps coming even where your organisation has turned IMAP off."
 msgstr "MailCraft teď může účet {account} synchronizovat s Microsoftem přes Microsoft Graph, stejně jako Outlook na webu, místo přes IMAP. Vaše složky, příznaky, kategorie a koncepty pak odpovídají tomu, co vidíte v Outlooku, a pošta chodí i tam, kde vaše organizace IMAP vypnula."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown."
+msgstr "MailCraft se nemůže serveru, na kterém je tento kalendář, ptát, kdy jsou ostatní zaneprázdněni: zobrazuje se jen váš vlastní kalendář."
+
 #. name
 #: crates/engine/src/cmd/rules.rs
 #, fuzzy
@@ -10674,6 +11083,12 @@ msgstr "MailCraft zatím nemohl uložit vaše poslední změny. Zkusí to znovu;
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
 msgstr "MailCraft nemohl odložit uloženou poštovní schránku, kterou nedokázal přečíst, takže se změny tentokrát neukládají. Uvolněte místo a aplikaci restartujte."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
+msgstr "MailCraft se k poštovním serverům nemohl přihlásit. Nic se neuložilo."
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -10703,6 +11118,12 @@ msgstr "MailCraft zatím nepřejmenovává ani nepřesouvá složky účtu JMAP:
 #, fuzzy
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft zatím nepodporuje POP. Použijte místo toho IMAP server svého poskytovatele (obvykle imap.<vaše doména>, port 993)."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft found no mail servers for this address and guessed the usual names. Check them with your provider before you sign in."
+msgstr "MailCraft pro tuto adresu nenašel žádné poštovní servery a odhadl obvyklé názvy. Než se přihlásíte, ověřte je u svého poskytovatele."
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
@@ -10812,6 +11233,12 @@ msgstr "MailCraft uchovává pravidla tohoto účtu v tomto počítači: pravidl
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
 msgstr "MailCraft přesouvá poštu účtu JMAP jen mezi složkami, které má jeho server: další Odeslat/přijmout by ji vrátilo"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
+msgstr "MailCraft potřebuje heslo účtu {address}. Dokud ho nezadáte, nic se neodešle ani nepřijme."
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -10829,6 +11256,18 @@ msgstr "MailCraft nejprve potřebuje vaše oprávnění ke změně automatickýc
 #, fuzzy
 msgid "MailCraft needs your system browser to sign in. You can also use a Google app password."
 msgstr "MailCraft k přihlášení potřebuje systémový prohlížeč. Můžete také použít heslo aplikace Google."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of these sign-ins. They may still be in the system's credential store, in entries named MailCraft."
+msgstr "MailCraft už tato přihlášení nesleduje. Mohou být stále v úložišti přihlašovacích údajů systému, v položkách s názvem MailCraft."
+
+#. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "MailCraft no longer keeps track of this key. It may still be in the system's credential store, in an entry named MailCraft."
+msgstr "MailCraft už tento klíč nesleduje. Může být stále v úložišti přihlašovacích údajů systému, v položce s názvem MailCraft."
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -10962,6 +11401,12 @@ msgstr "Registrace desktopové aplikace Google pro MailCraft zatím není pro to
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
+msgid "MailCraft's data"
+msgstr "Data MailCraftu"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "MailCraft's data has been removed already"
 msgstr "Data MailCraftu už byla odstraněna"
 
@@ -10970,6 +11415,12 @@ msgstr "Data MailCraftu už byla odstraněna"
 #, fuzzy
 msgid "MailCraft's data has been removed: nothing is sent or received"
 msgstr "Data MailCraftu byla odstraněna: nic se neodesílá ani nepřijímá"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "MailCraft's data is being removed"
+msgstr "Data MailCraftu se právě odstraňují"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -10982,6 +11433,12 @@ msgstr "Hledání vašich klíčů v MailCraftu skončilo bez odpovědi. Zkuste 
 #, fuzzy
 msgid "Mailbox"
 msgstr "Poštovní schránka"
+
+#. command label, interface
+#: crates/engine/src/cmd/file.rs crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Mailbox Encryption"
+msgstr "Šifrování poštovní schránky"
 
 #. interface
 #: crates/ui-egui/src/signatures.rs
@@ -11269,7 +11726,7 @@ msgid "Merged PRs"
 msgstr "Sloučené PR"
 
 #. android, interface, name, ribbon, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/engine/src/cmd/edit.rs crates/engine/src/cmd/format.rs crates/engine/src/cmd/quote_edit.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "Message"
 msgstr "Zpráva"
@@ -11429,7 +11886,7 @@ msgid "Microsoft Application ID"
 msgstr "ID aplikace Microsoft"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "Microsoft account"
 msgstr "Účet Microsoft"
@@ -11470,11 +11927,35 @@ msgstr "Microsoft nedovoluje MailCraftu synchronizovat tuto schránku s Outlooke
 msgid "Microsoft doesn't offer this for this kind of account."
 msgstr "Microsoft to pro tento druh účtu nenabízí."
 
+#. what a command says
+#: crates/engine/src/sync_driver/free_busy.rs
+#, fuzzy
+msgid "Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown."
+msgstr "Microsoft osobnímu účtu (Outlook.com) nesděluje, kdy jsou ostatní zaneprázdněni: zobrazuje se jen váš vlastní kalendář."
+
 #. name
 #: crates/model/src/sync.rs
 #, fuzzy
 msgid "Microsoft has no mailbox at this address"
 msgstr "Microsoft nemá na této adrese žádnou poštovní schránku"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
+msgid "Microsoft has the mail of this address, so you sign in on Microsoft's page."
+msgstr "Poštu této adresy má Microsoft, proto se přihlásíte na stránce Microsoftu."
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Microsoft is being asked already: finish on its page in the browser"
+msgstr "Microsoft už byl požádán: dokončete to na jeho stránce v prohlížeči"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Microsoft is signing {address} out everywhere. It can take a few minutes."
+msgstr "Microsoft všude odhlašuje účet {address}. Může to trvat několik minut."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/People.kt
@@ -11625,6 +12106,12 @@ msgstr "Stránka Microsoftu se vrátila bez schválení: bylo tam odmítnuto, ne
 #, fuzzy
 msgid "Microsoft's page opens in your browser to ask for your permission, once."
 msgstr "V prohlížeči se otevře stránka Microsoftu, která vás jednou požádá o oprávnění."
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Microsoft's page opens to ask for that permission. Microsoft lets only an administrator of your organisation allow it, once for everybody in it."
+msgstr "Otevře se stránka Microsoftu, která o toto oprávnění požádá. Microsoft dovoluje udělit ho jen správci vaší organizace, jednou pro všechny v ní."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -11845,6 +12332,12 @@ msgstr "Přesunout opakovanou položku"
 #, fuzzy
 msgid "Move Rule"
 msgstr "Přesunout pravidlo"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Move Them Aside"
+msgstr "Odložit stranou"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -12797,12 +13290,6 @@ msgstr "Do této kopie nebyly zabudovány údaje o přispěvatelích."
 msgid "No copies on this computer of mail its server has were found"
 msgstr "Nebyly nalezeny žádné kopie pošty v tomto počítači, kterou má i server"
 
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
-msgstr "Žádné úložiště přihlašovacích údajů neodpovědělo (v Linuxu ho poskytuje GNOME Keyring nebo KWallet)"
-
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt
 #, fuzzy
@@ -12858,7 +13345,7 @@ msgid "No file manager could be started to show the folder."
 msgstr "Nepodařilo se spustit žádného správce souborů, který by složku zobrazil."
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "No folders match"
 msgstr "Žádné složky neodpovídají"
@@ -12906,13 +13393,13 @@ msgid "No messages in this folder."
 msgstr "V této složce nejsou žádné zprávy."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages match."
 msgstr "Žádné zprávy neodpovídají."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages."
 msgstr "Žádné zprávy."
@@ -13170,7 +13657,7 @@ msgid "Nobody, or more than one of your contacts, matches: {names}"
 msgstr "Neodpovídá nikdo, nebo více vašich kontaktů: {names}"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsSummaries.kt crates/engine/src/cmd/tasks/status.rs crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/date_picker.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/swipe.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "None"
 msgstr "Žádné"
@@ -13494,6 +13981,12 @@ msgid "Nothing else is on your calendar at that time."
 msgstr "V tu dobu nemáte v kalendáři nic jiného."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing had to be moved. The mailbox's encryption can be changed again."
+msgstr "Nebylo co přesouvat. Šifrování schránky lze znovu změnit."
+
+#. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
 msgid "Nothing has been sent or received yet."
@@ -13650,6 +14143,12 @@ msgid "Nothing was done: what you were asked about has changed since. Ask again.
 msgstr "Nic se neudělalo: to, na co jste byli dotázáni, se mezitím změnilo. Zkuste to znovu."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Nothing was removed. The folders are beside the mailbox under these names. Delete them yourself once you are sure you don't need them:"
+msgstr "Nic nebylo odebráno. Složky jsou vedle schránky pod těmito názvy. Až si budete jisti, že je nepotřebujete, odstraňte je sami:"
+
+#. interface
 #: crates/ui-egui/src/opening.rs
 #, fuzzy
 msgid "Nothing was replaced: another mailbox opened in this window since you were asked. Ask again."
@@ -13763,6 +14262,12 @@ msgstr "říj"
 msgid "October"
 msgstr "října"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Of these, the following keep their messages' text and attachments in the mailbox's own folder: moved elsewhere alone, they lose them. To keep them whole, copy the whole folder the mailbox is in to another place first:"
+msgstr "Z nich tyto mají text zpráv a přílohy ve vlastní složce poštovní schránky: přesunete-li je jinam samotné, přijdou o ně. Chcete-li je zachovat celé, zkopírujte nejprve jinam celou složku, ve které schránka je:"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PicturesSettings.kt crates/ui-egui/src/backstage.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/spelling.rs
 #, fuzzy
@@ -13817,6 +14322,12 @@ msgstr "Zapnuto"
 msgid "On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."
 msgstr "Ve Waylandu po zapnutí této možnosti MailCraft restartujte. Je nutný dostupný server X11/XWayland a oznamovací oblast."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "On a calendar server only an appointment's title, time, location, description, reminder, categories and privacy can be changed from here yet: change the rest on the server."
+msgstr "Na kalendářovém serveru lze odsud zatím měnit jen název, čas, místo, popis, připomenutí, kategorie a soukromí schůzky: zbytek změňte na serveru."
+
 #. interface
 #: crates/ui-egui/src/senders.rs
 #, fuzzy
@@ -13866,7 +14377,7 @@ msgid "On the server: here it can be switched on or off, moved or deleted"
 msgstr "Na serveru: zde ho lze zapnout nebo vypnout, přesunout nebo odstranit"
 
 #. interface
-#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
+#: crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/move_contacts.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/widgets.rs
 #, fuzzy
 msgid "On this computer"
 msgstr "V tomto počítači"
@@ -13938,6 +14449,12 @@ msgid "Once the server has taken it, MailCraft keeps it in your system's credent
 msgstr "Jakmile ho server přijme, MailCraft ho uloží do úložiště přihlašovacích údajů vašeho systému, jak to dovolí Soubor › Možnosti."
 
 #. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "One day of a series on a calendar server can't be deleted from here yet: delete the whole series, or that day on the server."
+msgstr "Jeden den opakované události na kalendářovém serveru zatím odsud nelze smazat: smažte celou řadu, nebo ten den na serveru."
+
+#. what a command says
 #: crates/engine/src/cmd/calendar/meeting.rs
 #, fuzzy
 msgid "One occurrence of a series can't be in another calendar than the rest of the series."
@@ -13984,12 +14501,6 @@ msgstr "Online archiv – {address}"
 #, fuzzy
 msgid "Online meeting"
 msgstr "Online schůzka"
-
-#. what a command says
-#: crates/mobile/src/sync_api.rs
-#, fuzzy
-msgid "Only a Microsoft account signs in on the phone for now."
-msgstr "V telefonu se zatím přihlašuje jen účet Microsoft."
 
 #. interface
 #: crates/ui-egui/src/windows.rs
@@ -14121,6 +14632,12 @@ msgid "Only the meeting's organizer can change its time."
 msgstr "Čas schůzky může změnit jen její organizátor."
 
 #. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Only the owner can sign out of Microsoft everywhere, in the window"
+msgstr "Odhlásit se všude z Microsoftu může jen vlastník, a to v okně"
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "Only the topmost lines come from your own server: the sender can write the others."
@@ -14175,13 +14692,25 @@ msgid "Only while MailCraft isn't the window in front, and only for the Inboxes 
 msgstr "Jen když MailCraft není okno v popředí, a jen pro Doručenou poštu vašich vlastních účtů."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Only you can do this, with a click in File › Info: it is never done for a script or an agent"
+msgstr "Můžete to udělat jen vy, kliknutím v Soubor › Informace: pro skript ani agenta se to nikdy neprovede"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Only you can stop tracking sign-ins, in the window"
+msgstr "Přestat sledovat přihlášení můžete jen vy, v okně"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "Only you choose how this account signs, in the window"
 msgstr "Jak tento účet podepisuje, vybíráte jen vy, v okně"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "Otevřít"
@@ -14207,6 +14736,12 @@ msgstr "Otevřít a exportovat"
 #, fuzzy
 msgid "Open Attachment"
 msgstr "Otevřít přílohu"
+
+#. command label
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "Open Attachment With…"
+msgstr "Otevřít přílohu v…"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -14274,6 +14809,12 @@ msgstr "Otevřít soubor poštovní schránky"
 msgid "Open Microsoft's page"
 msgstr "Otevřít stránku Microsoftu"
 
+#. command label, interface
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Open Picture"
+msgstr "Otevřít obrázek"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -14305,6 +14846,12 @@ msgid "Open Shared Calendar…"
 msgstr "Otevřít sdílený kalendář…"
 
 #. interface
+#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#, fuzzy
+msgid "Open With…"
+msgstr "Otevřít v…"
+
+#. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Open a mailbox of your organisation that you were given Full Access to, such as a team's, under this account"
@@ -14315,6 +14862,12 @@ msgstr "Pod tímto účtem otevřít poštovní schránku vaší organizace, ke 
 #, fuzzy
 msgid "Open a message you sent as a new one"
 msgstr "Otevřít odeslanou zprávu jako novou"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Open an Encrypted Mailbox"
+msgstr "Otevřít zašifrovanou poštovní schránku"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt
@@ -14454,6 +15007,12 @@ msgstr "Otevřít tento kalendář"
 msgid "Open this message with your keys"
 msgstr "Otevřít tuto zprávu pomocí vašich klíčů"
 
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Open with the Recovery Key"
+msgstr "Otevřít obnovovacím klíčem"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt crates/ui-egui/src/attachment_open.rs
 #, fuzzy
@@ -14471,6 +15030,12 @@ msgstr "Otevřít stránku hesel aplikací služby {service}"
 #, fuzzy
 msgid "OpenPGP key"
 msgstr "Klíč OpenPGP"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Opened attachments"
+msgstr "Otevřené přílohy"
 
 #. interface
 #: crates/ui-egui/src/open_shared.rs
@@ -14658,6 +15223,12 @@ msgstr "Další účty a V tomto počítači"
 msgid "Other addresses of this mailbox that its mail server lets it send from. They count as yours: a reply to mail sent to one is sent from it."
 msgstr "Další adresy této schránky, ze kterých ji poštovní server nechá odesílat. Počítají se jako vaše: odpověď na poštu poslanou na jednu z nich se odešle z ní."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Other mail account (IMAP)"
+msgstr "Jiný poštovní účet (IMAP)"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
 #, fuzzy
@@ -14700,6 +15271,12 @@ msgstr "Pošta k odeslání"
 msgid "Outgoing mail (SMTP)"
 msgstr "Odchozí pošta (SMTP)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Outgoing mail server (SMTP)"
+msgstr "Server odchozí pošty (SMTP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -14741,6 +15318,12 @@ msgstr "Oblíbené z Outlooku nelze pro tento účet zobrazit, takže se zobrazu
 #, fuzzy
 msgid "Outlook.com"
 msgstr "Outlook.com"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Outlook.com, Hotmail and Microsoft 365. You sign in on Microsoft's page."
+msgstr "Outlook.com, Hotmail a Microsoft 365. Přihlásíte se na stránce Microsoftu."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -14881,6 +15464,12 @@ msgid "Part of the mailbox file is damaged and was left out, so some recent chan
 msgstr "Část souboru poštovní schránky je poškozená a byla vynechána, takže mohou chybět některé nedávné změny. Původní soubor se při příštím uložení poštovní schránky uchová vedle ní."
 
 #. interface
+#: crates/ui-egui/src/private_settings.rs
+#, fuzzy
+msgid "Part of the settings can't be read yet, so sign-ins remembered for other mailboxes may still be in the credential store. MailCraft removes them once it can read which they are."
+msgstr "Část nastavení zatím nelze přečíst, takže přihlášení zapamatovaná pro jiné poštovní schránky mohou být stále v úložišti přihlašovacích údajů. MailCraft je odebere, jakmile bude moci přečíst, která to jsou."
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "Part of this message is Digitally signed by {signer}, and verified; the rest isn't signed."
@@ -14892,8 +15481,8 @@ msgstr "Část této zprávy digitálně podepsal(a) {signer}, ověřeno; zbytek
 msgid "Part of your mailbox is damaged"
 msgstr "Část vaší poštovní schránky je poškozená"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Password"
 msgstr "Heslo"
@@ -15230,6 +15819,12 @@ msgstr ""
 msgid "Pop Out"
 msgstr "Otevřít samostatně"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Port"
+msgstr "Port"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -15305,14 +15900,14 @@ msgstr "Řádky náhledu v seznamu zpráv"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars and contacts are read-only for now."
-msgstr "Zkušební verze: kalendáře a kontakty jsou zatím jen pro čtení."
+msgid "Preview: appointments and contacts can be changed here too where the server allows it."
+msgstr "Náhled: schůzky a kontakty lze měnit i zde, pokud to server dovolí."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
-msgid "Preview: calendars are read-only for now."
-msgstr "Zkušební verze: kalendáře jsou zatím jen pro čtení."
+msgid "Preview: calendars and contacts are read-only for now."
+msgstr "Zkušební verze: kalendáře a kontakty jsou zatím jen pro čtení."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/security.rs
@@ -15605,8 +16200,8 @@ msgstr "Rozsah"
 msgid "React"
 msgstr "Reagovat"
 
-#. interface
-#: crates/ui-egui/src/advanced_search.rs
+#. interface, name
+#: crates/engine/src/session.rs crates/ui-egui/src/advanced_search.rs
 #, fuzzy
 msgid "Read"
 msgstr "Přečtené"
@@ -15628,6 +16223,12 @@ msgstr "Přečíst pozvánku"
 #, fuzzy
 msgid "Read again for each new message. If unavailable, the usual signature is used."
 msgstr "Čte se znovu pro každou novou zprávu. Pokud není dostupný, použije se obvyklý podpis."
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Read on top"
+msgstr "Přečtené nahoře"
 
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
@@ -15664,7 +16265,7 @@ msgstr ""
 "čtení"
 
 #. command label, ribbon, ribbon location
-#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/mail.rs crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Reading Pane"
 msgstr "Podokno čtení"
@@ -15834,6 +16435,18 @@ msgstr "Znovu se připojit přes Google"
 #, fuzzy
 msgid "Reconnect with Google if your sign-in expired or was revoked. Your downloaded mail and account settings stay in place."
 msgstr "Znovu se připojte přes Google, pokud vaše přihlášení vypršelo nebo bylo odvoláno. Stažená pošta i nastavení účtu zůstanou zachovány."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Recovery Key"
+msgstr "Obnovovací klíč"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Recovery key"
+msgstr "Obnovovací klíč"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16048,6 +16661,12 @@ msgstr "Odstranit data MailCraftu z tohoto počítače"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
+msgid "Remove MailCraft's data from this browser…"
+msgstr "Odebrat data MailCraftu z tohoto prohlížeče…"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "Remove MailCraft's data from this computer…"
 msgstr "Odstranit data MailCraftu z tohoto počítače…"
 
@@ -16104,6 +16723,18 @@ msgstr "Odebrat sdílený kalendář"
 #, fuzzy
 msgid "Remove Shared Mailbox"
 msgstr "Odebrat sdílenou poštovní schránku"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Remove Sign-ins"
+msgstr "Odebrat přihlášení"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove Them"
+msgstr "Odebrat je"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -16186,6 +16817,12 @@ msgstr "Odebrat odkaz"
 #, fuzzy
 msgid "Remove local data"
 msgstr "Odstranit místní data"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Remove or Move Them Aside…"
+msgstr "Odebrat nebo odložit stranou…"
 
 #. interface
 #: crates/ui-egui/src/compose.rs
@@ -17390,7 +18027,7 @@ msgid "Search contacts"
 msgstr "Hledat kontakty"
 
 #. interface
-#: crates/ui-egui/src/move_items.rs crates/ui-egui/src/ribbon.rs
+#: crates/ui-egui/src/folder_tree.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Search folders"
 msgstr "Hledat složky"
@@ -17444,7 +18081,7 @@ msgid "Searching the server…"
 msgstr "Prohledávám server…"
 
 #. interface
-#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs
+#: crates/ui-egui/src/address_book.rs crates/ui-egui/src/dav_settings.rs crates/ui-egui/src/folder_tree.rs
 #, fuzzy
 msgid "Searching…"
 msgstr "Hledání…"
@@ -17460,6 +18097,12 @@ msgstr "Druhé časové pásmo"
 #, fuzzy
 msgid "Security"
 msgstr "Zabezpečení"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Seeing to the files beside the mailbox…"
+msgstr "Zpracovávají se soubory vedle schránky…"
 
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
@@ -18171,6 +18814,12 @@ msgstr "Samostatné nastavení"
 msgid "September"
 msgstr "září"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Server"
+msgstr "Server"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -18260,6 +18909,12 @@ msgstr "Nastavení účtu se nečekaně zastavilo"
 #, fuzzy
 msgid "Settings"
 msgstr "Nastavení"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Settings and other files"
+msgstr "Nastavení a další soubory"
 
 #. name
 #: crates/ui-egui/src/menubar.rs
@@ -18504,6 +19159,18 @@ msgstr "Zobrazit obrazové přílohy jako obrázky"
 #, fuzzy
 msgid "Show Progress"
 msgstr "Zobrazit průběh"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Show Recovery Key"
+msgstr "Zobrazit obnovovací klíč"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Show Recovery Key…"
+msgstr "Zobrazit obnovovací klíč…"
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -18861,6 +19528,24 @@ msgstr "Znovu se přihlásit"
 msgid "Sign In Again for Automatic Replies"
 msgstr "Znovu se přihlásit kvůli automatickým odpovědím"
 
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Sign Out Everywhere"
+msgstr "Odhlásit se všude"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Sign Out of Microsoft Everywhere"
+msgstr "Odhlásit se všude z Microsoftu"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Sign in"
+msgstr "Přihlásit se"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -18908,6 +19593,12 @@ msgstr "Znovu se přihlásit, až to správce schválí"
 #, fuzzy
 msgid "Sign in again: Microsoft's page opens in your browser. Mail and your calendar work as they are meanwhile."
 msgstr "Znovu se přihlaste: v prohlížeči se otevře stránka Microsoftu. Pošta a kalendář mezitím fungují jako dosud."
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Sign in on Microsoft's page in the browser to sign out everywhere"
+msgstr "Chcete-li se všude odhlásit, přihlaste se na stránce Microsoftu v prohlížeči"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -19012,6 +19703,18 @@ msgid "Sign in with your identity provider (OAuth 2.0) instead"
 msgstr "Přihlásit se místo toho u svého zprostředkovatele identity (OAuth 2.0)"
 
 #. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Sign out everywhere"
+msgstr "Odhlásit se všude"
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "Sign out everywhere…"
+msgstr "Odhlásit se všude…"
+
+#. interface
 #: crates/ui-egui/src/digital_signatures.rs
 #, fuzzy
 msgid "Sign with"
@@ -19028,6 +19731,12 @@ msgstr "Adresa pro přihlášení"
 #, fuzzy
 msgid "Sign-in cancelled"
 msgstr "Přihlášení zrušeno"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Sign-ins in the system's credential store"
+msgstr "Přihlášení v úložišti pověření systému"
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsPages.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/signature_files.rs
@@ -19124,6 +19833,12 @@ msgstr "Přihlášení probíhá na stránce poskytovatele identity ve webovém 
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
 msgstr "Přihlašování se nečekaně zastavilo"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Signing in to your mail servers…"
+msgstr "Přihlašování k vašim poštovním serverům…"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -19329,6 +20044,12 @@ msgstr "Některé zprávy nebylo možné přetáhnout ven: všechny za prvními 
 msgid "Some of it is still there, as listed above. MailCraft quits when you close this."
 msgstr "Něco tam stále je, jak je uvedeno výše. MailCraft se po zavření tohoto okna ukončí."
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "Some of it is still there, as listed above. MailCraft starts again when you close this."
+msgstr "Něco z toho tu stále je, jak je uvedeno výše. Až toto zavřete, MailCraft se spustí znovu."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt
 #, fuzzy
@@ -19352,6 +20073,24 @@ msgstr "Některé jsou v kalendářích zobrazených tam, kde byl zvolen čas, a
 #, fuzzy
 msgid "Some of these invite the people to a new meeting and some tell them of a change: cut them one at a time, so that each is asked about on its own. Nothing was changed."
 msgstr "Některé zvou lidi na novou schůzku a jiné jim oznamují změnu: vyjímejte je po jedné, aby se na každou ptalo zvlášť. Nic se nezměnilo."
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "Some of this message's pictures couldn't be downloaded over an encrypted connection. Without one, anyone on the network between you and the sender's server can see which pictures you download, and can change them."
+msgstr "Některé obrázky této zprávy se nepodařilo stáhnout přes šifrované připojení. Bez něj může kdokoli v síti mezi vámi a serverem odesílatele vidět, které obrázky stahujete, a může je změnit."
+
+#. interface
+#: crates/ui-egui/src/private_settings.rs
+#, fuzzy
+msgid "Some of your settings (such as remembered senders and recent files) can't be read: their key isn't in this computer's credential store. MailCraft keeps them, and they come back when the key does."
+msgstr "Některá vaše nastavení (například zapamatované odesílatele a nedávné soubory) nelze přečíst: jejich klíč není v úložišti přihlašovacích údajů tohoto počítače. MailCraft je uchovává a vrátí se, jakmile se vrátí klíč."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Some remembered sign-ins may still be in the system's credential store. Unlock it if it is locked, then press Remove Sign-ins in File › Options."
+msgstr "V úložišti přihlašovacích údajů systému mohou být stále některá zapamatovaná přihlášení. Pokud je zamčené, odemkněte ho a poté stiskněte Odebrat přihlášení v části Soubor › Možnosti."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/invitation.rs
@@ -19574,6 +20313,30 @@ msgstr "Stále indexuji: některá starší pošta se prohledává pomaleji"
 #, fuzzy
 msgid "Stop"
 msgstr "Zastavit"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Stop Encrypting"
+msgstr "Přestat šifrovat"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Stop Encrypting This Mailbox"
+msgstr "Přestat šifrovat tuto poštovní schránku"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Stop Encrypting This Mailbox…"
+msgstr "Přestat šifrovat tuto poštovní schránku…"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Stop Tracking"
+msgstr "Přestat sledovat"
 
 #. command label
 #: crates/engine/src/cmd/dav_account.rs
@@ -19938,6 +20701,12 @@ msgstr "Odvolat, že jste ho ověřili"
 #. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
+msgid "Take everything MailCraft keeps here with you when you are done with a shared computer."
+msgstr "Až skončíte práci na sdíleném počítači, odeberte odtud vše, co zde MailCraft uchovává."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
 msgid "Take everything MailCraft keeps here with you when you are done: for a shared or work computer, or before deleting a portable copy."
 msgstr "Až skončíte, vezměte si s sebou vše, co tu MailCraft uchovává: na sdíleném nebo pracovním počítači nebo před odstraněním přenosné kopie."
 
@@ -19972,7 +20741,7 @@ msgid "Task:"
 msgstr "Úkol:"
 
 #. android, command label, interface, name, ribbon location
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Navigation.kt crates/engine/src/cmd/tasks.rs crates/engine/src/cmd/todo.rs crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/calendar_view/daily_tasks.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Tasks"
 msgstr "Úkoly"
@@ -20308,6 +21077,12 @@ msgid "That isn't a GitHub username: letters, digits and single hyphens, 39 at m
 msgstr "To není uživatelské jméno na GitHubu: písmena, číslice a jednotlivé pomlčky, nejvýše 39. Pokud žádné nemáte, nechte pole prázdné."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "That isn't it. Look at the key you kept; Cancel starts over with another key."
+msgstr "To není ono. Podívejte se na klíč, který jste si uložili; Zrušit začne znovu s jiným klíčem."
+
+#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "That isn't the password of this file."
@@ -20422,7 +21197,7 @@ msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see 
 msgstr "Název a logo UCS Labs jsou ochranné známky společnosti UCS Care Group Limited; viz TRADEMARKS.md."
 
 #. what a command says
-#: crates/mobile/src/sync_api.rs
+#: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
 #, fuzzy
 msgid "The account can't be signed in now."
 msgstr "Účet se teď nemůže přihlásit."
@@ -20451,8 +21226,8 @@ msgstr "Účet se nepodařilo přidat"
 msgid "The account couldn't be set up. Check the details, or type the server's address in Server settings."
 msgstr "Účet se nepodařilo nastavit. Zkontrolujte údaje, nebo zadejte adresu serveru v Nastavení serveru."
 
-#. what a command says
-#: crates/mobile/src/fetch.rs
+#. interface, what a command says
+#: crates/mobile/src/fetch.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The account has to be signed in again."
 msgstr "Účet se musí znovu přihlásit."
@@ -20584,6 +21359,12 @@ msgid "The browser can't read files by path"
 msgstr "Prohlížeč neumí číst soubory podle cesty"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption_none.rs
+#, fuzzy
+msgid "The browser keeps no mailbox file to encrypt"
+msgstr "Prohlížeč neuchovává žádný soubor poštovní schránky, který by šlo zašifrovat"
+
+#. interface
 #: crates/ui-egui/src/opened_message.rs
 #, fuzzy
 msgid "The browser opens no files from the system"
@@ -20610,14 +21391,32 @@ msgstr "Kalendář \"{name}\" je na serveru JMAP: tato verze ho čte, ale zatím
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" is on a calendar server: this version can't send that change to it yet."
+msgstr "Kalendář \"{name}\" je na kalendářovém serveru: tato verze mu zatím nemůže tuto změnu odeslat."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" is on a calendar server: this version reads it but can't send changes to it yet."
 msgstr "Kalendář \"{name}\" je na kalendářovém serveru: tato verze ho čte, ale zatím do něj nemůže odesílat změny."
 
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
+msgid "The calendar \"{name}\" on the calendar server can only be read: the server doesn't let this account change it."
+msgstr "Kalendář \"{name}\" na kalendářovém serveru je jen pro čtení: server tomuto účtu změny nedovoluje."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
 msgid "The calendar \"{name}\" only shows when its owner is busy: this account can't change it."
 msgstr "Kalendář „{name}“ ukazuje jen, kdy je vlastník zaneprázdněn: tento účet ho nemůže měnit."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "The calendar and contacts documents in {folder} couldn't all be removed."
+msgstr "Dokumenty kalendáře a kontaktů ve složce {folder} se nepodařilo odstranit všechny."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -20752,6 +21551,30 @@ msgstr ""
 "Odebrat kopii otevřenou podle adresy? Druhá zůstane a na serveru se nic nezmění."
 
 #. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server didn't take \"{title}\": it is kept in a calendar on this computer."
+msgid_plural "The calendar server didn't take {n} new events: they are kept in a calendar on this computer."
+msgstr[0] "Kalendářový server nepřijal \"{title}\": zůstává v kalendáři v tomto počítači."
+msgstr[1] "Kalendářový server nepřijal {n} nové události: zůstávají v kalendáři v tomto počítači."
+msgstr[2] "Kalendářový server nepřijal {n} nových událostí: zůstávají v kalendáři v tomto počítači."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "Server kalendáře má víc, než MailCraft zobrazuje (velmi dlouhý text nebo velmi mnoho kategorií), a změnou odsud by se zbytek ztratil: změňte to na serveru."
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+#, fuzzy
+msgid "The calendar server kept \"{title}\": it was changed there, or can't be changed or deleted from here. It is shown again."
+msgid_plural "The calendar server kept {n} events: they were changed there, or can't be changed or deleted from here. They are shown again."
+msgstr[0] "Kalendářový server ponechal \"{title}\": byla tam změněna, nebo ji odsud nelze změnit ani smazat. Znovu se zobrazuje."
+msgstr[1] "Kalendářový server ponechal {n} události: byly tam změněny, nebo je odsud nelze změnit ani smazat. Znovu se zobrazují."
+msgstr[2] "Kalendářový server ponechal {n} událostí: byly tam změněny, nebo je odsud nelze změnit ani smazat. Znovu se zobrazují."
+
+#. interface
 #: crates/ui-egui/src/dav_password_ask.rs
 #, fuzzy
 msgid "The calendar server needs its password."
@@ -20882,6 +21705,18 @@ msgstr "Certifikát nevydala certifikační autorita, které tento počítač d�
 #, fuzzy
 msgid "The certificates and keys couldn't be looked for."
 msgstr "Certifikáty a klíče se nepodařilo vyhledat."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "The check of the mail servers couldn't be started."
+msgstr "Kontrolu poštovních serverů se nepodařilo spustit."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "The check of the mail servers stopped unexpectedly."
+msgstr "Kontrola poštovních serverů se nečekaně zastavila."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -21039,6 +21874,15 @@ msgstr "Předchozí den"
 msgid "The day of this meeting is not one the account's calendar can be asked about."
 msgstr "Na den této schůzky se nelze kalendáře účtu zeptat."
 
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "The deletion of {n} event had been sent to its calendar server before it was undone: if the server took it, the event is gone."
+msgid_plural "The deletions of {n} events had been sent to their calendar server before they were undone: those it took are gone."
+msgstr[0] "Odstranění {n} události bylo odesláno na kalendářový server dříve, než bylo vráceno: pokud ho server provedl, událost už neexistuje."
+msgstr[1] "Odstranění {n} událostí bylo odesláno na kalendářový server dříve, než bylo vráceno: ty, které server odstranil, už neexistují."
+msgstr[2] "Odstranění {n} událostí bylo odesláno na kalendářový server dříve, než bylo vráceno: ty, které server odstranil, už neexistují."
+
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 #, fuzzy
@@ -21166,6 +22010,18 @@ msgid "The file's passphrase:"
 msgstr "Heslo k souboru:"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The files in the clear are removed afterwards. A solid-state drive, a snapshot or a backup may still hold what was in them."
+msgstr "Nešifrované soubory se potom odeberou. Na disku SSD, ve snímku disku nebo v záloze ale může jejich obsah zůstat."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The files the change of the mailbox's encryption left are gone."
+msgstr "Soubory zbylé po změně šifrování schránky jsou pryč."
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "The folder \"{folder}\" and everything in it will be deleted."
@@ -21259,6 +22115,12 @@ msgid "The kept contact is always merged"
 msgstr "Ponechaný kontakt se sloučí vždy"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The key couldn't be kept in the system's credential store: the recovery key is asked for again next time."
+msgstr "Klíč se nepodařilo uložit do úložiště přihlašovacích údajů systému: příště budete znovu požádáni o obnovovací klíč."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "The key couldn't be removed from the system's credential store."
@@ -21277,6 +22139,12 @@ msgid "The key is not marked as verified."
 msgstr "Klíč není označen jako ověřený."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The key isn't in the system's credential store. The recovery key you wrote down is the only copy."
+msgstr "Klíč není v úložišti přihlašovacích údajů systému. Obnovovací klíč, který jste si zapsali, je jediná kopie."
+
+#. interface
 #: crates/ui-egui/src/reading/signature.rs
 #, fuzzy
 msgid "The key that made it isn't one that may sign."
@@ -21287,6 +22155,12 @@ msgstr "Klíč, který ho vytvořil, nesmí podepisovat."
 #, fuzzy
 msgid "The key was removed from this computer."
 msgstr "Klíč byl z tohoto počítače odebrán."
+
+#. ribbon location
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The line above the status bar after a Microsoft work or school account is removed"
+msgstr "Řádek nad stavovým řádkem po odebrání pracovního nebo školního účtu Microsoft"
 
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
@@ -21360,11 +22234,35 @@ msgstr "Logo je první obrázek podpisu: přidejte ho pomocí Vložit obrázek."
 msgid "The mail of this account is then downloaded again from Microsoft. The newest messages show within minutes; the rest follows in the background."
 msgstr "Pošta tohoto účtu se pak znovu stáhne od Microsoftu. Nejnovější zprávy se zobrazí během několika minut; zbytek následuje na pozadí."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "The mail server didn't accept this user name and password. Check them and try again."
+msgstr "Poštovní server toto uživatelské jméno a heslo nepřijal. Zkontrolujte je a zkuste to znovu."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
+msgstr "Poštovní server účtu {address} nedovolil MailCraftu přihlášení a neřekl, že je heslo nesprávné. Pokud jste ho změnili, zadejte nové."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mail, attachments, calendars and contacts MailCraft keeps on this computer are encrypted, with a key kept in the system's credential store. Whoever gets at the disk or a copy of the files can't read them without it."
+msgstr "Pošta, přílohy, kalendáře a kontakty, které MailCraft uchovává v tomto počítači, jsou šifrované klíčem uloženým v úložišti přihlašovacích údajů systému. Kdo se dostane k disku nebo ke kopii souborů, bez něj je nepřečte."
+
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "The mail, contacts, calendar, tasks and notes of a .pst file, onto this computer"
 msgstr "Pošta, kontakty, kalendář, úkoly a poznámky ze souboru .pst do tohoto počítače"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The mailbox"
+msgstr "Poštovní schránka"
 
 #. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
@@ -21383,6 +22281,42 @@ msgstr "Poštovní schránku nešlo přečíst."
 #, fuzzy
 msgid "The mailbox holds as much from this server as it may."
 msgstr "Schránka obsahuje z tohoto serveru tolik, kolik smí."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox is encrypted on this computer now."
+msgstr "Poštovní schránka je teď v tomto počítači zašifrovaná."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox is encrypted on this computer. Its key is in the system's credential store."
+msgstr "Poštovní schránka je v tomto počítači zašifrovaná. Její klíč je v úložišti přihlašovacích údajů systému."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox is no longer encrypted on this computer."
+msgstr "Poštovní schránka už v tomto počítači není zašifrovaná."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox is written to this computer's disk in the clear again: whoever gets at the disk or a copy of the files can read it."
+msgstr "Poštovní schránka se na disk tohoto počítače znovu zapíše nešifrovaně: kdo se dostane k disku nebo ke kopii souborů, může ji přečíst."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox isn't encrypted on this computer: whoever can read its files can read your mail."
+msgstr "Poštovní schránka není v tomto počítači zašifrovaná: kdo může číst její soubory, může číst vaši poštu."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox kept here was encrypted, but the mailbox file isn't, or is gone. Its encryption may not have finished changing when the computer stopped or the folder was copied, a cloud drive may not have brought the file here yet, or someone may have replaced it."
+msgstr "Schránka, která tu byla uložena, byla zašifrovaná, ale její soubor zašifrovaný není nebo chybí. Změna šifrování možná neskončila, když se počítač zastavil nebo když se složka kopírovala, cloudový disk sem soubor možná ještě nepřinesl, nebo ho někdo nahradil."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -21415,6 +22349,30 @@ msgid "The mailbox kept in this browser is replaced by the other one as soon as 
 msgstr "Poštovní schránka uložená v tomto prohlížeči se natrvalo nahradí tou druhou, jakmile se ta uloží."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption can't be changed here: it isn't kept in a file of this computer"
+msgstr "Šifrování poštovní schránky tady nelze změnit: schránka není uložená v souboru tohoto počítače"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption can't be changed while they are there."
+msgstr "Dokud tam jsou, šifrování schránky nelze změnit."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The mailbox's encryption is being changed"
+msgstr "Šifrování poštovní schránky se právě mění"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The mailbox's encryption wasn't changed."
+msgstr "Šifrování poštovní schránky se nezměnilo."
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs.rs
 #, fuzzy
 msgid "The meeting these proposals are for isn't on your calendar."
@@ -21431,6 +22389,12 @@ msgstr "Sloučený kontakt by měl víc certifikátů a klíčů, než kontakt p
 #, fuzzy
 msgid "The merged contact's {field} would be too large ({now}, at most {max}), so the contacts aren't merged. Choose one contact's {field} for it, or shorten them first."
 msgstr "Pole {field} sloučeného kontaktu by bylo příliš velké ({now}, nejvýše {max}), takže se kontakty neslučují. Zvolte pro ně pole {field} jednoho kontaktu, nebo je nejprve zkraťte."
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "The message above after Up, below after Down; below after a click"
+msgstr "Zpráva výše po šipce nahoru, níže po šipce dolů; níže po kliknutí"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/SettingsScreen.kt
@@ -21461,6 +22425,12 @@ msgstr "Zprávu se nepodařilo stáhnout. Zkuste to za několik minut znovu."
 #, fuzzy
 msgid "The message for your administrator could not be made."
 msgstr "Zprávu pro správce nešlo vytvořit."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "Zpráva má více částí, než MailCraft čte: některé soubory mohou chybět."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -21805,6 +22775,18 @@ msgid "The recipients changed while you were asked: it wasn't sent. Press Send a
 msgstr "Příjemci se změnili, zatímco jste byli dotázáni: zpráva nebyla odeslána. Stiskněte znovu Odeslat."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The recovery key is on the clipboard: paste it into your password manager, then copy something else."
+msgstr "Obnovovací klíč je ve schránce systému: vložte ho do svého správce hesel a potom zkopírujte něco jiného."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The recovery key is shown here. Copy puts it on the clipboard."
+msgstr "Zde je zobrazen obnovovací klíč. Tlačítko Kopírovat ho vloží do schránky systému."
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "The redirect port is a number from 1 to 65535, or empty for any free one"
@@ -21934,6 +22916,12 @@ msgid "The search found {host} in your mail domain. It isn't your mail server, a
 msgstr "Hledání našlo ve vaší poštovní doméně {host}. Není to váš poštovní server a může jít spíše o web než o server kalendářů. Poslat tam heslo?"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "The search index"
+msgstr "Vyhledávací index"
+
+#. interface
 #: crates/ui-egui/src/dav_find.rs
 #, fuzzy
 msgid "The search was sent to {host}, which isn't one of your servers. Send your password there?"
@@ -22012,6 +23000,12 @@ msgid "The sender's name shows {shown}, but the message came from {real}."
 msgstr "Jméno odesílatele ukazuje {shown}, ale zpráva přišla od {real}."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "The sender's server doesn't seem to offer these pictures over an encrypted connection. It asks first."
+msgstr "Server odesílatele zřejmě tyto obrázky přes šifrované připojení nenabízí. Před stažením se zobrazí dotaz."
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "The series needs a day to end by"
@@ -22083,6 +23077,12 @@ msgstr "Server nepředal 1 zprávu ze složky „{name}“"
 msgid "The server didn't hand over {count} messages of \"{name}\""
 msgstr "Server nepředal zprávy ze složky „{name}“ (počet: {count})"
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+msgstr "Server neřekl, že je heslo nesprávné, proto si je MailCraft ponechá. Pokud jste ho změnili, zadejte nové. Pokud ne, zkuste to znovu."
+
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
 #, fuzzy
@@ -22125,6 +23125,12 @@ msgstr "Server má nejméně {total} složek: jeden běh přečte prvních {max}
 msgid "The server has at least {total} folders: their list was too long to read whole, and the folders after them were left out"
 msgstr "Server má nejméně {total} složek: jejich seznam byl příliš dlouhý na přečtení celý a složky za nimi byly vynechány"
 
+#. interface
+#: crates/ui-egui/src/ews_mail.rs
+#, fuzzy
+msgid "The server has no online archive for this mailbox ({account})"
+msgstr "Server nemá pro tuto schránku online archiv ({account})"
+
 #. why a mail server couldn't be used
 #: crates/net/src/sync.rs
 #, fuzzy
@@ -22142,6 +23148,12 @@ msgstr "Server je zaneprázdněn. Zkuste to za několik minut znovu."
 #, fuzzy
 msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
 msgstr "Server už online archiv nemá: změny v něm, které nedorazily na server, jsou ztraceny"
+
+#. what a command says
+#: crates/mobile/src/fetch.rs
+#, fuzzy
+msgid "The server of this account can't be searched from the phone yet."
+msgstr "Na serveru tohoto účtu zatím z telefonu nelze hledat."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -22606,6 +23618,18 @@ msgid "The system's credential store"
 msgstr "Úložiště přihlašovacích údajů systému"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "The system's credential store couldn't keep the key and give it back, so the mailbox wasn't encrypted: without it MailCraft couldn't open the mailbox at the next start."
+msgstr "Úložiště přihlašovacích údajů systému nedokázalo klíč uložit a vrátit zpět, proto poštovní schránka nebyla zašifrována: bez něj by ji MailCraft při příštím spuštění nemohl otevřít."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "The system's credential store didn't answer (on Linux, GNOME Keyring or KWallet provides one)"
+msgstr "Úložiště přihlašovacích údajů systému neodpovědělo (v Linuxu ho poskytuje GNOME Keyring nebo KWallet)"
+
+#. interface
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The system's credential store is locked, or unlocking it was refused"
@@ -22672,6 +23696,12 @@ msgid "The to-dos sent couldn't be noted: {error}"
 msgstr "Odeslané úkoly nešlo zaznamenat: {error}"
 
 #. interface
+#: crates/ui-egui/src/task_sync.rs
+#, fuzzy
+msgid "The to-dos weren't kept in step: the account's sign-in changed while they were being asked for. They're asked for again once the account is signed in."
+msgstr "Úkoly se nesladily: přihlášení účtu se změnilo, když se na ně dotazovalo. Zeptá se na ně znovu, až bude účet přihlášen."
+
+#. interface
 #: crates/ui-egui/src/account_setup/exchange.rs
 #, fuzzy
 msgid "The user name is too long or has a character in it that a name can't have"
@@ -22700,6 +23730,12 @@ msgstr "Jejich údaje jsou stejné; ponechaný kontakt nic neztratí."
 #, fuzzy
 msgid "Theme"
 msgstr "Motiv"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Then By"
+msgstr "Potom podle"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -22748,6 +23784,12 @@ msgstr "Není jiná složka kontaktů, kam přesunout."
 #, fuzzy
 msgid "There is no picture on the clipboard."
 msgstr "Ve schránce není žádný obrázek."
+
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "There is no removed Microsoft account to sign out"
+msgstr "Není tu žádný odebraný účet Microsoft, který by šlo odhlásit"
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -22825,6 +23867,24 @@ msgid "These are meetings somebody else organizes; you are invited to them. Dele
 msgstr "Toto jsou schůzky, které organizuje někdo jiný; jste na ně pozváni. Jejich odstranění je odebere jen z vašeho kalendáře a organizátor se nedozví, že nepřijdete. Jejich odmítnutí organizátora informuje, pokud to zvolíte."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These are still there, because they are in use, or hold something that couldn't be read or that an encrypted copy needs. You can move the folders aside in File › Info:"
+msgstr "Tyto položky tu stále jsou, protože se používají nebo obsahují něco, co nešlo přečíst nebo co potřebuje zašifrovaná kopie. Složky můžete odložit stranou v Soubor › Informace:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. Remove them yourself once you don't need them:"
+msgstr "Tyto položky tu stále jsou, protože je nešlo odebrat nebo obsahují něco, co nešlo přečíst nebo co nepatří MailCraftu. Až je nebudete potřebovat, odeberte je sami:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These are still there: they couldn't be removed, hold something that couldn't be read or isn't MailCraft's, or may belong to another mailbox. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+msgstr "Tyto položky tu stále jsou: nešlo je odebrat, obsahují něco, co nešlo přečíst nebo co nepatří MailCraftu, nebo mohou patřit k jiné poštovní schránce. Může v nich být nezašifrovaná pošta. Až je nebudete potřebovat, odeberte je sami:"
+
+#. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
 #, fuzzy
 msgid "These are the answers this computer has been told of."
@@ -22843,16 +23903,40 @@ msgid "These contacts can't be merged here: fewer than two of them can be change
 msgstr "Tyto kontakty zde nelze sloučit: méně než dva z nich lze změnit."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These copies, kept when the mailbox file was damaged or changed, stay encrypted, and so does the folder with what they hold. Keep the recovery key for as long as you keep them:"
+msgstr "Tyto kopie, uchované při poškození nebo změně souboru poštovní schránky, zůstávají zašifrované, stejně jako složka s jejich obsahem. Obnovovací klíč si nechte tak dlouho, dokud si necháte je:"
+
+#. interface
 #: crates/ui-egui/src/data_removal.rs
 #, fuzzy
 msgid "These could not be removed. Remove them yourself:"
 msgstr "Tyto nešlo odstranit. Odstraňte je sami:"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These files and folders beside it aren't encrypted, and may hold your mail. Remove them yourself once you don't need them:"
+msgstr "Tyto soubory a složky vedle schránky nejsou zašifrované a může v nich být vaše pošta. Až je nebudete potřebovat, odeberte je sami:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These folders of the mailbox were moved aside. If mail is missing its text or attachments, close MailCraft and give the folder its old name again, without “.aside-” and what follows it. Delete them yourself once nothing is missing:"
+msgstr "Tyto složky schránky byly odsunuty stranou. Pokud zprávám chybí text nebo přílohy, zavřete MailCraft a vraťte složce její původní název, bez „.aside-“ a toho, co následuje. Až nebude nic chybět, smažte je sami:"
+
+#. interface
 #: crates/ui-egui/src/encryption.rs
 #, fuzzy
 msgid "These recipients have no Public key, so the message can't be Encrypted for them:"
 msgstr "Tito příjemci nemají veřejný klíč, takže zprávu pro ně nelze zašifrovat:"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "These reports of imports don't say which mailbox they belong to, and there is another one in the folder. They stay as they are, not encrypted, and name messages and folders:"
+msgstr "Tyto zprávy o importech neuvádějí, ke které poštovní schránce patří, a ve složce je ještě jiná. Zůstanou, jak jsou, nezašifrované, a uvádějí názvy zpráv a složek:"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -22915,6 +23999,12 @@ msgid "They are saved to a file you choose, which you attach to the issue on Git
 msgstr "Uloží se do souboru, který zvolíte a který připojíte k problému na GitHubu. Do odkazu se nikdy nevkládají."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "They don't fit the mailbox file there is now, or didn't once, and may hold the only copy of some mail, so they can only be moved aside."
+msgstr "Neodpovídají nynějšímu souboru schránky, nebo mu dříve neodpovídaly, a mohou obsahovat jedinou kopii některé pošty, proto je lze jen odsunout stranou."
+
+#. interface
 #: crates/ui-egui/src/merge_contacts.rs
 #, fuzzy
 msgid "They share {what}."
@@ -22950,6 +24040,12 @@ msgstr "Tento účet nepoužívá přihlášení přes Google."
 msgid "This account doesn't send mail from MailCraft, so it can't unsubscribe by mail."
 msgstr "Tento účet neodesílá poštu z MailCraftu, takže se nemůže odhlásit z odběru e-mailem."
 
+#. what a command says
+#: crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "This account doesn't sign in on a page of its provider."
+msgstr "Tento účet se nepřihlašuje na stránce svého poskytovatele."
+
 #. interface
 #: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -22967,6 +24063,12 @@ msgstr "Tento účet nemá poštovní server, přes který by odpověď odeslal.
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "Tento účet nemá přihlášení přes Microsoft"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "This account is already on the phone."
+msgstr "Tento účet už v telefonu je."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -23069,6 +24171,24 @@ msgstr "Kalendáře tohoto účtu se zatím nelze ptát: Odeslat/přijmout ho ne
 #, fuzzy
 msgid "This account's sign-in never goes to these servers: they need a password of their own."
 msgstr "Přihlašovací údaje tohoto účtu se na tyto servery nikdy neposílají: potřebují vlastní heslo."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be changed from here now. It is read again: try again in a few minutes, or change it on the server."
+msgstr "Dokument této schůzky z kalendářového serveru není v tomto počítači uložen, takže ji odsud teď nelze změnit. Načítá se znovu: zkuste to za několik minut, nebo ji změňte na serveru."
+
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "This appointment's document from the calendar server isn't kept on this computer, so it can't be deleted from here now. It is read again: try again in a few minutes, or delete it on the server."
+msgstr "Dokument této schůzky z kalendářového serveru není v tomto počítači uložen, takže ji odsud teď nelze odstranit. Načítá se znovu: zkuste to za několik minut, nebo ji odstraňte na serveru."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "This appointment's document on the calendar server holds more than MailCraft shows of it (more days, people, or more than one appointment), so it can't be changed or deleted from here: do that on the server."
+msgstr "Dokument této schůzky na serveru kalendáře obsahuje víc, než z něj MailCraft zobrazuje (další dny, osoby nebo více než jednu schůzku), proto ji odsud nelze změnit ani smazat: udělejte to na serveru."
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -23226,6 +24346,12 @@ msgstr "Tento kalendář je kopie kalendáře na webu. Chcete-li ho odstranit, z
 msgid "This calendar isn't connected to your account yet. What changes elsewhere doesn't show here, and what you change here stays on this computer."
 msgstr "Tento kalendář zatím není připojen k vašemu účtu. Co se změní jinde, se zde neprojeví, a co změníte zde, zůstane v tomto počítači."
 
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "This can't be stopped. When it is done, MailCraft says what couldn't be removed, if anything, and quits."
+msgstr "Nelze to zastavit. Po dokončení MailCraft případně oznámí, co se nepodařilo odstranit, a zavře se."
+
 #. what a command says
 #: crates/engine/src/cmd/category.rs
 #, fuzzy
@@ -23378,6 +24504,15 @@ msgstr "Tento koncept se uchovává zašifrovaný."
 #, fuzzy
 msgid "This event is kept by the server of {who}. It can be moved to another calendar of that account, not out of it: taking it out would delete it there."
 msgstr "Tuto událost uchovává server účtu {who}. Lze ji přesunout do jiného kalendáře tohoto účtu, ale ne mimo něj: vyjmutím by se tam odstranila."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "This file (an older copy of the mailbox, or the report of an import) isn't encrypted, and is deleted too. Move it elsewhere first to keep it:"
+msgid_plural "These files (older copies of the mailbox and reports of imports) aren't encrypted, and are deleted too. Move them elsewhere first to keep them:"
+msgstr[0] "Tento soubor (starší kopie poštovní schránky nebo zpráva o importu) není zašifrovaný a také se odstraní. Chcete-li si ho nechat, nejprve ho přesuňte jinam:"
+msgstr[1] "Tyto soubory (starší kopie poštovní schránky a zprávy o importech) nejsou zašifrované a také se odstraní. Chcete-li si je nechat, nejprve je přesuňte jinam:"
+msgstr[2] "Tyto soubory (starší kopie poštovní schránky a zprávy o importech) nejsou zašifrované a také se odstraní. Chcete-li si je nechat, nejprve je přesuňte jinam:"
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
@@ -23540,6 +24675,12 @@ msgstr "Tento klíč nemůže vytvářet digitální podpisy: žádný z jeho kl
 #, fuzzy
 msgid "This key has no passphrase, so MailCraft doesn't keep it. Add one in GnuPG (gpg --edit-key <key>, then passwd) and import it again."
 msgstr "Tento klíč nemá heslo, takže ho MailCraft neuchovává. Přidejte ho v GnuPG (gpg --edit-key <klíč>, pak passwd) a importujte ho znovu."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "This key opens the mailbox when the system's credential store can't. Keep it somewhere other than this computer."
+msgstr "Tento klíč otevře poštovní schránku, když to úložiště přihlašovacích údajů systému nedokáže. Uchovávejte ho jinde než v tomto počítači."
 
 #. what a command says
 #: crates/engine/src/private_keys.rs
@@ -23728,6 +24869,12 @@ msgid "This message has a warning about its sender: move it to Junk E-mail inste
 msgstr "U této zprávy je varování o odesílateli: místo odhlášení odběru ji přesuňte do Nevyžádané pošty."
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Tato zpráva má více částí, než MailCraft čte. Některé její soubory nebo text zde mohou chybět."
+
+#. interface
 #: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "This message has more recipients than MailCraft checks: only the first one was looked at."
@@ -23857,6 +25004,12 @@ msgid "This message's Digital signature can't be checked."
 msgstr "Digitální podpis této zprávy nelze ověřit."
 
 #. interface
+#: crates/ui-egui/src/reading/remote.rs
+#, fuzzy
+msgid "This message's pictures are downloaded over an encrypted connection only"
+msgstr "Obrázky této zprávy se stahují jen přes šifrované připojení"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
 msgid "This moves {n} appointment to {when}, in {to}."
@@ -23892,6 +25045,18 @@ msgstr "Tuto osobu se nepodařilo přečíst."
 msgid "This phone"
 msgstr "Tento telefon"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
+#, fuzzy
+msgid "This phone keeps the newest mail. There is more on the mail server."
+msgstr "Tento telefon uchovává nejnovější poštu. Na poštovním serveru je další."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "This phone's secure store couldn't keep the password, so nothing was kept."
+msgstr "Zabezpečené úložiště tohoto telefonu nemohlo heslo uložit, proto se neuložilo nic."
+
 #. interface
 #: crates/ui-egui/src/reading/select.rs
 #, fuzzy
@@ -23903,6 +25068,12 @@ msgstr "Tento obrázek nelze zkopírovat"
 #, fuzzy
 msgid "This picture couldn't be downloaded: {why}."
 msgstr "Tento obrázek se nepodařilo stáhnout: {why}."
+
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This picture is in an Encrypted message. To open it, MailCraft leaves a decrypted copy of it on this computer, in its folder of opened files, until it can delete it, usually when MailCraft quits. Open it anyway?"
+msgstr "Tento obrázek je v zašifrované zprávě. Aby ho MailCraft mohl otevřít, ponechá jeho dešifrovanou kopii v tomto počítači, ve své složce otevřených souborů, dokud ji nebude moci smazat, obvykle při ukončení MailCraftu. Přesto ho otevřít?"
 
 #. interface
 #: crates/ui-egui/src/reading/view.rs
@@ -23933,6 +25104,12 @@ msgstr "Tento obrázek je na webu. Toto sestavení nemůže stahovat obrázky."
 #, fuzzy
 msgid "This picture was downloaded, but can't be shown."
 msgstr "Tento obrázek byl stažen, ale nelze ho zobrazit."
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "This removes everything MailCraft keeps in this browser: the mailbox with its mail, contacts, calendar and tasks, and the settings. Changes that aren't saved are lost, and MailCraft starts again with nothing."
+msgstr "Tím se odebere všechno, co MailCraft v tomto prohlížeči uchovává: poštovní schránka s poštou, kontakty, kalendářem a úkoly i nastavení. Neuložené změny se ztratí a MailCraft začne znovu s prázdnem."
 
 #. interface
 #: crates/ui-egui/src/data_removal.rs
@@ -23982,6 +25159,12 @@ msgstr "Účet této sdílené poštovní schránky už neexistuje: odeberte sd�
 msgid "This signature has a picture or its own layout. Change it on the computer."
 msgstr "Tento podpis obsahuje obrázek nebo vlastní rozvržení. Změňte ho v počítači."
 
+#. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "This signs {address} out of Microsoft everywhere: every program, phone and browser that uses this account, not only MailCraft, has to sign in again. Microsoft has no way to end MailCraft's sign-in alone."
+msgstr "Tím se účet {address} odhlásí z Microsoftu všude: každý program, telefon a prohlížeč, který tento účet používá, nejen MailCraft, se musí přihlásit znovu. Microsoft neumožňuje ukončit jen přihlášení MailCraftu."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -23993,6 +25176,12 @@ msgstr "Tato synchronizace potřebuje asi {needed}. Tento telefon má volných {
 #, fuzzy
 msgid "This system has no place MailCraft knows for S/MIME certificates with a private key."
 msgstr "Tento systém nemá místo, které by MailCraft znal, pro certifikáty S/MIME se soukromým klíčem."
+
+#. interface
+#: crates/ui-egui/src/attachment_open.rs
+#, fuzzy
+msgid "This system has no window to pick the program a file opens with."
+msgstr "Tento systém nemá okno pro výběr programu, kterým se soubor otevře."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskDraft.kt
@@ -24129,7 +25318,7 @@ msgid "Time scale"
 msgstr "Časové měřítko"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/backstage.rs
 #, fuzzy
 msgid "Time zone"
 msgstr "Časové pásmo"
@@ -24423,7 +25612,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Důvěryhodný certifikát (otisk SHA-256):"
 
 #. interface
-#: crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "Zkusit znovu"
@@ -24440,8 +25629,8 @@ msgstr "Zkusit znovu stáhnout obrázky"
 msgid "Try Signing In Again"
 msgstr "Zkusit se znovu přihlásit"
 
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "Zkusit znovu"
@@ -24469,6 +25658,12 @@ msgstr "úterý"
 #, fuzzy
 msgid "Turn on attachment previews in File › Options."
 msgstr "Náhledy příloh zapněte v Soubor › Možnosti."
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Turn remembering off first"
+msgstr "Nejprve vypněte pamatování"
 
 #. interface
 #: crates/ui-egui/src/updates.rs
@@ -24519,6 +25714,12 @@ msgid "Type a name in the search box to search the organisation's address list"
 msgstr "Zadejte jméno do vyhledávacího pole a prohledejte seznam adres organizace"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Type group {n} of the recovery key, from where you kept it, to show that you have it."
+msgstr "Zadejte skupinu {n} obnovovacího klíče z místa, kam jste si ho uložili, abyste ukázali, že ho máte."
+
+#. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Type the account's password with Send/Receive first, then change your automatic replies."
@@ -24535,6 +25736,24 @@ msgstr "Zadejte název serveru příchozí pošty"
 #, fuzzy
 msgid "Type the outgoing server's password"
 msgstr "Zadejte heslo serveru odchozí pošty"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Type the password"
+msgstr "Zadat heslo"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Type the password again"
+msgstr "Zadejte heslo znovu"
+
+#. android, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "Type the password."
+msgstr "Zadejte heslo."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -24553,6 +25772,12 @@ msgstr "Zadejte svou adresu. MailCraft najde vaše poštovní servery a způsob 
 #, fuzzy
 msgid "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
 msgstr "Zadejte svou e-mailovou adresu a MailCraft najde zbytek: Microsoft 365, Outlook.com, Google a další poskytovatele, nebo poštovní schránku jen v tomto zařízení"
+
+#. android, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "Type your whole e-mail address."
+msgstr "Zadejte celou svou e-mailovou adresu."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -24603,6 +25828,12 @@ msgid "Unfolded"
 msgstr "Rozbaleno"
 
 #. interface
+#: crates/ui-egui/src/security.rs
+#, fuzzy
+msgid "Unlock the store and try again, or let MailCraft stop keeping track of the key: it may then still be there."
+msgstr "Odemkněte úložiště a zkuste to znovu, nebo nechte MailCraft přestat klíč sledovat: může tam pak stále být."
+
+#. interface
 #: crates/ui-egui/src/mail_view.rs
 #, fuzzy
 msgid "Unmarked on top"
@@ -24625,6 +25856,12 @@ msgstr "Nepřečtené"
 #, fuzzy
 msgid "Unread messages in the folder itself"
 msgstr "Nepřečtené zprávy v samotné složce"
+
+#. interface
+#: crates/ui-egui/src/mail_view.rs
+#, fuzzy
+msgid "Unread on top"
+msgstr "Nepřečtené nahoře"
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -24850,6 +26087,12 @@ msgid "Use Google sign-in instead"
 msgstr "Místo toho použít přihlášení přes Google"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Use It without Encryption"
+msgstr "Použít bez šifrování"
+
+#. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Use Send/Receive to sign in to {address}"
@@ -24957,8 +26200,8 @@ msgstr "Použít místo toho vlastního zprostředkovatele identity…"
 msgid "Use {address}"
 msgstr "Použít {address}"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "User name"
 msgstr "Uživatelské jméno"
@@ -25090,6 +26333,12 @@ msgid "Wait before sending"
 msgstr "Počkat před odesláním"
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Wait for the import to finish first"
+msgstr "Nejprve počkejte na dokončení importu"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "Wait for the other attachment preview to finish."
@@ -25124,6 +26373,12 @@ msgstr "Čeká se, až se nejdřív otevře jiná zpráva…"
 #, fuzzy
 msgid "Waiting for the approval stopped unexpectedly"
 msgstr "Čekání na schválení se nečekaně zastavilo"
+
+#. interface
+#: crates/ui-egui/src/people_view.rs
+#, fuzzy
+msgid "Waiting for the server to confirm this contact"
+msgstr "Čeká se, až server potvrdí tento kontakt"
 
 #. interface
 #: crates/ui-egui/src/lib.rs
@@ -25251,6 +26506,12 @@ msgstr "Z čeho se skládá"
 msgid "What it opens to is larger than MailCraft keeps open at once."
 msgstr "To, co se po otevření zobrazí, je větší, než kolik MailCraft udrží otevřeného najednou."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "What kind of account is it?"
+msgstr "O jaký účet jde?"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -25298,6 +26559,12 @@ msgstr "To, co bylo vyjmuto, se mezitím změnilo; vyjměte to znovu, abyste to 
 #, fuzzy
 msgid "What was open when it was closed"
 msgstr "Co bylo otevřené při zavření"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "What was remembered may still be in the system's credential store, in entries named MailCraft."
+msgstr "To, co bylo zapamatováno, může být stále v úložišti přihlašovacích údajů systému, v položkách s názvem MailCraft."
 
 #. interface
 #: crates/ui-egui/src/graph_fetch.rs
@@ -25386,6 +26653,12 @@ msgstr "Při otevření"
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
 msgstr "Když přihlášení tohoto účtu nemá oprávnění, MailCraft o něj požádá. Vypněte, aby se už nezeptal; Soubor › Informace › Zeptat se znovu se zeptá i tak."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "When you continue, MailCraft looks up the mail servers of the part after the @. The rest of your address isn't sent."
+msgstr "Až budete pokračovat, MailCraft vyhledá poštovní servery podle části za znakem @. Zbytek vaší adresy se neodesílá."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -25500,6 +26773,12 @@ msgstr "Windows uchovává certifikát a jeho soukromý klíč ve vašem úloži
 #, fuzzy
 msgid "With this off, nothing about pictures from the web is written to this computer's disk. They are held in memory only while MailCraft runs, and dropped when the window is hidden or you clear pictures. A picture is then downloaded again when it is next needed, so its server may see more openings. Pictures already kept stay until you clear them."
 msgstr "Když je to vypnuto, nic z obrázků z webu se nezapisuje na disk tohoto počítače. Drží se jen v paměti, dokud MailCraft běží, a zahodí se, když je okno skryté nebo obrázky vymažete. Obrázek se pak stáhne znovu, když je příště potřeba, takže jeho server může vidět více otevření. Již uložené obrázky zůstanou, dokud je nevymažete."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Without it MailCraft starts with an empty mailbox that is kept nowhere, and leaves the encrypted one as it is."
+msgstr "Bez něj MailCraft začne s prázdnou poštovní schránkou, která se nikam neukládá, a zašifrovanou schránku nechá tak, jak je."
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -25657,6 +26936,12 @@ msgstr "Psát nové zprávy z tohoto účtu, když není zobrazen žádný jiný
 msgid "Write on a Light Background"
 msgstr "Psát na světlém pozadí"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Write this key down, or keep it in a password manager, somewhere other than this computer. It opens the mailbox when the system's credential store can't."
+msgstr "Tento klíč si zapište nebo uložte do správce hesel, jinam než do tohoto počítače. Otevře poštovní schránku, když to úložiště přihlašovacích údajů systému nedokáže."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -25680,6 +26965,12 @@ msgstr "Napište zprávu"
 #, fuzzy
 msgid "Write your signature"
 msgstr "Napište podpis"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "Writing the mailbox in the clear…"
+msgstr "Zapisuji poštovní schránku nešifrovaně…"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -25808,6 +27099,12 @@ msgid "You forwarded this message."
 msgstr "Tuto zprávu jste přeposlali."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "You get a recovery key to write down. If the credential store loses the key and you have no recovery key, nobody can open the mailbox again: only mail that is still on a server comes back."
+msgstr "Dostanete obnovovací klíč, který si zapište. Pokud úložiště přihlašovacích údajů klíč ztratí a vy obnovovací klíč nemáte, poštovní schránku už nikdo neotevře: vrátí se jen pošta, která je stále na serveru."
+
+#. interface
 #: crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "You haven't answered this invitation yet."
@@ -25879,6 +27176,12 @@ msgstr "Tuto schůzku jste předběžně přijali."
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "Pracujete offline. Chcete-li se připojit, vypněte Pracovat offline (Odeslat / přijmout)."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Your address's domain names mail servers of another domain: {hosts}. Your password goes there. Sign in only if that is your provider."
+msgstr "Doména vaší adresy uvádí poštovní servery jiné domény: {hosts}. Vaše heslo se odešle tam. Přihlaste se, jen pokud je to váš poskytovatel."
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -25932,6 +27235,12 @@ msgstr "DNS vaší domény neuvádí žádný server pro automatické nastavení
 #, fuzzy
 msgid "Your domain's DNS points its autodiscover name at {host}, but doesn't name it in the record for Exchange's automatic setup. It may be a web host rather than your organisation's mail server."
 msgstr "DNS vaší domény směruje název autodiscover na {host}, ale neuvádí ho v záznamu pro automatické nastavení Exchange. Může jít spíš o webhosting než o poštovní server vaší organizace."
+
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Your encrypted mailbox's file isn't here"
+msgstr "Soubor vaší zašifrované poštovní schránky tu není"
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -26006,6 +27315,12 @@ msgid "Your mailbox has: {days} · {from} – {to}"
 msgstr "Vaše poštovní schránka obsahuje: {days} · {from} – {to}"
 
 #. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "Your mailbox is encrypted"
+msgstr "Vaše poštovní schránka je zašifrovaná"
+
+#. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Your mailbox is sending automatic replies. Click to change them."
@@ -26017,8 +27332,8 @@ msgstr "Vaše poštovní schránka odesílá automatické odpovědi. Kliknutím 
 msgid "Your mailbox was repaired"
 msgstr "Vaše poštovní schránka byla opravena"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Your name"
 msgstr "Vaše jméno"
@@ -26299,7 +27614,7 @@ msgid "`notice` is installsItself or didntStart"
 msgstr "`notice` je installsItself nebo didntStart"
 
 #. interface
-#: crates/ui-egui/src/updates.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/updates.rs
 #, fuzzy
 msgid "`value` is true or false"
 msgstr "`value` je true nebo false"
@@ -26364,6 +27679,18 @@ msgstr "kalendář s názvem „{name}“ už existuje"
 msgid "a category needs a name"
 msgstr "kategorie potřebuje název"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put away a copy of the mailbox that MailCraft kept beside it; nothing was changed: have the drive download the files beside the mailbox, and try again"
+msgstr "cloudový disk odložil kopii poštovní schránky, kterou MailCraft uchovával vedle ní; nic se nezměnilo: nechte cloudový disk stáhnout soubory vedle poštovní schránky a zkuste to znovu"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a cloud drive put part of the mailbox's content away; nothing was changed: have the drive download the mailbox's folder, and try again"
+msgstr "cloudový disk odložil část obsahu poštovní schránky; nic se nezměnilo: nechte cloudový disk stáhnout složku poštovní schránky a zkuste to znovu"
+
 #. what a command says
 #: crates/model/src/rich.rs
 #, fuzzy
@@ -26388,6 +27715,12 @@ msgstr "Domácí"
 #, fuzzy
 msgid "a contact's card keeps at most 32 keys"
 msgstr "karta kontaktu uchovává nejvýše 32 klíčů"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "a copy of the mailbox, or the report of an import, that you weren't shown turned up beside it; nothing was changed: start again to see it"
+msgstr "vedle poštovní schránky se objevila její kopie nebo zpráva o importu, která vám nebyla ukázána; nic se nezměnilo: začněte znovu, abyste ji viděli"
 
 #. what a command says
 #: crates/engine/src/cmd/graph_drafts.rs
@@ -26809,6 +28142,12 @@ msgstr "účet nelze zařadit před sebe sama"
 msgid "an account has {max} sender addresses at most"
 msgstr "účet může mít nejvýše {max} adres odesílatele"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "an encrypted mailbox was kept here, but the mailbox file isn't encrypted, or is gone; it may have been replaced, or a change of its encryption may not have finished: open it in MailCraft's window to say what to do"
+msgstr "byla tu uložena zašifrovaná schránka, její soubor však zašifrovaný není nebo chybí; mohl být nahrazen nebo změna jeho šifrování nemusela skončit: otevřete ho v okně MailCraftu a rozhodněte, co dál"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs
 #, fuzzy
@@ -26834,7 +28173,7 @@ msgid "and"
 msgstr "a"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/reading.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "and {n} more"
 msgid_plural "and {n} more"
@@ -27051,6 +28390,11 @@ msgid "delete it"
 msgstr "smazat"
 
 #. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "discard"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "due"
@@ -27097,6 +28441,12 @@ msgstr "všichni na @{domain}"
 #, fuzzy
 msgid "expected and replacement must be on one line"
 msgstr "hledaný i náhradní text musí být na jednom řádku"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "files from an earlier change of the mailbox's encryption are still beside it; nothing was changed: File › Info lists them, and can remove them or move them aside"
+msgstr "vedle schránky jsou stále soubory z dřívější změny jejího šifrování; nic se nezměnilo: Soubor › Informace je vypisuje a umí je odebrat nebo odložit stranou"
 
 #. what a command says
 #: crates/model/src/oauth.rs
@@ -27497,6 +28847,18 @@ msgid "it sets more than one importance"
 msgstr "nastavuje víc než jednu důležitost"
 
 #. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "it stopped before it was done"
+msgstr "zastavilo se to před dokončením"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "it stopped before it was done; the mailbox is whole, as it was or as it was to be"
+msgstr "zastavilo se to před dokončením; poštovní schránka je celá, buď taková, jaká byla, nebo taková, jaká měla být"
+
+#. interface
 #: crates/ui-egui/src/graph_switch.rs crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "it stopped unexpectedly"
@@ -27513,6 +28875,18 @@ msgstr "odvádí okno od zprávy, kterou vlastník píše"
 #, fuzzy
 msgid "it took too long"
 msgstr "trvalo to příliš dlouho"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because encrypted copies of the mailbox can't be opened without it"
+msgstr "byl ponechán, protože bez něj nelze otevřít zašifrované kopie schránky"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "it was kept, because the mailbox, which is still there, can't be opened without it"
+msgstr "byl ponechán, protože schránku, která tu stále je, bez něj nelze otevřít"
 
 #. why a mail server couldn't be used
 #: crates/net/src/send.rs
@@ -27682,8 +29056,8 @@ msgstr "vyžaduje přihlášení přes Google"
 msgid "needs a Gmail account"
 msgstr "vyžaduje účet Gmail"
 
-#. why a command can't run
-#: crates/engine/src/cmd/view.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/folder.rs crates/engine/src/cmd/view.rs
 #, fuzzy
 msgid "needs two mailboxes at least (a shared mailbox counts)"
 msgstr "vyžaduje alespoň dvě poštovní schránky (sdílená schránka se počítá)"
@@ -28354,6 +29728,11 @@ msgstr "odvolání"
 msgid "safe"
 msgstr "bezpečné"
 
+#. interface
+#: crates/ui-egui/src/compose_window.rs
+msgid "save"
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -28407,6 +29786,11 @@ msgstr "nejprve vyberte úkol"
 #, fuzzy
 msgid "select an appointment first"
 msgstr "nejprve vyberte událost"
+
+#. interface
+#: crates/ui-egui/src/reading/invitation.rs
+msgid "send"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28551,6 +29935,12 @@ msgid "someone@example.org or @example.org"
 msgstr "někdo@example.org nebo @example.org"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "něco, co tam MailCraft uložil, tam může stále být: pokud je zamčené, odemkněte ho, vyhledejte položky s názvem MailCraft a odstraňte je, ale ponechte ty, které mají v názvu „mailbox-key“, pokud tento seznam neříká, že je nešlo odebrat: některá schránka je možná stále potřebuje"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "subject contains {words}"
@@ -28604,6 +29994,12 @@ msgstr "to je na vložení do jedné zprávy příliš mnoho"
 msgid "that is too soon: pick a time at least a minute from now (or send it now)"
 msgstr "to je příliš brzy: zvolte čas aspoň minutu od teď (nebo zprávu odešlete hned)"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "that isn't a recovery key as MailCraft writes them: look for a mistyped letter or digit"
+msgstr "toto není obnovovací klíč v podobě, v jaké ho MailCraft zapisuje: hledejte překlep v písmenu nebo číslici"
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -28615,6 +30011,12 @@ msgstr "to není e-mailová adresa"
 #, fuzzy
 msgid "that isn't on the list"
 msgstr "to v seznamu není"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "that isn't the key of this mailbox (or the beginning of its file is damaged)"
+msgstr "toto není klíč této poštovní schránky (nebo je poškozený začátek jejího souboru)"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -29078,6 +30480,12 @@ msgstr "soubor je prázdný"
 msgid "the file is larger than a file of Public keys can be (1 MB)"
 msgstr "soubor je větší, než může být soubor s veřejnými klíči (1 MB)"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the files from the earlier change don't fit the mailbox file there is now, and may hold the only copy of some mail; nothing was removed: move them aside instead"
+msgstr "soubory z dřívější změny neodpovídají nynějšímu souboru schránky a může v nich být jediná kopie některých zpráv; nic nebylo odebráno: raději je odložte stranou"
+
 #. why a command can't run
 #: crates/engine/src/cmd/folder.rs
 #, fuzzy
@@ -29348,11 +30756,29 @@ msgstr "název poštovního serveru nelze odeslat s přihlášením"
 msgid "the mailbox couldn't be saved first, so it stays open ({e})"
 msgstr "poštovní schránku se nejprve nepodařilo uložit, takže zůstává otevřená ({e})"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file was replaced by another one meanwhile (a cloud drive or a backup may have put an earlier one back), so the files beside it that weren't gone yet were kept. Close MailCraft, make sure that the mailbox file you want is in place, and start again: File › Info lists what is left"
+msgstr "soubor schránky byl mezitím nahrazen jiným (cloudový disk nebo záloha možná vrátily dřívější), proto byly soubory vedle něj, které ještě nebyly pryč, ponechány. Zavřete MailCraft, ujistěte se, že je na místě ten soubor schránky, který chcete, a spusťte jej znovu: Soubor › Informace vypíše, co zbylo"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox file's name has characters that aren't text, so it can't be encrypted; nothing was changed: rename the file and its folders, and try again"
+msgstr "název souboru schránky obsahuje znaky, které nejsou text, proto ji nelze zašifrovat; nic se nezměnilo: přejmenujte soubor a jeho složky a zkuste to znovu"
+
 #. what a command says
 #: crates/engine/src/io.rs
 #, fuzzy
 msgid "the mailbox has no folders"
 msgstr "poštovní schránka nemá žádné složky"
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "the mailbox is open in another MailCraft: close it there, and try again"
+msgstr "poštovní schránka je otevřená v jiném MailCraftu: zavřete ji tam a zkuste to znovu"
 
 #. what a command says
 #: crates/engine/src/session.rs
@@ -29439,6 +30865,12 @@ msgid "the message isn't Encrypted"
 msgstr "zpráva není zašifrována"
 
 #. what a command says
+#: crates/engine/src/cmd/mail.rs
+#, fuzzy
+msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr "zpráva čeká na opětovné stažení ze svého serveru; přílohu lze odebrat, až dorazí"
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "the messages to forward are larger than {mb} MB together"
@@ -29449,6 +30881,12 @@ msgstr "zprávy k přeposlání jsou dohromady větší než {mb} MB"
 #, fuzzy
 msgid "the name couldn't be looked up"
 msgstr "název se nepodařilo vyhledat"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "the names of some sign-ins and private keys kept there couldn't be read, so they may still be there: look for entries named MailCraft, but keep those with “mailbox-key” in the name, unless this list says that they could not be removed: a mailbox may still need them"
+msgstr "názvy některých přihlášení a soukromých klíčů, které tam jsou uložené, nešlo přečíst, takže tam možná stále jsou: hledejte položky s názvem MailCraft, ale ponechte ty, které mají v názvu „mailbox-key“, pokud tento seznam neříká, že je nešlo odebrat: některá schránka je možná stále potřebuje"
 
 #. why a mail server couldn't be used
 #: crates/net/src/transport.rs
@@ -29539,6 +30977,12 @@ msgstr "port přesměrování musí být mezi 1 a 65535, nebo automatický"
 #, fuzzy
 msgid "the reminder time must be in the future"
 msgstr "čas připomenutí musí být v budoucnosti"
+
+#. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "the removal stopped before it was done"
+msgstr "odstranění se zastavilo před dokončením"
 
 #. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
@@ -30494,6 +31938,12 @@ msgstr "tato poštovní schránka není přes Microsoft Graph dostupná (Mailbox
 msgid "this mailbox has no room left for another Encrypted message"
 msgstr "v této poštovní schránce už není místo pro další zašifrovanou zprávu"
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "this mailbox is encrypted, and its key isn't available; enter its recovery key to open it"
+msgstr "tato poštovní schránka je zašifrovaná a její klíč není k dispozici; otevřete ji zadáním jejího obnovovacího klíče"
+
 #. what a command says
 #: crates/engine/src/cmd/file.rs
 #, fuzzy
@@ -31042,6 +32492,12 @@ msgid "{address} looks like {like}, which you write to, but isn't the same addre
 msgstr "{address} vypadá jako {like}, kam píšete, ale není to stejná adresa."
 
 #. interface
+#: crates/ui-egui/src/microsoft_removed.rs
+#, fuzzy
+msgid "{address} wasn't signed out everywhere"
+msgstr "Účet {address} nebyl všude odhlášen"
+
+#. interface
 #: crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "{address}: {error}. It will try again at the next Send/Receive."
@@ -31470,6 +32926,12 @@ msgstr "{name} byl připojen: nelze ho vložit do textu ({why})"
 msgid "{name} is being sent and received now. Use Stop."
 msgstr "{name} právě odesílá a přijímá. Použijte Zastavit."
 
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "{name} is encrypted, and this computer's credential store doesn't have its key. Type its recovery key to open it."
+msgstr "Poštovní schránka {name} je zašifrovaná a úložiště přihlašovacích údajů tohoto počítače nemá její klíč. Otevřete ji zadáním jejího obnovovacího klíče."
+
 #. what a command says
 #: crates/engine/src/cmd/contacts_remote.rs
 #, fuzzy
@@ -31801,6 +33263,24 @@ msgstr[1] "{n} těla zpráv nebo přílohy ve složce obsahu poštovní schránk
 msgstr[2] "{n} těl zpráv nebo příloh ve složce obsahu poštovní schránky chybí, nebo je poškozeno."
 
 #. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "{n} body, attachment or header of your mail is missing from this computer or damaged. Nothing was changed yet."
+msgid_plural "{n} bodies, attachments or headers of your mail are missing from this computer or damaged. Nothing was changed yet."
+msgstr[0] "{n} tělo, příloha nebo záhlaví vaší pošty v tomto počítači chybí nebo je poškozené. Zatím se nic nezměnilo."
+msgstr[1] "{n} těla, přílohy nebo záhlaví vaší pošty v tomto počítači chybí nebo jsou poškozené. Zatím se nic nezměnilo."
+msgstr[2] "{n} těl, příloh nebo záhlaví vaší pošty v tomto počítači chybí nebo je poškozeno. Zatím se nic nezměnilo."
+
+#. interface
+#: crates/ui-egui/src/mailbox_encryption.rs
+#, fuzzy
+msgid "{n} body, attachment or header was missing or damaged already, and still is."
+msgid_plural "{n} bodies, attachments or headers were missing or damaged already, and still are."
+msgstr[0] "{n} tělo, příloha nebo záhlaví chybělo nebo bylo poškozené už předtím a stále je."
+msgstr[1] "{n} těla, přílohy nebo záhlaví chyběly nebo byly poškozené už předtím a stále jsou."
+msgstr[2] "{n} těl, příloh nebo záhlaví chybělo nebo bylo poškozeno už předtím a stále je."
+
+#. interface
 #: crates/ui-egui/src/reading/unsubscribe.rs
 #, fuzzy
 msgid "{n} by a message from your account through your Outbox:"
@@ -32095,6 +33575,15 @@ msgstr[1] "{n} soubory nebo složky se vynechávají: nejsou to soubory poštovn
 msgstr[2] "{n} souborů nebo složek se vynechává: nejsou to soubory poštovních schránek, jsou to odkazy, nebo překračují limit"
 
 #. interface
+#: crates/ui-egui/src/data_removal.rs
+#, fuzzy
+msgid "{n} file or folder removed"
+msgid_plural "{n} files and folders removed"
+msgstr[0] "Odstraněn {n} soubor nebo složka"
+msgstr[1] "Odstraněny {n} soubory a složky"
+msgstr[2] "Odstraněno {n} souborů a složek"
+
+#. interface
 #: crates/ui-egui/src/import_tree.rs
 #, fuzzy
 msgid "{n} folder"
@@ -32355,6 +33844,15 @@ msgstr[0] "{n} zpráva už tu je a vynechá se"
 msgstr[1] "{n} zprávy už tu jsou a vynechají se"
 msgstr[2] "{n} zpráv už tu je a vynechá se"
 
+#. interface
+#: crates/ui-egui/src/opening.rs
+#, fuzzy
+msgid "{n} message is downloaded again from its server."
+msgid_plural "{n} messages are downloaded again from their server."
+msgstr[0] "{n} zpráva se znovu stahuje ze svého serveru."
+msgstr[1] "{n} zprávy se znovu stahují ze svých serverů."
+msgstr[2] "{n} zpráv se znovu stahuje ze svých serverů."
+
 #. what a command says
 #: crates/engine/src/cmd/account.rs
 #, fuzzy
@@ -32558,6 +34056,15 @@ msgid_plural "{n} more folders aren't listed."
 msgstr[0] "{n} další složka není uvedena."
 msgstr[1] "{n} další složky nejsou uvedeny."
 msgstr[2] "{n} dalších složek není uvedeno."
+
+#. what a command says
+#: crates/engine/src/session.rs
+#, fuzzy
+msgid "{n} more folder of such documents couldn't be removed."
+msgid_plural "{n} more folders of such documents couldn't be removed."
+msgstr[0] "{n} další složku obsahující takové dokumenty se nepodařilo odstranit."
+msgstr[1] "{n} další složky obsahující takové dokumenty se nepodařilo odstranit."
+msgstr[2] "{n} dalších složek obsahujících takové dokumenty se nepodařilo odstranit."
 
 #. interface
 #: crates/ui-egui/src/meeting_dialogs/share.rs
@@ -32789,15 +34296,6 @@ msgid_plural "{n} problems"
 msgstr[0] "{n} problém"
 msgstr[1] "{n} problémy"
 msgstr[2] "{n} problémů"
-
-#. interface
-#: crates/ui-egui/src/lib.rs
-#, fuzzy
-msgid "{n} remembered sign-in could not be removed from the credential store"
-msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
-msgstr[0] "{n} zapamatované přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
-msgstr[1] "{n} zapamatovaná přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
-msgstr[2] "{n} zapamatovaných přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
 
 #. interface
 #: crates/ui-egui/src/alerts.rs
@@ -33375,6 +34873,77 @@ msgstr "−Řádky"
 #, fuzzy
 #~ msgid "this signature has had as many pictures as it can"
 #~ msgstr "tento podpis už měl tolik obrázků, kolik může mít"
+
+#, fuzzy
+#~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
+#~ msgstr "Poštovní server účtu heslo nepřijal. Dokud ho nezadáte znovu, nic se neodesílá ani nepřijímá."
+
+#, fuzzy
+#~ msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
+#~ msgstr "Heslo k účtu {address} je třeba zadat znovu: poštovní server nepřijal to, které MailCraft měl."
+
+#, fuzzy
+#~ msgid "Add a Microsoft account to read your mail here."
+#~ msgstr "Přidejte účet Microsoft, abyste zde mohli číst poštu."
+
+#, fuzzy
+#~ msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from Microsoft's servers, and you can add the account again later."
+#~ msgstr "Jeho pošta v tomto telefonu a jeho přihlášení se odstraní. Ze serverů Microsoftu se nic neodstraní a účet můžete později přidat znovu."
+
+#, fuzzy
+#~ msgid "Only a Microsoft account signs in on the phone for now."
+#~ msgstr "V telefonu se zatím přihlašuje jen účet Microsoft."
+
+#, fuzzy
+#~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
+#~ msgstr "Byla tu zašifrovaná poštovní schránka a její zašifrovaný obsah je stále vedle ní. Její soubor však chybí, nebo je na jeho místě jiný, který není zašifrovaný. Cloudový disk ho sem možná ještě nepřenesl, nebo ho někdo nahradil."
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and don't fit the mailbox file there is now: the file may have been replaced, or changed on another computer. MailCraft leaves them alone, because they may hold the only copy of some mail."
+#~ msgstr "Vedle schránky jsou stále soubory ze změny jejího šifrování a neodpovídají jejímu nynějšímu souboru: ten mohl být nahrazen nebo změněn na jiném počítači. MailCraft je nechává být, protože v nich může být jediná kopie některých zpráv."
+
+#, fuzzy
+#~ msgid "Files from a change of its encryption are still beside it, and may hold mail that isn't encrypted. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "Vedle poštovní schránky jsou stále soubory ze změny jejího šifrování a mohou obsahovat nezašifrovanou poštu. MailCraft se je pokusí znovu odebrat při příštím otevření schránky."
+
+#, fuzzy
+#~ msgid "Files written for the change couldn't be removed again, and may hold mail that isn't encrypted. Close what may be using them (a backup, a virus scanner): MailCraft tries again when the mailbox is next opened."
+#~ msgstr "Soubory zapsané kvůli změně se nepodařilo znovu odebrat a mohou obsahovat nezašifrovanou poštu. Zavřete to, co je možná používá (zálohování, antivirový program): MailCraft to zkusí znovu při příštím otevření schránky."
+
+#, fuzzy
+#~ msgid "an encrypted mailbox was kept here, and the file in its place isn't encrypted; its encrypted content is still beside it: open it in MailCraft's window to say what to do"
+#~ msgstr "byla tu zašifrovaná poštovní schránka a soubor na jejím místě není zašifrovaný; její zašifrovaný obsah je stále vedle něj: otevřete ho v okně MailCraftu a rozhodněte, co s ním"
+
+#, fuzzy
+#~ msgid "files from an earlier change of the mailbox's encryption are beside it, and don't fit the mailbox file there is now; nothing was changed, and they are left alone"
+#~ msgstr "vedle poštovní schránky jsou soubory z dřívější změny jejího šifrování a neodpovídají jejímu nynějšímu souboru; nic se nezměnilo a zůstávají, jak jsou"
+
+#, fuzzy
+#~ msgid "These are still there, because they couldn't be removed or hold something that couldn't be read or isn't MailCraft's. They may hold mail that isn't encrypted. Remove them yourself once you don't need them:"
+#~ msgstr "Tyto položky tu stále jsou, protože je nešlo odebrat nebo obsahují něco, co nešlo přečíst nebo co nepatří MailCraftu. Může v nich být nezašifrovaná pošta. Až je nebudete potřebovat, odeberte je sami:"
+
+#, fuzzy
+#~ msgid "Files from before its encryption changed are still beside it. MailCraft tries to remove them again when the mailbox is next opened."
+#~ msgstr "Vedle poštovní schránky jsou stále soubory z doby před změnou jejího šifrování. MailCraft se je pokusí znovu odebrat při příštím otevření schránky."
+
+#, fuzzy
+#~ msgid "part of the mailbox's content isn't on this computer just now (a cloud drive put it away, a disk or share isn't connected, or its folder is still being copied); nothing was changed: bring it back, and try again"
+#~ msgstr "část obsahu poštovní schránky teď není v tomto počítači (odložil ji cloudový disk, není připojen disk nebo sdílená složka, nebo se její složka ještě kopíruje); nic se nezměnilo: vraťte ji zpět a zkuste to znovu"
+
+#, fuzzy
+#~ msgid "No credential store answered (on Linux, GNOME Keyring or KWallet provides one)"
+#~ msgstr "Žádné úložiště přihlašovacích údajů neodpovědělo (v Linuxu ho poskytuje GNOME Keyring nebo KWallet)"
+
+#, fuzzy
+#~ msgid "{n} remembered sign-in could not be removed from the credential store"
+#~ msgid_plural "{n} remembered sign-ins could not be removed from the credential store"
+#~ msgstr[0] "{n} zapamatované přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
+#~ msgstr[1] "{n} zapamatovaná přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
+#~ msgstr[2] "{n} zapamatovaných přihlášení nešlo odebrat z úložiště přihlašovacích údajů"
+
+#, fuzzy
+#~ msgid "Preview: calendars are read-only for now."
+#~ msgstr "Zkušební verze: kalendáře jsou zatím jen pro čtení."
 
 #, fuzzy
 #~ msgid "Add address"

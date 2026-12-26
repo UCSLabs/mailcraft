@@ -482,11 +482,21 @@ fn found_in_texts(ctx: &egui::Context, message: &Arc<Message>, key: Option<Key>,
         Some(ItemKind::Text(text)) => {
             let mut between = String::new();
             text.join.write(&mut between);
-            Some((i as usize, between, text.job.text.as_str()))
+            // Searched as written: a number turned round to be drawn is found as it reads (#2909).
+            Some((i as usize, between, text.written.as_ref().map_or(text.job.text.as_str(), |written| written.text())))
         }
         _ => None,
     });
-    let marks = Arc::new(found.in_texts(texts));
+    let mut marks = found.in_texts(texts);
+    // ...and marked where it is drawn.
+    for (&i, ranges) in marks.iter_mut() {
+        if let Some(ItemKind::Text(text)) = laid.items.get(i).map(|item| &item.kind)
+            && let Some(written) = &text.written
+        {
+            *ranges = written.shown(ranges);
+        }
+    }
+    let marks = Arc::new(marks);
     ctx.data_mut(|d| d.insert_temp::<Kept>(slot, (key, found.clone(), marks.clone())));
     marks
 }
@@ -610,9 +620,13 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
         (entry.key, entry.laid) = (Some(key), next);
     }
     drop(pictures);
+    let can_open_with = app.services.open_file_with.is_some();
     // The words of the search in view, tinted in the message being read from its list (#2086).
     let found = (place == Place::Pane).then(|| crate::search_marks::Found::in_view(app, &ctx, mailcraft_model::words::BODY)).flatten();
     let mut state = app.text_selection.state(place);
+    if let Some(state) = state.as_deref_mut() {
+        state.set_can_open_with(can_open_with);
+    }
     // A copy that waited for the layout to be whole is due now.
     let due = state.as_deref_mut().and_then(|state| state.bind(&entry.doc, entry.laid.done));
     let found = found.map(|found| found_in_texts(&ctx, &entry.message, entry.key, &entry.laid, &found));
@@ -928,7 +942,17 @@ pub fn paint(
             }
         }
         let (on_link, on_picture) = (state.menu_link(), state.menu_picture());
-        response.context_menu(|ui| asked = select::menu(ui, selected.is_some(), true, on_link.as_ref(), on_picture.as_ref()));
+        let can_open_with = state.can_open_with();
+        response.context_menu(|ui| asked = select::menu(ui, selected.is_some(), true, on_link.as_ref(), on_picture.as_ref(), can_open_with));
+        // A double-click on a picture opens it with the computer's program for pictures, as one
+        // on an attachment does (#288). A picture that is a link is followed by one click instead.
+        if asked.is_none()
+            && link.is_none()
+            && response.double_clicked()
+            && let Some(pick) = picture_hit.and_then(|picture| state.pick(picture))
+        {
+            asked = Some(Action::OpenPicture(pick, false));
+        }
     }
     // While a drag selects, nothing pops up under it; nor over a menu, which opens right where
     // the pointer is.

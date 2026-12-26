@@ -145,7 +145,7 @@ private fun ListBody(context: MailListContext, ui: MailListUi, actions: MailList
         when {
             ui.load == LoadState.Failed -> PullableLine(texts.t("The mailbox could not be read."))
             ui.snapshot.total == 0 ->
-                PullableLine(if (ui.query?.narrowed == true) texts.t("No messages match.") else texts.t("No messages."))
+                PullableLine(emptyListText(texts, context.accounts, ui.query))
             else -> Rows(context, ui, actions)
         }
     }
@@ -161,7 +161,9 @@ private fun PullableLine(text: String) {
 
 @Composable
 private fun Rows(context: MailListContext, ui: MailListUi, actions: MailListActions) {
-    val texts = context.texts
+    // During a search the visible rows can still belong to the previous query.
+    val visibleQuery = ui.rowsOf ?: ui.query
+    val markers = remember(visibleQuery, context.accounts) { rowAccounts(visibleQuery, context.accounts) }
     val state = rememberLazyListState()
     var menuFor by remember { mutableStateOf<InboxRow?>(null) }
     // The rows on screen are reported as they change, and again when the list is read afresh, so
@@ -182,7 +184,21 @@ private fun Rows(context: MailListContext, ui: MailListUi, actions: MailListActi
             key = { index -> ui.snapshot.row(index)?.id?.toString() ?: "page-$index" },
         ) { index ->
             val row = ui.snapshot.row(index)
-            if (row == null) RowPlaceholder() else ListedRow(context, row, actions) { menuFor = row }
+            if (row == null) {
+                RowPlaceholder()
+            } else {
+                ListedRow(context, row, actions, markers[row.account]) { menuFor = row }
+            }
+        }
+        if (visibleQuery?.moreOnServer(context.accounts) == true) {
+            item(key = "more-on-server") {
+                Text(
+                    moreOnServerText(context.texts),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(Gutter),
+                )
+            }
         }
     }
     menuFor?.let { row ->
@@ -195,6 +211,7 @@ private fun LazyItemScope.ListedRow(
     context: MailListContext,
     row: InboxRow,
     actions: MailListActions,
+    account: RowAccount?,
     onMenu: () -> Unit,
 ) {
     Column(modifier = Modifier.animateItem()) {
@@ -209,6 +226,7 @@ private fun LazyItemScope.ListedRow(
                 onOpen = { actions.onOpen(row) },
             ),
             avatar = context.avatars?.let { AvatarState(it[row.id]) },
+            account = account,
         )
         HorizontalDivider(modifier = Modifier.fillMaxWidth())
     }
