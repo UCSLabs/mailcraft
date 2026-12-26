@@ -3346,7 +3346,7 @@ impl MailApp {
                     && self.signing_in.is_none()
             }
             None if id == "ui.cancelSignIn" => self.signing_in.is_some() || self.approving(),
-            None if id == "ui.cancelSync" => self.sync_rx.is_some() || !self.ews_extra.is_empty(),
+            None if id == "ui.cancelSync" => self.stoppable(),
             None if id == "ui.cancelOpen" => self.reading_ahead.is_some(),
             None if id == "ui.moreResultsOnServer" => {
                 matches!(self.server_link(), server_search::Link::Ask | server_search::Link::NotConnected { retry: true })
@@ -4468,8 +4468,13 @@ impl MailApp {
                 }
                 // The run stops at the next safe place; what it brought stays. The rest of a
                 // round that was under way is called off with it.
-                self.services.sync_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-                self.sync_stopped = true;
+                // (With none under way, only what waits is dropped: there is no run to say it stopped, and
+                // what the status line says is something else's, a sign-in's say.)
+                let under_way = self.a_run_to_stop();
+                if under_way {
+                    self.services.sync_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                    self.sync_stopped = true;
+                }
                 self.stop_ews_extras();
                 self.pause_fetch();
                 // (A browse waiting for its turn in the line is stopped with the round: it fails, and
@@ -4504,7 +4509,9 @@ impl MailApp {
                 for account in waiting {
                     self.session.sync_progress.end(account, true);
                 }
-                self.session.sync_status = tl!("Stopping…").to_string();
+                if under_way {
+                    self.session.sync_status = tl!("Stopping…").to_string();
+                }
                 Ok(json!({"cancelling": true}))
             }
             "ui.skipSync" => self.skip_sync(p),

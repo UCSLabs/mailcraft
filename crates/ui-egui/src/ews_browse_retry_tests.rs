@@ -335,18 +335,57 @@ fn stop_ends_a_run_held_for_the_credential_store() {
         if !browse {
             a.session.public_folders.clear();
         }
+        // (The run stays under way until its sender goes.)
+        let senders = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let (noted, kept) = (started.clone(), senders.clone());
+        a.services.ews = Some(Box::new(move |job: crate::ews_mail::EwsJob| {
+            noted.borrow_mut().push((job.request.account, job.secret.as_str().to_string()));
+            let (tx, rx) = std::sync::mpsc::channel();
+            kept.borrow_mut().push(tx);
+            rx
+        }));
         assert_eq!(a.start_sync(&serde_json::json!({"account": first})).unwrap()["pending"], "secrets");
         a.start_sync(&serde_json::json!({"account": second})).unwrap();
         assert_eq!(started.borrow().len(), 1, "the other goes with the password in memory");
+        let mut frame = crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600));
+        a.poll_ews(&mut frame);
         a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+        assert!(a.sync_rx.is_some() && a.sync_stopped, "the run is still under way, and told to stop");
+        assert!(a.sync_after_secrets.is_empty(), "browse {browse}: the held one is dropped");
         assert_eq!(a.session.public_folders.get(&first).map(|listing| (listing.asked, listing.failed)), browse.then_some((false, true)));
-        a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
-        assert!(a.sync_rx.is_none(), "the stopped run is over");
         crate::secret_read_tests::settle(&mut a);
+        assert_eq!(started.borrow().len(), 1, "browse {browse}: the store's answer starts nothing");
+        senders.borrow_mut().clear();
+        a.poll_ews(&mut frame);
+        assert!(a.sync_rx.is_none(), "the stopped run is over");
         a.auto_sync();
         assert_eq!(started.borrow().len(), 1, "browse {browse}: nothing starts after Stop");
         assert!(!a.store_may_know(first), "the store's answer is kept");
     }
+}
+
+/// Stop with nothing under way but a Send/Receive that waits for the credential store: Cancel All is
+/// offered, the store's answer starts nothing, no run is said to be stopping, and what the status line
+/// says of something else stays. The next List goes as ever (CodeRabbit on #1270).
+#[test]
+fn stop_is_offered_while_only_the_credential_store_is_waited_for() {
+    let (mut a, [first, _], started) = two_that_need_the_store();
+    assert!(!a.enabled("sync.cancel"));
+    assert_eq!(a.start_sync(&serde_json::json!({"account": first})).unwrap()["pending"], "secrets");
+    assert!(a.enabled("sync.cancel") && a.enabled("ui.cancelSync"));
+    // (What a sign-in under way says, with its own Cancel beside it.)
+    a.session.sync_status = "Sign in on the page".into();
+    a.execute("sync.cancel", serde_json::json!({})).unwrap();
+    assert!(!a.enabled("sync.cancel") && !a.enabled("ui.cancelSync"), "nothing is left to stop");
+    let listing = &a.session.public_folders[&first];
+    assert!(!listing.asked && listing.failed, "{listing:?}");
+    let cancel = a.services.sync_cancel.load(std::sync::atomic::Ordering::Relaxed);
+    assert!(!a.sync_stopped && !cancel && a.session.sync_status == "Sign in on the page", "no run was told to stop");
+    crate::secret_read_tests::settle(&mut a);
+    a.auto_sync();
+    assert!(started.borrow().is_empty(), "the store's answer starts nothing");
+    a.start_sync(&serde_json::json!({"account": first})).unwrap();
+    assert_eq!(started.borrow().len(), 1);
 }
 
 /// A quiet run reads the listing while the owner's Send/Receive of the account waits for the store: a
