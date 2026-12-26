@@ -769,6 +769,7 @@ fn an_answer_for_a_cache_removed_on_its_way_leaves_no_failure() {
         picks: picked.clone(),
         caches: vec![("pf-1".to_owned(), 777)],
         selection: 0,
+        used: None,
         cancel: Arc::default(),
         rx,
     });
@@ -809,6 +810,7 @@ fn an_answer_for_a_pick_closed_on_its_way_without_a_cache_leaves_no_failure() {
         picks: picked.clone(),
         caches: Vec::new(),
         selection: 0,
+        used: None,
         cancel: Arc::default(),
         rx,
     });
@@ -830,6 +832,7 @@ fn an_answer_for_a_pick_closed_on_its_way_without_a_cache_leaves_no_failure() {
         picks: picked.clone(),
         caches: Vec::new(),
         selection: 0,
+        used: None,
         cancel: Arc::default(),
         rx,
     });
@@ -867,6 +870,7 @@ fn closing_a_pick_while_a_read_covers_it_calls_that_read_off() {
         picks: vec!["pf-1".to_owned()],
         caches: Vec::new(),
         selection: 0,
+        used: None,
         cancel: Arc::clone(&cancel),
         rx,
     });
@@ -886,6 +890,7 @@ fn closing_a_pick_while_a_read_covers_it_calls_that_read_off() {
         picks: vec!["pf-2".to_owned()],
         caches: Vec::new(),
         selection: 0,
+        used: None,
         cancel: Arc::default(),
         rx,
     });
@@ -905,6 +910,7 @@ fn closing_a_pick_while_a_read_covers_it_calls_that_read_off() {
         picks: vec!["pf-1".to_owned(), "pf-2".to_owned()],
         caches: Vec::new(),
         selection: 0,
+        used: None,
         cancel: Arc::clone(&cancel),
         rx,
     });

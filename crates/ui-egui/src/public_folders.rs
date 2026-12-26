@@ -152,9 +152,9 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
             ui.label(egui::RichText::new(tl!("Reading the list of public folders from the server…")).color(t.text_dim));
         });
     }
-    // (Asked for with no run at it: left out of a round, or waiting for its turn. A List that couldn't
-    // start says so in its error.)
-    if pending && !reading && app.public_folders_sync.is_none() && error.is_empty() {
+    // (Asked for with no run at it: left out of a round, or waiting for its turn. Beside an error too,
+    // which says why it didn't start.)
+    if pending && !reading && app.public_folders_sync.is_none() {
         ui.label(egui::RichText::new(tl!("The list is read at the next Send/Receive.")).color(t.text_dim));
     }
     if failed && !pending {

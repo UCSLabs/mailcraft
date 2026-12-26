@@ -34434,11 +34434,6 @@ msgid "{why} Press List again to ask for it."
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/dialogs.rs
-msgid "{why} The list is read at the next Send/Receive."
-msgstr ""
-
-#. interface
 #: crates/ui-egui/src/import_pst.rs
 #, fuzzy
 msgid "{why} What came in before stays; import the file again for the rest."
