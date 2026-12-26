@@ -139,6 +139,11 @@ pub struct ServerDraft {
     /// looked for once, after it was sent or queued Encrypted (#30 part 7): not looked for again.
     #[serde(skip_serializing_if = "is_false")]
     pub clear_looked: bool,
+    /// What was changed in it here was lost with its content file before a server had it: this is
+    /// the server's version, an earlier one, and its owner is told so until it is saved again
+    /// (#3255).
+    #[serde(skip_serializing_if = "is_false")]
+    pub earlier: bool,
 }
 
 impl ServerDraft {

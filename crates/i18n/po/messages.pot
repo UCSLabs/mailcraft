@@ -20369,6 +20369,11 @@ msgstr ""
 msgid "This is an RSA key, which MailCraft doesn't use by itself: keep it in GnuPG, whose agent MailCraft signs with, and leave it out of here."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+msgid "This is an earlier version of the draft, from the server: its last changes were lost."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "This is not somebody else's meeting: a message can't call it off."

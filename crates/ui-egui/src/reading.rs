@@ -236,6 +236,12 @@ fn draft_bar(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>) {
     app.hit.add("draftBar", 0, r.response.rect);
 }
 
+/// Said over a draft whose changes made here were lost with its content file, and which its server
+/// gave again as it had it ([`mailcraft_model::sync::ServerDraft::earlier`], #3255).
+pub(crate) fn earlier_draft_said() -> &'static str {
+    tl!("This is an earlier version of the draft, from the server: its last changes were lost.")
+}
+
 /// One message in the room `ui` has: its header, its attachments, and its body, which scrolls.
 /// The reading pane shows the selected message with it, and a message window its own.
 pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Place) {
@@ -291,6 +297,13 @@ pub fn show_message(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, place: Pla
         egui::Frame::NONE.fill(t.ribbon).inner_margin(egui::Margin { left: 20, right: 20, top: 6, bottom: 6 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(egui::RichText::new(said).font(crate::theme::regular(12.0)).color(t.text_dim));
+        });
+    }
+    if m.draft && !m.unfetched && m.server_draft.as_ref().is_some_and(|sd| sd.earlier) {
+        let t = Tokens::get(ui.ctx());
+        egui::Frame::NONE.fill(t.ribbon).inner_margin(egui::Margin { left: 20, right: 20, top: 6, bottom: 6 }).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(egui::RichText::new(earlier_draft_said()).font(crate::theme::regular(12.0)).color(t.orange));
         });
     }
     // Held in the Outbox (R3.4.2): what happened, and the owner's say-so to send it again.

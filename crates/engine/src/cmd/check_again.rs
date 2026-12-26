@@ -9,7 +9,7 @@
 //! as alone ([`Message::original_wanted`]): nothing else of it changes. A message a part was
 //! removed from here ([`Message::parts_removed`]) is never checked again.
 
-use mailcraft_model::{AccountKind, Id, Mailbox, Message, ORIGINAL_TRIES, Pending};
+use mailcraft_model::{AccountKind, ContentRef, Id, Mailbox, Message, ORIGINAL_TRIES, Pending};
 use serde_json::{Value, json};
 
 use super::{fail, needs_message};
@@ -52,12 +52,13 @@ fn on_server(kind: Option<AccountKind>, m: &Message) -> bool {
     held_whole(kind, m) && !m.unfetched
 }
 
-/// [`on_server`], whether or not it waits to be fetched whole.
+/// [`on_server`], whether or not it waits to be fetched whole. (What is kept of a draft on its server
+/// says nothing against it; a message that has that and is no draft was queued to be sent.)
 fn held_whole(kind: Option<AccountKind>, m: &Message) -> bool {
     let there = match kind {
         Some(AccountKind::Imap) => m.uid != 0 && m.not_downloaded == 0,
         Some(AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange) => {
-            m.server.as_ref().is_some_and(|s| !s.gone && !s.id.is_empty()) && m.server_draft.is_none()
+            m.server.as_ref().is_some_and(|s| !s.gone && !s.id.is_empty()) && (m.draft || m.server_draft.is_none())
         }
         _ => false,
     };
@@ -103,23 +104,49 @@ pub(crate) fn lost(kind: Option<AccountKind>, m: &mut Message) -> bool {
 /// message by its UID too): within the account's Mail to keep offline at its next downloads,
 /// older mail once it is opened. (Not as Check again asks for an IMAP message's original,
 /// [`ask`], whose download leaves its files as they are.) It reads as unavailable meanwhile. One
-/// no server has whole (a draft, a part removed here, a local one), or already being asked for
-/// otherwise, stays as it is. One whose original its own server is asked for alone ([`lost`],
-/// Check again) is asked for whole instead, which brings the original too: what is taken for the
-/// original alone would leave its text and files missing. Each is named in the log, by its id
-/// alone. Whether the server was asked.
-pub(crate) fn content_lost(kind: Option<AccountKind>, m: &mut Message) -> bool {
+/// no server has whole (a part removed here, a local one), or already being asked for otherwise,
+/// stays as it is. So does a draft changed here since its server had it ([`changed_here`]), unless
+/// its words went with the files (`gone` says which did): the server's version, an earlier one, is
+/// then all there is of it, and its owner is told
+/// ([`mailcraft_model::sync::ServerDraft::earlier`]). One whose original its own server is asked
+/// for alone ([`lost`], Check again) is asked for whole instead, which brings the original too:
+/// what is taken for the original alone would leave its text and files missing. Each is named in
+/// the log, by its id alone. Whether the server was asked.
+pub(crate) fn content_lost(kind: Option<AccountKind>, m: &mut Message, gone: impl Fn(&ContentRef) -> bool) -> bool {
+    let changed = m.draft && changed_here(m);
     let original_alone = m.original_wanted && asked_of_own(kind, m);
     let asked_otherwise = (m.original_wanted || m.refetch || m.unfetched) && !original_alone;
-    if m.draft || m.parts_removed || asked_otherwise || !held_whole(kind, m) {
+    if (changed && !words_gone(m, gone)) || m.parts_removed || asked_otherwise || !held_whole(kind, m) {
         log::warn!("message {}: its text or a file is missing from the content folder, and no server is asked for it again", m.id);
         return false;
     }
     (m.original_wanted, m.refetch) = (false, false);
     m.attachments_on_server = m.has_attachments();
     m.unfetched = true;
+    if changed {
+        let sd = m.server_draft.get_or_insert_with(Default::default);
+        (sd.pending, sd.earlier) = (false, true);
+    }
     log::warn!("message {}: its text or a file is missing from the content folder; it is downloaded again from its server", m.id);
     true
+}
+
+/// Whether the draft `m` has changes its server hasn't: they wait to go up, or it was saved here in an
+/// account whose drafts don't go up (no saves are counted there), which leaves it without the header
+/// lines it came with.
+fn changed_here(m: &Message) -> bool {
+    let sd = m.server_draft.as_ref();
+    let came = m.hops_kept || !m.headers.is_empty() || !m.header_block.is_empty();
+    sd.is_some_and(|sd| sd.pending) || (!came && sd.is_none_or(|sd| sd.saves == 0))
+}
+
+/// Whether nothing of what `m` says can be read any more: its text and its HTML are gone, or the one
+/// it has is.
+fn words_gone(m: &Message, gone: impl Fn(&ContentRef) -> bool) -> bool {
+    let Some(kept) = m.kept.as_deref() else { return false };
+    let no_text = (m.body.text.is_empty() || m.body.text == crate::store_placeholder()) && kept.text.is_none_or(|r| gone(&r));
+    let no_html = m.body.html.is_none() && kept.html.is_none_or(|r| gone(&r));
+    (kept.text.is_some() || kept.html.is_some()) && no_text && no_html
 }
 
 /// Whether the bytes `m` came as are asked for no more (#30): refused too often, too large to
