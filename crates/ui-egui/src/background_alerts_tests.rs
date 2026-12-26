@@ -12,7 +12,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 
 use mailcraft_engine::Session;
-use mailcraft_model::sync::{FolderDelta, IdleNote, SyncRequest, SyncResult};
+use mailcraft_model::sync::{FolderDelta, IdleNote, SignInNo, SyncRequest, SyncResult};
 use mailcraft_model::{Address, FolderKind, Id, Message};
 use serde_json::json;
 
@@ -195,4 +195,32 @@ fn a_password_turned_down_while_hidden_is_counted_without_a_question() {
     frames(&mut app, &ctx, false);
     assert!(app.dialog.is_none());
     assert_eq!(app.waiting_for_sign_in(), 1);
+}
+
+/// A server that turns the sign-in away for a while (#2804): the owner is waited for only when the
+/// password may be the reason, and then for as long as the no holds, the next try's time or not.
+#[test]
+fn a_sign_in_put_off_is_counted_only_when_the_password_may_be_why() {
+    let (mut app, _, servers, account, _) = window();
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, false);
+    let busy = SignInNo { said: "too many connections".into(), ask: false };
+    let answer = SyncResult { account, sign_in_unclear: Some(busy.clone()), errors: vec![busy.said.as_str().into()], ..Default::default() };
+    servers.lock().unwrap().runs[0].1.send(answer).unwrap();
+    frames(&mut app, &ctx, false);
+    assert!(app.session.quiet_run(account).is_none(), "the next try is put off");
+    assert_eq!(app.waiting_for_sign_in(), 0, "it is made without the owner");
+    let password = app.passwords.remove(&account).unwrap();
+    assert_eq!(app.waiting_for_sign_in(), 1, "without a password it can't be");
+    app.passwords.insert(account, password);
+
+    app.session.note_sign_in_no(account, false, &SignInNo { said: "sign-in failed".into(), ask: true });
+    assert_eq!(app.waiting_for_sign_in(), 1);
+    for wait in &mut app.session.mailbox.account_mut(account).unwrap().sign_in_waits {
+        wait.until = wait.since;
+    }
+    assert!(app.session.quiet_run(account).is_some(), "it is time for the next try");
+    assert_eq!(app.waiting_for_sign_in(), 1, "the no still holds");
+    app.session.end_sign_in_wait(account, false);
+    assert_eq!(app.waiting_for_sign_in(), 0);
 }

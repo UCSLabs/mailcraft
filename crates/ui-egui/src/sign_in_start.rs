@@ -5,6 +5,7 @@
 //! the system tray. That list is the truth: the window only ever shows what the host reads back,
 //! and what the owner turned off with the system's own tools stays off.
 
+use mailcraft_engine::sync_driver::SignInFor;
 use serde_json::{Value, json};
 
 use crate::MailApp;
@@ -223,7 +224,8 @@ impl MailApp {
     /// How many of the owner's accounts aren't kept in step until the owner signs in to them: their
     /// password or sign-in isn't at hand (never remembered, or forgotten because the server turned
     /// it down), so Send/Receive by itself leaves them out and asks nothing
-    /// ([`Self::can_sync_quietly`]). The tray's icon says so, as nothing else can while the window is
+    /// ([`Self::can_sync_quietly`]); or a server's no holds that the password may be the reason of,
+    /// for which the status bar offers Sign In Again. The tray's icon says so, as nothing else can while the window is
     /// hidden. 0 while there is no telling (the mailbox still opens, the credential store hasn't
     /// answered) and while nothing starts by itself (Work Offline).
     pub fn waiting_for_sign_in(&self) -> usize {
@@ -240,7 +242,13 @@ impl MailApp {
             // (A shared mailbox and an online archive go with their owner's sign-in, and a desktop's
             // own account with the desktop's.)
             let own = self.session.mailbox.account(*id).is_some_and(|a| !a.is_shared() && !a.is_archive() && a.goa.is_none());
-            own && !self.can_sync_quietly(*id)
+            if !own {
+                return false;
+            }
+            // (A no that isn't about the password, a busy server's say, only puts the next try off:
+            // Send/Receive goes on by itself, with nothing for the owner to do.)
+            let put_off = || self.session.quiet_run(*id).is_none() && self.mail_password(*id, SignInFor::Owner).is_some();
+            self.session.password_question(*id).is_some() || !(self.can_sync_quietly(*id) || put_off())
         };
         self.server_accounts().iter().filter(|id| waits(id)).count()
     }
