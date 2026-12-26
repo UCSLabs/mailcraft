@@ -948,6 +948,7 @@ fn closing_a_folder_leaves_another_accounts_read_of_it_alone() {
             picks: vec!["pf-1".to_owned()],
             caches: Vec::new(),
             selection: 0,
+            used: None,
             cancel: Arc::default(),
             rx,
         });
