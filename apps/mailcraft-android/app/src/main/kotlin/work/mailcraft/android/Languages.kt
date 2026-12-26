@@ -29,11 +29,13 @@ internal val LANGUAGES: List<LanguageOption> = listOf(
     LanguageOption("pt-BR", "Português (Brasil)"),
     LanguageOption("pt-PT", "Português (Portugal)"),
     LanguageOption("tr", "Türkçe"),
+    LanguageOption("no", "Norsk bokmål"),
 )
 
 private fun normalizeTagPrimary(raw: String): String =
     when (val code = raw.lowercase(java.util.Locale.ROOT).substringBefore('-').substringBefore('_')) {
         "iw" -> "he"
+        "nb" -> "no"  // Bokmal: Android says `nb`, the catalogue says `no`.
         else -> code
     }
 
