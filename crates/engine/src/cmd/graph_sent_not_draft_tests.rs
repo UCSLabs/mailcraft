@@ -322,6 +322,7 @@ fn a_draft_sent_here_is_never_a_draft_again_while_the_server_files_it() {
         draft: Some(mailcraft_model::sync::DraftDone { id: "AAkD1".into(), ..Default::default() }),
         draft_left: String::new(),
         blind_sent: Vec::new(),
+        filed_as: String::new(),
     };
     super::super::graph_send::send_done(&mut mb, account, &done, mailcraft_i18n::Lang::English, &mut Vec::new());
     let in_sent = |mb: &Mailbox| mb.messages_in(sent).map(|m| (m.id, m.draft)).collect::<Vec<_>>();
@@ -387,6 +388,7 @@ fn a_draft_sent_here_and_listed_in_sent_items_is_not_taken_back_to_drafts_by_a_l
         draft: Some(mailcraft_model::sync::DraftDone { id: "AAkD1".into(), ..Default::default() }),
         draft_left: String::new(),
         blind_sent: Vec::new(),
+        filed_as: String::new(),
     };
     super::super::graph_send::send_done(&mut mb, account, &done, mailcraft_i18n::Lang::English, &mut Vec::new());
     assert!(mb.message(id).unwrap().sent_here);
@@ -630,6 +632,7 @@ fn sent_as_draft(id: Id) -> mailcraft_model::sync::SendDone {
         draft: Some(mailcraft_model::sync::DraftDone { id: "AAkD1".into(), ..Default::default() }),
         draft_left: String::new(),
         blind_sent: Vec::new(),
+        filed_as: String::new(),
     }
 }
 
@@ -653,6 +656,7 @@ fn a_draft_sent_as_its_own_bytes_is_never_kept_here_as_the_sent_copy() {
         draft: None,
         draft_left: String::new(),
         blind_sent: Vec::new(),
+        filed_as: String::new(),
     };
     super::super::graph_send::send_done(&mut mb, account, &done, mailcraft_i18n::Lang::English, &mut Vec::new());
     assert_eq!(mb.messages_in(sent).count(), 0);

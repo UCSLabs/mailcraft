@@ -7,11 +7,11 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mailcraft_model::search::Query;
 use mailcraft_model::shown::ShownBudget;
-use mailcraft_model::{FlagStatus, FolderKind, Id, Importance, Message, ThreadIndex, ThreadKey};
+use mailcraft_model::{FlagStatus, FolderKind, Id, Importance, Message, SearchFavorite, ThreadIndex, ThreadKey};
 use mailcraft_time::{Date, DateGroup, Timestamp};
 use serde::Serialize;
 
-use crate::{Filter, Scope, Session, SortBy};
+use crate::{Filter, Scope, Session, SortBy, SortKey};
 
 /// One row of the message list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -286,7 +286,7 @@ fn group_label(s: &Session, m: &Message) -> Option<String> {
         ),
         // Each row of a message arranged by categories has a heading of its own (`by_category`).
         SortBy::Categories => None,
-        SortBy::Subject | SortBy::Size | SortBy::Attachments | SortBy::Flag => None,
+        SortBy::Subject | SortBy::Size | SortBy::Attachments | SortBy::Flag | SortBy::Read => None,
     }
 }
 
@@ -369,9 +369,16 @@ pub(crate) fn messages_in_view(s: &Session) -> Box<dyn Iterator<Item = &Message>
 /// The folders the list looks in ([`in_view`]), or, for a search of every mailbox (`true`),
 /// the folders it leaves out.
 fn view_folders(s: &Session) -> (bool, HashSet<Id>) {
-    let mb = &s.mailbox;
-    let folder = s.view.folder;
     let scope = if Query::parse(&s.view.search).is_empty() { Scope::Folder } else { s.view.scope };
+    // The folder in view, or while the list shows every account's of a kind, theirs (#625).
+    let here: Vec<Id> = crate::unified::in_view(s).unwrap_or_else(|| vec![s.view.folder]);
+    folders_of(s, here, scope)
+}
+
+/// The folders a search of `scope` from the folders `here` looks in, or, for a search of every
+/// mailbox (`true`), the folders it leaves out ([`view_folders`]).
+fn folders_of(s: &Session, here: Vec<Id>, scope: Scope) -> (bool, HashSet<Id>) {
+    let mb = &s.mailbox;
     // Deleted and junk mail stays out of a search of a whole mailbox (`account`) or of all.
     let hidden = |account: Option<Id>| -> HashSet<Id> {
         mb.folders
@@ -380,19 +387,14 @@ fn view_folders(s: &Session) -> (bool, HashSet<Id>) {
             .flat_map(|f| mb.subtree(f.id))
             .collect()
     };
-    // The folders looked in, or (for every mailbox) the folders left out. Here: the folder in
-    // view, or while the list shows every account's of a kind, theirs (#625).
-    let here: Vec<Id> = crate::unified::in_view(s).unwrap_or_else(|| vec![folder]);
+    // The folders looked in, or (for every mailbox) the folders left out.
     let (everywhere, folders): (bool, HashSet<Id>) = match scope {
         Scope::Folder => (false, here.into_iter().collect()),
         Scope::Subfolders => (false, here.into_iter().flat_map(|f| mb.subtree(f)).collect()),
         Scope::Mailbox => {
             // The mailbox in view: the folder's account's, or with every account's folder of a
             // kind in view (#625), each of theirs.
-            let accounts: HashSet<Id> = match crate::unified::in_view(s) {
-                Some(listed) => listed.iter().filter_map(|f| mb.folder(*f)).map(|f| f.account).collect(),
-                None => mb.folder(folder).map(|f| f.account).into_iter().collect(),
-            };
+            let accounts: HashSet<Id> = here.iter().filter_map(|f| mb.folder(*f)).map(|f| f.account).collect();
             let hidden: HashSet<Id> = accounts.iter().flat_map(|a| hidden(Some(*a))).collect();
             let of_accounts = mb.folders.iter().filter(|f| accounts.contains(&f.account) && !hidden.contains(&f.id));
             (false, of_accounts.map(|f| f.id).collect())
@@ -400,6 +402,61 @@ fn view_folders(s: &Session) -> (bool, HashSet<Id>) {
         Scope::Everywhere => (true, hidden(None)),
     };
     (everywhere, folders)
+}
+
+/// The unread mail a search saved in Favorites finds ([`saved_search_unread`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SavedSearchUnread {
+    /// Every unread message it looked at was decided: this many match, as a click on the search
+    /// lists them.
+    Found(usize),
+    /// An unread message it couldn't say of: whether it matches turns on a body it would have had
+    /// to bring in from disk, or one the session's search budget ran out on. The count stops there,
+    /// as any number would be one the list may show more than.
+    Undecided,
+}
+
+impl SavedSearchUnread {
+    /// The unread messages it found, when every one it looked at was decided.
+    pub fn found(self) -> Option<usize> {
+        match self {
+            SavedSearchUnread::Found(n) => Some(n),
+            SavedSearchUnread::Undecided => None,
+        }
+    }
+}
+
+/// How many unread messages a search saved in Favorites finds (#2626): its query searched with its
+/// scope from its folder, as a click on its row lists it, but for the filter in view, which a
+/// saved search doesn't keep. A message whose body it would have to bring in from disk to tell,
+/// or that the session's search budget runs out on, ends the count as undecided
+/// ([`SavedSearchUnread::Undecided`]), so a partial count is never taken for the whole one and no
+/// more bodies are searched for a number the row won't show.
+/// `None` for a search that needs a folder and has none (its folder was removed: a click searches
+/// the folder in view then), or that is empty.
+pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<SavedSearchUnread> {
+    let scope = crate::session::parse_enum::<Scope>(&fav.scope).unwrap_or(Scope::Folder);
+    let folder = fav.folder;
+    let query = Query::parse(&fav.query).on(s.today(), s.prefs.week_start);
+    if query.is_empty() || (folder == 0 && scope != Scope::Everywhere) {
+        return None;
+    }
+    let (everywhere, folders) = folders_of(s, vec![folder], scope);
+    let out_of_time = s.search_clock();
+    let _pass = mailcraft_model::shown::remembered::pass();
+    let mut budget = ShownBudget { work: s.search_work, out_of_time: &out_of_time };
+    let offset = |at| s.offset_at(at);
+    let unread = looked_at(s, everywhere, &folders).into_iter().filter(|m| !m.read);
+    let mut found = 0;
+    for m in unread {
+        let body = || (!m.body_is_kept()).then(|| m.shown_within(&mut budget).map(|shown| shown.text)).flatten();
+        match query.matches_within(m, offset, |_| None, body) {
+            Some(true) => found += 1,
+            Some(false) => {}
+            None => return Some(SavedSearchUnread::Undecided),
+        }
+    }
+    Some(SavedSearchUnread::Found(found))
 }
 
 /// The messages the list looks at ([`in_view`]): those of the folders looked in, from the
@@ -558,7 +615,9 @@ pub(crate) fn listing(
         .collect();
 
     let desc = s.view.sort_descending;
-    if matches!(s.view.sort, SortBy::Date | SortBy::Importance | SortBy::Categories) {
+    if !s.view.then_by.is_empty() {
+        sort_by_keys(mb, &mut shown, s.view.sort, desc, &s.view.then_by);
+    } else if matches!(s.view.sort, SortBy::Date | SortBy::Importance | SortBy::Categories) {
         sort_by_dates(&mut shown, s.view.sort, desc);
     } else {
         sort_by_words(mb, &mut shown, s.view.sort, desc);
@@ -720,6 +779,7 @@ fn sort_by_words(mb: &mailcraft_model::Mailbox, shown: &mut Vec<&Message>, sort:
             // Newest first; `by_category` then lists each under its categories.
             SortBy::Categories => when(b).cmp(&when(a)),
             SortBy::Date => when(a).cmp(&when(b)),
+            SortBy::Read => (!a.read).cmp(&!b.read).then(when(a).cmp(&when(b))),
         };
         // Pinned messages stay on top whichever way the list is sorted; ids break ties so the
         // order never depends on the map's iteration.
@@ -729,6 +789,56 @@ fn sort_by_words(mb: &mailcraft_model::Mailbox, shown: &mut Vec<&Message>, sort:
     });
     shown.clear();
     shown.extend(keyed.into_iter().map(|k| k.2));
+}
+
+/// What one key of a sort by several keys compares, taken once from each message.
+#[derive(Default)]
+struct Keyed {
+    when: Option<Timestamp>,
+    name: String,
+    size: Option<u64>,
+    rank: u8,
+}
+
+/// `shown` arranged by `primary` and then by each of `then` (#2828), pinned mail on top, what
+/// every key ranks alike newest first and then by id. Each key compares its own value alone;
+/// the keys are worked out once for each message, as in [`sort_by_words`]. Categories, which
+/// groups the rows, only ever leads: its own order is then left to the keys after it.
+fn sort_by_keys(mb: &mailcraft_model::Mailbox, shown: &mut Vec<&Message>, primary: SortBy, desc: bool, then: &[SortKey]) {
+    let keys: Vec<SortKey> = std::iter::once(SortKey { by: primary, descending: desc }).chain(then.iter().copied()).collect();
+    let take = |m: &Message, by: SortBy| -> Keyed {
+        match by {
+            SortBy::Date => Keyed { when: Some(when(m)), ..Keyed::default() },
+            SortBy::From => Keyed { name: crate::columns::person_key(mb, m), ..Keyed::default() },
+            SortBy::Subject => Keyed { name: m.topic().to_lowercase(), ..Keyed::default() },
+            SortBy::Size => Keyed { size: m.list_size(), ..Keyed::default() },
+            SortBy::Importance => Keyed { rank: m.importance as u8, ..Keyed::default() },
+            SortBy::Attachments => Keyed { rank: u8::from(crate::columns::sorts_with_files(m)), ..Keyed::default() },
+            SortBy::Flag => Keyed { rank: flag_order(m.flag), ..Keyed::default() },
+            SortBy::Read => Keyed { rank: u8::from(!m.read), ..Keyed::default() },
+            SortBy::Categories => Keyed::default(),
+        }
+    };
+    let mut rows: Vec<(Vec<Keyed>, Timestamp, &Message)> =
+        shown.iter().map(|m| (keys.iter().map(|k| take(m, k.by)).collect(), when(m), *m)).collect();
+    rows.sort_by(|(ak, aw, a), (bk, bw, b)| {
+        let mut order = b.pinned.cmp(&a.pinned);
+        for (i, k) in keys.iter().enumerate() {
+            if order.is_ne() {
+                break;
+            }
+            let (x, y) = match (ak.get(i), bk.get(i)) {
+                (Some(x), Some(y)) => (x, y),
+                _ => continue,
+            };
+            let o = x.when.cmp(&y.when).then_with(|| x.name.cmp(&y.name)).then_with(|| x.size.cmp(&y.size)).then_with(|| x.rank.cmp(&y.rank));
+            // The categories, not the dates, are what turning the list over turns over.
+            order = if k.descending && k.by != SortBy::Categories { o.reverse() } else { o };
+        }
+        order.then_with(|| bw.cmp(aw)).then_with(|| b.id.cmp(&a.id))
+    });
+    shown.clear();
+    shown.extend(rows.into_iter().map(|r| r.2));
 }
 
 /// `shown` in the order of a sort by date, importance or categories, as [`sort_by_words`]
