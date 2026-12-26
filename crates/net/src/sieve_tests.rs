@@ -38,7 +38,7 @@ fn account(fake: &FakeSieve) -> (Account, Server) {
 
 /// A change of MailCraft's script to `text`, MailCraft having last written the digest `last_written`.
 fn change<'a>(text: &'a str, last_written: Option<&'a str>) -> ScriptChange<'a> {
-    ScriptChange { name: "mailcraft", text, last_written, activate: true }
+    ScriptChange { name: "mailcraft", text, last_written, activate: true, deactivate: false }
 }
 
 #[test]
@@ -177,6 +177,41 @@ fn a_script_not_to_be_activated_is_only_written() {
     let written = write(&account, &server, PASSWORD, &ScriptChange { activate: false, ..change(OURS, None) }).unwrap();
     assert_eq!(written, Written::Done { active: false, warnings: None });
     assert_eq!(fake.world().active, None);
+}
+
+/// The replies turned off (#2107): MailCraft's script is written and, being the active one,
+/// switched off, so that a server's default script runs again; it stays on the server. Not the
+/// active one, nothing is switched off: the owner's own script goes on running.
+#[test]
+fn a_script_that_runs_nothing_is_written_and_no_longer_active() {
+    const OFF: &str = "# Automatic replies are off.\r\n";
+    /// Writes [`OFF`] over the script MailCraft last wrote as `last`, to run nothing.
+    fn write_off(fake: &FakeSieve, last: &str) -> Written {
+        let (a, server) = account(fake);
+        write(&a, &server, PASSWORD, &ScriptChange { activate: false, deactivate: true, ..change(OFF, Some(last)) }).unwrap()
+    }
+    let last = digest(OURS);
+    let fake = Fake::sieve(SieveWorld { scripts: vec![("mailcraft".into(), OURS.into())], active: Some("mailcraft".into()), ..world() });
+    assert_eq!(write_off(&fake, &last), Written::Done { active: false, warnings: None });
+    // (One look at the world at a time: it is behind a lock.)
+    let state = |fake: &FakeSieve| {
+        let world = fake.world();
+        (world.active.clone(), world.script("mailcraft").map(str::to_owned))
+    };
+    assert_eq!(state(&fake), (None, Some(OFF.to_owned())));
+    // Written again as it is, with nothing active: nothing more is asked of the server.
+    assert_eq!(write_off(&fake, &digest(OFF)), Written::Done { active: false, warnings: None });
+    assert_eq!(fake.world().active, None);
+
+    let scripts = vec![("mailcraft".into(), OURS.into()), ("roundcube".into(), "keep;\r\n".into())];
+    let fake = Fake::sieve(SieveWorld { scripts, active: Some("roundcube".into()), ..world() });
+    assert_eq!(write_off(&fake, &last), Written::Done { active: false, warnings: None });
+    assert_eq!(state(&fake), (Some("roundcube".to_owned()), Some(OFF.to_owned())));
+    assert!(!fake.world().heard("SETACTIVE"));
+    // One changed elsewhere is neither written nor switched off.
+    let fake = Fake::sieve(SieveWorld { scripts: vec![("mailcraft".into(), "keep;\r\n".into())], active: Some("mailcraft".into()), ..world() });
+    assert!(matches!(write_off(&fake, &last), Written::ChangedElsewhere { .. }));
+    assert_eq!(fake.world().active.as_deref(), Some("mailcraft"));
 }
 
 #[test]
