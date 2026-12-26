@@ -860,6 +860,11 @@ impl<S: Read + Write> Imap<S> {
     /// that doesn't say is `ProtoError::NotSignedIn`.
     pub fn login(&mut self, user: &str, password: &str) -> Result<(), ProtoError> {
         (self.password_refused, self.password_sent) = (false, false);
+        // A fall-back from a refused AUTHENTICATE leaves verb and refused set; a local LOGINDISABLED
+        // (or NUL) error below would then be named as a server refusal of that command (#1289). Clear
+        // them here: a LOGIN actually sent records its own refusal through tag().
+        self.verb = None;
+        self.refused = false;
         if user.contains('\0') || password.contains('\0') {
             return Err(ProtoError::Auth(said!("the user name or password has a character that can't be sent")));
         }

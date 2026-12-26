@@ -196,6 +196,19 @@ fn a_refused_fallback_to_login_is_named_login() {
 }
 
 #[test]
+fn a_login_disabled_fallback_names_no_command() {
+    // AUTHENTICATE is refused BAD before the password goes out, so LOGIN is tried; but the server
+    // advertises LOGINDISABLED, so login() returns its own local SignInBusy before any LOGIN is
+    // sent. That is our own words, not a server refusal, so the stale AUTHENTICATE must not be named
+    // with it (#1289): login() clears verb and refused before the LOGINDISABLED check.
+    let error = check(false, "AUTHENTICATE", "AUTH=PLAIN LOGINDISABLED", "BAD unknown command", Security::None);
+    assert_eq!(error.unclear_sign_in(), Some(false), "SignInBusy kept: {error:?}");
+    assert!(!error.is_refused_sign_in(), "{error:?}");
+    assert!(!error.to_string().contains("the server refused the"), "names no command: {error}");
+    assert_eq!(error.to_string(), "sign-in failed: the server doesn't take a password on this connection");
+}
+
+#[test]
 fn a_refused_sign_in_never_shows_the_password() {
     let base64 = mailcraft_charset::base64::STANDARD.encode(format!("\0ada\0{PASSWORD}"));
     // (A server that writes back the secrets it was sent: LOGIN sends the password, PLAIN both.)
