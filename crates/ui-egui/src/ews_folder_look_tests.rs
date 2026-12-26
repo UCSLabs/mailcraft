@@ -686,3 +686,18 @@ fn a_send_receive_that_cant_start_after_the_folder_look_keeps_its_browse_in_line
         assert_eq!(line, if browse { vec![(account, false)] } else { Vec::new() });
     }
 }
+
+/// Stop while the owner's Send/Receive waits for the read of the folder on screen: the listing it was to
+/// bring is stopped with it, and no round by itself reads it later (CodeRabbit on #1270).
+#[test]
+fn stop_ends_the_listing_of_a_send_receive_that_waits_for_the_folder_look() {
+    let (mut app, account, projects, _, _jobs) = window();
+    let listing = mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 4, ..Default::default() };
+    app.session.public_folders.insert(account, listing);
+    assert_eq!(show(&mut app, projects, T0), Some(account));
+    app.start_sync(&json!({"account": account})).unwrap();
+    app.execute("ui.cancelSync", json!({})).unwrap();
+    let listing = &app.session.public_folders[&account];
+    assert!(!listing.asked && listing.failed, "{listing:?}");
+    assert!(app.session.driver.round.queue.is_empty());
+}
