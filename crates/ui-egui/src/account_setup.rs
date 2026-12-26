@@ -2009,10 +2009,20 @@ impl AccountSetup {
         self.autodiscover = None;
         match provider::by_autodiscover(&hosts) {
             provider::Autodiscover::Microsoft => self.microsoft_by_autodiscover(app),
+            // The domain names its IMAP server itself: nothing to ask the owner (#3231).
+            provider::Autodiscover::Exchange if self.domain_names_imap() => self.imap_from_discovered(app),
             provider::Autodiscover::Exchange => self.exchange_or_imap(hosts),
             // What the domain's own records name (#1063), else the guess made from the domain.
             provider::Autodiscover::Nothing => self.imap_from_discovered(app),
         }
+    }
+
+    /// Whether the domain itself says where its mail is read over IMAP: in its SRV records
+    /// (RFC 6186) or in the document it publishes for mail programs. A database's word isn't the
+    /// domain's, and an outgoing server says nothing of where the mail is.
+    fn domain_names_imap(&self) -> bool {
+        let incoming = self.discovered.as_ref().and_then(|found| found.incoming.as_ref());
+        incoming.is_some_and(|found| matches!(found.via, Via::Srv | Via::Autoconfig))
     }
 
     /// IMAP at a domain whose exchangers name no provider this program knows: the servers its
