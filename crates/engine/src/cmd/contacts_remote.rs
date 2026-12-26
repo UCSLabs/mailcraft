@@ -537,15 +537,39 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
     let deleting: HashSet<String> =
         mailbox.contact_changes.iter().filter(|c| c.folder == folder && c.kind == ContactChangeKind::Delete).map(|c| c.remote.clone()).collect();
     let mut seen: HashSet<String> = HashSet::new();
+    // (The ids taken in for merging, kept apart from the ids seen: a row with nothing to show
+    // still says the id stands — `seen` guards a pending Delete from the whole-list sweep — but
+    // it reserves nothing, so a later row that names the same id can still bring the card in
+    // (#1270 review round 40).)
+    let mut accepted: HashSet<String> = HashSet::new();
     for remote in download.contacts.iter().take(MAX_CONTACTS) {
         let mut remote = remote.clone();
         remote.tidy();
         let mut fresh = contact_from_remote(&remote);
-        // Somebody with no name, company or address would be an empty line in the list.
-        if remote.id.is_empty() || fresh.name().is_empty() || !seen.insert(remote.id.clone()) {
+        if remote.id.is_empty() {
             merged.skipped += 1;
             continue;
         }
+        // Somebody with no name, company or address would be an empty line in the list — yet
+        // the server answered this id with a body, so the id is known to stand: for a Delete
+        // queued here it joins `seen`, or a whole list would drop the Delete without the server
+        // ever having been told (#1270 review round 37). Nothing else: a card shown here whose
+        // server copy lost every name goes with the whole list's sweep, as before, rather than
+        // keep showing what the server no longer says (CodeRabbit on #3093). It reserves no
+        // merge slot, so a later row that names the id is no duplicate of it (#1270 review
+        // round 40).
+        if fresh.name().is_empty() {
+            if deleting.contains(&remote.id) {
+                seen.insert(remote.id.clone());
+            }
+            merged.skipped += 1;
+            continue;
+        }
+        if !accepted.insert(remote.id.clone()) {
+            merged.skipped += 1;
+            continue;
+        }
+        seen.insert(remote.id.clone());
         if deleting.contains(&remote.id) {
             merged.unchanged += 1;
             continue;
@@ -768,6 +792,26 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
     }
     merged.checked |= mailbox.contact_changes != queue;
     Ok(merged)
+}
+
+/// How long a new contact whose answer was lost waits for a read to say whether it was made (seconds).
+const UNCONFIRMED_FOR: i64 = 86_400;
+
+/// A new contact of `account` whose answer was lost waits for a whole read of its book to say
+/// whether it was made; a book too big to be read whole ([`MAX_CONTACTS`]), or one whose
+/// listing leaves out more held contacts than a refresh can ask about one by one, never says.
+/// After a day it goes up again. Answers whether one did.
+/// lean: it may then be made twice; a stable uid per contact, looked up first, is the upgrade.
+pub(super) fn release_unconfirmed(s: &mut Session, account: Id) -> bool {
+    let now = s.now();
+    let mut released = false;
+    for c in s.mailbox.contact_changes.iter_mut() {
+        if c.account == account && c.kind == ContactChangeKind::Create && c.unconfirmed != 0 && now.saturating_sub(c.unconfirmed) > UNCONFIRMED_FOR {
+            c.unconfirmed = 0;
+            released = true;
+        }
+    }
+    released
 }
 
 /// What `account`'s server is to be told now: the changes that are due, oldest first,
