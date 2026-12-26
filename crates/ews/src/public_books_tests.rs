@@ -308,11 +308,20 @@ fn an_answer_with_a_contact_nobody_asked_for_is_said() {
         for stranger in [None, Some("a-1")] {
             let books = vec![("pf-a", lists.iter().map(|id| (*id).to_owned()).collect())];
             let server = Books { stranger, stops, ..Books::new(books, &[], if lists == left_out { 2 } else { 512 }) };
-            let known = vec![held("pf-a", true, &["a-1", "a-2"])];
+            let known_here = &["a-1", "a-2"];
+            let known = vec![held("pf-a", true, known_here)];
             let request = EwsDirectoryRequest { public: vec![book("pf-a")], contact_held: Some(known), ..request() };
             let (out, through) = read_until(&server, &request, &mut ContactsRoom::of_public(), &[], 4);
             assert_eq!(through, stranger.is_none() || stops.is_none(), "each is asked for by itself after a stranger only");
-            assert_eq!(of(&out, "pf-a").complete, stranger.is_none());
+            let a = of(&out, "pf-a");
+            assert_eq!(a.complete, stranger.is_none());
+            // (Every contact given is kept, the one before the stop too, and none is taken for gone.)
+            let mut given: Vec<&str> = lists.iter().chain(known_here).copied().filter(|id| through || *id != "a-2").collect();
+            given.sort_unstable();
+            given.dedup();
+            let mut kept: Vec<&str> = a.contacts.iter().map(|c| c.id.as_str()).collect();
+            kept.sort_unstable();
+            assert_eq!((kept, a.gone.len()), (given, 0), "lists {lists:?}, stops {stops:?}");
             let short = out.errors.iter().filter(|e| e.contains("all the way")).count();
             assert_eq!(short, usize::from(stranger.is_some()), "lists {lists:?}, stops {stops:?}: {:?}", out.errors);
         }
@@ -334,6 +343,8 @@ fn a_listing_that_was_not_whole_is_said_when_the_run_stops_at_its_next_page() {
         let (out, through) = read_until(&server, &request, &mut ContactsRoom::of_public(), &[], 4);
         let short = out.errors.iter().filter(|e| e.contains("all the way")).count();
         assert_eq!((through, short), (false, said), "{page} a page from {from}, lists {lists:?}: {:?}", out.errors);
+        // (No contact was asked for yet: the book stays here as it was, and none is taken for gone.)
+        assert!(out.contacts.is_empty(), "{page} a page from {from}: {:?}", out.contacts);
     }
 }
 
