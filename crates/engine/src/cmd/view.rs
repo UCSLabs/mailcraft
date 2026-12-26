@@ -808,6 +808,8 @@ fn task_account(s: &mut Session, v: &Value) -> CmdResult {
     s.view.task_account = value;
     // The selected task stays selected only where it is listed.
     s.sel.task = s.sel.task.filter(|id| s.mailbox.task(*id).is_some_and(|t| value.shows(&t.origin)));
+    // And the selected flagged message (#2369).
+    s.sel.todo_message = s.sel.todo_message.filter(|id| super::todo::shows_message(s, *id));
     Ok(json!({"value": value.code()}))
 }
 
