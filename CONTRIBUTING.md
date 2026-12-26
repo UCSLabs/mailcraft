@@ -136,9 +136,9 @@ Issues labelled `post-beta` are parked: they aren't open to claims until beta is
   Windows on Arm (nightly), fuzzing of every reader (weekly, and on a pull request that changes
   one), the audit and the benchmarks.
 
-A test that passed on a pull request's selection can still fail on `main` (it reads something no
-dependency leads to): `main` runs everything on every merge, and when you are unsure, use the
-label.
+A test that passed on a pull request's selection can still fail in the merge queue (it reads
+something no dependency leads to): the queue runs everything on every merge, and when you are
+unsure, use the label.
 
 ## A first contribution
 
