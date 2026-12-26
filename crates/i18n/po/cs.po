@@ -943,8 +943,8 @@ msgstr "Obrázek na webu prozradí odesílateli, že jste zprávu otevřeli a kd
 msgid "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
 msgstr "Obrázek, o který jste požádali, se uchová měsíc, aby se při opětovném čtení zprávy znovu nedotazoval server odesílatele. Nic uchovaného se nikdy nespouští a před zobrazením se kontroluje jako nové stažení."
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "A port is a number from 1 to 65535"
 msgstr "Port je číslo od 1 do 65535"
@@ -1345,12 +1345,6 @@ msgstr "Přidat sloupec tabulky"
 msgid "Add Table Row"
 msgstr "Přidat řádek tabulky"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Add a Microsoft account to read your mail here."
-msgstr "Přidejte účet Microsoft, abyste zde mohli číst poštu."
-
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
 #, fuzzy
@@ -1452,6 +1446,12 @@ msgstr "Přidat účet"
 #, fuzzy
 msgid "Add an account first"
 msgstr "Nejprve přidejte účet"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Add an account to read your mail here."
+msgstr "Přidejte účet a čtěte si zde svou poštu."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -2241,6 +2241,12 @@ msgstr "Odpovězte na pozvánku. Budete dotázáni, zda to sdělit organizátoro
 #, fuzzy
 msgid "Any other mail server"
 msgstr "Jakýkoli jiný poštovní server"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Any provider that offers IMAP. You sign in with a password, or with an app password where the provider asks for one."
+msgstr "Jakýkoli poskytovatel, který nabízí IMAP. Přihlásíte se heslem, nebo heslem aplikace, pokud ho poskytovatel vyžaduje."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -3474,6 +3480,12 @@ msgstr "Kalendáře a kontakty z jiného serveru: nenastaveno"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts wait until the mail server accepts the password they share with it."
+msgstr "Kalendáře a kontakty čekají, až poštovní server přijme heslo, které s ním sdílejí."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "Kalendáře a kontakty: nenastaveno"
 
@@ -3598,7 +3610,7 @@ msgid "Can't sign"
 msgstr "Nelze podepsat"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "Zrušit"
@@ -3922,6 +3934,12 @@ msgstr "Změnit nastavení účtu"
 msgid "Change email address"
 msgstr "Změnit e-mailovou adresu"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Change password"
+msgstr "Změnit heslo"
+
 #. interface
 #: crates/ui-egui/src/widgets.rs
 #, fuzzy
@@ -3933,6 +3951,12 @@ msgstr "Změnit barvu"
 #, fuzzy
 msgid "Change the name the folder pane shows for this shared mailbox, and its colour"
 msgstr "Změnit název, pod kterým podokno složek ukazuje tuto sdílenou poštovní schránku, a její barvu"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Change the server settings"
+msgstr "Změnit nastavení serverů"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4777,7 +4801,7 @@ msgid "Contacts that stay where they were, because they weren't moved to the ser
 msgstr "Kontakty, které zůstávají na svém místě, protože ještě nebyly přesunuty na server: {n}."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Continue"
 msgstr "Pokračovat"
@@ -5218,8 +5242,8 @@ msgstr "„{subject}“ se nepodařilo odeslat: {error}"
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "‚{subject}‘ se nepodařilo odeslat: {why}. Je zadržena ve složce Pošta k odeslání."
 
-#. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/mobile/src/mail_accounts.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send mail"
 msgstr "Poštu se nepodařilo odeslat"
@@ -6653,8 +6677,8 @@ msgstr "Poslat kalendář e-mailem"
 msgid "Email Message"
 msgstr "E-mailová zpráva"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Email address"
 msgstr "E-mailová adresa"
@@ -9477,6 +9501,12 @@ msgstr "Při odpovědi zahrnout původní zprávu"
 msgid "Incoming mail (IMAP)"
 msgstr "Příchozí pošta (IMAP)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Incoming mail server (IMAP)"
+msgstr "Server příchozí pošty (IMAP)"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9882,8 +9912,8 @@ msgstr "Jeho pošta se synchronizuje přes Microsoft Graph, bez poštovních ser
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
 #, fuzzy
-msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from Microsoft's servers, and you can add the account again later."
-msgstr "Jeho pošta v tomto telefonu a jeho přihlášení se odstraní. Ze serverů Microsoftu se nic neodstraní a účet můžete později přidat znovu."
+msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
+msgstr "Pošta účtu v tomto telefonu i jeho přihlášení se odeberou. Z poštovního serveru se nic neodstraní a účet můžete později znovu přidat."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -10265,6 +10295,12 @@ msgstr "Uchováváno jen v tomto počítači"
 #, fuzzy
 msgid "Kept on this computer only: invitations and repeating events aren't sent to the server yet"
 msgstr "Uchováváno jen v tomto počítači: pozvánky a opakované události se zatím na server neodesílají"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Kept only in this phone's secure store."
+msgstr "Uchovává se jen v zabezpečeném úložišti tohoto telefonu."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -10704,6 +10740,12 @@ msgstr "Hledám váš server Exchange…"
 msgid "Looking for your certificates and keys…"
 msgstr "Hledají se vaše certifikáty a klíče…"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Looking for your mail servers…"
+msgstr "Hledají se vaše poštovní servery…"
+
 #. interface
 #: crates/ui-egui/src/check_names.rs
 #, fuzzy
@@ -11046,6 +11088,12 @@ msgstr "MailCraft zatím nemohl uložit vaše poslední změny. Zkusí to znovu;
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
 msgstr "MailCraft nemohl odložit uloženou poštovní schránku, kterou nedokázal přečíst, takže se změny tentokrát neukládají. Uvolněte místo a aplikaci restartujte."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
+msgstr "MailCraft se k poštovním serverům nemohl přihlásit. Nic se neuložilo."
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -11075,6 +11123,12 @@ msgstr "MailCraft zatím nepřejmenovává ani nepřesouvá složky účtu JMAP:
 #, fuzzy
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft zatím nepodporuje POP. Použijte místo toho IMAP server svého poskytovatele (obvykle imap.<vaše doména>, port 993)."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft found no mail servers for this address and guessed the usual names. Check them with your provider before you sign in."
+msgstr "MailCraft pro tuto adresu nenašel žádné poštovní servery a odhadl obvyklé názvy. Než se přihlásíte, ověřte je u svého poskytovatele."
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
@@ -11183,6 +11237,12 @@ msgstr "MailCraft uchovává pravidla tohoto účtu v tomto počítači: pravidl
 #, fuzzy
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
 msgstr "MailCraft přesouvá poštu účtu JMAP jen mezi složkami, které má jeho server: další Odeslat/přijmout by ji vrátilo"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
+msgstr "MailCraft potřebuje heslo účtu {address}. Dokud ho nezadáte, nic se neodešle ani nepřijme."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -11831,7 +11891,7 @@ msgid "Microsoft Application ID"
 msgstr "ID aplikace Microsoft"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "Microsoft account"
 msgstr "Účet Microsoft"
@@ -11883,6 +11943,12 @@ msgstr "Microsoft osobnímu účtu (Outlook.com) nesděluje, kdy jsou ostatní z
 #, fuzzy
 msgid "Microsoft has no mailbox at this address"
 msgstr "Microsoft nemá na této adrese žádnou poštovní schránku"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
+msgid "Microsoft has the mail of this address, so you sign in on Microsoft's page."
+msgstr "Poštu této adresy má Microsoft, proto se přihlásíte na stránce Microsoftu."
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
@@ -13332,13 +13398,13 @@ msgid "No messages in this folder."
 msgstr "V této složce nejsou žádné zprávy."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages match."
 msgstr "Žádné zprávy neodpovídají."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages."
 msgstr "Žádné zprávy."
@@ -14446,12 +14512,6 @@ msgstr "Online archiv – {address}"
 msgid "Online meeting"
 msgstr "Online schůzka"
 
-#. what a command says
-#: crates/mobile/src/sync_api.rs
-#, fuzzy
-msgid "Only a Microsoft account signs in on the phone for now."
-msgstr "V telefonu se zatím přihlašuje jen účet Microsoft."
-
 #. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
@@ -15173,6 +15233,12 @@ msgstr "Další účty a V tomto počítači"
 msgid "Other addresses of this mailbox that its mail server lets it send from. They count as yours: a reply to mail sent to one is sent from it."
 msgstr "Další adresy této schránky, ze kterých ji poštovní server nechá odesílat. Počítají se jako vaše: odpověď na poštu poslanou na jednu z nich se odešle z ní."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Other mail account (IMAP)"
+msgstr "Jiný poštovní účet (IMAP)"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
 #, fuzzy
@@ -15215,6 +15281,12 @@ msgstr "Pošta k odeslání"
 msgid "Outgoing mail (SMTP)"
 msgstr "Odchozí pošta (SMTP)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Outgoing mail server (SMTP)"
+msgstr "Server odchozí pošty (SMTP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -15256,6 +15328,12 @@ msgstr "Oblíbené z Outlooku nelze pro tento účet zobrazit, takže se zobrazu
 #, fuzzy
 msgid "Outlook.com"
 msgstr "Outlook.com"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Outlook.com, Hotmail and Microsoft 365. You sign in on Microsoft's page."
+msgstr "Outlook.com, Hotmail a Microsoft 365. Přihlásíte se na stránce Microsoftu."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -15413,8 +15491,8 @@ msgstr "Část této zprávy digitálně podepsal(a) {signer}, ověřeno; zbytek
 msgid "Part of your mailbox is damaged"
 msgstr "Část vaší poštovní schránky je poškozená"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Password"
 msgstr "Heslo"
@@ -15750,6 +15828,12 @@ msgstr ""
 #, fuzzy
 msgid "Pop Out"
 msgstr "Otevřít samostatně"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Port"
+msgstr "Port"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -18739,6 +18823,12 @@ msgstr "Samostatné nastavení"
 msgid "September"
 msgstr "září"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Server"
+msgstr "Server"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -19459,6 +19549,12 @@ msgstr "Odhlásit se všude"
 msgid "Sign Out of Microsoft Everywhere"
 msgstr "Odhlásit se všude z Microsoftu"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Sign in"
+msgstr "Přihlásit se"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -19746,6 +19842,12 @@ msgstr "Přihlášení probíhá na stránce poskytovatele identity ve webovém 
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
 msgstr "Přihlašování se nečekaně zastavilo"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Signing in to your mail servers…"
+msgstr "Přihlašování k vašim poštovním serverům…"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21109,7 +21211,7 @@ msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see 
 msgstr "Název a logo UCS Labs jsou ochranné známky společnosti UCS Care Group Limited; viz TRADEMARKS.md."
 
 #. what a command says
-#: crates/mobile/src/sync_api.rs
+#: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
 #, fuzzy
 msgid "The account can't be signed in now."
 msgstr "Účet se teď nemůže přihlásit."
@@ -21138,8 +21240,8 @@ msgstr "Účet se nepodařilo přidat"
 msgid "The account couldn't be set up. Check the details, or type the server's address in Server settings."
 msgstr "Účet se nepodařilo nastavit. Zkontrolujte údaje, nebo zadejte adresu serveru v Nastavení serveru."
 
-#. what a command says
-#: crates/mobile/src/fetch.rs
+#. interface, what a command says
+#: crates/mobile/src/fetch.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The account has to be signed in again."
 msgstr "Účet se musí znovu přihlásit."
@@ -21617,6 +21719,18 @@ msgstr "Certifikát nevydala certifikační autorita, které tento počítač d�
 #, fuzzy
 msgid "The certificates and keys couldn't be looked for."
 msgstr "Certifikáty a klíče se nepodařilo vyhledat."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "The check of the mail servers couldn't be started."
+msgstr "Kontrolu poštovních serverů se nepodařilo spustit."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "The check of the mail servers stopped unexpectedly."
+msgstr "Kontrola poštovních serverů se nečekaně zastavila."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -22134,6 +22248,18 @@ msgstr "Logo je první obrázek podpisu: přidejte ho pomocí Vložit obrázek."
 msgid "The mail of this account is then downloaded again from Microsoft. The newest messages show within minutes; the rest follows in the background."
 msgstr "Pošta tohoto účtu se pak znovu stáhne od Microsoftu. Nejnovější zprávy se zobrazí během několika minut; zbytek následuje na pozadí."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "The mail server didn't accept this user name and password. Check them and try again."
+msgstr "Poštovní server toto uživatelské jméno a heslo nepřijal. Zkontrolujte je a zkuste to znovu."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
+msgstr "Poštovní server účtu {address} nedovolil MailCraftu přihlášení a neřekl, že je heslo nesprávné. Pokud jste ho změnili, zadejte nové."
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -22313,6 +22439,12 @@ msgstr "Zprávu se nepodařilo stáhnout. Zkuste to za několik minut znovu."
 #, fuzzy
 msgid "The message for your administrator could not be made."
 msgstr "Zprávu pro správce nešlo vytvořit."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "Zpráva má více částí, než MailCraft čte: některé soubory mohou chybět."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -22953,6 +23085,12 @@ msgstr "Server nepředal 1 zprávu ze složky „{name}“"
 msgid "The server didn't hand over {count} messages of \"{name}\""
 msgstr "Server nepředal zprávy ze složky „{name}“ (počet: {count})"
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+msgstr "Server neřekl, že je heslo nesprávné, proto si je MailCraft ponechá. Pokud jste ho změnili, zadejte nové. Pokud ne, zkuste to znovu."
+
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
 #, fuzzy
@@ -23018,6 +23156,12 @@ msgstr "Server je zaneprázdněn. Zkuste to za několik minut znovu."
 #, fuzzy
 msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
 msgstr "Server už online archiv nemá: změny v něm, které nedorazily na server, jsou ztraceny"
+
+#. what a command says
+#: crates/mobile/src/fetch.rs
+#, fuzzy
+msgid "The server of this account can't be searched from the phone yet."
+msgstr "Na serveru tohoto účtu zatím z telefonu nelze hledat."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23904,6 +24048,12 @@ msgstr "Tento účet nepoužívá přihlášení přes Google."
 msgid "This account doesn't send mail from MailCraft, so it can't unsubscribe by mail."
 msgstr "Tento účet neodesílá poštu z MailCraftu, takže se nemůže odhlásit z odběru e-mailem."
 
+#. what a command says
+#: crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "This account doesn't sign in on a page of its provider."
+msgstr "Tento účet se nepřihlašuje na stránce svého poskytovatele."
+
 #. interface
 #: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -23921,6 +24071,12 @@ msgstr "Tento účet nemá poštovní server, přes který by odpověď odeslal.
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "Tento účet nemá přihlášení přes Microsoft"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "This account is already on the phone."
+msgstr "Tento účet už v telefonu je."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24721,6 +24877,12 @@ msgid "This message has a warning about its sender: move it to Junk E-mail inste
 msgstr "U této zprávy je varování o odesílateli: místo odhlášení odběru ji přesuňte do Nevyžádané pošty."
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Tato zpráva má více částí, než MailCraft čte. Některé její soubory nebo text zde mohou chybět."
+
+#. interface
 #: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "This message has more recipients than MailCraft checks: only the first one was looked at."
@@ -24890,6 +25052,18 @@ msgstr "Tuto osobu se nepodařilo přečíst."
 #, fuzzy
 msgid "This phone"
 msgstr "Tento telefon"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
+#, fuzzy
+msgid "This phone keeps the newest mail. There is more on the mail server."
+msgstr "Tento telefon uchovává nejnovější poštu. Na poštovním serveru je další."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "This phone's secure store couldn't keep the password, so nothing was kept."
+msgstr "Zabezpečené úložiště tohoto telefonu nemohlo heslo uložit, proto se neuložilo nic."
 
 #. interface
 #: crates/ui-egui/src/reading/select.rs
@@ -25446,7 +25620,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Důvěryhodný certifikát (otisk SHA-256):"
 
 #. interface
-#: crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "Zkusit znovu"
@@ -25463,8 +25637,8 @@ msgstr "Zkusit znovu stáhnout obrázky"
 msgid "Try Signing In Again"
 msgstr "Zkusit se znovu přihlásit"
 
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "Zkusit znovu"
@@ -25571,6 +25745,24 @@ msgstr "Zadejte název serveru příchozí pošty"
 msgid "Type the outgoing server's password"
 msgstr "Zadejte heslo serveru odchozí pošty"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Type the password"
+msgstr "Zadat heslo"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Type the password again"
+msgstr "Zadejte heslo znovu"
+
+#. android, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "Type the password."
+msgstr "Zadejte heslo."
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -25588,6 +25780,12 @@ msgstr "Zadejte svou adresu. MailCraft najde vaše poštovní servery a způsob 
 #, fuzzy
 msgid "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
 msgstr "Zadejte svou e-mailovou adresu a MailCraft najde zbytek: Microsoft 365, Outlook.com, Google a další poskytovatele, nebo poštovní schránku jen v tomto zařízení"
+
+#. android, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "Type your whole e-mail address."
+msgstr "Zadejte celou svou e-mailovou adresu."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -26015,8 +26213,8 @@ msgstr "Použít místo toho vlastního zprostředkovatele identity…"
 msgid "Use {address}"
 msgstr "Použít {address}"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "User name"
 msgstr "Uživatelské jméno"
@@ -26321,6 +26519,12 @@ msgstr "Z čeho se skládá"
 msgid "What it opens to is larger than MailCraft keeps open at once."
 msgstr "To, co se po otevření zobrazí, je větší, než kolik MailCraft udrží otevřeného najednou."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "What kind of account is it?"
+msgstr "O jaký účet jde?"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -26462,6 +26666,12 @@ msgstr "Při otevření"
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
 msgstr "Když přihlášení tohoto účtu nemá oprávnění, MailCraft o něj požádá. Vypněte, aby se už nezeptal; Soubor › Informace › Zeptat se znovu se zeptá i tak."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "When you continue, MailCraft looks up the mail servers of the part after the @. The rest of your address isn't sent."
+msgstr "Až budete pokračovat, MailCraft vyhledá poštovní servery podle části za znakem @. Zbytek vaší adresy se neodesílá."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -26979,6 +27189,12 @@ msgstr "Tuto schůzku jste předběžně přijali."
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "Pracujete offline. Chcete-li se připojit, vypněte Pracovat offline (Odeslat / přijmout)."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Your address's domain names mail servers of another domain: {hosts}. Your password goes there. Sign in only if that is your provider."
+msgstr "Doména vaší adresy uvádí poštovní servery jiné domény: {hosts}. Vaše heslo se odešle tam. Přihlaste se, jen pokud je to váš poskytovatel."
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -27129,8 +27345,8 @@ msgstr "Vaše poštovní schránka odesílá automatické odpovědi. Kliknutím 
 msgid "Your mailbox was repaired"
 msgstr "Vaše poštovní schránka byla opravena"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Your name"
 msgstr "Vaše jméno"
@@ -34635,6 +34851,30 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "Say which: `newMail`, `reminders` (true or false)"
+#~ msgstr "Uveďte které: `newMail`, `reminders` (true nebo false)"
+
+#, fuzzy
+#~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
+#~ msgstr "Poštovní server účtu heslo nepřijal. Dokud ho nezadáte znovu, nic se neodesílá ani nepřijímá."
+
+#, fuzzy
+#~ msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
+#~ msgstr "Heslo k účtu {address} je třeba zadat znovu: poštovní server nepřijal to, které MailCraft měl."
+
+#, fuzzy
+#~ msgid "Add a Microsoft account to read your mail here."
+#~ msgstr "Přidejte účet Microsoft, abyste zde mohli číst poštu."
+
+#, fuzzy
+#~ msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from Microsoft's servers, and you can add the account again later."
+#~ msgstr "Jeho pošta v tomto telefonu a jeho přihlášení se odstraní. Ze serverů Microsoftu se nic neodstraní a účet můžete později přidat znovu."
+
+#, fuzzy
+#~ msgid "Only a Microsoft account signs in on the phone for now."
+#~ msgstr "V telefonu se zatím přihlašuje jen účet Microsoft."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."

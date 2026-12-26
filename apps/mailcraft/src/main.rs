@@ -1924,7 +1924,14 @@ fn main() -> eframe::Result {
         // (This copy runs from the data folder, not from where the installer put MailCraft.)
         let folders = mailcraft_control_key::settings_dir().filter(|_| prefs_enabled()).map(self_update::Folders::new);
         let code = match (self_update::Job::parse(&all), folders) {
-            (Some(job), Some(folders)) => self_update::finish(&job, &folders),
+            (Some(job), Some(folders)) => {
+                // Its own log, beside the installer's: the program's own log is another process's
+                // file, and nothing said here would be kept without one (#3045).
+                if let Some(Err(e)) = logger.map(|l| l.attach_dir(&folders.helper())) {
+                    log::warn!("the update has no log file: {e}");
+                }
+                self_update::finish(&job, &folders)
+            }
             _ => 2,
         };
         std::process::exit(code);
