@@ -1738,7 +1738,13 @@ impl<S: Read + Write> Imap<S> {
             | "CONTACTADMIN"
             | "AUTHORIZATIONFAILED"
             | "PRIVACYREQUIRED" => return ProtoError::SignInBusy(self.refusal(line)),
-            _ => return ProtoError::NotSignedIn(self.refusal(line)),
+            _ => {
+                // A NO that names no reason may be said of a good password (#2804): the account
+                // check must not name the sign-in command with it, only a BAD or a coded refusal
+                // does (#1289). Decided here, where the answer is read, not from the text.
+                self.refused = false;
+                return ProtoError::NotSignedIn(self.refusal(line));
+            }
         }
         self.password_refused = true;
         ProtoError::Auth(self.refusal(line))

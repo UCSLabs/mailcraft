@@ -221,9 +221,7 @@ mod native {
                 }
                 NetError::Proto(e) => e.said(),
                 NetError::Config(why) => why.clone(),
-                NetError::Refused { protocol, command, reason } => {
-                    said!("the server refused the {protocol} command {command}: {reason}", protocol, command, reason = Arg::said(reason.clone()))
-                }
+                NetError::Refused { protocol, command, reason } => refused_said(protocol, command, reason.clone()),
                 NetError::SignInCancelled => Text::verbatim("the sign-in was cancelled"),
                 NetError::SignInTimedOut => Text::verbatim("the sign-in wasn't finished in time"),
                 NetError::ConsentNeeded(text) => Text::verbatim(format!("permission is still to be given: {text}")),
@@ -317,14 +315,31 @@ mod native {
             )
         }
 
-        /// A [`ProtoError::Rejected`](mailcraft_proto::ProtoError::Rejected) that answered
-        /// `command`, as one that names it. Anything else is as it was.
+        /// The error with the `command` the server refused named in it. A plain
+        /// [`ProtoError::Rejected`](mailcraft_proto::ProtoError::Rejected) (a command refused before
+        /// the sign-in) becomes [`NetError::Refused`]. A sign-in command the server refused has
+        /// already been turned into [`ProtoError::NotSignedIn`] or [`ProtoError::SignInBusy`] (the
+        /// password was on the wire): its kind is kept, so the password gate and what is forgotten
+        /// still read it, and only its reason is wrapped, so the owner reads
+        /// "sign-in failed: the server refused the IMAP command LOGIN: …". Anything else, a wrong
+        /// password ([`ProtoError::Auth`]) included, is left as it was.
         fn naming(self, protocol: &'static str, command: Option<&'static str>) -> NetError {
+            use mailcraft_proto::ProtoError as P;
             match (self, command) {
-                (NetError::Proto(mailcraft_proto::ProtoError::Rejected(reason)), Some(command)) => NetError::Refused { protocol, command, reason },
+                (NetError::Proto(P::Rejected(reason)), Some(command)) => NetError::Refused { protocol, command, reason },
+                (NetError::Proto(P::NotSignedIn(reason)), Some(command)) => NetError::Proto(P::NotSignedIn(refused_said(protocol, command, reason))),
+                (NetError::Proto(P::SignInBusy(reason)), Some(command)) => NetError::Proto(P::SignInBusy(refused_said(protocol, command, reason))),
                 (other, _) => other,
             }
         }
+    }
+
+    /// The owner-facing wording for a refused command: the protocol, the command's fixed name
+    /// (never its arguments) and why. Shared by [`NetError::Refused`] and by a sign-in error that
+    /// keeps its kind but names the command in its reason, so both go through one translated
+    /// template (#1289).
+    fn refused_said(protocol: &'static str, command: &'static str, reason: Text) -> Text {
+        said!("the server refused the {protocol} command {command}: {reason}", protocol, command, reason = Arg::said(reason))
     }
 
     /// `text` with `secret` blanked out.

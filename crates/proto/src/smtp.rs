@@ -479,13 +479,19 @@ impl<S: Read + Write> Smtp<S> {
     /// A refused password. Only 535 says that the credentials are invalid (RFC 4954 §6). What else
     /// a server says no with (a mechanism it doesn't take, encryption it wants, a policy, too many
     /// tries) may be said of a good password, which is not to be forgotten over it (#2804).
-    fn password_refused(&self, reply: &Reply) -> ProtoError {
+    fn password_refused(&mut self, reply: &Reply) -> ProtoError {
         match self.refused(reply) {
             // (Said before the password went out, it is about something else.)
             ProtoError::Rejected(text) if reply.code == 535 && self.password_sent => ProtoError::Auth(text),
             // (A mechanism it doesn't know, 504, or encryption it wants, 530 and 538: not the password.)
             ProtoError::Rejected(text) if reply.class() == 4 || matches!(reply.code, 500..=504 | 530 | 538) => ProtoError::SignInBusy(text),
-            ProtoError::Rejected(text) => ProtoError::NotSignedIn(text),
+            ProtoError::Rejected(text) => {
+                // A 5xx other than the named ones above (535, and the 500-504/530/538 the server
+                // itself says are about the command, not the password) may be said of a good
+                // password (#2804), so the account check must not name a command with it (#1289).
+                self.refused = false;
+                ProtoError::NotSignedIn(text)
+            }
             other => other,
         }
     }
@@ -497,6 +503,9 @@ impl<S: Read + Write> Smtp<S> {
             334 => {
                 // Another question we have no answer to: cancel the exchange (RFC 4954 §4).
                 let _ = self.command("*");
+                // The server didn't refuse a command; we gave up. These are our own words, so no
+                // command is named with them (#1289).
+                self.refused = false;
                 Err(ProtoError::SignInBusy(said!("the server asked for more than a user name and password")))
             }
             _ => Err(self.password_refused(reply)),

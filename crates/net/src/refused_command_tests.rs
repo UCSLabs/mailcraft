@@ -106,38 +106,66 @@ fn check(smtp: bool, refuse: &'static str, offers: &'static str, answer: &str, s
     test_account(&account, PASSWORD).unwrap_err()
 }
 
+/// A command refused before the sign-in: plainly [`NetError::Refused`], no "sign-in failed" before it.
+fn assert_before_sign_in(error: &NetError, protocol: &str, command: &str, reason: &str) {
+    assert!(matches!(error, NetError::Refused { command: c, .. } if *c == command), "{error:?}");
+    assert_eq!(error.to_string(), format!("the server refused the {protocol} command {command}: {reason}"));
+}
+
+/// A sign-in command the server refused (not a wrong password): the sign-in kind is kept
+/// (`unclear_sign_in` is `Some`, so the password gate still reads it), and the command is named
+/// inside "sign-in failed: …". `busy` tells which kind (`SignInBusy` when the server named a
+/// transient code, else `NotSignedIn`).
+fn assert_sign_in_named(error: &NetError, protocol: &str, command: &str, reason: &str, busy: bool) {
+    assert_eq!(error.unclear_sign_in(), Some(!busy), "kind kept: {error:?}");
+    assert!(!error.is_refused_sign_in(), "not a wrong password: {error:?}");
+    assert_eq!(error.to_string(), format!("sign-in failed: the server refused the {protocol} command {command}: {reason}"));
+}
+
 #[test]
 fn a_refused_imap_command_is_named() {
-    // (The command refused, what the server offers, the command that is told.)
-    for (refuse, offers, security) in [
-        ("CAPABILITY", "", Security::None),
-        ("CAPABILITY", "", Security::StartTls),
-        ("LOGIN", "", Security::None),
-        ("AUTHENTICATE", "AUTH=PLAIN SASL-IR", Security::None),
-    ] {
-        let error = check(false, refuse, offers, "BAD invalid command", security);
-        assert_eq!(error.to_string(), format!("the server refused the IMAP command {refuse}: invalid command"), "{refuse} {security:?}");
+    // A command before the sign-in keeps the plain "the server refused …" wording.
+    for (refuse, security) in [("CAPABILITY", Security::None), ("CAPABILITY", Security::StartTls)] {
+        let error = check(false, refuse, "", "BAD invalid command", security);
+        assert_before_sign_in(&error, "IMAP", refuse, "invalid command");
     }
-    // A `NO` as well, where it isn't a refused password.
     let error = check(false, "CAPABILITY", "", "NO not now", Security::None);
-    assert_eq!(error.to_string(), "the server refused the IMAP command CAPABILITY: not now");
-    // And one to a sign-in that is only out of service for now.
+    assert_before_sign_in(&error, "IMAP", "CAPABILITY", "not now");
+
+    // A sign-in command (the password is on the wire) keeps its sign-in kind and reads
+    // "sign-in failed: the server refused …", so the owner still learns which command it was.
+    for (refuse, offers) in [("LOGIN", ""), ("AUTHENTICATE", "AUTH=PLAIN SASL-IR")] {
+        let error = check(false, refuse, offers, "BAD invalid command", Security::None);
+        assert_sign_in_named(&error, "IMAP", refuse, "invalid command", false);
+    }
+    // A sign-in only out of service for now is SignInBusy, still naming the command.
     let error = check(false, "LOGIN", "", "NO [UNAVAILABLE] not now", Security::None);
-    assert_eq!(error.to_string(), "the server refused the IMAP command LOGIN: [UNAVAILABLE] not now");
+    assert_sign_in_named(&error, "IMAP", "LOGIN", "[UNAVAILABLE] not now", true);
 }
 
 #[test]
 fn a_refused_smtp_command_is_named() {
+    // Before the sign-in: plain "the server refused …". (STARTTLS must be offered first, else a
+    // missing offer is its own error, not a refused command.)
     for (refuse, offers, security, answer) in [
         ("EHLO", "SIZE", Security::None, "421 invalid command"),
         ("HELO", "SIZE", Security::None, "500 invalid command"),
         ("STARTTLS", "STARTTLS", Security::StartTls, "502 invalid command"),
-        // (A temporary refusal of the sign-in: a permanent one is a refused password.)
-        ("AUTH", "AUTH PLAIN", Security::None, "454 invalid command"),
     ] {
         let error = check(true, refuse, offers, answer, security);
-        assert_eq!(error.to_string(), format!("the server refused the SMTP command {refuse}: {answer}"), "{refuse}");
+        assert_before_sign_in(&error, "SMTP", refuse, answer);
     }
+    // A temporary 4xx refusal of the sign-in: SignInBusy, naming AUTH.
+    let error = check(true, "AUTH", "AUTH PLAIN", "454 invalid command", Security::None);
+    assert_sign_in_named(&error, "SMTP", "AUTH", "454 invalid command", true);
+    // A 5xx the server itself says is about the command, not the password (500-504, 530, 538): named too.
+    let error = check(true, "AUTH", "AUTH PLAIN", "502 command not recognized", Security::None);
+    assert_sign_in_named(&error, "SMTP", "AUTH", "502 command not recognized", true);
+    // Another 5xx may be a wrong password (#2804): not named, said plainly.
+    let error = check(true, "AUTH", "AUTH PLAIN", "550 no", Security::None);
+    assert_eq!(error.unclear_sign_in(), Some(true), "NotSignedIn: {error:?}");
+    assert!(!error.is_refused_sign_in() && !error.to_string().contains("the server refused the"), "not named: {error}");
+    assert_eq!(error.to_string(), "sign-in failed: 550 no");
 }
 
 #[test]
@@ -157,14 +185,14 @@ fn a_refused_token_sign_in_is_named() {
 #[test]
 fn a_refused_later_line_of_a_sign_in_is_named_auth() {
     let error = check(true, "", "AUTH LOGIN", "454 invalid command", Security::None);
-    assert_eq!(error.to_string(), "the server refused the SMTP command AUTH: 454 invalid command");
+    assert_sign_in_named(&error, "SMTP", "AUTH", "454 invalid command", true);
 }
 
 #[test]
 fn a_refused_fallback_to_login_is_named_login() {
     // Without SASL-IR the refusal comes before the password goes out, so LOGIN is tried.
     let error = check(false, "AUTHENTICATE LOGIN", "AUTH=PLAIN", "BAD invalid command", Security::None);
-    assert_eq!(error.to_string(), "the server refused the IMAP command LOGIN: invalid command");
+    assert_sign_in_named(&error, "IMAP", "LOGIN", "invalid command", false);
 }
 
 #[test]
@@ -172,6 +200,9 @@ fn a_refused_sign_in_never_shows_the_password() {
     let base64 = mailcraft_charset::base64::STANDARD.encode(format!("\0ada\0{PASSWORD}"));
     // (A server that writes back the secrets it was sent: LOGIN sends the password, PLAIN both.)
     let (login, plain) = (PASSWORD.to_string(), format!("{PASSWORD} {base64}"));
+    // (The last column: the sign-in command named in the message, or `None` when none is. A `BAD`
+    // and a coded refusal (`[UNAVAILABLE]`, SMTP 454) name the command; a plain `NO` and a wrong
+    // password (`535`) do not, since many servers answer a wrong password with a bare `NO` (#1289).)
     for (smtp, refuse, offers, status, command) in [
         (false, "LOGIN", "", "NO", None),
         (false, "LOGIN", "", "BAD", Some("LOGIN")),
@@ -186,15 +217,93 @@ fn a_refused_sign_in_never_shows_the_password() {
         for private in [PASSWORD, base64.as_str(), "ada"] {
             assert!(!said.contains(private), "{refuse} {status}: {said}");
         }
+        let protocol = if smtp { "SMTP" } else { "IMAP" };
         match command {
+            // A named sign-in refusal (a BAD, or a coded/4xx answer): its kind is kept, and the
+            // command is named with the password behind it blanked, so secret hiding reaches the
+            // wrapped text.
             Some(command) => {
-                assert!(matches!(&error, NetError::Refused { command: told, .. } if *told == command), "{error:?}");
-                assert!(!error.is_refused_sign_in());
+                assert!(error.unclear_sign_in().is_some() && !error.is_refused_sign_in(), "{status}: {error:?}");
+                assert!(error.to_string().starts_with(&format!("sign-in failed: the server refused the {protocol} command {command}:")), "{error}");
             }
-            // A refused password stays one, so the window keeps its advice for it.
-            None => assert!(error.is_refused_sign_in(), "{error:?}"),
+            // A plain NO (which may be a wrong password, #2804) and a permanent 535 name no command:
+            // the server's reason is said plainly. Naming one would make this row read a command.
+            None => {
+                assert!(!error.to_string().contains("the server refused the"), "not named: {status}: {error}");
+                // 535 is still a refused password, so the window keeps its app-password advice. A
+                // plain NO is the one that no longer is, since #2804 keeps the password over it.
+                if status == "535" {
+                    assert!(error.is_refused_sign_in(), "{status}: {error:?}");
+                }
+            }
         }
     }
+}
+
+#[test]
+fn a_plain_no_to_login_stays_not_signed_in() {
+    // A `NO` that names no reason is not treated as a wrong password (#2804): the kind stays
+    // `NotSignedIn`, so the password is kept. Many servers answer a wrong password this way, so it
+    // is not named; the owner reads the server's words plainly (#1289).
+    let error = check(false, "LOGIN", "", "NO please try later", Security::None);
+    assert_eq!(error.unclear_sign_in(), Some(true), "NotSignedIn kept: {error:?}");
+    assert!(!error.is_refused_sign_in(), "{error:?}");
+    assert_eq!(error.to_string(), "sign-in failed: please try later");
+}
+
+#[test]
+fn a_connection_cut_after_the_password_names_no_command() {
+    // The server takes the password then drops the connection: no command was refused, so the
+    // sign-in error (`SignInBusy`) names none and is left as it was.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        if let Ok((stream, _)) = listener.accept() {
+            let mut reader = BufReader::new(stream);
+            write(&mut reader, "* OK ready");
+            // Answer CAPABILITY, read the line that carries the password, then drop the socket.
+            while let Some(line) = read(&mut reader) {
+                if line.contains("CAPABILITY") {
+                    write(&mut reader, "* CAPABILITY IMAP4rev1");
+                    write(&mut reader, &format!("{} OK done", line.split(' ').next().unwrap_or_default()));
+                } else {
+                    return;
+                }
+            }
+        }
+    });
+    let error = test_account(&account(Some(port), None, Security::None), PASSWORD).unwrap_err();
+    assert_eq!(error.unclear_sign_in(), Some(false), "SignInBusy from a cut connection: {error:?}");
+    assert!(!error.to_string().contains("the server refused the"), "names no command: {error}");
+    assert!(!error.to_string().contains(PASSWORD), "{error}");
+}
+
+#[test]
+fn an_over_asking_sign_in_names_no_command() {
+    // The server keeps asking after the password (an extra SASL challenge). We give up and the
+    // message is our own words: the server refused nothing, so no command is named with them (#1289).
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        if let Ok((stream, _)) = listener.accept() {
+            let mut reader = BufReader::new(stream);
+            write(&mut reader, "220 ready");
+            while let Some(line) = read(&mut reader) {
+                if line.starts_with("EHLO") {
+                    write(&mut reader, "250-mx.example.org\r\n250 AUTH PLAIN");
+                } else if line.starts_with("AUTH") {
+                    write(&mut reader, "334 give me more"); // over-ask instead of 235/535
+                } else {
+                    // The client's "*" cancellation, or anything else.
+                    write(&mut reader, "501 cancelled");
+                }
+            }
+        }
+    });
+    let error = test_account(&account(None, Some(port), Security::None), PASSWORD).unwrap_err();
+    assert_eq!(error.unclear_sign_in(), Some(false), "SignInBusy from an over-ask: {error:?}");
+    assert!(!error.to_string().contains("the server refused the"), "names no command: {error}");
+    assert!(error.to_string().contains("more than a user name and password"), "our own words: {error}");
 }
 
 #[test]
