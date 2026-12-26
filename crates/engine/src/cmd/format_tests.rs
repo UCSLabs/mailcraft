@@ -1569,3 +1569,19 @@ fn a_refused_cut_keeps_the_last_copys_pictures_and_an_account_or_mailbox_gone_fo
     run(&mut s, "account.remove", json!({"id": account}));
     assert_eq!(kept(&s), 0);
 }
+
+/// Into a plain-text message, a picture another message copied is described as the HTML has it,
+/// never as a later copy of the same name is.
+#[test]
+fn an_older_copy_pasted_into_a_plain_message_is_described_in_its_own_words() {
+    let mut s = session();
+    with_picture(&mut s, 1, "Company logo");
+    let first = run(&mut s, "edit.copy", json!({"from": 5, "to": 6}));
+    with_picture(&mut s, 1, "Unannounced");
+    run(&mut s, "edit.copy", json!({"from": 5, "to": 6}));
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example"}));
+    run(&mut s, "compose.formatPlain", json!({}));
+    run(&mut s, "compose.select", json!({"from": 0}));
+    run(&mut s, "edit.paste", json!({"html": first["html"]}));
+    assert!(compose(&s).body.plain().starts_with("[Company logo]"), "{:?}", compose(&s).body.plain());
+}

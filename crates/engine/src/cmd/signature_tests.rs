@@ -2040,3 +2040,17 @@ fn another_mailbox_closes_the_open_signature_and_forgets_the_last_copy() {
     run(&mut s, "file.new", json!({"discard": true}));
     assert!(s.signature_edit.is_none() && s.copied.pictures.is_empty());
 }
+
+/// A logo copied in the open signature is still its own once the signature is renamed: pasted, it
+/// is shown again as the signature has it now.
+#[test]
+fn a_logo_copied_before_the_open_signature_is_renamed_is_still_its_own() {
+    let mut s = session();
+    let id = open_with_logo(&mut s);
+    let copied = run(&mut s, "edit.copy", json!({"from": 0, "to": 1}));
+    run(&mut s, "signature.picture.set", json!({"id": id, "alt": "Lumen logo"}));
+    run(&mut s, "signature.rename", json!({"name": "Standard", "to": "Work"}));
+    run(&mut s, "compose.select", json!({"from": 1}));
+    run(&mut s, "edit.paste", json!({"html": copied["html"], "text": copied["text"]}));
+    assert_eq!(open_pictures(&s), [id, id]);
+}

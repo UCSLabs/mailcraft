@@ -270,8 +270,13 @@ fn rename(s: &mut Session, v: &Value) -> CmdResult {
     let found =
         s.mailbox.signatures.iter_mut().find(|x| x.name.eq_ignore_ascii_case(&from)).ok_or_else(|| failed!("no signature named \"{from}\"", from))?;
     found.name = to.clone();
+    let place = super::format::place(s);
     if let Some(e) = s.signature_edit.as_mut().filter(|e| e.signature.name.eq_ignore_ascii_case(&from)) {
         e.signature.name = to.clone();
+        // (A copy made in it is still its own.)
+        if s.copied.from == place {
+            s.copied.from = super::format::place(s);
+        }
     }
     for a in s.mailbox.accounts.iter_mut().filter(|a| a.kind != AccountKind::Unknown) {
         let reply = a.reply_signature().to_string();

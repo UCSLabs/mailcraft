@@ -652,7 +652,7 @@ fn held(s: &Session) -> (&'static str, &[Picture], usize) {
 
 /// The text being edited, as a copy made in it is known by ([`Copied::from`]): the message being
 /// written, or the open signature by its name.
-fn place(s: &Session) -> String {
+pub(super) fn place(s: &Session) -> String {
     match (&s.signature_edit, &s.compose) {
         (Some(e), _) => format!("sig-{}", e.signature.name),
         (None, Some(c)) => format!("pic-{}", c.id),
@@ -885,7 +885,10 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
                         return None;
                     }
                     let n = u32::try_from(described.len()).ok();
-                    described.push(super::compose::said(&named_by(img).map_or_else(|| img.alt.clone(), |(_, _, alt, _)| alt)));
+                    // (One of the last copy as the HTML describes it, which may be an older copy's of the
+                    // same name: never in words that are nowhere in what is pasted.)
+                    let alt = named_by(img).filter(|(mine, ..)| *mine).map_or_else(|| img.alt.clone(), |(_, _, alt, _)| alt);
+                    described.push(super::compose::said(&alt));
                     return n;
                 }
                 let id = match (&img.data, keeper.as_mut()) {
