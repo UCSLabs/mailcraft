@@ -1008,6 +1008,12 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
         }
         return Err(format!("The sign-in for {} has run out. Use Send/Receive to sign in again.", request.email));
     }
+    // Google Calendar's "Turn On": the calendar alone on Google's page, which keeps what was
+    // granted before, so the tokens that come back are good for the mail too.
+    if request.calendar_only && request.oauth.provider == mailcraft_model::OAuthProvider::Google {
+        let calendar = Endpoints { scope: mailcraft_net::oauth::google_calendar_alone_scope(), ..Endpoints::of(&request.oauth) };
+        return on_the_page(&calendar);
+    }
     if request.mail_only {
         // Without the calendar and contacts along: for when the provider's page won't have both.
         let mail = Endpoints { consent: String::new(), fewer: String::new(), lesser: String::new(), ..Endpoints::of(&request.oauth) };
@@ -1666,11 +1672,20 @@ fn services(
         dav: Some(Box::new(move |job: mailcraft_ui_egui::DavJob| {
             background(&dav_ctx, "calendar server", move || {
                 let passwords = job.passwords;
-                let (download, certificate) = mailcraft_net::dav::look(&job.ask, &|origin: &str| passwords.get(origin).cloned());
+                let lookup = |origin: &str| passwords.get(origin).cloned();
+                // (Google Calendar's: the account's Google token, to Google's CalDAV service alone,
+                // renewed first when the window had none at hand.)
+                let (download, certificate, renewed) = match job.google {
+                    Some(google) => google_calendar_read(&job.ask, google),
+                    None => {
+                        let (download, certificate) = mailcraft_net::dav::look_signed(&job.ask, mailcraft_net::dav::Sign::Passwords(&lookup));
+                        (download, certificate, None)
+                    }
+                };
                 if certificate.is_some() {
                     log::warn!("a calendar server's certificate isn't one the system or the owner trusts");
                 }
-                mailcraft_ui_egui::DavDone { download }
+                mailcraft_ui_egui::DavDone { download, renewed }
             })
         })),
         // Find in File › Info › Calendars and Contacts: the search, on the owner's click, asking
@@ -1814,6 +1829,48 @@ fn app_icon() -> Option<egui::IconData> {
 }
 
 /// The commit the build came from (short), or `dev`.
+/// Google Calendar's read: with the access token the window had, or with one renewed from the
+/// account's refresh token first (handed back, so that the window holds it). A renewed sign-in
+/// that doesn't allow the calendars asks the owner to sign in again; nothing is sent to Google's
+/// calendar service then. Nothing of a token is logged.
+fn google_calendar_read(
+    ask: &mailcraft_model::DavAsk,
+    google: mailcraft_ui_egui::GoogleSign,
+) -> (mailcraft_model::DavDownload, Option<mailcraft_net::CertificateProblem>, Option<mailcraft_model::sync::Tokens>) {
+    use mailcraft_net::dav::{Sign, look_signed};
+    if !google.access.is_empty() {
+        let (download, certificate) = look_signed(ask, Sign::Token(&google.access));
+        return (download, certificate, None);
+    }
+    let failed = |problem| mailcraft_model::DavDownload {
+        account: ask.account,
+        email: ask.email.clone(),
+        server: ask.server.clone(),
+        generation: ask.generation,
+        problem,
+        ..Default::default()
+    };
+    let endpoints = mailcraft_net::oauth::Endpoints::of(&google.oauth);
+    match mailcraft_net::oauth::refresh_google_at(&endpoints, &google.oauth, &google.client_secret, &google.refresh) {
+        Ok(tokens) if !mailcraft_model::dav_google::calendar_granted(&tokens.granted_scope) => {
+            log::info!("calendar server: the renewed Google sign-in doesn't allow the calendar");
+            (failed(mailcraft_model::DavProblem::SignInAgain), None, Some(tokens))
+        }
+        Ok(tokens) => {
+            let (download, certificate) = look_signed(ask, Sign::Token(&tokens.access));
+            (download, certificate, Some(tokens))
+        }
+        Err(e) if e.is_refused_sign_in() || e.is_revoked_google_refresh() => {
+            log::info!("calendar server: Google refused to renew the sign-in");
+            (failed(mailcraft_model::DavProblem::SignInAgain), None, None)
+        }
+        Err(_) => {
+            log::info!("calendar server: Google's sign-in server couldn't be reached");
+            (failed(mailcraft_model::DavProblem::Unreachable), None, None)
+        }
+    }
+}
+
 fn build_sha() -> &'static str {
     option_env!("MAILCRAFT_BUILD_SHA").map(|s| s.get(..8).unwrap_or(s)).unwrap_or("dev")
 }
@@ -2153,6 +2210,11 @@ fn main() -> eframe::Result {
                 // Calendar servers (#209), a preview: read unless `MAILCRAFT_DAV=0`; changes go up
                 // only with `MAILCRAFT_DAV=1`, while that is being built.
                 session.switch_dav(std::env::var("MAILCRAFT_DAV").ok().as_deref());
+                // Google's sign-in page asks for the calendar beside the mail only in a
+                // development build or with `MAILCRAFT_DAV=1`, until Google Calendar ships: a
+                // release build asks for the mail alone.
+                let dav_on = std::env::var("MAILCRAFT_DAV").ok().is_some_and(|v| v.trim() == "1");
+                mailcraft_net::oauth::ask_google_calendar(session.dav_enabled && (build_sha() == "dev" || dav_on));
                 // A run that keeps its mailbox and its settings keeps downloaded pictures too.
                 let kept_pictures = if kept && !sample && prefs_enabled() { keep_pictures() } else { None };
                 let mut services = services(file_dialog, ctx.clone(), kept_pictures, host_updates.as_ref());

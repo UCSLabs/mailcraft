@@ -1827,6 +1827,11 @@ msgstr "Lesen der Kalender anderer Personen erlauben"
 msgid "Allow Sending from Shared Mailboxes"
 msgstr "Senden aus freigegebenen Postfächern zulassen"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Allow the Calendar…"
+msgstr "Kalender erlauben…"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
 msgid "Allowed"
@@ -7993,6 +7998,31 @@ msgid "Google (built in)"
 msgstr "Google (integriert)"
 
 #. command label
+#: crates/engine/src/cmd/dav_account.rs
+msgid "Google Calendar"
+msgstr "Google Kalender"
+
+#. interface
+#: crates/ui-egui/src/dav_job.rs
+msgid "Google Calendar of {account} needs you to sign in again and allow the calendar: File › Info, Google Calendar, Sign In Again."
+msgstr "Google Kalender von {account} verlangt eine erneute Anmeldung, die den Kalender erlaubt: Datei › Informationen, Google Kalender, Erneut anmelden."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Google Calendar: off"
+msgstr "Google Kalender: aus"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Google Calendar: off (not allowed when you signed in)"
+msgstr "Google Kalender: aus (bei der Anmeldung nicht erlaubt)"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Google Calendar: on"
+msgstr "Google Kalender: ein"
+
+#. command label
 #: crates/ui-egui/src/lib.rs
 msgid "Google Desktop Application ID"
 msgstr "Google Desktop-Anwendungs-ID"
@@ -8038,6 +8068,11 @@ msgstr "Google hat nicht zu MailCraft zurückgeleitet. Wenn Sie den Fehler 403 o
 #, fuzzy
 msgid "Google didn't accept the password. An account with 2-Step Verification needs an app password: make one on Google's App passwords page, then paste it here in place of your usual password."
 msgstr "Google hat das Kennwort nicht akzeptiert. Ein Konto mit Bestätigung in zwei Schritten braucht ein App-Passwort: Erstellen Sie eines auf der Google-Seite „App-Passwörter“ und fügen Sie es hier anstelle Ihres üblichen Kennworts ein."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Google needs you to sign in again and allow the calendar."
+msgstr "Google verlangt eine erneute Anmeldung, die den Kalender erlaubt."
 
 #. interface
 #: crates/ui-egui/src/account_setup/help.rs
@@ -15396,6 +15431,11 @@ msgid "Read the Favorites from Outlook again now"
 msgstr "Favoriten jetzt erneut aus Outlook lesen"
 
 #. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Read this account's Google Calendar with its Google sign-in"
+msgstr "Den Google Kalender dieses Kontos mit seiner Google-Anmeldung lesen"
+
+#. interface
 #: crates/ui-egui/src/dialogs.rs
 msgid "Read with {owner}'s sign-in, for as long as you keep it: the person has to have shared their calendar with you. It is kept on this computer only: it won't appear in Outlook or on your other devices. Microsoft asks you once to let MailCraft read other people's calendars."
 msgstr "Mit der Anmeldung von {owner} lesen, solange Sie den Kalender geöffnet lassen: Die betreffende Person muss ihren Kalender für Sie freigegeben haben. Der Kalender wird nur auf diesem Computer gespeichert und erscheint weder in Outlook noch auf Ihren anderen Geräten. Microsoft fragt Sie einmalig, ob MailCraft Kalender anderer Personen lesen darf."
@@ -18688,6 +18728,11 @@ msgstr "Melden Sie sich zuerst bei {owner} an (Senden/Empfangen) und fügen Sie 
 msgid "Sign in with Google"
 msgstr "Mit Google anmelden"
 
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Sign in with Google for the calendar alone"
+msgstr "Bei Google nur für den Kalender anmelden"
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
 msgid "Sign in with Microsoft"
@@ -19356,6 +19401,11 @@ msgstr "Öffnen abbrechen; das bereits geöffnete Postfach bleibt geöffnet"
 #, fuzzy
 msgid "Stop processing more rules"
 msgstr "Keine weiteren Regeln anwenden"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Stop reading this account's Google Calendar. Nothing is removed from Google."
+msgstr "Den Google Kalender dieses Kontos nicht mehr lesen. Bei Google wird nichts entfernt."
 
 #. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs
@@ -22831,6 +22881,11 @@ msgid "This account doesn't sign in on a page of its provider."
 msgstr "Dieses Konto wird nicht auf einer Seite seines Anbieters angemeldet."
 
 #. interface
+#: crates/ui-egui/src/lib.rs
+msgid "This account doesn't sign in with Google"
+msgstr "Dieses Konto meldet sich nicht mit Google an"
+
+#. interface
 #: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "This account doesn't sign in with Microsoft"
@@ -23373,6 +23428,11 @@ msgstr "Dies ist nicht die Besprechung einer anderen Person: Eine Nachricht kann
 #, fuzzy
 msgid "This isn't an online meeting."
 msgstr "Dies ist keine Onlinebesprechung."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "This isn't for the account's Google Calendar: turn that on in File › Info. Type the addresses of another server that keeps calendars or contacts for you."
+msgstr "Dies ist nicht für den Google Kalender des Kontos: Den schalten Sie unter Datei › Informationen ein. Geben Sie die Adressen eines anderen Servers ein, der Kalender oder Kontakte für Sie aufbewahrt."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -24361,6 +24421,16 @@ msgstr "Di."
 #, fuzzy
 msgid "Tuesday"
 msgstr "Dienstag"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Turn Off"
+msgstr "Ausschalten"
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+msgid "Turn On"
+msgstr "Einschalten"
 
 #. interface
 #: crates/ui-egui/src/attachment_preview.rs
@@ -28068,6 +28138,11 @@ msgstr "nur ein Exchange-Server-Konto hat hier ein Onlinearchiv"
 msgid "only an IMAP account sends from other addresses"
 msgstr "nur ein IMAP-Konto sendet von anderen Adressen"
 
+#. what a command says
+#: crates/engine/src/cmd/dav_account.rs
+msgid "only an account that signs in with Google has Google Calendar"
+msgstr "nur ein Konto, das sich mit Google anmeldet, hat einen Google Kalender"
+
 #. why a command can't run
 #: crates/engine/src/gmail.rs
 msgid "only mail in a Gmail account's Inbox is in one of Gmail's categories"
@@ -28678,6 +28753,11 @@ msgstr "das Konto ist nicht angemeldet: Klicken Sie auf „Senden/Empfangen“, 
 #, fuzzy
 msgid "the account {name} is the online archive of is gone"
 msgstr "das Konto {name}, dessen Onlinearchiv dies ist, gibt es nicht mehr"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_account.rs
+msgid "the account's address isn't one Google Calendar can be found at"
+msgstr "unter der Adresse des Kontos ist kein Google Kalender zu finden"
 
 #. interface
 #: crates/ui-egui/src/jmap_mail.rs
@@ -30254,6 +30334,11 @@ msgstr "dieses Konto darf es nicht speichern"
 #, fuzzy
 msgid "this account sends no mail, so a message can't wait for a time: send it now, or save it as a draft"
 msgstr "dieses Konto sendet keine Post, daher kann eine Nachricht nicht auf eine Zeit warten: sofort senden oder als Entwurf speichern"
+
+#. what a command says
+#: crates/engine/src/cmd/dav_sync.rs
+msgid "this account's calendars aren't Google Calendar's"
+msgstr "die Kalender dieses Kontos sind nicht die von Google Kalender"
 
 #. what a command says
 #: crates/engine/src/cmd/category.rs

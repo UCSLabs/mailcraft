@@ -560,6 +560,7 @@ pub(crate) fn status(app: &MailApp, a: &Account) -> Option<String> {
         // (File › Info's own line asks for a password nothing here has.)
         Some(DavProblem::NeedsPassword) if !app.dav_origins_wanting_password(a.id).is_empty() => return None,
         Some(DavProblem::NeedsPassword | DavProblem::WrongPassword | DavProblem::UnsupportedSignIn) => tl!("The server wouldn't sign in."),
+        Some(DavProblem::SignInAgain) => tl!("Google needs you to sign in again and allow the calendar."),
         Some(DavProblem::Certificate) => tl!("The server's certificate isn't trusted, so nothing was sent to it."),
         Some(DavProblem::Unreachable | DavProblem::Busy) => tl!("The server couldn't be reached. MailCraft tries again later."),
         Some(DavProblem::NotCalendarServer) => {
@@ -809,12 +810,100 @@ fn is_google(a: &Account) -> bool {
 /// Google one's can't, and a Microsoft sign-in's, an Exchange server's and a JMAP account's come
 /// another way. The calendars it is given here are on another server. `None` for any other account.
 pub(crate) fn own_calendars_elsewhere(a: &Account) -> Option<&'static str> {
+    // (One that signs in with Google has Google Calendar's own line in File › Info, read with its
+    // sign-in; a password-signed one's can't be, since a password never goes to Google.)
+    if signs_in_with_google(a) {
+        return Some(tl!(
+            "This isn't for the account's Google Calendar: turn that on in File › Info. Type the addresses of another server that keeps calendars or contacts for you."
+        ));
+    }
     if is_google(a) {
         return Some(tl!("Google's calendars and contacts can't be read this way. Type the addresses of another server that keeps some for you."));
     }
     let another_way =
         a.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft) || matches!(a.kind, AccountKind::Exchange | AccountKind::Jmap);
     another_way.then(|| tl!("This isn't for the account's own calendars. Type the address of another server that keeps calendars for you."))
+}
+
+/// Whether the account signs in with Google: its calendars are Google Calendar's, never a server
+/// typed here (a password never goes to Google).
+fn signs_in_with_google(a: &Account) -> bool {
+    a.kind == AccountKind::Imap && a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Google)
+}
+
+/// A Google account's line in File › Info: Google Calendar on or off, how the last read went, and
+/// a sign-in for the calendar alone when the account's sign-in doesn't allow it. On, but with a
+/// sign-in that left the calendar out (the owner unticked it on Google's page), it shows as off:
+/// the mail goes on, and "Turn On" asks Google for the calendar alone.
+fn google_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) {
+    let set = a.google_calendar();
+    // (What the window's sign-in for the account says; none held yet is taken to allow it, and the
+    // job finds out at its first read.)
+    let held = app.tokens.get(&a.id).filter(|tokens| !tokens.someone_else(&a.email, a.login()));
+    let allowed = held.is_none_or(|tokens| mailcraft_model::dav_google::calendar_granted(&tokens.granted_scope));
+    let on = set && allowed;
+    let wants_sign_in = on && app.dav_trouble(a.id) == Some(DavProblem::SignInAgain);
+    let status = if on { status(app, a) } else { None };
+    ui.horizontal(|ui| {
+        ui.add_space(36.0);
+        let line = if on {
+            tl!("Google Calendar: on")
+        } else if set {
+            tl!("Google Calendar: off (not allowed when you signed in)")
+        } else {
+            tl!("Google Calendar: off")
+        };
+        ui.label(egui::RichText::new(line).font(regular(11.5)).color(t.text_dim));
+        let (link, hover) = if on {
+            (tl!("Turn Off"), tl!("Stop reading this account's Google Calendar. Nothing is removed from Google."))
+        } else {
+            (tl!("Turn On"), tl!("Read this account's Google Calendar with its Google sign-in"))
+        };
+        if ui.link(link).on_hover_text(hover).clicked() {
+            turn_google_calendar(app, a.id, !on, set, allowed);
+        }
+        // (Set up, but not allowed: it can still be put away without asking Google first.)
+        if set
+            && !on
+            && ui.link(tl!("Turn Off")).on_hover_text(tl!("Stop reading this account's Google Calendar. Nothing is removed from Google.")).clicked()
+        {
+            turn_google_calendar(app, a.id, false, set, allowed);
+        }
+        if wants_sign_in
+            && ui.link(tl!("Allow the Calendar…")).on_hover_text(tl!("Sign in with Google for the calendar alone")).clicked()
+            && let Err(e) = app.google_calendar_sign_in(a.id)
+        {
+            app.status(e);
+        }
+    });
+    if let Some(status) = status {
+        ui.horizontal(|ui| {
+            ui.add_space(36.0);
+            ui.label(egui::RichText::new(status).font(regular(11.5)).color(t.text_dim));
+        });
+    }
+    ui.add_space(4.0);
+}
+
+/// Google Calendar's "Turn On" and "Turn Off". On asks Google, on its page, for what is missing
+/// and nothing else: the calendar alone, when the account's sign-in doesn't allow it.
+pub(crate) fn turn_google_calendar(app: &mut MailApp, account: Id, on: bool, set: bool, allowed: bool) {
+    if !(on && set) {
+        match app.execute("account.googleCalendar", json!({"id": account, "on": on})) {
+            // (Read right away, rather than at the job's next turn; what was lost is said.)
+            Ok(said) => {
+                app.dav.next = 0.0;
+                say_lost(app, &said);
+            }
+            Err(e) => return app.status(e),
+        }
+    }
+    if on
+        && !allowed
+        && let Err(e) = app.google_calendar_sign_in(account)
+    {
+        app.status(e);
+    }
 }
 
 /// The account's line in File › Info: where its calendars and contacts are and how the last read
@@ -835,6 +924,14 @@ pub(crate) fn info_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, a: &Account) 
     }
     if !app.session.dav_enabled || !may_have(a) {
         return;
+    }
+    // (A Google account whose calendars the owner set up on another server keeps that server's
+    // line, with its way to change it; one with none set up keeps its way to set one up.)
+    if signs_in_with_google(a) && a.dav.as_ref().is_none_or(|d| d.google) {
+        google_row(app, ui, t, a);
+        if a.dav.is_some() {
+            return;
+        }
     }
     let status = status(app, a);
     ui.horizontal(|ui| {

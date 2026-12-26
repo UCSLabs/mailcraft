@@ -174,6 +174,7 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("account.oauthRestoreDefaults", r#"{"id": $account}"#, Setup::None),
     ("account.davSet", r#"{"id": $account, "calendarHomes": ["https://dav.example.org/cal/"]}"#, Setup::None),
     ("account.davOff", r#"{"id": $account}"#, Setup::None),
+    ("account.googleCalendar", r#"{"id": $account, "on": true}"#, Setup::None),
     ("account.graphSwitch", r#"{"account": $account}"#, Setup::None),
     ("account.addSharedMailbox", r#"{"address": "shared@example.org"}"#, Setup::None),
     ("account.archive.hide", r#"{"account": $account}"#, Setup::None),

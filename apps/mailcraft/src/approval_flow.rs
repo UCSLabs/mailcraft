@@ -86,6 +86,7 @@ fn settings() -> OAuth {
 
 fn sign_in_request(cancel: &Arc<AtomicBool>) -> SignInRequest {
     SignInRequest {
+        calendar_only: false,
         account: 0,
         oauth: settings(),
         email: "avery@lumen.example".into(),

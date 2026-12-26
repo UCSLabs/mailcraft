@@ -126,6 +126,39 @@ const GOOGLE_TOKEN: &str = mailcraft_model::oauth::GOOGLE_TOKEN;
 const GOOGLE_SCOPE: &str = mailcraft_model::oauth::GOOGLE_SCOPE;
 /// Where Google revokes a refresh token (RFC 7009): the one address a revocation goes to.
 const GOOGLE_REVOKE: &str = mailcraft_model::oauth::GOOGLE_REVOKE;
+/// Whether a Google sign-in's page asks for the calendars too ([`ask_google_calendar`]).
+static GOOGLE_CALENDAR: AtomicBool = AtomicBool::new(false);
+
+/// Have Google sign-ins ask for the calendars beside the mail
+/// ([`mailcraft_model::dav_google::GOOGLE_CALENDAR_SCOPE`]), for Google Calendar over CalDAV: set
+/// by the host while that ships switched off (`MAILCRAFT_DAV=1`), so that nobody is asked for a
+/// permission nothing uses. Google's page may let the owner leave it out: the mail goes on
+/// without it ([`mailcraft_model::dav_google::calendar_granted`] says which was given).
+pub fn ask_google_calendar(on: bool) {
+    GOOGLE_CALENDAR.store(on, Ordering::Relaxed);
+}
+
+/// Whether Google sign-ins ask for the calendars beside the mail ([`ask_google_calendar`]).
+pub fn asks_google_calendar() -> bool {
+    GOOGLE_CALENDAR.load(Ordering::Relaxed)
+}
+
+/// What a Google sign-in for the calendar alone asks for: the calendar, and who signs in. Google's
+/// page asks only for that; what was granted before is kept (`include_granted_scopes`), so the
+/// tokens that come back are good for the mail too.
+pub fn google_calendar_alone_scope() -> String {
+    format!("openid email {}", mailcraft_model::dav_google::GOOGLE_CALENDAR_SCOPE)
+}
+
+/// What a Google sign-in asks for.
+fn google_scope() -> String {
+    google_scope_with(GOOGLE_CALENDAR.load(Ordering::Relaxed))
+}
+
+/// What a Google sign-in asks for, with the calendars or without.
+pub(crate) fn google_scope_with(calendar: bool) -> String {
+    if calendar { format!("{GOOGLE_SCOPE} {}", mailcraft_model::dav_google::GOOGLE_CALENDAR_SCOPE) } else { GOOGLE_SCOPE.to_string() }
+}
 const GOOGLE_DESKTOP_SECRET: &str = match option_env!("MAILCRAFT_GOOGLE_CLIENT_SECRET") {
     Some(secret) => secret,
     None => "",
@@ -411,7 +444,7 @@ impl Endpoints {
             OAuthProvider::Google => Endpoints {
                 authorize: GOOGLE_AUTHORIZE.into(),
                 token: GOOGLE_TOKEN.into(),
-                scope: GOOGLE_SCOPE.into(),
+                scope: google_scope(),
                 consent: String::new(),
                 fewer: String::new(),
                 lesser: String::new(),
