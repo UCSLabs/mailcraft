@@ -314,11 +314,16 @@ impl MailApp {
         self.folder_look.called_off = false;
         self.folder_look.stopped = true;
         if let Some(p) = self.folder_look.then.take() {
-            // (Its browse is stopped with it, as those in line are, CodeRabbit on #1270.)
-            for account in self.browses_without_a_run(&p) {
-                self.browse_stopped(account);
-            }
+            self.held_run_stopped(&p);
             self.session.sync_status.clear();
+        }
+    }
+
+    /// The owner stopped the Send/Receive asked for with `p`, which was held until something else was
+    /// over: its browse is stopped with it, as those in line are (CodeRabbit on #1270).
+    pub(crate) fn held_run_stopped(&mut self, p: &Value) {
+        for account in self.browses_without_a_run(p) {
+            self.browse_stopped(account);
         }
     }
 

@@ -344,6 +344,32 @@ fn a_password_question_is_not_put_over_by_the_next_held_run() {
     }
 }
 
+/// Stop while one account's run is under way and another's waits for the credential store: the one that
+/// waits doesn't start once the store has answered, its listing has failed, and the password the store
+/// gave is there for the next (CodeRabbit on #1270).
+#[test]
+fn stop_ends_a_run_held_for_the_credential_store() {
+    for browse in [true, false] {
+        let (mut a, [first, second], started) = two_that_need_the_store();
+        a.passwords.insert(second, "made up".into());
+        a.session.public_folders.remove(&second);
+        if !browse {
+            a.session.public_folders.clear();
+        }
+        assert_eq!(a.start_sync(&serde_json::json!({"account": first})).unwrap()["pending"], "secrets");
+        a.start_sync(&serde_json::json!({"account": second})).unwrap();
+        assert_eq!(started.borrow().len(), 1, "the other goes with the password in memory");
+        a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+        assert_eq!(a.session.public_folders.get(&first).map(|listing| (listing.asked, listing.failed)), browse.then_some((false, true)));
+        a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        assert!(a.sync_rx.is_none(), "the stopped run is over");
+        crate::secret_read_tests::settle(&mut a);
+        a.auto_sync();
+        assert_eq!(started.borrow().len(), 1, "browse {browse}: nothing starts after Stop");
+        assert!(!a.store_may_know(first), "the store's answer is kept");
+    }
+}
+
 /// A quiet run reads the listing while the owner's Send/Receive of the account waits for the store: a
 /// reload makes one turn of the two, the owner's (CodeRabbit on #1270).
 #[test]

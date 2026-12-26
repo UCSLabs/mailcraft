@@ -31,19 +31,21 @@ makes a contact of the owner's own beside them. A contact made here that lies in
 one of another account, stays when the book is taken off. An older version of MailCraft that opens
 such a mailbox doesn't know the ticks and drops them when it saves: a public calendar goes with the
 next whole list of the account's calendars, until which it is taken for one of the account's and may
-be reminded of, and the contacts of a public address book are kept as contacts on this computer, the
-owner's own from then on, which this version then shows beside the book when it is ticked again.
-That version writes down nothing of where they came from, so they count as contacts of the owner's
-in this one too (for pictures, sender warnings and Check Names) until they are deleted. Requests
-about the public folder tree carry the `X-AnchorMailbox` and `X-PublicFolderMailbox` routing
-headers, and requests about a ticked folder's items those of the mailbox that holds them, when the
-server says where they are. Autodiscover is asked at the host of the account's Exchange Web Services
-address and nowhere else: `GetUserSettings` for the hierarchy's two values, then the folder's
-replica list and a second Autodiscover request for its items. A server that doesn't say is asked
-without the headers; one that is busy and says for how long is waited for first. The routing has
-been tried against the stand-in server only. A public folder tree, or a ticked folder, that turns
-down a sign-in the same run's other requests were answered with fails the listing, or the reading of
-the ticked folders, only: the password is kept and the rest of the run goes on.
+be reminded of or put in a calendar summary for a message, and the contacts of a public address book
+are kept as contacts on this computer, the owner's own from then on, which this version then shows
+beside the book when it is ticked again. That version writes down nothing of where they came from,
+so they count as contacts of the owner's in this one too (for pictures, sender warnings and Check
+Names) until they are deleted. To go back to an older version, untick the public calendars and
+address books and save the mailbox first. Requests about the public folder tree carry the
+`X-AnchorMailbox` and `X-PublicFolderMailbox` routing headers, and requests about a ticked folder's
+items those of the mailbox that holds them, when the server says where they are. Autodiscover is
+asked at the host of the account's Exchange Web Services address and nowhere else: `GetUserSettings`
+for the hierarchy's two values, then the folder's replica list and a second Autodiscover request for
+its items. A server that doesn't say is asked without the headers; one that is busy and says for how
+long is waited for first. The routing has been tried against the stand-in server only. A public
+folder tree, or a ticked folder, that turns down a sign-in the same run's other requests were
+answered with fails the listing, or the reading of the ticked folders, only: the password is kept
+and the rest of the run goes on.
 
 ## Grommunio
 
