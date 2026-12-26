@@ -28,6 +28,7 @@
 mod bg;
 mod bidi;
 mod blocks;
+mod copied;
 #[doc(hidden)]
 pub mod corpus;
 mod data;
@@ -50,6 +51,7 @@ use std::sync::Arc;
 pub use bg::{BgOffset, BgPicture, BgRepeat, BgSize, MAX_BG_OFFSET_PX, MAX_BG_SIZE_PX};
 pub use bidi::{MAX_LTR_RUNS, has_right_to_left, ltr_runs};
 pub use blocks::{MAX_HIDDEN_TEXT, Read, parse, parse_in, parse_text, parse_text_own, parse_text_with_tables};
+pub use copied::{COPIED_CELL_MARK, CopiedCells, copied_cells};
 pub use data::{MAX_DATA_PICTURE_BYTES, MAX_DATA_PICTURES, MAX_DATA_PICTURES_BYTES, Picture, looks_like_svg};
 pub use entities::{escape, unescape};
 pub use grid::{Grid, Place, grid};
@@ -790,6 +792,8 @@ mod bg_tests;
 mod cid_sources_tests;
 #[cfg(test)]
 mod comment_tests;
+#[cfg(test)]
+mod copied_tests;
 #[cfg(test)]
 mod data_svg_tests;
 #[cfg(test)]
