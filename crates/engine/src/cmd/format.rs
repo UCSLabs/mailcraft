@@ -13,11 +13,10 @@ use mailcraft_model::rich::{Align, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, M
 use mailcraft_model::signature::Picture;
 use mailcraft_model::{ModelError, RichBody, RichText};
 use serde_json::{Value, json};
-use std::sync::Arc;
 
 use super::{bad, fail, needs_compose};
 use crate::Doc;
-use crate::session::{enum_code, parse_enum};
+use crate::session::{Copied, enum_code, parse_enum};
 use crate::{BodyFormat, CmdError, CmdResult, CommandSpec, Compose, ComposeMode, Session, p};
 
 const RANGE: &str = r#"{"from"?: number, "to"?: number} (default: the selection)"#;
@@ -585,7 +584,10 @@ fn outdent(s: &mut Session, v: &Value) -> CmdResult {
 /// of the set, written as the message's own HTML part is, and its plain text. A picture of the
 /// text's holder ([`held`]) is an `<img>` naming it ([`picture_cid`]), never its bytes, and its
 /// description in brackets in the text, so that a picture alone is never an empty text.
-fn clipboard(s: &mut Session, v: &Value) -> Result<Value, CmdError> {
+///
+/// With it, the pictures it names, for [`Session::copied`]: a paste into another message or
+/// signature takes their bytes from there.
+fn clipboard(s: &mut Session, v: &Value) -> Result<(Value, Copied), CmdError> {
     select_range(doc_mut(s)?.body, v)?;
     let (body, plain) = s.doc().ok_or_else(|| fail("no message is being written"))?;
     let sel = body.selection();
@@ -596,11 +598,13 @@ fn clipboard(s: &mut Session, v: &Value) -> Result<Value, CmdError> {
     let (prefix, pictures, _) = held(s);
     // Each picture shown named once, however often it is shown: a name hashes every byte.
     let shown: std::collections::HashSet<u32> = part.pictures().into_iter().collect();
-    let names: Vec<(u32, Img)> = pictures.iter().filter(|p| shown.contains(&p.id)).map(|p| (p.id, Img::of(p, picture_cid(prefix, p)))).collect();
-    let img = |id: u32| names.iter().find(|(held, _)| *held == id).map(|(_, img)| img.clone());
+    let mut copied = Copied { from: place(s), pictures: Vec::new() };
+    if !plain {
+        copied.pictures = pictures.iter().filter(|p| shown.contains(&p.id)).map(|p| (picture_cid(prefix, p), p.clone())).collect();
+    }
+    let img = |id: u32| copied.pictures.iter().find(|(_, p)| p.id == id).map(|(cid, p)| Img::of(p, cid.clone()));
     let html = (!plain).then(|| mailcraft_mime_model::rich::to_html_with(&part, &img));
-    let pictures = if html.is_some() { names.len() } else { 0 };
-    Ok(json!({"text": plain_text(s, &part), "html": html, "pictures": pictures}))
+    Ok((json!({"text": plain_text(s, &part), "html": html, "pictures": copied.pictures.len()}), copied))
 }
 
 /// `part` of the text being edited as plain text, as a copy of it has it: a picture of the
@@ -645,18 +649,14 @@ fn held(s: &Session) -> (&'static str, &[Picture], usize) {
     }
 }
 
-/// The pictures of the other places a picture may be copied from and pasted where the text being
-/// edited is, each with the prefix a copy names it by ([`picture_cid`]): the messages being
-/// written (`pic-`, their own; into a message, the others), and the stored signatures (`sig-`). A
-/// paste naming one of them by that name, bytes and all, that the text's holder doesn't hold keeps
-/// it as a new picture of the holder, so that a picture copied in a message goes into a signature
-/// open in File › Signatures or another message, and one copied in a signature into a message or
-/// another signature. They are the owner's own, here; nothing is fetched.
-fn lenders(s: &Session) -> Vec<(&'static str, Picture)> {
-    let current = s.signature_edit.as_ref().and(s.compose.as_ref());
-    let messages = current.into_iter().chain(&s.composing).flat_map(|c| c.pictures.iter().map(|p| ("pic-", p.clone())));
-    let signatures = s.mailbox.signatures.iter().flat_map(|sig| sig.pictures().iter().map(|p| ("sig-", p.clone())));
-    messages.chain(signatures).collect()
+/// The text being edited, as a copy made in it is known by ([`Copied::from`]): the message being
+/// written, or the open signature by its name.
+fn place(s: &Session) -> String {
+    match (&s.signature_edit, &s.compose) {
+        (Some(e), _) => format!("sig-{}", e.signature.name),
+        (None, Some(c)) => format!("pic-{}", c.id),
+        (None, None) => String::new(),
+    }
 }
 
 /// How many more times a paste or a new picture may show the pictures of the text's holder
@@ -705,15 +705,19 @@ pub(super) fn fingerprint(bytes: &[u8]) -> String {
 }
 
 fn copy(s: &mut Session, v: &Value) -> CmdResult {
-    clipboard(s, v)
+    let (out, copied) = clipboard(s, v)?;
+    s.copied = copied;
+    Ok(out)
 }
 
 fn cut(s: &mut Session, v: &Value) -> CmdResult {
-    let out = clipboard(s, v)?;
+    let (out, copied) = clipboard(s, v)?;
     edit(s, &json!({}), |b| {
         let sel = b.selection();
         b.delete(sel.start(), sel.end())
     })?;
+    // (Only once it is cut: one refused leaves the copy before it to be pasted.)
+    s.copied = copied;
     Ok(out)
 }
 
@@ -824,20 +828,25 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
             let (prefix, pictures, _) = held(s);
             let holder: Vec<Picture> = pictures.to_vec();
             let mut names: Option<Vec<(String, u32, String)>> = None;
+            // The picture of the last copy a `cid:` names, when that isn't the holder's own: copied
+            // in another message or signature ([`Session::copied`], and from nowhere else, so that
+            // HTML from outside that names a picture of another message brings nothing). The same
+            // picture put in two of them may have the same name in both, described otherwise: it
+            // is then the one copied, not the holder's.
+            let copied = s.copied.clone();
+            let elsewhere = copied.from != place(s);
+            let lent_of = |img: &ImgRef| {
+                let (_, p) = copied.pictures.iter().find(|(cid, _)| elsewhere && img.data.is_none() && *cid == img.cid)?;
+                let held = holder.iter().any(|h| h.id == p.id && h.alt == p.alt && h.width == p.width && h.data == p.data);
+                (!held).then_some(p)
+            };
             // The holder's picture a `cid:` names by the name a copy gives it, and its description.
             let mut mine_of = |img: &ImgRef| {
+                if lent_of(img).is_some() {
+                    return None;
+                }
                 let names = names.get_or_insert_with(|| holder.iter().map(|p| (picture_cid(prefix, p), p.id, p.alt.clone())).collect());
                 names.iter().find(|(cid, ..)| img.data.is_none() && *cid == img.cid).map(|(_, id, alt)| (*id, alt.clone()))
-            };
-            // The pictures of the other places a copy is made in ([`lenders`]), named likewise
-            // only when the HTML names one the holder doesn't hold: their bytes. (Two of them may
-            // have the same name, the same bytes under the same id, described otherwise: the
-            // description is the one the copy wrote.)
-            let lent: Vec<(&'static str, Picture)> = lenders(s);
-            let mut lent_names: Option<Vec<(String, Arc<Vec<u8>>)>> = None;
-            let mut lent_of = |img: &ImgRef| {
-                let names = lent_names.get_or_insert_with(|| lent.iter().map(|(prefix, p)| (picture_cid(prefix, p), Arc::clone(&p.data))).collect());
-                names.iter().find(|(cid, _)| img.data.is_none() && *cid == img.cid).map(|(_, bytes)| Arc::clone(bytes))
             };
             // In a plain-text message, what each picture says, by the number it is given.
             let mut described: Vec<String> = Vec::new();
@@ -879,9 +888,7 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
                     (Some(bytes), Some(keeper)) => keeper.keep(bytes, &img.alt, img.width),
                     // One the holder doesn't hold, copied in another place: kept as a new picture,
                     // as one written into the HTML is.
-                    (None, Some(keeper)) => {
-                        mine().map(|(id, _)| id).or_else(|| lent_of(img).and_then(|bytes| keeper.keep(&bytes, &img.alt, img.width)))
-                    }
+                    (None, Some(keeper)) => mine().map(|(id, _)| id).or_else(|| keeper.keep(&lent_of(img)?.data, &img.alt, img.width)),
                     _ => mine().map(|(id, _)| id),
                 };
                 left_out += usize::from(id.is_none());

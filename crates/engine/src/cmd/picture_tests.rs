@@ -782,8 +782,9 @@ fn a_paste_cannot_make_a_picture_by_writing_its_mark_as_an_entity() {
 }
 
 #[test]
-fn a_draft_naming_its_picture_more_often_than_a_message_holds_opens_with_as_many_as_it_holds() {
-    use mailcraft_model::pictures::MAX_PICTURES;
+fn a_draft_naming_its_picture_more_often_than_a_message_shows_opens_with_as_many_as_it_may() {
+    // (A message's own, and a signature's beside them, which come back as the message's.)
+    const MOST: usize = mailcraft_model::pictures::MAX_PICTURES + mailcraft_model::signature::MAX_PICTURES;
     let mut s = message();
     run(&mut s, "insert.picture", json!({"data": b64(&png_bytes(8)), "file": "chart.png", "at": 5}));
     run(&mut s, "compose.saveDraft", json!({}));
@@ -793,9 +794,9 @@ fn a_draft_naming_its_picture_more_often_than_a_message_holds_opens_with_as_many
     let html = m.body.html.clone().unwrap();
     let start = html.find("<img").unwrap();
     let tag = html[start..start + html[start..].find('>').unwrap() + 1].to_string();
-    m.body.html = Some(html.replacen(&tag, &tag.repeat(MAX_PICTURES + 5), 1));
+    m.body.html = Some(html.replacen(&tag, &tag.repeat(MOST + 5), 1));
     run(&mut s, "mail.editDraft", json!({"id": draft}));
-    assert_eq!(compose(&s).body.text().pictures(), vec![FIRST_ID; MAX_PICTURES]);
+    assert_eq!(compose(&s).body.text().pictures(), vec![FIRST_ID; MOST]);
 }
 
 #[test]

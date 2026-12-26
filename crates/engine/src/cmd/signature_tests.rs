@@ -1986,3 +1986,31 @@ fn insert_picture_at_the_end_of_an_open_signature_as_long_as_it_may_be_is_refuse
     run(&mut s, "signature.picture.add", json!({"data": png_of(1, 0), "file": "badge.png"}));
     run(&mut s, "signature.save", json!({}));
 }
+
+/// A message showing a picture as often as it may, and a signature with a logo of its own: the
+/// draft opens again with every one of them where it stood, and so does a draft of that.
+#[test]
+fn a_draft_showing_as_many_pictures_as_it_may_opens_again_with_its_signatures_logo_too() {
+    let most = mailcraft_model::pictures::MAX_PICTURES;
+    let mut s = session();
+    let _ = open_with_logo(&mut s);
+    run(&mut s, "signature.save", json!({}));
+    run(&mut s, "signature.close", json!({}));
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "body": "Hello"}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    run(&mut s, "insert.picture", json!({"data": png_of(2, 0), "file": "chart.png", "at": 5}));
+    let one = run(&mut s, "edit.copy", json!({"from": 5, "to": 6}));
+    for _ in 1..most {
+        run(&mut s, "compose.select", json!({"from": 5}));
+        run(&mut s, "edit.paste", json!({"html": one["html"], "text": one["text"]}));
+    }
+    for round in 0..2 {
+        let shown = s.compose.as_ref().unwrap().body.text().pictures().len();
+        assert_eq!(shown, most + 1, "round {round}");
+        run(&mut s, "compose.saveDraft", json!({}));
+        let draft = s.compose.as_ref().unwrap().draft.expect("saved");
+        run(&mut s, "compose.close", json!({}));
+        run(&mut s, "mail.editDraft", json!({"id": draft}));
+    }
+    assert_eq!(s.compose.as_ref().unwrap().body.text().pictures().len(), most + 1);
+}

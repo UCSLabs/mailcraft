@@ -829,9 +829,13 @@ fn a_picture_copied_from_another_message_with_the_same_id_is_not_replaced_by_thi
     assert_eq!(first, second);
     run(&mut s, "compose.select", json!({"from": 0}));
     run(&mut s, "edit.paste", json!({"html": copied["html"], "text": copied["text"]}));
-    // What can be had of it is its description; the photo is not shown a second time.
-    assert_eq!(mine(&s), format!("[Sales chart]Hello{OBJECT} world"));
-    assert_eq!(compose(&s).body.text().pictures(), [second]);
+    // The chart comes as the last copy has it, its message gone; the photo is not shown a second time.
+    assert_eq!(mine(&s), format!("{OBJECT}Hello{OBJECT} world"));
+    let c = compose(&s);
+    let shown = c.body.text().pictures();
+    assert!(shown.len() == 2 && shown[0] != second && shown[1] == second, "{shown:?}");
+    let alts: Vec<&str> = shown.iter().filter_map(|id| c.pictures.iter().find(|p| p.id == *id)).map(|p| p.alt.as_str()).collect();
+    assert_eq!(alts, ["Sales chart", "Team photo"]);
 }
 
 #[test]
@@ -871,7 +875,12 @@ fn a_signatures_picture_cut_from_the_message_is_not_pasted_back_but_one_copied_i
     assert!(compose(&s).body.text().pictures().is_empty());
     assert!(compose(&s).body.plain().starts_with("Hello\n\nAvery Quinn"), "{:?}", compose(&s).body.plain());
     // Copied in File › Signatures, it comes as a new picture of the message's own, outside the
-    // signature, and goes out with the message (#580).
+    // signature, and goes out with the message (#580). (Copied again: a paste brings a picture of
+    // another place only from the last copy.)
+    run(&mut s, "signature.open", json!({"name": "Logo"}));
+    let again = run(&mut s, "edit.copy", json!({"from": 0, "to": 1}));
+    assert_eq!(again["html"], from_signature["html"]);
+    run(&mut s, "signature.close", json!({}));
     run(&mut s, "edit.paste", json!({"html": from_signature["html"], "text": from_signature["text"]}));
     let shown = compose(&s).body.text().pictures();
     assert_eq!(shown.len(), 1);
@@ -1469,4 +1478,58 @@ fn a_reopened_draft_of_a_plain_reply_still_skips_the_original_for_spelling() {
 
 fn spelling_words(s: &mut Session) -> Vec<String> {
     run(s, "review.spelling", json!({}))["issues"].as_array().unwrap().iter().filter_map(|issue| issue["word"].as_str().map(str::to_string)).collect()
+}
+
+/// A picture stands in another message being written only when it was in the last copy: HTML from
+/// elsewhere that names one (a document it was pasted into once, sent back) brings nothing.
+#[test]
+fn a_paste_names_another_messages_picture_only_while_it_is_the_last_copy() {
+    let mut s = session();
+    with_picture(&mut s, 1, "Sales chart");
+    let copied = run(&mut s, "edit.copy", json!({"from": 5, "to": 6}));
+    run(&mut s, "edit.copy", json!({"from": 0, "to": 5}));
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "body": "See "}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    run(&mut s, "compose.select", json!({"from": 4}));
+    run(&mut s, "edit.paste", json!({"html": copied["html"]}));
+    assert!(compose(&s).body.text().pictures().is_empty() && compose(&s).pictures.is_empty(), "{:?}", compose(&s).body.plain());
+}
+
+/// Cut, the draft saved, closed and opened again: the picture is still pasted back.
+#[test]
+fn a_picture_cut_from_a_draft_is_pasted_back_after_the_draft_is_closed_and_opened_again() {
+    let mut s = session();
+    with_picture(&mut s, 1, "Sales chart");
+    let data = compose(&s).pictures[0].data.clone();
+    let cut = run(&mut s, "edit.cut", json!({"from": 5, "to": 6}));
+    run(&mut s, "compose.saveDraft", json!({}));
+    let draft = compose(&s).draft.expect("saved");
+    run(&mut s, "compose.close", json!({}));
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    assert!(compose(&s).pictures.is_empty());
+    run(&mut s, "compose.select", json!({"from": 5}));
+    run(&mut s, "edit.paste", json!({"html": cut["html"], "text": cut["text"]}));
+    let c = compose(&s);
+    let shown = c.body.text().pictures();
+    assert_eq!(shown.len(), 1, "{:?}", c.body.plain());
+    let got = c.pictures.iter().find(|p| p.id == shown[0]).unwrap();
+    assert_eq!((got.alt.as_str(), got.width, &got.data), ("Sales chart", Some(120), &data));
+}
+
+/// The same picture put first in two messages has the same name in a copy of either. One copied in
+/// the other message comes described as it is there, not as this one's own, deleted, was.
+#[test]
+fn a_picture_copied_in_another_message_is_described_as_there_and_not_as_this_ones_deleted_one() {
+    let mut s = session();
+    with_picture(&mut s, 1, "Public logo");
+    let copied = run(&mut s, "edit.copy", json!({"from": 5, "to": 6}));
+    with_picture(&mut s, 1, "Private words");
+    run(&mut s, "compose.select", json!({"from": 5, "to": 6}));
+    run(&mut s, "edit.paste", json!({"text": "x"}));
+    assert!(compose(&s).body.text().pictures().is_empty());
+    run(&mut s, "edit.paste", json!({"html": copied["html"], "text": copied["text"]}));
+    let c = compose(&s);
+    let shown = c.body.text().pictures();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(c.pictures.iter().find(|p| p.id == shown[0]).unwrap().alt, "Public logo");
 }

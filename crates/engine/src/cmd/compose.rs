@@ -1536,8 +1536,10 @@ fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
     // A picture refused once is refused again, without its bytes copied and checked again for
     // each time the HTML shows it (#2414): the HTML may show one picture millions of times.
     let mut refused: HashSet<String> = HashSet::new();
+    // (The signature's come back as the message's own, beside as many as the text may show.)
+    const MOST_SHOWN: usize = mailcraft_model::pictures::MAX_PICTURES + mailcraft_model::signature::MAX_PICTURES;
     let mut claim = |img: &mailcraft_mime_model::rich::ImgRef| {
-        if shown == mailcraft_model::pictures::MAX_PICTURES {
+        if shown == MOST_SHOWN {
             return None;
         }
         let id = match cids.iter().find(|(_, cid, _)| *cid == img.cid) {

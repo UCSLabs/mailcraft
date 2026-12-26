@@ -1156,6 +1156,17 @@ pub struct SignatureEdit {
     pub picture_seq: u32,
 }
 
+/// The pictures of the last copy or cut in a text being edited, which its HTML names and doesn't
+/// hold: the only ones a paste elsewhere can bring by their name, wherever the message or the
+/// signature they came from is by then. In memory only, until the next copy.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Copied {
+    /// Where it was made (`cmd::format`'s name for it).
+    pub(crate) from: String,
+    /// Each picture, and the Content-ID the copy names it by.
+    pub(crate) pictures: Vec<(String, mailcraft_model::signature::Picture)>,
+}
+
 /// The text the editing commands work on ([`Session::doc_mut`]).
 pub struct Doc<'a> {
     pub body: &'a mut RichBody,
@@ -1665,6 +1676,8 @@ pub struct Session {
     /// A signature open in File › Signatures. While there is one, the editing commands
     /// work on it instead of the message being written ([`Session::doc`]).
     pub signature_edit: Option<SignatureEdit>,
+    /// The pictures of the last copy or cut, for a paste.
+    pub(crate) copied: Copied,
     pub prefs: Prefs,
     pub registry: Arc<Registry>,
     /// The mailbox file, once opened from or saved to one.
@@ -2155,6 +2168,7 @@ impl Session {
             composing: Vec::new(),
             compose_seq: 0,
             signature_edit: None,
+            copied: Copied::default(),
             prefs: Prefs::default(),
             registry: Arc::new(crate::cmd::registry()),
             path: None,
@@ -5114,6 +5128,7 @@ impl Session {
         self.sel = Selection::default();
         self.compose = None;
         self.composing.clear();
+        self.copied = Copied::default();
         self.view.folder = 0;
         self.view.search.clear();
         // Another mailbox starts with every conversation closed, though its folder has the same id.

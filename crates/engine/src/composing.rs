@@ -65,6 +65,7 @@ impl Session {
     pub fn close_all_composing(&mut self) {
         self.compose = None;
         self.composing.clear();
+        self.copied = crate::session::Copied::default();
     }
 
     /// Open `c` as another message being written, with an id of its own, and answer the id. It is
