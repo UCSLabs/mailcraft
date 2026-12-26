@@ -1,0 +1,1 @@
+- Estonian (Eesti) is offered as a preview interface language in File › Options and Android, with Automatic following an Estonian system locale.
