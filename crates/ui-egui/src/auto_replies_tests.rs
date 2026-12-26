@@ -660,3 +660,70 @@ fn a_save_that_goes_through_clears_the_last_refusal() {
     assert!(draft.save(&mut app), "{}", draft.error);
     assert_eq!(draft.error, "");
 }
+
+/// Two Saves before the first one goes, and the server takes neither: all that was typed is a
+/// change again, what the first Save had too.
+#[test]
+fn two_saves_the_server_didnt_take_are_both_a_change_again() {
+    let (mut app, owner, answers, ..) = window();
+    read(&mut app, owner, &answers);
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    // (A read is under way: the change waits for it, and Save can be pressed again.)
+    app.auto_replies_read_now(owner);
+    assert_eq!(app.auto_replies.busy_for(owner), Some(false));
+    draft.internal = "Back on Monday.".into();
+    assert!(draft.save(&mut app), "{}", draft.error);
+    draft.fill(&app);
+    draft.external = "Write to Sam.".into();
+    assert!(draft.save(&mut app), "{}", draft.error);
+    answers.lock().unwrap().push_back(AutoRepliesResult { account: owner, error: "no network".into(), ..Default::default() });
+    for now in 1..5 {
+        app.poll_auto_replies();
+        app.auto_replies_tick_at(f64::from(now));
+    }
+    app.poll_auto_replies();
+    assert!(!app.auto_replies_on_way(owner));
+    draft.fill(&app);
+    assert_eq!((draft.internal.as_str(), draft.external.as_str()), ("Back on Monday.", "Write to Sam."));
+    assert!(draft.changed() && !draft.error.is_empty());
+    // It got there after all, as a later read shows: nothing is left to save, or to say.
+    let there = AutoReplies {
+        internal_reply_message: Some("<p>Back on Monday.</p>".into()),
+        external_reply_message: Some("<p>Write to Sam.</p>".into()),
+        ..away()
+    };
+    app.stand_in_auto_replies(owner, &there, true).unwrap();
+    draft.fill(&app);
+    assert!(!draft.changed() && draft.error.is_empty(), "{}", draft.error);
+}
+
+/// A Save that can't even leave, with no sign-in to send it with, didn't go through: the form
+/// stays, with what was typed.
+#[test]
+fn a_save_with_no_sign_in_to_send_it_with_doesnt_go_through() {
+    let (mut app, owner, answers, ..) = window();
+    read(&mut app, owner, &answers);
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    // (The read that opening it asked for is done.)
+    app.poll_auto_replies();
+    app.tokens.remove(&owner);
+    draft.internal = "Back on Monday.".into();
+    assert!(!draft.save(&mut app));
+    assert!(draft.changed() && draft.internal == "Back on Monday.");
+    assert!(draft.error.contains("Sign in with Send/Receive first"), "{}", draft.error);
+}
+
+/// The server took the change, and the read after it failed: the form shows what was saved, not
+/// what the server had before.
+#[test]
+fn a_change_taken_but_not_read_back_is_shown_as_saved() {
+    let (mut app, owner, answers, ..) = window();
+    read(&mut app, owner, &answers);
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    answers.lock().unwrap().push_back(AutoRepliesResult { account: owner, changed: true, error: "no network".into(), ..Default::default() });
+    draft.on = false;
+    assert!(draft.save(&mut app), "{}", draft.error);
+    app.poll_auto_replies();
+    draft.fill(&app);
+    assert!(!draft.on && !draft.changed() && draft.error.is_empty(), "{}", draft.error);
+}

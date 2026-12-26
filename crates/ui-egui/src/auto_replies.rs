@@ -705,12 +705,14 @@ pub struct Draft {
     sent: Option<Sent>,
 }
 
-/// What a [`Draft`] was before its Save, for when the server doesn't take the change.
+/// What a [`Draft`] was before its Save, or before the first of several that wait to go together,
+/// for when the server doesn't take the change.
 #[derive(Clone)]
 struct Sent {
     /// How many changes the server had taken.
     taken: u64,
     was: Option<Box<Draft>>,
+    from: Option<Known>,
 }
 
 impl Draft {
@@ -769,13 +771,17 @@ impl Draft {
         if self.sent.is_some() && app.auto_replies_on_way(self.account) {
             return;
         }
-        if let Some(sent) = self.sent.take()
-            && app.auto_replies.taken.get(&self.account).copied().unwrap_or_default() == sent.taken
-        {
-            // It wasn't taken: what was saved is a change again, beside any made since.
-            self.error = app.auto_replies.not_taken.get(&self.account).cloned().unwrap_or_else(|| Unchanged::Unknown.said());
-            if let Some(was) = sent.was {
-                self.filled_as(*was);
+        if let Some(sent) = self.sent.take() {
+            if app.auto_replies.taken.get(&self.account).copied().unwrap_or_default() == sent.taken {
+                // It wasn't taken: what was saved is a change again, beside any made since.
+                self.error = app.auto_replies.not_taken.get(&self.account).cloned().unwrap_or_else(|| Unchanged::Unknown.said());
+                if let Some(was) = sent.was {
+                    self.filled_as(*was);
+                }
+            } else {
+                // Taken: what was known before it, still there when the read after it failed, is
+                // older than what was saved.
+                self.from = sent.from;
             }
         }
         let Some(known) = app.auto_replies_known(self.account).filter(|known| self.from.as_ref() != Some(*known)) else { return };
@@ -788,6 +794,10 @@ impl Draft {
         }
         self.from = Some(known.clone());
         self.filled_as(server);
+        if !self.changed() {
+            // (The server has it all: a change said not to have got there did.)
+            self.error.clear();
+        }
     }
 
     /// The fields count as filled with what `now` has.
@@ -865,10 +875,12 @@ impl Draft {
                 // (Kept as saved while the change is on its way, not filled again from what the
                 // server had before it.)
                 self.error.clear();
-                self.sent = Some(Sent { taken, was: self.was.take() });
+                let before = self.sent.take().unwrap_or_else(|| Sent { taken, was: self.was.take(), from: self.from.take() });
                 self.filled_as(self.clone());
-                self.from = None;
-                true
+                (self.sent, self.from) = (Some(before), None);
+                // (With no password or sign-in to send it with, it is known by now not to go.)
+                self.fill(app);
+                self.error.is_empty()
             }
             Err(e) => {
                 self.error = e;
