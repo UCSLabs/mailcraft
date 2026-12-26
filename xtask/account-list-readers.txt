@@ -1,7 +1,7 @@
 # How many times a file outside `crates/model` goes through `mailbox.accounts` itself, tests aside
 # (cargo xtask account-list). New code asks `crates/model/src/accounts.rs` instead (#775).
 # When a file's reads move there, lower its count, or take its line off at none. A count goes up only
-# for code moved from another file, and for an undo that changes every account.
+# for code moved from another file, and for code that changes every account at once, as an undo does.
 # The blank lines let two pull requests change neighbouring files without a conflict.
 #
 # <path> <times>

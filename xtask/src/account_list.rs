@@ -7,8 +7,8 @@
 //! The files that did when the check came in are listed in `xtask/account-list-readers.txt`, each
 //! with how many times. A file that does it more often than listed fails, and so does one that
 //! does it less (lower its count, or take it off), so the list shrinks. A count goes up only for
-//! what no call there does: an undo that changes every account of the mailbox it goes back to
-//! (`for a in &mut out.accounts`). Tests (a file brought in with `#[cfg(test)] mod name;` too) and
+//! code moved from another file, and for what no call there does: changing every account at once,
+//! as an undo does (`for a in &mut out.accounts`). Tests (a file brought in with `#[cfg(test)] mod name;` too) and
 //! examples may read the accounts as they like.
 //!
 //! Every `.accounts` field counts, read or changed, whatever the mailbox is called there (`mb`,
@@ -84,7 +84,8 @@ fn item(marked: &str) -> &str {
 }
 
 /// The files the `#[cfg(test)] mod name;`s of `text`, the file at `path`, may be in: tests under
-/// any name (`apps/mailcraft/src/favorites_flow.rs`). One with a `#[path]` is a `_tests.rs` file.
+/// any name (`apps/mailcraft/src/favorites_flow.rs`). A `#[path]` isn't followed:
+/// such a file is a `_tests.rs` one, or is checked.
 pub fn test_modules(path: &str, text: &str) -> Vec<String> {
     let folder = match path.rsplit_once('/') {
         Some((folder, "main.rs" | "lib.rs" | "mod.rs")) => folder,
@@ -173,6 +174,9 @@ pub fn run(root: &Path) -> Result<(), String> {
         .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.rs"])
         .output()
         .map_err(|e| format!("git ls-files: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("git ls-files: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
     // (`-z`: names as they are; without it git quotes one with other letters than A to Z.)
     let mut files: Vec<(String, String)> = Vec::new();
     for path in String::from_utf8_lossy(&out.stdout).split('\0').filter(|f| !f.is_empty() && is_checked(f)) {
@@ -193,7 +197,7 @@ pub fn run(root: &Path) -> Result<(), String> {
     if !more.is_empty() {
         errors.push(format!(
             "new code goes through `mailbox.accounts` itself. Ask crates/model/src/accounts.rs instead (#775):\n  \
-             - all of them, in the folder pane's order: `Mailbox::account_rows()`\n  \
+             - those the folder pane lists, in its order (no online archive): `Mailbox::account_rows()`\n  \
              - one by its id: `Mailbox::account_row(id)`; to change it, `Mailbox::account_mut(id)`\n  \
              - the default one: `Mailbox::default_account_row()`\n  \
              - one that can do something: `Mailbox::suitable_account(preferred, AccountRow::can_…)`\n  \
@@ -202,7 +206,7 @@ pub fn run(root: &Path) -> Result<(), String> {
              Something about the accounts that isn't there yet is added there.\n\
              Raising a count in {LIST} is fine for two things:\n  \
              - code moved from another file, which takes its count along\n  \
-             - an undo that changes every account of the mailbox it goes back to (`for a in &mut out.accounts`): \
+             - code that changes every account at once, as an undo does (`for a in &mut out.accounts`): \
              no call above does that. Say so in the pull request\n\
              Code that repairs a mailbox goes into `Mailbox::repair` in crates/model, which this doesn't check.\n\
              An `accounts` that isn't the mailbox's goes into NOT_THE_MAILBOX in xtask/src/account_list.rs.\n\

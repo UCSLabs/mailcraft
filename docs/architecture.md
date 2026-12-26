@@ -134,7 +134,7 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   itself; something about the accounts that isn't there yet is added there. `cargo xtask account-list`
   fails on a new read outside `crates/model`; the older ones are listed in
   `xtask/account-list-readers.txt`. A count there goes up only for code moved from another file, and
-  for an undo that changes every account of the mailbox it goes back to, which no call does yet;
+  for code that changes every account at once, as an undo does, which no call does yet;
   code that repairs a mailbox belongs in `Mailbox::repair`.
 - **Conversations are grouped by topic** (the subject without `RE:`/`FW:` prefixes) within an
   account, as the incumbent does, not by `References` chains.
