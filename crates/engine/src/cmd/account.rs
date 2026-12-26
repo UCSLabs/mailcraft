@@ -2603,6 +2603,21 @@ impl OnServer {
     }
 }
 
+/// `body`, what the Digitally signed or Encrypted message `m` went as, under the header it went
+/// with: kept as a message received is, so that its signature is checked for its sender, and it
+/// is saved whole (#3106). One that has a header with it (a received one sent again) stays as it is,
+/// as does one whose header is so large that what it is would no longer be read after it.
+pub(super) fn under_its_header(m: &Message, body: mailcraft_model::Original) -> mailcraft_model::Original {
+    let whole = Message { original: Some(body.clone()), draft: false, ..m.clone() };
+    if mailcraft_mime::sender(&body.data) != mailcraft_mime::Sender::Missing || !mailcraft_mime_model::writes_original(&whole) {
+        return body;
+    }
+    let opts = mailcraft_mime_model::WriteOptions { include_bcc: false, offset_minutes: mailcraft_time::local_offset_minutes(m.date) };
+    let bytes = mailcraft_mime_model::write_to_send(&whole, &opts);
+    let still_told = mailcraft_mime::protection(&bytes) == mailcraft_mime::protection(&body.data);
+    mailcraft_model::Original::new(bytes).filter(|_| still_told).unwrap_or(body)
+}
+
 /// Sent messages leave the Outbox for Sent Items. One with a copy in the server's mailbox for
 /// sent mail (`filed`) is marked as expected there, so that the copy is matched to it when it
 /// comes down. That it was filed may be said later than that it was sent (a piece of the answer
@@ -2643,7 +2658,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
                     // (Kept marked so, as its bytes aren't here to say it, so that Resend and Send
                     // Again never take the note for its text, CodeRabbit on #1116.)
                     m.sealed_draft = sealed.is_none();
-                    m.original = sealed;
+                    m.original = sealed.map(|body| under_its_header(m, body));
                     m.body = mailcraft_model::Body {
                         text: lang.t("This message was Encrypted when it was sent. It can't be opened here yet.").to_string(),
                         html: None,
@@ -2699,7 +2714,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             && m.uid == 0
             && (!m.parts_removed || m.attachments.len() == signed.attachments)
         {
-            m.original = Some(signed.original.clone());
+            m.original = Some(under_its_header(m, signed.original.clone()));
         }
     }
     // The server's copy is marked as read.
