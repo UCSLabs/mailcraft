@@ -2453,6 +2453,11 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
+msgid "Automatic (as short as possible)"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
 msgid "Automatic (the language's)"
 msgstr ""
 
@@ -4536,6 +4541,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/advanced_search.rs
 msgid "Date received"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Dates in the message list"
 msgstr ""
 
 #. android, command label, interface, name, ribbon
@@ -22122,6 +22132,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading/signature.rs
 msgid "Who signed this message, and the certificate"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Whole date ({example})"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Whole date and time ({example})"
 msgstr ""
 
 #. interface

@@ -2953,6 +2953,12 @@ msgstr "ავტომატური (OAUTHBEARER, სხვა შემთ�
 #. interface
 #: crates/ui-egui/src/backstage.rs
 #, fuzzy
+msgid "Automatic (as short as possible)"
+msgstr "ავტომატური (რაც შეიძლება მოკლე)"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
 msgid "Automatic (the language's)"
 msgstr "ავტომატური (ენის მიხედვით)"
 
@@ -5462,6 +5468,12 @@ msgstr "თარიღი და დრო"
 #, fuzzy
 msgid "Date received"
 msgstr "მიღების თარიღი"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Dates in the message list"
+msgstr "თარიღები წერილების სიაში"
 
 #. android, command label, interface, name, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt crates/engine/src/cmd/view.rs crates/engine/src/session.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/ribbon.rs
@@ -26675,6 +26687,18 @@ msgstr "ვინ არის მოწვეული, ამას ორგ�
 #, fuzzy
 msgid "Who signed this message, and the certificate"
 msgstr "ვინ მოაწერა ხელი ამ წერილს და სერტიფიკატი"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Whole date ({example})"
+msgstr "სრული თარიღი ({example})"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Whole date and time ({example})"
+msgstr "სრული თარიღი და დრო ({example})"
 
 #. interface
 #: crates/ui-egui/src/compose/picture_size.rs crates/ui-egui/src/signatures.rs

@@ -257,6 +257,9 @@ const ONE_LINE_H: f32 = 32.0;
 /// The least a single-line row leaves for the sender's name.
 const ONE_LINE_SENDER_MIN: f32 = 70.0;
 
+/// From one mark on the sender's line to the next.
+const MARK_STEP: f32 = 15.0;
+
 /// How wide the sender's name is in a single-line row, of the room the row has for text: a third,
 /// not less than 90 or more than 220 (and never more than the room).
 fn one_line_sender_width(room: f32) -> f32 {
@@ -1638,7 +1641,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     // In a single line the time is on the mark's line, and ends clear of it.
     let sender_line_end = if one && m.flag != FlagStatus::None { time_end.min(flag_mark.min.x - 2.0) } else { time_end };
     let mut x = sender_line_end;
-    let date = crate::dates::mail_label(&app.session, m.account, mailcraft_engine::list::when(&m));
+    let mut date = crate::dates::list_date(&app.session, m.account, mailcraft_engine::list::when(&m));
     // With View › Highlight Unread Messages an unread message's subject and time are in the
     // accent's text colour too, not only its sender (#2817).
     let highlight = app.session.prefs.highlight_unread;
@@ -1672,32 +1675,43 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
             FlagStatus::None => {}
         }
     }
+    // The server says its sender's checks failed, or its name hides another address (#508): the
+    // first of the marks, where it is seen.
+    let warned = crate::reading::warning_mark(app, &m);
+    // What checking its Digital signature found (#30): its seal, after the warning.
+    let seal = crate::reading::signature_seal(app, &m);
+    // A meeting that came by mail wears its mark; its calendar part is not one of its files.
+    let (meeting, files) = crate::reading::row_marks(&app.session, &m);
     // In a single line the time comes before the marks, and the quick actions take its place
     // while the pointer is over the row.
     let mut one_date_w = 0.0;
     if one && quick.is_none() {
+        // The whole date (#2868) leaves the sender's name its least room; where it can't, the
+        // date is as short as Automatic says it.
+        let importance = m.importance != Importance::Normal;
+        let marks = [warned, seal.is_some(), meeting.is_some(), files, importance, m.pinned, m.answered || m.forwarded];
+        let marks_w = marks.into_iter().filter(|&on| on).count() as f32 * MARK_STEP;
+        let date_w = p.layout_no_wrap(date.clone(), date_font.clone(), date_color).size().x;
+        if sender_line_end - date_w - 10.0 - marks_w - 4.0 < left + ONE_LINE_SENDER_MIN {
+            date = crate::dates::mail_label(&app.session, m.account, mailcraft_engine::list::when(&m));
+        }
         let at = p.text(pos2(sender_line_end, line1), Align2::RIGHT_CENTER, &date, date_font.clone(), date_color);
         app.hit.add("messageTime", row.id, at);
         one_date_w = at.width();
         x = sender_line_end - one_date_w - 10.0;
     }
-    // The server says its sender's checks failed, or its name hides another address (#508): the
-    // first of the marks, where it is seen.
-    let warned = crate::reading::warning_mark(app, &m);
     if warned {
         app.hit.add("messageWarning", row.id, Rect::from_center_size(pos2(x - 6.0, line1), vec2(12.0, 12.0)));
     }
-    // What checking its Digital signature found (#30): its seal, after the warning.
-    let seal = crate::reading::signature_seal(app, &m);
     if seal.is_some() {
-        let at = if warned { x - 15.0 } else { x };
+        let at = if warned { x - MARK_STEP } else { x };
         app.hit.add("messageSignature", row.id, Rect::from_center_size(pos2(at - 6.0, line1), vec2(12.0, 12.0)));
     }
     // Each mark is painted at `x`, and the next one goes before it; it says where it went.
     let mut marker = |icon: &str, color: Color32| {
         let at = Rect::from_center_size(pos2(x - 6.0, line1), vec2(12.0, 12.0));
         icons::paint(p, at, icon, color, t.accent);
-        x -= 15.0;
+        x -= MARK_STEP;
         at
     };
     if warned {
@@ -1706,8 +1720,6 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
     if let Some(seal) = seal {
         marker(seal, t.icon);
     }
-    // A meeting that came by mail wears its mark; its calendar part is not one of its files.
-    let (meeting, files) = crate::reading::row_marks(&app.session, &m);
     if let Some(meeting) = meeting {
         marker(meeting, t.icon);
     }
@@ -2031,6 +2043,8 @@ mod from_sender_menu_tests;
 mod hidden_selection_tests;
 #[cfg(test)]
 mod highlight_unread_tests;
+#[cfg(test)]
+mod list_dates_tests;
 #[cfg(test)]
 mod list_height_tests;
 #[cfg(test)]

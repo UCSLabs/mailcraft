@@ -175,6 +175,8 @@ pub mod keys;
 mod keys_tests;
 #[cfg(test)]
 mod leave_compose_tests;
+#[cfg(test)]
+mod list_dates_tests;
 pub mod mail;
 #[cfg(test)]
 mod message_summary_tests;

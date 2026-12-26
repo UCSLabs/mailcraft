@@ -9,6 +9,7 @@
 //! A time the owner types into a field is the exception: a field is filled with
 //! `mailcraft_time::time_short`, which `mailcraft_time::parse_time` reads back.
 
+use mailcraft_engine::ListDates;
 use mailcraft_i18n::date::{self, Day};
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday};
 
@@ -120,6 +121,11 @@ pub fn clock(t: DateTime, twelve_hour: bool) -> String {
     time(t.hour, t.minute, twelve_hour)
 }
 
+/// `10/11/2026`.
+pub fn numeric(d: Date) -> String {
+    date::numeric(&dated(), day(d))
+}
+
 /// `Oct 11, 2026 9:30 AM`: a day and a time.
 pub fn medium_time(t: DateTime, twelve_hour: bool) -> String {
     format!("{} {}", medium(t.date), clock(t, twelve_hour))
@@ -147,6 +153,17 @@ pub fn mail_label(s: &mailcraft_engine::Session, account: mailcraft_model::Id, t
     list_label_in(ts, now, s.mail_offset_at(account, ts), s.mail_offset_at(account, now), s.prefs.twelve_hour)
 }
 
+/// The date column of the message list: [`mail_label`], or the whole date always, as File ›
+/// Options says (#2868).
+pub fn list_date(s: &mailcraft_engine::Session, account: mailcraft_model::Id, ts: Timestamp) -> String {
+    let at = DateTime::from_timestamp(ts, s.mail_offset_at(account, ts));
+    match s.prefs.list_dates {
+        ListDates::Auto => mail_label(s, account, ts),
+        ListDates::Date => numeric(at.date),
+        ListDates::DateTime => format!("{} {}", numeric(at.date), clock(at, s.prefs.twelve_hour)),
+    }
+}
+
 /// The date line of an open message: `Sun 10/11/2026 9:30 AM`.
 pub fn header_label(ts: Timestamp, offset_minutes: i32, twelve_hour: bool) -> String {
     let t = DateTime::from_timestamp(ts, offset_minutes);
@@ -157,6 +174,9 @@ pub fn header_label(ts: Timestamp, offset_minutes: i32, twelve_hour: bool) -> St
 pub fn duration(minutes: i64) -> String {
     date::duration(&dated(), minutes)
 }
+
+#[cfg(test)]
+mod list_dates_tests;
 
 #[cfg(test)]
 mod list_label_tests;
