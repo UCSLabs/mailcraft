@@ -758,9 +758,8 @@ pub fn uid_sets(uids: &[u32]) -> Vec<(String, Vec<u32>)> {
 fn ignore(_: Vec<Value>) {}
 
 fn include_body(message: &mut Fetched, item: Item, section: Section) {
-    message.flags_unsaid = item.flags.is_none() && message.flags.is_empty();
     if let Some(flags) = item.flags {
-        message.flags = flags;
+        (message.flags, message.flags_unsaid) = (flags, false);
     }
     message.internal_date = item.internal_date.or(message.internal_date.take());
     // Only what was asked for: a whole message in answer to a question about its
@@ -1244,7 +1243,7 @@ impl<S: Read + Write> Imap<S> {
                 && let Some(item) = Item::from(values)
                 && uids.binary_search(&item.uid).is_ok()
             {
-                let message = found.entry(item.uid).or_insert_with(|| Fetched { uid: item.uid, ..Default::default() });
+                let message = found.entry(item.uid).or_insert_with(|| Fetched { uid: item.uid, flags_unsaid: true, ..Default::default() });
                 // A server can quote a short body instead of sending it as a literal.
                 if let Some(body) = &item.body {
                     // Every body that arrives counts, also one that replaces an earlier body.
@@ -1317,7 +1316,7 @@ impl<S: Read + Write> Imap<S> {
             if let Some(item) = Item::from(values)
                 && item.uid == uid
             {
-                let message = found.get_or_insert_with(|| Fetched { uid, ..Default::default() });
+                let message = found.get_or_insert_with(|| Fetched { uid, flags_unsaid: true, ..Default::default() });
                 include_body(message, item, section);
             }
         })?;

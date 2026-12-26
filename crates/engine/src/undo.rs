@@ -1377,6 +1377,12 @@ fn keywords_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeS
                     categories.push(name.clone());
                 }
             }
+            // One the change only wrote another way (`Work`, `WORK`) is written as it was.
+            for name in before.iter().filter(|name| has(after, name) && !after.contains(name)) {
+                if let Some(c) = categories.iter_mut().find(|c| after.contains(c) && same_category(c, name)) {
+                    c.clone_from(name);
+                }
+            }
             before.iter().chain(after).filter(|c| !has(before, c) || !has(after, c)).for_each(|name| keywords.ask_again(name));
             keywords.take_back(unsent, unsent_now);
             if was != is {

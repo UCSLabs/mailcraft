@@ -343,5 +343,7 @@ pub fn arrived(m: &mut Message, words: &[String], spelled: impl Fn(&str) -> Opti
 /// Whether `m` has a category its server doesn't have for it, or may not have, that it would lose
 /// were it to come down again (one of the list, not one it came with).
 pub fn only_here(m: &Message, listed: impl Fn(&str) -> bool) -> bool {
-    m.categories.iter().any(|name| (m.keywords.moved || !m.keywords.words.iter().any(|word| means(word, name))) && listed(name))
+    let there = &m.keywords;
+    let any = |list: &[String], name: &str| list.iter().any(|word| means(word, name));
+    m.categories.iter().any(|name| (there.moved || !any(&there.words, name)) && !any(&there.came_with, name) && listed(name))
 }

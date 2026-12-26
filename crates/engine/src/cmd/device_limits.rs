@@ -169,7 +169,6 @@ fn waiting_to_go(s: &Session) -> HashSet<Id> {
     let on_imap: HashSet<Id> = s.mailbox.accounts.iter().filter(|a| a.kind == AccountKind::Imap).map(|a| a.id).collect();
     let only_here = |m: &Message| {
         let kept = m.pinned || m.snooze.is_some() || m.follow_up.is_some();
-        // (One it came with too: that isn't told apart from one given here.)
         kept || (on_imap.contains(&m.account) && (mailcraft_model::keywords::only_here(m, |_| true) || m.flag_due.is_some()))
     };
     ids.extend(s.mailbox.messages.values().filter(|m| only_here(m)).map(|m| m.id));

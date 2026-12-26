@@ -295,6 +295,42 @@ fn a_server_that_says_nothing_of_the_flags_says_nothing_of_the_categories() {
 }
 
 #[test]
+fn a_category_undone_after_its_answer_was_lost_is_taken_off_there() {
+    let mut r = Rig::new(ANY);
+    r.categorize("One", "Work", true);
+    r.imap.world().hang_up_on = Some("+FLAGS.SILENT (Work)".into());
+    r.sync();
+    // The server did it all the same.
+    r.set_there("INBOX", 1, "\\Seen work");
+    r.imap.world().hang_up_on = None;
+    r.run("edit.undo", json!({}));
+    r.sync();
+    r.sync();
+    assert_eq!((r.there("INBOX", 1), r.categories("One").len(), unpushed(&r.s, r.account)), ("\\Seen".to_string(), 0, 0));
+    // And when it didn't, it is sent again.
+    r.imap.world().hang_up_on = Some("+FLAGS.SILENT (Home)".into());
+    r.categorize("One", "Home", true);
+    r.sync();
+    r.imap.world().hang_up_on = None;
+    r.set_there("INBOX", 1, "");
+    r.sync();
+    r.sync();
+    assert_eq!((r.there("INBOX", 1), r.categories("One")), ("home".to_string(), vec!["Home".to_string()]));
+}
+
+#[test]
+fn a_category_only_written_another_way_is_written_back_by_an_undo() {
+    let mut r = Rig::new(ANY);
+    r.run("category.set", json!({"name": "Work", "color": "#ff0000"}));
+    r.categorize("One", "Work", true);
+    r.sync();
+    r.run("category.rename", json!({"from": "Work", "to": "WORK"}));
+    assert_eq!(r.categories("One"), ["WORK"]);
+    r.run("edit.undo", json!({}));
+    assert_eq!((r.categories("One"), unpushed(&r.s, r.account)), (vec!["Work".to_string()], 0));
+}
+
+#[test]
 fn what_a_folder_was_told_of_outlives_an_undo_of_something_else() {
     let mut r = Rig::new("\\Seen \\Flagged");
     let inbox = r.s.mailbox.message(r.id("One")).unwrap().folder;

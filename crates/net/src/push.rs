@@ -452,6 +452,8 @@ fn keywords(
                     uids.into_iter().for_each(|uid| note(uid, false));
                 }
                 Err(e) => {
+                    // (It may have done it before the answer was lost.)
+                    uids.into_iter().for_each(|uid| note(uid, true));
                     outcome = Err(stop(result, said!("Couldn't change categories in \"{name}\"", name), &e.into()));
                     break 'changes;
                 }

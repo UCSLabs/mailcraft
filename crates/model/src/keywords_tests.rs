@@ -172,6 +172,10 @@ fn what_was_not_seen_to_be_kept_is_not_let_go() {
     assert!(only_here(&m, |_| true));
     take_in(&mut m, &words(&["work"]), false, unlisted);
     assert!(!only_here(&m, |_| true));
+    // One its sender wrote comes down again with it, and is no reason to keep it.
+    m = message(&["Sale"], &[]);
+    m.keywords.came_with = words(&["Sale"]);
+    assert!(!only_here(&m, |_| true));
 }
 
 #[test]

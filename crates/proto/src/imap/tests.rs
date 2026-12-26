@@ -525,6 +525,11 @@ fn a_header_arrives_alone() {
     );
     assert_eq!(s.sent(), "A0001 UID FETCH 12 (UID FLAGS INTERNALDATE BODY.PEEK[HEADER])\r\n");
     assert!(s.finished());
+    // Flags said to be none, before the rest comes: they were said. And not said at all.
+    for (flags, unsaid) in [("* 1 FETCH (UID 3 FLAGS ())\r\n", false), ("", true)] {
+        let mut s = Script::new(format!("{flags}* 1 FETCH (UID 3 RFC822.HEADER {{2}}\r\n\r\n)\r\nA0001 OK done\r\n"));
+        assert_eq!(Imap::resume(&mut s).uid_fetch_header(3).unwrap().unwrap().flags_unsaid, unsaid);
+    }
     // Under its old name, and empty.
     let mut s = Script::new("* 1 FETCH (UID 3 RFC822.HEADER {2}\r\n\r\n)\r\nA0001 OK done\r\n");
     assert_eq!(Imap::resume(&mut s).uid_fetch_header(3).unwrap().unwrap().body, Some(b"\r\n".to_vec()));
