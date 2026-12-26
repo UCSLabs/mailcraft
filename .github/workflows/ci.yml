@@ -6,9 +6,12 @@
 # Two tiers (CONTRIBUTING.md › Continuous integration). A pull request runs the cheap checks in
 # `quick` at once, and the tests of the packages it changes and of every package that depends on
 # them (`cargo xtask affected`, a nextest filter); a translation runs on Linux alone, the Android
-# app's own files and documentation run no Rust tests. A push to main, the merge queue, a run by
-# hand, and a pull request labelled `full-ci` or changing what every package is built from run the
-# whole suite. macOS runs in the merge queue alone; every other run is Linux and Windows.
+# app's own files and documentation run no Rust tests. The merge queue, a run by hand, and a pull
+# request labelled `full-ci` or changing what every package is built from run the whole suite.
+# macOS's tests run in the merge queue; every other run is Linux and Windows. A push to main of a
+# commit the merge queue passed (the very commit, `tested` below) doesn't run them again: it only
+# makes the build cache of a system that has none for this lock file, which only a run on main can
+# leave for the others to read. Any other push to main runs the whole suite.
 name: CI
 
 on:
@@ -43,7 +46,11 @@ jobs:
   # run's summary say what was selected and why.
   changes:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read # the merge queue's run on this commit (`tested`)
     outputs:
+      tested: ${{ steps.tested.outputs.tested }}
       rust: ${{ steps.affected.outputs.rust }}
       matrix: ${{ steps.affected.outputs.matrix }}
       android_app: ${{ steps.affected.outputs.android_app }}
@@ -74,6 +81,30 @@ jobs:
           args=(--event "$EVENT" --base HEAD^1)
           if [ "$FULL_CI" = true ]; then args+=(--full-ci); fi
           cargo run --locked --package xtask -- affected "${args[@]}"
+
+      # Whether the merge queue's run of this workflow passed on this very commit. Anything else (no
+      # such run, a failed one, no answer) is a no, and everything runs. The run that merged the
+      # commit may take a moment longer to be marked as over than the merge does.
+      - id: tested
+        env:
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tested=false
+          if [ "$EVENT" = push ]; then
+            for _ in 1 2 3 4 5 6; do
+              run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=merge_group&head_sha=$GITHUB_SHA" \
+                --jq '.workflow_runs[0] // empty | "\(.status) \(.conclusion)"' || true)"
+              case "$run" in
+                "completed success") tested=true; break ;;
+                "" | completed\ *) break ;;
+              esac
+              sleep 10
+            done
+          fi
+          echo "the merge queue passed $GITHUB_SHA: $tested" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "tested=$tested" >>"$GITHUB_OUTPUT"
 
   # The checks that need no build of the workspace (seconds together): formatting, attribution,
   # SPDX lines, test files, the workflows, the layering, the browser build's clock, the
@@ -128,7 +159,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.changes.outputs.matrix) }}
+        # Every system on a commit the merge queue passed: each has a cache to keep.
+        os: ${{ fromJSON(needs.changes.outputs.tested == 'true' && '["ubuntu-24.04","macos-latest","windows-latest"]' || needs.changes.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -141,24 +173,30 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         # Pull requests read main's cache but don't write their own: a cache per PR fills the
-        # repository's 10 GB and pushes out the caches that matter (FreeBSD's above all).
+        # repository's 10 GB and pushes out the caches that matter (FreeBSD's above all). On a commit
+        # the merge queue passed, only whether there is one: the steps below run when there isn't,
+        # and it is saved at the end.
+        id: cache
         with:
+          lookup-only: ${{ needs.changes.outputs.tested == 'true' }}
           shared-key: ci
           save-if: ${{ github.ref == 'refs/heads/main' }}
           # A failed run saves nothing: a half-filled cache would stay until the key changes.
           cache-on-failure: false
       # Runs the test binaries side by side (`cargo xtask ci` uses it when it is there).
       - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        if: needs.changes.outputs.tested != 'true' || steps.cache.outputs.cache-hit != 'true'
         with:
           tool: cargo-nextest@0.9.150
       # Windowing and file-dialog headers the desktop app links against.
       - name: Linux build dependencies
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && (needs.changes.outputs.tested != 'true' || steps.cache.outputs.cache-hit != 'true')
         run: .github/scripts/apt-mirrors.sh && sudo apt-get install -y libxkbcommon-dev libwayland-dev libgtk-3-dev
       # Clippy and the wasm check run on Linux only: wasm is the same from any host, and the
       # tests still build every platform's code.
       # On a pull request, XTASK_TEST_FILTER holds the tests `changes` selected; empty, all of them.
       - run: cargo run --locked --package xtask -- ci
+        if: needs.changes.outputs.tested != 'true' || steps.cache.outputs.cache-hit != 'true'
         env:
           XTASK_CI_SKIP: ${{ runner.os != 'Linux' && 'clippy,wasm,deny' || 'deny' }}
           XTASK_TEST_FILTER: ${{ needs.changes.outputs.filter }}
@@ -169,7 +207,7 @@ jobs:
       # two tests share the one bus. Only when the whole suite runs (main, the merge queue,
       # `full-ci`) or the app's own files changed.
       - name: Test GNOME account linking on an isolated session bus
-        if: runner.os == 'Linux' && (needs.changes.outputs.filter == '' || contains(needs.changes.outputs.filter, 'rdeps(=mailcraft)'))
+        if: runner.os == 'Linux' && (needs.changes.outputs.tested != 'true' || steps.cache.outputs.cache-hit != 'true') && (needs.changes.outputs.filter == '' || contains(needs.changes.outputs.filter, 'rdeps(=mailcraft)'))
         run: dbus-run-session -- env MAILCRAFT_TEST_PRIVATE_BUS=1 cargo nextest run --locked --workspace --no-fail-fast --run-ignored only --no-tests=fail -E 'binary_id(mailcraft::bin/mailcraft) & test(/private_bus_/)' --test-threads=1
 
   # cargo-deny (deny.toml): RustSec advisories, licences, duplicate crates, sources. Its own job,
