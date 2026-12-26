@@ -52,6 +52,11 @@ pub const BATCH_BYTES: u64 = 64 << 20;
 /// an import that would pass this stops with an error saying the file is too large to import
 /// without a mailbox file, rather than run the computer out of memory.
 pub const MEMORY_BUDGET: u64 = if cfg!(test) { 1 << 20 } else { 256 << 20 };
+/// Most bytes of contacts' pictures one import keeps (64 MiB: as much as one vCard file may
+/// bring). Counted apart from [`MEMORY_BUDGET`], so that pictures, which are held in memory with a
+/// mailbox file or without one, never take the room a later message needs; a picture past it is
+/// left out, named in the report, and its contact comes in without it.
+pub const PICTURE_BUDGET: u64 = MEMORY_BUDGET / 4;
 /// Attachments this small stay in their message (the size the mailbox file keeps inline).
 #[cfg(not(target_arch = "wasm32"))]
 const SPILL_MIN: usize = 1024;
@@ -1130,10 +1135,19 @@ pub struct Running {
     calendar: Option<Id>,
     /// Bytes this import has added to memory ([`MEMORY_BUDGET`]).
     resident: u64,
+    /// Bytes of contacts' pictures it has kept ([`PICTURE_BUDGET`]).
+    pictures: u64,
     /// The attachments held in memory, by content, so that a file carried by many messages is one
     /// copy (#815).
     shared: HashMap<[u8; 32], std::sync::Arc<Vec<u8>>>,
+    /// The contacts that came in without their picture because memory had no room left for it,
+    /// as the report names them (at most [`MAX_PICTURES_LEFT_OUT`]), and how many more.
+    pictures_left_out: Vec<String>,
+    pictures_left_out_more: usize,
 }
+
+/// Most contacts named one by one in the report for a picture left out for room.
+const MAX_PICTURES_LEFT_OUT: usize = 200;
 
 impl Running {
     fn start(s: &mut Session, place: &Place, identity: &str) -> Result<Running, CmdError> {
@@ -1161,7 +1175,10 @@ impl Running {
             plans: Default::default(),
             calendar: None,
             resident: 0,
+            pictures: 0,
             shared: HashMap::new(),
+            pictures_left_out: Vec::new(),
+            pictures_left_out_more: 0,
         };
         if let Place::Under(id) = place {
             run.top = Some(*id);
@@ -1294,6 +1311,27 @@ impl Running {
         Ok(())
     }
 
+    /// Count a contact's picture against [`PICTURE_BUDGET`], apart from the messages' memory: it
+    /// is held in memory whether or not there is a mailbox file.
+    ///
+    /// A picture there is no room left for is left out, and the contact comes in without it (the
+    /// report names it): a picture is never written to the mailbox file's content folder, so
+    /// stopping the import would not help, with a file or without one.
+    fn account_contact(&mut self, c: &mut mailcraft_model::Contact) {
+        let cost = c.picture.as_ref().map_or(0, |p| p.data.len() as u64);
+        if self.pictures.saturating_add(cost) > PICTURE_BUDGET {
+            c.picture = None;
+            if self.pictures_left_out.len() < MAX_PICTURES_LEFT_OUT {
+                let name = c.name();
+                self.pictures_left_out.push(if name.is_empty() { "contact".to_string() } else { format!("contact \"{name}\"") });
+            } else {
+                self.pictures_left_out_more = self.pictures_left_out_more.saturating_add(1);
+            }
+            return;
+        }
+        self.pictures = self.pictures.saturating_add(cost);
+    }
+
     /// Let go of what only a batch taken out again held.
     fn forget_unused(&mut self, resident: u64) {
         self.shared.retain(|_, bytes| std::sync::Arc::strong_count(bytes) > 1);
@@ -1405,10 +1443,15 @@ pub fn apply(s: &mut Session, place: &Place, batch: Batch) -> Result<usize, CmdE
     };
     let (made, added, contacts, resident) = (run.made.len(), run.added.len(), run.contacts.len(), run.resident);
     let plans = [run.plans.events.len(), run.plans.tasks.len(), run.plans.notes.len(), run.plans.journal.len()];
+    let left_out = (run.pictures_left_out.len(), run.pictures_left_out_more, run.pictures);
     let r = put(s, &mut run, batch);
     if r.is_err() {
         run.roll_back(s, made, added, contacts, plans);
         run.forget_unused(resident);
+        // (The contacts taken out again aren't in the report either, nor do their pictures count.)
+        run.pictures_left_out.truncate(left_out.0);
+        run.pictures_left_out_more = left_out.1;
+        run.pictures = left_out.2;
     }
     s.pst_running = Some(run);
     r
@@ -1451,6 +1494,7 @@ fn put(s: &mut Session, run: &mut Running, batch: Batch) -> Result<usize, CmdErr
         n = n.saturating_add(1);
     }
     for mut c in batch.contacts {
+        run.account_contact(&mut c);
         c.id = 0;
         c.origin = Default::default();
         let id = s.mailbox.add_contact(c);
@@ -1537,6 +1581,15 @@ pub fn finish(s: &mut Session, place: &Place, outcome: Outcome, staged: bool) ->
     }
     if !dry && contacts_only {
         s.view.module = if report.contacts_seen > 0 { crate::Module::People } else { crate::Module::Calendar };
+    }
+    if let Some(r) = &run {
+        let why = "its picture is left out: the pictures this import brings in already take all the memory kept for them";
+        for what in &r.pictures_left_out {
+            report.note(what, "", why);
+        }
+        for _ in 0..r.pictures_left_out_more {
+            report.note("contact", "", why);
+        }
     }
     if staged && let Some(r) = run {
         s.keep_import_step_with(IMPORT_LABEL, &r.added, &r.contacts, &r.plans, &r.made, categories_before);

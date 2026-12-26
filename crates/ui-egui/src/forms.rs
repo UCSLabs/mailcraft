@@ -4050,6 +4050,17 @@ mod contact {
                 if self.id.is_none() && !mailcraft_engine::cmd::people::contact_accounts(&app.session.mailbox).is_empty() {
                     row(ui, tl!("Kept in"), |ui| folder_combo(ui, app, &mut self.folder));
                 }
+                // The picture the contact's card carried, as it is: it is shown, not changed here.
+                if let Some(id) = self.id
+                    && let Some(texture) = crate::contact_pictures::of_contact(app, ui.ctx(), id)
+                {
+                    tall_row(ui, tl!("Picture"), |ui| {
+                        let (r, shown) = ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
+                        // (Named for a screen reader, as the row is.)
+                        shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, tl!("Picture")));
+                        crate::contact_pictures::paint(ui, r.center(), 32.0, &texture);
+                    });
+                }
                 row(ui, tl!("First name"), |ui| {
                     pass.text(ui, "first", &mut self.first, f32::INFINITY, "");
                 });

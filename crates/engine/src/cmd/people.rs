@@ -21,6 +21,8 @@ mod address_book_tests;
 #[cfg(test)]
 mod folder_tests;
 #[cfg(test)]
+mod picture_tests;
+#[cfg(test)]
 mod share_tests;
 #[cfg(test)]
 mod sort_tests;
@@ -33,10 +35,10 @@ pub fn specs() -> Vec<CommandSpec> {
             .selection(needs_changeable_contact),
         CommandSpec::new("people.delete", "Delete", "Home › Delete", delete).params(ONE).selection(needs_changeable_contact),
         CommandSpec::new("people.select", "Select Contact", "People", select).pure().params(r#"{"id": number | null} (null selects nothing; anything else that isn't an id is refused)"#),
-        CommandSpec::new("people.get", "Get Contact", "People", get).pure().params(ONE),
+        CommandSpec::new("people.get", "Get Contact", "People", get).pure().params(GET),
         CommandSpec::new("people.list", "List Contacts", "People", list)
             .pure()
-            .params(r#"{"query"?: string, "account"?: "all" | "here" | number} (default: what the list shows; 0 is "here")"#),
+            .params(r#"{"query"?: string, "account"?: "all" | "here" | number} (default: what the list shows; 0 is "here"); each row says whether the contact has a picture ("hasPicture")"#),
         CommandSpec::new("people.search", "Search People", "Home › Find", search).pure().params(r#"{"query": string}"#),
         CommandSpec::new("people.favorite", "Add to Favorites", "Home › Actions", favorite)
             .params(r#"{"value"?: bool (default: toggle), "id"?: number}"#)
@@ -67,6 +69,7 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 const ONE: &str = r#"{"id"?: number} (default: the selected contact). An `id` that names nothing (null, text, 0, a fraction) is refused"#;
+const GET: &str = r#"{"id"?: number} (default: the selected contact). An `id` that names nothing (null, text, 0, a fraction) is refused. Its "picture" is {"type": "image/png" | "image/jpeg" | "image/gif", "bytes": number} or null: never the picture itself"#;
 const CONTACT: &str = r#"{"first"?: string, "last"?: string, "displayName"?: string, "company"?: string, "title"?: string, "department"?: string, "nickname"?: string, "email"?: string (primary) | "emails"?: [{"label", "value"}], "phone"?: string | "phones"?: [{"label", "value"}], "address"?: {"label", "street", "city", "region", "postalCode", "country", "key"?: string (which of the contact's addresses it is, as people.get gives it: kept, however its text changes, its server's entry is edited, with what MailCraft doesn't show of it, while that entry still says what it said when read; a key the contact hasn't, one two addresses give, or one given to what reads as another of its addresses, is kept by none; an address that says what its key's does is that one, unchanged; without one, an address its server has word for word, the only one of its kind, keeps that entry, any other is a new one)} (the first; the others stay) | "addresses"?: [{the same}] (all of them afterwards, in order), "website"?: string, "birthday"?: "YYYY-MM-DD" | null, "notes"?: string, "categories"?: [string], "favorite"?: bool, "keys"?: [{"keep": number (the card's key at that place, as people.get lists them)} | {"data": base64 (a Public key from a file: an X.509 certificate for mail or an OpenPGP Public key; a private key is refused)}] (the card's keys afterwards, in order; what isn't kept goes), "keepAddressList"?: bool (people.new only: true keeps an address list People shows in view, as Add to Contacts on its card does; by default People shows the contacts), "folder"?: number (people.new only: the contacts folder it goes in, 0 for On this computer; default: the folder the list shows alone (view.peopleFolder); else with one account that keeps contacts, its main folder; with more, the account the list shows, else the folder last used, else that of the first of them down the folder pane that has one to write to)} — in a folder an account's server keeps, it goes to the server too (people.get says "notSent" until it has, and "localOnly": {"emails", "phones", "addresses", "websites": [index]} for the entries its server has no place for, which stay on this computer; nothing is ever refused for that); the list moves to show it"#;
 
 fn needs_contact(s: &Session) -> Option<&'static str> {
@@ -493,6 +496,7 @@ fn contact_json(mailbox: &Mailbox, c: &Contact) -> Value {
         "folder": c.folder, "notSent": contacts_remote::not_sent(mailbox, c.id),
         "readOnly": contacts_remote::home(mailbox, c.folder).is_some_and(|f| !f.writable),
         "keys": c.keys.iter().map(|k| json!({"kind": k.kind.name(), "fingerprint": super::keys::card_key_facts(k).fingerprint, "uri": k.uri})).collect::<Vec<_>>(),
+        "picture": picture_json(c),
     });
     // What the folder's server has no place for: said only when there is some (#1917).
     let local = mailcraft_model::contact_sync::local_only(mailbox, c);
@@ -500,6 +504,12 @@ fn contact_json(mailbox: &Mailbox, c: &Contact) -> Value {
         map.insert("localOnly".into(), json!(local));
     }
     out
+}
+
+/// Whether the contact has a picture, as its kind and size: never its bytes, which an agent
+/// has no use for and which would fill its context (null for none).
+pub(crate) fn picture_json(c: &Contact) -> Value {
+    c.picture.as_ref().map_or(Value::Null, |p| json!({"type": p.mime, "bytes": p.data.len()}))
 }
 
 fn get(s: &mut Session, v: &Value) -> CmdResult {
@@ -520,7 +530,7 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
     }
     let row = |c: &Contact| {
         let kept_at = kept_at(&s.mailbox, &c.origin);
-        json!({"id": c.id, "name": c.name(), "email": c.primary_email(), "company": c.company, "favorite": c.favorite, "importedFrom": c.imported_from, "account": c.origin.account, "keptAt": kept_at})
+        json!({"id": c.id, "name": c.name(), "email": c.primary_email(), "company": c.company, "favorite": c.favorite, "importedFrom": c.imported_from, "account": c.origin.account, "keptAt": kept_at, "hasPicture": c.picture.is_some()})
     };
     // Without an account, the list as People shows it, of the folder in view.
     let ids = if v.get("account").is_some() { sorted_of(s, &query, account) } else { sorted(s, &query) };

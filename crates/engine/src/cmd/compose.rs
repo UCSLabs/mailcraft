@@ -313,6 +313,13 @@ fn own_sent_copy_from(s: &Session, m: &Message) -> Option<String> {
     s.mailbox.account(folder.account)?.sender_address(&m.from.email).map(|x| x.email.clone())
 }
 
+/// Whether the owner sent `m`, as far as who it is from says: from one of the owner's own addresses,
+/// or their own sent copy from a send-as address ([`own_sent_copy_from`]). Not by its folder alone:
+/// mail that came in can be moved to Sent Items. (A `From:` can be forged: this is no check of it.)
+pub fn is_from_owner(s: &Session, m: &Message) -> bool {
+    is_owners(s, &m.from.email) || own_sent_copy_from(s, m).is_some()
+}
+
 /// Whether a Reply All to mail from `from`, answered from `account`, leaves `a` out of its recipients: the
 /// addresses the reply is from, not those of the owner's other accounts; mail the owner sent skips every
 /// owner address.
@@ -1318,7 +1325,7 @@ fn resend(s: &mut Session, v: &Value) -> CmdResult {
     if m.draft {
         return Err(fail("that message is a draft: open it to send it"));
     }
-    if !is_owners(s, &m.from.email) && own_sent_copy_from(s, &m).is_none() {
+    if !is_from_owner(s, &m) {
         return Err(fail("only a message you sent can be sent again"));
     }
     // An Encrypted message that was sent is kept as the Encrypted message: its text can't be had

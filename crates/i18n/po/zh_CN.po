@@ -15563,7 +15563,7 @@ msgid "Pick the last day"
 msgstr "选择最后一天"
 
 #. interface
-#: crates/ui-egui/src/reading/layout.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/layout.rs
 #, fuzzy
 msgid "Picture"
 msgstr "图片"

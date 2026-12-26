@@ -15572,7 +15572,7 @@ msgid "Pick the last day"
 msgstr "Válassza ki az utolsó napot"
 
 #. interface
-#: crates/ui-egui/src/reading/layout.rs
+#: crates/ui-egui/src/forms.rs crates/ui-egui/src/reading/layout.rs
 #, fuzzy
 msgid "Picture"
 msgstr "Kép"
