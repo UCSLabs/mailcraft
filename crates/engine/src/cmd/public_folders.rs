@@ -817,7 +817,7 @@ pub(crate) fn is_mirror_row(mb: &Mailbox, c: &mailcraft_model::Calendar) -> bool
 /// mirror stands under it: a repair can leave an ordinary calendar under the same number, and an
 /// appointment whose account names exactly one ordinary row belongs to that row, not to the
 /// mirror (#1270 review round 40). So does one made on this computer, which no server ever named,
-/// beside the mailbox's own row (CodeRabbit on #3243). An appointment with a server's name but no
+/// beside the mailbox's own row, or several of them (CodeRabbit on #3243 and #3184). An appointment with a server's name but no
 /// account, or whose account names no single ordinary row, can't be told from the mirror's and
 /// waits out the refusal.
 pub fn holds_on_mirror(mb: &Mailbox, e: &mailcraft_model::Event) -> bool {
@@ -832,7 +832,12 @@ pub fn holds_on_mirror(mb: &Mailbox, e: &mailcraft_model::Event) -> bool {
         .iter()
         .filter(|c| c.id == e.calendar && c.origin.account == e.origin.account)
         .filter(|c| !(c.group == mailcraft_model::PUBLIC_GROUP && mb.account(c.origin.account).is_some_and(|a| a.kind == AccountKind::Exchange)));
-    ordinary.take(2).count() != 1
+    match ordinary.take(2).count() {
+        0 => true,
+        1 => false,
+        // (Which of them it is in can't be said. One made here is in none but the mailbox's own.)
+        _ => e.origin.account != 0,
+    }
 }
 
 /// How many calendars going back to `then` ends with before any public one is added: the

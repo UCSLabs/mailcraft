@@ -346,11 +346,13 @@ fn a_password_question_is_not_put_over_by_the_next_held_run() {
 
 /// A run that comes with its outgoing server's password waits for the store, and then behind the
 /// question for another account, or can't start beside that one's run: the password isn't lost with it,
-/// and isn't asked for again. An account whose outgoing server takes the incoming one's sign-in has none
-/// of its own (CodeRabbit on #3287).
+/// and isn't asked for again. Nor does it take the place of one typed since. An account whose outgoing
+/// server takes the incoming one's sign-in has none of its own (CodeRabbit on #3287 and #3184).
 #[test]
 fn an_outgoing_password_is_kept_when_its_held_run_cant_start() {
-    for (own, question) in [(true, true), (true, false), (false, true), (false, false)] {
+    for (own, question, newer) in
+        [(true, true, false), (true, false, false), (false, true, false), (false, false, false), (true, true, true), (true, false, true)]
+    {
         let (mut a, both, started) = two_that_need_the_store();
         if question {
             a.services.secrets = Some(std::sync::Arc::new(Kept::default()));
@@ -361,11 +363,20 @@ fn an_outgoing_password_is_kept_when_its_held_run_cant_start() {
         for asked_for in [serde_json::json!({"account": both[0]}), serde_json::json!({"account": both[1], "smtpPassword": "made up"})] {
             assert_eq!(a.start_sync(&asked_for).unwrap()["pending"], "secrets");
         }
+        // (Or the run would put it back over one typed since, once it starts.)
+        assert!(a.sync_after_secrets.iter().all(|held| held.get("smtpPassword").is_none()), "the held run doesn't carry it on");
+        if newer {
+            a.type_password(both[1], true, "newer".into());
+        }
         crate::secret_read_tests::settle(&mut a);
         let asks = matches!(&a.dialog, Some(crate::dialogs::Dialog::Password { account, .. }) if *account == both[0]);
         assert_eq!((asks, started.borrow().len()), (question, usize::from(!question)), "the first one's question, or its run");
         let kept = a.outgoing_passwords.get(&both[1]).map(|kept| kept.as_str().to_string());
-        assert_eq!(kept.as_deref(), own.then_some("made up"), "its own sign-in: {own}, question: {question}");
+        assert_eq!(
+            kept.as_deref(),
+            own.then_some(if newer { "newer" } else { "made up" }),
+            "its own sign-in: {own}, question: {question}, newer: {newer}"
+        );
     }
 }
 
