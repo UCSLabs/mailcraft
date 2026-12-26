@@ -147,6 +147,7 @@ pub(crate) fn recipient_line(
     let mut out = egui::CompletionPopup::new(id).word_boundary(|c| c == ';' || c == ',').align(egui::RectAlign::BOTTOM_START).show(ui, edit, |q| {
         let typed = q.word.trim_start();
         if !offer || typed.trim().is_empty() {
+            ctx.data_mut(|d| d.remove::<(String, bool)>(typist(id)));
             return Vec::new();
         }
         suggestions(&ctx, s, id, typed).into_iter().map(|who| suggestion_row(completed(q.is_at_start(), &who), who)).collect()
@@ -163,23 +164,43 @@ pub(crate) fn recipient_line(
     out
 }
 
+/// Where the line `id` keeps what was typed last in it, and whether the owner typed it.
+fn typist(id: egui::Id) -> egui::Id {
+    id.with("suggestions_typist")
+}
+
 /// The recipients suggested for `typed` on the line `id`. They are asked for again only when what is
 /// typed or the mailbox changes ([`Session::rev`], [`Session::openings`]): a line with the
 /// keyboard is drawn at least twice a second (its cursor blinks), and asking reads the whole
 /// mailbox.
 ///
+/// They go by the address lists the window holds as well (#3181), for what the owner typed: what
+/// the control channel typed is answered as `compose.suggest` answers it, from the mail and the
+/// contacts, until something else is typed. So an agent that types in the window isn't shown who is
+/// in the organisation.
+///
 /// [`Session::rev`]: mailcraft_engine::Session::rev
 /// [`Session::openings`]: mailcraft_engine::Session::openings
 fn suggestions(ctx: &egui::Context, s: &mailcraft_engine::Session, id: egui::Id, typed: &str) -> Vec<mailcraft_engine::cmd::compose::Suggestion> {
-    type Asked = ((String, u64, u64), Vec<mailcraft_engine::cmd::compose::Suggestion>);
+    type Asked = ((String, u64, u64, Option<u64>), Vec<mailcraft_engine::cmd::compose::Suggestion>);
     let kept = id.with("suggestions");
-    let asking = (typed.to_string(), s.rev(), s.openings());
+    let lists = crate::address_book::lists(ctx);
+    let typist = typist(id);
+    let owner = match ctx.data(|d| d.get_temp::<(String, bool)>(typist)) {
+        Some((text, owner)) if text == typed => owner,
+        _ => {
+            ctx.data_mut(|d| d.insert_temp(typist, (typed.to_string(), lists.owner)));
+            lists.owner
+        }
+    };
+    let asking = (typed.to_string(), s.rev(), s.openings(), owner.then_some(lists.stamp));
     if let Some((at, found)) = ctx.data(|d| d.get_temp::<Asked>(kept))
         && at == asking
     {
         return found;
     }
-    let found = mailcraft_engine::cmd::compose::suggest(s, typed, 6);
+    let held = if owner { lists.held.as_slice() } else { &[] };
+    let found = mailcraft_engine::cmd::compose::suggest_beside(s, typed, 6, held);
     ctx.data_mut(|d| d.insert_temp::<Asked>(kept, (asking, found.clone())));
     found
 }
@@ -803,3 +824,7 @@ fn signature(app: &mut MailApp, ui: &mut Ui) {
 #[cfg(test)]
 #[path = "recipient_suggest_tests.rs"]
 mod recipient_suggest_tests;
+
+#[cfg(test)]
+#[path = "suggest_list_tests.rs"]
+mod suggest_list_tests;

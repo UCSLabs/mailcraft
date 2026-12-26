@@ -4,9 +4,11 @@
 //! [MS-OXWSRSLNM] documents it. A text matches a person whose name has a word that starts with
 //! it, or whose address does; nobody is `ErrorNameResolutionNoResults` (an error), one person
 //! `NoError`, several the warning `ErrorNameResolutionMultipleResults`, at most 100 of them with
-//! `TotalItemsInView` saying how many there were.
+//! `TotalItemsInView` saying how many there were. And `GetMailTips` of [MS-OXWMT] for the tip
+//! `InvalidRecipient`, which knows somebody hidden from the list too: for the first 50 recipients
+//! alone, without a word of the others, as one server does.
 
-use crate::soap::MESSAGES;
+use crate::soap::{MESSAGES, TYPES};
 use crate::standin::{Check, Refusal, State, invalid, response};
 use crate::xml::{Node, escape};
 
@@ -27,9 +29,14 @@ pub struct Person {
     pub office: String,
     /// Written into its `Contact` as a home phone number, which a client is not to keep.
     pub home: String,
+    /// The other addresses it receives mail at, in the Offline Address Book only.
+    pub other_addresses: Vec<String>,
     /// Its S/MIME certificates, in the Offline Address Book only: the first list goes into
     /// `PidTagUserX509Certificate`, the second into `PidTagAddressBookX509Certificate`.
     pub certificates: (Vec<Vec<u8>>, Vec<Vec<u8>>),
+    /// Takes mail and is in no address list: neither `ResolveNames` nor the Offline Address Book
+    /// has it.
+    pub hidden: bool,
 }
 
 impl Person {
@@ -63,6 +70,7 @@ impl State {
         let found: Vec<&Person> = self
             .directory
             .iter()
+            .filter(|p| !p.hidden)
             .filter(|p| p.name.to_lowercase().split_whitespace().any(|word| word.starts_with(&text)) || p.email.to_lowercase().starts_with(&text))
             .collect();
         if found.is_empty() {
@@ -80,6 +88,46 @@ impl State {
             last = found.len() <= MOST,
         );
         Ok((200, code.into(), response("ResolveNames", &message)))
+    }
+
+    pub(crate) fn get_mail_tips(&self, operation: &Node) -> Result<(u16, String, String), Refusal> {
+        Check::is(operation, MESSAGES, "GetMailTips", &[])?;
+        let parts = Check::children(operation, MESSAGES, &["SendingAs", "Recipients", "MailTipsRequested"])?;
+        let part = |at: usize, name: &str| Check::required(operation, parts.get(at).copied().flatten(), name);
+        let address = |node: &Node| -> Result<String, Refusal> {
+            let parts = Check::children(node, TYPES, &["EmailAddress", "RoutingType"])?;
+            Ok(Check::required(node, parts.first().copied().flatten(), "EmailAddress")?.text.trim().to_owned())
+        };
+        address(part(0, "SendingAs")?)?;
+        if part(2, "MailTipsRequested")?.text.trim() != "InvalidRecipient" {
+            return Err(invalid("this stand-in has the tip InvalidRecipient alone"));
+        }
+        let mut messages = String::new();
+        for recipient in part(1, "Recipients")?.children.iter().take(50) {
+            Check::is(recipient, TYPES, "Mailbox", &[])?;
+            let email = address(recipient)?;
+            let is = |other: &String| other.eq_ignore_ascii_case(&email);
+            let known = self.directory.iter().any(|p| is(&p.email) || p.other_addresses.iter().any(is))
+                || self.takes_all.iter().any(|domain| email.rsplit_once('@').is_some_and(|(_, at)| at.eq_ignore_ascii_case(domain)));
+            messages.push_str(&format!(
+                "<m:MailTipsResponseMessageType ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:MailTips><t:RecipientAddress>\
+                 <t:EmailAddress>{}</t:EmailAddress><t:RoutingType>SMTP</t:RoutingType></t:RecipientAddress><t:PendingMailTips></t:PendingMailTips>\
+                 <t:InvalidRecipient>{}</t:InvalidRecipient></m:MailTips></m:MailTipsResponseMessageType>",
+                escape(&email),
+                !known
+            ));
+        }
+        let body = response("GetMailTips", &messages);
+        let head = "<m:ResponseMessages>";
+        Ok((
+            200,
+            "NoError".into(),
+            body.replacen(head, &format!("<m:ResponseCode>NoError</m:ResponseCode>{head}"), 1).replacen(
+                "<m:GetMailTipsResponse",
+                "<m:GetMailTipsResponse ResponseClass=\"Success\"",
+                1,
+            ),
+        ))
     }
 }
 

@@ -6,7 +6,7 @@
 //!
 //! The headers are shaped as Exchange Online writes them, with invented hosts, addresses and ids.
 
-use crate::auth_results::{AUTH_AS, Failed, dkim_passed, failed_check, forget_stamps, summary, vouched};
+use crate::auth_results::{AUTH_AS, Failed, dkim_passed, failed_check, forget_stamps, sent_inside, summary, vouched};
 use crate::{Account, AccountKind, Address, Message, Security, Server};
 
 /// Ada's Microsoft 365 account at Lumen.
@@ -1256,4 +1256,25 @@ fn a_line_among_the_results_does_not_let_a_sender_complete_the_run() {
     with_aside.extend([h("X-DMARC-Policy", "v=DMARC1; p=none"), spf]);
     assert!(vouched(Some(&icloud_account()), &split_icloud(bare, true)));
     assert!(vouched(Some(&icloud_account()), &split_icloud(with_aside, true)));
+}
+
+/// The organisation's own Exchange server's word that mail was sent inside it (#3181) is asked for
+/// on its own, and vouches for nobody.
+#[test]
+fn an_exchange_servers_stamp_says_sent_inside_and_no_more() {
+    let own = Account { kind: AccountKind::Exchange, email: "ada@lumen.example".into(), ..Account::default() };
+    let inside = message("bob@lumen.example", internal_mail("bob@lumen.example", Vec::new()));
+    assert!(sent_inside(Some(&own), &inside));
+    assert!(!vouched(Some(&own), &inside));
+    let forged = message("bob@lumen.example", external(OWN_FAIL, vec![h(AUTH_AS, "Internal")]));
+    assert!(!sent_inside(Some(&own), &forged), "Exchange's own stamp says it came from outside");
+    assert!(!sent_inside(Some(&own), &message("bob@lumen.example", senders(Vec::new()))), "no stamp");
+    // From a file, or read by a version that may have left a stamp out.
+    assert!(!sent_inside(Some(&own), &Message { uid: 0, ..inside.clone() }));
+    assert!(!sent_inside(Some(&own), &Message { fresh_stamps: false, ..inside.clone() }));
+    // Any other kind of account's server may pass on whatever stamp a sender wrote.
+    for kind in [AccountKind::Imap, AccountKind::Microsoft] {
+        assert!(!sent_inside(Some(&Account { kind, ..own.clone() }), &inside));
+    }
+    assert!(!sent_inside(None, &inside));
 }

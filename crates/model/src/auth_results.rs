@@ -321,6 +321,12 @@ fn incoming_host(account: &Account) -> Option<String> {
 fn internal(account: Option<&Account>, m: &Message) -> bool {
     let Some(account) = account.filter(|account| on_exchange_online(account)) else { return false };
     let Some(own) = domain(&account.email).filter(|own| !provider::is_mail_provider(own)) else { return false };
+    stamped_internal(m) && sender(&m.from.email).and_then(|address| domain(&address)).is_some_and(|sender_domain| judged_for(&own, &sender_domain))
+}
+
+/// Whether every [`AUTH_AS`] header of `m`, which is on its server and was read by this version,
+/// says `Internal`, and there is at least one.
+fn stamped_internal(m: &Message) -> bool {
     if !m.fresh_stamps || (m.uid == 0 && m.server.is_none()) {
         return false;
     }
@@ -333,7 +339,16 @@ fn internal(account: Option<&Account>, m: &Message) -> bool {
     }
     // As many as are kept may mean one was left out, and it may have been Exchange's.
     (1..MAX_AUTH_AS).contains(&stamps)
-        && sender(&m.from.email).and_then(|address| domain(&address)).is_some_and(|sender_domain| judged_for(&own, &sender_domain))
+}
+
+/// Whether the owner's own Exchange server says `m` was sent from inside the organisation: for an
+/// Exchange server account, the stamp Exchange Online is believed on ([`internal`]), which the
+/// server's header firewall takes off mail that comes in from outside, and no failed check. Whose
+/// domain the sender's is isn't looked at. It is not part of [`vouched`], and nothing is unlocked
+/// by it: what an organisation's own server lets its connectors stamp isn't known here. It says
+/// that an address of the organisation is in use (recipient suggestions, #3181).
+pub fn sent_inside(account: Option<&Account>, m: &Message) -> bool {
+    account.is_some_and(|a| a.kind == AccountKind::Exchange) && stamped_internal(m) && failed_check(account, m).is_none()
 }
 
 /// The clauses of an `Authentication-Results` value (RFC 8601), each as its words: split at the
