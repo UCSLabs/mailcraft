@@ -89,11 +89,23 @@ pub fn is_sieve_account(a: &Account) -> bool {
     a.keeps_sieve()
 }
 
-/// The owner a script is written for: the account address's domain and the address itself.
+/// Most of the owner's addresses a script names (a file may hold any number of aliases).
+const MAX_OWN: usize = 64;
+
+/// The owner a script is written for: the account address's domain, and the owner's own addresses
+/// ([`Account::own_addresses`]: the account's, then its aliases; never one of others' the owner
+/// sends as). The server takes mail to any of them as mail to the owner (RFC 5230 §4.5), so mail
+/// to an alias it doesn't know is answered too.
 fn owner_of(a: &Account) -> Owner {
     let email = a.email.trim().to_ascii_lowercase();
     let domain = email.rsplit_once('@').map(|(_, d)| d.trim_end_matches('.').to_string()).unwrap_or_default();
-    Owner { domain, addresses: if email.is_empty() { Vec::new() } else { vec![email] } }
+    let mut addresses: Vec<String> = Vec::new();
+    for own in a.own_addresses().map(str::to_ascii_lowercase) {
+        if addresses.len() < MAX_OWN && !addresses.contains(&own) {
+            addresses.push(own);
+        }
+    }
+    Owner { domain, addresses }
 }
 
 /// Whether `account.setAutomaticReplies` with these params writes over MailCraft's script on a

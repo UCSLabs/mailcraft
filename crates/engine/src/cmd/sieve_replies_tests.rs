@@ -306,3 +306,24 @@ fn a_replace_over_an_unchanged_script_is_asked_as_the_change_alone() {
     assert_eq!(agent::classify(&s, id, &replace), Access::Owner(Class::Send));
     assert_eq!(agent::describe(&s, id, &replace), agent::describe(&s, id, &plain));
 }
+
+/// Mail to an alias is the owner's too (RFC 5230 §4.5): the script names the account's address
+/// and its aliases, each once, and never an address of others' the owner sends as.
+#[test]
+fn the_script_names_the_aliases_as_the_owners_addresses_and_no_send_as_address() {
+    use mailcraft_model::{SenderAddress, SenderKind};
+    let (mut s, account) = session();
+    {
+        let a = s.mailbox.account_mut(account).unwrap();
+        for (email, kind) in
+            [("Ada.Lovelace@Example.org", SenderKind::Alias), ("ada@example.org", SenderKind::Alias), ("office@example.org", SenderKind::SendAs)]
+        {
+            a.sender_addresses.push(SenderAddress { email: email.into(), kind, ..Default::default() });
+        }
+    }
+    read(&mut s, account, state(&ALL, None, None));
+    let change = run(&mut s, "account.setAutomaticReplies", json!({"account": account, "status": "alwaysEnabled", "internal": "Back Monday."}));
+    let text = change["sieve"]["text"].as_str().unwrap();
+    assert!(text.contains(":addresses [\"ada@example.org\", \"ada.lovelace@example.org\"] "), "{text}");
+    assert!(!text.contains("office@"), "{text}");
+}
