@@ -281,17 +281,18 @@ internal class AccountsController(
      * (null: of any) is handed back.
      */
     suspend fun readSyncState(account: ULong? = null): String? {
-        val before = ui.value.passwordsNeeded
+        val (before, googleBefore) = ui.value.let { it.passwordsNeeded to it.googleNeeded }
         val state = api.syncState() ?: return null
         val passwords = accounts().filter { it.passwordSignIn }.map { it.id }.toSet()
         val googles = accounts().filter { it.provider == SignInProvider.Google }.map { it.id }.toSet()
         val needed = state.needed.intersect(passwords)
+        val googleNeeded = state.needed.intersect(googles)
         ui.update {
             it.copy(
                 // (Changed while the core was asked: what is there is newer than its answer.)
                 passwordsNeeded = if (it.passwordsNeeded == before) needed else it.passwordsNeeded,
                 passwordSaid = state.said,
-                googleNeeded = state.needed.intersect(googles),
+                googleNeeded = if (it.googleNeeded == googleBefore) googleNeeded else it.googleNeeded,
                 googleRenamed = state.renamed,
                 syncProblems = state.problems,
             )

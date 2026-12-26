@@ -287,8 +287,14 @@ pub(crate) struct Inner {
 }
 
 impl Inner {
+    /// `account` has nothing to sign in with: whether the app is still to be told.
+    pub(crate) fn needs(&mut self, account: u64) -> bool {
+        self.needs_sign_in.insert(account);
+        self.told_sign_in.insert(account)
+    }
+
     /// `account` has what it signs in with again, or is gone.
-    fn no_longer_needed(&mut self, account: u64) {
+    pub(crate) fn no_longer_needed(&mut self, account: u64) {
         self.needs_sign_in.remove(&account);
         self.told_sign_in.remove(&account);
     }
@@ -562,7 +568,7 @@ impl SyncHost {
     pub(crate) fn password_refused(&self, inner: &mut Inner, session: &Session, account: u64, used: &Secret) {
         let secrets = self.host.platform().secrets();
         let ctx = self.context(session, secrets.as_deref());
-        if inner.sr.password_refused(session, &ctx, account, SignInFor::Background, used) && inner.needs_sign_in.insert(account) {
+        if inner.sr.password_refused(session, &ctx, account, SignInFor::Background, used) && inner.needs(account) {
             self.sink.push(Event::SignInNeeded { account });
         }
     }
@@ -1226,14 +1232,12 @@ impl SyncHost {
                 for line in errors {
                     add_error(said, line);
                 }
-                inner.needs_sign_in.insert(account);
-                inner.told_sign_in.insert(account);
+                inner.needs(account);
                 self.sink.push(Event::SignInNeeded { account });
             }
             Taken::WrongPerson { account } => {
                 self.log_run(inner, session, account, "somebody else's sign-in");
-                inner.needs_sign_in.insert(account);
-                inner.told_sign_in.insert(account);
+                inner.needs(account);
                 // (An address changed at Google has words of its own: [`SyncStatus::renamed`].)
                 if !session.mailbox.account(account).is_some_and(crate::google::is_google) {
                     add_error(
@@ -1260,8 +1264,9 @@ impl SyncHost {
                     inner.run_mark = inner.idle_mark.take();
                 }
             }
+            // (Said each time: the owner asked for this round.)
             Step::SignIn { account, .. } | Step::Password { account } => {
-                inner.needs_sign_in.insert(account);
+                inner.needs(account);
                 self.sink.push(Event::SignInNeeded { account });
             }
             Step::Unsupported { account, kind } => {
@@ -1270,8 +1275,7 @@ impl SyncHost {
             }
             Step::LeftOut { account, why } => match why {
                 Left::NoSignIn => {
-                    inner.needs_sign_in.insert(account);
-                    if inner.told_sign_in.insert(account) {
+                    if inner.needs(account) {
                         self.sink.push(Event::SignInNeeded { account });
                     }
                 }

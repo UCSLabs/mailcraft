@@ -227,7 +227,7 @@ impl Core {
         let spawned = std::thread::Builder::new().name("mailcraft-sign-in".to_string()).spawn(move || {
             let page = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).unwrap_or(Page::Unable("the sign-in stopped unexpectedly"));
             // (Google gave a sign-in that is of no use here: said from this thread, as nobody may wait any more.)
-            if matches!(page, Page::TooLate | Page::Ended(Ending::MailNotAllowed)) {
+            if matches!(page, Page::TooLate | Page::Ended(Ending::MailNotAllowed | Ending::Unusable(_))) {
                 sink.push(crate::Event::GoogleAccessRemains);
             }
             job_reply.push(page);
@@ -256,7 +256,7 @@ fn ending_outcome(end: Ending) -> SignInOutcome {
         Ending::Cancelled => SignInOutcome::Cancelled,
         Ending::Blocked => SignInOutcome::OrganisationBlocks,
         Ending::MailNotAllowed => SignInOutcome::MailNotAllowed,
-        Ending::Other(e) => failed(&e.to_string()),
+        Ending::Other(e) | Ending::Unusable(e) => failed(&e.to_string()),
     }
 }
 
@@ -520,24 +520,9 @@ impl Core {
                 .cloned()
                 .ok_or_else(|| CoreError::Failed { reason: "there is no such account".to_string() })?;
             let email = removed.email.clone();
-            if removed.kind == AccountKind::Imap {
-                // Its password goes first: while the store won't let go of it the account stays, so
-                // that Remove can be tried again. (A name another account's sign-in is kept under stays.)
-                let others: std::collections::BTreeSet<String> =
-                    s.mailbox.accounts.iter().filter(|a| a.id != account).flat_map(crate::sync::secret_names).collect();
-                // (A store that can't be reached may still hold it.)
-                let unreachable = platform.inner.secrets().is_err();
-                let store = mailcraft_host::Platform::secrets(platform.as_ref());
-                // (Every one is tried, whatever becomes of the others.)
-                let refused = crate::sync::secret_names(&removed)
-                    .iter()
-                    .filter(|name| !others.contains(*name))
-                    .filter(|name| store.as_ref().is_some_and(|store| store.remove(name).is_err()))
-                    .count();
-                if unreachable || refused > 0 {
-                    let reason = "the account wasn't removed: its password couldn't be removed from this phone's secure store";
-                    return Err(CoreError::Failed { reason: reason.to_string() });
-                }
+            if removed.kind == AccountKind::Imap && !let_go(s, platform.as_ref(), &removed) {
+                let reason = "the account wasn't removed: its password couldn't be removed from this phone's secure store";
+                return Err(CoreError::Failed { reason: reason.to_string() });
             }
             s.run("account.remove", &json!({"id": account})).map_err(CoreError::from)?;
             // What was being fetched for it is called off, as is its run, and nothing it brings is taken in.
@@ -558,6 +543,24 @@ impl Core {
         .await?;
         Ok(())
     }
+}
+
+/// Take what `removed`, an account over IMAP, signs in with from the phone's store, before the account
+/// goes: false while the store won't let go of it, and the account then stays, so that Remove can be
+/// tried again. (A name another account's sign-in is kept under stays.)
+pub(crate) fn let_go(s: &Session, platform: &crate::platform::Native, removed: &mailcraft_model::Account) -> bool {
+    let others: std::collections::BTreeSet<String> =
+        s.mailbox.accounts.iter().filter(|a| a.id != removed.id).flat_map(crate::sync::secret_names).collect();
+    // (A store that can't be reached may still hold it.)
+    let reachable = platform.inner.secrets().is_ok();
+    let store = mailcraft_host::Platform::secrets(platform);
+    // (Every one is tried, whatever becomes of the others.)
+    let refused = crate::sync::secret_names(removed)
+        .iter()
+        .filter(|name| !others.contains(*name))
+        .filter(|name| store.as_ref().is_some_and(|store| store.remove(name).is_err()))
+        .count();
+    reachable && refused == 0
 }
 
 fn kept_still() -> CoreError {

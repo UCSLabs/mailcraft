@@ -28,8 +28,12 @@ const KEY: &str = "refresh:ada@gmail.example|imap=imap.gmail.com:993|smtp=smtp.g
 const BACK: &str = "?state={state}&iss=https://accounts.google.com&code=the-code&scope=email&authuser=0&prompt=consent";
 
 fn answer(email: &str, scope: &str, refresh: &str) -> String {
+    answer_for(CLIENT, email, scope, refresh)
+}
+
+fn answer_for(client: &str, email: &str, scope: &str, refresh: &str) -> String {
     let claims =
-        format!(r#"{{"iss":"https://accounts.google.com","aud":"{CLIENT}","azp":"{CLIENT}","iat":1000,"exp":4102444800,"email":"{email}"}}"#);
+        format!(r#"{{"iss":"https://accounts.google.com","aud":"{client}","azp":"{client}","iat":1000,"exp":4102444800,"email":"{email}"}}"#);
     let id_token = format!("e30.{}.sig", URL_SAFE_NO_PAD.encode(claims.as_bytes()));
     format!(
         r#"{{"token_type":"Bearer","expires_in":3599,"access_token":"the-access-token","refresh_token":"{refresh}","scope":"{scope}","id_token":"{id_token}"}}"#
@@ -80,6 +84,16 @@ fn told_access_remains(rig: &Rig) -> bool {
         }
     }
     false
+}
+
+fn wait_for(so: impl Fn() -> bool) {
+    for _ in 0..500 {
+        if so() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("it never came");
 }
 
 fn wait_revoked(rig: &Rig) -> Vec<String> {
@@ -395,9 +409,9 @@ fn a_removal_that_could_not_read_the_store_says_the_access_remains() {
     }))
     .unwrap();
     rig.phone.secrets.unreadable.store(true, Ordering::Relaxed);
-    let removed = block_on(rig.core.remove_account(account));
-    let told = drain(&rig.core).iter().any(|e| matches!(e, Event::GoogleAccessRemains));
-    assert!(removed.is_err() || told || !wait_revoked(&rig).is_empty(), "{removed:?}: neither revoked nor said");
+    block_on(rig.core.remove_account(account)).unwrap();
+    assert!(remains(&rig) && accounts(&rig).is_empty() && rig.secret(KEY).is_none());
+    assert!(rig.core.signins.revoked.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -451,20 +465,100 @@ fn remains(rig: &Rig) -> bool {
 }
 
 #[test]
-fn removing_the_phones_data_gives_the_sign_in_back_or_says_it_remains() {
+fn removing_the_phones_data_says_the_access_remains() {
     let server = server_for(ADA);
     let rig = rig(&server);
     signed_in(&rig);
     let gone = block_on(rig.core.delete_local_data());
     assert!(gone.is_ok() && rig.secret(KEY).is_none());
-    let told = drain(&rig.core).iter().any(|e| matches!(e, Event::GoogleAccessRemains));
-    assert!(told || !wait_revoked(&rig).is_empty(), "neither revoked nor said");
+    assert!(remains(&rig) && rig.core.signins.revoked.lock().unwrap().is_empty());
 }
 
-/// A Workspace address an administrator renamed: Google names the new one at every renewal.
 #[test]
-fn a_renamed_address_is_not_shown_to_google_again_every_round() {
-    let google = TokenServer::start(|_| (200, answer("ada.new@example.org", "https://mail.google.com/ openid email", "refresh-1")));
+fn a_store_that_keeps_the_sign_in_keeps_the_account_until_it_lets_go() {
+    let server = server_for(ADA);
+    let rig = rig(&server);
+    let account = signed_in(&rig);
+    rig.phone.secrets.stuck.store(true, Ordering::Relaxed);
+    assert!(matches!(block_on(rig.core.remove_account(account)), Err(CoreError::Failed { .. })));
+    assert_eq!(accounts(&rig).len(), 1);
+    assert!(rig.core.signins.revoked.lock().unwrap().is_empty());
+    rig.phone.secrets.stuck.store(false, Ordering::Relaxed);
+    block_on(rig.core.remove_account(account)).unwrap();
+    assert!(accounts(&rig).is_empty() && rig.secret(KEY).is_none());
+    assert_eq!(wait_revoked(&rig), ["refresh-1"]);
+}
+
+#[test]
+fn a_sign_in_that_does_not_say_whose_it_is_is_said_to_stand_at_google() {
+    for body in
+        [r#"{"token_type":"Bearer","access_token":"a","refresh_token":"r"}"#.to_string(), answer_for("another", ADA, "https://mail.google.com/", "r")]
+    {
+        let server = TokenServer::start(move |_| (200, body.clone()));
+        let rig = rig(&server);
+        assert!(matches!(sign_in(&rig, ""), SignInOutcome::Failed { .. }));
+        assert!(remains(&rig) && rig.secrets_kept() == 0);
+    }
+    // (With no sign-in given there is nothing to say.)
+    let server = TokenServer::start(|_| (400, r#"{"error":"invalid_request"}"#.into()));
+    let rig = rig(&server);
+    assert!(matches!(sign_in(&rig, ""), SignInOutcome::Failed { .. }));
+    assert!(!remains(&rig));
+}
+
+/// Giving a sign-in back ends the Google user's every sign-in with MailCraft: not while another
+/// account here is the same user's, added after the address was changed at Google.
+#[test]
+fn removing_a_renamed_account_leaves_the_one_added_in_its_place_signed_in() {
+    let says = Arc::new(std::sync::Mutex::new((200, ADA, "refresh-old")));
+    let now = says.clone();
+    let server = TokenServer::start(move |_| {
+        let (status, email, refresh) = *now.lock().unwrap();
+        (status, answer(email, "https://mail.google.com/ openid email", refresh))
+    });
+    let rig = rig(&server);
+    let add = |email, refresh| {
+        *says.lock().unwrap() = (200, email, refresh);
+        signed_in(&rig)
+    };
+    let old = add(ADA, "refresh-old");
+    let bo = add("bo@gmail.example", "refresh-bo");
+    let new = add("ada.new@gmail.example", "refresh-new");
+    let settled = |asked: usize| wait_for(|| server.asked() > asked);
+
+    // Its token names the new address, which is here.
+    let asked = server.asked();
+    block_on(rig.core.remove_account(old)).unwrap();
+    settled(asked);
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(rig.core.signins.revoked.lock().unwrap().is_empty() && !remains(&rig));
+
+    // Somebody else's is given back though other accounts are here.
+    *says.lock().unwrap() = (200, "bo@gmail.example", "refresh-bo");
+    block_on(rig.core.remove_account(bo)).unwrap();
+    assert_eq!(wait_revoked(&rig), ["refresh-bo"]);
+
+    // One Google doesn't name just now stands, and the owner is told.
+    let cy = {
+        *says.lock().unwrap() = (200, "cy@gmail.example", "refresh-cy");
+        signed_in(&rig)
+    };
+    says.lock().unwrap().0 = 500;
+    drain(&rig.core);
+    block_on(rig.core.remove_account(cy)).unwrap();
+    assert!(told_access_remains(&rig));
+    assert_eq!(wait_revoked(&rig), ["refresh-bo"]);
+
+    // The last one needs no asking.
+    let asked = server.asked();
+    block_on(rig.core.remove_account(new)).unwrap();
+    wait_for(|| rig.core.signins.revoked.lock().unwrap().len() == 2);
+    assert_eq!((rig.core.signins.revoked.lock().unwrap()[1].as_str(), server.asked()), ("refresh-new", asked));
+}
+
+/// A phone whose one account is a Workspace address an administrator renamed: Google names the new one
+/// at every renewal.
+fn renamed_phone(google: &TokenServer) -> (Arc<FakePlatform>, Arc<Core>, impl Sized) {
     let (imap, smtp) = servers(vec![]);
     let mut mailbox = Mailbox::with_local_account("Ada", "ada@example.org");
     let server = |port| Some(Server { host: "127.0.0.1".into(), port, security: Security::None });
@@ -475,7 +569,14 @@ fn a_renamed_address_is_not_shown_to_google_again_every_round() {
     let key = mailcraft_host::secrets::secret_key("refresh", a);
     let platform = FakePlatform::new();
     platform.secrets.kept.lock().unwrap().push((key, "refresh-1".into()));
-    let core = phone_with(&platform, mailbox, &google);
+    let core = phone_with(&platform, mailbox, google);
+    (platform, core, (imap, smtp))
+}
+
+#[test]
+fn a_renamed_address_is_not_shown_to_google_again_every_round() {
+    let google = TokenServer::start(|_| (200, answer("ada.new@example.org", "https://mail.google.com/ openid email", "refresh-1")));
+    let (platform, core, _servers) = renamed_phone(&google);
     let mut told = 0;
     for _ in 0..4 {
         assert!(block_on(core.background_sync(5_000)).unwrap().sign_in_needed);
@@ -502,4 +603,23 @@ fn a_renamed_address_is_not_shown_to_google_again_every_round() {
     }
     assert_eq!(*later.signins.revoked.lock().unwrap(), ["refresh-1"]);
     assert!(!platform.secrets.kept.lock().unwrap().iter().any(|(_, v)| v == "refresh-1"));
+}
+
+#[test]
+fn a_renamed_address_whose_sign_in_cannot_be_set_aside_stays_where_it_was() {
+    let google = TokenServer::start(|_| (200, answer("ada.new@example.org", "https://mail.google.com/ openid email", "refresh-1")));
+    let (platform, core, _servers) = renamed_phone(&google);
+    platform.secrets.refuse.store(true, Ordering::Relaxed);
+    for _ in 0..3 {
+        assert!(block_on(core.background_sync(5_000)).unwrap().sign_in_needed);
+    }
+    assert_eq!(google.asked(), 1);
+    platform.secrets.refuse.store(false, Ordering::Relaxed);
+    // A later process finds the change again, and can still give the sign-in back.
+    let mailbox = block_on(core.call(|s| Ok(s.mailbox.clone()))).unwrap();
+    let account = mailbox.accounts[0].id;
+    drop(core);
+    let later = phone_with(&platform, mailbox, &google);
+    assert!(block_on(later.background_sync(5_000)).unwrap().sign_in_needed);
+    assert_eq!((google.asked(), block_on(later.sync_status()).unwrap().renamed), (2, vec![account]));
 }

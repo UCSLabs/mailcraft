@@ -394,11 +394,6 @@ pub fn restore_refresh(platform: &dyn Platform, email: &str, before: Option<&str
     }
 }
 
-/// Take away the sign-in kept for `account` on this phone, an account that isn't a Microsoft one.
-pub fn forget_for(platform: &dyn Platform, account: &Account) -> Result<(), SecretError> {
-    platform.secrets().map_or(Ok(()), |store| store.remove(&secret_key("refresh", account)).and(store.remove(&secret_key("renamed", account))))
-}
-
 /// Take back every sign-in kept for the account at `email`.
 pub fn forget(platform: &dyn Platform, email: &str) -> Result<(), SecretError> {
     let Some(store) = platform.secrets() else { return Ok(()) };

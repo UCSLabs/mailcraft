@@ -93,6 +93,9 @@ pub enum Ending {
     Blocked,
     /// Google signed the owner in without the access to mail (its box on the page was not ticked).
     MailNotAllowed,
+    /// Google gave a sign-in that can't be used (it doesn't say whose it is, or isn't for this
+    /// program): it stands there.
+    Unusable(NetError),
     /// Anything else, in the provider's words or as it went wrong.
     Other(NetError),
 }

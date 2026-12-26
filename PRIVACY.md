@@ -334,7 +334,8 @@ not in a release yet are marked "when the app is released".
   servers. When Google says the sign-in is over (you took it back there, for one), the phone deletes
   it and asks you to sign in again. When you remove a Google account from the phone, MailCraft asks
   Google to end the sign-in; Google then ends MailCraft's access on your other devices too, and the
-  app says so before you confirm. Settings › Remove local data, and uninstalling the app,
+  app says so before you confirm. It isn't ended while another account in the app is the same Google
+  account (one added again after its address was changed). Settings › Remove local data, and uninstalling the app,
   take the sign-in off the phone but do not end it at Google. To end it there, remove the Google
   account in the app first, or take the access back at <https://myaccount.google.com/permissions>.
   A sign-in you finished on Google's page that the app then didn't keep stays at Google too, until

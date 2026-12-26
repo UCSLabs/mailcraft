@@ -575,15 +575,23 @@ impl SendReceive {
     /// nothing then.
     pub fn grant_refused(&mut self, session: &Session, ctx: &Context, account: Id, used: &Secret) -> bool {
         let Some(a) = session.mailbox.account(account).filter(|a| over_imap(a) && a.oauth.is_some()) else { return true };
+        if !self.set_down(session, ctx, account, used) {
+            return false;
+        }
+        if let Some(store) = ctx.secrets {
+            store.delete(&secret_key("refresh", a));
+        }
+        true
+    }
+
+    /// Let go of `account`'s sign-in for this session, unless it is another than `used` by now (false).
+    fn set_down(&mut self, session: &Session, ctx: &Context, account: Id, used: &Secret) -> bool {
         if self.refresh_for(session, ctx, account).is_some_and(|now| now.as_str() != &**used) {
             return false;
         }
         self.tokens.remove(&account);
         self.mail_covered.remove(&account);
         self.refused.insert((account, false));
-        if let Some(store) = ctx.secrets {
-            store.delete(&secret_key("refresh", a));
-        }
         true
     }
 
@@ -592,11 +600,16 @@ impl SendReceive {
     /// for the account's removal to give back.
     pub fn address_changed(&mut self, session: &Session, ctx: &Context, account: Id, used: &Secret) {
         let Some(a) = session.mailbox.account(account).filter(|a| over_imap(a) && a.oauth.is_some()) else { return };
-        if self.grant_refused(session, ctx, account, used) {
-            self.renamed.insert(account, used.clone());
-            if ctx.remember {
-                self.store(ctx, &secret_key("renamed", a), used, false);
-            }
+        if !self.set_down(session, ctx, account, used) {
+            return;
+        }
+        self.renamed.insert(account, used.clone());
+        // (Set aside before it goes from its place: a store that won't take it there still has it, and a
+        // later session finds the change again.)
+        if (!ctx.remember || self.store(ctx, &secret_key("renamed", a), used, false))
+            && let Some(store) = ctx.secrets
+        {
+            store.delete(&secret_key("refresh", a));
         }
     }
 

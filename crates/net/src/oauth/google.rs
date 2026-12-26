@@ -162,8 +162,12 @@ fn exchange(endpoint: &Url, fields: &[(&str, &str)], previous: &str, id: &str, s
     if !identify && parsed.as_ref().and_then(|data| data.get("error")).and_then(Value::as_str) == Some("invalid_grant") {
         return Err(NetError::Proto(ProtoError::Auth(GOOGLE_REFRESH_REVOKED.into())).into());
     }
+    // Whether Google gave a sign-in, whatever becomes of it here.
+    let given = parsed.as_ref().and_then(|data| data.get("access_token")).is_some();
+    let unusable = |refused: Refused| if given { Refused { about: About::Given, ..refused } } else { refused };
     let tokens =
-        tokens_from(&answer, previous, Expected { provider: OAuthProvider::Google, client_id: id, issuer: "" }, mailcraft_time::now(), secrets)?;
+        tokens_from(&answer, previous, Expected { provider: OAuthProvider::Google, client_id: id, issuer: "" }, mailcraft_time::now(), secrets)
+            .map_err(unusable)?;
     let scopes = parsed.as_ref().and_then(|data| data.get("scope")).and_then(Value::as_str);
     // OAuth 2.0 permits scope omission when the grant matches what was requested (RFC 6749
     // section 5.1). A returned narrower scope must explicitly include Gmail access.
@@ -172,7 +176,7 @@ fn exchange(endpoint: &Url, fields: &[(&str, &str)], previous: &str, id: &str, s
         return Err(Refused { about: About::Scope, ..Refused::from(error) });
     }
     if identify && tokens.email.is_empty() {
-        return Err(NetError::Proto(ProtoError::Auth("Google did not identify the signed-in email address".into())).into());
+        return Err(unusable(NetError::Proto(ProtoError::Auth("Google did not identify the signed-in email address".into())).into()));
     }
     Ok(tokens)
 }
@@ -202,6 +206,7 @@ pub fn sign_in_google_phone_via(
 ) -> Result<Tokens, Ending> {
     phone_attempt(endpoints, oauth, login_hint, open, cancel, via).map_err(|refused| match refused.about {
         About::Scope => Ending::MailNotAllowed,
+        About::Given => Ending::Unusable(refused.error),
         _ => Ending::from(refused),
     })
 }

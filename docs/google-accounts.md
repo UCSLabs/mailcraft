@@ -325,7 +325,10 @@ sign-in the owner gave this project, so MailCraft on their other devices asks th
 When Google says a sign-in is over (`invalid_grant`), the phone deletes it, sends it no more and
 asks once for a new one. Any other refusal of a renewal keeps the sign-in. When Google names another
 address than the account's (an administrator renamed it), the phone stops asking with that sign-in
-and says to remove the account and add it again; the removal still revokes it.
+and says to remove the account and add it again; the removal still revokes it. While other Google
+accounts are on the phone, a removal first asks Google whose sign-in it is: one of the same Google
+user as another account's isn't revoked, as that would sign the other out too, and one Google
+doesn't name is left, which the app says.
 
 The phone revokes nothing but a removed account's sign-in. A sign-in it finished and then didn't
 keep, one it couldn't read when the account was removed, and those that **Remove local data** takes off the

@@ -153,7 +153,7 @@ fn a_sign_in_that_names_nobody_or_is_for_another_program_is_refused() {
     for body in [answer(None, Some(MAIL), CLIENT), answer(Some("ada@example.org"), Some(MAIL), "someone-else.apps.googleusercontent.com")] {
         let server = FakeHttp::answering(body);
         let (end, _) = back(&server, &phone(), &real());
-        assert!(matches!(end, Err(Ending::Other(_))), "{end:?}");
+        assert!(matches!(end, Err(Ending::Unusable(_))), "{end:?}");
         assert!(!format!("{end:?}").contains("fake-"));
     }
 }

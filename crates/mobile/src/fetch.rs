@@ -625,7 +625,7 @@ impl SyncHost {
 
     /// Nothing to sign in with: the app is told the account has to be signed in again.
     fn no_sign_in(&self, inner: &mut Inner, account: Id) {
-        if inner.needs_sign_in.insert(account) {
+        if inner.needs(account) {
             self.sink.push(Event::SignInNeeded { account });
         }
     }
@@ -739,7 +739,7 @@ impl SyncHost {
                 // (It was let in: the password that was missing, or couldn't be read, is there. A token
                 // that reads mail may still lack what the owner is asked for.)
                 if job.password.is_some() && !result.fetched.is_empty() {
-                    inner.needs_sign_in.remove(&account);
+                    inner.no_longer_needed(account);
                 }
                 self.took_messages(inner, session, account, what, result);
             }

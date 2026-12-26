@@ -1612,6 +1612,8 @@ enum About {
     /// The owner's say-so: nobody has agreed to what was asked for, or the owner has to be
     /// asked on the provider's page again.
     Consent,
+    /// Nothing asked for: the provider gave a sign-in, and what came with it is of no use here.
+    Given,
 }
 
 /// A sign-in or a renewal that came to nothing: the error to hand on, and what the no was about.
