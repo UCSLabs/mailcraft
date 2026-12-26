@@ -104,3 +104,21 @@ fn a_fetch_is_asked_with_the_size_each_message_was_listed_at() {
         assert_eq!((request.ids, request.sizes), (vec!["A1".to_owned()], vec![4 << 20]));
     }
 }
+
+#[test]
+fn the_size_asked_with_is_of_the_message_picked_not_searched_for_in_the_mailbox() {
+    // (Two messages with one server id, as a mailbox file may say, listed at different sizes: a
+    // search by that id, through every message for each one opened, finds the last for both.)
+    let (mut s, account) = session();
+    let first = message(&s, account).id;
+    let mut other = message(&s, account).clone();
+    other.received += 60;
+    if let Some(server) = other.server.as_mut() {
+        server.size = 1 << 20;
+    }
+    let second = s.mailbox.add_message(other).unwrap();
+    assert!(second > first);
+    let sizes = |message| ews_fetch_request(&s, account, message, 10).unwrap().sizes;
+    assert_eq!((sizes(Some(first)), sizes(Some(second))), (vec![4 << 20], vec![1 << 20]));
+    assert_eq!(sizes(None), [1 << 20, 4 << 20], "the background's too, the newest first");
+}

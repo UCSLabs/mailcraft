@@ -615,6 +615,12 @@ pub struct Message {
     /// rule can't tell from it what they said (#566).
     #[serde(skip_serializing_if = "is_false")]
     pub headers_cut: bool,
+    /// Some of its MIME parts weren't read, past what the reader takes of one message (1,000
+    /// parts, 20 levels of multipart, `mailcraft_mime`): files and text after them are missing
+    /// from what is kept here, and nothing in the message says so (#3139). Not for a message
+    /// whose server lists its files itself.
+    #[serde(skip_serializing_if = "is_false")]
+    pub parts_cut: bool,
     /// Some of its categories were left out as its server listed it
     /// ([`crate::sync::GraphMessage::categories_cut`]): they are the server's still once it is
     /// fetched, so a rule can't tell from it what they said (#566).

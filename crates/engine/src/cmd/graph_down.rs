@@ -800,30 +800,58 @@ pub fn progress_words(mb: &Mailbox, account: Id, progress: &GraphProgress, lang:
 /// offline at `now` (#143: older mail is fetched when it is opened), newest first; `most` of
 /// them at most, by server id.
 pub fn fetch_queue(mb: &Mailbox, account: Id, most: usize, now: Timestamp) -> Vec<String> {
-    fetch_queue_passing_over(mb, account, most, now, &HashSet::new())
+    fetch_queue_passing_over(mb, account, most, now, &HashSet::new(), None)
 }
 
 /// [`fetch_queue`] without the messages in `passed_over` (by account and server id): those the
-/// server wouldn't give whole this session.
-pub fn fetch_queue_passing_over(mb: &Mailbox, account: Id, most: usize, now: Timestamp, passed_over: &HashSet<(Id, String)>) -> Vec<String> {
+/// server wouldn't give whole this session; and, but for a message being moved out, without those
+/// that came no later than `after` ([`super::device_limits::whole_after`]).
+pub fn fetch_queue_passing_over(
+    mb: &Mailbox,
+    account: Id,
+    most: usize,
+    now: Timestamp,
+    passed_over: &HashSet<(Id, String)>,
+    after: Option<(Timestamp, Id)>,
+) -> Vec<String> {
+    fetch_queue_with_sizes(mb, account, most, now, passed_over, after).into_iter().map(|(id, _)| id).collect()
+}
+
+/// [`fetch_queue_passing_over`], each with the size its server listed it at: 0 when it isn't known,
+/// as of a message being moved out (what is kept of it is where it goes).
+pub(crate) fn fetch_queue_with_sizes(
+    mb: &Mailbox,
+    account: Id,
+    most: usize,
+    now: Timestamp,
+    passed_over: &HashSet<(Id, String)>,
+    after: Option<(Timestamp, Id)>,
+) -> Vec<(String, u64)> {
     // (This account's, by server id: asked without making a copy of each message's id, #2594.)
     let passed: HashSet<&str> = passed_over.iter().filter(|(a, _)| *a == account).map(|(_, id)| id.as_str()).collect();
     let skip = |id: &str| !passed.is_empty() && passed.contains(id);
     // Messages being moved out of the account first, whatever their size: the move ends only
     // once they are whole here (S19).
-    let mut out: Vec<String> = mb
+    let mut out: Vec<(String, u64)> = mb
         .messages
         .values()
         // (Only a message being moved out matters here: tested first, as it is rare.)
         .filter(|m| m.moving_out.is_some() && (still_to_fetch(mb, m) || wants_from_source(m)) && !m.incomplete)
-        .filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account && !skip(&out.id)).map(|out| out.id.clone()))
+        .filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account && !skip(&out.id)).map(|out| (out.id.clone(), 0)))
         .take(most)
         .collect();
-    out.extend(fetch_queue_of_account(mb, account, most.saturating_sub(out.len()), now, &skip));
+    out.extend(fetch_queue_of_account(mb, account, most.saturating_sub(out.len()), now, &skip, after));
     out
 }
 
-fn fetch_queue_of_account(mb: &Mailbox, account: Id, most: usize, now: Timestamp, skip: &dyn Fn(&str) -> bool) -> Vec<String> {
+fn fetch_queue_of_account(
+    mb: &Mailbox,
+    account: Id,
+    most: usize,
+    now: Timestamp,
+    skip: &dyn Fn(&str) -> bool,
+    after: Option<(Timestamp, Id)>,
+) -> Vec<(String, u64)> {
     let limit = keeps_whole(mb, account);
     let window = OfflineWindow::of(mb, now);
     // This walks every message of the mailbox, again for each batch, on the window's thread
@@ -831,15 +859,15 @@ fn fetch_queue_of_account(mb: &Mailbox, account: Id, most: usize, now: Timestamp
     // a message's folder by a walk over the folders), and the window, which hashes the message's
     // folder on the server, is asked last.
     let outboxes: Vec<Id> = mb.folders.iter().filter(|f| f.kind == FolderKind::Outbox).map(|f| f.id).collect();
-    let mut waiting: Vec<(i64, &str)> = mb
+    let mut waiting: Vec<(i64, &str, u64)> = mb
         .messages
         .values()
-        .filter(|m| m.account == account && waits_to_be_fetched(m, &outboxes))
+        .filter(|m| m.account == account && waits_to_be_fetched(m, &outboxes) && Some(super::device_limits::age(m)) > after)
         .filter_map(|m| {
             m.server
                 .as_ref()
                 .filter(|s| !s.gone && limit.is_none_or(|limit| s.size <= limit) && !skip(&s.id) && window.within(m))
-                .map(|s| (m.received, s.id.as_str()))
+                .map(|s| (m.received, s.id.as_str(), s.size))
         })
         .collect();
     let most = most.min(waiting.len());
@@ -852,7 +880,7 @@ fn fetch_queue_of_account(mb: &Mailbox, account: Id, most: usize, now: Timestamp
         waiting.truncate(most);
     }
     waiting.sort_by_key(|w| std::cmp::Reverse(w.0));
-    waiting.into_iter().map(|(_, id)| id.to_string()).collect()
+    waiting.into_iter().map(|(_, id, size)| (id.to_string(), size)).collect()
 }
 
 /// How many messages of `account` are kept in full here, and how many of them are still to be
@@ -961,6 +989,8 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
             if !m.parts_removed && read.original.is_some() {
                 m.original = read.original;
             }
+            // (What it shows stays, and may be less than came, #3139. A draft is the owner's own.)
+            m.parts_cut |= read.parts_cut && !m.draft;
             (m.unfetched, m.attachments_on_server) = (false, false);
             return Some(false);
         }
@@ -1016,6 +1046,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     m.body = read.body;
     m.hidden_text = read.hidden_text;
     m.attachments = read.attachments;
+    m.parts_cut = read.parts_cut;
     // The server's parts are back: what it says of them holds again.
     m.attachments_changed_here = None;
     // The bytes it came as, when it is Digitally signed or Encrypted (#30): with its files from
@@ -1252,7 +1283,7 @@ pub fn refetch_hollow(mb: &mut Mailbox) -> usize {
 /// How large a message of `account` is fetched whole in the background: its own Download
 /// messages in full, and for a shared mailbox its owner's (#70: it keeps as much mail as its
 /// owner's account does; there is no setting of its own).
-fn keeps_whole(mb: &Mailbox, account: Id) -> Option<u64> {
+pub(crate) fn keeps_whole(mb: &Mailbox, account: Id) -> Option<u64> {
     let a = mb.owner_of(account).or(mb.account(account))?;
     a.download_in_full.limit()
 }

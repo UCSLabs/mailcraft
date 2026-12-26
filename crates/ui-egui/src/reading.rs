@@ -375,9 +375,14 @@ pub(crate) fn unfetched_said(app: &MailApp, m: &Message) -> String {
 fn unfetched_reason(app: &MailApp, m: &Message) -> &'static str {
     if app.fetching.fetching(m.id) {
         tl!("Downloading the whole message…")
-    } else if app.jmap_refused.contains(&m.account) {
+    } else if app.jmap_refused.contains(&m.account)
+        || (app.shown_waits_for_sign_in(m.account) && app.session.sign_in_trouble(m.account, false).is_some())
+    {
         // Its server turned the account's sign-in down: nothing downloads until it is given again.
         tl!("The server turned down the sign-in for this account. Use Send/Receive to sign in again.")
+    } else if app.shown_waits_for_sign_in(m.account) {
+        // A password was just typed: the Send/Receive that tries it goes first (#2804).
+        tl!("Only the beginning of this message is here. The rest downloads with the next Send/Receive.")
     } else if app.session.driver.fetch.offline && !app.session.mailbox.within_window(m, app.session.now()) {
         // Older than its mail to keep offline (#143): only its headers and preview are kept here.
         tl!("Not connected: the rest of this message is on the server")
@@ -885,6 +890,10 @@ fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, t: &Tokens, pictures:
     }
     if m.forwarded {
         lines.push(("forward", tl!("You forwarded this message.").to_string()));
+    }
+    // A message past what MailCraft reads of one: its list of files ends early, and says nothing (#3139).
+    if m.parts_cut {
+        lines.push(("warning", tl!("This message has more parts than MailCraft reads. Some of its files or text may be missing here.").to_string()));
     }
     for (icon, text) in lines {
         ui.horizontal(|ui| {
