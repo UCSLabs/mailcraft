@@ -64,7 +64,7 @@ fn filled(file: Option<PathBuf>) -> Index {
 }
 
 /// The message ids `index` finds for `query` (its words) in `fields`.
-fn found(index: &Index, query: &str, fields: u8) -> Vec<Id> {
+pub(super) fn found(index: &Index, query: &str, fields: u8) -> Vec<Id> {
     let bits = index.matching(&words::words(query), fields);
     let mut ids: Vec<Id> = index.ids().filter(|id| index.slot_of(*id).is_some_and(|s| bits.has(s))).collect();
     ids.sort_unstable();

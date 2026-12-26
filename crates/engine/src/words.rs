@@ -42,7 +42,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 
-use mailcraft_model::messages::Chunk;
+use mailcraft_model::chunk_follower::{ChangedChunk, ChunkFollower};
 use mailcraft_model::shown::ShownBudget;
 use mailcraft_model::{Id, Mailbox, Message, words};
 
@@ -1361,10 +1361,9 @@ pub struct Words {
     left: usize,
     /// The chunks of the mailbox's messages (`Messages::chunks`) whose every message the index
     /// was found to hold as it is, at the last [`Words::in_step`], and how many of them go on the
-    /// disk: a chunk that is the same allocation now holds the same messages, held as they were,
-    /// and isn't looked into again (#2594: a search brings the index in step at each key, and
-    /// looked at every message each time).
-    held: HashMap<Id, (Weak<Chunk>, usize)>,
+    /// disk: one unchanged since isn't looked into again (#2594: a search brings the index in
+    /// step at each key, and looked at every message each time).
+    held: ChunkFollower<usize>,
     /// The archive accounts when `held` was found, whose mail doesn't go on the disk
     /// ([`on_disk`]): other ones, and every chunk is looked into again.
     archives: Vec<Id>,
@@ -1441,7 +1440,7 @@ impl Words {
             accounts: Vec::new(),
             stepped: false,
             left: 1,
-            held: HashMap::new(),
+            held: ChunkFollower::default(),
             archives: Vec::new(),
         };
         words.build(messages, true);
@@ -1543,7 +1542,6 @@ impl Words {
             };
             let first = !self.stepped;
             self.stepped = true;
-            let mut held = 0;
             let mut went = false;
             let mut left: Vec<(&Arc<Message>, u64)> = Vec::new();
             let archives: Vec<Id> = mb.accounts.iter().filter(|a| a.is_archive()).map(|a| a.id).collect();
@@ -1553,15 +1551,11 @@ impl Words {
             }
             // What the background wrote since, as it had it: not known to be as it is now.
             for id in std::mem::take(&mut *lock(&self.shared.written)) {
-                self.held.remove(&mailcraft_model::Messages::chunk_key(id));
+                self.held.look_again(id);
             }
-            let chunks = mb.messages.chunks();
-            self.held.retain(|key, (seen, _)| chunks.get(key).is_some_and(|chunk| std::ptr::eq(seen.as_ptr(), Arc::as_ptr(chunk))));
-            for (key, chunk) in chunks {
-                if let Some((_, n)) = self.held.get(key) {
-                    held += n;
-                    continue;
-                }
+            let step = self.held.step(&mb.messages);
+            let mut held: usize = self.held.values().sum();
+            for ChangedChunk { chunk, .. } in step.changed {
                 let (mut here, mut all) = (0, true);
                 for m in chunk.values().filter(|m| on_disk(mb, m)) {
                     if index.seen(m) {
@@ -1578,8 +1572,9 @@ impl Words {
                     }
                 }
                 held += here;
+                // (One that isn't held whole is looked into again at the next step.)
                 if all {
-                    self.held.insert(*key, (Arc::downgrade(chunk), here));
+                    self.held.keep(chunk, here);
                 }
             }
             if index.len() > held {
@@ -1766,6 +1761,10 @@ pub fn remove(mailbox: &Path) -> std::io::Result<()> {
         done => done,
     }
 }
+
+#[cfg(test)]
+#[path = "words_follow_tests.rs"]
+mod follow_tests;
 
 #[cfg(test)]
 #[path = "words_tests.rs"]
