@@ -29,9 +29,12 @@ pub const MAX_SCRIPT: usize = 1 << 20;
 const MAX_TOKENS: usize = 100_000;
 /// How many days pass before the same sender is answered again (RFC 5230 §4.1).
 pub const DAYS: u32 = 7;
-/// The `:handle` of each reply, which is also how the reader tells them apart.
+/// What the `:handle` of each reply starts with, which is also how the reader tells them apart.
+/// A `-` and a short digest of the reply's text and time range follow ([`handle`]).
 const INSIDE: &str = "mailcraft-internal";
 const OUTSIDE: &str = "mailcraft-external";
+/// How many hexadecimal digits of the digest a handle carries.
+const HANDLE_DIGITS: usize = 16;
 /// What stands in a script for a reply whose text is blank, after its handle in a comment: no
 /// `vacation` is written for it, so nobody is sent an empty message (#2058), and the reader still
 /// knows the replies were on.
@@ -425,12 +428,21 @@ fn kept_reply(comment: &str) -> Option<(&str, String)> {
 fn vacation_section(vacation: &Vacation, owner: &Owner, scheduled: bool) -> String {
     let mut out = String::new();
     let addresses: Vec<String> = owner.addresses.iter().map(|a| quoted(a)).collect();
+    let period = match (scheduled, vacation.start, vacation.end) {
+        (true, Some(start), Some(end)) => format!("{}/{}", utc(start), utc(end)),
+        _ => String::new(),
+    };
     // A blank reply isn't sent: in its place a comment says so (#2058).
-    let reply = |handle: &str, text: &str| {
+    let reply = |which: &str, text: &str| {
         if is_blank(text) {
-            format!("# {handle}: {BLANK}\r\n")
+            format!("# {which}: {BLANK}\r\n")
         } else {
-            format!("vacation :days {DAYS} :addresses [{}] :handle {} {};\r\n", addresses.join(", "), quoted(handle), quoted(text))
+            format!(
+                "vacation :days {DAYS} :addresses [{}] :handle {} {};\r\n",
+                addresses.join(", "),
+                quoted(&handle(which, text, &period)),
+                quoted(text)
+            )
         }
     };
     let mut body = String::new();
@@ -459,6 +471,21 @@ fn vacation_section(vacation: &Vacation, owner: &Owner, scheduled: bool) -> Stri
         out.push_str(&body);
     }
     out
+}
+
+/// A reply's `:handle`: `which` ([`INSIDE`] or [`OUTSIDE`]), then a digest of its text and its
+/// time range. A server answers a sender once in [`DAYS`] days for each handle, whatever the text
+/// (RFC 5230 §4.2), and need not forget whom it answered when the script changes: a corrected
+/// text, or another absence, is a reply of its own, and reaches those already answered (#2107).
+fn handle(which: &str, text: &str, period: &str) -> String {
+    let all = digest(&format!("{period}\n{}", as_written(text)));
+    format!("{which}-{}", all.get(..HANDLE_DIGITS).unwrap_or_default())
+}
+
+/// Whether `handle` is one of `which`'s: `which` alone (as scripts had it before the digest), or
+/// with a `-` and anything after it.
+fn is_handle(handle: &str, which: &str) -> bool {
+    handle.strip_prefix(which).is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
 }
 
 /// Whether a reply's text is blank as the script would have it: nothing but spaces and line
@@ -548,8 +575,8 @@ pub fn read_vacation(script: &str) -> Option<Vacation> {
                 let handle = args.iter().position(|t| *t == Tok::Tag("handle".into())).and_then(|i| args.get(i.checked_add(1)?));
                 let Some(Tok::Str(text)) = args.last() else { return None };
                 match handle {
-                    Some(Tok::Str(h)) if h == INSIDE => vacation.internal = text.clone(),
-                    Some(Tok::Str(h)) if h == OUTSIDE => {
+                    Some(Tok::Str(h)) if is_handle(h, INSIDE) => vacation.internal = text.clone(),
+                    Some(Tok::Str(h)) if is_handle(h, OUTSIDE) => {
                         vacation.external = text.clone();
                         vacation.audience = ExternalAudience::All;
                     }
