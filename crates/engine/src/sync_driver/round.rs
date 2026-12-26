@@ -80,10 +80,13 @@ impl RoundDriver {
         self.queue.iter().any(|(a, _)| *a == account)
     }
 
-    /// Put `account` back first in line, as it was asked for, unless it is there.
+    /// Put `account` back first in line, as it was asked for. One that is there keeps its place; a
+    /// turn nobody asked for becomes the owner's when he asked for this one, so that it may put a
+    /// question to him (his password) rather than be left out.
     pub fn put_back(&mut self, account: Id, quiet: bool) {
-        if !self.is_queued(account) {
-            self.queue.push_front((account, quiet));
+        match self.queue.iter_mut().find(|(a, _)| *a == account) {
+            Some((_, unasked)) => *unasked &= quiet,
+            None => self.queue.push_front((account, quiet)),
         }
     }
 

@@ -47,6 +47,21 @@ fn a_certificate_nobody_may_trust_is_told_in_words_and_never_offered() {
     }
 }
 
+/// A sign-in that couldn't be had is no refused password in any piece, nor in the directory a piece
+/// carries: the window forgets the password at the first refusal it hears (CodeRabbit on #1270).
+#[test]
+fn a_sign_in_that_could_not_be_had_is_no_refused_password_in_any_piece() {
+    let problem = AuthProblem::NothingSupported;
+    for partial in [true, false] {
+        let directory = EwsDirectoryResult { auth_refused: true, ..Default::default() };
+        let piece = EwsMailResult { partial, auth_refused: true, directory: Some(Box::new(directory)), ..Default::default() };
+        assert_eq!(settled(piece.clone(), None, None), piece, "a refused password stays one");
+        let told = settled(piece, None, Some(problem));
+        assert!(!told.auth_refused && !told.directory.unwrap().auth_refused, "partial: {partial}");
+        assert_eq!(told.errors, if partial { vec![] } else { vec![problem.words().to_owned()] }, "the words come once, at the end");
+    }
+}
+
 #[test]
 fn a_run_without_a_certificate_problem_is_left_as_it_was_and_a_piece_under_way_is_never_touched() {
     let piece = EwsMailResult { whole: true, partial: false, ..Default::default() };
@@ -102,6 +117,165 @@ fn a_failed_exchange_is_told_by_its_kind_and_a_certificate_is_kept_apart() {
     assert_eq!(transport.problem(), None, "a plain TLS failure is no certificate question");
     assert_eq!(transport.judged(NetError::Certificate(Box::new(CertificateProblem::Changed(info())))), TransportError::Tls);
     assert!(matches!(transport.problem(), Some(CertificateProblem::Changed(_))));
+}
+
+/// A certificate nobody accepts on an optional request (a routing lookup) is refused as ever, but
+/// it is not the run's certificate question: the run goes on without that lookup's answer. The
+/// same fault on a required request still ends the run with the question (#1270 review).
+#[test]
+fn an_optional_request_s_certificate_fault_is_not_the_runs() {
+    let transport = Transport::new(" ");
+    let url = "https://mail.example.org/autodiscover/autodiscover.xml";
+    let optional = HttpRequest::new(mailcraft_ews::Method::Post, url, &[], Vec::new()).unwrap().optional();
+    let required = HttpRequest::new(mailcraft_ews::Method::Post, url, &[], Vec::new()).unwrap();
+    let fault = || NetError::Certificate(Box::new(CertificateProblem::NotTrusted(info())));
+    assert_eq!(transport.judged_for(fault(), &optional), TransportError::Tls, "the connection is still turned away");
+    assert_eq!(transport.problem(), None, "but the run is not stopped at it");
+    assert_eq!(transport.judged_for(fault(), &required), TransportError::Tls);
+    assert!(matches!(transport.problem(), Some(CertificateProblem::NotTrusted(_))), "a required request's fault is the run's");
+}
+
+/// An NTLM sign-in that can't be had on an optional request (a routing lookup sent to the
+/// hierarchy anchor) leaves no `AuthProblem` behind: the run goes on without that lookup's
+/// answer, and a content read that succeeds afterwards must not end the run with an
+/// authentication line. The same failure on a required request is the run's (#1270 review).
+#[test]
+fn an_optional_request_s_ntlm_failure_is_not_the_runs() {
+    let transport = Transport::new(" ");
+    let url = "https://mail.example.org/EWS/Exchange.asmx";
+    let optional = HttpRequest::new(mailcraft_ews::Method::Post, url, &[], Vec::new()).unwrap().optional();
+    let required = HttpRequest::new(mailcraft_ews::Method::Post, url, &[], Vec::new()).unwrap();
+    // (A transport without an NTLM credential: the sign-in can't be had for any request.)
+    let mut state = SignIn::default();
+    assert_eq!(transport.over_ntlm(&mut state, &optional).unwrap().status(), 401, "the lookup is still turned away");
+    assert_eq!(transport.auth_problem(), None, "but the run isn't branded by it");
+    assert_eq!(transport.over_ntlm(&mut state, &required).unwrap().status(), 401);
+    assert!(matches!(transport.auth_problem(), Some(AuthProblem::NtlmFailed)), "a required request's failure is the run's");
+}
+
+/// An Autodiscover that answers without asking for a sign-in, looked up before anything else, doesn't
+/// decide how the account's service is signed in to: the first request to that one goes without a
+/// credential and hears its own challenge, and a service that asks for NTLM is never sent the
+/// password the Basic way (CodeRabbit on #1270).
+#[test]
+fn a_lookup_before_everything_else_leaves_the_services_sign_in_to_the_service() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tell, heard) = std::sync::mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut head = Vec::new();
+            let mut byte = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") && matches!(stream.read(&mut byte), Ok(1)) {
+                head.push(byte[0]);
+            }
+            let head = String::from_utf8_lossy(&head).into_owned();
+            let answer = if head.contains("/autodiscover/") {
+                "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            } else {
+                "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: NTLM\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            };
+            // (Told before it is answered: every request is known by the time its answer is read.)
+            if tell.send(head).is_err() {
+                return;
+            }
+            let _ = stream.write_all(answer.as_bytes());
+        }
+    });
+    let transport = Transport::new("");
+    let basic = ("Authorization", "Basic YWRhOnNlY3JldA==");
+    let to = |path: &str| HttpRequest::new(mailcraft_ews::Method::Post, &format!("http://127.0.0.1:{port}{path}"), &[basic], Vec::new()).unwrap();
+    assert_eq!(transport.send(&to("/autodiscover/autodiscover.svc").optional()).unwrap().status(), 200);
+    assert_eq!(transport.send(&to("/EWS/Exchange.asmx")).unwrap().status(), 401);
+    // (This transport has no NTLM key, so the sign-in ends there, and says so.)
+    assert_eq!(transport.auth_problem(), Some(AuthProblem::NtlmFailed));
+    let service: Vec<String> = heard.try_iter().filter(|head| head.contains("/EWS/")).collect();
+    assert!(!service.is_empty() && service.iter().all(|head| !head.to_lowercase().contains("authorization:")), "{service:?}");
+}
+
+/// A service that takes the password the Basic way says nothing of Autodiscover's address: that one
+/// is sent the password only when it asks for it itself, be it of the whole request alone. The service's own optional requests go on
+/// with the sign-in it asked for (CodeRabbit on #1270).
+#[test]
+fn a_lookup_is_sent_the_password_only_when_its_own_address_asks_for_it() {
+    use std::io::{Read, Write};
+    for (service_asks, says, lookup) in [
+        ("Basic", "200 OK", vec![false, false]),
+        ("Basic", "401 Unauthorized", vec![false, true]),
+        // (To the request without its body, which it can't use; then it asks.)
+        ("Basic", "400 Bad Request", vec![false, false, true]),
+        // (Nor is a service of the NTLM way a reason to ask Autodiscover that way.)
+        ("NTLM", "401 Unauthorized", vec![false, true]),
+    ] {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (tell, heard) = std::sync::mpsc::channel::<(bool, bool)>();
+        std::thread::spawn(move || {
+            let mut first = true;
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut head = Vec::new();
+                let mut byte = [0u8; 1];
+                while !head.ends_with(b"\r\n\r\n") && matches!(stream.read(&mut byte), Ok(1)) {
+                    head.push(byte[0]);
+                }
+                let head = String::from_utf8_lossy(&head).to_lowercase();
+                let (autodiscover, signed) = (head.contains("/autodiscover/"), head.contains("authorization: basic"));
+                let status = match (autodiscover, signed) {
+                    (_, true) => "200 OK",
+                    (true, false) if first || says == "200 OK" => says,
+                    _ => "401 Unauthorized",
+                };
+                first &= !autodiscover;
+                let way = if autodiscover { "Basic" } else { service_asks };
+                let ask = if status.starts_with("401") { format!("WWW-Authenticate: {way}\r\n") } else { String::new() };
+                let answer = format!("HTTP/1.1 {status}\r\n{ask}Content-Length: 0\r\nConnection: close\r\n\r\n");
+                // (Told before it is answered: every request is known by the time its answer is read.)
+                if tell.send((autodiscover, signed)).is_err() {
+                    return;
+                }
+                let _ = stream.write_all(answer.as_bytes());
+            }
+        });
+        let transport = Transport::new("");
+        let basic = ("Authorization", "Basic YWRhOnNlY3JldA==");
+        let to = |path: &str| HttpRequest::new(mailcraft_ews::Method::Post, &format!("http://127.0.0.1:{port}{path}"), &[basic], Vec::new()).unwrap();
+        let (service, autodiscover) = ("/EWS/Exchange.asmx", "/autodiscover/autodiscover.svc");
+        // (This transport has no NTLM key: a service that asks for that way isn't signed in to.)
+        let status = if service_asks == "Basic" { 200 } else { 401 };
+        assert_eq!(transport.send(&to(service)).unwrap().status(), status);
+        assert_eq!(transport.send(&to(autodiscover).optional()).unwrap().status(), 200);
+        assert_eq!(transport.send(&to(service).optional()).unwrap().status(), status);
+        let asked: Vec<(bool, bool)> = heard.try_iter().collect();
+        let of = |which: bool| asked.iter().filter(|(autodiscover, _)| *autodiscover == which).map(|(_, signed)| *signed).collect::<Vec<_>>();
+        assert_eq!(of(true), lookup, "{service_asks}, {says}: the lookup's own address decides");
+        let service: &[bool] = if service_asks == "Basic" { &[false, true, true] } else { &[false] };
+        assert_eq!(of(false), service, "{service_asks}, {says}: the service is asked once how to sign in");
+    }
+}
+
+/// The NTLM sign-in a public folder request couldn't have, after the run's sign-in was taken, is
+/// forgotten by the run (`forget_sign_in_trouble`): the run's last piece then says nothing of a
+/// sign-in that could not be had, and stays whole (CodeRabbit on #1270).
+#[test]
+fn a_sign_in_trouble_the_hierarchy_alone_had_is_forgotten() {
+    let transport = Transport::new(" ");
+    let url = "https://mail.example.org/EWS/Exchange.asmx";
+    let required = HttpRequest::new(mailcraft_ews::Method::Post, url, &[], Vec::new()).unwrap();
+    let mut state = SignIn::default();
+    assert!(!transport.sign_in_noted());
+    assert_eq!(transport.over_ntlm(&mut state, &required).unwrap().status(), 401);
+    assert!(transport.sign_in_noted(), "the failure is noted");
+    let branded = settled(EwsMailResult { whole: true, ..Default::default() }, None, transport.auth_problem());
+    assert!(!branded.whole, "noted, it would end the run with its line");
+    transport.forget_sign_in_trouble();
+    assert_eq!(transport.auth_problem(), None);
+    let piece = settled(EwsMailResult { whole: true, ..Default::default() }, None, transport.auth_problem());
+    assert!(piece.whole && piece.errors.is_empty(), "{piece:?}");
 }
 
 /// An answer past the size limit of its request is that request's own trouble, not a server out of

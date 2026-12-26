@@ -38,9 +38,11 @@ use std::sync::{Arc, Mutex};
 
 use mailcraft_engine::cmd::ews_mail::apply_ews_mail;
 use mailcraft_model::Id;
+use mailcraft_model::secret::Secret;
 use mailcraft_model::sync::{EwsFetchRequest, EwsMailRequest, EwsMailResult, EwsScope, SyncPhase};
 use serde_json::{Value, json};
 
+use crate::refused_sign_in::RunSignIn;
 use crate::{MailApp, MailRun, dialogs};
 
 /// What the host is asked to run ([`crate::Services::ews`]).
@@ -48,7 +50,7 @@ pub struct EwsJob {
     pub request: EwsMailRequest,
     /// The account's password, with the request's user name (or the account's address) the
     /// credential of a Basic sign-in over TLS. Never logged.
-    pub secret: mailcraft_model::secret::Secret,
+    pub secret: Secret,
     /// Set when the owner stops the run (Cancel): it stops before its next request.
     pub cancel: Arc<AtomicBool>,
     /// The server id of the mail folder on screen now (empty for none), kept up to date by the
@@ -87,7 +89,7 @@ pub(crate) fn says_what_went_up(piece: &EwsMailResult) -> bool {
 pub struct EwsFetchJob {
     pub request: EwsFetchRequest,
     /// As for a run ([`EwsJob::secret`]).
-    pub secret: mailcraft_model::secret::Secret,
+    pub secret: Secret,
     pub cancel: Arc<AtomicBool>,
 }
 
@@ -260,16 +262,24 @@ impl MailApp {
 
     /// The server turned the password of `account` down: the next Send/Receive asks for it again,
     /// and no round by itself (nor a read of the calendar, [`crate::ews_calendar`]) goes back until
-    /// then. What the system remembered is no good either.
+    /// then. What the system remembers is no good either, when it is that one.
     pub(crate) fn ews_password_refused(&mut self, account: Id) {
+        let refused = self.ews_secret(account).and_then(|now| self.ews_run_sign_in(account, &now));
+        self.ews_sign_in_refused(account, refused);
+    }
+
+    /// [`Self::ews_password_refused`], where the server turned `refused` down.
+    pub(crate) fn ews_sign_in_refused(&mut self, account: Id, refused: Option<RunSignIn>) {
         let account = self.ews_credential_account(account);
         self.passwords.remove(&account);
         self.jmap_refused.insert(account);
         self.ews_refused.insert(account);
-        if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
-            let key = Self::secret_key("password", a);
-            store.delete(&key);
+        // (What was read of the store isn't gone on with, whatever it is: the owner is asked.)
+        if let Some(key) = self.session.mailbox.account(account).map(|a| Self::secret_key("password", a)) {
             self.secret_cache.remove(&key);
+        }
+        if let Some(refused) = refused {
+            self.forget_refused_sign_in(refused);
         }
     }
 
@@ -332,26 +342,49 @@ impl MailApp {
         if self.unconfirmed {
             request.trusted.clear();
         }
+        // Whether this request carries the listing of the public folders the owner asked for:
+        // the dialog reads that account's list only while a run that carries it is under way.
+        let browse = request.directory.as_ref().filter(|directory| directory.browse_public).map(|directory| directory.browse_token);
+        // (A run that can't be handed over carries nothing: the browse it would have read fails, so
+        // the owner can ask again, instead of waiting with no run and no turn in line, CodeRabbit
+        // on #1270.)
+        let lose = |s: &mut mailcraft_engine::Session| {
+            if let Some(token) = browse {
+                mailcraft_engine::cmd::public_folders::browse_lost(s, account, token);
+            }
+        };
         if self.services.ews.is_none() {
+            lose(&mut self.session);
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
         self.services.sync_cancel.store(false, Ordering::Relaxed);
+        self.sync_stopped = false;
         // A read of the calendar alone may have been asked for before what this run sends: it is
         // called off, and the run reads the calendar itself (#1274).
         self.ews_calendar_stop();
         let sent = Some(secret.as_str().into());
+        let used = self.ews_run_sign_in(account, secret.as_str());
         // (Only a run of every folder reads the folder on screen next, `crate::ews_folder_look`.)
         let follows = request.scope == EwsScope::All && !request.inbox_pass && !request.push_only;
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let job = EwsJob { request, secret: secret.into(), cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
-        let pieces = self.hand_ews(account, job)?;
+        let pieces = match self.hand_ews(account, job) {
+            Ok(pieces) => pieces,
+            Err(why) => {
+                lose(&mut self.session);
+                return Err(why);
+            }
+        };
         (self.sync_refused, self.sync_password, self.ews_run_trouble, self.ews_run_stopped) = (false, sent, false, false);
+        self.ews_run_password = used;
         self.sync_password_kept = false;
         self.ews_run_said = false;
         self.ews_run_follows = follows;
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
-        self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), pieces });
+        self.sync_stopped = false;
+        self.sync_rx = Some(MailRun::Ews { account, opening: self.session.openings(), browse, pieces });
+        self.ews_browse_settled = None;
         // (A light look at the folder on screen is quiet: no row of Progress, no word in the status line.)
         if light && quiet {
             return Ok(json!({"started": true, "account": account, "ews": true, "light": true}));
@@ -397,8 +430,8 @@ impl MailApp {
                 self.ews_more = true;
                 return;
             }
-            let Some(MailRun::Ews { account, opening, pieces }) = &self.sync_rx else { return };
-            let (account, opening) = (*account, *opening);
+            let Some(MailRun::Ews { account, opening, pieces, browse }) = &self.sync_rx else { return };
+            let (account, opening, browse) = (*account, *opening, *browse);
             let piece = match pieces.try_recv() {
                 Ok(piece) => {
                     frame.took();
@@ -410,8 +443,25 @@ impl MailApp {
                     // (A light look at the folder on screen is quiet when it fails too: the log has it.)
                     let quiet_look = self.folder_look_running(account);
                     self.session.end_run_unfinished(account);
+                    if let Some(token) = browse {
+                        mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+                    }
                     self.archive_run_ended(account, false, true);
                     let then = self.folder_look_ended(account);
+                    // (The refusal goes with the run, and what it settled with it: a reload has no
+                    // other word that the browse isn't to be asked again with that password,
+                    // CodeRabbit on #1270.)
+                    // (And the password is forgotten as at a run's end, or the next round would
+                    // sign in with it again, CodeRabbit on #3184; not where another mailbox was
+                    // opened since, whose account of that number is another one.)
+                    if self.sync_refused {
+                        self.ews_browse_settled = None;
+                        if opening == self.session.openings() {
+                            let used = self.ews_run_password.take();
+                            self.ews_run_refused(account, used);
+                        }
+                    }
+                    self.drop_ews_run_sign_in();
                     (self.sync_rx, self.sync_refused, self.sync_password) = (None, false, None);
                     if quiet_look {
                         self.folder_look_quiet_end();
@@ -433,15 +483,37 @@ impl MailApp {
             if opening != self.session.openings() {
                 self.services.sync_cancel.store(true, Ordering::Relaxed);
                 if last {
+                    // (A same-file reload keeps a pending public-folder browse but invalidates the
+                    // run that was reading it: the listing still stands, so the account goes back
+                    // first in line and a fresh run asks the browse again, instead of the browse
+                    // waiting for a whole later round (#1270 review round 28). Results of the
+                    // previous opening stay refused here.)
+                    let retry_browse = !self.sync_stopped && self.carried_browse_waits(account, browse);
+                    // (A run the owner stopped fails its browse, as its end would have: nothing asks it again.)
+                    if self.sync_stopped
+                        && let Some(token) = browse
+                    {
+                        mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+                    }
+                    // (As it was asked for: an owner's run asks for the password again, and goes
+                    // on as the owner's.)
+                    let quiet = self.sync_run.as_ref().is_none_or(|(_, _, _, quiet)| *quiet);
+                    self.drop_ews_run_sign_in();
                     (self.sync_rx, self.sync_run, self.sync_refused, self.sync_password) = (None, None, false, None);
                     // (Another mailbox: nothing of the folder look is about it any more.)
                     let _ = self.folder_look_ended(account);
                     self.session.sync_status.clear();
+                    if retry_browse {
+                        self.session.driver.round.put_back(account, quiet);
+                    }
                     return;
                 }
                 continue;
             }
-            self.sync_refused |= piece.auth_refused;
+            // (A refusal in the directory's own requests counts as soon as its piece is in: a reload
+            // before the run's last piece must not ask the browse again with that password,
+            // CodeRabbit on #1270.)
+            self.sync_refused |= piece.auth_refused || piece.directory.as_deref().is_some_and(|directory| directory.auth_refused);
             // New mail may be waiting to be fetched whole: the background looks again.
             if !piece.pages.is_empty() {
                 self.session.driver.fetch.wake();
@@ -463,6 +535,10 @@ impl MailApp {
             }
             // The stretch of the calendar it read counts as read (#1274), once it was taken in.
             let stretch = piece.directory.as_deref().and_then(crate::ews_calendar::read_stretch);
+            // (The listing it carried arrives with this piece: the run goes on with other
+            // requests, but it no longer has a listing to read — the dialog's List Again must not
+            // show it as reading (#1270 review).)
+            let browsed = piece.directory.as_deref().is_some_and(|directory| directory.public_browsed);
             // (Whether it read the folder on screen, which may have been left to it.)
             let saw = self.folder_look_saw(account, &piece);
             // A light look at the folder on screen leaves Send/Receive Progress and the status as
@@ -476,6 +552,25 @@ impl MailApp {
             }
             match applied {
                 Ok(said) => {
+                    // (Taken in: only now is the listing no longer being read. One that was refused
+                    // stays carried, so the run's end still settles it, #1270 review.)
+                    let run_browse = match &self.sync_rx {
+                        Some(MailRun::Ews { browse, .. }) => *browse,
+                        _ => None,
+                    };
+                    let still_waits = self.carried_browse_waits(account, run_browse);
+                    if browsed
+                        && !still_waits
+                        && let Some(MailRun::Ews { browse, .. }) = &mut self.sync_rx
+                    {
+                        *browse = None;
+                    }
+                    // (The verdict on the sign-in comes with the run's last piece, after the listing's:
+                    // what the piece settled is remembered until the run's end, which decides
+                    // whether the program called the run off to start it again.)
+                    if browsed && !still_waits {
+                        self.ews_browse_settled = run_browse.map(|token| (account, token));
+                    }
                     self.folder_look_taken(saw);
                     self.ews_calendar_run_read(stretch, &said);
                     crate::alerts::downloaded(self, &said);
@@ -511,7 +606,28 @@ impl MailApp {
             }
             // The run is over.
             self.logged_problems.end_run(account, "mail");
+            // (A browse it still carries was never settled by a piece the engine took in: it ends
+            // with the run as a failed one, which allows the owner to ask again; one that was
+            // settled is untouched, #1270 review.)
+            let carried = match &self.sync_rx {
+                Some(MailRun::Ews { browse, .. }) => *browse,
+                _ => None,
+            };
             self.sync_rx = None;
+            if let Some(token) = carried {
+                mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
+            }
+            // (Called off by the program to be started again, with no refusal behind it — the
+            // verdict is in only now: the browse the run failed was never the owner's to ask
+            // twice, and the restarted run asks it again. One that was answered stays answered,
+            // and so does a newer one.)
+            let settled = self.ews_browse_settled.take().filter(|(whose, _)| *whose == account).map(|(_, token)| token);
+            if !self.sync_refused
+                && matches!(self.sync_run, Some((_, _, true, _)))
+                && let Some(token) = carried.or(settled)
+            {
+                mailcraft_engine::cmd::public_folders::browse_again(&mut self.session, account, token);
+            }
             // What it sent is filed, and what it didn't is known not to have gone (AU3-26).
             self.session.send_run_answered(account);
             // (Whether it was called off to be started again, before that is taken: below.)
@@ -522,19 +638,24 @@ impl MailApp {
             if let Some((whose, _, true, quiet)) = self.sync_run.take() {
                 self.session.driver.round.queue.push_front((whose, quiet));
             }
-            if std::mem::take(&mut self.sync_refused) {
-                self.ews_password_refused(account);
-                // A run the owner asked for asks for the password again at once, rather than only
-                // say it was turned down (#971); a question already open (Add Account's last page,
-                // say) is left as it is, and the password is asked for once it is closed. A round
-                // by itself asks nothing: the status bar offers Sign In Again. (An online archive's
-                // password is its owner's, #1818.)
-                let holder = self.ews_credential_account(account);
-                if asked && self.dialog.is_none() {
-                    let dialog = dialogs::Dialog::open("password", self, &json!({"account": holder}));
-                    self.set_dialog(dialog);
-                } else if asked {
-                    self.ews_ask_again = Some(holder);
+            let used = self.ews_run_password.take();
+            let refused = std::mem::take(&mut self.sync_refused);
+            if refused {
+                // (Where the owner has given another since, the next run goes with that, and nothing
+                // is asked.)
+                if self.ews_run_refused(account, used) {
+                    // A run the owner asked for asks for the password again at once, rather than only
+                    // say it was turned down (#971); a question already open (Add Account's last page,
+                    // say) is left as it is, and the password is asked for once it is closed. A round
+                    // by itself asks nothing: the status bar offers Sign In Again. (An online archive's
+                    // password is its owner's, #1818.)
+                    let holder = self.ews_credential_account(account);
+                    if asked && self.dialog.is_none() {
+                        let dialog = dialogs::Dialog::open("password", self, &json!({"account": holder}));
+                        self.set_dialog(dialog);
+                    } else if asked {
+                        self.ews_ask_again = Some(holder);
+                    }
                 }
             } else if untrusted {
                 // The certificate question comes first (File › Info): no round by itself tries again.

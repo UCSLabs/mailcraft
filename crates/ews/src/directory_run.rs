@@ -172,6 +172,20 @@ pub async fn sync_directory<E: HttpExchange>(
     cancel: &AtomicBool,
     wait: &mut dyn FnMut(u32) -> bool,
 ) -> mailcraft_model::sync::EwsDirectoryResult {
+    sync_directory_after(client, exchange, request, cancel, wait, false).await
+}
+
+/// [`sync_directory`] after a part of the same run whose requests the server answered (`answered`,
+/// the mail's): the sign-in was taken already, and a refusal only the public folders' hierarchy
+/// gives is the listing's alone (CodeRabbit on #1270).
+pub(crate) async fn sync_directory_after<E: HttpExchange>(
+    client: &Client,
+    exchange: &E,
+    request: &mailcraft_model::sync::EwsDirectoryRequest,
+    cancel: &AtomicBool,
+    wait: &mut dyn FnMut(u32) -> bool,
+    answered: bool,
+) -> mailcraft_model::sync::EwsDirectoryResult {
     let mut run = Run {
         client,
         exchange,
@@ -186,6 +200,10 @@ pub async fn sync_directory<E: HttpExchange>(
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        answered,
+        sends: 0,
+        send_cap: usize::MAX,
+        route: None,
         page: crate::run::PAGE,
         page_said: false,
         waits: 0,
@@ -200,16 +218,22 @@ pub async fn sync_directory<E: HttpExchange>(
         ..Default::default()
     };
     if let Err(stop) = run.directory(request, &mut out).await {
-        // (A run stopped part way lists only some of the calendars: none is taken for gone.)
-        if let Some(list) = out.calendars.as_mut() {
-            list.complete = false;
-        }
+        // (A run stopped part way through the calendars lists only some of them: none is taken
+        // for gone — `read_calendars` says so itself. One that stopped after them, in the address
+        // books or the public folders' hierarchy, leaves the inventory of calendars as it was
+        // read, CodeRabbit on #1270.)
         match stop {
             Asked::Stop(why) => stop_line(why, &mut out),
             Asked::Code(_) | Asked::Bad | Asked::TooLarge | Asked::Lost | Asked::Unreadable => {
                 out.errors.push("The server's answer for the directory couldn't be used".to_owned());
             }
         }
+    }
+    // (A listing asked for that the run never came to is one that couldn't be made, not one
+    // still on its way.)
+    if request.browse_public {
+        out.public_browsed = true;
+        out.public_browse_token = request.browse_token;
     }
     out.errors.truncate(mailcraft_model::sync::MAX_EWS_ERRORS);
     out
@@ -302,6 +326,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
                 Err(_) => out.errors.push("Couldn't read the contacts from the server".to_owned()),
             }
+        }
+        // The public folders' listing, when the owner asked for it: the public folders belong to
+        // the account's own mailbox, never to one opened by address.
+        if mailbox.is_none()
+            && let Err(Asked::Stop(stop)) = self.public_folders(request, out).await
+        {
+            return Err(Asked::Stop(stop));
         }
         Ok(())
     }
@@ -463,6 +494,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     out.events.push(download);
                 }
                 Err(Asked::Stop(stop)) => {
+                    list.complete = false;
                     out.calendars = Some(list);
                     return Err(Asked::Stop(stop));
                 }

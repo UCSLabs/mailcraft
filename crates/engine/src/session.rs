@@ -1794,6 +1794,21 @@ pub struct Session {
     /// The automatic replies of each account that signs in with Microsoft, as its server last
     /// said (`sync.applyAutomaticReplies`). The server's, read again each session: never saved.
     pub auto_replies: std::collections::HashMap<Id, crate::cmd::auto_replies::Known>,
+    /// What each Exchange server account's last listing of its public folders found, and whether
+    /// one is asked for (#1263): the organisation's, read again when asked. Never saved.
+    pub public_folders: std::collections::HashMap<Id, crate::cmd::public_folders::Listing>,
+    /// The listings as they stood before a [`Session::swap`] that took any away: a command that
+    /// fails after the swap gets them back with the mailbox, so a refused step really leaves
+    /// nothing changed (#1270 review). A command that takes listings away before its own
+    /// post-run guard can refuse (an account removal, `cmd::account`) puts them aside here too,
+    /// by the same rule.
+    pub(crate) public_aside: Option<std::collections::HashMap<Id, crate::cmd::public_folders::Listing>>,
+    /// Counts the browses of the public folders this session asked for: every browse gets its
+    /// own number for its whole life, and a listing settles only the browse numbered on the
+    /// request it answers — so the late answer to one mailbox's browse can't settle another's,
+    /// even after a switch to a mailbox whose account reads the same settings (#1270 review
+    /// round 29). Never saved.
+    pub(crate) browse_seq: u64,
     pub(crate) history: Vec<Undo>,
     pub(crate) redo: Vec<Undo>,
     /// Counts every change to the steps to undo and redo ([`Session::undo_steps_moved`]).
@@ -2196,6 +2211,9 @@ impl Session {
             pst_tops: HashMap::new(),
             server_search: Default::default(),
             auto_replies: Default::default(),
+            public_folders: Default::default(),
+            public_aside: None,
+            browse_seq: 0,
             history: Vec::new(),
             redo: Vec::new(),
             steps_moved: 0,
@@ -5059,6 +5077,25 @@ impl Session {
         if from.is_none() || from != self.path {
             self.prefs.collapsed_groups.clear();
         }
+        // (The same path is the same mailbox only while its accounts still connect where the
+        // public listing was read: a file from elsewhere saved under the old name would keep a
+        // listing of another server's folders under these accounts' ids. The map is per account:
+        // a reload that changes one account needn't leave the others' listings behind (#1270
+        // review).)
+        let same_path = from.is_some() && from == self.path;
+        let idents = |mb: &Mailbox| -> std::collections::HashMap<Id, (String, String)> {
+            mb.accounts
+                .iter()
+                .map(|a| {
+                    let server = crate::cmd::public_folders::server_of(a).map_or(String::new(), |(u, w)| format!("{u}\u{1}{w}"));
+                    let eligible = crate::cmd::public_folders::eligible(a);
+                    (a.id, (a.email.clone(), format!("{:?}\u{1}{eligible}\u{1}{server}", a.kind)))
+                })
+                .collect()
+        };
+        let old_idents = idents(&self.mailbox);
+        let new_idents = idents(&mailbox);
+        let same_accounts = same_path && old_idents == new_idents;
         self.mailbox = mailbox;
         self.resident.clear();
         // (Its messages are looked at for the first time, whatever their ids.)
@@ -5100,9 +5137,59 @@ impl Session {
         self.dav_contacts = Default::default();
         // The background fetch's waits and offline flag were the old mailbox's.
         self.driver.fetch.forget();
+        // (The listed public folders and the request to list them belong to the mailbox, not to
+        // this copy of it: reading the same file back — Save, or File › Open of the open file —
+        // is not another mailbox, and the owner's listing question must not go silent there
+        // (#1270 review).)
+        if !same_accounts {
+            // (The listings ride aside for this run: a command that fails after this swap — a
+            // file.open the owner's guard refuses — brings them back with the mailbox, as it
+            // does the mailbox its snapshot took; a successful one leaves the aside for the
+            // next run to drop. Of a same-file reload the listings of the accounts that still
+            // connect where they were read stand; a changed or vanished account loses its own
+            // listing and with it the answer of a server the reload no longer connects to
+            // (#1270 review).)
+            self.public_aside = Some(std::mem::take(&mut self.public_folders));
+            if same_path {
+                let kept: std::collections::HashMap<Id, crate::cmd::public_folders::Listing> = self
+                    .public_aside
+                    .as_ref()
+                    .map(|aside| {
+                        aside
+                            .iter()
+                            .filter(|(account, _)| old_idents.get(account).is_some_and(|was| new_idents.get(account) == Some(was)))
+                            .map(|(account, listing)| (*account, listing.clone()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.public_folders = kept;
+            }
+        }
         self.openings = self.openings.wrapping_add(1);
-        // What the sync driver remembered is the old mailbox's: its accounts' ids may name others.
+        // (What the sync driver remembered is the old mailbox's: its accounts' ids may name
+        // others. A same-file reload keeps the turn of an account whose identity stands and
+        // whose pending listing survived: the browse that `asked` waits for would otherwise sit
+        // unqueued, and the retry after a changed opening only requeues accounts a run had
+        // already carried (#1270 review round 40).)
+        let in_line: Vec<(Id, bool)> = if same_path {
+            self.driver
+                .round
+                .queue
+                .iter()
+                .filter(|(account, _)| old_idents.get(account).is_some_and(|was| new_idents.get(account) == Some(was)))
+                .copied()
+                .collect()
+        } else {
+            Vec::new()
+        };
         self.driver.reset();
+        if same_path {
+            for (account, quiet) in in_line {
+                if self.public_folders.get(&account).is_some_and(|listing| listing.asked) {
+                    self.driver.round.queue.push_back((account, quiet));
+                }
+            }
+        }
         // The message Undo Send waited on was the old mailbox's.
         self.undo_send = None;
         self.undo_send_step = None;
@@ -5438,6 +5525,26 @@ impl Session {
                 "{n} contacts aren't undone: their contacts folders can only be read now.",
             );
             self.undo_said.push(mailcraft_i18n::fmt(line, &[("n", &read_only.to_string())]));
+        }
+        // (A public folder's id belongs to the Exchange server that listed it: a step taken back
+        // or redone over an account whose server or sign-in changed leaves no listing of the
+        // other server behind (#1365 review).)
+        let server_changes = crate::cmd::public_folders::server_changed(&now, &self.mailbox);
+        // (An account the step took away takes its listing with it: the step back brings the same
+        // number and the same server, and the old browse request standing in the session would
+        // run the next full send and receive without the owner having asked again (#1270
+        // review).)
+        let departed: Vec<Id> = self.public_folders.keys().filter(|account| self.mailbox.account(**account).is_none()).copied().collect();
+        if !server_changes.is_empty() || !departed.is_empty() {
+            // (Put aside, not thrown away: a step the run refuses after this point is restored
+            // from here, and a refused step says nothing was changed (#1270 review).)
+            self.public_aside = Some(self.public_folders.clone());
+            for account in server_changes {
+                crate::cmd::public_folders::after_server_swap(self, account);
+            }
+            for account in departed {
+                self.public_folders.remove(&account);
+            }
         }
         // Where each message is, is looked at afresh.
         self.graph_index = Default::default();
@@ -6149,6 +6256,8 @@ impl Session {
         // copy of its own, `claimed`, so that the tests run the path the program runs). An
         // agent's command is copied whatever it is: what it did is checked against the copy.
         let light = (spec.reads || staged) && self.agent.is_none();
+        // (Only what this run's own swap puts aside can come back with its failure.)
+        self.public_aside = None;
         let before = if light { self.snapshot_light(spec.label) } else { self.snapshot(spec.label) };
         #[cfg(test)]
         let claimed = spec.reads.then(|| self.mailbox.clone());
@@ -6178,6 +6287,23 @@ impl Session {
         let composing = self.composing.clone();
         let signature_edit = self.signature_edit.clone();
         let view = self.view.clone();
+        // (The opening generation a refused mailbox swap must leave where it was: hosts key
+        // their pending work — a running folder browse among it — on this number, and a step
+        // forward the mailbox didn't really take would discard their answer for the mailbox that
+        // still stands (#1270 review).)
+        let openings = self.openings;
+        // (The file the mailbox is kept in goes back with it too: `file.open` with `data` clears
+        // that path, and a step the run refuses after that point would leave the restored
+        // mailbox without the file it saves back to (#1270 review round 22).)
+        let path = self.path.clone();
+        // (And so does the dirty flag: a mailbox swap clears it with the mailbox, and the
+        // restored one may well hold unsaved changes (#1270 review round 23).)
+        let dirty = self.dirty;
+        // (The Send/Receive line goes back with the mailbox when a swap is refused: the line a
+        // swap cleared is no help to a browse that hadn't started, and the listing coming back
+        // with the mailbox would wait for a turn that isn't there any more (#1270 review
+        // round 40).)
+        let in_line = self.driver.round.queue.clone();
         let waiting_read = self.waiting_read;
         // A wait whose mark goes into the last step done ([`Session::read_into_step`]), while it does.
         let wait_step = self.read_wait_step.filter(|(_, at)| *at == self.steps_moved);
@@ -6424,6 +6550,18 @@ impl Session {
                     self.list_cache = None;
                 }
                 self.sel = before.sel;
+                // (Listings a swap of this run took go back with the mailbox: the step that
+                // failed says nothing was changed, and it must leave the owner's browse
+                // standing (#1270 review).)
+                if let Some(public) = self.public_aside.take() {
+                    self.public_folders = public;
+                }
+                // (With the mailbox back, its opening number goes back too: pending work keyed
+                // to the mailbox that stands stays keyed to it (#1270 review).)
+                self.openings = openings;
+                self.path = path;
+                self.dirty = dirty;
+                self.driver.round.queue = in_line;
                 // The message selected waits File › Options' seconds as it did: what the command
                 // did to the wait goes with the selection it made (an Undo refused after it ran
                 // had ended it, the message a removal went to had started one, #2004).
@@ -6660,6 +6798,9 @@ fn text_of(bytes: &[u8]) -> String {
     String::from_utf8(bytes.to_vec()).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
+#[cfg(test)]
+#[path = "refused_open_tests.rs"]
+mod refused_open_tests;
 #[cfg(test)]
 #[path = "session_tests.rs"]
 mod tests;

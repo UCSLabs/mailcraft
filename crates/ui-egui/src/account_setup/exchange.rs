@@ -584,8 +584,9 @@ impl AccountSetup {
             Ok(Some(id)) => {
                 let password = self.password.take();
                 if !password.is_empty() {
-                    app.remember("password", id, &password);
-                    app.adopt_password(id, password);
+                    // (Setup has shown it to be good: kept as one a run went through with.)
+                    app.adopt_password(id, password.clone());
+                    app.keep_password_sent(id, &password);
                 }
                 if matches!(signed_in_with, "basic" | "ntlm") {
                     app.ews_signed_in.insert(id, signed_in_with.to_string());

@@ -145,6 +145,8 @@ impl MailApp {
     pub(crate) fn forget_mail_runs(&mut self) {
         self.services.sync_cancel.store(true, Ordering::Relaxed);
         self.call_off_ews_extras();
+        // (Before the refusal it was met with is forgotten below.)
+        self.drop_ews_run_sign_in();
         self.ews_calendar_stop();
         self.inbox_check.forget();
         // The watches on the Inboxes belong to the mailbox that was open (#276).
