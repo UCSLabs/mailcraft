@@ -33,6 +33,7 @@ use mailcraft_model::{AccountChoice, ContactKey, Id, KeyKind};
 use serde_json::json;
 
 use crate::check_names::EwsResolveJob;
+use crate::graph_fetch::SignedInWith;
 use crate::theme::{Tokens, paint_clipped, regular, semibold};
 use crate::{MailApp, icons, widgets};
 
@@ -135,8 +136,9 @@ struct Pending {
     query: String,
     rx: Receiver<EwsResolveResult>,
     cancel: Arc<AtomicBool>,
-    /// The password it went with: only that one is forgotten when the server turns it down.
-    used: String,
+    /// Who it signed in as, with which password: only that one is forgotten when the server turns
+    /// it down.
+    used: SignedInWith,
 }
 
 impl Drop for Pending {
@@ -479,7 +481,7 @@ impl MailApp {
             return Err((tl!("The account's password is needed first: press Send/Receive and type it").to_string(), Some(Blocked::Password)));
         };
         let cancel = Arc::new(AtomicBool::new(false));
-        let used = secret.clone();
+        let used = self.ews_signs_in_with(account, &secret);
         let rx = resolve(EwsResolveJob { request, secret: secret.into(), cancel: cancel.clone() });
         Ok(Pending { query: query.to_string(), rx, cancel, used })
     }

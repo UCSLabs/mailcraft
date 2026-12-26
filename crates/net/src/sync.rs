@@ -218,7 +218,9 @@ fn blank(request: &SyncRequest) -> SyncResult {
     SyncResult {
         account: request.account.id,
         email: request.account.email.clone(),
-        auth_refused: request.account.oauth.is_none().then_some(false),
+        // (The run's own verdict, for a password and a token alike: the window never reads the
+        // sign-in's fate from the words of a problem, #1556.)
+        auth_refused: Some(false),
         ..Default::default()
     }
 }
@@ -370,8 +372,10 @@ impl Run<'_> {
         self.out.problem(said);
     }
 
-    /// Definitive refusals are monotonic. OAuth otherwise keeps its existing provider
-    /// token-expiry classification; only password runs start with a known false verdict.
+    /// Definitive refusals are monotonic: a sign-in the server turned down, or (signed in on a
+    /// provider's page) a token the server let go of part-way ([`NetError::is_spent_token`]). Only
+    /// an answer of the server's counts: a setting that keeps the run from going (a token for
+    /// another provider's server, no server at all) is no refusal, however it is worded (#1556).
     /// A token the server refused for want of a scope is no refused token: a renewed one won't
     /// cover mail either, so the window doesn't renew it and try again; what the owner is told
     /// says to sign in again (#1844 review).
@@ -380,7 +384,7 @@ impl Run<'_> {
             if self.out.auth_refused != Some(true) {
                 self.out.auth_refused = Some(false);
             }
-        } else if error.is_refused_sign_in() && !self.let_in {
+        } else if (error.is_refused_sign_in() && !self.let_in) || (self.request.account.oauth.is_some() && error.is_spent_token()) {
             self.out.auth_refused = Some(true);
         }
     }
@@ -886,13 +890,13 @@ pub(crate) fn token_mechanism(choice: SaslChoice, bearer: bool, xoauth2: bool) -
     match (choice, bearer, xoauth2) {
         (SaslChoice::OAuthBearer | SaslChoice::Auto, true, _) => Ok(SaslChoice::OAuthBearer),
         (SaslChoice::XOAuth2 | SaslChoice::Auto, _, true) => Ok(SaslChoice::XOAuth2),
-        (SaslChoice::OAuthBearer, false, _) => Err(NetError::Proto(ProtoError::Auth(said!(
+        (SaslChoice::OAuthBearer, false, _) => Err(NetError::Proto(ProtoError::Unsent(said!(
             "the server doesn't take a token with OAUTHBEARER, which this account's OAuth settings ask for"
         )))),
-        (SaslChoice::XOAuth2, _, false) => {
-            Err(NetError::Proto(ProtoError::Auth(said!("the server doesn't take a token with XOAUTH2, which this account's OAuth settings ask for"))))
-        }
-        (SaslChoice::Auto, false, false) => Err(NetError::Proto(ProtoError::Auth(said!(
+        (SaslChoice::XOAuth2, _, false) => Err(NetError::Proto(ProtoError::Unsent(said!(
+            "the server doesn't take a token with XOAUTH2, which this account's OAuth settings ask for"
+        )))),
+        (SaslChoice::Auto, false, false) => Err(NetError::Proto(ProtoError::Unsent(said!(
             "the server offers no way to sign in with an access token (neither OAUTHBEARER nor XOAUTH2)"
         )))),
     }
@@ -1764,6 +1768,7 @@ fn gmail_moves(run: &mut Run, host: Host) {
             // Nothing was sent (it can't be, for a batch made here): it waits.
             Err(NetError::Config(_)) => run.out.gmail_unsent = run.out.gmail_unsent.saturating_add(ids.len()),
             Err(e) => {
+                run.note_auth_error(&e);
                 // Counted by Gmail's message: two copies here are one message there.
                 let failed = batch.iter().chain(work.iter().flatten()).map(|m| m.id).collect::<std::collections::BTreeSet<u64>>().len();
                 let what = if failed > 1 { format!("{failed} messages") } else { "a message".to_string() };

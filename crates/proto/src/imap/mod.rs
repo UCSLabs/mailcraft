@@ -847,7 +847,7 @@ impl<S: Read + Write> Imap<S> {
     pub fn login(&mut self, user: &str, password: &str) -> Result<(), ProtoError> {
         (self.password_refused, self.password_sent) = (false, false);
         if user.contains('\0') || password.contains('\0') {
-            return Err(ProtoError::Auth(said!("the user name or password has a character that can't be sent")));
+            return Err(ProtoError::Unsent(said!("the user name or password has a character that can't be sent")));
         }
         // RFC 3501 §6.2.3: a server that says LOGINDISABLED must not be sent a password.
         if self.offers("LOGINDISABLED") {
@@ -1505,7 +1505,7 @@ impl<S: Read + Write> Imap<S> {
         let line = self.exchange(command, on_data)?;
         match line.status {
             Status::Ok => Ok(line),
-            _ => Err(ProtoError::Rejected(self.refusal(&line))),
+            _ => Err(self.refused(&line)),
         }
     }
 
@@ -1573,7 +1573,8 @@ impl<S: Read + Write> Imap<S> {
                 }
                 Response::Status { tag: None, line } => {
                     if line.status == Status::Bye && !self.leaving {
-                        return Err(ProtoError::Io(said!("the server ended the session: {reason}", reason = Arg::said(self.refusal(&line)))));
+                        let said = said!("the server ended the session: {reason}", reason = Arg::said(self.refusal(&line)));
+                        return Err(self.ended(&line, said));
                     }
                     self.note_status(&line);
                 }
@@ -1723,6 +1724,29 @@ impl<S: Read + Write> Imap<S> {
         }
         self.password_refused = true;
         ProtoError::Auth(self.refusal(line))
+    }
+
+    /// A command the server answered NO or BAD: a sign-in it let go of, when the answer's code
+    /// says so (RFC 5530 `AUTHENTICATIONFAILED`) on a session that was signed in; else the command
+    /// refused. Known by the code alone: never by the words, which may repeat ours (#1556 review).
+    fn refused(&self, line: &StatusLine) -> ProtoError {
+        if self.authenticated && line.code == "AUTHENTICATIONFAILED" {
+            ProtoError::SignInEnded(self.refusal(line))
+        } else {
+            ProtoError::Rejected(self.refusal(line))
+        }
+    }
+
+    /// The server ended the session unasked (an untagged `BYE`), told as `said`: a sign-in it let
+    /// go of when its `BYE` says the access token ran out (Microsoft's `AccessTokenExpired`), on a
+    /// session that was signed in; else a lost connection. Only the `BYE` line is read, which is
+    /// the server's own, never an answer to a command of ours (#1556 review).
+    fn ended(&self, line: &StatusLine, said: Text) -> ProtoError {
+        if self.authenticated && line.text.to_ascii_lowercase().contains("accesstokenexpired") {
+            ProtoError::SignInEnded(said)
+        } else {
+            ProtoError::Io(said)
+        }
     }
 
     /// The server's own words for why it said no, fit to show.

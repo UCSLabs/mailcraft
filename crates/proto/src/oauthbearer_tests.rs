@@ -45,7 +45,7 @@ fn what_would_break_out_of_the_message_is_refused() {
         ("alice", "mail.example.org", "tok,en"),
         ("alice", "mail.example.org", ""),
     ] {
-        assert!(matches!(oauthbearer(user, host, 993, token), Err(ProtoError::Auth(_))), "{user:?} {host:?} {token:?}");
+        assert!(matches!(oauthbearer(user, host, 993, token), Err(ProtoError::Unsent(_))), "{user:?} {host:?} {token:?}");
     }
     assert!(oauthbearer("alice", &"h".repeat(300), 993, TOKEN).is_err());
     assert!(oauthbearer("alice", "mail.example.org", 993, &"t".repeat(40_000)).is_err());
@@ -166,7 +166,7 @@ fn smtp_never_shows_the_token_to_a_server_that_doesnt_offer_it() {
     let mut s = Script::new("250-x\r\n250 AUTH PLAIN XOAUTH2\r\n");
     let mut smtp = Smtp::resume(&mut s);
     smtp.hello("localhost").unwrap();
-    assert!(matches!(smtp.auth_oauthbearer("alice", "mail.example.org", 587, TOKEN), Err(ProtoError::Auth(_))));
+    assert!(matches!(smtp.auth_oauthbearer("alice", "mail.example.org", 587, TOKEN), Err(ProtoError::Unsent(_))));
     assert!(!s.sent().contains("AUTH"));
 }
 

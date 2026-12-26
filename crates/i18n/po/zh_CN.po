@@ -1215,6 +1215,12 @@ msgstr ""
 "账户\n"
 "设置"
 
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "Account Problems"
+msgstr "账户问题"
+
 #. command label, interface, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -8416,6 +8422,12 @@ msgid "Google didn't accept the password. An account with 2-Step Verification ne
 msgstr "Google 不接受该密码。启用两步验证的账户需要应用密码：请在 Google 的应用密码页面创建密码，再将其粘贴到此处，替代常用密码。"
 
 #. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid "Google needs a new sign-in. Use Send/Receive to reconnect."
+msgstr "Google 需要重新登录。请使用“发送/接收”重新连接。"
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Google sign-in did not finish"
@@ -10801,6 +10813,12 @@ msgstr "无法将邮件导入发件箱：否则邮件会被发送。请选择其
 #, fuzzy
 msgid "Mail comes in as it is read. Cancel keeps what is in; importing the file again brings the rest."
 msgstr "邮件会边读取边导入。取消时保留已导入的邮件；再次导入该文件会导入剩余邮件。"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "Mail doesn't arrive for these accounts until you sign in again."
+msgstr "在您重新登录之前，这些账户收不到邮件。"
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -19472,7 +19490,7 @@ msgid "Sign in"
 msgstr "登录"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/sign_in_needed.rs
 #, fuzzy
 msgid "Sign in again"
 msgstr "重新登录"
@@ -23331,6 +23349,12 @@ msgid "The sign-in didn't work. Try again."
 msgstr "登录未成功。请重试。"
 
 #. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid "The sign-in for {email} has run out. Use Send/Receive to sign in again."
+msgstr "{email} 的登录已过期。请使用“发送/接收”重新登录。"
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "The sign-in is only sent to: {servers}"
@@ -23954,6 +23978,12 @@ msgstr "此账户没有可用于发送回复的邮件服务器。"
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "此账户未使用 Microsoft 登录"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "This account has to be signed in again: its mail doesn't arrive until you do. Click to sign in."
+msgstr "此账户需要重新登录：在您登录之前，它的邮件不会送达。点击以登录。"
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
@@ -33013,6 +33043,13 @@ msgstr[0] "{n} 个账户"
 msgid "{n} account has one"
 msgid_plural "{n} accounts have one"
 msgstr[0] "{n} 个账户已设置"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "{n} account has to be signed in again"
+msgid_plural "{n} accounts have to be signed in again"
+msgstr[0] "{n} 个账户需要重新登录"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

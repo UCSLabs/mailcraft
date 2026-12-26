@@ -15,8 +15,8 @@ use mailcraft_model::sync::{
     Placed, RemoteFlags, RemoteOp, SENT_COPY_MARKER, SyncRequest, SyncResult, SyncStage, summary_line_in,
 };
 use mailcraft_model::{
-    Account, AccountKind, ClientAuth, Directory, EwsServer, FlagStatus, Folder, FolderKind, Id, JmapServer, MailIdentity, Mailbox, Message, OAuth,
-    OAuthProvider, Pending, Queued, Rgb, SaslChoice, Security, Server, ZimbraServer, clean_name,
+    Account, AccountKind, ClientAuth, Directory, EwsServer, FlagStatus, Folder, FolderKind, GoaAccount, Id, JmapServer, MailIdentity, Mailbox,
+    Message, OAuth, OAuthProvider, Pending, Queued, Rgb, SaslChoice, Security, Server, ZimbraServer, clean_name,
 };
 use serde_json::{Map, Value, json};
 
@@ -725,6 +725,10 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
         _ => {
             a.kind = if a.incoming.is_some() || a.outgoing.is_some() { AccountKind::Imap } else { AccountKind::Local };
             (a.jmap, a.ews, a.zimbra) = (None, None, None);
+            // An account that only lives here has nothing to sign in to (#1556).
+            if a.kind == AccountKind::Local {
+                a.sign_in_needed = false;
+            }
         }
     }
     // (What a JMAP server said of itself is nothing of another's, #1524. `edit` lets no JMAP account become another
@@ -1602,10 +1606,158 @@ fn list(s: &mut Session, _: &Value) -> CmdResult {
         .pane_order()
         .into_iter()
         .map(|a| {
-            json!({"id": a.id, "isDefault": default == Some(a.id), "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "outgoingUsername": a.outgoing_username, "outgoingOwnSignIn": a.outgoing_own_sign_in, "skipSentAppend": a.skip_sent_append, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "askToKeepInStep": !s.mailbox.owner_of(a.id).unwrap_or(a).skip_sync_question, "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "timeZone": (!a.time_zone.is_empty()).then_some(&a.time_zone), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
+            json!({"id": a.id, "isDefault": default == Some(a.id), "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "outgoingUsername": a.outgoing_username, "outgoingOwnSignIn": a.outgoing_own_sign_in, "skipSentAppend": a.skip_sent_append, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "askToKeepInStep": !s.mailbox.owner_of(a.id).unwrap_or(a).skip_sync_question, "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "timeZone": (!a.time_zone.is_empty()).then_some(&a.time_zone), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a), "signInNeeded": a.sign_in_needed})
         })
         .collect();
     Ok(json!({"accounts": accounts, "signatures": s.mailbox.signatures}))
+}
+
+/// Note whether `account` has to be signed in again (#1556): its server turned the sign-in down
+/// or it ran out (`true`), or a sign-in went through (`false`). The one mark every kind of
+/// account has ([`mailcraft_model::Account::sign_in_needed`]); a shared mailbox's is its owner's,
+/// whose sign-in reads it. It is the server's word, not a change of the owner's: no Undo step, and
+/// the file keeps it. Answers whether it changed.
+pub fn note_sign_in_needed(s: &mut Session, account: Id, needed: bool) -> bool {
+    let Some(whose) = marked(&s.mailbox, account) else { return false };
+    let Ok(a) = s.mailbox.account_mut(whose) else { return false };
+    if needed && !a.kind.has_server() {
+        return false;
+    }
+    let changed = std::mem::replace(&mut a.sign_in_needed, needed) != needed;
+    let identity = sign_in_identity(a);
+    s.sign_in_word_in_steps(whose, &identity, needed);
+    if changed {
+        s.mailbox_changed();
+    }
+    changed
+}
+
+/// The account whose mark a sign-in of `account` is ([`note_sign_in_needed`]): a shared mailbox's
+/// owner, else the account itself.
+fn marked(mb: &Mailbox, account: Id) -> Option<Id> {
+    mb.account(account).map(|a| a.shared_of.filter(|owner| *owner != a.id).unwrap_or(a.id))
+}
+
+/// Who the account `a` signs in as (#1556), and how: every setting that decides whether, where or
+/// how its server is asked to take a sign-in. Two accounts (or one before and after an edit) with
+/// the same are the same sign-in; what a server said of one is said of the other. Never written
+/// anywhere, nor logged: it names the address.
+///
+/// Every field is named here, so that one added later doesn't compile until it is either part of
+/// this or said not to be.
+pub fn sign_in_identity(a: &Account) -> String {
+    let Account {
+        kind,
+        email,
+        username,
+        incoming,
+        outgoing,
+        outgoing_without_sign_in,
+        outgoing_own_sign_in,
+        // (Read by [`Account::outgoing_login`].)
+        outgoing_username: _,
+        oauth,
+        goa,
+        jmap,
+        ews,
+        zimbra,
+        // (Which account it is, not how it signs in: the mark is its owner's, [`marked`].)
+        id: _,
+        shared_of: _,
+        archive_of: _,
+        // (A sign-in of its own, with a password of its own: a refusal there marks nothing.)
+        dav: _,
+        // (How the account looks and what it does here, and what a server said of it.)
+        name: _,
+        display_name: _,
+        skip_sent_append: _,
+        signature: _,
+        reply_signature: _,
+        retired_favorites_choice: _,
+        download_in_full: _,
+        keep_offline: _,
+        graph_switch: _,
+        opened_calendars: _,
+        listed_twice: _,
+        sender_addresses: _,
+        encrypted_bodies: _,
+        skip_conversation_question: _,
+        skip_sync_question: _,
+        color: _,
+        time_zone: _,
+        hide_gmail_categories: _,
+        alert_primary_only: _,
+        signing: _,
+        encryption: _,
+        mute_desktop_mail: _,
+        as_written: _,
+        snoozed_folder: _,
+        sign_in_needed: _,
+        sign_in_waits: _,
+    } = a;
+    let lower = |text: &str| text.trim().to_lowercase();
+    // (A server may tell `Ada` from `ada`; the address itself is one, whatever its case.)
+    let user = |name: &str| if name.trim().is_empty() || lower(name) == lower(email) { lower(email) } else { name.trim().to_string() };
+    let at = |Server { host, port, security }: &Server| (lower(host), *port, *security);
+    let incoming = incoming.as_ref().map(at);
+    let outgoing = outgoing.as_ref().map(|server| (at(server), *outgoing_without_sign_in, *outgoing_own_sign_in, user(a.outgoing_login())));
+    let goa = goa.as_ref().map(|GoaAccount { id, provider }| (id, provider));
+    let jmap = jmap.as_ref().map(|JmapServer { session, bearer }| (session.trim(), *bearer));
+    let ews = ews.as_ref().map(|server| {
+        let EwsServer {
+            url,
+            username,
+            trusted,
+            hierarchy: _,
+            parents: _,
+            signature_seen: _,
+            signature_name: _,
+            archive_hidden: _,
+            archive_absent: _,
+            archive_absent_at: _,
+            cloud_archive: _,
+            cloud_archive_told: _,
+            cloud_recheck: _,
+            archive_recheck: _,
+            archive_asked: _,
+        } = server;
+        (url.trim(), user(username), lower(trusted))
+    });
+    let zimbra = zimbra.as_ref().map(|server| {
+        let ZimbraServer { url, username, trusted, token: _, resume: _ } = server;
+        (url.trim(), user(username), lower(trusted))
+    });
+    let oauth = oauth.as_ref().map(|oauth| {
+        let OAuth {
+            provider,
+            client_id,
+            tenant,
+            issuer,
+            authorize,
+            token,
+            revoke,
+            scopes,
+            base_scopes,
+            mechanism,
+            has_secret,
+            client_auth,
+            // (What the provider said of the account, and the way back from its page.)
+            directory: _,
+            redirect_port: _,
+            issuer_in_response: _,
+        } = oauth;
+        let application = (*provider, client_id.trim(), tenant.trim(), *has_secret, *client_auth);
+        let addresses = [issuer, authorize, token, revoke].map(|address| address.trim());
+        (application, addresses, scopes.trim(), base_scopes, *mechanism)
+    });
+    format!("{:?}", (kind, lower(email), user(username), incoming, outgoing, (goa, jmap, ews, zimbra, oauth)))
+}
+
+/// Who a sign-in of `account` is for now: the [`sign_in_identity`] of the account that carries its
+/// mark. The host records it when a run starts, and what the run finds of the sign-in counts only
+/// while the account still signs in as that.
+pub fn signer(mb: &Mailbox, account: Id) -> Option<String> {
+    marked(mb, account).and_then(|whose| mb.account(whose)).map(sign_in_identity)
 }
 
 /// Most changes one synchronisation is asked to push; a longer backlog goes up over several runs.

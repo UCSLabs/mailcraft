@@ -889,8 +889,8 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
 
     use mailcraft_net::oauth::{Endpoints, Resource, SignInEnd};
     use mailcraft_ui_egui::approval::{
-        GOOGLE_REAUTH_REQUIRED, GOOGLE_SIGN_IN_BLOCKED, GOOGLE_SIGN_IN_DECLINED, GOOGLE_SIGN_IN_TIMED_OUT, NEEDS_APPROVAL, NO_BROWSER,
-        SIGN_IN_DECLINED, SIGN_IN_TIMED_OUT,
+        GOOGLE_NEEDS_SIGN_IN, GOOGLE_REAUTH_REQUIRED, GOOGLE_SIGN_IN_BLOCKED, GOOGLE_SIGN_IN_DECLINED, GOOGLE_SIGN_IN_TIMED_OUT, NEEDS_APPROVAL,
+        NO_BROWSER, SIGN_IN_DECLINED, SIGN_IN_TIMED_OUT, sign_in_run_out,
     };
     // No browser could be started: nothing can come back, so the wait is called off at once,
     // and that is what is said.
@@ -985,6 +985,10 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
             Err(e) if e.is_unreachable() => log::info!("sign-in: the provider couldn't be reached for the renewal"),
             Err(_) => log::info!("sign-in: the renewal failed"),
         }
+        // Said to the window whatever the page after it comes to (#1556).
+        if refreshed.as_ref().is_err_and(mailcraft_net::NetError::is_refused_sign_in) {
+            request.refresh_refused.store(true, Ordering::Relaxed);
+        }
         match refreshed {
             Ok(tokens) => return Ok(tokens),
             // The machine-readable invalid_grant response confirms this Google refresh
@@ -1004,9 +1008,9 @@ fn sign_in_with(request: SignInRequest, open_page: &dyn Fn(&str) -> bool) -> Res
     // Nobody asked for this run: no page is put in front of the owner.
     if request.quiet {
         if request.oauth.provider == mailcraft_model::OAuthProvider::Google {
-            return Err("Google needs a new sign-in. Use Send/Receive to reconnect.".into());
+            return Err(GOOGLE_NEEDS_SIGN_IN.into());
         }
-        return Err(format!("The sign-in for {} has run out. Use Send/Receive to sign in again.", request.email));
+        return Err(sign_in_run_out(&request.email));
     }
     if request.mail_only {
         // Without the calendar and contacts along: for when the provider's page won't have both.

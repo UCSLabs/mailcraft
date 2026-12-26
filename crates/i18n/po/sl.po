@@ -1224,6 +1224,12 @@ msgstr ""
 "Nastavitve\n"
 "računa"
 
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "Account Problems"
+msgstr "Težave z računi"
+
 #. command label, interface, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -8483,6 +8489,12 @@ msgid "Google didn't accept the password. An account with 2-Step Verification ne
 msgstr "Google ni sprejel gesla. Račun s preverjanjem v dveh korakih potrebuje geslo aplikacije: ustvarite ga na Googlovi strani z gesli aplikacij, nato ga prilepite sem namesto običajnega gesla."
 
 #. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid "Google needs a new sign-in. Use Send/Receive to reconnect."
+msgstr "Google zahteva novo prijavo. Za ponovno povezavo uporabite Pošlji/prejmi."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 #, fuzzy
 msgid "Google sign-in did not finish"
@@ -10874,6 +10886,12 @@ msgstr "Pošte ni mogoče uvoziti v mapo Odpošlji: bila bi poslana. Izberite dr
 #, fuzzy
 msgid "Mail comes in as it is read. Cancel keeps what is in; importing the file again brings the rest."
 msgstr "Pošta prihaja sproti med branjem. Prekliči obdrži, kar je že notri; ponovni uvoz datoteke prinese ostalo."
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "Mail doesn't arrive for these accounts until you sign in again."
+msgstr "Pošta za te račune ne prispe, dokler se znova ne prijavite."
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -19584,7 +19602,7 @@ msgid "Sign in"
 msgstr "Prijava"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/sign_in_needed.rs
 #, fuzzy
 msgid "Sign in again"
 msgstr "Prijavi se znova"
@@ -23482,6 +23500,12 @@ msgid "The sign-in didn't work. Try again."
 msgstr "Prijava ni delovala. Poskusite znova."
 
 #. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid "The sign-in for {email} has run out. Use Send/Receive to sign in again."
+msgstr "Prijava za {email} je potekla. Za ponovno prijavo uporabite Pošlji/prejmi."
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "The sign-in is only sent to: {servers}"
@@ -24108,6 +24132,12 @@ msgstr "Ta račun nima poštnega strežnika, prek katerega bi bilo mogoče posla
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "Ta račun nima prijave z Microsoftom"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "This account has to be signed in again: its mail doesn't arrive until you do. Click to sign in."
+msgstr "Ta račun se mora znova prijaviti: njegova pošta ne prispe, dokler tega ne storite. Kliknite za prijavo."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
@@ -33252,6 +33282,16 @@ msgstr[0] "{n} račun ima podpis"
 msgstr[1] "{n} računa imata podpis"
 msgstr[2] "{n} računi imajo podpis"
 msgstr[3] "{n} računov ima podpis"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "{n} account has to be signed in again"
+msgid_plural "{n} accounts have to be signed in again"
+msgstr[0] "{n} račun se mora znova prijaviti"
+msgstr[1] "{n} računa se morata znova prijaviti"
+msgstr[2] "{n} računi se morajo znova prijaviti"
+msgstr[3] "{n} računov se mora znova prijaviti"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

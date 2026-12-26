@@ -1055,9 +1055,10 @@ pub struct SyncResult {
     /// piece of an answer: the problems since the piece before. In English: what the CLI, MCP
     /// and the log read.
     pub errors: Vec<String>,
-    /// An authoritative authentication verdict from the host. `Some(false)` keeps a
-    /// service/transport failure from being mistaken for refusal by its wording.
-    /// `None` retains legacy host/provider token-expiry classification.
+    /// An authoritative authentication verdict from the host: `Some(true)` when the server turned
+    /// the sign-in down (or let go of a token part-way). `None` is no verdict (a host that said
+    /// nothing of it, a run that never reached a server): never taken for a refusal, and never
+    /// read from the words of `errors` either (#1556).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auth_refused: Option<bool>,
     /// Folders the run left for the next one because the device had no room for more of them
@@ -1953,6 +1954,15 @@ pub const OWN_FOLDER_CODES: [&str; 2] = ["ErrorDeleteDistinguishedFolder", "Erro
 pub struct FolderChangeDone {
     pub change: FolderChange,
     pub outcome: ChangeOutcome,
+}
+
+impl GraphMailResult {
+    /// Whether Microsoft Graph answered the sign-in this was asked with: it listed the folders, or
+    /// gave a page of a folder's mail (an empty one too). A result with nothing but what went
+    /// wrong says nothing of the sign-in (#1556).
+    pub fn answered(&self) -> bool {
+        self.listing.is_some() || !self.pages.is_empty()
+    }
 }
 
 /// What a Graph run for a Microsoft account brought back.

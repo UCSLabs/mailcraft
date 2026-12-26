@@ -497,6 +497,9 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
     // An account's colour (#893): a dot after its name, which leaves room for it.
     let color = app.session.mailbox.account(id).and_then(|a| a.color).filter(|_| id != FAVORITES && id != ALL_ACCOUNTS);
     let room = if color.is_some() { ACCOUNT_DOT_ROOM } else { 0.0 };
+    // And one that has to be signed in again (#1556): a mark right after its name, before the count.
+    let marked = id != FAVORITES && app.session.mailbox.account(id).is_some_and(mailcraft_model::Account::needs_sign_in);
+    let mark_room = if marked { crate::sign_in_needed::MARK_ROOM } else { 0.0 };
     // Folded, the unread mail under it, on the line of the name; open, its rows show it (#1950).
     // (The dot has its column at the pane's right, so the count and the name end before it.)
     let count = if open { Count::Nothing } else { folded };
@@ -505,7 +508,17 @@ fn heading(app: &mut MailApp, ui: &mut Ui, id: Id, name: &str, height: f32, text
     if count != Count::Nothing {
         app.hit.add("headingCount", id, Rect::from_min_max(pos2(name_end, line.min.y), pos2(line.max.x, line.max.y)));
     }
-    let _ = paint_clipped(ui.painter(), pos2(r.min.x + NAME_LEFT, y), (name_end - r.min.x - NAME_LEFT).max(0.0), name, regular(HEADING_SIZE), t.text);
+    let w = paint_clipped(
+        ui.painter(),
+        pos2(r.min.x + NAME_LEFT, y),
+        (name_end - r.min.x - NAME_LEFT - mark_room).max(0.0),
+        name,
+        regular(HEADING_SIZE),
+        t.text,
+    );
+    if marked {
+        crate::sign_in_needed::marker(app, ui, id, r.min.x + NAME_LEFT + w, y + 1.0);
+    }
     if let Some(color) = color {
         // At the pane's right, in one column for every account (under the button that puts the pane away).
         let center = pos2(r.max.x - 14.0, y + 1.0);

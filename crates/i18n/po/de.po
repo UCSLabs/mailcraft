@@ -1156,6 +1156,12 @@ msgstr ""
 "Konto-\n"
 "einstellungen"
 
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "Account Problems"
+msgstr "Kontoprobleme"
+
 #. command label, interface, ribbon location
 #: crates/engine/src/cmd/account.rs crates/engine/src/cmd/encrypting.rs crates/engine/src/cmd/senders.rs crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -8040,6 +8046,12 @@ msgid "Google didn't accept the password. An account with 2-Step Verification ne
 msgstr "Google hat das Kennwort nicht akzeptiert. Ein Konto mit Bestätigung in zwei Schritten braucht ein App-Passwort: Erstellen Sie eines auf der Google-Seite „App-Passwörter“ und fügen Sie es hier anstelle Ihres üblichen Kennworts ein."
 
 #. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid "Google needs a new sign-in. Use Send/Receive to reconnect."
+msgstr "Google verlangt eine neue Anmeldung. Verwenden Sie Senden/Empfangen, um die Verbindung wiederherzustellen."
+
+#. interface
 #: crates/ui-egui/src/account_setup/help.rs
 msgid "Google sign-in did not finish"
 msgstr "Google-Anmeldung wurde nicht abgeschlossen"
@@ -10288,6 +10300,12 @@ msgstr "E-Mails können nicht in einen Postausgang importiert werden: Sie würde
 #, fuzzy
 msgid "Mail comes in as it is read. Cancel keeps what is in; importing the file again brings the rest."
 msgstr "E-Mails werden während des Einlesens importiert. Beim Abbrechen bleiben die bereits importierten E-Mails erhalten. Wenn Sie die Datei erneut importieren, werden die restlichen E-Mails übernommen."
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "Mail doesn't arrive for these accounts until you sign in again."
+msgstr "Für diese Konten kommen keine E-Mails an, bis Sie sich erneut anmelden."
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -18568,7 +18586,7 @@ msgid "Sign in"
 msgstr "Anmelden"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/sign_in_needed.rs
 #, fuzzy
 msgid "Sign in again"
 msgstr "Erneut anmelden"
@@ -22251,6 +22269,12 @@ msgid "The sign-in didn't work. Try again."
 msgstr "Die Anmeldung hat nicht funktioniert. Versuchen Sie es erneut."
 
 #. interface
+#: crates/ui-egui/src/approval.rs
+#, fuzzy
+msgid "The sign-in for {email} has run out. Use Send/Receive to sign in again."
+msgstr "Die Anmeldung für {email} ist abgelaufen. Verwenden Sie Senden/Empfangen, um sich erneut anzumelden."
+
+#. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
 msgid "The sign-in is only sent to: {servers}"
@@ -22847,6 +22871,12 @@ msgstr "Dieses Konto hat keinen Mailserver, über den die Antwort gesendet werde
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "Dieses Konto hat keine Microsoft-Anmeldung"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "This account has to be signed in again: its mail doesn't arrive until you do. Click to sign in."
+msgstr "Dieses Konto muss erneut angemeldet werden: Seine E-Mails kommen erst an, wenn Sie das tun. Zum Anmelden klicken."
 
 #. what a command says
 #: crates/mobile/src/mail_accounts.rs
@@ -31575,6 +31605,14 @@ msgid "{n} account has one"
 msgid_plural "{n} accounts have one"
 msgstr[0] "{n} Konto hat eine"
 msgstr[1] "{n} Konten haben eine"
+
+#. interface
+#: crates/ui-egui/src/sign_in_needed.rs
+#, fuzzy
+msgid "{n} account has to be signed in again"
+msgid_plural "{n} accounts have to be signed in again"
+msgstr[0] "{n} Konto muss erneut angemeldet werden"
+msgstr[1] "{n} Konten müssen erneut angemeldet werden"
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs

@@ -87,7 +87,7 @@ pub(super) fn sends(
         // the account, or the account may not send. Held with the server's words (or, for SMTP AUTH
         // turned off, in plain ones; the run's error keeps the server's), never tried through
         // Graph; Send Again puts it back once that is mended.
-        Err(e @ NetError::Proto(ProtoError::Auth(_))) => {
+        Err(e @ NetError::Proto(ProtoError::Auth(_) | ProtoError::Unsent(_))) => {
             let e = e.without(token);
             log::info!("graph sending over SMTP: the server refused the sign-in; what waits is held");
             let said = e.said().to_string();

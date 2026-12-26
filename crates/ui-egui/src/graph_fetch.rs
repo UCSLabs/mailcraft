@@ -150,6 +150,10 @@ fn imap_secret(app: &MailApp, account: Id, by: SignInFor) -> Option<String> {
     app.mail_password(account, by).map(|p| p.to_string())
 }
 
+/// Who a look-up of an account signs in as ([`MailApp::signer`]) and with which secret: only while
+/// both are the account's does a refusal say something of it (#1556). Never logged.
+pub(crate) type SignedInWith = (Option<String>, String);
+
 fn way(app: &MailApp, account: Id, by: SignInFor) -> Option<Way> {
     match app.session.mailbox.account(account)?.kind {
         // (Not with a sign-in its server turned down: the next Send/Receive the owner asks for first.)
@@ -518,6 +522,16 @@ impl MailApp {
         // (After a no that doesn't call it wrong the password is kept, and shown again later.)
         self.session.note_download(account, by, result);
         if !result.auth_refused {
+            // Something came down: the server took the sign-in, which is the account's still (#1556).
+            // (One that came to nothing, or was called off, may never have got that far.)
+            let current = if password {
+                self.session.still_so(account, by, false) && with.is_some_and(|with| self.passwords.get(&account).is_none_or(|now| **now == *with))
+            } else {
+                with.zip(self.tokens.get(&account)).is_some_and(|(with, tokens)| *with == *tokens.access)
+            };
+            if current && !result.fetched.is_empty() && !self.outgoing_password_wanting(account) {
+                self.note_sign_in_needed(account, false);
+            }
             return;
         }
         if !password {
@@ -538,6 +552,9 @@ impl MailApp {
             self.forget_wrong_password(account, false, &with);
         }
         if !self.passwords.contains_key(&account) {
+            // Said until a sign-in goes through, as when a run is turned down (#1556): with the
+            // password gone, no round by itself comes to say it.
+            self.note_sign_in_needed(account, true);
             self.jmap_refused.insert(account);
         }
     }
