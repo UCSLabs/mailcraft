@@ -30,6 +30,7 @@ use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 use std::sync::mpsc::Receiver;
 
+use mailcraft_engine::sync_driver::SignInFor;
 use mailcraft_model::{DavAsk, DavDownload, DavProblem, Id};
 use serde_json::{Value, json};
 
@@ -284,8 +285,9 @@ impl MailApp {
         // A contact changed here goes up soon after, not at the next read.
         if self.dav.next > now + SOON {
             let held: Vec<Id> = self.dav.refused.keys().chain(self.dav.contacts.refused.keys()).copied().collect();
+            let waiting = self.dav_sign_in_waits();
             let failing = self.dav.contacts.trouble.iter().filter(|(_, (_, next))| now < *next).map(|(id, _)| *id);
-            if self.dav_contacts_due(&held.into_iter().chain(failing).collect::<Vec<Id>>()) {
+            if self.dav_contacts_due(&held.into_iter().chain(failing).chain(waiting).collect::<Vec<Id>>()) {
                 self.dav.next = now + SOON;
             }
         }
@@ -347,6 +349,15 @@ impl MailApp {
         }
         // (At least a second: what it waits for may be something else than the clock.)
         Some(std::time::Duration::from_secs_f64(((self.dav.next - now_ms()) / 1000.0).clamp(1.0, 60.0)))
+    }
+
+    /// The accounts whose calendars or contacts would go with the mail password while the mail server
+    /// says a no that may be to it, or hasn't been shown it yet: it isn't shown for them either (#2804).
+    pub(crate) fn dav_sign_in_waits(&self) -> Vec<Id> {
+        let accounts = self.session.mailbox.accounts.iter().filter(|a| a.dav.is_some()).map(|a| a.id);
+        accounts
+            .filter(|id| !self.session.may_sign_in(*id, SignInFor::Calendars) && self.dav_passwords_of(*id).values().any(|(_, mail)| *mail))
+            .collect()
     }
 
     /// Whether the account's calendars (or its `contacts`) wait out a back-off, and no password has

@@ -80,6 +80,8 @@ mod private_keys_fixtures_tests;
 mod private_keys_tests;
 mod rules_due;
 pub mod sample;
+#[cfg(test)]
+mod saved_search_unread_tests;
 pub mod send_warnings;
 pub mod sender_warnings;
 mod session;
