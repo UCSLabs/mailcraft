@@ -155,12 +155,8 @@ impl MailApp {
             DavProblem::Full => tl!("MailCraft holds as much from the contacts server of {account} as it can: some contacts were left out."),
             _ => return,
         };
-        let name = self
-            .session
-            .mailbox
-            .account(account)
-            .map(|a| if a.name.trim().is_empty() { a.email.trim().to_string() } else { a.name.trim().to_string() })
-            .unwrap_or_default();
+        // As names are shown (#454), as the calendar server's are.
+        let name = self.session.mailbox.account(account).map(|a| a.shown_name(200)).unwrap_or_default();
         self.status(crate::i18n::fmt(said, &[("account", name.as_str())]));
     }
 }

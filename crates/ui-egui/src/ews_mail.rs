@@ -370,7 +370,7 @@ impl MailApp {
             said[key].as_array().map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default()
         };
         if said["noArchive"] == true {
-            let name = self.session.mailbox.account(account).map(|a| a.name.clone()).unwrap_or_default();
+            let name = self.session.mailbox.account(account).map(|a| a.shown_name(200)).unwrap_or_default();
             self.status(crate::i18n::fmt(tl!("The server has no online archive for this mailbox ({account})"), &[("account", &name)]));
         }
         // (A light look at the folder on screen read two folders: what File › Info says of the
