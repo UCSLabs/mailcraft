@@ -10,8 +10,10 @@
 //!    an ordinary Send/Receive; the switch waits, offline included, and happens with the first
 //!    answer after one that left nothing waiting. Nothing is ever pushed by the switch itself.
 //! 2. **A backup** of the whole mailbox, as it is at that moment, is written beside the mailbox
-//!    file, with the date in its name, as one file that holds everything (`store::save_single`).
-//!    Nothing is changed unless that worked.
+//!    file, with the date in its name, as one file that holds everything, what the mailbox keeps
+//!    only on disk included (`store::save_copy`; an encrypted mailbox's is encrypted too, its
+//!    content beside it). Nothing is changed unless that worked: one file that would lack a text
+//!    or an attachment isn't written.
 //! 3. **The account becomes a Microsoft account** (`AccountKind::Microsoft`): no mail servers,
 //!    its sign-in kept. Every message the IMAP server has is dropped here, to come down afresh
 //!    through Graph; nothing is told to any server.

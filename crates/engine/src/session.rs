@@ -3690,6 +3690,68 @@ impl Session {
         Ok(Arc::new(copy))
     }
 
+    /// [`Session::loaded_message`] for a copy of the whole mailbox (File › Save Mailbox As): what
+    /// can't be read is no reason to have no copy. Each part that couldn't be is counted in
+    /// `missing`, for the copy to say so, and reads there as at opening: the notice in place of the
+    /// text, an attachment by its name with nothing in it, and a message its server still has whole
+    /// is downloaded again by whoever opens the copy. The mailbox itself is as it was. Never for
+    /// saving the mailbox where it is kept: there what can't be read stays named.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn message_for_copy(&self, id: Id, missing: &std::cell::Cell<usize>) -> Result<Arc<Message>, CmdError> {
+        let m = self.mailbox.messages.get(&id).ok_or_else(|| failed!("no message with id {id}", id))?;
+        let failed = m.kept.as_deref().is_some_and(|k| k.failed);
+        if m.is_loaded() && !failed && m.header_block.is_loaded() {
+            return Ok(m.clone());
+        }
+        let missed = || missing.set(missing.get().saturating_add(1));
+        let read = |r: &ContentRef| self.fetch(r).inspect_err(|_| missed()).ok();
+        let mut copy = Message::clone(m);
+        let mut lost = false;
+        if let Some(kept) = m.kept.as_deref() {
+            // (As `store::prepare` has it: the HTML goes with the text it was kept with.)
+            let text = kept.text.filter(|_| m.body.text.is_empty() || (kept.failed && m.body.text == crate::store_placeholder()));
+            let same_text = text.is_some() || kept.same_text(&m.body.text);
+            if let Some(r) = text {
+                let bytes = read(&r);
+                lost |= bytes.is_none();
+                copy.body.text = bytes.map_or_else(|| crate::store_placeholder().to_string(), |b| text_of(&b));
+            }
+            if let Some(r) = kept.html.filter(|_| same_text && m.body.html.is_none()) {
+                copy.body.html = read(&r).map(|b| text_of(&b));
+                lost |= copy.body.html.is_none();
+            }
+            if let Some(r) = kept.hidden.filter(|_| same_text && m.hidden_text.is_empty())
+                && let Some(hidden) = read(&r)
+            {
+                copy.hidden_text = text_of(&hidden);
+            }
+            copy.kept = None;
+        }
+        for a in copy.attachments.iter_mut().filter(|a| !a.is_loaded()) {
+            match a.kept.take().and_then(|r| read(&r)) {
+                Some(bytes) => (a.data, a.kept_meeting) = (bytes, None),
+                None => lost = true,
+            }
+        }
+        if let Some(o) = copy.original.as_mut().filter(|o| !o.is_loaded()) {
+            match o.kept.take().and_then(|r| read(&r)) {
+                Some(bytes) => o.data = bytes,
+                None => copy.original = None,
+            }
+        }
+        let copy = self.with_header_block(Arc::new(copy));
+        if !copy.header_block.is_loaded() {
+            missed();
+        }
+        if !lost {
+            return Ok(copy);
+        }
+        let mut copy = Arc::unwrap_or_clone(copy);
+        let kind = self.mailbox.account(copy.account).map(|a| a.kind);
+        crate::cmd::mail::check_again::content_lost(kind, &mut copy);
+        Ok(Arc::new(copy))
+    }
+
     /// [`Session::loaded_message`] as it is written as an Internet message (an export, a copy put
     /// on a server). Mail not split with its hops kept ([`Message::hops_kept`], #2059) leaves its
     /// verdicts and Exchange's stamps behind, as a copy put on another server does: its block may

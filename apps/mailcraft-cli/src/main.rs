@@ -230,6 +230,17 @@ fn written_by(opened: Option<&str>, cmds: &[(String, Value)]) -> Vec<String> {
     written
 }
 
+/// Say on the error stream when the copy `file.saveAs` wrote (its answer `r`) is without something
+/// of the mailbox: nothing else tells it from a whole one.
+fn say_missing(id: &str, r: &Value) {
+    let missing = r.get("unavailable").and_then(Value::as_u64).filter(|_| id == "file.saveAs").unwrap_or(0);
+    match missing {
+        0 => {}
+        1 => eprintln!("the copy is not complete: 1 file of the mailbox couldn't be read"),
+        n => eprintln!("the copy is not complete: {n} files of the mailbox couldn't be read"),
+    }
+}
+
 fn sample() -> Session {
     let now = mailcraft_time::now();
     trusting(Session::new(mailcraft_engine::sample::mailbox(now, mailcraft_time::local_offset_minutes(now))))
@@ -683,8 +694,9 @@ fn run(args: &[String]) -> Result<(), Failure> {
                 None => None,
             };
             let (command, params) = export_command(out, id)?;
-            s.run(command, &params)?;
+            let r = s.run(command, &params)?;
             eprintln!("wrote {out}");
+            say_missing(command, &r);
             Ok(())
         }
         "convert" => {
@@ -702,8 +714,9 @@ fn run(args: &[String]) -> Result<(), Failure> {
             // One message converts as itself; the rest by what the output holds.
             let only = if s.mailbox.messages.len() == 1 { s.mailbox.messages.keys().next().copied() } else { None };
             let (command, params) = export_command(out, only)?;
-            s.run(command, &params)?;
+            let r = s.run(command, &params)?;
             eprintln!("wrote {out}");
+            say_missing(command, &r);
             Ok(())
         }
         "run" => {
@@ -736,13 +749,15 @@ fn run(args: &[String]) -> Result<(), Failure> {
             let print = rest.iter().any(|a| a == "--print");
             for (id, params) in cmds {
                 let r = s.run(&id, &params).map_err(|e| format!("{id}: {e}"))?;
+                say_missing(&id, &r);
                 if print {
                     print_json(&json!({"command": id, "result": r}))?;
                 }
             }
             if let Some(out) = arg_value(&rest, "--save") {
-                s.run("file.saveAs", &json!({"path": out}))?;
+                let r = s.run("file.saveAs", &json!({"path": out}))?;
                 eprintln!("wrote {out}");
+                say_missing("file.saveAs", &r);
             }
             Ok(())
         }

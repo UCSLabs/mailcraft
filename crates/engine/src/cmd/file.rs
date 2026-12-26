@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         CommandSpec::new("file.saveAs", "Save Mailbox As", "File › Open & Export", save_as)
             .pure()
-            .params(r#"{"path": string} — everything in one self-contained file, which is not encrypted even when the mailbox is; a copy, unless the mailbox wasn't kept anywhere yet"#),
+            .params(r#"{"path": string} — everything in one self-contained file, which is not encrypted even when the mailbox is; a copy, unless the mailbox wasn't kept anywhere yet. A copy is written without what can't be read of the mailbox's content, and answers how many files that was (`unavailable`, 0 for a whole copy): such a text says so in its place, and such an attachment is there by its name, empty"#),
         CommandSpec::new("file.import", "Import", "File › Open & Export", import)
             .params(r#"{"path": string} | {"name": string, "data": base64}, "folder"?: number — .eml, .mbox, .ics, .vcf; messages meant for an account a server keeps (Microsoft, IMAP, JMAP, Exchange) go to the local folder Imported (`local`, `account` its kind), or into its Drafts to this computer's Drafts, as drafts (`drafts`); a message already whole in the folder it lands in, or the folder it was meant for (same Message-ID, date, sender, subject and To/Cc), is left out and counted (`already`); `"opened": true` (a message file the system asked to open) puts one .eml into the local folder Imported as a received message, or finds the one already there (`opened`, `already`), whatever `folder` says"#),
         CommandSpec::new("file.importFolderTree", "Import a Folder of Mailboxes", "File › Open & Export", import_tree).params(
@@ -369,7 +369,9 @@ fn encryption(s: &mut Session, _: &Value) -> CmdResult {
 /// Everything in one self-contained file, to carry somewhere or keep as a copy. A mailbox that
 /// wasn't kept anywhere lives in that file from now on (and takes the form with a content folder
 /// the next time it is saved there); one that already has its place stays there, so that saving
-/// as you go doesn't wander off to the copy.
+/// as you go doesn't wander off to the copy. What can't be read of a mailbox that has its place is
+/// missing from the copy, which says how much (`unavailable`): the mailbox still names it. A file
+/// the mailbox lives in from now on is written whole or not at all.
 fn save_as(s: &mut Session, v: &Value) -> CmdResult {
     let path = p::req_str(v, "path")?.to_string();
     // Saved onto the file the mailbox is kept in (the dialog suggests its very name): that is a
@@ -382,9 +384,11 @@ fn save_as(s: &mut Session, v: &Value) -> CmdResult {
     #[cfg(not(target_arch = "wasm32"))]
     let r = {
         refuse_while_importing(s)?;
-        let bytes = crate::store::save_single_with(std::path::Path::new(&path), &s.mailbox, |id| s.loaded_message(id).map_err(|e| e.to_string()))
-            .map_err(fail)?;
-        json!({"path": path, "bytes": bytes})
+        let missing = std::cell::Cell::new(0);
+        let load = |id| if s.path.is_some() { s.message_for_copy(id, &missing) } else { s.loaded_message(id) };
+        let bytes =
+            crate::store::save_single_with(std::path::Path::new(&path), &s.mailbox, |id| load(id).map_err(|e| e.to_string())).map_err(fail)?;
+        json!({"path": path, "bytes": bytes, "unavailable": missing.get()})
     };
     #[cfg(target_arch = "wasm32")]
     let r = deliver(v, "", single_file(s)?)?;
