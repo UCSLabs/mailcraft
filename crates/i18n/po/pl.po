@@ -31299,6 +31299,12 @@ msgid "the server refused the connection"
 msgstr "serwer odrzucił połączenie"
 
 #. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+#, fuzzy
+msgid "the server refused the {protocol} command {command}: {reason}"
+msgstr "serwer odrzucił polecenie {command} protokołu {protocol}: {reason}"
+
+#. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
 #, fuzzy
 msgid "the server reported more messages than the mailbox holds"
