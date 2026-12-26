@@ -3902,7 +3902,7 @@ msgid "Certificates"
 msgstr "Certifikáty"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "Nahradit"
@@ -4031,7 +4031,7 @@ msgid "Changes to its events not sent to the server yet are lost."
 msgstr "Změny jeho událostí, které ještě nebyly odeslány na server, budou ztraceny."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Change…"
 msgstr "Změnit…"
@@ -21935,7 +21935,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "Použije se heslo k poště účtu, a jen pro tyto adresy."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Nejprve je potřeba heslo k účtu: stiskněte Odeslat/přijmout a zadejte je"
@@ -24075,6 +24075,12 @@ msgstr "Název serveru"
 #, fuzzy
 msgid "The server's rules aren't read yet"
 msgstr "Pravidla serveru se zatím nečtou"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The server's rules can't be read with this sign-in"
+msgstr "Pravidla serveru nelze s tímto přihlášením přečíst"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

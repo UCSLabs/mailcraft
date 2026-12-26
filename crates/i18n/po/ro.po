@@ -3902,7 +3902,7 @@ msgid "Certificates"
 msgstr "Certificate"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "Înlocuire"
@@ -4031,7 +4031,7 @@ msgid "Changes to its events not sent to the server yet are lost."
 msgstr "Modificările evenimentelor sale care nu au fost încă trimise la server se pierd."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Change…"
 msgstr "Modificare…"
@@ -21933,7 +21933,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "Se folosește parola de e-mail a contului, și doar pentru aceste adrese."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Mai întâi este necesară parola contului: apăsați Trimitere/primire și tastați-o"
@@ -24073,6 +24073,12 @@ msgstr "Numele serverului"
 #, fuzzy
 msgid "The server's rules aren't read yet"
 msgstr "Regulile serverului nu sunt citite încă"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The server's rules can't be read with this sign-in"
+msgstr "Regulile de pe server nu pot fi citite cu această conectare"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

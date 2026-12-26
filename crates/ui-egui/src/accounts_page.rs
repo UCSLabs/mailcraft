@@ -123,6 +123,8 @@ pub struct AccountsPage {
     form: Option<Form>,
     /// Where the owner asked to go, while the question about the changes that aren't saved is up.
     going: Option<Going>,
+    /// Where the owner asked to go in this pass: gone to once the page is drawn ([`page`]).
+    leaving: Option<Going>,
     /// Local / Server's Change asked for the mail kept on this computer: it is brought into view.
     to_offline: bool,
     /// The list shows arrows to put the accounts in another order (Edit Order), until Done.
@@ -238,6 +240,7 @@ pub(crate) fn follow(app: &mut MailApp) {
     if !in_view {
         // (Edit Order, and the mail kept here brought into view, end with the page.)
         (app.accounts_page.ordering, app.accounts_page.to_offline) = (false, false);
+        app.accounts_page.leaving = None;
     }
     // (An account that went, removed here or by an agent, takes its form with it.)
     let gone = app.accounts_page.account != 0 && app.session.mailbox.account(app.accounts_page.account).is_none();
@@ -283,6 +286,12 @@ pub(crate) fn forget(app: &mut MailApp) {
 /// is never shown for, or done to, the account of the next one that has its id.
 pub(crate) fn key(app: &MailApp, what: impl std::hash::Hash + std::fmt::Debug) -> egui::Id {
     egui::Id::unique(("accounts_page", app.session.openings(), what))
+}
+
+/// Whether the text field `id` is being typed in, or was until this pass: Shift+Tab takes the
+/// keyboard off it before it is drawn, and what was typed is still to be taken.
+fn typing(ui: &egui::Ui, id: egui::Id) -> bool {
+    ui.memory(|m| m.has_focus(id) || m.had_focus_last_frame(id))
 }
 
 /// Put `account`'s `tab` in view; the form of what was in view goes.
@@ -374,14 +383,26 @@ pub(crate) fn in_view(app: &MailApp) -> Value {
     json!({"account": account, "tab": app.accounts_page.tab(app).code(), "tabs": tabs})
 }
 
-/// The owner asked, in the window, to go `to`: straight there, or first the question about the
-/// changes that aren't saved.
+/// The owner asked, in the window, to go `to`: there once the page in view is drawn ([`leave`]).
 pub(crate) fn go(app: &mut MailApp, to: Going) {
-    if app.ui.backstage && app.ui.backstage_page == "accounts" && app.accounts_page.unsaved() {
-        app.accounts_page.going = Some(to);
+    if app.ui.backstage && app.ui.backstage_page == "accounts" {
+        app.accounts_page.leaving = Some(to);
         return;
     }
     went(app, to);
+}
+
+/// Go where the owner asked to in this pass, or first ask about the changes that aren't saved.
+/// After the page is drawn: a name still being typed there is the account's by then, even when the
+/// click that leaves it is pressed and let go in one pass.
+fn leave(app: &mut MailApp, ctx: &egui::Context) {
+    let Some(to) = app.accounts_page.leaving.take() else { return };
+    if app.accounts_page.unsaved() {
+        app.accounts_page.going = Some(to);
+    } else {
+        went(app, to);
+    }
+    ctx.request_repaint();
 }
 
 /// Go `to`, through `ui.backstage`.
@@ -418,8 +439,13 @@ fn ask(app: &mut MailApp, ctx: &egui::Context) {
     }
 }
 
-/// Save the form in view, as its OK or Save does; `true` when it is saved (else its error is on it).
+/// Save the form in view, as its OK or Save does; `true` when it is saved (else its error is on
+/// it, or the status bar says what Save waits for).
 fn save(app: &mut MailApp) -> bool {
+    if !app.accounts_page.can_save(app) {
+        app.status(app.accounts_page.said(app));
+        return false;
+    }
     match app.accounts_page.form.take() {
         Some(Form::Settings(mut form)) => {
             // (Save on an account's settings saves them, or says why not: it starts no check of
@@ -764,6 +790,7 @@ pub(crate) fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens, narrow: bool) {
     ask(app, &ui.ctx().clone());
     ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
     crate::rtl::body(ui, |ui| page_in(app, ui, t, narrow));
+    leave(app, &ui.ctx().clone());
 }
 
 /// [`page`], in a `ui` whose lines start at the reading edge.

@@ -361,7 +361,11 @@ fn tasks(app: &MailApp, row: &AccountRow<'_>) -> Line {
 fn rules(app: &MailApp, row: &AccountRow<'_>) -> Line {
     let id = row.id;
     if row.can_sync_rules() && app.rules_line(id).is_some() {
-        return if given(app.session.driver.rules.perm.get(&id)) {
+        let perm = app.session.driver.rules.perm.get(&id);
+        if perm.is_none() && app.session.driver.rules.unreadable.contains(&id) {
+            return Line::new(What::Rules, State::NotShown, tl!("The server's rules can't be read with this sign-in"), Some(Act::Rules));
+        }
+        return if given(perm) {
             Line::new(What::Rules, State::WithServer, "", Some(Act::Rules)).with_mark(tl!(MICROSOFT))
         } else {
             Line::new(What::Rules, State::OnlyHere, tl!("The server's rules aren't read yet"), Some(Act::Rules))
@@ -376,7 +380,10 @@ fn rules(app: &MailApp, row: &AccountRow<'_>) -> Line {
 fn categories(app: &MailApp, row: &AccountRow<'_>) -> Line {
     let id = row.id;
     if row.can_sync_categories() && crate::category_sync::category_accounts(&app.session.mailbox).contains(&id) {
-        return if given(app.category_sync.perm.get(&id)) {
+        // (Offline, or before the first look, a list MailCraft may not change yet is read-only.)
+        let perm = app.category_sync.perm.get(&id);
+        let unknown = perm.is_none() && app.session.mailbox.categories_read_only(id).is_some();
+        return if given(perm) && !unknown {
             Line::new(What::Categories, State::WithServer, "", Some(Act::Categories)).with_mark(tl!(MICROSOFT))
         } else {
             Line::new(What::Categories, State::ReadOnly, tl!("Read only for now"), Some(Act::Categories)).with_mark(tl!(READ_FROM_MICROSOFT))

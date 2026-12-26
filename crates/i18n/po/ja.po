@@ -3890,7 +3890,7 @@ msgid "Certificates"
 msgstr "証明書"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "修正"
@@ -4020,7 +4020,7 @@ msgid "Changes to its events not sent to the server yet are lost."
 msgstr "このサーバーの予定への変更のうち、まだサーバーに送信されていないものは失われます。"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Change…"
 msgstr "変更…"
@@ -21873,7 +21873,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "アカウントのメール用パスワードが使われ、これらのアドレスにのみ送信されます。"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "先にアカウントのパスワードが必要です。送受信を押して入力してください"
@@ -23989,6 +23989,12 @@ msgstr "サーバーの名前"
 #, fuzzy
 msgid "The server's rules aren't read yet"
 msgstr "サーバーのルールはまだ読み取っていません"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The server's rules can't be read with this sign-in"
+msgstr "このサインインではサーバーのルールを読み取れません"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

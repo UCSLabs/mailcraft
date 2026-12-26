@@ -259,7 +259,7 @@ fn kept_link(app: &mut MailApp, ui: &mut Ui, id: Id, what: What, act: Act) -> bo
 /// What a line's button says.
 fn act_label(act: Act) -> &'static str {
     match act {
-        Act::KeepLess => tl!("Change"),
+        Act::KeepLess => tl!("Change…"),
         Act::Options => tl!("Options…"),
         Act::TryAgain => tl!("Try again"),
         Act::SendToToDo => tl!("Send to To Do…"),
@@ -504,7 +504,7 @@ fn title_of(app: &MailApp, id: Id) -> String {
 /// is the account's once the field is left, or Enter is pressed; Escape puts back what it was.
 fn text_setting(app: &mut MailApp, ui: &mut Ui, id: Id, key: &'static str, now: &str, hint: &str, label: egui::Id) {
     let field = super::key(app, ("accounts_text", id, key));
-    let typing = ui.memory(|m| m.has_focus(field));
+    let typing = super::typing(ui, field);
     let mut text = if typing { ui.data(|d| d.get_temp::<String>(field)).unwrap_or_else(|| now.to_string()) } else { now.to_string() };
     // (Escape stays with the field, as in a category's name: egui would let go of it first.)
     let keys = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, tab: false, escape: true };

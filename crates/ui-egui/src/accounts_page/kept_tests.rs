@@ -296,3 +296,30 @@ fn sending_that_waits_for_a_permission_is_on_the_mail_line() {
     let mail = line(&app, id, What::Mail);
     assert_eq!((mail.state, mail.detail.as_str()), (State::Attention, "Sending mail: waiting for your permission"));
 }
+
+/// A sign-in that can't read the server's rules says so, and isn't shown as kept with the server.
+#[test]
+fn rules_that_cant_be_read_say_so() {
+    let mut app = app();
+    let id = add(&mut app, json!({"email": "noor@example.org", "kind": "microsoft"}));
+    app.services.graph_rules = Some(Box::new(|_| mpsc::channel().1));
+    assert_eq!(line(&app, id, What::Rules).state, State::WithServer);
+    app.session.driver.rules.unreadable.insert(id);
+    let rules = line(&app, id, What::Rules);
+    assert_eq!((rules.state, rules.detail.as_str()), (State::NotShown, "The server's rules can't be read with this sign-in"));
+}
+
+/// A list from the server is read-only until MailCraft knows that it may change it, as the
+/// Categories tab has it.
+#[test]
+fn a_category_list_not_looked_at_yet_is_read_only() {
+    let mut app = app();
+    let id = add(&mut app, json!({"email": "noor@example.org", "kind": "microsoft", "auth": "oauth2"}));
+    app.session.mailbox.account_categories.insert(id, Vec::new());
+    app.session.mailbox.server_categories.insert(id, Default::default());
+    app.session.mailbox.synced_categories.insert(id, Default::default());
+    assert!(app.session.mailbox.categories_read_only(id).is_some());
+    assert_eq!(line(&app, id, What::Categories).state, State::ReadOnly);
+    app.category_sync.perm.insert(id, Permission::Given);
+    assert_eq!(line(&app, id, What::Categories).state, State::WithServer);
+}

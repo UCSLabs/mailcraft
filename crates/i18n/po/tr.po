@@ -3899,7 +3899,7 @@ msgid "Certificates"
 msgstr "Sertifikalar"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "Değiştir"
@@ -4029,7 +4029,7 @@ msgid "Changes to its events not sent to the server yet are lost."
 msgstr "Etkinliklerinde yapılan ve henüz sunucuya gönderilmemiş değişiklikler kaybolur."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Change…"
 msgstr "Değiştir…"
@@ -21908,7 +21908,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "Hesabın posta parolası kullanılır, yalnızca bu adresler için."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Önce hesabın parolası gerekiyor: Gönder/Al'a basın ve parolayı yazın"
@@ -24036,6 +24036,12 @@ msgstr "Sunucunun adı"
 #, fuzzy
 msgid "The server's rules aren't read yet"
 msgstr "Sunucunun kuralları henüz okunmadı"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The server's rules can't be read with this sign-in"
+msgstr "Bu oturum açmayla sunucu kuralları okunamıyor"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

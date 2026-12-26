@@ -3897,7 +3897,7 @@ msgid "Certificates"
 msgstr "Certificados"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "Alterar"
@@ -4027,7 +4027,7 @@ msgid "Changes to its events not sent to the server yet are lost."
 msgstr "As alterações nos eventos dele ainda não enviadas ao servidor serão perdidas."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Change…"
 msgstr "Alterar…"
@@ -21904,7 +21904,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "A senha de email da conta é usada, e só para estes endereços."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "A senha da conta é necessária primeiro: pressione Enviar/Receber e digite-a"
@@ -24032,6 +24032,12 @@ msgstr "O nome do servidor"
 #, fuzzy
 msgid "The server's rules aren't read yet"
 msgstr "As regras do servidor ainda não são lidas"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The server's rules can't be read with this sign-in"
+msgstr "As regras do servidor não podem ser lidas com esta entrada"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

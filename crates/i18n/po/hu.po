@@ -3896,7 +3896,7 @@ msgid "Certificates"
 msgstr "Tanúsítványok"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "Csere"
@@ -4023,7 +4023,7 @@ msgid "Changes to its events not sent to the server yet are lost."
 msgstr "Az eseményein végzett, a kiszolgálóra még el nem küldött módosítások elvesznek."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Change…"
 msgstr "Változás…"
@@ -21871,7 +21871,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "A fiók levelezési jelszavát használjuk, és csak ezekhez a címekhez."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "Előbb meg kell adni a fiók jelszavát: nyomja meg a Küldés/fogadás gombot, és írja be"
@@ -23999,6 +23999,12 @@ msgstr "A kiszolgáló neve"
 #, fuzzy
 msgid "The server's rules aren't read yet"
 msgstr "A kiszolgáló szabályai még nincsenek beolvasva"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The server's rules can't be read with this sign-in"
+msgstr "A szerver szabályait nem lehet ezzel a bejelentkezéssel olvasni"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs

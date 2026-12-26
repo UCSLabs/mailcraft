@@ -817,7 +817,7 @@ fn alias_line(app: &mut MailApp, ui: &mut Ui, id: Id, at: usize, sender: &Sender
             Some(text) if text.trim().is_empty() => {
                 ui.data_mut(|d| d.insert_temp(remove, sender.email.clone()));
             }
-            Some(text) => *now = Some(Sender { email: text.trim().to_string(), ..sender.clone() }),
+            Some(text) => now.get_or_insert_with(|| sender.clone()).email = text.trim().to_string(),
             None => {}
         }
     };
@@ -833,7 +833,7 @@ fn alias_line(app: &mut MailApp, ui: &mut Ui, id: Id, at: usize, sender: &Sender
             mailcraft_model::MAX_NAME,
             tl!("The name recipients see; your own when empty"),
         ) {
-            *now = Some(Sender { name: text.trim().to_string(), ..sender.clone() });
+            now.get_or_insert_with(|| sender.clone()).name = text.trim().to_string();
         }
         let shown = if sender.signature.is_empty() { tl!("Account's signature").to_string() } else { sender.signature.clone() };
         let mut chosen = sender.signature.clone();
@@ -844,7 +844,7 @@ fn alias_line(app: &mut MailApp, ui: &mut Ui, id: Id, at: usize, sender: &Sender
             }
         });
         if chosen != sender.signature {
-            *now = Some(Sender { signature: chosen, ..sender.clone() });
+            now.get_or_insert_with(|| sender.clone()).signature = chosen;
         }
     };
     let (move_to, arrow, other) = match sender.kind {
@@ -856,7 +856,7 @@ fn alias_line(app: &mut MailApp, ui: &mut Ui, id: Id, at: usize, sender: &Sender
         button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, move_to));
         app.hit.add("accountsAliasMove", at as u64, button.rect);
         if button.clicked() {
-            *now = Some(Sender { kind: other, ..sender.clone() });
+            now.get_or_insert_with(|| sender.clone()).kind = other;
         }
         let button = ui.add_sized(vec2(x_w, x_w), egui::Button::new("✕")).on_hover_text(tl!("Remove this address"));
         button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Remove this address")));
@@ -884,7 +884,7 @@ fn alias_line(app: &mut MailApp, ui: &mut Ui, id: Id, at: usize, sender: &Sender
 /// A field whose text is taken once it is left: what was typed stays in egui's memory under `key`
 /// meanwhile. `Some` with the text when it was left changed; Escape puts back what it was.
 fn left_changed(ui: &mut Ui, key: egui::Id, now: &str, hint: &str, width: f32, most: usize, name: &str) -> Option<String> {
-    let typing = ui.memory(|m| m.has_focus(key));
+    let typing = super::typing(ui, key);
     let mut text = if typing { ui.data(|d| d.get_temp::<String>(key)).unwrap_or_else(|| now.to_string()) } else { now.to_string() };
     // (Escape stays with the field, as in a category's name: egui would let go of it first.)
     let keys = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, tab: false, escape: true };

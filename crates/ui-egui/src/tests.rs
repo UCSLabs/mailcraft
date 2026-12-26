@@ -2375,7 +2375,7 @@ fn the_only_account_can_be_removed_in_file_accounts() {
     assert!(matches!(a.session.mailbox.accounts.as_slice(), [fresh] if fresh.email.is_empty()), "{:?}", a.session.mailbox.accounts);
     h.run_steps(3);
     assert!(h.state().ui.backstage && h.state().ui.backstage_page == "accounts");
-    assert!(h.query_by_label("Remove").is_none());
+    assert!(h.query_by_label("Remove Account…").is_none());
     // Asked for anyway, nothing is asked: the command says there is nothing to remove.
     let a = h.state_mut();
     let placeholder = a.session.mailbox.placeholder().unwrap();

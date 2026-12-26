@@ -580,3 +580,83 @@ fn a_reply_typed_stays_a_change_while_it_cant_be_saved() {
     app.session.prefs.offline = true;
     assert!(!draft.can_save(&app) && draft.changed(), "kept as a change while offline");
 }
+
+/// What the server has changes while the form is open (Outlook, or their own window): what was
+/// changed here stays, the rest follows the server, and a Save sends only what was changed here,
+/// never the older audience again.
+#[test]
+fn a_save_sends_only_what_was_changed_here() {
+    let (mut app, owner, answers, jobs, _) = window();
+    read(&mut app, owner, &answers);
+    app.stand_in_auto_replies(owner, &away(), true).unwrap();
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    assert!(draft.outside && !draft.contacts_only);
+    draft.internal = "Back on Monday.".into();
+    let narrowed =
+        AutoReplies { external_audience: Some(ExternalAudience::ContactsOnly), external_reply_message: Some("<p>Away.</p>".into()), ..away() };
+    app.stand_in_auto_replies(owner, &narrowed, true).unwrap();
+    draft.fill(&app);
+    assert!(draft.contacts_only && draft.external == "Away.", "as the server has them now");
+    assert!(draft.internal == "Back on Monday." && draft.changed(), "what was typed here stays");
+    assert!(draft.save(&mut app), "{}", draft.error);
+    app.poll_auto_replies();
+    app.auto_replies_tick_at(10.0);
+    let change = jobs.lock().unwrap().iter().rev().find_map(|(_, change)| change.clone()).expect("a change");
+    assert!(change.internal_reply_message.is_some_and(|text| text.contains("Back on Monday.")));
+    assert_eq!((change.external_reply_message, change.external_audience), (None, None), "left alone");
+}
+
+/// With nothing changed here, the form follows the server's setting.
+#[test]
+fn an_unchanged_form_follows_the_server() {
+    let (mut app, owner, answers, ..) = window();
+    read(&mut app, owner, &answers);
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    app.stand_in_auto_replies(owner, &AutoReplies { status: Some(AutoReplyStatus::Disabled), ..away() }, true).unwrap();
+    draft.fill(&app);
+    assert!(!draft.on && !draft.changed());
+}
+
+/// A read that brings another setting while a Save waits its turn is not the Save's answer: the
+/// form shows what was saved until the change is through.
+#[test]
+fn a_read_meanwhile_is_not_the_answer_to_a_save() {
+    let (mut app, owner, answers, ..) = window();
+    read(&mut app, owner, &answers);
+    app.stand_in_auto_replies(owner, &away(), true).unwrap();
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    app.poll_auto_replies();
+    let saved = AutoReplies { internal_reply_message: Some("<p>Back on Monday.</p>".into()), ..away() };
+    answers.lock().unwrap().push_back(AutoRepliesResult { account: owner, setting: Some(saved), changed: true, ..Default::default() });
+    draft.internal = "Back on Monday.".into();
+    assert!(draft.save(&mut app), "{}", draft.error);
+    assert!(app.auto_replies_on_way(owner));
+    let elsewhere = AutoReplies { internal_reply_message: Some("<p>Typed in Outlook.</p>".into()), ..away() };
+    app.stand_in_auto_replies(owner, &elsewhere, true).unwrap();
+    draft.fill(&app);
+    assert_eq!(draft.internal, "Back on Monday.", "the change is still on its way");
+    // It goes, and the server has it.
+    for now in 1..5 {
+        app.auto_replies_tick_at(f64::from(now));
+        app.poll_auto_replies();
+    }
+    assert!(!app.auto_replies_on_way(owner));
+    draft.fill(&app);
+    assert!(draft.internal == "Back on Monday." && !draft.changed());
+}
+
+/// Why a Save was refused goes from the form once a Save goes through.
+#[test]
+fn a_save_that_goes_through_clears_the_last_refusal() {
+    let (mut app, owner, answers, ..) = window();
+    read(&mut app, owner, &answers);
+    app.stand_in_auto_replies(owner, &away(), true).unwrap();
+    let mut draft = Draft::open(&mut app, &json!({"account": owner})).unwrap();
+    app.poll_auto_replies();
+    draft.ranged = true;
+    std::mem::swap(&mut draft.start_date, &mut draft.end_date);
+    assert!(!draft.save(&mut app) && !draft.error.is_empty());
+    std::mem::swap(&mut draft.start_date, &mut draft.end_date);
+    assert!(draft.save(&mut app), "{}", draft.error);
+    assert_eq!(draft.error, "");
+}

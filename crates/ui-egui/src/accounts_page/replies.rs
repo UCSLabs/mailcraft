@@ -23,7 +23,9 @@ const DATE_TIME_W: f32 = 360.0;
 pub(super) fn show(form: &mut Draft, app: &mut MailApp, ui: &mut Ui, t: &Tokens) -> bool {
     form.fill(app);
     notices(form, app, ui, t);
-    if !form.filled && !app.session.driver.auto_replies.trouble.contains_key(&form.account) {
+    if !form.filled && app.auto_replies_need_password(form.account) {
+        banner(ui, t, tl!("The account's password is needed first: press Send/Receive and type it"), |_| {});
+    } else if !form.filled && !app.session.driver.auto_replies.trouble.contains_key(&form.account) {
         ui.label(RichText::new(tl!("Reading your automatic replies from the server…")).color(t.text_dim));
     } else if app.offline() {
         ui.label(RichText::new(crate::send_receive::said()).color(t.text_dim));

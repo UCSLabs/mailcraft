@@ -7630,7 +7630,8 @@ impl MailApp {
     fn report_dirty(&self) {
         if let Some(f) = &self.services.on_dirty {
             // (A message being written keeps its changes to itself until it is saved to Drafts.)
-            f((self.session.dirty && self.session.rev() != self.saved_rev) || self.session.all_composing().any(|c| c.dirty));
+            let changed = self.session.dirty && self.session.rev() != self.saved_rev;
+            f(changed || self.session.all_composing().any(|c| c.dirty) || self.accounts_page.unsaved());
         }
     }
 

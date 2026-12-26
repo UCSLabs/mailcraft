@@ -676,9 +676,14 @@ pub struct Draft {
     /// What [`Draft::params`] said once the fields were filled: anything else is a change that
     /// isn't saved (File › Accounts asks about it, #798).
     filled_params: Option<Value>,
-    /// What the server had when Save sent a change from here: the fields stay as saved until the
-    /// server's answer changes it, or until the change is no longer on its way (it was dropped).
-    sent: Option<Known>,
+    /// The fields as they were filled last, or as they were saved: one that differs was changed
+    /// here, and stays when the server's setting is another.
+    was: Option<Box<Draft>>,
+    /// The server's setting the fields were filled from.
+    from: Option<Known>,
+    /// Save sent a change from here: the fields stay as saved until it is no longer on its way,
+    /// whatever a read brings meanwhile.
+    sent: bool,
 }
 
 impl Draft {
@@ -711,7 +716,9 @@ impl Draft {
             error: String::new(),
             focus: false,
             filled_params: None,
-            sent: None,
+            was: None,
+            from: None,
+            sent: false,
         };
         draft.default_range(app);
         draft.fill(app);
@@ -728,29 +735,34 @@ impl Draft {
         (self.end_date, self.end_time) = wall(app, zone, end);
     }
 
-    /// Fill the fields from what is known, once it is.
+    /// Fill the fields from what is known, once it is, and again whenever that is another setting
+    /// (their window or Outlook changed it): what was changed here meanwhile stays, and the rest
+    /// is as the server has it, so that a Save never puts an older setting back.
     pub(crate) fn fill(&mut self, app: &MailApp) {
-        if let Some(was) = &self.sent {
-            let answered = app.auto_replies_known(self.account) != Some(was);
-            if !answered && app.auto_replies_on_way(self.account) {
-                return;
-            }
-            // (What was typed after the Save stays, and is still asked about: against what the
-            // server has now, the change or what it kept.)
-            if self.changed() {
-                let mut server = self.clone();
-                (server.filled, server.sent) = (false, None);
-                server.fill(app);
-                (self.filled_params, self.sent) = (server.filled_params, None);
-                return;
-            }
-            // (Filled again from what the server has now: the change, or what it kept.)
-            (self.filled, self.sent) = (false, None);
-        }
-        if self.filled {
+        if self.sent && app.auto_replies_on_way(self.account) {
             return;
         }
-        let Some(known) = app.auto_replies_known(self.account) else { return };
+        self.sent = false;
+        let Some(known) = app.auto_replies_known(self.account).filter(|known| self.from.as_ref() != Some(*known)) else { return };
+        let was = self.was.take();
+        let mut server = was.as_deref().unwrap_or(self).clone();
+        server.set_to(app, known);
+        match was {
+            Some(was) => self.take_unchanged(&was, &server),
+            None => self.set_to(app, known),
+        }
+        self.from = Some(known.clone());
+        self.filled_as(server);
+    }
+
+    /// The fields count as filled with what `now` has.
+    fn filled_as(&mut self, now: Draft) {
+        self.filled_params = Some(now.params());
+        self.was = Some(Box::new(Draft { was: None, ..now }));
+    }
+
+    /// The fields as `known` has them.
+    fn set_to(&mut self, app: &MailApp, known: &Known) {
         let zone = app.session.zone();
         self.on = known.status != AutoReplyStatus::Disabled;
         self.ranged = known.status == AutoReplyStatus::Scheduled;
@@ -765,7 +777,25 @@ impl Draft {
         self.outside = known.audience != ExternalAudience::None;
         self.contacts_only = known.audience == ExternalAudience::ContactsOnly;
         self.filled = true;
-        self.filled_params = Some(self.params());
+    }
+
+    /// Each field that is still as it `was` becomes the `server`'s.
+    fn take_unchanged(&mut self, was: &Draft, server: &Draft) {
+        fn take<T: PartialEq + Clone>(now: &mut T, was: &T, server: &T) {
+            if now == was {
+                now.clone_from(server);
+            }
+        }
+        take(&mut self.on, &was.on, &server.on);
+        take(&mut self.ranged, &was.ranged, &server.ranged);
+        take(&mut self.start_date, &was.start_date, &server.start_date);
+        take(&mut self.start_time, &was.start_time, &server.start_time);
+        take(&mut self.end_date, &was.end_date, &server.end_date);
+        take(&mut self.end_time, &was.end_time, &server.end_time);
+        take(&mut self.internal, &was.internal, &server.internal);
+        take(&mut self.external, &was.external, &server.external);
+        take(&mut self.outside, &was.outside, &server.outside);
+        take(&mut self.contacts_only, &was.contacts_only, &server.contacts_only);
     }
 
     /// Whether something was changed since the fields were filled from the server's setting.
@@ -791,12 +821,13 @@ impl Draft {
         if !self.editable(app) || !self.dates_ok() {
             return false;
         }
-        let had = app.auto_replies_known(self.account).cloned();
         match app.run("account.setAutomaticReplies", self.params()) {
             Ok(_) => {
                 // (Kept as saved while the change is on its way, not filled again from what the
                 // server had before it.)
-                (self.filled_params, self.sent) = (Some(self.params()), had);
+                self.error.clear();
+                self.filled_as(self.clone());
+                (self.from, self.sent) = (None, true);
                 true
             }
             Err(e) => {

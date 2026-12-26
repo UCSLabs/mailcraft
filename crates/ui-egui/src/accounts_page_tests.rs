@@ -1543,3 +1543,135 @@ fn an_address_sent_as_is_added_in_its_own_card() {
     w.run_steps(3);
     assert_eq!(w.state().session.mailbox.account(work).unwrap().sender_addresses[1].kind, Alias);
 }
+
+/// A click whose press and release come in one pass, as from a slow window or a touchpad.
+fn quick_click(w: &mut Window, at: Pos2) {
+    w.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        w.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    w.run_steps(4);
+}
+
+fn shift_tab(w: &mut Window) {
+    for pressed in [true, false] {
+        w.event(egui::Event::Key { key: egui::Key::Tab, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::SHIFT });
+    }
+    w.run_steps(4);
+}
+
+fn named_account(w: &mut Window) -> Id {
+    let work = add(w, json!({"email": "work@example.org", "displayName": "Work Name", "incoming": {"host": "imap.work.example"}}));
+    accounts(w, json!({"account": work})).unwrap();
+    work
+}
+
+/// A name still being typed is kept when a quick click shows another account, or another tab.
+#[test]
+fn a_quick_click_away_keeps_the_name_typed() {
+    let mut w = window();
+    let first = w.state().session.mailbox.accounts[0].id;
+    let work = named_account(&mut w);
+    type_into(&mut w, "Work Name", "s");
+    let at = row(&w, first).center();
+    quick_click(&mut w, at);
+    assert_eq!(in_view(&w).0, Some(first), "the other account is shown");
+    let name = w.state().session.mailbox.account(work).unwrap().display_name.clone();
+    assert!(name != "Work Name" && name.contains('s'), "{name}");
+}
+
+/// Shift+Tab out of a name, or out of an address the account sends from, keeps what was typed, as
+/// Tab does.
+#[test]
+fn shift_tab_keeps_what_was_typed() {
+    let mut w = window();
+    let work = named_account(&mut w);
+    type_into(&mut w, "Work Name", "s");
+    shift_tab(&mut w);
+    let name = w.state().session.mailbox.account(work).unwrap().display_name.clone();
+    assert!(name != "Work Name" && name.contains('s'), "{name}");
+    let address = sender(&mut w, work);
+    type_into(&mut w, &address, "x");
+    shift_tab(&mut w);
+    let now = w.state().session.mailbox.account(work).unwrap().sender_addresses[0].email.clone();
+    assert!(now != address && now.contains('x'), "{now}");
+}
+
+/// An address `work` sends from, in view.
+fn sender(w: &mut Window, work: Id) -> String {
+    w.state_mut().execute("account.setSenderAddresses", json!({"id": work, "addresses": [{"email": "sales@example.org"}]})).unwrap();
+    w.run_steps(3);
+    w.query_all_by_value("sales@example.org").find(|n| n.accesskit_node().role() == egui::accesskit::Role::TextInput).unwrap().scroll_to_me();
+    w.run_steps(30);
+    "sales@example.org".into()
+}
+
+/// A quick click on an address's arrow moves it as it was just typed.
+#[test]
+fn an_address_moved_while_typed_keeps_what_was_typed() {
+    let mut w = window();
+    let work = named_account(&mut w);
+    let address = sender(&mut w, work);
+    let kind = w.state().session.mailbox.account(work).unwrap().sender_addresses[0].kind;
+    type_into(&mut w, &address, "x");
+    let at = hit(&w, "accountsAliasMove", 0).center();
+    quick_click(&mut w, at);
+    let now = w.state().session.mailbox.account(work).unwrap().sender_addresses[0].clone();
+    assert!(now.email != address && now.email.contains('x'), "{}", now.email);
+    assert_ne!(now.kind, kind, "moved");
+}
+
+/// While a change of the replies is on its way, the question's Save saves nothing and stays, as
+/// the bar's Save waits: put back meanwhile, a reply would be taken for one left alone.
+#[test]
+fn the_questions_save_waits_for_a_change_on_its_way() {
+    let mut w = window();
+    let (_, jobs, waiting) = replies_on_their_way(&mut w);
+    w.get_by_label("Send automatic replies").click();
+    w.run_steps(3);
+    w.get_by_role_and_label(egui::accesskit::Role::Button, "Save").click();
+    w.run_steps(4);
+    w.get_by_label("Don't send").click();
+    w.run_steps(3);
+    let general = hit(&w, "accountsTab", 0).center();
+    testing::click(&mut w, general, egui::PointerButton::Primary, 1);
+    w.run_steps(3);
+    answer(&mut w, "unsavedSave");
+    assert_eq!(in_view(&w).1.as_deref(), Some("automaticReplies"), "stays");
+    assert!(w.state().accounts_page.unsaved(), "still to be saved");
+    assert_eq!(jobs.lock().unwrap().iter().filter(|change| **change).count(), 1);
+    assert_eq!(waiting.lock().unwrap().len(), 1);
+}
+
+/// The host is told of settings typed and not saved (a browser then asks before its tab closes).
+#[test]
+fn unsaved_settings_are_told_to_the_host() {
+    let mut w = window();
+    let dirty = std::rc::Rc::new(std::cell::Cell::new(false));
+    let told = dirty.clone();
+    work(&mut w);
+    let app = w.state_mut();
+    app.saved_rev = app.session.rev();
+    app.session.dirty = false;
+    app.services.on_dirty = Some(Box::new(move |is| told.set(is)));
+    w.run_steps(2);
+    assert!(!dirty.get());
+    type_into(&mut w, "imap.work.example", "s");
+    assert!(dirty.get(), "typed and not saved");
+    w.get_by_role_and_label(egui::accesskit::Role::Button, "Cancel").click();
+    w.run_steps(3);
+    assert!(!dirty.get());
+}
+
+/// An Exchange server account whose password isn't at hand: Automatic Replies say that it is
+/// needed, not that they are being read.
+#[test]
+fn automatic_replies_ask_for_the_password_they_wait_for() {
+    let mut w = window();
+    let url = "https://exchange.example.org/EWS/Exchange.asmx";
+    let exchange = add(&mut w, json!({"email": "ada@example.org", "kind": "exchange", "ews": {"url": url, "username": "CORP\\ada"}}));
+    w.state_mut().services.ews_auto_replies = Some(Box::new(|_| std::sync::mpsc::channel().1));
+    accounts(&mut w, json!({"account": exchange, "tab": "automaticReplies"})).unwrap();
+    assert!(w.query_by_label_contains("The account's password is needed first").is_some());
+    assert!(w.query_by_label_contains("Reading your automatic replies").is_none());
+}

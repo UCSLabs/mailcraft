@@ -3897,7 +3897,7 @@ msgid "Certificates"
 msgstr "სერტიფიკატები"
 
 #. interface
-#: crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/spelling_dialog.rs
+#: crates/ui-egui/src/spelling_dialog.rs
 #, fuzzy
 msgid "Change"
 msgstr "ჩანაცვლება"
@@ -4026,7 +4026,7 @@ msgid "Changes to its events not sent to the server yet are lost."
 msgstr "მის მოვლენებში შეტანილი ცვლილებები, რომლებიც სერვერზე ჯერ არ გაგზავნილა, დაიკარგება."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/forms.rs
+#: crates/ui-egui/src/accounts_page/connection.rs crates/ui-egui/src/accounts_page/general.rs crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Change…"
 msgstr "შეცვლა…"
@@ -21904,7 +21904,7 @@ msgid "The account's mail password is used, and only for these addresses."
 msgstr "გამოიყენება ანგარიშის ფოსტის პაროლი, და მხოლოდ ამ მისამართებისთვის."
 
 #. interface
-#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
+#: crates/ui-egui/src/accounts_page/kept.rs crates/ui-egui/src/accounts_page/replies.rs crates/ui-egui/src/address_book.rs crates/ui-egui/src/auto_replies.rs crates/ui-egui/src/check_names.rs
 #, fuzzy
 msgid "The account's password is needed first: press Send/Receive and type it"
 msgstr "ჯერ ანგარიშის პაროლია საჭირო: დააჭირეთ „გაგზავნა/მიღებას“ და შეიყვანეთ ის"
@@ -24031,6 +24031,12 @@ msgstr "სერვერის სახელი"
 #, fuzzy
 msgid "The server's rules aren't read yet"
 msgstr "სერვერის წესები ჯერ არ იკითხება"
+
+#. interface
+#: crates/ui-egui/src/accounts_page/kept.rs
+#, fuzzy
+msgid "The server's rules can't be read with this sign-in"
+msgstr "სერვერის წესები ამ შესვლით ვერ იკითხება"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
