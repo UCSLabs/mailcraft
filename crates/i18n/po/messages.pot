@@ -4178,6 +4178,11 @@ msgstr ""
 
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
+msgid "Couldn't change categories in \"{name}\""
+msgstr ""
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
 msgid "Couldn't change flags in \"{name}\""
 msgstr ""
 
@@ -18405,6 +18410,11 @@ msgstr ""
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
 msgid "The mail server didn't accept this user name and password. Check them and try again."
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+msgid "The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer."
 msgstr ""
 
 #. android

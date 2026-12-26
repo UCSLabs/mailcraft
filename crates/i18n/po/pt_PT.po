@@ -5031,6 +5031,12 @@ msgstr "Não foi possível atualizar o servidor"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't change categories in \"{name}\""
+msgstr "Não foi possível alterar categorias em \"{name}\""
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't change flags in \"{name}\""
 msgstr "Não foi possível alterar sinalizadores em \"{name}\""
 
@@ -22202,6 +22208,12 @@ msgstr "O e-mail desta conta é então transferido de novo da Microsoft. As mens
 #, fuzzy
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "O servidor de correio não aceitou este nome de utilizador e esta palavra-passe. Verifique-os e tente novamente."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer."
+msgstr "O servidor de correio não guardou todas as categorias atribuídas na pasta \"{folder}\". O que não guardou fica neste computador."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

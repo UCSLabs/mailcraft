@@ -1134,6 +1134,7 @@ fn categorize(s: &mut Session, v: &Value) -> CmdResult {
         spelled.insert(account, super::category::spelled(s, account, &name, on)?);
     }
     each(s, v, |m| {
+        m.keywords.ask_again(&name);
         if on && super::category::has_own_spelling(&m.categories, &name) {
             return;
         }

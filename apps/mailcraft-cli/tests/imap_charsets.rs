@@ -128,10 +128,10 @@ fn imap_mail_kept_with_unreadable_characters_is_downloaded_again_once() {
     // Everything else as it was.
     assert!(m.read && m.flag == FlagStatus::Flagged && m.categories == ["Blue category"] && m.folder == folder && !m.refetch);
     assert_eq!(r.s.mailbox.messages.len(), count, "no copy");
-    // The server's marks are as they were, but for the flag set here, which goes up as it should:
-    // asked for with PEEK, nothing was marked read.
+    // The server's marks are as they were, but for the flag and the category given here, which go
+    // up as they should: asked for with PEEK, nothing was marked read.
     let flags: Vec<(u32, String)> = r.imap.world().mailbox("INBOX").messages.iter().map(|m| (m.uid, m.flags.clone())).collect();
-    assert_eq!(flags, [(1, String::new()), (2, "\\Seen \\Flagged".into()), (3, String::new())]);
+    assert_eq!(flags, [(1, String::new()), (2, "\\Seen \\Flagged Blue&20category".into()), (3, String::new())]);
     // The one whose bytes are broken is as it was, and settled all the same.
     let three = r.s.mailbox.message(r.by_uid(3)).unwrap();
     assert!(three.body.text.contains('\u{FFFD}') && !three.refetch);

@@ -60,6 +60,10 @@ const MAX_LITERALS: usize = 32;
 const MAX_TEXT: usize = 4 * MAX_LINE;
 /// Most flags kept for one message or mailbox, and most sent in one command.
 const MAX_FLAGS: usize = 64;
+/// Longest keyword sent to a server, or looked for among those it keeps.
+const MAX_KEYWORD: usize = 128;
+/// Most flags and keywords a mailbox is said to keep that are read.
+const MAX_PERMANENT_FLAGS: usize = 1000;
 /// Most of Gmail's labels kept for one message (`X-GM-LABELS`, #1153); the rest are dropped.
 pub const MAX_GMAIL_LABELS: usize = 64;
 /// Longest of Gmail's labels kept, in bytes as the server wrote it (cut at a character boundary).
@@ -196,12 +200,26 @@ pub struct Selected {
     pub exists: u32,
     pub uid_validity: u32,
     pub uid_next: u32,
+    /// What the server keeps with a message for good (`PERMANENTFLAGS`), `\*` for any keyword
+    /// among them; `None` when it doesn't say. (Of a mailbox opened to be read alone, it may say none.)
+    pub permanent: Option<Vec<String>>,
+}
+
+impl Selected {
+    /// Whether the keyword `word` can be kept with a message: the server says so, or doesn't say what
+    /// it keeps, which is to be taken as anything (RFC 3501, section 7.1).
+    pub fn keeps(&self, word: &str) -> bool {
+        self.permanent.as_ref().is_none_or(|flags| flags.iter().any(|flag| flag == "\\*" || flag.eq_ignore_ascii_case(word)))
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fetched {
     pub uid: u32,
     pub flags: Vec<String>,
+    /// The server was asked for the flags and said nothing of them: that there are none in `flags`
+    /// means nothing.
+    pub flags_unsaid: bool,
     /// INTERNALDATE as written by the server, when asked for.
     pub internal_date: Option<String>,
     /// The whole message (BODY[]), when asked for.
@@ -583,7 +601,7 @@ fn is_set(set: &str) -> bool {
 fn is_flag(flag: &str) -> bool {
     let word = flag.strip_prefix('\\').unwrap_or(flag);
     !word.is_empty()
-        && word.len() <= 100
+        && word.len() <= MAX_KEYWORD
         && word.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b'(' | b')' | b'{' | b'%' | b'*' | b'"' | b'\\' | b']'))
 }
 
@@ -741,7 +759,7 @@ fn ignore(_: Vec<Value>) {}
 
 fn include_body(message: &mut Fetched, item: Item, section: Section) {
     if let Some(flags) = item.flags {
-        message.flags = flags;
+        (message.flags, message.flags_unsaid) = (flags, false);
     }
     message.internal_date = item.internal_date.or(message.internal_date.take());
     // Only what was asked for: a whole message in answer to a question about its
@@ -1111,7 +1129,7 @@ impl<S: Read + Write> Imap<S> {
     }
 
     fn fetch_flags(&mut self, set: &str, ids: bool, labels_wanted: bool) -> Result<Vec<Fetched>, ProtoError> {
-        let mut found: BTreeMap<u32, (Vec<String>, Option<u64>, Option<Vec<String>>)> = BTreeMap::new();
+        let mut found: BTreeMap<u32, (Option<Vec<String>>, Option<u64>, Option<Vec<String>>)> = BTreeMap::new();
         // The bytes of labels and of flags kept so far, all messages together.
         let mut label_bytes = 0usize;
         let mut flag_bytes = 0usize;
@@ -1143,8 +1161,8 @@ impl<S: Read + Write> Imap<S> {
                 }
                 let (flags, id, labels) = found.entry(item.uid).or_default();
                 // When the server speaks of a message twice, its later word counts.
-                if let Some(later) = item.flags {
-                    *flags = later;
+                if item.flags.is_some() {
+                    *flags = item.flags;
                 }
                 if ids && item.gmail_id.is_some() {
                     *id = item.gmail_id;
@@ -1167,7 +1185,15 @@ impl<S: Read + Write> Imap<S> {
         wanted.check()?;
         Ok(found
             .into_iter()
-            .map(|(uid, (flags, gmail_id, gmail_labels))| Fetched { uid, flags, internal_date: None, body: None, gmail_id, gmail_labels })
+            .map(|(uid, (flags, gmail_id, gmail_labels))| Fetched {
+                uid,
+                flags_unsaid: flags.is_none(),
+                flags: flags.unwrap_or_default(),
+                internal_date: None,
+                body: None,
+                gmail_id,
+                gmail_labels,
+            })
             .collect())
     }
 
@@ -1217,7 +1243,7 @@ impl<S: Read + Write> Imap<S> {
                 && let Some(item) = Item::from(values)
                 && uids.binary_search(&item.uid).is_ok()
             {
-                let message = found.entry(item.uid).or_insert_with(|| Fetched { uid: item.uid, ..Default::default() });
+                let message = found.entry(item.uid).or_insert_with(|| Fetched { uid: item.uid, flags_unsaid: true, ..Default::default() });
                 // A server can quote a short body instead of sending it as a literal.
                 if let Some(body) = &item.body {
                     // Every body that arrives counts, also one that replaces an earlier body.
@@ -1290,7 +1316,7 @@ impl<S: Read + Write> Imap<S> {
             if let Some(item) = Item::from(values)
                 && item.uid == uid
             {
-                let message = found.get_or_insert_with(|| Fetched { uid, ..Default::default() });
+                let message = found.get_or_insert_with(|| Fetched { uid, flags_unsaid: true, ..Default::default() });
                 include_body(message, item, section);
             }
         })?;
@@ -1670,6 +1696,13 @@ impl<S: Read + Write> Imap<S> {
         match line.code.as_str() {
             "UIDVALIDITY" => self.selected.uid_validity = line.arg.parse().unwrap_or(0),
             "UIDNEXT" => self.selected.uid_next = line.arg.parse().unwrap_or(0),
+            "PERMANENTFLAGS" => {
+                let flags = line.arg.trim_matches(['(', ')']).split_whitespace();
+                // (That any can be kept is looked for past the cap too.)
+                let any = flags.clone().find(|f| *f == "\\*");
+                let named = flags.filter(|f| f.len() <= MAX_KEYWORD && Some(*f) != any).take(MAX_PERMANENT_FLAGS);
+                self.selected.permanent = Some(any.into_iter().chain(named).map(str::to_string).collect());
+            }
             "COPYUID" if self.copied.len() < 2 => self.copied.push(copied_from(&line.arg)),
             "APPENDUID" if self.appended.len() < 2 => self.appended.push(appended_from(&line.arg)),
             "CAPABILITY" => self.capabilities = Some(line.arg.split_whitespace().take(MAX_CAPABILITIES).map(str::to_ascii_uppercase).collect()),

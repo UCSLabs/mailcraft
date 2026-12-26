@@ -309,7 +309,17 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   `SyncRequest`, answered in `SyncResult`). A server copy of a message that is already here (sent
   mail the server files itself, a move the server gave no new UID for) is matched to it rather
   than added. Nothing is expunged without UIDPLUS, and undo history ends at a move, delete or
-  send that reached the server. Not pushed yet: folder renames and deletes, drafts, categories.
+  send that reached the server. Not pushed yet: folder renames and deletes, drafts.
+- **An IMAP message's categories are its server's keywords.** `crates/model/src/keywords.rs` writes a
+  name as a keyword (what a keyword can't hold as `&` and two hexadecimal digits a byte) and reads
+  it back; a keyword with a meaning of its own is never a category. `Message::keywords` is what the
+  server last said, and the same three-way comparison as for the flags decides what goes up and
+  what comes down, keyword by keyword: only additions and removals are sent
+  (`RemoteOp::Keywords`), so what another program put there stays. After a STORE the flags are read
+  again: a keyword the server didn't keep stays on this computer and isn't sent again. One that
+  couldn't be looked for (the list of flags was cut short, or didn't come) isn't taken for kept:
+  when a later listing lacks it, it is sent again, not taken off here. A move to another account
+  forgets what the first one's server said, and not which categories came from the sender.
 - **Secrets stay out of our files.** A password or an OAuth refresh token lives in memory, and in
   the operating system's credential store when the owner wants it remembered (`Services::secrets`;
   Windows, macOS, and the Secret Service on Linux and FreeBSD; a store that can't be used is

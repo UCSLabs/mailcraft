@@ -5030,6 +5030,12 @@ msgstr "სერვერი ვერ განახლდა"
 #. why a mail server couldn't be used
 #: crates/net/src/push.rs
 #, fuzzy
+msgid "Couldn't change categories in \"{name}\""
+msgstr "საქაღალდეში „{name}“ კატეგორიები ვერ შეიცვალა"
+
+#. why a mail server couldn't be used
+#: crates/net/src/push.rs
+#, fuzzy
 msgid "Couldn't change flags in \"{name}\""
 msgstr "საქაღალდეში „{name}“ დროშები ვერ შეიცვალა"
 
@@ -22202,6 +22208,12 @@ msgstr "ამ ანგარიშის ფოსტა შემდეგ Mi
 #, fuzzy
 msgid "The mail server didn't accept this user name and password. Check them and try again."
 msgstr "ფოსტის სერვერმა ეს მომხმარებლის სახელი და პაროლი არ მიიღო. შეამოწმეთ და სცადეთ ხელახლა."
+
+#. what a command says
+#: crates/engine/src/cmd/account.rs
+#, fuzzy
+msgid "The mail server didn't keep every category given in the folder \"{folder}\". What it didn't keep stays on this computer."
+msgstr "ფოსტის სერვერმა არ შეინახა საქაღალდეში „{folder}“ მინიჭებული ყველა კატეგორია. რაც მან არ შეინახა, ამ კომპიუტერზე რჩება."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt

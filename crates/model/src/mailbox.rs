@@ -130,6 +130,10 @@ pub struct Folder {
     /// How far down the folder was last read ([`crate::sync::FolderState::uid_from`]).
     #[serde(skip_serializing_if = "is_zero")]
     pub uid_from: u32,
+    /// Its server mailbox didn't keep every category given in it (as IMAP keywords): the owner was
+    /// told that what it didn't keep stays on this computer.
+    #[serde(skip_serializing_if = "is_false")]
+    pub categories_stay: bool,
     /// What the limit left out above that ([`crate::sync::FolderState::uid_gaps`], #2384).
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_or_default")]
     pub uid_gaps: Vec<(u32, u32)>,
@@ -4020,6 +4024,8 @@ impl Mailbox {
             // (Made on the other server from what is here: nothing of it waits to be fetched again.)
             copy.stale = false;
             (copy.snooze, copy.follow_up) = (None, None);
+            // (What the server it was copied from said isn't said by this one.)
+            copy.keywords.elsewhere();
             copy.placed.clear();
             copy.vanished = false;
             copy.left_gmail_inbox();
@@ -4052,6 +4058,7 @@ impl Mailbox {
         copy.folder = folder;
         copy.uid = 0;
         copy.synced = None;
+        copy.keywords.elsewhere();
         copy.server = None;
         copy.moving_out = None;
         // (A copy is not snoozed, and has no reminder.)
@@ -4939,6 +4946,12 @@ impl Mailbox {
                     let Ok(m) = self.message_mut(id) else { break };
                     // Only what it changes counts: a mark it has already is no change.
                     let was = (m.read, m.flag, m.flag_due, m.importance, m.categories.len());
+                    let unsent = m.keywords.kept_here.len().saturating_add(m.keywords.came_with.len());
+                    if let Action::Categorize(c) = change {
+                        m.keywords.ask_again(c);
+                    }
+                    // (A category it has already, and that its server is asked to keep now, counts.)
+                    did |= unsent != m.keywords.kept_here.len().saturating_add(m.keywords.came_with.len());
                     match change {
                         Action::Categorize(c) if !m.has_category(c) => {
                             m.categories.push(c.clone());
@@ -7031,6 +7044,9 @@ impl Mailbox {
                 m.read_header.truncate(end);
                 m.read_header_cut = true;
                 cut_lines += 1;
+            }
+            if !m.keywords.is_tidy() {
+                Arc::make_mut(m).keywords.tidy();
             }
             let twice = m.uid != 0 && !on_server.insert((m.folder, m.uid));
             if twice || m.synced.is_some_and(|s| s.uid != m.uid) {

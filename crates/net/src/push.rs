@@ -24,11 +24,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use mailcraft_mime::PLACE_HEADER;
 use mailcraft_mime_model::WriteOptions;
 use mailcraft_model::sync::{
-    Created, Deleted, FlagsPushed, ImapPlace, MAX_PLACES, Moved, Placed, RemoteFlags, RemoteOp, SyncRequest, SyncResult, SyncStage, SyncStep,
+    Created, Deleted, FlagsPushed, ImapPlace, KeywordsPushed, MAX_PLACES, Moved, Placed, RemoteFlags, RemoteOp, SyncRequest, SyncResult, SyncStage,
+    SyncStep,
 };
-use mailcraft_model::{FolderKind, Id};
+use mailcraft_model::{FolderKind, Id, keywords};
 use mailcraft_proto::ProtoError;
-use mailcraft_proto::imap::{Copied, Imap, Mailbox, Namespace, decode_utf7, encode_utf7, searchable, uid_sets};
+use mailcraft_proto::imap::{Copied, Imap, Mailbox, Namespace, Selected, decode_utf7, encode_utf7, searchable, uid_sets};
 
 use crate::sync::{Run, because, label, shown, subject_said};
 use crate::transport::Stream;
@@ -69,7 +70,7 @@ pub(crate) fn push<'r>(run: &mut Run<'r>, imap: &mut Imap<Stream<'r>>, mailboxes
         standard: made.standard,
         ..Push::new(request, mailboxes)
     };
-    if ops.iter().any(|op| !matches!(op, RemoteOp::Flags { .. })) || !request.places.is_empty() {
+    if ops.iter().any(|op| !matches!(op, RemoteOp::Flags { .. } | RemoteOp::Keywords { .. })) || !request.places.is_empty() {
         // Asked now: what a server can do is often only told once it knows who is asking.
         match imap.capabilities() {
             Ok(capabilities) => {
@@ -404,6 +405,97 @@ impl<'a> Push<'a> {
     }
 }
 
+/// One UID STORE per keyword and direction, for all the messages that need it: only what is to
+/// change, so that a keyword another program put there stays. What the mailbox doesn't keep isn't
+/// sent, and what was sent is looked for afterwards: a server may say yes and keep nothing.
+fn keywords(
+    imap: &mut Imap<Stream<'_>>,
+    (remote, name): (&str, &str),
+    selected: &Selected,
+    ops: &[&RemoteOp],
+    result: &mut SyncResult,
+) -> Result<(), bool> {
+    let mut changes: BTreeMap<(&str, bool), Vec<u32>> = BTreeMap::new();
+    for op in ops {
+        let RemoteOp::Keywords { uid, add, remove, .. } = op else { continue };
+        for (word, on) in add.iter().map(|w| (w, true)).chain(remove.iter().map(|w| (w, false))) {
+            changes.entry((word, on)).or_default().push(*uid);
+        }
+    }
+    let mut pushed: BTreeMap<u32, KeywordsPushed> = BTreeMap::new();
+    let mut outcome = Ok(());
+    'changes: for ((word, on), uids) in changes {
+        let mut note = |uid: u32, took: bool| {
+            let entry = pushed.entry(uid).or_insert_with(|| KeywordsPushed { folder: remote.to_string(), uid, ..Default::default() });
+            let list = match (took, on) {
+                (false, _) => &mut entry.kept_here,
+                (true, true) => &mut entry.added,
+                (true, false) => &mut entry.removed,
+            };
+            list.push(word.to_string());
+            entry.unsure |= took;
+        };
+        if !selected.keeps(word) {
+            uids.into_iter().for_each(|uid| note(uid, false));
+            continue;
+        }
+        for (set, uids) in uid_sets(&uids) {
+            match imap.uid_store_set(&set, on, &[word]) {
+                Ok(()) => uids.into_iter().for_each(|uid| note(uid, true)),
+                // Not now: it waits. Never (too many keywords in the mailbox, no right to set
+                // them): it stays as it is here.
+                Err(e @ ProtoError::Rejected(_)) if for_now(&e) && !refused_with(&e, &["LIMIT"]) => {
+                    result.problem(because(said!("Couldn't change categories in \"{name}\"", name), &e.into()));
+                }
+                Err(e @ ProtoError::Rejected(_)) => {
+                    log::warn!("a keyword was refused: {e}");
+                    uids.into_iter().for_each(|uid| note(uid, false));
+                }
+                Err(e) => {
+                    // (It may have done it before the answer was lost.)
+                    uids.into_iter().for_each(|uid| note(uid, true));
+                    outcome = Err(stop(result, said!("Couldn't change categories in \"{name}\"", name), &e.into()));
+                    break 'changes;
+                }
+            }
+        }
+    }
+    let changed: Vec<u32> = pushed.values().filter(|p| !(p.added.is_empty() && p.removed.is_empty())).map(|p| p.uid).collect();
+    if outcome.is_ok() {
+        for (set, _) in uid_sets(&changed) {
+            match imap.uid_fetch_flags(&set) {
+                Ok(listed) => listed.iter().for_each(|m| {
+                    if let Some(entry) = pushed.get_mut(&m.uid).filter(|_| !m.flags_unsaid) {
+                        settle(entry, &m.flags);
+                    }
+                }),
+                // (It said yes to each, and that is all there is to go by.)
+                Err(ProtoError::Rejected(_)) => {}
+                Err(e) => {
+                    outcome = Err(stop(result, said!("Couldn't read \"{name}\"", name), &e.into()));
+                    break;
+                }
+            }
+        }
+    }
+    result.keywords.extend(pushed.into_values());
+    outcome
+}
+
+/// What the server said yes to and the message's `flags` don't show stays as it is here. Flags cut
+/// short show nothing.
+fn settle(entry: &mut KeywordsPushed, flags: &[String]) {
+    if keywords::is_cut(flags) {
+        return;
+    }
+    let (added, lost): (Vec<_>, Vec<_>) = std::mem::take(&mut entry.added).into_iter().partition(|word| has(flags, word));
+    let (left, removed): (Vec<_>, Vec<_>) = std::mem::take(&mut entry.removed).into_iter().partition(|word| has(flags, word));
+    (entry.added, entry.removed) = (added, removed);
+    entry.kept_here.extend(lost);
+    entry.kept_here.extend(left);
+    entry.unsure = false;
+}
+
 /// Note a problem that ends the work on a mailbox: what couldn't be done, and `error`, why.
 /// Answers whether the connection is still good.
 fn stop(result: &mut SyncResult, what: Text, error: &NetError) -> bool {
@@ -453,29 +545,30 @@ impl<'a> Push<'a> {
             // tells, and what was to be pushed is dropped where the request came from.
             return true;
         }
-        match self.changes(imap, remote, &name, selected.exists, ops, result) {
+        match self.changes(imap, remote, &name, &selected, ops, result) {
             Ok(()) => true,
             Err(alive) => alive,
         }
     }
 
-    /// Flags first, then moves, then deletions. `Err` ends the work on this mailbox, with
+    /// Flags and keywords first, then moves, then deletions. `Err` ends the work on this mailbox, with
     /// whether the connection is still good.
     fn changes(
         &mut self,
         imap: &mut Imap<Stream<'_>>,
         remote: &str,
         name: &str,
-        exists: u32,
+        selected: &Selected,
         ops: &[&RemoteOp],
         result: &mut SyncResult,
     ) -> Result<(), bool> {
         self.flags(imap, remote, name, ops, result)?;
+        keywords(imap, (remote, name), selected, ops, result)?;
         let leaving: Vec<u32> = ops
             .iter()
             .filter_map(|op| match op {
                 RemoteOp::Move { uid, .. } | RemoteOp::Delete { uid, .. } => Some(*uid),
-                RemoteOp::Flags { .. } => None,
+                RemoteOp::Flags { .. } | RemoteOp::Keywords { .. } => None,
             })
             .collect();
         if leaving.is_empty() {
@@ -488,7 +581,7 @@ impl<'a> Push<'a> {
             match imap.uid_fetch_flags(&set) {
                 Ok(listed) => present.extend(listed.iter().filter(|m| !has(&m.flags, "\\Deleted")).map(|m| m.uid)),
                 // Some servers refuse to look into an empty mailbox rather than answer with nothing.
-                Err(ProtoError::Rejected(_)) if exists == 0 => {}
+                Err(ProtoError::Rejected(_)) if selected.exists == 0 => {}
                 Err(e) => return Err(stop(result, said!("Couldn't read \"{name}\"", name), &e.into())),
             }
         }
@@ -1589,8 +1682,13 @@ fn not_again(line: Text) -> Text {
 /// Whether the server refused something only for now, by the response codes that say so
 /// (RFC 5530: `UNAVAILABLE`, `INUSE`, `OVERQUOTA`, `LIMIT`): tried again later, it may be taken.
 fn for_now(e: &ProtoError) -> bool {
+    refused_with(e, &["UNAVAILABLE", "INUSE", "OVERQUOTA", "LIMIT"])
+}
+
+/// Whether a server refused with one of the response `codes`, in any letter case (RFC 5530).
+fn refused_with(e: &ProtoError, codes: &[&str]) -> bool {
     let ProtoError::Rejected(why) = e else { return false };
     let why = why.to_string();
     let code = why.trim_start().strip_prefix('[').and_then(|rest| rest.split([']', ' ']).next()).unwrap_or_default();
-    ["UNAVAILABLE", "INUSE", "OVERQUOTA", "LIMIT"].iter().any(|c| code.eq_ignore_ascii_case(c))
+    codes.iter().any(|c| code.eq_ignore_ascii_case(c))
 }

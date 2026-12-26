@@ -369,6 +369,16 @@ pub struct ImapWorld {
     pub hang_up_at_uid: Option<u32>,
     /// Answer NO to every command, once signed in, whose line has one of these in it.
     pub refuse: Vec<String>,
+    /// The code [`ImapWorld::refuse`] says NO with; `SERVERBUG` when empty.
+    pub refuse_code: String,
+    /// What a mailbox says it keeps with a message (`PERMANENTFLAGS`); nothing said when `None`.
+    pub permanent_flags: Option<String>,
+    /// Keep keywords in small letters, as a server may.
+    pub small_keywords: bool,
+    /// Say yes to these keywords and keep nothing.
+    pub drops: Vec<String>,
+    /// Say that a message is there, asked for its flags, and nothing of them.
+    pub no_flags: bool,
     /// Hang up instead of answering a command whose line has this in it.
     pub hang_up_on: Option<String>,
     /// Once, keep a message put in a mailbox by an APPEND whose line has this in it, and hang up
@@ -793,8 +803,10 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
             continue;
         }
         if signed_in && world.refuse.iter().any(|text| line.contains(text.as_str())) {
+            let code = if world.refuse_code.is_empty() { "SERVERBUG" } else { &world.refuse_code };
+            let no = format!("{tag} NO [{code}] that can't be done\r\n");
             drop(world);
-            if reader.get_mut().write_all(format!("{tag} NO [SERVERBUG] that can't be done\r\n").as_bytes()).is_err() {
+            if reader.get_mut().write_all(no.as_bytes()).is_err() {
                 return;
             }
             continue;
@@ -969,6 +981,9 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                             )
                             .bytes(),
                         );
+                        if let Some(kept) = &world.permanent_flags {
+                            reply.extend(format!("* OK [PERMANENTFLAGS ({kept})] kept\r\n").bytes());
+                        }
                         reply.extend(format!("* OK [UIDVALIDITY {}] UIDs valid\r\n* OK [UIDNEXT {next}] next\r\n", mailbox.uid_validity).bytes());
                         reply.extend(format!("{tag} OK [{}] done\r\n", if read_only { "READ-ONLY" } else { "READ-WRITE" }).bytes());
                     }
@@ -1187,7 +1202,13 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                     Some(at) if what == "STORE" => {
                         // `+FLAGS.SILENT (\Seen \Flagged)`
                         let on = rest.starts_with('+');
-                        let flags = rest.split_once('(').and_then(|(_, rest)| rest.split_once(')')).map_or("", |(flags, _)| flags).to_string();
+                        let mut flags = rest.split_once('(').and_then(|(_, rest)| rest.split_once(')')).map_or("", |(flags, _)| flags).to_string();
+                        if world.small_keywords && !flags.contains('\\') {
+                            flags.make_ascii_lowercase();
+                        }
+                        if world.drops.contains(&flags) {
+                            flags.clear();
+                        }
                         for message in world.mailboxes[at].messages.iter_mut().filter(|m| in_set(set, m.uid)) {
                             for flag in flags.split_whitespace() {
                                 message.set(flag, on);
@@ -1325,7 +1346,8 @@ fn serve_imap(stream: TcpStream, shared: Arc<Mutex<ImapWorld>>) {
                         };
                         reply.extend(format!("* {seq} FETCH (FLAGS ({flags}) UID {uid}{id}{labels})\r\n").bytes());
                     } else {
-                        reply.extend(format!("* {seq} FETCH (FLAGS ({flags}) UID {uid})\r\n").bytes());
+                        let flags = if world.no_flags { String::new() } else { format!("FLAGS ({flags}) ") };
+                        reply.extend(format!("* {seq} FETCH ({flags}UID {uid})\r\n").bytes());
                     }
                 }
                 let end = if refused { "NO [SERVERBUG] that can't be done" } else { "OK done" };
