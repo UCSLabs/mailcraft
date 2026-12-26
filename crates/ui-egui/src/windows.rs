@@ -421,6 +421,7 @@ fn open_message(app: &mut MailApp, id: Id) -> Result<Value, String> {
         app.windows.raise(window);
         return Ok(json!({"window": window, "message": id, "already": true}));
     }
+    let_go_of_gone(app);
     if app.windows.len() >= MAX_WINDOWS {
         return Err(tl!("Too many windows are open: close one first").to_string());
     }
@@ -456,6 +457,7 @@ fn open_event(app: &mut MailApp, id: Id, p: &Value) -> Result<Value, String> {
         }
         return Ok(json!({"window": window, "event": id, "already": true}));
     }
+    let_go_of_gone(app);
     if app.windows.len() >= MAX_WINDOWS {
         return Err(tl!("Too many windows are open: close one first").to_string());
     }
@@ -477,6 +479,7 @@ fn open_event(app: &mut MailApp, id: Id, p: &Value) -> Result<Value, String> {
 /// `p` says of it filled in: `title`, `start`, `end`, `allDay`, `calendar` and the other fields
 /// of `calendar.new`. Nothing is made until it is saved there.
 fn open_new(app: &mut MailApp, meeting: bool, p: &Value) -> Result<Value, String> {
+    let_go_of_gone(app);
     if app.windows.len() >= MAX_WINDOWS {
         return Err(tl!("Too many windows are open: close one first").to_string());
     }
@@ -1021,6 +1024,30 @@ pub(crate) fn refocus_command(app: &MailApp, id: u64) -> Option<(egui::ViewportI
     app.windows.open.iter().any(|w| w.id == id).then(|| (viewport_of(id), egui::ViewportCommand::Focus))
 }
 
+/// Let go of the windows whose subject is gone. Each frame does ([`show`]), and so does whatever
+/// is about to count them against [`MAX_WINDOWS`]: while the main window is out of sight no frame
+/// is drawn, and the windows of messages sent meanwhile would leave no room for another.
+pub(crate) fn let_go_of_gone(app: &mut MailApp) {
+    let session = &app.session;
+    // What a window shows may have gone since the last frame, or become something else.
+    app.windows.open.retain_mut(|w| match &mut w.what {
+        What::Message { message, seen } => match session.mailbox.messages.get(message) {
+            Some(now) if same_message(seen, now) => {
+                *seen = now.clone();
+                true
+            }
+            _ => false,
+        },
+        What::Event { event: Some((event, uid)), .. } => session.mailbox.event(*event).is_some_and(|e| e.uid == *uid),
+        // What is being made is there until it is saved or given up.
+        What::Event { event: None, .. } => true,
+        // A file's message is its own: nothing in the mailbox can take it away.
+        What::File { .. } => true,
+        // A message being written that was sent, closed or thrown away takes its window along.
+        What::Compose { compose, .. } => session.composing_by_id(*compose).is_some(),
+    });
+}
+
 /// Show the windows that are open, and close the ones whose subject is gone. Once a frame,
 /// before the main window's shortcuts: where the windows are inside the main one, the keys of
 /// the active one (Escape closes it) are not also the main window's.
@@ -1040,25 +1067,9 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         return;
     }
     let embedded = ctx.embed_viewports();
-    let mut open = std::mem::take(&mut app.windows.open);
+    let_go_of_gone(app);
+    let open = std::mem::take(&mut app.windows.open);
     app.windows.out = open.iter().map(|w| (w.id, w.what.compose())).collect();
-    // What a window shows may have gone since the last frame, or become something else.
-    open.retain_mut(|w| match &mut w.what {
-        What::Message { message, seen } => match app.session.mailbox.messages.get(message) {
-            Some(now) if same_message(seen, now) => {
-                *seen = now.clone();
-                true
-            }
-            _ => false,
-        },
-        What::Event { event: Some((event, uid)), .. } => app.session.mailbox.event(*event).is_some_and(|e| e.uid == *uid),
-        // What is being made is there until it is saved or given up.
-        What::Event { event: None, .. } => true,
-        // A file's message is its own: nothing in the mailbox can take it away.
-        What::File { .. } => true,
-        // A message being written that was sent, closed or thrown away takes its window along.
-        What::Compose { compose, .. } => app.session.composing_by_id(*compose).is_some(),
-    });
     // Inside the main window the active one is the one of them that has the keyboard: the one
     // last clicked or typed in (#406), not the one in front.
     let active = crate::keys::active(ctx);
