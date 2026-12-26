@@ -15323,6 +15323,12 @@ msgid "Plain Text"
 msgstr "Tekst zonder opmaak"
 
 #. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Play this GIF"
+msgstr "Deze GIF afspelen"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Point at a link to see where it goes."
@@ -19756,6 +19762,12 @@ msgstr "Stop met openen; het postvak dat open is, blijft"
 #, fuzzy
 msgid "Stop processing more rules"
 msgstr "Stoppen met het verwerken van meer regels"
+
+#. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Stop this GIF"
+msgstr "Deze GIF stoppen"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs

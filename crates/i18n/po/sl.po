@@ -15810,6 +15810,12 @@ msgid "Plain Text"
 msgstr "Navadno besedilo"
 
 #. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Play this GIF"
+msgstr "Predvajaj ta GIF"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Point at a link to see where it goes."
@@ -20398,6 +20404,12 @@ msgstr "Ne odpiraj ga več; odprti poštni predal ostane"
 #, fuzzy
 msgid "Stop processing more rules"
 msgstr "Ne obdeluj več pravil"
+
+#. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Stop this GIF"
+msgstr "Ustavi ta GIF"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs

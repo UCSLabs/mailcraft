@@ -1334,8 +1334,8 @@ fn the_reading_pane_names_nothing_that_could_fetch() {
         checked += 1;
     }
     assert_eq!(
-        checked, 35,
-        "reading.rs, the attachment list tests, attachment pictures (and its tests), backdrop (and its tests), colors (and its tests), copy_html (and its tests), encrypted (and its tests), the font faces test, header tests, images (and its tests), picture_rgba tests, invitation, layout, remote, react (and its tests), scroll keys tests, select, sharing (and its tests), signature (and its tests), svg (and its tests), unsubscribe (and its tests), view (and its zoom tests) and warnings (and its tests)"
+        checked, 36,
+        "reading.rs, the attachment list tests, attachment pictures (and its tests), backdrop (and its tests), colors (and its tests), copy_html (and its tests), encrypted (and its tests), the font faces test, gif, header tests, images (and its tests), picture_rgba tests, invitation, layout, remote, react (and its tests), scroll keys tests, select, sharing (and its tests), signature (and its tests), svg (and its tests), unsubscribe (and its tests), view (and its zoom tests) and warnings (and its tests)"
     );
 }
 
@@ -4373,6 +4373,7 @@ fn the_selection_commands_take_anything_and_never_panic() {
 mod bg_pictures;
 mod by_server;
 mod copy_html;
+mod gif;
 mod inline_blocks;
 mod invitation;
 mod picture_lines;

@@ -9,14 +9,15 @@
 //! Either way the bytes are hostile, so everything is capped: how large a file is looked at, how
 //! large a picture is decoded, how much memory decoding may take, how large a texture is made,
 //! how many are kept. A picture that is too large, damaged or of a kind that isn't decoded (PNG,
-//! JPEG, GIF and WebP are; one that moves shows its first frame; an SVG drawing is drawn, by
+//! JPEG, GIF and WebP are; one that moves shows its first frame, a GIF until it is played,
+//! [`super::gif`]; an SVG drawing is drawn, by
 //! [`super::svg`], with nothing it refers to loaded, on a thread of its own) is a placeholder,
 //! not an error.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use super::svg;
+use super::{gif, svg};
 
 /// Largest attached picture that is looked at, in bytes.
 pub const MAX_PICTURE_BYTES: usize = mailcraft_model::shown::MAX_PICTURE_BYTES;
@@ -214,11 +215,15 @@ struct Entry {
     failed: bool,
     /// The frame it was last asked for.
     used: u64,
+    /// It is a GIF that moves, and while it plays, what plays it.
+    moves: bool,
+    player: Option<gif::Player>,
 }
 
 impl Entry {
     fn bytes(&self) -> usize {
-        self.texture.as_ref().map_or(0, |t| t.size().iter().product::<usize>().saturating_mul(4))
+        let still = self.texture.as_ref().map_or(0, |t| t.size().iter().product::<usize>().saturating_mul(4));
+        still.saturating_add(self.player.as_ref().map_or(0, gif::Player::bytes))
     }
 }
 
@@ -368,7 +373,18 @@ impl Pictures {
                     // picture's header.
                     let unread = svg::is_svg(data);
                     let size = if unread { None } else { probe(data) };
-                    self.entries.push(Entry { data: data.clone(), size, drawing: None, unread, texture: None, failed: false, used: frame });
+                    let moves = size.is_some_and(|size| gif::moves(data, size));
+                    self.entries.push(Entry {
+                        data: data.clone(),
+                        size,
+                        drawing: None,
+                        unread,
+                        texture: None,
+                        failed: false,
+                        used: frame,
+                        moves,
+                        player: None,
+                    });
                     self.entries.len() - 1
                 }
             },
@@ -466,7 +482,73 @@ impl Pictures {
     /// [`WIDTH_STEP`] pixels), and again only when a larger one is asked for. One that would take
     /// the cache over [`CACHE_BYTES`] or [`CACHE_PICTURES`], once what is not on screen is let go,
     /// is not made: the picture is a stand-in.
+    /// While a GIF plays, it is the frame of now.
     pub fn texture(&mut self, ctx: &egui::Context, data: &Arc<Vec<u8>>, shown: egui::Vec2) -> Picture {
+        let still = self.still(ctx, data, shown);
+        let now = ctx.input(|i| i.time);
+        let Some(entry) = self.entries.iter_mut().find(|e| Arc::ptr_eq(&e.data, data)) else { return still };
+        let Some(player) = entry.player.as_mut() else { return still };
+        let Some((frame, wait)) = player.frame(ctx, now) else {
+            // (It didn't go round once: damaged past its first frame, it is a still picture.)
+            entry.player = None;
+            entry.moves = false;
+            return still;
+        };
+        crate::software::repaint_after(ctx, std::time::Duration::from_secs_f64(wait));
+        frame.map_or(still, Picture::Ready)
+    }
+
+    /// Whether a picture is a GIF that moves, and then whether it plays now.
+    pub fn plays(&self, data: &Arc<Vec<u8>>) -> Option<bool> {
+        self.entries.iter().find(|e| Arc::ptr_eq(&e.data, data)).filter(|e| e.moves && !e.failed).map(|e| e.player.is_some())
+    }
+
+    /// Play a GIF that is still, or stop one that plays: the owner clicked it.
+    pub fn play_or_stop(&mut self, ctx: &egui::Context, data: &Arc<Vec<u8>>) {
+        let now = ctx.input(|i| i.time);
+        // (By its bytes too: the same GIF shown twice has one entry, which holds the bytes of
+        // whichever was drawn last.)
+        let same = |e: &Entry| Arc::ptr_eq(&e.data, data) || (e.data.len() == data.len() && e.data == *data);
+        let Some(entry) = self.entries.iter_mut().find(|e| e.moves && same(e)) else { return };
+        ctx.request_repaint();
+        if entry.player.take().is_some() {
+            return;
+        }
+        // (As large as it is drawn still.)
+        let Some(size) = entry.texture.as_ref().map(|t| t.size()) else { return };
+        self.trim(frame(ctx));
+        // It counts like any texture: what the stills leave of [`CACHE_BYTES`] is for those that play.
+        let cost = gif::Player::bytes_of(size);
+        let players = |all: &[Entry]| all.iter().filter_map(|e| e.player.as_ref()).map(gif::Player::bytes).fold(0, usize::saturating_add);
+        let all = self.entries.iter().map(Entry::bytes).fold(0, usize::saturating_add);
+        if all.saturating_sub(players(&self.entries)).saturating_add(cost) > CACHE_BYTES {
+            return;
+        }
+        // One that can't begin leaves the others as they are.
+        let Some(index) = self.entries.iter().position(same) else { return };
+        let Some(player) = self.entries.get(index).and_then(|e| gif::Player::start(&e.data, size, now)) else { return };
+        // Those that have played longest stop until there is room for it.
+        loop {
+            let playing = self.entries.iter().filter(|e| e.player.is_some()).count();
+            let all = self.entries.iter().map(Entry::bytes).fold(0, usize::saturating_add);
+            if playing < gif::MAX_PLAYING && all.saturating_add(cost) <= CACHE_BYTES {
+                break;
+            }
+            let began = |e: &Entry| e.player.as_ref().map(|p| p.began);
+            let first =
+                self.entries.iter_mut().filter(|e| e.player.is_some()).min_by(|a, b| began(a).unwrap_or(now).total_cmp(&began(b).unwrap_or(now)));
+            match first {
+                Some(first) => first.player = None,
+                None => break,
+            }
+        }
+        if let Some(entry) = self.entries.get_mut(index) {
+            entry.player = Some(player);
+        }
+    }
+
+    /// [`Pictures::texture`], as it is drawn while it doesn't play.
+    fn still(&mut self, ctx: &egui::Context, data: &Arc<Vec<u8>>, shown: egui::Vec2) -> Picture {
         let frame = frame(ctx);
         self.asked_at = Some(ctx.input(|i| i.time));
         self.settle(ctx);
@@ -509,7 +591,9 @@ impl Pictures {
         self.trim(frame);
         let Some(index) = self.entries.iter().position(|e| Arc::ptr_eq(&e.data, data)) else { return Picture::Failed };
         let others = self.entries.iter().enumerate().filter(|(i, _)| *i != index);
-        let bytes: usize = others.clone().map(|(_, e)| e.bytes()).fold(0, usize::saturating_add);
+        // (And what this one takes while it plays, beside its still.)
+        let own = self.entries.get(index).and_then(|e| e.player.as_ref()).map_or(0, gif::Player::bytes);
+        let bytes: usize = others.clone().map(|(_, e)| e.bytes()).fold(own, usize::saturating_add);
         let textures = others.filter(|(_, e)| e.texture.is_some()).count();
         let cost = usize::try_from(kw).unwrap_or(usize::MAX).saturating_mul(usize::try_from(kh).unwrap_or(usize::MAX)).saturating_mul(4);
         if bytes.saturating_add(cost) > CACHE_BYTES || (have.is_none() && textures >= CACHE_PICTURES) {
@@ -636,11 +720,10 @@ impl Pictures {
             Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
         };
         let data = drawn.data;
-        let entry = match self.entries.iter().position(|e| Arc::ptr_eq(&e.data, &data)) {
-            Some(index) => self.entries.get_mut(index),
-            None => self.entries.iter_mut().find(|e| e.data.len() == data.len() && e.data == data),
-        };
-        let Some(entry) = entry else { return };
+        let index = self.entries.iter().position(|e| Arc::ptr_eq(&e.data, &data));
+        let Some(index) = index.or_else(|| self.entries.iter().position(|e| e.data.len() == data.len() && e.data == data)) else { return };
+        let others = self.entries.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, e)| e.bytes()).fold(0, usize::saturating_add);
+        let Some(entry) = self.entries.get_mut(index) else { return };
         match done {
             Some(Done::Read(read)) => {
                 // What it is, or that it is not shown.
@@ -650,6 +733,9 @@ impl Pictures {
                 entry.failed = read.is_none();
                 self.reads += 1;
             }
+            // What there was room for when it was begun may have been taken since (by a GIF that
+            // plays, or another picture): then it is let go, and drawn again once there is room.
+            Some(Done::Drawn(Some(image))) if others.saturating_add(image.size.iter().product::<usize>().saturating_mul(4)) > CACHE_BYTES => {}
             Some(Done::Drawn(Some(image))) => entry.texture = Some(ctx.load_texture("mailcraft-inline-picture", image, egui::TextureOptions::LINEAR)),
             // It can't be drawn, or its thread took too long or is gone (a drawing not read by
             // then is not shown either).
@@ -674,11 +760,20 @@ impl Pictures {
         if self.release_at(now) {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(IDLE_SECONDS + 1.0));
         }
+        // A GIF that has just gone out of view stops when its time is up, not when it is next
+        // looked at: that would only find it playing.
+        for left in self.entries.iter().filter_map(|e| e.player.as_ref()?.unseen_in(now)) {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(left + 0.05));
+        }
     }
 
     /// [`Pictures::release_unseen`] at the time `now`; whether textures are still held.
     fn release_at(&mut self, now: f64) -> bool {
         self.forget_unheld();
+        // A GIF that is not in view any more doesn't go on.
+        for entry in &mut self.entries {
+            entry.player.take_if(|p| p.unseen(now));
+        }
         let idle = self.asked_at.is_none_or(|at| now - at > IDLE_SECONDS);
         if idle {
             for entry in &mut self.entries {
@@ -710,6 +805,12 @@ impl Pictures {
                 None => return,
             }
         }
+    }
+
+    /// What all the textures take.
+    #[cfg(test)]
+    pub fn bytes(&self) -> usize {
+        self.entries.iter().map(Entry::bytes).sum()
     }
 
     /// How many pictures are kept, and how many of them are decoded.

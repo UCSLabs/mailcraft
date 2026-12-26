@@ -15755,6 +15755,12 @@ msgid "Plain Text"
 msgstr "უბრალო ტექსტი"
 
 #. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Play this GIF"
+msgstr "ამ GIF-ის დაკვრა"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Point at a link to see where it goes."
@@ -20330,6 +20336,12 @@ msgstr "გახსნის შეწყვეტა; გახსნილი
 #, fuzzy
 msgid "Stop processing more rules"
 msgstr "შემდგომი წესების დამუშავების შეწყვეტა"
+
+#. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Stop this GIF"
+msgstr "ამ GIF-ის შეჩერება"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs

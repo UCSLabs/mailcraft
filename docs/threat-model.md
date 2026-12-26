@@ -211,6 +211,12 @@ Writes any bytes into a message: crafted MIME, HTML, headers, attachments, pictu
   `dmarc` that is the server's word, judged from the full list; a signer chooses its own
   `header.d`, so a suffix missing from the short list (`uk.com`, `eu.org`) could sign for every
   name under it. Only whoever holds that suffix's own DNS can publish a key for it.
+- **A GIF plays only when the owner clicks it** (#3227). It is shown as its first frame; whether it
+  moves is told by walking its blocks by their lengths, without decoding a frame. A click plays it
+  from the bytes that are already here (nothing is fetched), decoded by a thread of its own at most
+  two frames ahead of the window, within the reading pane's caps on a picture's sides and pixels;
+  at most four play at once, a frame is shown no less than 0.02 seconds, and one out of view stops.
+  Not in the browser (`crates/ui-egui/src/reading/gif.rs`).
 - **A picture that comes as an attachment is decoded only as one in the body is** (#834). With
   the owner's choice (`ui.attachmentPictures`, a checkbox in File › Options, on by default as
   pictures written into a message are) an attached file is shown as a

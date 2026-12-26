@@ -15754,6 +15754,12 @@ msgid "Plain Text"
 msgstr "Texto Sem Formatação"
 
 #. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Play this GIF"
+msgstr "Reproduzir este GIF"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Point at a link to see where it goes."
@@ -20330,6 +20336,12 @@ msgstr "Parar de abrir; a caixa que está aberta permanece"
 #, fuzzy
 msgid "Stop processing more rules"
 msgstr "Parar de processar mais regras"
+
+#. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Stop this GIF"
+msgstr "Parar este GIF"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs

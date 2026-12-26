@@ -15723,6 +15723,12 @@ msgid "Plain Text"
 msgstr "纯文本"
 
 #. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Play this GIF"
+msgstr "播放此 GIF"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Point at a link to see where it goes."
@@ -20286,6 +20292,12 @@ msgstr "停止打开；当前打开的邮箱会保留"
 #, fuzzy
 msgid "Stop processing more rules"
 msgstr "停止处理更多规则"
+
+#. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Stop this GIF"
+msgstr "停止此 GIF"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs

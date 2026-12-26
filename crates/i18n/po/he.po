@@ -15755,6 +15755,12 @@ msgid "Plain Text"
 msgstr "טקסט רגיל"
 
 #. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Play this GIF"
+msgstr "הפעלת ה-GIF הזה"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Point at a link to see where it goes."
@@ -20331,6 +20337,12 @@ msgstr "עצירת הפתיחה; תיבת הדואר הפתוחה תישאר פ�
 #, fuzzy
 msgid "Stop processing more rules"
 msgstr "הפסקת עיבוד כללים נוספים"
+
+#. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Stop this GIF"
+msgstr "עצירת ה-GIF הזה"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs

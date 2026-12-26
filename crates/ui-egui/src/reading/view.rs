@@ -25,6 +25,7 @@ use mailcraft_model::Message;
 
 use super::Place;
 use super::colors::Paper;
+use super::gif;
 use super::images::{self, Picture, Pictures, Remote};
 use super::layout::{Glue, ItemKind, Laid, PIECE_CHARS, PlaceholderItem, TextItem, TextLink, cut};
 use super::remote::Access;
@@ -794,6 +795,8 @@ pub fn paint(
     let pointer = click.or(response.hover_pos());
     let mut hover = None;
     let mut on_picture = false;
+    // The GIF a click would play or stop, and whether it plays.
+    let mut gif_under = None;
     let mut pictures = None;
     // What is left of the copies of pictures behind boxes this frame may paint.
     let mut copies_left = super::backdrop::MAX_FRAME_TILES;
@@ -871,7 +874,17 @@ pub fn paint(
                     picture_seg = Some(item.seg as usize);
                     picture_hit = Some(picture);
                 }
-                if over.is_some() && (picture.link.is_some() || !picture.alt.is_empty()) {
+                // A GIF that moves has a circle saying so, and a click there plays it (#3227).
+                let plays = store.lock().unwrap_or_else(|e| e.into_inner()).plays(&picture.data);
+                // (In one that is a link, a click beside the circle still follows it.)
+                let on_gif = plays.zip(over).is_some_and(|(playing, at)| gif::takes(rect, playing && picture.link.is_none(), at));
+                if plays == Some(false) {
+                    gif::paint_circle(&painter, rect, on_gif);
+                }
+                if let Some(playing) = plays.filter(|_| on_gif) {
+                    gif_under = Some((picture.data.clone(), playing));
+                    hover = Some(Hover { link: None, note: Some(gif::tip(playing).to_string()) });
+                } else if over.is_some() && (picture.link.is_some() || !picture.alt.is_empty()) {
                     hover = Some(Hover { link: picture.link.clone(), note: (!picture.alt.is_empty()).then(|| picture.alt.clone()) });
                 }
             }
@@ -913,7 +926,7 @@ pub fn paint(
     if dragging {
         ctx.set_cursor_icon(egui::CursorIcon::Text);
     } else if response.hovered() {
-        if link.is_some() {
+        if link.is_some() || gif_under.is_some() {
             ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
         } else if !on_picture {
             ctx.set_cursor_icon(egui::CursorIcon::Text);
@@ -922,6 +935,10 @@ pub fn paint(
     // One click follows a link. A drag that began on it selected instead; so do the second and
     // third click of a row, and a click with Shift moves the end of what is selected.
     let followed = link.clone().filter(|_| click.is_some() && !ui.input(|i| i.modifiers.shift));
+    // A click on a GIF plays it or stops it; the second click of a double click is not another.
+    if let Some((data, _)) = gif_under.filter(|_| click.is_some() && !response.double_clicked() && !response.triple_clicked()) {
+        Pictures::of(&ctx).lock().unwrap_or_else(|e| e.into_inner()).play_or_stop(&ctx, &data);
+    }
     // The menu: Copy and Select All, and for the link it was asked for on, its address.
     let mut asked = None;
     if let Some(state) = state {

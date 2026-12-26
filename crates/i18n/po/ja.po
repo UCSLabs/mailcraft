@@ -15729,6 +15729,12 @@ msgid "Plain Text"
 msgstr "テキスト形式"
 
 #. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Play this GIF"
+msgstr "この GIF を再生"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Point at a link to see where it goes."
@@ -20299,6 +20305,12 @@ msgstr "開くのを中止します。現在開いているメールボックス
 #, fuzzy
 msgid "Stop processing more rules"
 msgstr "これ以上のルールの処理を中止"
+
+#. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Stop this GIF"
+msgstr "この GIF を停止"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs

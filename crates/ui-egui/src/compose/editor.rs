@@ -41,6 +41,7 @@ mod table;
 use crate::MailApp;
 use crate::clicks::{Anchor, Unit};
 use crate::fonts::{Chooser, Pick};
+use crate::reading::gif;
 use crate::spelling;
 use crate::theme::{Tokens, regular, semibold};
 
@@ -1880,12 +1881,42 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
         }
         for b in &p.pictures {
             let r = b.rect.translate(at.to_vec2());
+            // (One of a long paragraph that is out of view isn't asked for: a GIF there would play on.)
+            if !r.intersects(clip) {
+                continue;
+            }
             let picture = shown.iter().find(|x| x.id == b.id);
             let cache = crate::reading::images::Pictures::of(&ctx);
             let texture = picture.and_then(|x| cache.lock().ok().map(|mut c| c.texture(&ctx, &x.data, r.size())));
             match texture {
                 Some(crate::reading::images::Picture::Ready(tex)) => {
                     painter.image(tex.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
+                    // A GIF that moves has a circle saying so; a click there plays it, and one on it
+                    // while it plays stops it (#3227). The message keeps the GIF as it is either way.
+                    if let Some(x) = picture
+                        && let Some(playing) = cache.lock().ok().and_then(|c| c.plays(&x.data))
+                    {
+                        let on = resp.hover_pos().is_some_and(|p| gif::takes(r, playing, p));
+                        if !playing {
+                            gif::paint_circle(painter, r, on);
+                        }
+                        if on && editable && st.resizing.is_none() {
+                            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+                            // The tip it has in a message read, shown in the same way: not under a
+                            // drag, nor over a menu, which opens right where the pointer is.
+                            if !resp.dragged() && !egui::Popup::is_any_open(&ctx) {
+                                let tip = egui::Tooltip::always_open(ctx.clone(), ui.layer_id(), id.with("gif tip"), egui::PopupAnchor::Pointer);
+                                tip.gap(12.0).show(|ui| ui.label(gif::tip(playing)));
+                            }
+                            if resp.clicked()
+                                && !resp.double_clicked()
+                                && !resp.triple_clicked()
+                                && let Ok(mut c) = cache.lock()
+                            {
+                                c.play_or_stop(&ctx, &x.data);
+                            }
+                        }
+                    }
                 }
                 Some(crate::reading::images::Picture::Pending) => {
                     painter.rect_filled(r, 2.0, t.panel);

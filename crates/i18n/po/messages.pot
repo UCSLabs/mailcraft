@@ -13069,6 +13069,11 @@ msgid "Plain Text"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/reading/gif.rs
+msgid "Play this GIF"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 msgid "Point at a link to see where it goes."
 msgstr ""
@@ -16847,6 +16852,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/forms.rs
 msgid "Stop processing more rules"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/gif.rs
+msgid "Stop this GIF"
 msgstr ""
 
 #. interface

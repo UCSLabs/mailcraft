@@ -37,6 +37,7 @@ mod colors_strong_tests;
 mod encrypted;
 #[cfg(test)]
 mod encrypted_tests;
+pub(crate) mod gif;
 #[cfg(test)]
 mod header_tests;
 pub(crate) mod images;

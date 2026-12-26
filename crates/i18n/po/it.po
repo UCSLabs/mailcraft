@@ -15732,6 +15732,12 @@ msgid "Plain Text"
 msgstr "Testo normale"
 
 #. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Play this GIF"
+msgstr "Riproduci questa GIF"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Point at a link to see where it goes."
@@ -20287,6 +20293,12 @@ msgstr "Non aprirla; la cassetta postale aperta resta"
 #, fuzzy
 msgid "Stop processing more rules"
 msgstr "Non elaborare altre regole"
+
+#. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Stop this GIF"
+msgstr "Ferma questa GIF"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs

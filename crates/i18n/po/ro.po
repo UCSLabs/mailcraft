@@ -15778,6 +15778,12 @@ msgid "Plain Text"
 msgstr "Text simplu"
 
 #. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Play this GIF"
+msgstr "Redă acest GIF"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Point at a link to see where it goes."
@@ -20359,6 +20365,12 @@ msgstr "Opriți deschiderea; cutia poștală deschisă rămâne"
 #, fuzzy
 msgid "Stop processing more rules"
 msgstr "Oprire procesare alte reguli"
+
+#. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Stop this GIF"
+msgstr "Oprește acest GIF"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs

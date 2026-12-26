@@ -15732,6 +15732,12 @@ msgid "Plain Text"
 msgstr "Egyszerű szöveg"
 
 #. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Play this GIF"
+msgstr "A GIF lejátszása"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Point at a link to see where it goes."
@@ -20297,6 +20303,12 @@ msgstr "A megnyitás megszakítása. A jelenlegi postafiók nyitva marad."
 #, fuzzy
 msgid "Stop processing more rules"
 msgstr "A további szabályok kihagyása"
+
+#. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Stop this GIF"
+msgstr "A GIF leállítása"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs

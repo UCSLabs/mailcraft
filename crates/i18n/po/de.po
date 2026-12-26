@@ -14971,6 +14971,12 @@ msgid "Plain Text"
 msgstr "Nur-Text"
 
 #. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Play this GIF"
+msgstr "Dieses GIF abspielen"
+
+#. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "Point at a link to see where it goes."
@@ -19356,6 +19362,12 @@ msgstr "Öffnen abbrechen; das bereits geöffnete Postfach bleibt geöffnet"
 #, fuzzy
 msgid "Stop processing more rules"
 msgstr "Keine weiteren Regeln anwenden"
+
+#. interface
+#: crates/ui-egui/src/reading/gif.rs
+#, fuzzy
+msgid "Stop this GIF"
+msgstr "Dieses GIF anhalten"
 
 #. interface
 #: crates/ui-egui/src/chrome.rs crates/ui-egui/src/sync_panel.rs
