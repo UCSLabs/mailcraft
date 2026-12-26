@@ -1418,7 +1418,15 @@ impl<E: HttpExchange> Run<'_, E> {
                 Some(address) => find.in_mailbox(address),
                 None => find,
             };
-            let page = self.ask(&find.element(), &|reply| find.answer(reply)).await?;
+            let page = match self.ask(&find.element(), &|reply| find.answer(reply)).await {
+                Ok(page) => page,
+                Err(e) => {
+                    // (The pages before a stop had said by then that the list isn't whole, or left the
+                    // next one nothing to be checked against: still to be said (CodeRabbit on #3243).)
+                    self.stopped_with_hole = matches!(e, Asked::Stop(_)) && (capped || blind || totals_clash);
+                    return Err(e);
+                }
+            };
             pages = pages.saturating_add(1);
             // (A contact the server listed that couldn't be read: the list isn't whole.)
             capped |= page.ids.len() < page.contacts;
@@ -1668,7 +1676,10 @@ impl<E: HttpExchange> Run<'_, E> {
                         // settle every asked id on their own, and the stranger's word — maybe
                         // the very contact the listing left out while it stands on the server —
                         // is lost in them. The book stays not whole, so absence takes nothing
-                        // away until a listing settles the inventory (#1270 review round 32).)
+                        // away until a listing settles the inventory (#1270 review round 32). A
+                        // later pass would get the same answer: a hole, and said as one
+                        // (CodeRabbit on #3243).)
+                        hole = true;
                         whole = false;
                     }
                     // (The server has every contact this decoded batch brought — even one whose

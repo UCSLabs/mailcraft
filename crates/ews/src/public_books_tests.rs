@@ -26,13 +26,20 @@ struct Books {
     stops: Option<&'static str>,
     /// The server has it and won't give it.
     refuses: &'static [&'static str],
+    /// An answer about this one and others has a contact nobody asked for too.
+    stranger: Option<&'static str>,
+    /// The sign-in is turned down for a book's list from this far on.
+    stops_list: Option<usize>,
+    /// The list grows by one with each contact it goes on.
+    grows: bool,
     /// Each request's body, with the mailbox its routing fields name.
     asked: Mutex<Vec<(Option<String>, String)>>,
 }
 
 impl Books {
     fn new(books: Vec<(&'static str, Vec<String>)>, gone: &[&str], page: usize) -> Books {
-        Books { books, gone: gone.iter().map(|id| (*id).to_owned()).collect(), page, stops: None, refuses: &[], asked: Mutex::default() }
+        let gone = gone.iter().map(|id| (*id).to_owned()).collect();
+        Books { books, gone, page, stops: None, refuses: &[], stranger: None, stops_list: None, grows: false, asked: Mutex::default() }
     }
 
     fn asked(&self) -> Vec<(Option<String>, String)> {
@@ -43,13 +50,15 @@ impl Books {
         let named: Vec<&str> = body.split("Id=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
         if body.contains("<m:FindItem") {
             let Some((_, ids)) = self.books.iter().find(|(book, _)| named.contains(book)) else { return items_raw("", 0, true) };
-            let offset: usize = body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next()).unwrap().parse().unwrap();
+            let offset = listed_from(body);
             let page = &ids[offset.min(ids.len())..(offset + self.page).min(ids.len())];
             let rows: String = page.iter().map(|id| format!("<t:Contact><t:ItemId Id=\"{id}\" ChangeKey=\"AQ==\"/></t:Contact>")).collect();
-            return items_raw(&rows, u32::try_from(ids.len()).unwrap(), offset + self.page >= ids.len());
+            return items_raw(&rows, u32::try_from(ids.len() + if self.grows { offset } else { 0 }).unwrap(), offset + self.page >= ids.len());
         }
+        let stranger = (named.len() > 1 && self.stranger.is_some_and(|with| named.contains(&with))).then_some("a-stranger");
         let rows: String = named
             .iter()
+            .chain(&stranger)
             .map(|id| {
                 if self.gone.contains(*id) {
                     return error_message("GetItem", "ErrorItemNotFound");
@@ -67,12 +76,18 @@ impl Books {
     }
 }
 
+/// How far on a book's list is asked for.
+fn listed_from(body: &str) -> usize {
+    body.split("Offset=\"").nth(1).and_then(|rest| rest.split('"').next()).unwrap().parse().unwrap()
+}
+
 impl HttpExchange for Books {
     async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let body = String::from_utf8_lossy(request.body()).into_owned();
         let answer = self.answer(&body);
         let named: Vec<&str> = body.split("Id=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
-        let stops = self.stops.is_some_and(|stops| named == [stops]);
+        let stops_list = self.stops_list.is_some_and(|from| body.contains("<m:FindItem") && listed_from(&body) >= from);
+        let stops = stops_list || self.stops.is_some_and(|stops| named == [stops]);
         self.asked.lock().unwrap().push((request.field("X-PublicFolderMailbox").map(str::to_owned), body));
         Ok(HttpResponse::new(if stops { 401 } else { 200 }, answer.into_bytes()))
     }
@@ -280,6 +295,45 @@ fn a_contact_the_server_refuses_is_said_when_the_run_stops_after_it() {
         assert!(server.asked().last().is_some_and(|(_, body)| body.contains("Id=\"a-2\"") && !body.contains("Id=\"a-1\"")));
         let short = out.errors.iter().filter(|e| e.contains("all the way")).count();
         assert_eq!(short, said, "lists {lists:?}, refuses {refuses:?}: {:?}", out.errors);
+    }
+}
+
+/// An answer that has a contact nobody asked for may be about one the listing left out: the book isn't
+/// read all the way, though each contact is then given by itself, and that is said. So it is when the
+/// server stops the run at one of those (CodeRabbit on #3243).
+#[test]
+fn an_answer_with_a_contact_nobody_asked_for_is_said() {
+    let (left_out, listed): (&[&str], &[&str]) = (&["a-0", "a-3", "a-4"], &["a-1", "a-2"]);
+    for (lists, stops) in [(left_out, None), (left_out, Some("a-2")), (listed, None), (listed, Some("a-2"))] {
+        for stranger in [None, Some("a-1")] {
+            let books = vec![("pf-a", lists.iter().map(|id| (*id).to_owned()).collect())];
+            let server = Books { stranger, stops, ..Books::new(books, &[], if lists == left_out { 2 } else { 512 }) };
+            let known = vec![held("pf-a", true, &["a-1", "a-2"])];
+            let request = EwsDirectoryRequest { public: vec![book("pf-a")], contact_held: Some(known), ..request() };
+            let (out, through) = read_until(&server, &request, &mut ContactsRoom::of_public(), &[], 4);
+            assert_eq!(through, stranger.is_none() || stops.is_none(), "each is asked for by itself after a stranger only");
+            assert_eq!(of(&out, "pf-a").complete, stranger.is_none());
+            let short = out.errors.iter().filter(|e| e.contains("all the way")).count();
+            assert_eq!(short, usize::from(stranger.is_some()), "lists {lists:?}, stops {stops:?}: {:?}", out.errors);
+        }
+    }
+}
+
+/// A listing whose pages had shown that it isn't whole, or that nothing can show it is, is said also
+/// when the server stops the run at a page after them. A steady one leaves nothing to say of the book
+/// (CodeRabbit on #3243).
+#[test]
+fn a_listing_that_was_not_whole_is_said_when_the_run_stops_at_its_next_page() {
+    let (steady, nameless): (&[&str], &[&str]) = (&["a-0", "a-1", "a-2", "a-3", "a-4"], &["a-0", "", "a-2", "a-3", "a-4"]);
+    // (Its pages of three; one with a contact nobody can name; one contact a page; its count changes.)
+    for (lists, page, grows, from, said) in [(steady, 3, false, 1, 0), (nameless, 3, false, 1, 1), (steady, 1, false, 1, 1), (steady, 2, true, 2, 1)]
+    {
+        let books = vec![("pf-a", lists.iter().map(|id| (*id).to_owned()).collect())];
+        let server = Books { stops_list: Some(from), grows, ..Books::new(books, &[], page) };
+        let request = EwsDirectoryRequest { public: vec![book("pf-a")], contact_held: Some(vec![held("pf-a", true, &["a-0"])]), ..request() };
+        let (out, through) = read_until(&server, &request, &mut ContactsRoom::of_public(), &[], 4);
+        let short = out.errors.iter().filter(|e| e.contains("all the way")).count();
+        assert_eq!((through, short), (false, said), "{page} a page from {from}, lists {lists:?}: {:?}", out.errors);
     }
 }
 
