@@ -859,3 +859,21 @@ fn a_send_that_waits_over_a_limit_is_told_at_the_end_of_a_run_that_read_everythi
     took(&mut s, account, EwsMailResult { whole: true, ..piece(account) });
     assert!(s.sync_status.starts_with("Up to date"), "{}", s.sync_status);
 }
+
+/// Two accounts under way at once: the one that ends first says nothing of the other's send, which
+/// is still told when its own run ends.
+#[test]
+fn a_send_that_waits_is_told_by_its_own_accounts_run_and_no_other() {
+    use mailcraft_model::sync::{EwsMailResult, SendDone};
+    let (mut s, account, ..) = setup();
+    let (email, url) = ("second@example.org", "https://second.example.org/EWS/Exchange.asmx");
+    let other = s.run("account.add", &json!({"email": email, "kind": "exchange", "ews": {"url": url}})).unwrap()["id"].as_u64().unwrap();
+    let theirs = EwsMailResult { whole: true, account: other, email: email.into(), url: url.into(), ..Default::default() };
+    let why = "The server takes no more messages from this account for now";
+    let waits = SendDone { message: 0, ..SendDone::default() };
+    took(&mut s, account, EwsMailResult { sent: vec![waits], errors: vec![why.into()], partial: true, ..piece(account) });
+    let end = took(&mut s, other, theirs);
+    assert_eq!(end["errors"], json!([]), "{end}");
+    let end = took(&mut s, account, EwsMailResult { whole: true, ..piece(account) });
+    assert_eq!(end["errors"], json!([why]), "{end}");
+}
