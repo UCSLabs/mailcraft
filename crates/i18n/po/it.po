@@ -2058,6 +2058,11 @@ msgid "An agent wants to {what}."
 msgstr "Un agente vuole {what}."
 
 #. interface
+#: crates/ui-egui/src/agent_gate.rs
+msgid "An agent's question went unanswered, so nothing was done. The agent can ask again."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "An application ID and a tenant are letters, digits, dots and dashes"

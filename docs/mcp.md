@@ -159,7 +159,11 @@ an agent's ([control protocol](control-protocol.md#agents)), and the app asks th
 needs them, over the window: "An agent wants to send "Re: Invoice" to someone@example.org with 1
 attachment (report.pdf)." with Send and Don't Send (or Delete, Allow), Don't being the default
 (Enter and Escape say no). The command runs only on the owner's yes; no answer in 50 seconds is a
-no. While the question is up, no click or key from the control channel reaches the window.
+no, said as such (`"expired": true`, the owner may not have seen the question: the agent can ask
+again), and the status bar tells the owner a question went unanswered. When a question comes up
+while the window isn't in front, its taskbar button (the Dock icon on macOS) asks for the owner,
+once for each question. While the question is up, no click or key from the control channel
+reaches the window.
 
 **Whom the gate binds.** An agent that reaches MailCraft only through MCP. The control channel
 takes a request without the bridge's `agent` marking for the owner's own script, and runs it
