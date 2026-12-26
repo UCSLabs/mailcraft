@@ -6623,6 +6623,12 @@ msgid "Edit task"
 msgstr "Görevi düzenle"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Edit the original message in replies and forwards as part of my text"
+msgstr "Yanıtlarda ve iletmelerde özgün iletiyi metnimin bir parçası olarak düzenle"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Edit this rule"
@@ -27789,6 +27795,12 @@ msgid "a picture is at most {mb} MB"
 msgstr "bir resim en fazla {mb} MB olabilir"
 
 #. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a picture of the original would be left out"
+msgstr "özgün iletinin bir resmi dışarıda kalırdı"
+
+#. what a command says
 #: crates/engine/src/cmd/react.rs
 #, fuzzy
 msgid "a reaction can't be sent to a draft or to mail you wrote"
@@ -30751,8 +30763,8 @@ msgstr "iletide böyle bir resim yok"
 msgid "the message has too many recipients"
 msgstr "iletide çok fazla alıcı var"
 
-#. why a command can't run
-#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
 msgid "the message is plain text; switch it to HTML first"
 msgstr "ileti düz metin biçiminde; önce HTML biçimine geçirin"
@@ -30768,6 +30780,12 @@ msgstr "ileti Şifreli değil"
 #, fuzzy
 msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
 msgstr "ileti sunucusundan yeniden indirilmeyi bekliyor; ek, ileti geldikten sonra kaldırılabilir"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "ileti zaten düzenlendi"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

@@ -6627,6 +6627,12 @@ msgid "Edit task"
 msgstr "Editează sarcina"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Edit the original message in replies and forwards as part of my text"
+msgstr "Editați mesajul original în răspunsuri și redirecționări ca parte a textului meu"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Edit this rule"
@@ -27845,6 +27851,12 @@ msgid "a picture is at most {mb} MB"
 msgstr "o imagine are cel mult {mb} MB"
 
 #. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a picture of the original would be left out"
+msgstr "o imagine din mesajul original ar fi omisă"
+
+#. what a command says
 #: crates/engine/src/cmd/react.rs
 #, fuzzy
 msgid "a reaction can't be sent to a draft or to mail you wrote"
@@ -30810,8 +30822,8 @@ msgstr "mesajul nu conține o astfel de imagine"
 msgid "the message has too many recipients"
 msgstr "mesajul are prea mulți destinatari"
 
-#. why a command can't run
-#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
 msgid "the message is plain text; switch it to HTML first"
 msgstr "mesajul este text simplu; treceți-l întâi la HTML"
@@ -30827,6 +30839,12 @@ msgstr "mesajul nu este criptat"
 #, fuzzy
 msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
 msgstr "mesajul așteaptă să fie descărcat din nou de pe serverul său; un atașament poate fi eliminat după ce sosește"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "mesajul a fost deja editat"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

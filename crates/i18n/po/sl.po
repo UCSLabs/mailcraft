@@ -6639,6 +6639,12 @@ msgid "Edit task"
 msgstr "Uredi opravilo"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Edit the original message in replies and forwards as part of my text"
+msgstr "Uredi izvirno sporočilo v odgovorih in posredovanjih kot del mojega besedila"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Edit this rule"
@@ -27915,6 +27921,12 @@ msgid "a picture is at most {mb} MB"
 msgstr "slika je lahko velika največ {mb} MB"
 
 #. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a picture of the original would be left out"
+msgstr "slika izvirnega sporočila bi bila izpuščena"
+
+#. what a command says
 #: crates/engine/src/cmd/react.rs
 #, fuzzy
 msgid "a reaction can't be sent to a draft or to mail you wrote"
@@ -30885,8 +30897,8 @@ msgstr "sporočilo nima take slike"
 msgid "the message has too many recipients"
 msgstr "sporočilo ima preveč prejemnikov"
 
-#. why a command can't run
-#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
 msgid "the message is plain text; switch it to HTML first"
 msgstr "sporočilo je navadno besedilo; najprej ga preklopite na HTML"
@@ -30902,6 +30914,12 @@ msgstr "sporočilo ni šifrirano"
 #, fuzzy
 msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
 msgstr "sporočilo čaka na ponoven prenos s svojega strežnika; priponko lahko odstranite, ko prispe"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "sporočilo je bilo že urejeno"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

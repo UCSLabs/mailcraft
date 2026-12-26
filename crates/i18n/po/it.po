@@ -6611,6 +6611,12 @@ msgid "Edit task"
 msgstr "Modifica attività"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Edit the original message in replies and forwards as part of my text"
+msgstr "Modifica il messaggio originale nelle risposte e negli inoltri come parte del mio testo"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Edit this rule"
@@ -27728,6 +27734,12 @@ msgid "a picture is at most {mb} MB"
 msgstr "un’immagine può pesare al massimo {mb} MB"
 
 #. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a picture of the original would be left out"
+msgstr "un'immagine del messaggio originale verrebbe omessa"
+
+#. what a command says
 #: crates/engine/src/cmd/react.rs
 #, fuzzy
 msgid "a reaction can't be sent to a draft or to mail you wrote"
@@ -30689,8 +30701,8 @@ msgstr "il messaggio non contiene questa immagine"
 msgid "the message has too many recipients"
 msgstr "il messaggio ha troppi destinatari"
 
-#. why a command can't run
-#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
 msgid "the message is plain text; switch it to HTML first"
 msgstr "il messaggio è in testo normale; passare prima a HTML"
@@ -30706,6 +30718,12 @@ msgstr "il messaggio non è crittografato"
 #, fuzzy
 msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
 msgstr "il messaggio attende di essere scaricato di nuovo dal suo server; un allegato potrà essere rimosso una volta arrivato"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "il messaggio è già stato modificato"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

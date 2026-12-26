@@ -5499,6 +5499,11 @@ msgid "Edit task"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Edit the original message in replies and forwards as part of my text"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 msgid "Edit this rule"
 msgstr ""
@@ -23047,6 +23052,11 @@ msgid "a picture is at most {mb} MB"
 msgstr ""
 
 #. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+msgid "a picture of the original would be left out"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/react.rs
 msgid "a reaction can't be sent to a draft or to mail you wrote"
 msgstr ""
@@ -25522,8 +25532,8 @@ msgstr ""
 msgid "the message has too many recipients"
 msgstr ""
 
-#. why a command can't run
-#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs
 msgid "the message is plain text; switch it to HTML first"
 msgstr ""
 
@@ -25535,6 +25545,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/mail.rs
 msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
+msgstr ""
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+msgid "the message was already edited"
 msgstr ""
 
 #. what a command says
