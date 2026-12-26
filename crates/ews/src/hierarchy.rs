@@ -44,6 +44,11 @@ pub struct HierarchyPage {
     pub state: String,
     /// The answer reaches the last folder (`IncludesLastFolderInRange`).
     pub last: bool,
+    /// The answer brings changes and doesn't say whether it reaches the last folder. `last` is true
+    /// then, and what may follow comes in the next run; but it is no proof that the list was read to
+    /// its end (AU3-H7, #3141). By [MS-OXWSSYNC] the flag, where there is one, is `true`: so an answer
+    /// without it may be one that more follow.
+    pub unsaid: bool,
     /// Folders created or updated, as the server says them. `kind` is `Custom` and `parent` is the
     /// server's id of the folder above (the root's, for a folder at the top): the caller knows
     /// which are which.
@@ -52,10 +57,16 @@ pub struct HierarchyPage {
     pub deleted: Vec<String>,
     /// How many folders were passed over for not being mail folders, or for not being readable.
     pub skipped: usize,
+    /// The id of each of those, empty when it couldn't be read: the server still has the folder,
+    /// so one to be deleted isn't taken for gone (AU3-H7, #3141).
+    pub skipped_ids: Vec<String>,
     /// Where the mail folders that couldn't be read lie: the server's id of the folder above
     /// each, empty when that couldn't be read either (AU3-H7: a folder above one isn't deleted
     /// unseen with it).
     pub unreadable: Vec<String>,
+    /// Where the folders that aren't mail folders lie, said the same way: they aren't shown here,
+    /// and one may hold mail, or a mail folder (AU3-H7, #3141).
+    pub not_mail: Vec<String>,
 }
 
 impl std::fmt::Debug for HierarchyPage {
@@ -66,6 +77,7 @@ impl std::fmt::Debug for HierarchyPage {
             .field("deleted", &self.deleted.len())
             .field("skipped", &self.skipped)
             .field("unreadable", &self.unreadable.len())
+            .field("not_mail", &self.not_mail.len())
             .finish()
     }
 }
@@ -108,7 +120,7 @@ impl SyncFolderHierarchy {
         let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
         let node = message.ok()?;
         let state = node.child_in(MESSAGES, "SyncState").map(|n| n.text.trim().to_owned()).filter(|s| !s.is_empty()).ok_or(Error::Unexpected)?;
-        // (Absent, the server has no more to say.)
+        // (Absent, the server is taken to have no more to say, but see `HierarchyPage::unsaid`.)
         // (Present, it is an `xs:boolean`, #3001, whose white space collapses, so spaces around it
         // are trimmed; its letter case is ignored, as a leniency. Only `true` or `1` ends the list:
         // `false`, `0` and any other text say more pages follow. A list cut short would let a read
@@ -120,6 +132,7 @@ impl SyncFolderHierarchy {
         });
         let mut page = HierarchyPage { state, last, ..HierarchyPage::default() };
         let Some(changes) = node.child_in(MESSAGES, "Changes") else { return Ok(page) };
+        page.unsaid = node.child_in(MESSAGES, "IncludesLastFolderInRange").is_none() && !changes.children.is_empty();
         for change in changes.children.iter().filter(|c| *c.namespace == *TYPES) {
             if page.changed.len().saturating_add(page.deleted.len()).saturating_add(page.skipped) >= MAX_FOLDERS {
                 return Err(Error::Unexpected);
@@ -127,9 +140,14 @@ impl SyncFolderHierarchy {
             match change.name.as_str() {
                 "Create" | "Update" => match read_folder(change) {
                     Read::Folder(folder) => page.changed.push(folder),
-                    Read::Other => page.skipped = page.skipped.saturating_add(1),
-                    Read::Unreadable { parent } => {
+                    Read::Other { id, parent } => {
                         page.skipped = page.skipped.saturating_add(1);
+                        page.skipped_ids.push(id.unwrap_or_default());
+                        page.not_mail.push(parent.unwrap_or_default());
+                    }
+                    Read::Unreadable { id, parent } => {
+                        page.skipped = page.skipped.saturating_add(1);
+                        page.skipped_ids.push(id.unwrap_or_default());
                         page.unreadable.push(parent.unwrap_or_default());
                     }
                 },
@@ -149,29 +167,31 @@ impl SyncFolderHierarchy {
 enum Read {
     /// A mail folder that can be taken in.
     Folder(GraphFolder),
-    /// No folder of mail (a calendar, contacts, tasks or search folder), or nothing at all.
-    Other,
-    /// A folder of mail that can't be taken in (no usable id or name), in the folder `parent`
-    /// when that could be read.
-    Unreadable { parent: Option<String> },
+    /// No folder of mail (a calendar, contacts, tasks or search folder), with its `id` and in the
+    /// folder `parent` when those could be read, or nothing at all.
+    Other { id: Option<String>, parent: Option<String> },
+    /// A folder of mail that can't be taken in (no usable id or name), with its `id` and in the
+    /// folder `parent` when those could be read.
+    Unreadable { id: Option<String>, parent: Option<String> },
 }
 
 /// The folder in a `Create` or `Update`, when it is a mail folder that can be taken in.
 fn read_folder(change: &Node) -> Read {
-    let Some(folder) = change.children.iter().find(|child| *child.namespace == *TYPES) else { return Read::Other };
+    let Some(folder) = change.children.iter().find(|child| *child.namespace == *TYPES) else { return Read::Other { id: None, parent: None } };
+    let id_of = |name: &str| folder.child_in(TYPES, name).and_then(|n| n.attribute("Id")).and_then(FolderId::new).map(|id| id.as_str().to_owned());
+    let (id, parent) = (id_of("FolderId"), id_of("ParentFolderId"));
     // A calendar, contacts, tasks or search folder is no folder of mail, whatever class it says
     // (or doesn't: Grommunio's listing gave none without being asked).
     if ["CalendarFolder", "ContactsFolder", "TasksFolder", "SearchFolder"].contains(&&*folder.name) {
-        return Read::Other;
+        return Read::Other { id, parent };
     }
     let class = folder.child_in(TYPES, "FolderClass").map_or("", |c| c.text.trim());
     // (A folder without a class is a plain folder of mail; `IPF.Note.*` are its kinds.)
     if !(class.is_empty() || class == "IPF.Note" || class.starts_with("IPF.Note.")) {
-        return Read::Other;
+        return Read::Other { id, parent };
     }
-    let parent = folder.child_in(TYPES, "ParentFolderId").and_then(|p| p.attribute("Id")).and_then(FolderId::new);
-    let unreadable = || Read::Unreadable { parent: parent.as_ref().map(|p| p.as_str().to_owned()) };
-    let Some(id) = folder.child_in(TYPES, "FolderId").and_then(|id| id.attribute("Id")).and_then(FolderId::new) else {
+    let unreadable = || Read::Unreadable { id: id.clone(), parent: parent.clone() };
+    let Some(own_id) = id.clone() else {
         return unreadable();
     };
     // (As every server's folder name is kept, #454: a line break or a tab parts words, another
@@ -186,8 +206,8 @@ fn read_folder(change: &Node) -> Read {
     let count = |name: &str| folder.child_in(TYPES, name).and_then(|n| n.text.trim().parse::<u32>().ok());
     let (total, unread) = (count("TotalCount"), count("UnreadCount"));
     Read::Folder(GraphFolder {
-        id: id.as_str().to_owned(),
-        parent: parent.map(|p| p.as_str().to_owned()).unwrap_or_default(),
+        id: own_id,
+        parent: parent.unwrap_or_default(),
         name,
         kind: FolderKind::Custom,
         total: total.unwrap_or(0),

@@ -566,12 +566,12 @@ fn what_is_missing_from_the_content_folder_is_said_once_it_has_been_looked_for()
     let mut app = MailApp::new(Session::at(mailbox(3), NOW, 0), Services::default());
     app.autosave = false;
     let (tx, rx) = channel();
-    app.check_parts_later(rx, 1, true);
+    app.check_parts_later(rx, 1, 0, true);
     let mut h = harness(app);
     h.run_steps(3);
     // Nothing said while the look goes on.
     assert!(h.state().status_msg.is_none());
-    tx.send(mailcraft_engine::Missing { count: 2, refs: Vec::new() }).unwrap();
+    tx.send(mailcraft_engine::Missing { count: 2, ..Default::default() }).unwrap();
     h.run_steps(2);
     let said = h.state().status_msg.as_ref().map(|(m, _)| m.clone());
     assert_eq!(said.as_deref(), Some("3 bodies or attachments are missing from the mailbox's content folder, or damaged."));
@@ -579,7 +579,7 @@ fn what_is_missing_from_the_content_folder_is_said_once_it_has_been_looked_for()
     let mut app = MailApp::new(Session::at(mailbox(3), NOW, 0), Services::default());
     app.autosave = false;
     let (tx, rx) = channel();
-    app.check_parts_later(rx, 0, true);
+    app.check_parts_later(rx, 0, 0, true);
     tx.send(mailcraft_engine::Missing::default()).unwrap();
     let mut h = harness(app);
     h.run_steps(2);
@@ -627,7 +627,7 @@ fn bodies_read_after_the_window_shows_come_into_their_messages_and_their_rows() 
     app.autosave = false;
     let (missing_tx, missing_rx) = channel();
     let (tx, rx) = channel();
-    app.check_parts_later(missing_rx, 0, true);
+    app.check_parts_later(missing_rx, 0, 0, true);
     app.take_bodies_later(rx);
     tx.send(vec![mailcraft_engine::BodyRead { id, text: Some((r, text.clone())), html: None, hidden: None }]).unwrap();
     let mut h = harness(app);
@@ -651,11 +651,11 @@ fn what_comes_late_for_a_mailbox_is_dropped_once_another_has_taken_its_place() {
     app.autosave = false;
     let (missing_tx, missing_rx) = channel();
     let (tx, rx) = channel();
-    app.check_parts_later(missing_rx, 0, true);
+    app.check_parts_later(missing_rx, 0, 0, true);
     app.take_bodies_later(rx);
     // File › Open of another mailbox (here, one that names the same content) before the look is over.
     app.session.replace_mailbox(mb, None);
-    missing_tx.send(mailcraft_engine::Missing { count: 2, refs: vec![r] }).unwrap();
+    missing_tx.send(mailcraft_engine::Missing { count: 2, refs: vec![r], ..Default::default() }).unwrap();
     tx.send(vec![mailcraft_engine::BodyRead { id, text: Some((r, text)), html: None, hidden: None }]).unwrap();
     let mut h = harness(app);
     h.run_steps(3);
@@ -671,13 +671,78 @@ fn a_damaged_mailbox_marks_what_is_missing_without_saying_the_count() {
     let mut app = MailApp::new(Session::at(mb, NOW, 0), Services::default());
     app.autosave = false;
     let (tx, rx) = channel();
-    app.check_parts_later(rx, 1, false);
-    tx.send(mailcraft_engine::Missing { count: 1, refs: vec![r] }).unwrap();
+    app.check_parts_later(rx, 1, 0, false);
+    tx.send(mailcraft_engine::Missing { count: 1, refs: vec![r], ..Default::default() }).unwrap();
     let mut h = harness(app);
     h.run_steps(2);
     assert!(h.state().status_msg.is_none());
     let m = h.state().session.mailbox.message(id).unwrap();
     assert!(m.kept.as_ref().unwrap().failed && m.body.text == mailcraft_engine::store_placeholder());
+}
+
+#[test]
+fn what_is_gone_from_the_content_folder_comes_again_from_its_server_and_the_status_says_so() {
+    // (#3100) The text of a message an Exchange server has is gone, and so is another's that no
+    // server has: the first is fetched whole again, the second stays unavailable.
+    let (mut mb, id, r, _) = kept_text();
+    let account = mb.message(id).unwrap().account;
+    mb.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+    mb.message_mut(id).unwrap().server = Some(mailcraft_model::sync::ServerMessage { id: "S1".into(), folder: "F".into(), ..Default::default() });
+    let other = *mb.messages.keys().nth(1).unwrap();
+    let lost = mailcraft_model::ContentRef { sha256: [9; 32], len: 40 };
+    let m = mb.message_mut(other).unwrap();
+    m.body.text.clear();
+    m.kept = Some(Box::new(mailcraft_model::KeptBody { text: Some(lost), ..Default::default() }));
+    let mut app = MailApp::new(Session::at(mb, NOW, 0), Services::default());
+    app.autosave = false;
+    let (tx, rx) = channel();
+    app.check_parts_later(rx, 0, 0, true);
+    tx.send(mailcraft_engine::Missing { count: 2, refs: vec![r, lost], gone: vec![r, lost] }).unwrap();
+    let mut h = harness(app);
+    h.run_steps(2);
+    let said = h.state().status_msg.as_ref().map(|(m, _)| m.clone());
+    assert_eq!(
+        said.as_deref(),
+        Some("2 bodies or attachments are missing from the mailbox's content folder, or damaged. 1 message is downloaded again from its server.")
+    );
+    let mb = &h.state().session.mailbox;
+    assert!(mb.message(id).is_some_and(|m| m.unfetched && mb.fetchable(m)));
+    assert!(mb.message(other).is_some_and(|m| !m.unfetched && m.kept.as_ref().unwrap().failed));
+}
+
+#[test]
+fn messages_asked_for_again_while_the_mailbox_opened_are_counted_with_those_found_after() {
+    // (#3100) A body gone when the opening read it was asked of its server then; the status counts
+    // that message with the one the look found afterwards.
+    let (mut mb, id, r, _) = kept_text();
+    let account = mb.message(id).unwrap().account;
+    mb.account_mut(account).unwrap().kind = mailcraft_model::AccountKind::Exchange;
+    mb.message_mut(id).unwrap().server = Some(mailcraft_model::sync::ServerMessage { id: "S1".into(), folder: "F".into(), ..Default::default() });
+    let mut app = MailApp::new(Session::at(mb, NOW, 0), Services::default());
+    app.autosave = false;
+    let (tx, rx) = channel();
+    app.check_parts_later(rx, 1, 1, true);
+    tx.send(mailcraft_engine::Missing { count: 1, refs: vec![r], gone: vec![r] }).unwrap();
+    let mut h = harness(app);
+    h.run_steps(2);
+    let said = h.state().status_msg.as_ref().map(|(m, _)| m.clone());
+    assert_eq!(
+        said.as_deref(),
+        Some("2 bodies or attachments are missing from the mailbox's content folder, or damaged. 2 messages are downloaded again from their server.")
+    );
+    // Nothing more found afterwards: the opening's are said.
+    let mut app = MailApp::new(Session::at(mailbox(3), NOW, 0), Services::default());
+    app.autosave = false;
+    let (tx, rx) = channel();
+    app.check_parts_later(rx, 1, 1, true);
+    tx.send(mailcraft_engine::Missing::default()).unwrap();
+    let mut h = harness(app);
+    h.run_steps(2);
+    let said = h.state().status_msg.as_ref().map(|(m, _)| m.clone());
+    assert_eq!(
+        said.as_deref(),
+        Some("1 body or attachment is missing from the mailbox's content folder, or damaged. 1 message is downloaded again from its server.")
+    );
 }
 
 #[test]
@@ -695,7 +760,7 @@ fn imap_mail_damaged_only_in_a_body_that_comes_later_is_marked_once_it_has_come(
     app.autosave = false;
     let (missing_tx, missing_rx) = channel();
     let (tx, rx) = channel();
-    app.check_parts_later(missing_rx, 0, true);
+    app.check_parts_later(missing_rx, 0, 0, true);
     app.take_bodies_later(rx);
     tx.send(vec![mailcraft_engine::BodyRead { id, text: Some((r, text)), html: None, hidden: None }]).unwrap();
     missing_tx.send(mailcraft_engine::Missing::default()).unwrap();
@@ -1304,4 +1369,62 @@ fn a_replace_asked_about_one_mailbox_never_writes_another_opened_meanwhile() {
     assert!(kept.borrow().replaced.is_empty(), "nothing written");
     assert_eq!(kept.borrow().stored.as_deref(), Some(&b"{broken"[..]));
     assert!(h.state().stored_copy.is_none(), "the copy went with the refusal");
+}
+
+#[test]
+fn an_encrypted_mailbox_whose_key_is_not_here_is_asked_about_and_read_again_with_what_is_typed() {
+    let (mut app, tx, _progress, built, _control) = waiting();
+    let asked: Arc<std::sync::Mutex<Vec<Option<String>>>> = Default::default();
+    let seen = asked.clone();
+    app.opening = app.opening.take().map(|o| {
+        o.with_unlock(Box::new(move |typed| {
+            seen.lock().unwrap().push(typed.as_ref().map(|t| t.to_string()));
+            let (tx, rx) = channel();
+            let right = typed.is_some_and(|t| t.as_str() == "right");
+            tx.send(if right {
+                Arrival::opened(Mailbox::with_local_account("", ""), Some(PathBuf::from("mailbox.mailcraft")))
+            } else {
+                Arrival::unreadable(Trouble::Locked("that isn't the key".into()))
+            })
+            .unwrap();
+            rx
+        }))
+    });
+    tx.send(Arrival::unreadable(Trouble::Locked("no key".into()))).unwrap();
+    let mut h = harness(app);
+    h.get_by_label("Your mailbox is encrypted");
+    let typed = |h: &mut egui_kittest::Harness<'static, MailApp>, text: &str| {
+        if let Some(o) = h.state_mut().opening.as_mut() {
+            *o.typed.0 = text.into();
+        }
+        h.run_steps(2);
+        if text == "right" {
+            // Enter in the field does as the button.
+            h.get_by_label("Recovery key").focus();
+            h.run_steps(2);
+            h.key_press(egui::Key::Enter);
+        } else {
+            h.get_by_label("Open with the Recovery Key").click();
+        }
+        h.run_steps(4);
+    };
+    h.get_by_label("Ask the Credential Store Again").click();
+    h.run_steps(4);
+    typed(&mut h, "wrong");
+    assert!(h.state().is_opening() && built.borrow().is_none(), "nothing starts with an empty mailbox by itself");
+    typed(&mut h, "right");
+    assert!(!h.state().is_opening());
+    assert_eq!(*asked.lock().unwrap(), [None, Some("wrong".into()), Some("right".into())]);
+    assert_eq!(built.borrow().as_ref().and_then(|(_, path, _)| path.clone()), Some(PathBuf::from("mailbox.mailcraft")));
+}
+
+#[test]
+fn going_on_without_the_key_keeps_the_empty_mailbox_nowhere() {
+    let (mut app, tx, _progress, built, _control) = waiting();
+    app.opening = app.opening.take().map(|o| o.with_unlock(Box::new(|_| channel().1)));
+    tx.send(Arrival::unreadable(Trouble::Locked("no key".into()))).unwrap();
+    let mut h = harness(app);
+    h.get_by_label("Continue Without It").click();
+    h.run_steps(4);
+    assert_eq!(*built.borrow(), Some((0, None, false)));
 }

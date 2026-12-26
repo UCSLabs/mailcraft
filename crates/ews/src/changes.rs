@@ -540,6 +540,7 @@ impl CreateFolder {
 pub struct RenameFolder {
     id: String,
     name: String,
+    change_key: Option<String>,
 }
 
 impl std::fmt::Debug for RenameFolder {
@@ -551,7 +552,15 @@ impl std::fmt::Debug for RenameFolder {
 impl RenameFolder {
     /// Calls folder `id` `name`.
     pub fn new(id: &str, name: &str) -> Self {
-        Self { id: id.to_owned(), name: name.to_owned() }
+        Self { id: id.to_owned(), name: name.to_owned(), change_key: None }
+    }
+
+    /// Named with its change key as well: Exchange renames a folder only so
+    /// (`ErrorChangeKeyRequiredForWriteOperations`).
+    #[must_use]
+    pub fn keyed(mut self, change_key: &str) -> Self {
+        self.change_key = Some(change_key.to_owned()).filter(|key| !key.is_empty());
+        self
     }
 
     /// The operation: `FolderChanges`.
@@ -559,7 +568,9 @@ impl RenameFolder {
         let set = Element::new("t:SetFolderField")
             .child(Element::new("t:FieldURI").attr("FieldURI", "folder:DisplayName"))
             .child(Element::new("t:Folder").child(Element::new("t:DisplayName").text(&line(&self.name))));
-        let change = Element::new("t:FolderChange").child(id_element("t:FolderId", &self.id, None)).child(Element::new("t:Updates").child(set));
+        let change = Element::new("t:FolderChange")
+            .child(id_element("t:FolderId", &self.id, self.change_key.as_deref()))
+            .child(Element::new("t:Updates").child(set));
         Element::new("m:UpdateFolder").child(Element::new("m:FolderChanges").child(change))
     }
 
@@ -568,6 +579,42 @@ impl RenameFolder {
         let messages = reply.messages("UpdateFolder")?;
         let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
         message.ok().map(|_| ())
+    }
+}
+
+/// `GetFolder` of one folder by its id, for its change key now.
+#[derive(Clone, PartialEq, Eq)]
+pub struct FolderKey {
+    id: String,
+}
+
+impl std::fmt::Debug for FolderKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FolderKey(..)")
+    }
+}
+
+impl FolderKey {
+    /// Reads the change key of folder `id`.
+    pub fn new(id: &str) -> Self {
+        Self { id: id.to_owned() }
+    }
+
+    /// The operation: an `IdOnly` shape.
+    pub fn element(&self) -> Element {
+        Element::new("m:GetFolder")
+            .child(Element::new("m:FolderShape").child(Element::new("t:BaseShape").text("IdOnly")))
+            .child(Element::new("m:FolderIds").child(id_element("t:FolderId", &self.id, None)))
+    }
+
+    /// The change key; empty when the server said none.
+    pub fn answer(&self, reply: &Reply) -> Result<String, Error> {
+        let messages = reply.messages("GetFolder")?;
+        let [message] = messages.as_slice() else { return Err(Error::Unexpected) };
+        let folders = message.ok()?.child_in(MESSAGES, "Folders").ok_or(Error::Unexpected)?;
+        let folder = folders.children.iter().find(|c| *c.namespace == *TYPES).ok_or(Error::Unexpected)?;
+        let id = folder.child_in(TYPES, "FolderId").ok_or(Error::Unexpected)?;
+        Ok(id.attribute("ChangeKey").filter(|key| valid_id(key)).unwrap_or_default().to_owned())
     }
 }
 
