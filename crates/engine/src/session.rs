@@ -2435,7 +2435,7 @@ impl Session {
             // A name this program doesn't know: the times stay as they are written.
             return false;
         }
-        if moved == 0 && stamped.is_empty() {
+        if moved == 0 && (stamped.is_empty() || !self.mailbox.has_times()) {
             // Only the stamp, which rides along with the next save.
             return false;
         }
@@ -2454,7 +2454,8 @@ impl Session {
     /// the computer was carried to another zone, or another was chosen in the options, and no
     /// command or frame has settled it since.
     fn zone_due(&self) -> Option<Zone> {
-        if !self.mailbox.has_times() {
+        // (One emptied of its events still names the zone they were by: the next is by today's.)
+        if self.mailbox.zone.is_empty() && !self.mailbox.has_times() {
             return None;
         }
         let zone = self.zone();

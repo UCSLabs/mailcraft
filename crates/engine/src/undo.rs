@@ -862,7 +862,8 @@ pub(crate) fn subscribed_as_now(out: &mut Mailbox, now: &Mailbox) {
 /// moved to this one again after the undo (`Session::settle_zone`): times by two clocks in one
 /// mailbox would be hours out.
 fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
-    if out.zone != now.zone {
+    // (Without a time in `now` there are no two clocks: what a download took away stays away.)
+    if out.zone != now.zone && now.has_times() {
         return;
     }
     let mine = |id: &Id| touched.changed_events.contains(id);
