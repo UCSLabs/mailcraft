@@ -1533,3 +1533,39 @@ fn a_picture_copied_in_another_message_is_described_as_there_and_not_as_this_one
     assert_eq!(shown.len(), 1);
     assert_eq!(c.pictures.iter().find(|p| p.id == shown[0]).unwrap().alt, "Public logo");
 }
+
+/// A copied picture this message holds too, the same but for its file's name, is the one copied:
+/// the name of this one's own, deleted, never goes out.
+#[test]
+fn a_picture_copied_in_another_message_goes_out_under_no_name_of_this_ones_deleted_one() {
+    let mut s = session();
+    with_picture(&mut s, 1, "Logo");
+    let copied = run(&mut s, "edit.copy", json!({"from": 5, "to": 6}));
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "body": "Hello"}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    run(&mut s, "insert.picture", json!({"data": png(1), "file": "confidential.png", "alt": "Logo", "width": 120, "at": 0}));
+    run(&mut s, "compose.select", json!({"from": 0, "to": 1}));
+    run(&mut s, "edit.paste", json!({"html": copied["html"], "text": copied["text"]}));
+    let id = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let m = s.mailbox.message(id).unwrap();
+    assert!(m.attachments.iter().any(|a| a.inline) && m.attachments.iter().all(|a| a.name != "confidential.png"), "{:?}", m.attachments);
+}
+
+/// A copy or cut that is refused leaves the pictures of the one before it; removing an account,
+/// or opening another mailbox, leaves none.
+#[test]
+fn a_refused_cut_keeps_the_last_copys_pictures_and_an_account_or_mailbox_gone_forgets_them() {
+    let mut s = session();
+    with_picture(&mut s, 1, "Sales chart");
+    run(&mut s, "edit.copy", json!({"from": 5, "to": 6}));
+    let kept = |s: &Session| s.copied.pictures.len();
+    assert_eq!(kept(&s), 1);
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "body": "Other"}));
+    s.agent = Some(Vec::new());
+    s.run("edit.cut", &json!({"from": 0, "to": 5})).unwrap_err();
+    s.agent = None;
+    assert_eq!(kept(&s), 1);
+    let account = s.mailbox.accounts[0].id;
+    run(&mut s, "account.remove", json!({"id": account}));
+    assert_eq!(kept(&s), 0);
+}

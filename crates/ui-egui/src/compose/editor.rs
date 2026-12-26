@@ -1691,6 +1691,8 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                     // cut comes out first, so that one refused (one that would join a picture onto
                     // the signature, #580) puts nothing on the clipboard, and says why.
                     let cut = matches!(event, Event::Cut);
+                    // What a paste elsewhere takes its pictures from: put back when nothing went.
+                    let copied_before = app.session.copied.clone();
                     let copied = if cut && app.services.clipboard.is_some() { app.run("edit.copy", json!({})).ok() } else { None };
                     let copied = copied.filter(|got| {
                         got.get("html").is_some_and(Value::is_string) && got.get("pictures").and_then(Value::as_u64).is_some_and(|n| n > 0)
@@ -1700,6 +1702,9 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                         Some(got) => Ok(got),
                         None => app.run(if cut { "edit.cut" } else { "edit.copy" }, json!({})),
                     };
+                    if got.is_err() {
+                        app.session.copied = copied_before.clone();
+                    }
                     if let Ok(got) = got {
                         let text = got.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
                         let html = got.get("html").and_then(Value::as_str);
@@ -1712,6 +1717,7 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                             (true, Ok(())) => app.run("edit.cut", json!({})).is_ok(),
                             // Said where the refusal of a cut is.
                             (true, Err(_)) => {
+                                app.session.copied = copied_before;
                                 let why = tl_later!("The picture wasn't cut: the clipboard didn't take it");
                                 match app.session.signature_edit {
                                     Some(_) => crate::signatures::refuse(app, why.to_string()),

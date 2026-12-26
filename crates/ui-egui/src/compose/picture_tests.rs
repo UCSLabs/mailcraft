@@ -680,6 +680,26 @@ impl RichClipboard for Refusing {
     }
 }
 
+/// A cut the clipboard didn't take leaves the copy before it there: a paste in another message
+/// still takes its picture from that copy.
+#[test]
+fn a_cut_the_clipboard_refuses_leaves_the_last_copys_pictures_for_a_paste() {
+    let board = PictureBoard::default();
+    let mut h = writing_with(&board);
+    for (n, alt) in [(40, "Other"), (41, "Chart")] {
+        h.state_mut().execute("insert.picture", json!({"data": crate::files::base64_lite::encode(&png(n)), "alt": alt, "at": 0})).unwrap();
+    }
+    h.state_mut().execute("edit.copy", json!({"from": 0, "to": 1})).unwrap();
+    let last = format!("{:?}", h.state().session.copied);
+    h.state_mut().services.clipboard = Some(Box::new(Refusing));
+    h.state_mut().execute("compose.select", json!({"from": 1, "to": 2})).unwrap();
+    h.run_steps(1);
+    h.event(Event::Cut);
+    h.run_steps(2);
+    assert_eq!(plain(&h), format!("{OBJECT}{OBJECT}"), "nothing was cut");
+    assert_eq!(format!("{:?}", h.state().session.copied), last);
+}
+
 #[test]
 fn a_cut_the_clipboard_refuses_keeps_its_picture_and_says_so() {
     let board = PictureBoard::default();

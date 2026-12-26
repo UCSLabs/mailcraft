@@ -2014,3 +2014,29 @@ fn a_draft_showing_as_many_pictures_as_it_may_opens_again_with_its_signatures_lo
     }
     assert_eq!(s.compose.as_ref().unwrap().body.text().pictures().len(), most + 1);
 }
+
+/// Cut and saved, which lets go of it, the open signature's only logo is still pasted back.
+#[test]
+fn a_logo_cut_from_a_signature_is_pasted_back_after_it_is_saved() {
+    let mut s = session();
+    let _ = open_with_logo(&mut s);
+    run(&mut s, "signature.save", json!({}));
+    let cut = run(&mut s, "edit.cut", json!({"from": 0, "to": 1}));
+    run(&mut s, "signature.save", json!({}));
+    assert!(s.signature_edit.as_ref().unwrap().signature.pictures().is_empty());
+    run(&mut s, "edit.paste", json!({"html": cut["html"], "text": cut["text"]}));
+    let shown = open_pictures(&s);
+    assert_eq!(shown.len(), 1);
+    assert_eq!(s.signature_edit.as_ref().unwrap().signature.picture(shown[0]).unwrap().alt, "Lumen Studio logo");
+}
+
+/// Another mailbox opens with no signature of the old one still being edited.
+#[test]
+fn another_mailbox_closes_the_open_signature_and_forgets_the_last_copy() {
+    let mut s = session();
+    let _ = open_with_logo(&mut s);
+    run(&mut s, "edit.copy", json!({"from": 0, "to": 1}));
+    assert_eq!(s.copied.pictures.len(), 1);
+    run(&mut s, "file.new", json!({"discard": true}));
+    assert!(s.signature_edit.is_none() && s.copied.pictures.is_empty());
+}
