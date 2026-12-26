@@ -220,15 +220,29 @@ impl MailApp {
             }
         }
         // The Send/Receive the owner pressed while it was out goes on, with the answer in.
+        // (One that has to ask the owner for a password isn't asked over by the next: the accounts of
+        // those after it wait in line until it has its answer, CodeRabbit on #1270.)
+        let asks = |said: &Value| matches!(said.get("pending").and_then(Value::as_str), Some("password" | "outgoingPassword"));
+        let mut asking: Option<Vec<Id>> = None;
+        let mut in_line: Vec<Id> = Vec::new();
         for mut p in std::mem::take(&mut self.sync_after_secrets) {
+            if let Some(asked_for) = &asking {
+                in_line.extend(self.accounts_of_run(&p).into_iter().filter(|account| !asked_for.contains(account)));
+                continue;
+            }
             if let Some(object) = p.as_object_mut() {
                 object.insert("secretsAsked".into(), Value::Bool(true));
             }
-            if let Err(e) = self.start_sync(&p) {
-                self.browse_keeps_its_turn(&p);
-                self.status(e);
+            match self.start_sync(&p) {
+                Ok(said) if asks(&said) => asking = Some(self.accounts_of_run(&p)),
+                Ok(_) => {}
+                Err(e) => {
+                    in_line.extend(self.browses_without_a_run(&p));
+                    self.status(e);
+                }
             }
         }
+        self.first_in_line(&in_line, false);
     }
 
     /// Whether the store could still say something about what the account needs to sign in that
@@ -263,17 +277,31 @@ impl MailApp {
         p.get("account").and_then(Value::as_u64).map_or_else(|| self.server_accounts(), |account| vec![account])
     }
 
+    /// The accounts of the Send/Receive asked for with `p` whose public folders are still asked for
+    /// and that no run under way reads.
+    pub(crate) fn browses_without_a_run(&self, p: &Value) -> Vec<Id> {
+        let waits =
+            |account: &Id| self.session.public_folders.get(account).is_some_and(|listing| listing.asked) && !self.public_listing_reading(*account);
+        self.accounts_of_run(p).into_iter().filter(waits).collect()
+    }
+
     /// The Send/Receive asked for with `p` couldn't start after all: accounts whose public folders are
-    /// still asked for, and that no run under way reads, get a turn in line, or nothing would read
-    /// them (CodeRabbit on #1270).
+    /// still asked for get a turn in line, or nothing would read them (CodeRabbit on #1270).
     pub(crate) fn browse_keeps_its_turn(&mut self, p: &Value) {
+        let quiet = p.get("quiet").and_then(Value::as_bool).unwrap_or(false);
+        self.first_in_line(&self.browses_without_a_run(p), quiet);
+    }
+
+    /// Put `accounts` first in line, in their order.
+    fn first_in_line(&mut self, accounts: &[Id], quiet: bool) {
         if self.data_removed {
             return;
         }
-        let quiet = p.get("quiet").and_then(Value::as_bool).unwrap_or(false);
-        for account in self.accounts_of_run(p).into_iter().rev() {
-            if self.session.public_folders.get(&account).is_some_and(|listing| listing.asked) && !self.public_listing_reading(account) {
-                self.session.driver.round.put_back(account, quiet);
+        // (Each goes to the front, so the last put back is first: from the end. One named twice counts
+        // where it is named first.)
+        for (at, account) in accounts.iter().enumerate().rev() {
+            if !accounts.iter().take(at).any(|earlier| earlier == account) {
+                self.session.driver.round.put_back(*account, quiet);
             }
         }
     }
