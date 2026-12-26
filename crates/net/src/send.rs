@@ -12,7 +12,7 @@ use mailcraft_proto::smtp::Smtp;
 
 use crate::transport::{self, Patience, Service, Stream};
 use crate::{NetError, not_signed_in};
-use mailcraft_i18n::{Arg, said};
+use mailcraft_i18n::{Arg, Text, said};
 
 /// What the client calls itself in EHLO on a connection that isn't encrypted yet, and when the
 /// account's address gives no name to use: an address literal that says nothing about the owner
@@ -42,6 +42,10 @@ impl Envelope {
         if mailcraft_mime_model::encryption_missing(message) {
             return Err(NetError::Config(said!("it was to be Encrypted and wasn't, so it wasn't sent")));
         }
+        // Before the account's own trouble: what is wrong with the message is wrong whoever sends it.
+        if let Some(why) = unsendable(message) {
+            return Err(NetError::Config(why));
+        }
         let from = match account.sender_address(&message.from.email) {
             Some(sender) => sender.email.trim(),
             None => account.email.trim(),
@@ -58,19 +62,9 @@ impl Envelope {
             if email.is_empty() {
                 continue;
             }
-            // Leaving someone out silently would be worse than not sending.
-            if !is_address(email) {
-                return Err(NetError::Config(said!("\"{address}\" isn't an address mail can be sent to", address = shown(email))));
-            }
             if !recipients.iter().any(|r| r.eq_ignore_ascii_case(email)) {
                 recipients.push(email.to_string());
             }
-        }
-        // (A message to Bcc recipients alone has no message but theirs: nobody is left for this one,
-        // and `deliver_all` sends none.)
-        let theirs_alone = !message.blind_copies.is_empty() || !message.blind_sent.is_empty();
-        if recipients.is_empty() && !theirs_alone {
-            return Err(NetError::Config(said!("the message has no recipients")));
         }
         Ok(Envelope { from: from.to_string(), recipients })
     }
@@ -83,6 +77,27 @@ impl Envelope {
         }
         Ok(Envelope { from: self.from.clone(), recipients: vec![to.to_string()] })
     }
+}
+
+/// Why `message` can't go however often it is tried: a recipient, on any line, that isn't an
+/// address MailCraft can give an SMTP server, or nobody to send it to. Only changing the message
+/// puts that right, so a run holds it in the Outbox (#1686).
+pub(crate) fn unsendable(message: &Message) -> Option<Text> {
+    // (A message to Bcc recipients alone has no message but theirs: nobody is left for this one,
+    // and `deliver_all` sends none.)
+    let mut anyone = !message.blind_copies.is_empty() || !message.blind_sent.is_empty();
+    for address in message.recipients() {
+        let email = address.email.trim();
+        if email.is_empty() {
+            continue;
+        }
+        // Leaving someone out silently would be worse than not sending.
+        if !is_address(email) {
+            return Some(said!("\"{address}\" isn't an address mail can be sent to", address = shown(email)));
+        }
+        anyone = true;
+    }
+    (!anyone).then(|| said!("the message has no recipients"))
 }
 
 /// `local@domain` in visible ASCII, safe to put on an SMTP command line.

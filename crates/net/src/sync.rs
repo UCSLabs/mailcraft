@@ -602,12 +602,15 @@ fn send_outbox(run: &mut Run, host: Host) -> Vec<Message> {
                 run.note_auth_error(&e);
                 // Refused for good (5xx): held in the Outbox with why, never tried again by itself,
                 // so that it is said once (#2347). A refusal to try again later (4xx) is retried.
-                if crate::send::refused_for_good(&smtp, &request.account, &e) {
-                    run.out.refused.push((message.id, e.said().to_string()));
+                // One that can't go as it is, found before anything of it went, is held too (#1686).
+                let for_good =
+                    crate::send::unsendable(&message).or_else(|| crate::send::refused_for_good(&smtp, &request.account, &e).then(|| e.said()));
+                if let Some(why) = for_good {
+                    run.out.refused.push((message.id, why.to_string()));
                     run.out.problem(said!(
                         "Couldn't send '{subject}': {why}. It is held in the Outbox.",
                         subject = subject_said(&message),
-                        why = Arg::said(e.said())
+                        why = Arg::said(why)
                     ));
                     continue;
                 }

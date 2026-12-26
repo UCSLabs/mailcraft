@@ -1007,7 +1007,8 @@ pub struct SyncResult {
     pub unsigned: Vec<crate::signing::Unsigned>,
     /// Outbox messages the outgoing server refused for good (a 5xx reply to the message, RFC 5321
     /// §4.2.1), with what it said (#2347): not sent, and held in the Outbox with why, as the
-    /// same message sent again would be refused again. The run told the owner already.
+    /// same message sent again would be refused again. So are those that can't go as they are, a
+    /// recipient that isn't an address among them, with why (#1686). The run told the owner already.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub refused: Vec<(Id, String)>,
     /// What became of [`SyncRequest::ops`]. An op that isn't here failed (see `errors`) or wasn't
