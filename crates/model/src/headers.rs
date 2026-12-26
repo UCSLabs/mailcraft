@@ -378,6 +378,13 @@ impl Message {
         self.header(name).is_some()
     }
 
+    /// Whether a `Received` line stays on the message: a server that took it in, or passed it on,
+    /// wrote one (RFC 5322, 3.6.7). Of mail read before the topmost stayed
+    /// ([`Message::hops_kept`]) only Exchange Online's did, so `false` says nothing there.
+    pub fn keeps_a_hop(&self) -> bool {
+        self.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("Received"))
+    }
+
     /// Take every header line named `name` off the message (a name that stays on it). The block's
     /// lines keep their places among the rest: with the block kept outside memory, what was taken
     /// leaves an empty line ([`REMOVED`]) in its place, never written out.

@@ -288,6 +288,9 @@ mod thread_ids;
 pub mod todo;
 #[cfg(test)]
 mod todo_tests;
+mod unmarked_drafts;
+#[cfg(test)]
+mod unmarked_drafts_tests;
 pub mod unsubscribe;
 #[cfg(test)]
 mod unsubscribe_tests;

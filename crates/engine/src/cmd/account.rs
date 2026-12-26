@@ -2267,7 +2267,7 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
             run.problems = true;
         }
     }
-    let (counts, sent) = if result.has_news() { take_in_news(s, account, &mut result) } else { (Counts::default(), 0) };
+    let (mut counts, sent) = if result.has_news() { take_in_news(s, account, &mut result) } else { (Counts::default(), 0) };
     // A reading that wasn't taken in (the folder it was worked out against is gone) read nothing.
     for remote in &counts.unapplied {
         if run.unfinished.len() < mailcraft_model::sync::MAX_LISTED_FOLDERS {
@@ -2298,6 +2298,14 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
         }
         run.notices.extend(said.iter().cloned());
         result.errors.extend(said);
+    }
+    // What lies in Drafts without the server's mark is a draft (#3246).
+    if !partial {
+        let drafts = super::unmarked_drafts::settle(&mut s.mailbox, account);
+        if drafts > 0 {
+            counts.updated += drafts;
+            s.mailbox_changed();
+        }
     }
     // Looking at a folder says which of how many it is.
     let folders = result.step.as_ref().filter(|step| step.stage == SyncStage::Checking).map(|step| (step.done, step.total));
@@ -4118,9 +4126,12 @@ fn take_in(
             m.returned -= 1;
         }
     }
+    // In Drafts, one the server doesn't mark is a draft all the same (#3246).
+    let drafts = super::unmarked_drafts::folder(mb, account) == Some(folder);
     for theirs in &delta.flags {
         if let Some(id) = on_server.by_uid.get(&(folder, theirs.uid)) {
-            counts.updated += usize::from(merge_flags(mb, *id, *theirs));
+            let unmarked = drafts && mb.message(*id).is_some_and(|m| super::unmarked_drafts::is_draft(mb, m));
+            counts.updated += usize::from(merge_flags(mb, *id, RemoteFlags { draft: theirs.draft || unmarked, ..*theirs }));
         }
     }
     // Mail downloaded again to be read anew (#650); a mailbox numbered anew has no UID to find it by.
@@ -4158,6 +4169,7 @@ fn take_in(
         if uid != 0 && (on_server.by_uid.contains_key(&(folder, uid)) || on_server.leaving.contains(&(folder, uid))) {
             continue;
         }
+        m.draft |= drafts && super::unmarked_drafts::is_draft(mb, &m);
         // Gmail's labels of it, cleaned again: a result can say anything (#1153).
         m.gmail_labels = mailcraft_model::gmail::tidy_labels(&m.gmail_labels);
         if let Some(id) = matched(mb, on_server, folder, &m) {

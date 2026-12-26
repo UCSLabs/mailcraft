@@ -162,6 +162,8 @@ pub fn apply_imap_fetch(s: &mut Session, mut result: GraphFetchResult) -> CmdRes
     s.took_whole(&taken);
     s.graph_unfetchable.extend(result.failed.iter().chain(&result.missing).take(1_000).map(|id| (account, id.clone())));
     if !taken.is_empty() {
+        // (One in Drafts can be told for a draft now that all of it is here, #3246.)
+        super::unmarked_drafts::settle(&mut s.mailbox, account);
         s.mailbox_changed();
     }
     let now = s.now();
