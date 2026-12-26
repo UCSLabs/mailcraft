@@ -274,6 +274,8 @@ pub(crate) const NAMING_PARAMS: &[&str] = &[
     "addresses",
     "sender",
     "domain",
+    // The domains of the owner's organisation, as mail.organisation answers them.
+    "domains",
     "entry",
     "safe",
     "blocked",

@@ -1278,6 +1278,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     });
     // (Whose Favorites the folder pane shows, for an account that signs in with Microsoft.)
     crate::favorites_sync::options(app, ui, t);
+    crate::organisation::options(app, ui, t);
     section(ui, tl!("Spelling"), t);
     spelling_options(app, ui, t);
     // Where the system can show them (not in the browser).

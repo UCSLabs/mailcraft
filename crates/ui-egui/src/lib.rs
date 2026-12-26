@@ -294,6 +294,7 @@ mod opened_message;
 #[cfg(test)]
 mod opened_message_tests;
 pub mod opening;
+mod organisation;
 pub mod out_of_sight;
 #[cfg(test)]
 mod out_of_sight_tests;
@@ -2163,6 +2164,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         r#"{"value"?: bool (default: toggle)} — on (the default): pictures from the web, and sender images, are kept on disk for up to 30 days; off: nothing is written to disk; held in memory only while the program runs, and fetched again when next needed, so their server may see more openings. What is already kept stays until Clear Downloaded Pictures"#,
     ),
     (
+        "ui.readOrganisation",
+        "Read Your Organisation from the Server",
+        "File › Options",
+        r#"{"account"?: number (default: every Exchange server account)} -- asks the account's Exchange server again what else its mailbox takes mail at (the proxy addresses of its own entry in the Offline Address Book, else a look-up of its own address), at once, or once a download under way has come; an `account` that names no Exchange server account is refused: those addresses count as the owner's own, and their domains as the organisation's, for the External tag and the send warnings (mail.organisation). Not while working offline"#,
+    ),
+    (
         "ui.senderImages",
         "Show Sender Images",
         "File › Options",
@@ -2868,6 +2875,9 @@ pub struct MailApp {
     /// The whole address lists of Exchange server accounts, downloaded from their Offline Address
     /// Books for People's Address Book: in memory while the program runs, never written (#1393).
     pub(crate) address_lists: Vec<address_book::HeldList>,
+    /// The Exchange server accounts whose server the owner asked to say again what else their
+    /// mailbox takes mail at (`ui.readOrganisation`): their address list is downloaded at once.
+    pub(crate) organisation_asked: Vec<address_book::OrganisationAsk>,
     /// What this run knows of new versions ([`updates`]).
     pub(crate) updates: updates::Updates,
     /// The desktop alerts shown, and the mailbox as the last Send/Receive found it ([`alerts`]).
@@ -3126,6 +3136,7 @@ impl MailApp {
             resolving: None,
             address_book: None,
             address_lists: Vec::new(),
+            organisation_asked: Vec::new(),
             updates: Default::default(),
             alerts: Default::default(),
             opening: None,
@@ -4529,7 +4540,8 @@ impl MailApp {
                     .or_else(|| attachment_open::ui_command(self, id, p))
                     .or_else(|| nav::ui_command(self, id, p))
                     .or_else(|| report_problem::ui_command(self, id, p))
-                    .or_else(|| sender_images::ui_command(self, id, p));
+                    .or_else(|| sender_images::ui_command(self, id, p))
+                    .or_else(|| organisation::ui_command(self, id, p));
             }
         })
     }
@@ -5937,6 +5949,8 @@ impl MailApp {
             // (Typed for the old mailbox's accounts, whose ids another mailbox may reuse.)
             self.client_secrets.clear();
             self.ews_refused.clear();
+            // (Read from server pressed for the old mailbox's accounts, whose ids another may reuse.)
+            self.organisation_asked.clear();
             self.jmap_send_asks.clear();
             self.ews_ask_again = None;
             self.password_ask_again = None;

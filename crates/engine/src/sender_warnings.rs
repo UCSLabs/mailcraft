@@ -53,8 +53,11 @@ struct Known {
     /// against it is worked out again.
     generation: u64,
     /// The owner's accounts as they were last read (address, name, shared), each followed by
-    /// its aliases under the owner's name on it (not its send-as addresses, #1313) ([`FactsBuilder::accounts`]).
+    /// its aliases under the owner's name on it (not its send-as addresses, #1313), then what its
+    /// server says its mailbox takes mail at ([`FactsBuilder::accounts`]).
     accounts: Vec<(String, String, bool)>,
+    /// The domains the owner added to their organisation, as they were last read.
+    organisation_domains: Vec<String>,
 }
 
 impl Known {
@@ -78,10 +81,15 @@ impl Known {
             .flat_map(|a| {
                 let own = std::iter::once((a.email.trim().to_lowercase(), a.display_name.clone(), a.is_shared()));
                 own.chain(a.aliases().map(|s| (s.email.trim().to_lowercase(), a.display_name.clone(), false)))
+                    .chain(a.server_addresses().map(|address| (address.trim().to_lowercase(), a.display_name.clone(), a.is_shared())))
             })
             .collect();
         if accounts != self.accounts {
             self.accounts = accounts;
+            self.changed();
+        }
+        if mailbox.organisation_domains != self.organisation_domains {
+            self.organisation_domains = mailbox.organisation_domains.clone();
             self.changed();
         }
         let same = self.contacts.len() == mailbox.contacts.len()
@@ -250,8 +258,9 @@ impl SenderChecks {
             return facts.clone();
         }
         let known = &self.known;
-        let mut b =
-            FactsBuilder::default().accounts_by(known.accounts.iter().map(|(address, name, shared)| (address.as_str(), name.as_str(), *shared)));
+        let mut b = FactsBuilder::default()
+            .accounts_by(known.accounts.iter().map(|(address, name, shared)| (address.as_str(), name.as_str(), *shared)))
+            .organisation_domains(known.organisation_domains.iter().map(String::as_str));
         for (address, name) in &known.contact_names {
             b.known(address, name);
         }

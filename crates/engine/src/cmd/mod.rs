@@ -192,6 +192,7 @@ mod offline_tests;
 mod open_conversation_tests;
 #[cfg(test)]
 mod opened_file_tests;
+pub mod organisation;
 #[cfg(test)]
 mod outgoing_own_sign_in_tests;
 #[cfg(test)]
@@ -362,6 +363,7 @@ pub fn registry() -> Registry {
     v.extend(signing::specs());
     v.extend(encrypting::specs());
     v.extend(senders::specs());
+    v.extend(organisation::specs());
     v.extend(graph_mail::specs());
     v.extend(imap_fetch::specs());
     v.extend(jmap_mail::specs());
