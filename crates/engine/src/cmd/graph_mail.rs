@@ -290,7 +290,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     let account = p::id(v, "account")
         .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind == AccountKind::Microsoft).map(|a| a.id))
         .ok_or_else(|| fail("no account is kept in step through Microsoft Graph"))?;
-    super::graph_send::hold_kept_encrypted(s, account);
+    super::graph_send::hold_what_cannot_go(s, account);
     serde_json::to_value(graph_mail_request_noted(s, account)?).map_err(|e| fail(e.to_string()))
 }
 

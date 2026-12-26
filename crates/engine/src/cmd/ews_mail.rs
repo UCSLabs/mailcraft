@@ -304,7 +304,7 @@ pub fn ews_push_request(s: &Session, account: Id) -> Option<EwsMailRequest> {
 
 fn request(s: &mut Session, v: &Value) -> CmdResult {
     let account = named_account(s, v)?;
-    super::graph_send::hold_kept_encrypted(s, account);
+    super::graph_send::hold_what_cannot_go(s, account);
     let push_only = p::bool(v, "pushOnly").unwrap_or(false);
     let mut request = if push_only {
         ews_push_request(s, account).ok_or_else(|| fail("the folders of this account haven't been read yet"))?

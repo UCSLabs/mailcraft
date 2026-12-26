@@ -30619,7 +30619,7 @@ msgid "the mailbox wasn't opened"
 msgstr "メールボックスが開かれていません"
 
 #. what a command says
-#: crates/engine/src/cmd/graph_send.rs
+#: crates/engine/src/cmd/graph_send.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "the message as it was kept can't be read just now, so it stays held"
 msgstr "保存されたメッセージを今は読み取れないため、保留のままです"

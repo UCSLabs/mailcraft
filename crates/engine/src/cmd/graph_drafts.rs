@@ -28,17 +28,14 @@ pub fn draft_changes(s: &Session, account: Id, limit: usize) -> (Vec<DraftUp>, u
     waiting.sort_by_key(|m| m.id);
     let count = waiting.len();
     // Compared and sent whole: a draft's body and files kept on disk (R6.1) are read for it, so
-    // that it neither looks changed nor goes up empty. One that can't be read waits for the next run.
+    // that it neither looks changed nor goes up empty. One that can't be read waits for the next
+    // run: what it says in place of its text never goes over what the server has.
+    // (Counted once read, so that those never take the place of one that can go.)
     let ups = waiting
         .into_iter()
+        .filter_map(|m| s.loaded_to_send(m.id).inspect_err(|e| log::warn!("draft {} waits to go up: {e}", m.id)).ok())
         .take(limit)
-        .filter_map(|m| match s.loaded_message(m.id) {
-            Ok(m) => draft_up(&m),
-            Err(e) => {
-                log::warn!("draft {} waits to go up: {e}", m.id);
-                None
-            }
-        })
+        .filter_map(|m| draft_up(&m))
         .collect();
     (ups, count)
 }
