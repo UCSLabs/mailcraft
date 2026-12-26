@@ -14529,8 +14529,8 @@ msgstr "רק אם הספק מסר כזה"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."
-msgstr "יש להשאיר את הכתובת בדומיין המותאם אישית רק אם שתי הכתובות הן כינויים של אותה תיבת דואר ב־Microsoft."
+msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
+msgstr "יש להשאיר את הכתובת שהוקלדה רק אם שתי הכתובות הן כינויים של אותה תיבת דואר ב־Microsoft."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs

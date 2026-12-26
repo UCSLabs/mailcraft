@@ -14506,8 +14506,8 @@ msgstr "Csak ha a szolgáltató adott ilyet"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."
-msgstr "Csak akkor tartsa meg az egyedi domain címét, ha mindkét cím azonos Microsoft postafiók álneve."
+msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
+msgstr "Csak akkor tartsa meg a beírt címet, ha mindkét cím azonos Microsoft postafiók álneve."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs

@@ -14551,8 +14551,8 @@ msgstr "Doar dacă furnizorul v-a dat unul"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."
-msgstr "Păstrați adresa cu domeniu personalizat doar dacă ambele adrese sunt aliasuri ale aceleiași cutii poștale Microsoft."
+msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
+msgstr "Păstrați adresa introdusă doar dacă ambele adrese sunt aliasuri ale aceleiași cutii poștale Microsoft."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs

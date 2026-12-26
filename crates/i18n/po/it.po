@@ -14506,8 +14506,8 @@ msgstr "Solo se il tuo provider ne ha fornito uno"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
-msgid "Only keep your custom-domain address if both addresses are aliases of the same Microsoft mailbox."
-msgstr "Mantieni l'indirizzo del tuo dominio personalizzato solo se entrambi gli indirizzi sono alias della stessa casella Microsoft."
+msgid "Only keep the address you typed if both addresses are aliases of the same Microsoft mailbox."
+msgstr "Mantieni l'indirizzo che hai digitato solo se entrambi gli indirizzi sono alias della stessa casella Microsoft."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
