@@ -7060,12 +7060,10 @@ pub(crate) mod rules {
     /// account is Microsoft's and not a personal one (by its directory, or by its address, as Open
     /// Shared Calendar tells), and somebody it forwards to has an address of another domain.
     fn outside_the_organisation(s: &Session, account: Id, acts: &[Act]) -> bool {
-        use mailcraft_model::Directory;
         let Some(a) = s.mailbox.account(account).filter(|a| a.kind == mailcraft_model::AccountKind::Microsoft) else { return false };
         let domain = |address: &str| address.rsplit_once('@').map(|(_, d)| d.trim().to_ascii_lowercase());
         let Some(own) = domain(&a.email) else { return false };
-        let personal = a.oauth.as_ref().is_some_and(|o| o.directory == Directory::Personal || Directory::of_tenant(&o.tenant) == Directory::Personal)
-            || mailcraft_model::provider::by_domain(&own).is_some_and(|preset| preset.service == "Outlook.com");
+        let personal = a.oauth.as_ref().is_some_and(|o| o.is_personal(&a.email));
         !personal && acts.iter().filter(|x| x.kind.forwards()).flat_map(Act::addresses).any(|to| domain(&to).as_deref() != Some(own.as_str()))
     }
 
