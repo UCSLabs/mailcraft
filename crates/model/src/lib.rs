@@ -290,6 +290,8 @@ mod send_warnings_tests;
 #[cfg(test)]
 mod sender_warnings_tests;
 #[cfg(test)]
+mod shown_hidden_tests;
+#[cfg(test)]
 mod shown_ids_tokenizer_tests;
 #[cfg(test)]
 mod shown_tests;

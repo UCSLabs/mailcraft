@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use mailcraft_model::search::Query;
+use mailcraft_model::search::{Query, Read};
 use mailcraft_model::shown::ShownBudget;
 use mailcraft_model::{FlagStatus, FolderKind, Id, Importance, Message, SearchFavorite, ThreadIndex, ThreadKey};
 use mailcraft_time::{Date, DateGroup, Timestamp};
@@ -574,10 +574,8 @@ pub(crate) fn listing(
                         m,
                         offset,
                         |_| None,
-                        || {
-                            (m.body.html.is_none() && !m.body_is_kept())
-                                .then(|| m.shown_within(&mut ShownBudget::none()).map(|shown| shown.text))
-                                .flatten()
+                        |need| {
+                            if m.body.html.is_none() && !m.body_is_kept() { Read::within(m, need, &mut ShownBudget::none()) } else { Read::default() }
                         },
                     ),
                 }
@@ -593,7 +591,7 @@ pub(crate) fn listing(
     for i in costly {
         let Some((m, hit)) = judged.get_mut(i) else { continue };
         let m: &Message = m;
-        *hit = query.matches_within(m, offset, |_| None, || (!m.body_is_kept()).then(|| m.shown_within(budget).map(|shown| shown.text)).flatten());
+        *hit = query.matches_within(m, offset, |_| None, |need| if m.body_is_kept() { Read::default() } else { Read::within(m, need, budget) });
     }
     let mut unsearched = 0usize;
     let mut shown: Vec<&Message> = judged
