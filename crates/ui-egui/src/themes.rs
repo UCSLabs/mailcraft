@@ -178,6 +178,16 @@ pub(crate) fn command(app: &mut MailApp, id: &str, p: &Value) -> Option<Result<V
     })
 }
 
+/// The owner's theme that the command `id` would replace or remove, when there is one.
+pub(crate) fn reached<'a>(app: &'a MailApp, id: &str, p: &Value) -> Option<&'a ThemeFile> {
+    let own = |name: &str| app.ui.themes.iter().find(|t| t.is_named(name));
+    match id {
+        "ui.removeTheme" => own(p.get("name")?.as_str()?),
+        "ui.importTheme" => own(ThemeFile::from_value(p.get("theme")?).ok()?.name()),
+        _ => None,
+    }
+}
+
 /// Keep a theme that was read, in place of the owner's own of that name, and use it.
 fn add(app: &mut MailApp, read: Result<ThemeFile, Refused>) -> Result<Value, String> {
     let theme = read.map_err(why)?;

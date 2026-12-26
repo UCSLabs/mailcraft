@@ -63,6 +63,9 @@ pub struct Asking {
     shown: agent::bind::Shown,
     /// And the windows as it saw them (AU3-20).
     windows: crate::windows::Seen,
+    /// The owner's theme that it would replace or remove, as it was: a yes is for that one, or for
+    /// there being none (#1203).
+    theme: Option<mailcraft_model::theme_file::ThemeFile>,
 }
 
 /// The owner's answer to an agent's question.
@@ -194,6 +197,7 @@ fn queue(
     let also = agent::also(&app.session, id, &params, class);
     let (taken, items) = undo_takes(app, id);
     let steps = app.session.undo_steps_moved();
+    let theme = crate::themes::reached(app, id, &params).cloned();
     let recipients = if id == "compose.send" { crate::send_warnings::snapshot(app, &params) } else { Value::Null };
     app.asking.push_back(Asking {
         id: id.to_string(),
@@ -213,6 +217,7 @@ fn queue(
         warnings,
         shown,
         windows: crate::windows::seen(app),
+        theme,
     });
     Outcome::Pending
 }
@@ -444,6 +449,8 @@ pub fn answer_with(app: &mut MailApp, said: Answer) {
         // window, what it names, and the windows, as they were.
         let reach = if crate::windows::seen(app) != a.windows {
             Err(format!("the windows `{}` was asked about have changed since the owner was asked: nothing was done. Ask the owner again", a.id))
+        } else if crate::themes::reached(app, &a.id, &params) != a.theme.as_ref() {
+            Err(format!("the theme `{}` was asked about has changed since the owner was asked: nothing was done. Ask the owner again", a.id))
         } else {
             a.shown.check(&app.session, &a.id, &params)
         };

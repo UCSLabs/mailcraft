@@ -744,3 +744,42 @@ fn a_yes_that_clears_the_user_name_does_not_reach_another_address() {
     assert!(r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains("changed since the owner was asked")), "{r}");
     assert_eq!(a.session.mailbox.account(account).unwrap().dav.as_ref().unwrap().username, "bo");
 }
+
+/// A yes about a theme is for the owner's theme of that name as it was when they were asked, or
+/// for there being none (#1203).
+#[test]
+fn a_yes_about_a_theme_is_for_the_theme_there_was() {
+    let theme = |name: &str, accent: &str| json!({"theme": {"mailcraftTheme": 1, "name": name, "base": "dark", "colors": {"accent": accent}}});
+    let (first, second) = (theme("Dusk", "#E0A458"), theme("Dusk", "#88CCAA"));
+    let kept = |a: &MailApp| a.ui.themes.iter().map(|t| t.to_value()).collect::<Vec<_>>();
+    // Two questions at once, both answered yes: whether the second still does what it asked.
+    let both = |there: &[&Value], one: (&str, &Value), two: (&str, &Value)| {
+        let mut a = app();
+        for t in there {
+            a.execute("ui.importTheme", (*t).clone()).unwrap();
+        }
+        let (_, rx1) = agent(&mut a, one.0, one.1.clone());
+        let (_, rx2) = agent(&mut a, two.0, two.1.clone());
+        assert_eq!(a.asking.len(), 2);
+        answer(&mut a, true);
+        assert_eq!(rx1.try_recv().unwrap()["ok"], true);
+        answer(&mut a, true);
+        let r = rx2.try_recv().unwrap();
+        let refused = r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains("changed since the owner was asked"));
+        assert!(refused || r["ok"] == true, "{r}");
+        (!refused, kept(&a))
+    };
+    let dusk = json!({"name": "dusk"});
+    let other = theme("Other", "#88CCAA");
+
+    // Replaced meanwhile: the one that took its place stays.
+    assert_eq!(both(&[&first], ("ui.importTheme", &second), ("ui.removeTheme", &dusk)), (false, vec![second["theme"].clone()]));
+    // Added meanwhile: the second would now replace a theme the question said nothing of.
+    assert_eq!(both(&[], ("ui.importTheme", &first), ("ui.importTheme", &second)), (false, vec![first["theme"].clone()]));
+    // Another theme that came or went is no change to this one.
+    assert_eq!(both(&[&first], ("ui.importTheme", &other), ("ui.removeTheme", &dusk)), (true, vec![other["theme"].clone()]));
+    assert_eq!(
+        both(&[&first, &other], ("ui.removeTheme", &json!({"name": "Other"})), ("ui.importTheme", &second)),
+        (true, vec![second["theme"].clone()])
+    );
+}
