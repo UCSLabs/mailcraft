@@ -200,6 +200,29 @@ fn each_way_of_forwarding_is_made_as_rules_add_takes_it_and_comes_back_to_the_pa
     }
 }
 
+#[test]
+fn a_rule_that_forwarded_and_was_refused_goes_to_the_server_when_the_box_is_ticked_after_the_forwarding_is_taken_out() {
+    for tick in [true, false] {
+        let mut s = Session::at(Mailbox::with_local_account("", ""), NOW, 0);
+        let noor = s.run("account.add", &json!({"email": NOOR, "kind": "microsoft"})).unwrap()["id"].as_u64().unwrap();
+        let made = json!({"name": "Books", "account": noor, "conditions": [{"type": "subjectContains", "value": "invoice"}],
+            "actions": [{"type": "forwardTo", "value": "books@example.org"}]});
+        let id = s.run("rules.add", &made).unwrap()["id"].as_u64().unwrap();
+        // The server refused it, so it is kept on this computer, as `sync.apply` keeps one.
+        let r = s.mailbox.rules.iter_mut().find(|r| r.id == id).unwrap();
+        (r.keep, r.refused) = (Keep::Here, "it was refused".into());
+        let mut f = RulesForm::new(&s, &json!({"edit": id}));
+        assert!(f.is_editing() && !f.server);
+        f.acts = vec![Act { kind: Do::MarkRead, ..f.fresh_action() }];
+        f.server = tick;
+        let (command, params) = f.saved(Some(&(NOOR.to_string(), None)));
+        assert_eq!((command, params.get("server")), ("rules.edit", tick.then_some(&json!(true))), "{tick}");
+        s.run(command, &params).unwrap();
+        let r = s.mailbox.rules.iter().find(|r| r.id == id).unwrap();
+        assert_eq!(r.keep, if tick { Keep::Server } else { Keep::Here }, "{tick}");
+    }
+}
+
 /// The rule page forwarding a work account's invoices out of its organisation, and the menu of
 /// what an action does on an account whose rules stay on this computer, in light and dark, as PNG
 /// files to look at:

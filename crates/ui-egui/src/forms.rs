@@ -6064,6 +6064,12 @@ pub(crate) mod rules {
             self.focus = true;
             self.error.clear();
             self.opened = self.command().1;
+            // Where it was kept, as it was: one that forwards and that the server refused is kept
+            // here, though its command says the server's (#566), so that a tick of the box after
+            // the forwarding is taken out is saved.
+            if let Some(map) = self.opened.as_object_mut().filter(|_| self.account != 0) {
+                map.insert("server".into(), json!(self.server));
+            }
         }
 
         /// The builder's conditions, exceptions and actions for `rule`, or `None` when it can't
