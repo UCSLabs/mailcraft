@@ -265,6 +265,10 @@ pub struct ScriptChange<'a> {
     pub last_written: Option<&'a str>,
     /// Make it the active script, unless another one is.
     pub activate: bool,
+    /// Leave the server with no active script once it is written, if it is the active one: it
+    /// holds nothing to run (the replies are off), and a server's default script, which runs
+    /// only while the owner has no active one, runs again (#2107). Another active script stays.
+    pub deactivate: bool,
 }
 
 /// What [`write`] did.
@@ -358,6 +362,9 @@ pub(crate) fn read_with(
 /// SETACTIVE isn't conditional either, so one made active in the one round trip between that
 /// listing and SETACTIVE is still made inactive; it stays on the server, and can be made active
 /// again.
+///
+/// A script that is to run nothing ([`ScriptChange::deactivate`]) is written and then, if it is
+/// the active one, switched off: it stays on the server with what it keeps.
 pub fn write(account: &Account, server: &Server, secret: &str, change: &ScriptChange<'_>) -> Result<Written, SieveError> {
     write_with(account, server, secret, change, &Patience::default(), None)
 }
@@ -387,6 +394,11 @@ pub(crate) fn write_with(
         // the active script, and whether ours is to be made active.
         let written = match sieve.list_scripts()?.into_iter().find(|s| s.active) {
             Some(other) if other.name != change.name && change.activate => Written::AnotherActive { active: other.name, warnings },
+            // (`SETACTIVE ""` isn't conditional either: see [`deactivate`].)
+            Some(ours) if ours.name == change.name && change.deactivate && !change.activate => {
+                sieve.deactivate()?;
+                Written::Done { active: false, warnings }
+            }
             Some(other) => Written::Done { active: other.name == change.name, warnings },
             None if change.activate => {
                 sieve.set_active(change.name)?;

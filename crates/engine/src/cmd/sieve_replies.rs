@@ -182,7 +182,9 @@ pub(super) fn set(s: &Session, account: Id, status: AutoReplyStatus, audience: O
     let last_written = if sieve.changed_elsewhere { sieve.now.clone() } else { a.sieve_digest().map(str::to_string) };
     Ok(json!({
         "account": account,
-        "sieve": {"name": SCRIPT_NAME, "text": text, "lastWritten": last_written, "activate": activate},
+        // A script that runs nothing isn't left the active one (#2107): a server's default script
+        // runs only while the owner has none.
+        "sieve": {"name": SCRIPT_NAME, "text": text, "lastWritten": last_written, "activate": activate, "deactivate": !activate},
         "pending": "automaticReplies",
     }))
 }

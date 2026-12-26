@@ -75,7 +75,7 @@ fn a_change_says_which_script_to_write_and_its_digest_is_kept_once_written() {
     assert_eq!(change["pending"], "automaticReplies");
     assert_eq!(change["sieve"]["name"], SCRIPT_NAME);
     assert_eq!(change["sieve"]["lastWritten"], Value::Null);
-    assert_eq!(change["sieve"]["activate"], true);
+    assert_eq!((&change["sieve"]["activate"], &change["sieve"]["deactivate"]), (&json!(true), &json!(false)));
     let text = change["sieve"]["text"].as_str().unwrap().to_string();
     let vacation = read_vacation(&text).unwrap();
     assert_eq!((vacation.internal.as_str(), vacation.external.as_str()), ("Back Monday.", "Away\"; discard;"));
@@ -93,7 +93,8 @@ fn a_change_says_which_script_to_write_and_its_digest_is_kept_once_written() {
     // The next change names it.
     let change = run(&mut s, "account.setAutomaticReplies", json!({"account": account, "status": "disabled"}));
     assert_eq!(change["sieve"]["lastWritten"], digest(&text));
-    assert_eq!(change["sieve"]["activate"], false);
+    // Off, the script runs nothing: it isn't left the active one (#2107).
+    assert_eq!((&change["sieve"]["activate"], &change["sieve"]["deactivate"]), (&json!(false), &json!(true)));
     // What isn't given stays as the server has it.
     let off = read_vacation(change["sieve"]["text"].as_str().unwrap()).unwrap();
     assert_eq!(off.status, mailcraft_model::auto_replies::AutoReplyStatus::Disabled);

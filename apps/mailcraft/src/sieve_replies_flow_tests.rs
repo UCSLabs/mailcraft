@@ -95,8 +95,20 @@ fn replies_are_read_written_and_read_back_through_the_fake_server() {
     app.execute("account.setAutomaticReplies", json!({"account": account, "status": "disabled"})).unwrap();
     app.poll_sieve();
     let off = fake.world().script(SCRIPT_NAME).unwrap().to_string();
-    assert_eq!(read_vacation(&off).unwrap().status, AutoReplyStatus::Disabled);
+    let kept = read_vacation(&off).unwrap();
+    assert_eq!(kept.status, AutoReplyStatus::Disabled);
     assert_eq!(app.status_msg.as_ref().map(|(s, _)| s.as_str()), Some("Automatic replies are off"));
+    // It runs nothing, so it isn't left the active script (a server's default one runs again),
+    // and it keeps the texts for the next time (#2107).
+    assert_eq!(fake.world().active, None);
+    assert_eq!((kept.internal.as_str(), kept.external.as_str()), ("Back on Monday.", "Away\"; discard;"));
+    assert_eq!(app.sieve_line(account), "Automatic replies: off");
+    // On again without typing them anew: the replies there were, and the script active.
+    app.execute("account.setAutomaticReplies", json!({"account": account, "status": "alwaysEnabled"})).unwrap();
+    app.poll_sieve();
+    let again = read_vacation(fake.world().script(SCRIPT_NAME).unwrap()).unwrap();
+    assert_eq!((again.internal.as_str(), again.external.as_str()), ("Back on Monday.", "Away\"; discard;"));
+    assert_eq!(fake.world().active.as_deref(), Some(SCRIPT_NAME));
 }
 
 #[test]
@@ -209,6 +221,7 @@ fn a_refused_write_still_brings_what_the_server_has() {
         text: "require \"vacation\";\r\nvacation \"Away.\";\r\n".into(),
         last_written: None,
         activate: true,
+        deactivate: false,
     };
     let result = crate::sieve_job::sieve_job(SieveJob { account: a, secret: PASSWORD.into(), write: Some(write), cancel: Default::default() });
     assert!(result.error.contains("no replies here"), "{}", result.error);

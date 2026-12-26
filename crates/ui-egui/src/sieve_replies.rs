@@ -54,6 +54,8 @@ pub struct SieveWrite {
     /// The digest of what may be written over; `None`: only where there is none.
     pub last_written: Option<String>,
     pub activate: bool,
+    /// Once written, it isn't left the active script: it runs nothing.
+    pub deactivate: bool,
 }
 
 /// What a [`SieveJob`] came to. Never an error as a whole: every trouble is said.
@@ -212,6 +214,7 @@ impl MailApp {
             text: text.to_string(),
             last_written: sieve.get("lastWritten").and_then(Value::as_str).map(str::to_string),
             activate: sieve.get("activate").and_then(Value::as_bool).unwrap_or(false),
+            deactivate: sieve.get("deactivate").and_then(Value::as_bool).unwrap_or(false),
         };
         self.sieve.waiting.insert(account, write);
         self.sieve_tick_at(now_ms());
