@@ -209,3 +209,57 @@ proptest! {
         let _ = read_vacation(&with_header);
     }
 }
+
+/// A text with everything that could end a string or a comment early.
+const AWKWARD: &str = "Back \"Monday\".\r\n# not a comment\\n\\\nvacation \"x\"; */ keep;  ";
+
+#[test]
+fn replies_turned_off_keep_both_texts_and_who_outside_got_one() {
+    for audience in [ExternalAudience::All, ExternalAudience::None] {
+        let off = Vacation { status: AutoReplyStatus::Disabled, audience, ..on(AWKWARD, "Away until Monday.") };
+        let script = vacation_script(&off, &owner());
+        // Nothing of it is Sieve: the server sends no reply and needs no extension.
+        assert_eq!(tokens(&script), Some(vec![]), "{script}");
+        assert!(script.lines().all(|l| l.starts_with('#')), "{script}");
+        let back = read_vacation(&script).unwrap();
+        assert_eq!(back, Vacation { internal: as_written(AWKWARD), ..off.clone() }, "{script}");
+        // Turned on again from what was read, the replies are the ones there were.
+        let again = vacation_script(&Vacation { status: AutoReplyStatus::AlwaysEnabled, ..back }, &owner());
+        assert_eq!(again, vacation_script(&Vacation { status: AutoReplyStatus::AlwaysEnabled, ..off }, &owner()));
+    }
+}
+
+#[test]
+fn the_text_for_outside_is_kept_while_nobody_outside_gets_one() {
+    let inside_only = Vacation { audience: ExternalAudience::None, ..on("In the office on Monday.", AWKWARD) };
+    let script = vacation_script(&inside_only, &owner());
+    // One reply goes out, the one for inside; the other is a comment.
+    assert_eq!(tokens(&script).unwrap().iter().filter(|t| **t == Tok::Ident("vacation".into())).count(), 1, "{script}");
+    assert!(!script.contains("} else {"), "{script}");
+    assert_eq!(read_vacation(&script), Some(Vacation { external: as_written(AWKWARD), ..inside_only.clone() }), "{script}");
+    // In a time range too, where the replies are indented: the comment stays at the end.
+    let scheduled = Vacation { status: AutoReplyStatus::Scheduled, start: Some(START), end: Some(END), ..inside_only };
+    let script = vacation_script(&scheduled, &owner());
+    assert_eq!(read_vacation(&script), Some(Vacation { external: as_written(AWKWARD), ..scheduled }), "{script}");
+}
+
+#[test]
+fn a_blank_text_is_not_kept_and_an_off_script_of_before_reads_as_it_did() {
+    let off = Vacation { status: AutoReplyStatus::Disabled, audience: ExternalAudience::None, ..on(" \r\n", "") };
+    let script = vacation_script(&off, &owner());
+    assert_eq!(script, format!("{}\r\n# Automatic replies are off.\r\n", script.lines().next().unwrap()));
+    assert_eq!(read_vacation(&script), Some(Vacation { internal: String::new(), ..off }));
+}
+
+proptest! {
+    /// Whatever the texts, a script with the replies off is comments alone, and gives them back.
+    #[test]
+    fn any_texts_kept_while_off_come_back_and_are_never_sieve(internal in any::<String>(), external in any::<String>(), all in any::<bool>()) {
+        let audience = if all { ExternalAudience::All } else { ExternalAudience::None };
+        let off = Vacation { status: AutoReplyStatus::Disabled, audience, ..on(&internal, &external) };
+        let script = vacation_script(&off, &owner());
+        prop_assert_eq!(tokens(&script), Some(vec![]));
+        let kept = |t: &str| if is_blank(t) { String::new() } else { as_written(t) };
+        prop_assert_eq!(read_vacation(&script), Some(Vacation { internal: kept(&internal), external: kept(&external), ..off }));
+    }
+}

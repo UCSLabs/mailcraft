@@ -3,7 +3,8 @@
 //! The Sieve script (RFC 5228) MailCraft keeps on an IMAP account's server, through ManageSieve:
 //! written from what the owner set, and read back. One script, [`SCRIPT_NAME`], holds what
 //! MailCraft keeps there: for now the Automatic Replies (a `vacation` action, RFC 5230; the time
-//! range a `currentdate` test, RFC 5260 with RFC 5231's relational match).
+//! range a `currentdate` test, RFC 5260 with RFC 5231's relational match). What the owner set
+//! that no `vacation` holds (the texts while the replies are off) is kept in comments.
 //!
 //! **Nothing in a value becomes Sieve.** Every value (a reply, an address, a time) goes into the
 //! script as one quoted string ([`quoted`]): a quote or a backslash in it is escaped, and a line
@@ -35,6 +36,12 @@ const OUTSIDE: &str = "mailcraft-external";
 /// `vacation` is written for it, so nobody is sent an empty message (#2058), and the reader still
 /// knows the replies were on.
 const BLANK: &str = "the reply is blank, so none is sent";
+/// What follows a reply's handle in the comment that keeps its text while no `vacation` holds it
+/// (the replies are off, or nobody outside gets one): `# <handle> kept: "<text>"`, the text on
+/// one line ([`kept_text`]). A comment is nothing to the server, so a reply kept is never sent.
+const KEPT: &str = " kept: ";
+/// The comment of a script whose replies are off that says people outside got one too.
+const AUDIENCE_ALL: &str = "mailcraft-audience: all";
 /// The first line of every script MailCraft writes.
 pub(crate) const HEADER: &str = "# MailCraft: automatic replies kept on this server. Changed elsewhere, MailCraft leaves it as it is.";
 
@@ -360,7 +367,58 @@ pub fn vacation_script(vacation: &Vacation, owner: &Owner) -> String {
     } else {
         out.push_str("# Automatic replies are off.\r\n");
     }
+    out.push_str(&kept_section(vacation, owner, replies));
     out
+}
+
+/// What the owner set that no `vacation` of the script holds, as comments at its end, so that it
+/// comes back as it was (#2107): both texts and who outside gets one while the replies are off,
+/// and the text for outside while nobody outside gets one. A blank text isn't kept.
+fn kept_section(vacation: &Vacation, owner: &Owner, replies: bool) -> String {
+    let inside_written = replies && !owner.domain.is_empty();
+    let outside_written = replies && vacation.audience != ExternalAudience::None;
+    let mut out = String::new();
+    for (written, handle, text) in [(inside_written, INSIDE, &vacation.internal), (outside_written, OUTSIDE, &vacation.external)] {
+        if !written && !is_blank(text) {
+            out.push_str(&format!("# {handle}{KEPT}\"{}\"\r\n", kept_text(text)));
+        }
+    }
+    if !replies && vacation.audience != ExternalAudience::None {
+        out.push_str(&format!("# {AUDIENCE_ALL}\r\n"));
+    }
+    out
+}
+
+/// A reply's text on one line, for a comment: as [`as_written`] has it, a backslash doubled and
+/// a line break as `\n`. Nothing in it ends the comment's line.
+fn kept_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in as_written(text).chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// The handle and the text of a comment that keeps a reply ([`KEPT`]), [`kept_text`] read back.
+fn kept_reply(comment: &str) -> Option<(&str, String)> {
+    let (handle, text) = comment.split_once(KEPT)?;
+    let text = text.strip_prefix('"')?.strip_suffix('"')?;
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                other => out.push(other),
+            },
+            c => out.push(c),
+        }
+    }
+    Some((handle, out))
 }
 
 /// The replies, to go first in the script.
@@ -450,9 +508,27 @@ pub fn read_vacation(script: &str) -> Option<Vacation> {
         audience: ExternalAudience::None,
     };
     let mut replies = 0;
-    // A blank reply, which a comment stands for (#2058): on, with no text.
+    let mut kept_audience = false;
     for c in &lexed.comments {
-        match c.text(script).trim().strip_suffix(BLANK).map(|h| h.trim_end().trim_end_matches(':')) {
+        let said = c.text(script).trim();
+        // What is kept while no `vacation` holds it (#2107): a text, or who outside got one.
+        match kept_reply(said) {
+            Some((INSIDE, text)) => {
+                vacation.internal = text;
+                continue;
+            }
+            Some((OUTSIDE, text)) => {
+                vacation.external = text;
+                continue;
+            }
+            _ => {}
+        }
+        if said == AUDIENCE_ALL {
+            kept_audience = true;
+            continue;
+        }
+        // A blank reply, which a comment stands for (#2058): on, with no text.
+        match said.strip_suffix(BLANK).map(|h| h.trim_end().trim_end_matches(':')) {
             Some(INSIDE) => replies += 1,
             Some(OUTSIDE) => {
                 vacation.audience = ExternalAudience::All;
@@ -497,6 +573,9 @@ pub fn read_vacation(script: &str) -> Option<Vacation> {
             }
             _ => at = at.checked_add(1)?,
         }
+    }
+    if replies == 0 && kept_audience {
+        vacation.audience = ExternalAudience::All;
     }
     vacation.status = match (replies, vacation.start, vacation.end) {
         (0, _, _) => AutoReplyStatus::Disabled,

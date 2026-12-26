@@ -5,6 +5,7 @@
 //! `mailcraft-net`'s `sieve` brings it.
 
 use mailcraft_model::Id;
+use mailcraft_model::auto_replies::ExternalAudience;
 use serde_json::{Value, json};
 
 use super::auto_replies::{NOT_READ, NOT_SUPPORTED};
@@ -326,4 +327,36 @@ fn the_script_names_the_aliases_as_the_owners_addresses_and_no_send_as_address()
     let text = change["sieve"]["text"].as_str().unwrap();
     assert!(text.contains(":addresses [\"ada@example.org\", \"ada.lovelace@example.org\"] "), "{text}");
     assert!(!text.contains("office@"), "{text}");
+}
+
+/// Writes `change`'s script as the server would take it, and reads it back.
+fn written(s: &mut Session, account: Id, change: &Value) -> Value {
+    let text = change["sieve"]["text"].as_str().unwrap().to_string();
+    let active = change["sieve"]["activate"].as_bool().unwrap().then_some(SCRIPT_NAME);
+    run(s, "sync.applySieve", json!({"account": account, "state": state(&ALL, active, Some(&text)), "written": {"result": "done", "text": text}}))
+}
+
+/// Off and on again, the replies are the ones there were (#2107): the texts and who outside gets
+/// one are read back from the script, where another computer finds them too.
+#[test]
+fn replies_turned_off_and_on_again_are_the_ones_there_were() {
+    let (mut s, account) = session();
+    read(&mut s, account, state(&ALL, None, None));
+    let on = json!({"account": account, "status": "alwaysEnabled", "internal": "Back Monday.", "external": "Away until Monday.", "audience": "all"});
+    let change = run(&mut s, "account.setAutomaticReplies", on);
+    written(&mut s, account, &change);
+    let change = run(&mut s, "account.setAutomaticReplies", json!({"account": account, "status": "disabled"}));
+    let known = written(&mut s, account, &change)["known"].clone();
+    assert_eq!(
+        (&known["status"], &known["internal"], &known["external"], &known["audience"]),
+        (&json!("disabled"), &json!("Back Monday."), &json!("Away until Monday."), &json!("all"))
+    );
+    let change = run(&mut s, "account.setAutomaticReplies", json!({"account": account, "status": "alwaysEnabled"}));
+    let back = read_vacation(change["sieve"]["text"].as_str().unwrap()).unwrap();
+    assert_eq!((back.internal.as_str(), back.external.as_str(), back.audience), ("Back Monday.", "Away until Monday.", ExternalAudience::All));
+    // Nobody outside, while on: the text for outside is still there when they get one again.
+    written(&mut s, account, &change);
+    let change = run(&mut s, "account.setAutomaticReplies", json!({"account": account, "status": "alwaysEnabled", "audience": "none"}));
+    let known = written(&mut s, account, &change)["known"].clone();
+    assert_eq!((&known["external"], &known["audience"]), (&json!("Away until Monday."), &json!("none")));
 }
