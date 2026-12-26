@@ -1,0 +1,34 @@
+// SPDX-FileCopyrightText: MailCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! The dialog that lists an Exchange server account's public folders (#1263).
+
+use mailcraft_engine::Session;
+use serde_json::json;
+
+use super::*;
+use crate::Services;
+
+/// Two accounts with one address on two servers are told apart in the choice of accounts; one whose
+/// address no other has is named by that alone.
+#[test]
+fn accounts_with_the_same_address_are_told_apart() {
+    let mut a = MailApp::new(Session::empty(), Services::default());
+    let mut add = |email: &str, host: &str| {
+        let url = format!("https://{host}/EWS/Exchange.asmx");
+        a.session.run("account.add", &json!({"email": email, "kind": "exchange", "ews": {"url": url}})).unwrap()["id"].as_u64().unwrap()
+    };
+    let (alone, first) = (add("noor@lumen.example", "mail.lumen.example"), add("ada@example.org", "exch01.example.org"));
+    // (`account.add` takes an address once: a second one comes with a mailbox from a file.)
+    let mut twin = a.session.mailbox.account(first).unwrap().clone();
+    twin.id = first + 100;
+    twin.ews.as_mut().unwrap().url = "https://exch02.example.org/EWS/Exchange.asmx".into();
+    a.session.mailbox.accounts.push(twin);
+    let said = |a: &MailApp, id: Id| named(a, a.session.mailbox.account(id).unwrap());
+    assert_eq!(said(&a, alone), "noor@lumen.example");
+    let (one, two) = (said(&a, first), said(&a, first + 100));
+    assert!(one.starts_with("ada@example.org (") && one.contains("exch01.example.org"), "{one}");
+    assert!(two.starts_with("ada@example.org (") && two.contains("exch02.example.org"), "{two}");
+    // The same server too: the number tells.
+    a.session.mailbox.account_mut(first + 100).unwrap().ews.as_mut().unwrap().url = "https://exch01.example.org/EWS/Exchange.asmx".into();
+    assert_ne!(said(&a, first), said(&a, first + 100));
+}

@@ -145,6 +145,9 @@ pub struct Element {
     attributes: Vec<(String, String)>,
     text: String,
     children: Vec<Element>,
+    /// Set by [`Element::optional`]: a request built on this element answers for itself only,
+    /// and the transport is free to keep its sign-in and certificate troubles to itself.
+    optional: bool,
 }
 
 impl std::fmt::Debug for Element {
@@ -188,6 +191,21 @@ impl Element {
     pub fn child(mut self, child: Element) -> Self {
         self.children.push(child);
         self
+    }
+
+    /// Mark the request this element makes optional: its answer is worth having and nothing
+    /// more, so a sign-in or certificate trouble on its way is that request's own and not the
+    /// run's ([`HttpRequest::optional`](crate::http::HttpRequest::optional); routing lookups,
+    /// #1270 review). A request that carries the run's mail is never marked this way.
+    #[must_use]
+    pub fn optional(mut self) -> Self {
+        self.optional = true;
+        self
+    }
+
+    /// Whether requests built on this element are optional ([`Element::optional`]).
+    pub(crate) fn is_optional(&self) -> bool {
+        self.optional
     }
 
     /// The element as text.

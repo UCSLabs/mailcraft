@@ -24,7 +24,7 @@ use mailcraft_model::{Address, Attachment, Attendee, Body, Calendar, Event, Fold
 use mailcraft_time::{Date, DateTime, Timestamp};
 use serde_json::{Value, json};
 
-use super::super::{bad, calendar_settings, fail, remote};
+use super::super::{bad, calendar_settings, fail, public_folders::holds_on_mirror, remote};
 use crate::{CmdError, CmdResult, CommandSpec, Module, Session, p};
 
 /// The largest calendar part that is read, how many parts of a message are looked at, and how
@@ -285,7 +285,8 @@ fn exchange_uid_matches(stored: &str, uid: &str) -> bool {
 /// copy of a shared mailbox's under Shared Calendars ([`calendar_settings::is_shared_with`]): not
 /// the account's own, nor a shared mailbox's own when the shared mailbox is the account.
 fn in_someone_elses(s: &Session, event: &Event) -> bool {
-    let (Some(calendar), Some(account)) = (s.mailbox.calendar(event.calendar), s.mailbox.account(event.origin.account)) else {
+    let calendar = remote::row_of(&s.mailbox, event.calendar, event.origin.account);
+    let (Some(calendar), Some(account)) = (calendar, s.mailbox.account(event.origin.account)) else {
         return false;
     };
     calendar_settings::is_shared_with(&s.mailbox, account, calendar)
@@ -295,7 +296,7 @@ fn in_someone_elses(s: &Session, event: &Event) -> bool {
 /// owner the server named and who is the account. A calendar that came without an owner may be a
 /// colleague's, so it isn't one (benandez on #2809).
 fn in_own_calendar(s: &Session, event: &Event) -> bool {
-    s.mailbox.calendar(event.calendar).is_some_and(|calendar| {
+    remote::row_of(&s.mailbox, event.calendar, event.origin.account).is_some_and(|calendar| {
         calendar.origin.id.is_empty() || (calendar.owner.as_ref().is_some_and(|o| !o.address.trim().is_empty()) && !in_someone_elses(s, event))
     })
 }
@@ -318,8 +319,13 @@ fn with_uid<'a>(s: &'a Session, uid: &str, account: Id, dav: bool) -> Vec<&'a Ev
         return Vec::new();
     }
     // (Not a copy of somebody's calendar on the web: it isn't the owner's meeting, has no organizer
-    // and is replaced at its next refresh.)
-    let same = |event: &&Arc<Event>| matches_uid(s, event, uid, account) && !s.mailbox.calendar(event.calendar).is_some_and(|c| c.is_subscribed());
+    // and is replaced at its next refresh. Nor one in a public folder, which can't be answered or
+    // removed here, and says nothing of the owner's own.)
+    let same = |event: &&Arc<Event>| {
+        matches_uid(s, event, uid, account)
+            && !remote::row_of(&s.mailbox, event.calendar, event.origin.account).is_some_and(|c| c.is_subscribed())
+            && !holds_on_mirror(&s.mailbox, event)
+    };
     let mut found: Vec<&Event> =
         s.mailbox.events.values().filter(same).map(Arc::as_ref).filter(|event| of_dav(s, event) == dav).take(1_000).collect();
     // (A copy in somebody else's calendar that the account lists, a colleague's or a shared
@@ -411,34 +417,42 @@ fn about_among(s: &Session, invitation: &Invitation, found: &[&Event], own: &[&E
     let Some(series) = series else {
         return shown_occurrence(s, found, written, *day, &invitation.event).map_or(About::Nothing, About::Event);
     };
-    // The day as the series here names its days: a series that repeats in a zone of its own
-    // has the day written there on the day here that its first occurrence is apart; a time in
-    // UTC is the occurrence that starts on that day here.
-    let here = remote::offset_of(s);
-    let day = &match series.zone().filter(|_| !series.all_day) {
-        Some(_) if written.ends_with(['Z', 'z']) => series.series_day_on(*day, &here).unwrap_or(*day),
-        Some(zone) => day.add_days(zone.wall(series.instants(&here).0).date.days_until(series.start.date)),
-        // (A whole day named by midnight UTC is that day wherever it is read, as the reader has it.)
-        None if series.all_day && written.to_ascii_uppercase().ends_with("T000000Z") => {
-            invitation.event.origin.original.map_or(*day, |at| DateTime::from_timestamp(at, 0).date)
-        }
-        None => *day,
-    };
-    // (Named by another zone's clock, it is the occurrence at that instant.)
-    let at = invitation.event.origin.original.filter(|_| !series.all_day && !invitation.event.all_day);
-    let by_instant = at.and_then(|at| Some(series.occurrence_day(at, &here)).filter(|day| series.occurrence_instant(*day, &here) == at));
-    let day = &if at.is_some_and(|at| series.occurrence_instant(*day, &here) == at) { *day } else { by_instant.unwrap_or(*day) };
+    let day = &day_in_series(s, invitation, series, written, *day);
     // On a server, an occurrence that was changed is an event of its own that says which day of
     // which series it stands for.
     if remote::keeper(&s.mailbox, &series.origin).is_some() && !series.origin.id.is_empty() {
         let stands_for = |event: &&Arc<Event>| {
-            event.origin.account == series.origin.account && event.origin.series == series.origin.id && event.origin.occurrence == Some(*day)
+            event.origin.account == series.origin.account
+                && event.origin.series == series.origin.id
+                && event.origin.occurrence == Some(*day)
+                && !holds_on_mirror(&s.mailbox, event)
         };
         if let Some(own) = s.mailbox.events.values().find(stands_for) {
             return About::Event(own.id);
         }
     }
     if super::happens_on(s, series, *day) { About::Occurrence(series.id, *day) } else { About::Nothing }
+}
+
+/// The day of `series` that the message's `RECURRENCE-ID` (`written`, read as `day`) names.
+fn day_in_series(s: &Session, invitation: &Invitation, series: &Event, written: &str, day: Date) -> Date {
+    // The day as the series here names its days: a series that repeats in a zone of its own
+    // has the day written there on the day here that its first occurrence is apart; a time in
+    // UTC is the occurrence that starts on that day here.
+    let here = remote::offset_of(s);
+    let day = match series.zone().filter(|_| !series.all_day) {
+        Some(_) if written.ends_with(['Z', 'z']) => series.series_day_on(day, &here).unwrap_or(day),
+        Some(zone) => day.add_days(zone.wall(series.instants(&here).0).date.days_until(series.start.date)),
+        // (A whole day named by midnight UTC is that day wherever it is read, as the reader has it.)
+        None if series.all_day && written.to_ascii_uppercase().ends_with("T000000Z") => {
+            invitation.event.origin.original.map_or(day, |at| DateTime::from_timestamp(at, 0).date)
+        }
+        None => day,
+    };
+    // (Named by another zone's clock, it is the occurrence at that instant.)
+    let at = invitation.event.origin.original.filter(|_| !series.all_day && !invitation.event.all_day);
+    let by_instant = at.and_then(|at| Some(series.occurrence_day(at, &here)).filter(|day| series.occurrence_instant(*day, &here) == at));
+    if at.is_some_and(|at| series.occurrence_instant(day, &here) == at) { day } else { by_instant.unwrap_or(day) }
 }
 
 /// One occurrence of a series as a calendar that is only read here shows it (a JMAP account's,
@@ -532,7 +546,7 @@ pub(crate) fn merge_answered_copies(s: &mut Session, account: Id) -> usize {
     let here = remote::offset_of(s);
     let invited = |event: &Event| {
         remote::keeper(&s.mailbox, &event.origin).is_none()
-            && !s.mailbox.calendar(event.calendar).is_some_and(|c| c.is_subscribed())
+            && !remote::row_of(&s.mailbox, event.calendar, event.origin.account).is_some_and(|c| c.is_subscribed())
             && event.organizer.as_ref().is_some_and(|who| !who.email.trim().is_empty() && !is_mine(s, who))
             && event.attendees.iter().any(|who| is_mine(s, &who.address))
     };
@@ -587,7 +601,7 @@ fn answered_there(s: &Session, event: &Event) -> bool {
 
 /// Whether the event is in a calendar from a calendar server (#209).
 pub(super) fn of_dav(s: &Session, event: &Event) -> bool {
-    s.mailbox.calendar(event.calendar).is_some_and(|calendar| remote::from_dav(&s.mailbox, calendar))
+    remote::row_of(&s.mailbox, event.calendar, event.origin.account).is_some_and(|calendar| remote::from_dav(&s.mailbox, calendar))
 }
 
 /// Whether the event is shown from a calendar a server keeps that is only read here (a JMAP
@@ -790,7 +804,7 @@ fn blocked(s: &Session, invitation: &Invitation, about: About, event: &Event) ->
         return Some("past");
     }
     match kept {
-        Some(kept) if kept.origin.id.is_empty() || remote::writable(&s.mailbox, kept.calendar).is_err() => Some("readOnly"),
+        Some(kept) if kept.origin.id.is_empty() || remote::writable_of(&s.mailbox, kept.calendar, kept.origin.account).is_err() => Some("readOnly"),
         Some(_) => None,
         // An account whose server keeps its calendar gets its meetings from there.
         None if served(s, invitation.account) => Some("calendar"),
@@ -833,16 +847,41 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
         About::Event(id) => o.event == id,
         About::Occurrence(series, day) => o.event == series && o.day == day,
     };
+    // (A public folder's copy is the meeting too, also under Exchange's wrapped ID, though it is never
+    // taken for the owner's. Of a series, that is the day the message is about: any other is on
+    // beside it. A changed day names its series, and which day of it it was.)
+    let has_uid = |other: &Event| other.uid.trim().eq_ignore_ascii_case(event.uid.trim()) || exchange_uid_matches(other.uid.trim(), event.uid.trim());
+    let public_days: std::collections::HashMap<(Id, &str), Date> = match &invitation.instance {
+        Some((written, day)) if !event.uid.trim().is_empty() => {
+            let series = s.mailbox.events.values().filter(|e| e.recurrence.is_some() && has_uid(e) && holds_on_mirror(&s.mailbox, e)).take(1_000);
+            series.map(|e| ((e.origin.account, e.origin.id.as_str()), day_in_series(s, &invitation, e, written, *day))).collect()
+        }
+        _ => std::collections::HashMap::new(),
+    };
+    let in_public = |o: &Occurrence, other: &Event| {
+        let Some((_, day)) = &invitation.instance else { return has_uid(other) && holds_on_mirror(&s.mailbox, other) };
+        let repeats = other.recurrence.is_some();
+        let series = if repeats { &other.origin.id } else { &other.origin.series };
+        // (One of a series whose rule can't be said here is on the day it is on, and says no more.)
+        let of_day = if repeats { Some(o.day) } else { other.origin.occurrence.or_else(|| (!series.is_empty()).then_some(o.day)) };
+        let same = match public_days.get(&(other.origin.account, series.as_str())) {
+            Some(named) if !series.is_empty() => of_day == Some(*named),
+            _ => has_uid(other) && of_day.is_none_or(|of_day| of_day == *day),
+        };
+        same && holds_on_mirror(&s.mailbox, other)
+    };
     // (A calendar server's copy of a meeting answered here is no other meeting, whichever of its
     // occurrences the message is about.)
-    let same_uid = |other: &Event| {
+    let same_uid = |o: &Occurrence, other: &Event| {
         let is = |uid: &str| uid.trim().eq_ignore_ascii_case(&event.uid);
         // (An occurrence has the series' `UID`, `#` and its `RECURRENCE-ID`, with the instant that
         // names; any other `#` is the `UID`'s own.)
         let one_of = || other.origin.original.is_some() && other.uid.rsplit_once('#').is_some_and(|(uid, _)| is(uid));
         let dav = of_dav(s, other);
         !event.uid.is_empty()
-            && ((matches_uid(s, other, &event.uid, invitation.account) && (dav || invitation.instance.is_none())) || (dav && one_of()))
+            && (in_public(o, other)
+                || (matches_uid(s, other, &event.uid, invitation.account) && (dav || invitation.instance.is_none()))
+                || (dav && one_of()))
     };
     let listed = |o: &Occurrence| {
         let other = s.mailbox.event(o.event)?;
@@ -854,7 +893,7 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     let (first, last) = (event.start.date, event.end.date.max(event.start.date));
     let last = if first.days_until(last) > 31 { first.add_days(31) } else { last };
     let around = super::occurrences(s, first.add_days(-1), last);
-    let others = || around.iter().filter(|o| !itself(o) && s.mailbox.event(o.event).is_some_and(|other| !same_uid(other)));
+    let others = || around.iter().filter(|o| !itself(o) && s.mailbox.event(o.event).is_some_and(|other| !same_uid(o, other)));
     let conflicts: Vec<Value> = others().filter(|o| o.start < event.end && o.end > event.start).filter_map(listed).take(MAX_CONFLICTS).collect();
     // What ends as it starts, or starts as it ends.
     let touches = |o: &&Occurrence| (o.end == event.start && o.start < o.end) || (o.start == event.end && o.start < o.end);
@@ -865,7 +904,7 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
         .filter(|o| o.start.date <= first && o.end.date >= first && (o.end > DateTime::at_midnight(first) || o.start.date == first))
         .filter_map(|o| {
             let mut one = listed(o)?;
-            one["self"] = json!(itself(o) || s.mailbox.event(o.event).is_some_and(same_uid));
+            one["self"] = json!(itself(o) || s.mailbox.event(o.event).is_some_and(|other| same_uid(o, other)));
             Some(one)
         })
         .take(MAX_DAY)
@@ -923,7 +962,8 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
     });
     let removable = kind == "cancellation"
         && on_calendar.is_some_and(|on_calendar| {
-            let writable = remote::keeper(&s.mailbox, &on_calendar.origin).is_none() || remote::writable(&s.mailbox, on_calendar.calendar).is_ok();
+            let writable = remote::keeper(&s.mailbox, &on_calendar.origin).is_none()
+                || remote::writable_of(&s.mailbox, on_calendar.calendar, on_calendar.origin.account).is_ok();
             may_call_off(s, &invitation, on_calendar) && writable
         });
     // Whether another time may be proposed with an answer: the organizer takes proposals (what
@@ -1406,7 +1446,7 @@ fn remove_cancelled(s: &mut Session, v: &Value) -> CmdResult {
     }
     let kept = remote::keeper(&s.mailbox, &before.origin).is_some();
     if kept {
-        remote::writable(&s.mailbox, before.calendar)?;
+        remote::writable_of(&s.mailbox, before.calendar, before.origin.account)?;
     }
     match about {
         // One day of a series: the series no longer has it.

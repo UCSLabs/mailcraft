@@ -96,6 +96,13 @@ pub enum Dialog {
         /// For a refused `http://` address: the same one over `https://`, offered.
         offer: Option<String>,
     },
+    /// The calendars and address books of an Exchange server account's public folders (#1263):
+    /// asks for their listing, and ticks the ones to show (`publicFolders.*`,
+    /// [`crate::public_folders`]).
+    PublicFolders {
+        account: Id,
+        error: String,
+    },
     /// Where the selected text of the message being written leads (Ctrl+K).
     Link {
         url: String,
@@ -357,6 +364,7 @@ impl Dialog {
             Dialog::SharedMailbox { .. } => "sharedMailbox",
             Dialog::OpenCalendar { .. } => "openCalendar",
             Dialog::Subscribe { .. } => "subscribe",
+            Dialog::PublicFolders { .. } => "publicFolders",
             Dialog::Link { .. } => "link",
             Dialog::DateTime { .. } => "dateTime",
             Dialog::WordCount { .. } => "wordCount",
@@ -487,6 +495,19 @@ impl Dialog {
                 error: String::new(),
                 offer: None,
             },
+            "publicFolders" => {
+                // Under the account named, else the first Exchange server account. An account
+                // named badly - null, zero, text - names nothing the dialog could open under:
+                // it is refused here as the command itself refuses it, and the default is
+                // taken only when no account is named at all (#1270 review round 40).
+                let can = |a: &&mailcraft_model::Account| mailcraft_engine::cmd::public_folders::eligible(a);
+                let mailbox = &app.session.mailbox;
+                let account = match mailcraft_engine::p::id_strict(params, "account").ok()? {
+                    Some(id) => mailbox.account(id).filter(can)?.id,
+                    None => mailbox.accounts.iter().find(can)?.id,
+                };
+                Dialog::PublicFolders { account, error: String::new() }
+            }
             "link" => {
                 // The text in view: the message being written, or the signature open in
                 // File › Signatures (#1552). A plain-text message has no links, and its Link
@@ -2309,6 +2330,8 @@ pub fn input_dialog(id: &str, params: &Value) -> Option<&'static str> {
         "account.add" if !has("email") => Some("account"),
         "calendar.openShared" if !has("address") => Some("openCalendar"),
         "calendar.subscribe" if !has("address") => Some("subscribe"),
+        // (The listing is asked for, and the folders picked, in the dialog.)
+        "publicFolders.list" | "publicFolders.listed" => Some("publicFolders"),
         "rules.list" => Some("rules"),
         "junk.list" => Some("junkOptions"),
         "category.list" => Some("categories"),
@@ -2921,6 +2944,10 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                     }
                 }
             }
+        }
+        Dialog::PublicFolders { account, error } => {
+            let open = window(ctx, tl!("Public Folders"), 480.0, |ui| close |= crate::public_folders::show(app, ui, account, error, &t));
+            close |= !open;
         }
         Dialog::Link { url, error, linked } => {
             let (mut submit, mut remove) = (false, false);
@@ -3575,6 +3602,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         }
         ctx.move_to_top(layer);
         app.dialog = Some(dialog);
+        after_show(app);
         return;
     }
     // Closed. The window that opened it does not keep the next dialog: one opened below, or by
@@ -3610,6 +3638,40 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             app.status(why);
         } else {
             let _ = app.run(&id, json!({}));
+        }
+    }
+    after_show(app);
+}
+
+/// The Public Folders dialog's line for a List whose Send/Receive couldn't start: why, and to ask again
+/// unless the ask `waits` for the next one (the dialog says so itself). As the status bar does, it names a file and not where that is.
+pub(crate) fn list_not_started(why: &str, waits: bool) -> String {
+    let why = crate::file_names::names_only(why);
+    if waits { why } else { crate::i18n::fmt(tl!("{why} Press List again to ask for it."), &[("why", &why)]) }
+}
+
+/// What a dialog asked for that must wait for the dialog's frame: the Public Folders listing's
+/// Send/Receive (#1263). Started while the dialog is drawn, a password question it opens would be
+/// restored over by the dialog itself; started here, once the dialog is back in place (or gone),
+/// the question takes its place and stays.
+pub(crate) fn after_show(app: &mut MailApp) {
+    let Some(account) = app.public_folders_sync.take() else { return };
+    if let Err(e) = app.start_sync(&json!({"account": account})) {
+        // (Whether the ask still waits. One still asked keeps a turn in line, so the round — or
+        // a reload, which puts back only the line's accounts — reaches it rather than a later
+        // Send/Receive alone; a run that couldn't be handed over failed it, and only List asks
+        // again, CodeRabbit on #1270.)
+        let waits = app.session.public_folders.get(&account).is_some_and(|listing| listing.asked);
+        if waits {
+            app.session.driver.round.put_back(account, false);
+        }
+        // (The refusal belongs where the press came from: the dialog when it is still open, the
+        // status line when the same frame closed it — a List pressed under Work Offline would
+        // else leave the owner without a word (#1365 review).)
+        if let Some(Dialog::PublicFolders { error, .. }) = &mut app.dialog {
+            *error = list_not_started(&e, waits);
+        } else {
+            app.status(e);
         }
     }
 }

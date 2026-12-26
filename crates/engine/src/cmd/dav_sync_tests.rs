@@ -4207,3 +4207,186 @@ fn the_documents_thread_says_it_is_busy_while_a_job_is_held() {
     hold.send(()).unwrap();
     crate::dav_raw::settle();
 }
+
+/// What a damaged file can leave: a public folder's mirror, with an appointment of its own, under
+/// the number `cal` of a calendar server's calendar, its row before the server's or after it.
+/// Answers the Exchange account and the mirror's appointment.
+fn mirror_under(s: &mut Session, cal: Id, first: bool) -> (Id, Id) {
+    use mailcraft_model::{Calendar, Event, Origin, PublicFolder, PublicFolderKind};
+    let ex = s
+        .run(
+            "account.add",
+            &json!({"email": "ben@example.org", "kind": "exchange", "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx"}}),
+        )
+        .unwrap()["id"]
+        .as_u64()
+        .unwrap();
+    s.mailbox.account_mut(ex).unwrap().opened_public.push(PublicFolder { id: "pf-h".into(), name: "Team".into(), kind: PublicFolderKind::Calendar });
+    let row = Calendar {
+        id: cal,
+        name: "Team".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account: ex, id: "pf-h".into(), ..Default::default() },
+        ..Default::default()
+    };
+    let at = if first { 0 } else { s.mailbox.calendars.len() };
+    s.mailbox.calendars.insert(at, row);
+    let start = 1_795_000_000;
+    let theirs = s
+        .mailbox
+        .add_event(Event {
+            calendar: cal,
+            title: "Holiday".into(),
+            start: mailcraft_time::DateTime::from_timestamp(start, 0),
+            end: mailcraft_time::DateTime::from_timestamp(start + 3_600, 0),
+            origin: Origin { account: ex, id: "pf-ev".into(), ..Default::default() },
+            ..Default::default()
+        })
+        .unwrap();
+    (ex, theirs)
+}
+
+/// The mirror's appointment is judged by the mirror's own read-only row, never by the server's, so
+/// it can't be changed here and nothing of it goes to that server; the server's own is judged by
+/// the server's row, and its change goes up, whichever row comes first (#1270 review).
+#[test]
+fn a_public_mirror_under_a_calendar_servers_number_takes_nothing_of_that_server() {
+    for first in [false, true] {
+        let (mut s, id, e, dir) = theirs_kept(if first { "mirror-first" } else { "mirror-last" });
+        let cal = s.mailbox.event(e).unwrap().calendar;
+        let (ex, theirs) = mirror_under(&mut s, cal, first);
+        assert!(crate::cmd::remote::dav_addable_of(&s.mailbox, cal, id), "the server's own row takes new events");
+        assert!(!crate::cmd::remote::dav_addable_of(&s.mailbox, cal, ex), "the mirror's doesn't");
+        let waiting = s.mailbox.event_changes.len();
+        assert!(s.run("calendar.categorize", &json!({"id": theirs, "category": "Rot"})).is_err(), "the mirror's appointment is read only");
+        assert!(s.run("calendar.edit", &json!({"id": theirs, "title": "Mine"})).is_err());
+        assert_eq!(s.mailbox.event_changes.len(), waiting, "nothing goes to the calendar server");
+        // What a calendar server can't take is still refused, and what it can goes up.
+        assert!(s.run("calendar.edit", &json!({"id": e, "showAs": "free"})).is_err(), "first: {first}");
+        assert_eq!(s.mailbox.event_changes.len(), waiting);
+        s.run("calendar.edit", &json!({"id": e, "title": "Geändert"})).unwrap();
+        let up = updates(&mut s, id);
+        assert_eq!(up.len(), 1, "first: {first}");
+        assert!(up[0].body.contains("SUMMARY:Geändert"));
+        // A read meanwhile doesn't give the change up.
+        apply(&mut s, id, Some(listing()), vec![read(vec![], false, true, "t2")]);
+        assert_eq!(s.mailbox.event(e).unwrap().title, "Geändert", "first: {first}");
+        assert_eq!(updates(&mut s, id).len(), 1, "first: {first}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// A new appointment on its way to the calendar server goes there whichever row comes first, and
+/// deleted before the answer, it is deleted there too.
+#[test]
+fn a_new_appointment_of_a_calendar_server_keeps_its_way_beside_a_public_mirror() {
+    let (mut s, id, cal, event) = made();
+    mirror_under(&mut s, cal, true);
+    let up = creates(&mut s, id);
+    assert_eq!(up.len(), 1);
+    assert!(up[0].collection == COLLECTION && up[0].body.contains("SUMMARY:Zahnarzt"));
+    s.run("calendar.delete", &json!({"id": event})).unwrap();
+    let left: Vec<_> = s.mailbox.event_changes.iter().filter(|c| c.account == id).collect();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].kind, mailcraft_model::remote::EventChangeKind::Delete);
+    assert!(left[0].remote.starts_with(COLLECTION), "{}", left[0].remote);
+}
+
+/// A calendar of the mailbox's own that shares its number with a mirror takes a new appointment
+/// as its own: it isn't the Exchange account's, and nothing waits to go there.
+#[test]
+fn a_new_appointment_beside_a_public_mirror_stays_the_mailboxs_own() {
+    let (mut s, _) = session();
+    let own = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).unwrap().id;
+    mirror_under(&mut s, own, true);
+    let new =
+        s.run("calendar.new", &json!({"title": "Mine", "start": "2026-11-20T10:00", "end": "2026-11-20T11:00", "calendar": own})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+    assert!(s.mailbox.event(new).unwrap().origin.is_local());
+    assert!(s.mailbox.event_changes.is_empty());
+}
+
+/// With changes to calendar servers off, the refusal names the server's calendar, not the mirror
+/// that shares its number.
+#[test]
+fn a_refusal_beside_a_public_mirror_names_the_calendar_servers_calendar() {
+    let (mut s, id, cal, _) = made();
+    mirror_under(&mut s, cal, true);
+    let name = s.mailbox.calendars.iter().find(|c| c.id == cal && c.origin.account == id).unwrap().name.clone();
+    s.dav_writes = false;
+    let said = crate::cmd::remote::writable_for_new_of(&s, cal, id).unwrap_err().to_string();
+    assert!(said.contains(&name) && !said.contains("Team"), "{said}");
+}
+
+/// The server's answer to a new appointment is taken in whichever row comes first, and the read
+/// that follows, or one after a lost answer, brings it no second time (#3184 review).
+#[test]
+fn a_created_appointment_is_taken_in_once_beside_a_public_mirror() {
+    for first in [false, true] {
+        for lost in [false, true] {
+            let (mut s, id, cal, event) = made();
+            mirror_under(&mut s, cal, first);
+            let up = creates(&mut s, id);
+            assert_eq!(up.len(), 1, "first: {first}");
+            if lost {
+                answered(&mut s, id, vec![answer(event, &up[0].name, mailcraft_model::DavPut::NotNow)]);
+            } else {
+                answered(&mut s, id, vec![answer(event, &up[0].name, mailcraft_model::DavPut::Created)]);
+                assert_eq!(s.mailbox.event(event).unwrap().origin.id, format!("{COLLECTION}{}.ics", up[0].name), "first: {first}");
+            }
+            let there = change(&format!("{}.ics", up[0].name), "\"e1\"", &up[0].body);
+            apply(&mut s, id, None, vec![read(vec![there], false, true, "t2")]);
+            assert!(creates(&mut s, id).is_empty(), "first: {first}, lost: {lost}: nothing waits any more");
+            let same = s.mailbox.events.values().filter(|e| e.title == "Zahnarzt").count();
+            assert_eq!(same, 1, "first: {first}, lost: {lost}");
+        }
+    }
+}
+
+/// A calendar the server has no more, or whose server the owner puts away, goes without the mirror
+/// that shares its number: that one stays as it is, read only, with its appointment. An appointment of the mailbox's own in the
+/// calendar keeps the calendar, as its own.
+#[test]
+fn a_calendar_that_is_gone_leaves_a_public_mirror_under_its_number_alone() {
+    for (first, off) in [(false, false), (true, false), (false, true), (true, true)] {
+        for own in [false, true] {
+            let (mut s, id, e, _kept) = theirs();
+            let cal = s.mailbox.event(e).unwrap().calendar;
+            if own {
+                let here = mailcraft_model::Event { calendar: cal, title: "Mine".into(), ..Default::default() };
+                s.mailbox.add_event(here).unwrap();
+            }
+            let (ex, theirs) = mirror_under(&mut s, cal, first);
+            let mirror = |s: &Session| s.mailbox.calendars.iter().find(|c| c.origin.account == ex && c.id == cal).cloned();
+            let before = mirror(&s);
+            assert!(before.is_some());
+            if off {
+                s.run("account.davOff", &json!({"id": id})).unwrap();
+            } else {
+                apply(&mut s, id, Some(DavListing { calendars: vec![], ..listing() }), vec![]);
+            }
+            assert_eq!(mirror(&s), before, "first: {first}, off: {off}, own: {own}");
+            assert!(s.mailbox.event(theirs).is_some() && s.mailbox.event(e).is_none(), "first: {first}, off: {off}, own: {own}");
+            let rest: Vec<_> = s.mailbox.calendars.iter().filter(|c| c.id == cal && c.origin.account != ex).collect();
+            assert_eq!(rest.len(), usize::from(own), "first: {first}, off: {off}, own: {own}");
+            assert!(rest.iter().all(|c| c.origin.is_local()), "first: {first}, off: {off}, own: {own}");
+        }
+    }
+}
+
+/// Such an appointment can be forwarded, as any made here; the mirror's own still can't
+/// (CodeRabbit on #3243).
+#[test]
+fn an_appointment_made_here_beside_a_public_mirror_is_forwarded() {
+    for first in [false, true] {
+        let (mut s, _) = session();
+        let own = s.mailbox.calendars.iter().find(|c| c.origin.is_local()).unwrap().id;
+        let (_, theirs) = mirror_under(&mut s, own, first);
+        let mine = s.mailbox.add_event(mailcraft_model::Event { calendar: own, title: "Mine".into(), ..Default::default() }).unwrap();
+        let mut forward = |id: Id| s.run("calendar.forward", &json!({"id": id, "to": "dana@example.org", "send": true}));
+        assert!(forward(theirs).unwrap_err().to_string().contains("public folder"), "first: {first}");
+        forward(mine).unwrap();
+    }
+}

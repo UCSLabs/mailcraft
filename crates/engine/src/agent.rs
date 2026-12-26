@@ -28,6 +28,8 @@ pub mod bind;
 mod contact_move_tests;
 #[cfg(test)]
 mod delete_form_tests;
+#[cfg(test)]
+mod public_browse_tests;
 
 use crate::cmd::compose::{LEAVING, draft_gone};
 use crate::{Session, p};
@@ -118,6 +120,9 @@ impl Access {
 }
 
 const SAFE: &[&str] = &[
+    // What a listing already found (#1263): a read of what is here, no request with it. Asking
+    // the server for that listing is `publicFolders.list`, which waits for the owner.
+    "publicFolders.listed",
     // A result the servers found for the owner's search, opened (and so fetched) as any message.
     "search.openServerResult",
     // File: content goes in and out as `data`; a path is refused separately.
@@ -612,6 +617,13 @@ const ACCOUNTS: &[&str] = &[
     "calendar.subscribe",
     "calendar.unsubscribe",
     "calendar.subscriptionSettings",
+    // Asking the server for the list of public folders starts a browse at the next send and
+    // receive — with the owner's sign-in, so the owner says when (#1263, #1270 review).
+    "publicFolders.list",
+    // A calendar of the organisation's public folders (#1263): read with the
+    // owner's sign-in, and removing one removes what is kept of it here.
+    "publicFolders.open",
+    "publicFolders.close",
     // A shared mailbox's calendar listed twice (#70): hiding the copy removes it and its events
     // from this computer.
     "calendar.hideListedCopy",
@@ -3947,6 +3959,68 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                 format!("replace the account {a}'s whole list of sender addresses with: {}", listed.join(", "))
             }
         }
+        "publicFolders.list" => {
+            // (Resolved the way the command resolves it: with no account in the params that is
+            // the first eligible one — the owner is asked about the sign-in that will browse
+            // (#1270 review). The binding of the yes to this one account is [`bind::Shown`].)
+            let a = crate::cmd::public_folders::account_of(s, params).ok().and_then(|id| s.mailbox.account(id)).map_or_else(
+                || "the account's".to_string(),
+                |a| {
+                    // (Two eligible accounts can carry one address at two servers: the owner
+                    // must see which sign-in will walk the tree before saying yes. The label and
+                    // the server's host tell them apart; when even those match another such
+                    // account, the account id says it (#1270 review). The comparison is over the
+                    // address as it is shown: two addresses that first part past the clip read
+                    // alike in the ask, and the fallback has to tell those apart too (#1270
+                    // review round 40).)
+                    let same = |o: &mailcraft_model::Account| {
+                        o.id != a.id && crate::cmd::public_folders::eligible(o) && clip(&o.email, 80).eq_ignore_ascii_case(&clip(&a.email, 80))
+                    };
+                    // (The sign-in the tree is walked with, when it isn't the address: a separately
+                    // set Exchange user name is a principal of its own, and the yes is bound to it
+                    // ([`bind::Shown`]) — the owner must see it before saying yes, CodeRabbit on
+                    // #1270.)
+                    let user = a.ews.as_ref().map(|server| server.username.trim()).unwrap_or("");
+                    let signin = (!user.is_empty() && !user.eq_ignore_ascii_case(a.email.trim())).then(|| format!("signed in as {}", clip(user, 80)));
+                    if !s.mailbox.accounts.iter().any(same) {
+                        return signin.map_or_else(|| format!("{}'s", clip(&a.email, 80)), |signin| format!("{} ({signin})'s", clip(&a.email, 80)));
+                    }
+                    let label = a.display_name.trim();
+                    let host = a.ews.as_ref().and_then(|server| server.host()).unwrap_or("");
+                    // (The comparison is over the text the owner actually sees: two names that
+                    // first part past the clip read alike in the ask, and the account id has to
+                    // tell those apart too (#1270 review round 21).)
+                    let tells = |o: &mailcraft_model::Account| {
+                        clip(o.display_name.trim(), 60) == clip(label, 60)
+                            && clip(o.ews.as_ref().and_then(|server| server.host()).unwrap_or(""), 120) == clip(host, 120)
+                    };
+                    let mut parts: Vec<String> = signin.into_iter().collect();
+                    if !label.is_empty() {
+                        parts.push(format!("\"{}\"", clip(label, 60)));
+                    }
+                    if !host.is_empty() {
+                        parts.push(clip(host, 120).to_string());
+                    }
+                    if s.mailbox.accounts.iter().any(|o| same(o) && tells(o)) {
+                        parts.push(format!("account {}", a.id));
+                    }
+                    if parts.is_empty() { format!("{}'s", clip(&a.email, 80)) } else { format!("{} ({})'s", clip(&a.email, 80), parts.join(", ")) }
+                },
+            );
+            format!(
+                "ask for {a} list of the organisation's public folders at the next send and receive (the folder tree is walked with that sign-in; only names and kinds are read)"
+            )
+        }
+        "publicFolders.open" => format!(
+            "show {} among the public folders (read with that account's sign-in at each Send/Receive, read-only)",
+            crate::cmd::public_folders::described(s, "publicFolders.open", params)
+        ),
+        "publicFolders.close" => {
+            format!(
+                "stop showing {} among the public folders, and remove it from this computer",
+                crate::cmd::public_folders::described(s, "publicFolders.close", params)
+            )
+        }
         "calendar.openShared" => {
             format!("open the calendar of {} (its events are read from that person's mailbox with the account's sign-in)", clip(st("address"), 80))
         }
@@ -4036,6 +4110,16 @@ fn what_it_does(s: &Session, id: &str, params: &Value) -> String {
                     Some((was, now)) => format!("change the account {a}; its servers change from {was} to {now}"),
                     None => format!("change the account {a}"),
                 };
+                // (A changed Exchange server leaves no public-folder pick standing and removes
+                // what it cached (account.rs): the approval says what goes with the server
+                // (#1365 review).)
+                if let Some(new) = new.as_ref()
+                    && crate::cmd::public_folders::server_of(account) != crate::cmd::public_folders::server_of(new)
+                    && !account.opened_public.is_empty()
+                {
+                    let n = account.opened_public.len();
+                    text.push_str(&format!("; the {n} public folder(s) it shows and what they hold on this computer go with the old server"));
+                }
                 // The tick of a relay that takes mail without a sign-in (#836) is named: it decides
                 // whether the password is shown to the outgoing server.
                 match new.as_ref().map(|new| new.outgoing_without_sign_in) {

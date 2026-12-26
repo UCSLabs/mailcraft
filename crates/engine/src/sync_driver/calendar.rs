@@ -325,16 +325,43 @@ impl Session {
                 && !remote::from_dav(&self.mailbox, c)
                 && if shared { c.visible } else { c.origin.id.is_empty() || c.visible || directory || unseen.contains(&c.id) }
         };
-        let mut asks: Vec<CalendarAsk> = Vec::new();
         // (Those the owner opened by address first: they count within the same cap, #70.)
         let mut ordered: Vec<&Calendar> = self.mailbox.calendars.iter().filter(followed).collect();
         ordered.sort_by_key(|c| !c.origin.id.starts_with(OPENED_PREFIX));
-        for calendar in ordered.into_iter().take(MAX_ASKED) {
-            if !asks.iter().any(|ask| ask.calendar == calendar.origin.id) {
-                let series = remote::expected_series(self, account, &calendar.origin.id, from, to);
-                asks.push(CalendarAsk { calendar: calendar.origin.id.clone(), series });
+        // (A second row of one and the same server calendar: the host answers the one ask that
+        // stands under that id, so the rows of one id are gathered under it — dropped, a second
+        // row's series would never be asked about by name (#1270 review round 26). The cap
+        // counts the calendars that get an ask, and every row of an admitted calendar comes
+        // into its ask, so a row that fills the list can neither push another calendar's
+        // series out nor split a calendar's rows across the cap — the series cap falls inside
+        // the ask, as the old remote-id lookup gathered them (#1270 review round 29, round 40).
+        // The one split a host keeps is Exchange's public mirror from the ordinary row: a Graph
+        // run answers the first ask of an id whatever its group, so its rows of one id join one
+        // ask even when their groups differ, or the host would answer only the first and the
+        // other row's series would go unasked (#1270 review round 28, round 40).)
+        let tells_public = self.mailbox.account(account).is_some_and(|a| a.kind == mailcraft_model::AccountKind::Exchange);
+        let public = |calendar: &Calendar| tells_public && mailcraft_model::is_public_group(&calendar.group);
+        let mut groups: Vec<(&str, bool, &str, Vec<Id>)> = Vec::new();
+        for calendar in ordered.iter() {
+            if !groups.iter().any(|(id, was_public, _, _)| *id == calendar.origin.id && *was_public == public(calendar)) {
+                groups.push((&calendar.origin.id, public(calendar), &calendar.group, Vec::new()));
             }
         }
-        asks
+        // (Every row of an admitted calendar, a hidden one too: the server calendar is read
+        // whole, and a series only the hidden row holds is as gone when it isn't there.)
+        for calendar in self.mailbox.calendars.iter().filter(|c| c.origin.account == account && !remote::from_dav(&self.mailbox, c)) {
+            if let Some((.., rows)) = groups.iter_mut().find(|(id, was_public, _, _)| *id == calendar.origin.id && *was_public == public(calendar)) {
+                rows.push(calendar.id);
+            }
+        }
+        groups
+            .into_iter()
+            .take(MAX_ASKED)
+            .map(|(id, _, group, rows)| CalendarAsk {
+                calendar: id.to_string(),
+                group: group.to_string(),
+                series: remote::expected_series_rows(self, account, &rows, from, to),
+            })
+            .collect()
     }
 }
