@@ -4483,11 +4483,15 @@ impl MailApp {
                 self.session.driver.round.inbox_queue.clear();
                 self.forget_retries_not_under_way();
                 // (Nor does a run called off for something else go on after, nor a Send/Receive
-                // that waited for the folder on screen to be read.)
+                // that waited for the folder on screen to be read, or for the credential store, whose
+                // answer is taken in all the same, CodeRabbit on #1270.)
                 if let Some((_, _, called_off, _)) = self.sync_run.as_mut() {
                     *called_off = false;
                 }
                 self.folder_look_stopped();
+                for p in std::mem::take(&mut self.sync_after_secrets) {
+                    self.held_run_stopped(&p);
+                }
                 // (Send/Receive Progress: the accounts still to go are stopped with it.)
                 let waiting: Vec<Id> = self
                     .session
