@@ -95,7 +95,8 @@ struct Held {
     /// The mailbox the window has open (its whole path), and its lock: held, not read, the lock
     /// goes when the file is closed. No lock where the file system has none.
     open: Option<(PathBuf, Option<Lock>)>,
-    /// Locks taken for another mailbox ([`Claimer::claim`]) that the window hasn't opened yet.
+    /// Locks taken for mailboxes being opened or saved to, and the lock an old index worker
+    /// still needs after its mailbox has closed.
     claimed: Vec<(PathBuf, Option<Lock>)>,
     /// The `.instance` file later starts read, while there is one.
     info: Option<PathBuf>,
@@ -166,16 +167,25 @@ impl Guard {
         Claimer(self.held.clone())
     }
 
+    pub fn follow_mailbox(&self, session: &mut mailcraft_engine::Session, ctx: &egui::Context) {
+        let retiring = session.retiring_word_index_mailbox().map(whole_path);
+        if retiring.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(250));
+        }
+        self.follow(session.path.as_deref(), retiring.as_deref());
+    }
+
     /// Once a frame: `now` is the mailbox file the window has open (`None`: one kept in no file).
     /// When it is another than before, its lock (taken by [`Claimer::claim`], or now) becomes the
     /// one held and later starts are told of it, and then the one before is let go of. Locks taken
     /// for a mailbox the window didn't open (it couldn't be read, it was a copy, the owner changed
-    /// their mind) are let go of too.
-    pub fn follow(&self, now: Option<&Path>) {
+    /// their mind) are let go of too. Keep the lock named by `retiring` while its worker exits.
+    /// That path is already made absolute by the caller.
+    fn follow(&self, now: Option<&Path>, retiring: Option<&Path>) {
         let mut held = self.held();
         let now = now.map(whole_path);
         if held.open.as_ref().map(|(p, _)| p) == now.as_ref() {
-            held.claimed.clear();
+            held.claimed.retain(|(path, _)| Some(path.as_path()) == retiring);
             return;
         }
         let taken = now.map(|path| match held.claimed.iter().position(|(p, _)| *p == path) {
@@ -192,7 +202,7 @@ impl Guard {
                 (path, file)
             }
         });
-        held.claimed.clear();
+        held.claimed.retain(|(path, _)| Some(path.as_path()) == retiring);
         // Later starts on the new one reach this window, and on the old one nobody.
         let info = match (&taken, &held.told) {
             (Some((path, _)), Some(told)) => {
@@ -210,8 +220,10 @@ impl Guard {
         if let Some(old) = std::mem::replace(&mut held.info, info) {
             let _ = std::fs::remove_file(old);
         }
-        // Last, the lock of the one before goes.
-        held.open = taken;
+        // Keep the old lock only while the index worker can still write to that mailbox.
+        if let Some(old) = std::mem::replace(&mut held.open, taken).filter(|(path, _)| Some(path.as_path()) == retiring) {
+            held.claimed.push(old);
+        }
     }
 }
 

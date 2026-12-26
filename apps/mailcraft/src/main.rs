@@ -253,7 +253,7 @@ impl eframe::App for App {
         if let Some(guard) = &self.4
             && !self.0.is_opening()
         {
-            guard.follow(self.0.session.path.as_deref());
+            guard.follow_mailbox(&mut self.0.session, ctx);
         }
         save_prefs_when_changed(&self.0, ctx);
         self.3.show(frame);

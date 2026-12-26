@@ -3277,6 +3277,14 @@ impl Session {
         true
     }
 
+    /// The old mailbox whose index worker has not exited yet. The desktop keeps its lock
+    /// until this returns no path, so another process cannot write the same index.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn retiring_word_index_mailbox(&mut self) -> Option<&std::path::Path> {
+        self.retire_previous_words();
+        self.words_retiring.as_ref().map(crate::words::Words::mailbox)
+    }
+
     /// Keep the word index of the mailbox file ([`crate::words`]) while [`Session::index_words`]
     /// is on and the mailbox is kept in a file: the one beside the file it is kept in now (read,
     /// and built where it lacks messages, in the background), brought in step with the mailbox
