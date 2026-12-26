@@ -570,6 +570,7 @@ pub(super) fn push_rules_at(base: &str, token: &str, upload: &RulesUpload) -> Ru
             }
             // Its refusal is the rule's: never read as the account's, and nothing after it goes.
             403 if op.locked => {
+                super::log_refusal(Doing::Rules, reply.status, &reply.body, &[token, sent, &op.id]);
                 done.result = RuleResult::Refused;
                 done.error = "the server doesn't let this rule be moved".into();
                 true
