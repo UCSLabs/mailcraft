@@ -429,7 +429,7 @@ fn chip(ui: &mut Ui, t: &Tokens, state: State, text: &str) -> egui::Response {
 // ---- the settings ----
 
 /// The account: what the folder pane calls it, the name people see, its colour, and the time zone
-/// its calendar is shown in, which is every account's.
+/// its mail's times are shown in.
 fn account_card(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: &Account, facts: &Facts) {
     let id = account.id;
     card(ui, t, tl!("Account"), "", |ui| {
@@ -461,15 +461,38 @@ fn account_card(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: &Account, f
             },
         );
         divider(ui, t);
-        let zone = crate::zones::short(app.session.zone(), app.session.now());
-        let text = crate::i18n::fmt(tl!("{zone}. The same for every account."), &[("zone", &zone)]);
-        row(ui, t, tl!("Time zone"), &text, |ui, _| {
-            let link = ui.link(tl!("Change…")).on_hover_text(tl!("File › Options, where the time zone is set"));
-            if link.clicked() {
-                go(app, Going::Page(Some("options".into())));
-            }
-        });
+        zone_row(app, ui, t, account);
     });
+}
+
+/// The time zone the times of the account's mail are shown in (#1903), as Account Settings had it:
+/// ticked, the one picked under it; unticked, the one in File › Options.
+fn zone_row(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: &Account) {
+    let id = account.id;
+    let about = tl!("For the times of this account's mail in the list and the reading pane. Without one, they follow File › Options.");
+    let mut own = !account.time_zone.is_empty();
+    row(ui, t, tl!("Time zone"), about, |ui, _| {
+        let resp = ui.checkbox(&mut own, tl!("A time zone of its own"));
+        app.hit.add("accountsZoneOwn", id, resp.rect);
+        if resp.changed() {
+            // (Ticked, it starts from the zone its mail is shown in now.)
+            let zone = own.then(|| Some(app.session.zone().id()).filter(|zone| !zone.is_empty()).unwrap_or_else(|| "UTC".into()));
+            edit(app, id, json!({"timeZone": zone}));
+        }
+    });
+    let Some(current) = mailcraft_time::Zone::named(&account.time_zone).filter(|_| own) else { return };
+    let (w, typed) = (ui.available_width(), super::key(app, ("accounts_zone_query", id)));
+    let mut query = ui.data(|d| d.get_temp::<String>(typed)).unwrap_or_default();
+    let side = if w < WIDE { crate::rtl::leading_layout(Align::Center) } else { crate::rtl::trailing_layout(Align::Center) };
+    let picked = ui
+        .allocate_ui_with_layout(vec2(w, 28.0), side, |ui| {
+            crate::zones::picker(ui, super::key(app, ("accounts_zone", id)), &app.session, current, &mut query, CONTROL_W.min(w) - 16.0)
+        })
+        .inner;
+    ui.data_mut(|d| d.insert_temp(typed, query));
+    if let Some(zone) = picked {
+        edit(app, id, json!({"timeZone": zone.id()}));
+    }
 }
 
 /// What the page calls the account `id`.

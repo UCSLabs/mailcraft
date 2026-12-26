@@ -638,6 +638,32 @@ fn general_applies_each_setting_as_it_changes() {
     assert!(w.state().hit.rect("accountsSave", 0).is_none());
 }
 
+/// An account's own time zone (#1903) is on the General tab, as in Account Settings: ticked, it
+/// starts from the zone its mail is shown in now, and the one picked is the account's at once;
+/// unticked, it follows File › Options again.
+#[test]
+fn an_accounts_own_time_zone_is_on_the_general_tab() {
+    let mut w = window();
+    let work = add(&mut w, json!({"email": "work@example.org", "incoming": {"host": "imap.work.example"}}));
+    accounts(&mut w, json!({"account": work})).unwrap();
+    let zone = |w: &Window| w.state().session.mailbox.account(work).unwrap().time_zone.clone();
+    let own = "A time zone of its own";
+    w.get_by_label(own).scroll_to_me();
+    w.run_steps(30);
+    w.get_by_label(own).click();
+    w.run_steps(3);
+    assert_eq!(zone(&w), w.state().session.zone().id());
+    assert!(!zone(&w).is_empty());
+    assert!(w.state().hit.rect("accountsSave", 0).is_none(), "nothing waits for Save");
+    w.state_mut().execute("account.edit", json!({"id": work, "timeZone": "America/Halifax"})).unwrap();
+    w.run_steps(3);
+    let ticked = w.get_by_label(own).accesskit_node().toggled();
+    assert_eq!(ticked, Some(egui::accesskit::Toggled::True));
+    w.get_by_label(own).click();
+    w.run_steps(3);
+    assert_eq!(zone(&w), "");
+}
+
 /// Cancel at the foot of the page puts back what the account has, and the bar goes.
 #[test]
 fn cancel_on_the_bar_puts_back_what_was_there() {

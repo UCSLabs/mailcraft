@@ -187,17 +187,26 @@ pub fn days_of(answer: &Value, day: Date) -> Vec<(String, Day)> {
 
 impl Session {
     /// The account whose server keeps `calendar`, when it is one that can be asked about other
-    /// people's time; else why not, in words (said in `lang`).
+    /// people's time ([`mailcraft_model::AccountRow::can_see_attendees_free_busy`]); else why not,
+    /// in words (said in `lang`).
     pub fn free_busy_account(&self, calendar: Id, reachable: bool, lang: Lang) -> Result<Account, String> {
         let mailbox = &self.mailbox;
         let keeper = mailbox.calendar(calendar).and_then(|c| crate::cmd::remote::keeper(mailbox, &c.origin));
-        let microsoft = |a: &&Account| a.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft);
-        let Some(account) = keeper.filter(microsoft) else {
+        let Some(account) = keeper else {
             return Err(said!(
                 "This meeting's calendar is kept on this computer, which can't tell when other people are busy: only your own calendar is shown."
             )
             .in_lang(lang));
         };
+        if !mailbox.account_row(account.id).is_some_and(|a| a.can_see_attendees_free_busy()) {
+            let personal = account.oauth.as_ref().is_some_and(|o| o.provider == OAuthProvider::Microsoft && o.is_personal(&account.email));
+            return Err(if personal {
+                said!("Microsoft doesn't tell a personal account (Outlook.com) when other people are busy: only your own calendar is shown.")
+            } else {
+                said!("MailCraft can't ask the server that keeps this calendar when other people are busy: only your own calendar is shown.")
+            }
+            .in_lang(lang));
+        }
         if !reachable {
             return Err(said!("This build can't ask a server when other people are busy: only your own calendar is shown.").in_lang(lang));
         }
