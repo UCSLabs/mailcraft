@@ -20,6 +20,7 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use mailcraft_html::Span;
+use mailcraft_model::rich::Raised;
 
 use mailcraft_model::pictures::picture_mime;
 
@@ -241,6 +242,11 @@ fn style(span: &Span) -> String {
     }
     if let Some(px) = span.size {
         let _ = write!(css, "font-size:{px}px;");
+    }
+    match Raised::of(span.rise) {
+        Some(Raised::Super) => css.push_str("vertical-align:super;"),
+        Some(Raised::Sub) => css.push_str("vertical-align:sub;"),
+        None => {}
     }
     if span.code {
         css.push_str("font-family:monospace;");

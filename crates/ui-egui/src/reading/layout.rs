@@ -36,6 +36,7 @@ use mailcraft_model::Message;
 use super::colors::Paper;
 use super::images::{self, Pictures};
 use crate::fonts::{Chooser, Pick};
+use crate::raised::Marks;
 use crate::theme::{Tokens, mono, regular, semibold};
 
 /// The size of text that asks for none, in points.
@@ -228,6 +229,8 @@ pub struct TextItem {
     /// written from the right is handed to egui turned round, so that it isn't drawn mirrored
     /// (#2909, [`crate::upright`]). A copy writes this.
     pub written: Option<crate::upright::Written>,
+    /// The highlights and underlines that go on through its superscripts and subscripts.
+    pub raised: Marks,
 }
 
 /// A linked span and the ink used to underline it.
@@ -901,8 +904,16 @@ fn text_from(cx: &mut Cx<'_>, block: &Block, x: f32, y: f32, width: f32, paper: 
         {
             first.leading_space = lead;
         }
+        let pieces = piece.iter().any(|span| span.rise != 0).then(|| {
+            let rises: Vec<(usize, i8)> = piece.iter().map(|span| (span.text.chars().count(), span.rise)).collect();
+            crate::raised::split(&mut job, &rises)
+        });
         let galley = cx.measure(job.clone());
         let height = galley.size().y;
+        let mut raised = Marks::default();
+        if let Some(pieces) = pieces.flatten() {
+            crate::raised::place(&mut job, &pieces, &galley, Some(&mut raised));
+        }
         if n == 0
             && let BlockKind::ListItem { marker, depth } = &block.kind
         {
@@ -936,6 +947,7 @@ fn text_from(cx: &mut Cx<'_>, block: &Block, x: f32, y: f32, width: f32, paper: 
             spans: Arc::from(piece.as_slice()),
             halo,
             written,
+            raised,
         };
         cx.push_seg(Rect::from_min_size(pos2(x, y), vec2(width, height)), ItemKind::Text(item));
         cx.work += chars;
@@ -1016,6 +1028,7 @@ fn list_marker(cx: &mut Cx<'_>, marker: &Marker, depth: u8, y: f32, side: Hang, 
         spans: Arc::from(Vec::<Span>::new()),
         halo,
         written: None,
+        raised: Marks::default(),
     };
     cx.push(rect, ItemKind::Text(number));
 }

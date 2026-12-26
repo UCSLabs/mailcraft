@@ -837,6 +837,7 @@ pub fn paint(
                         }
                     }
                 }
+                text.raised.paint_under(&painter, at);
                 if let Some(halo) = text.halo {
                     // A thin edge round each letter over a picture (`TextItem::halo`).
                     for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (-0.7, -0.7), (0.7, -0.7), (-0.7, 0.7), (0.7, 0.7)] {
@@ -848,6 +849,7 @@ pub fn paint(
                     crate::search_marks::tint_galley(&mut galley, ranges, t.find_highlight);
                 }
                 painter.galley(at, Arc::clone(&galley), t.text);
+                text.raised.paint_over(&painter, at);
                 paint_link_underlines(&painter, at, &galley, &text.links);
             }
             ItemKind::Picture(picture) => {
@@ -1059,9 +1061,11 @@ fn char_rects(galley: &egui::Galley, range: &std::ops::Range<usize>) -> Vec<Rect
 }
 
 /// Draw each link just below its glyphs' baseline. egui's underline follows the bottom of
-/// the line box, which includes the extra spacing of a message's line height.
+/// the line box, which includes the extra spacing of a message's line height. The spans of one
+/// link have one line on a row, under the lowest of them: it goes on under a superscript.
 pub(super) fn paint_link_underlines(painter: &egui::Painter, at: egui::Pos2, galley: &egui::Galley, links: &[TextLink]) {
     let mut links = links.iter().peekable();
+    let below = |g: &egui::epaint::text::Glyph| g.pos.y + (g.font_face_height * 0.10).max(1.0);
     let mut row_start = 0;
     for row in &galley.rows {
         if links.peek().is_none() {
@@ -1070,7 +1074,9 @@ pub(super) fn paint_link_underlines(painter: &egui::Painter, at: egui::Pos2, gal
         let row_end = row_start + row.glyphs.len();
         let origin = at + row.pos.to_vec2();
         let visible = painter.clip_rect().intersects(row.rect().translate(at.to_vec2()));
-        while let Some(link) = links.peek().filter(|link| link.range.start < row_end) {
+        // Where the last span's link ends, and the height of its line on this row.
+        let mut line: Option<(usize, &Arc<str>, f32)> = None;
+        while let Some(link) = links.peek().copied().filter(|link| link.range.start < row_end) {
             let from = link.range.start.saturating_sub(row_start);
             let to = link.range.end.min(row_end).saturating_sub(row_start);
             if visible
@@ -1078,7 +1084,21 @@ pub(super) fn paint_link_underlines(painter: &egui::Painter, at: egui::Pos2, gal
                 && let Some(glyphs) = row.glyphs.get(from..to)
                 && let (Some(first), Some(last)) = (glyphs.first(), glyphs.last())
             {
-                let y = glyphs.iter().map(|g| g.pos.y + (g.font_face_height * 0.10).max(1.0)).fold(0.0, f32::max);
+                let y = match line {
+                    Some((end, url, y)) if end == link.range.start && *url == link.url => y,
+                    _ => {
+                        let mut end = link.range.start;
+                        for next in links.clone().take_while(|next| next.underlined && next.url == link.url && next.range.start < row_end) {
+                            if next.range.start != end {
+                                break;
+                            }
+                            end = next.range.end;
+                        }
+                        let own = row.glyphs.get(from..end.min(row_end).saturating_sub(row_start)).unwrap_or(glyphs);
+                        own.iter().map(below).fold(0.0, f32::max)
+                    }
+                };
+                line = Some((link.range.end, &link.url, y));
                 painter.line_segment([origin + vec2(first.pos.x, y), origin + vec2(last.max_x(), y)], Stroke::new(1.0, link.ink));
             }
             if link.range.end > row_end {

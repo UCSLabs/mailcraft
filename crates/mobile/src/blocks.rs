@@ -40,6 +40,10 @@ pub struct SpanView {
     /// A link drawn without its line: the message says so.
     #[uniffi(default = false)]
     pub bare: bool,
+    /// How far the text is raised above its line (superscript), or below 0 lowered (subscript), in
+    /// hundredths of the size of the text on that line: at most 60 either way.
+    #[uniffi(default = 0)]
+    pub rise: i8,
 }
 
 /// A kind of phone font.
@@ -281,6 +285,7 @@ fn span(s: &Span) -> SpanView {
             Generic::Condensed => FaceView::Condensed,
         },
         bare: s.bare,
+        rise: s.rise,
     }
 }
 

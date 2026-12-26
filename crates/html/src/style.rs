@@ -36,6 +36,7 @@
 //! | a link or a span as a box of its own | `display: block` on an `<a>` or a `<span>` that has a background, a frame, padding or a width: a block as wide as its line, as a button written so is (no other `display` value says anything but `none` and the table parts below) |
 //! | table parts | `display: table-row` and `display: table-cell` on ordinary blocks and spans |
 //! | where a cell's content sits | `vertical-align`: `top`, `middle`, `bottom` (`text-top` and `baseline` as `top`, `text-bottom` as `bottom`) |
+//! | superscript, subscript | `<sup>`, `<sub>`, and `vertical-align` on text in a line: `super`, `sub`, or a length or percentage, at most [`MAX_RISE`] hundredths of the size of the text round it either way ([`Rise`]) |
 //! | gaps between cells | `border-spacing`: its first length, 0 to 16 pixels |
 //! | a picture's size | `width` and `height` in pixels, where its attributes give none |
 //!
@@ -58,8 +59,8 @@
 use crate::bg::{BgCss, is_bg_property, without_urls};
 use crate::bidi::{AlignFrom, Dir};
 use crate::{
-    Align, Insets, Length, Line, LineHeight, LineStyle, MAX_BOX_PX, MAX_LINE_HEIGHT, MAX_LINE_PX, MAX_RADIUS_PX, MAX_SPACING_PX, MIN_FONT_PX,
-    MIN_LINE_HEIGHT, Rgb, VAlign, truncate,
+    Align, Insets, Length, Line, LineHeight, LineStyle, MAX_BOX_PX, MAX_LINE_HEIGHT, MAX_LINE_PX, MAX_RADIUS_PX, MAX_RISE, MAX_SPACING_PX,
+    MIN_FONT_PX, MIN_LINE_HEIGHT, Rgb, VAlign, truncate,
 };
 
 /// Longest `style` attribute read, in bytes; the rest is ignored.
@@ -105,6 +106,70 @@ impl Size {
             return None;
         }
         Some(px.round().clamp(f32::from(MIN_FONT_PX), f32::from(max_font_px)) as u8)
+    }
+}
+
+/// How much smaller than the text round it `<sup>` and `<sub>` are, as Word draws them.
+pub(crate) const RAISED_SCALE: f32 = 0.7;
+
+/// How far text is raised above its line, or below 0 lowered, before it is resolved against the
+/// size of the text round it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Rise {
+    /// Hundredths of the size of the text round it.
+    Share(f32),
+    /// CSS pixels.
+    Px(f32),
+}
+
+impl Rise {
+    /// `super` and `<sup>`: about a third of the size, so that its top is about level with the capitals.
+    pub const SUPER: Rise = Rise::Share(33.0);
+    /// `sub` and `<sub>`.
+    pub const SUB: Rise = Rise::Share(-20.0);
+
+    /// The value of `vertical-align` on text in a line: `Some(None)` for a word that raises nothing
+    /// (`baseline`, `middle`) and a length of nothing, `None` for what can't be read.
+    fn of(value: &str) -> Option<Option<Rise>> {
+        let rise = match value.trim() {
+            "super" => return Some(Some(Rise::SUPER)),
+            "sub" => return Some(Some(Rise::SUB)),
+            "baseline" | "top" | "middle" | "bottom" | "text-top" | "text-bottom" | "0" => return Some(None),
+            "inherit" | "initial" | "unset" | "revert" | "revert-layer" => return Some(None),
+            length => match dimension(length)? {
+                (n, "em") => Rise::Share(n * 100.0),
+                (n, "rem") => Rise::Px(n * BASE_FONT_PX),
+                // (A share of the line's height, which is about 1.2 of the size.)
+                (n, "%") => Rise::Share(n * 1.2),
+                _ => Rise::Px(length_px(length)?),
+            },
+        };
+        let (Rise::Share(n) | Rise::Px(n)) = rise;
+        n.is_finite().then(|| (n != 0.0).then_some(rise))
+    }
+
+    /// The rise of text in an element that asks for this one, in hundredths of the size `line` of
+    /// the text on the line, inside text of size `around` that is raised by `outer`: within
+    /// [`MAX_RISE`] either way.
+    pub fn within(self, outer: i8, around: f32, line: f32) -> i8 {
+        let px = match self {
+            Rise::Share(share) => share / 100.0 * around,
+            Rise::Px(px) => px,
+        };
+        let share = px * 100.0 / line.max(1.0);
+        let max = f32::from(MAX_RISE);
+        (f32::from(outer) + share).round().clamp(-max, max) as i8
+    }
+}
+
+/// The size a heading's text has when the message gives none, in CSS pixels, about as the
+/// reading pane draws it.
+pub(crate) fn heading_px(level: u8) -> u8 {
+    match level {
+        0 | 1 => 20,
+        2 => 17,
+        3 => 15,
+        _ => 14,
     }
 }
 
@@ -180,6 +245,8 @@ pub(crate) struct Css {
     pub margin_left_auto: Option<bool>,
     pub margin_right_auto: Option<bool>,
     pub valign: Option<VAlign>,
+    /// What the same property says of text in a line: how far it is raised or lowered.
+    pub rise: Option<Rise>,
     /// `display: inline-block`.
     pub inline_block: bool,
     /// `display: table`: a box as wide as what is in it on anything but a `<table>`, whose display
@@ -446,7 +513,10 @@ impl Css {
                 }
                 "border-radius" => css.radius = radius_px(value).unwrap_or(css.radius),
                 "line-height" => css.line_height = line_height(value).or(css.line_height),
-                "vertical-align" => css.valign = valign(value).or(css.valign),
+                "vertical-align" => {
+                    css.valign = valign(value).or(css.valign);
+                    css.rise = Rise::of(value).unwrap_or(css.rise);
+                }
                 "border-spacing" => css.spacing = tokens(value).next().and_then(spacing).or(css.spacing),
                 "mso-list" => {
                     css.mso_list = if value.starts_with("ignore") {
