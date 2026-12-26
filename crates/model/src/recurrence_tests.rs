@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Series with a count are not walked from their first day: the answer is the same, found at once.
+//! And a series that ends both after a number of times and by a day, in words.
 
 use std::time::{Duration, Instant};
 
@@ -63,4 +64,20 @@ fn many_excluded_days_are_cheap() {
         rule.dates(d(2000, 1, 1), d(2000, 1, 1), d(2020, 1, 1), &excluded);
     }
     assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
+}
+
+#[test]
+fn a_rule_that_ends_by_a_number_and_by_a_day_says_both() {
+    let start = d(2026, 10, 16);
+    let rule = |count, until| Recurrence { count, until, ..Recurrence::every(Freq::Daily) };
+    let day = d(2026, 10, 17);
+    for (rule, words, times) in [
+        (rule(Some(10), Some(day)), "Every day, at most 10 times, until Oct 17, 2026", 2),
+        (rule(Some(1), Some(day)), "Every day, at most 1 time, until Oct 17, 2026", 1),
+        (rule(Some(10), None), "Every day, 10 times", 10),
+        (rule(None, Some(day)), "Every day, until Oct 17, 2026", 2),
+    ] {
+        assert_eq!(rule.describe(start), words);
+        assert_eq!(rule.dates(start, start, d(2027, 1, 1), &[]).len(), times, "{words}");
+    }
 }

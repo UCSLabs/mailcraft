@@ -690,8 +690,11 @@ impl Recurrence {
             (Freq::Yearly, _) => s.push_str(&format!(" on {} {}", month_name(start.month), start.day)),
         }
         if let Some(c) = self.count {
-            s.push_str(&format!(", {c} time{}", if c == 1 { "" } else { "s" }));
-        } else if let Some(u) = self.until {
+            // (With a last day too, the series ends at whichever comes first.)
+            let most = if self.until.is_some() { "at most " } else { "" };
+            s.push_str(&format!(", {most}{c} time{}", if c == 1 { "" } else { "s" }));
+        }
+        if let Some(u) = self.until {
             s.push_str(&format!(", until {}", u.medium()));
         }
         s

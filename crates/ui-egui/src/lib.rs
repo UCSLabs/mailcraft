@@ -57,6 +57,12 @@ pub mod agent_gate;
 #[cfg(test)]
 mod agent_gate_binding_tests;
 #[cfg(test)]
+mod agent_gate_event_tests;
+#[cfg(test)]
+mod agent_gate_guard_tests;
+#[cfg(test)]
+mod agent_gate_raise_tests;
+#[cfg(test)]
 mod agent_gate_tests;
 #[cfg(test)]
 mod agent_leaves_tests;
@@ -2104,13 +2110,13 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.openWindow",
         "Open in a Window of Its Own",
         "Window",
-        r#"{"message": number} | {"event": number, "proposed"?: {"start": "YYYY-MM-DDTHH:MM", "end": same} (another time, as somebody proposed it, put into the fields: nothing is changed or sent until the window sends it)} | {"compose": number (a message being written, as `ui.inspect` lists it under `beingWritten`: as compose.popOut does)} | {"new": "appointment"|"meeting", "start"?: "YYYY-MM-DDTHH:MM", "end"?: same, "allDay"?: bool, "calendar"?: number, "title"?: string, …the other fields of calendar.new} — a draft opens ready to be written in, in a window of its own; a new appointment or meeting is made when its window is saved. At most 12 windows of their own are open at a time"#,
+        r#"{"message": number} | {"event": number, "proposed"?: {"start": "YYYY-MM-DDTHH:MM", "end": same} (another time, as somebody proposed it, put into the fields: nothing is changed or sent until the window sends it; refused while that window still has a save or a send to do)} | {"compose": number (a message being written, as `ui.inspect` lists it under `beingWritten`: as compose.popOut does)} | {"new": "appointment"|"meeting", "start"?: "YYYY-MM-DDTHH:MM", "end"?: same, "allDay"?: bool, "calendar"?: number, "title"?: string, …the other fields of calendar.new} — a draft opens ready to be written in, in a window of its own; a new appointment or meeting is made when its window is saved. At most 12 windows of their own are open at a time"#,
     ),
     (
         "ui.closeWindow",
         "Close Window",
         "Window",
-        r#"{"window": number} | {"message": number} | {"event": number} | {"compose": number} | {"all": true} (default: the one in front), "save"?: true, "discard"?: true — closes without asking, also an appointment with unsaved changes. A window with a message being written closes with its message, and needs `save` (it goes to Drafts first) or `discard` (it closes as it was last saved): neither, or both, is an error and closes nothing"#,
+        r#"{"window": number} | {"message": number} | {"event": number} | {"compose": number} | {"all": true} (default: the one in front), "save"?: true, "discard"?: true — closes without asking, also an appointment with unsaved changes. A window with a message being written closes with its message, and needs `save` (it goes to Drafts first) or `discard` (it closes as it was last saved): neither, or both, is an error and closes nothing. Refused, and nothing is closed, while an appointment's window it would close still has a save or a send to do (`ui.eventWindow`)"#,
     ),
     (
         "ui.moveWindowMessage",
@@ -2128,7 +2134,7 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "ui.eventWindow",
         "Appointment Window",
         "Window",
-        r#"{"window"?: number (default: the appointment or meeting window in front), "page"?: "appointment"|"scheduling" (a meeting's Find a Time page), "recurrence"?: bool (open or close its Appointment Recurrence dialog), "do"?: "save"|"saveAndClose"|"send"|"close" — as its keys and its close button do: closing asks first when something isn't saved, and nothing is sent to anybody without the owner's yes; "freeBusy"?: {"people": [{"email", "busy": [{"start": seconds, "end": seconds, "showAs"}], "error"?: string}]} — a stand-in for the server's answer about the people invited, for Find a Time} — answers {"window", "event", "page", "meeting", "dirty", "recurrence", "asking", "importance": "low"|"normal"|"high", "online": bool (it is, or is to be, a Teams meeting), "joinUrl": string (the link to join by, when its server gave one: data, never followed by itself), "scheduling"?: {"day", "start", "end", "rows", "known", "unknown", "bars", "pending", "note"}}"#,
+        r#"{"window"?: number (default: the appointment or meeting window in front), "page"?: "appointment"|"scheduling" (a meeting's Find a Time page), "recurrence"?: bool (open or close its Appointment Recurrence dialog), "do"?: "save"|"saveAndClose"|"send"|"close" — as its keys and its close button do: closing asks first when something isn't saved, and nothing is sent to anybody without the owner's yes; a save or a send is taken up when the window is next drawn (one that isn't on screen yet waits until the main window is), and until then another `do`, another time `proposed` (`ui.openWindow`) and opening the recurrence dialog are refused; a save or a send is refused while that dialog is open, or while the owner is being asked about the last one; "freeBusy"?: {"people": [{"email", "busy": [{"start": seconds, "end": seconds, "showAs"}], "error"?: string}]} — a stand-in for the server's answer about the people invited, for Find a Time} — answers {"window", "event", "page", "meeting", "dirty", "recurrence", "asking", "pending"?: "save"|"saveAndClose"|"send" (it was told to, which is all that `ok` says, and hasn't done it yet)|"confirm" (it asks the owner first; once `pending` is gone it was done, or came to nothing: `calendar.list`, asked for its days and its calendar, has what was saved), "importance": "low"|"normal"|"high", "online": bool (it is, or is to be, a Teams meeting), "joinUrl": string (the link to join by, when its server gave one: data, never followed by itself), "scheduling"?: {"day", "start", "end", "rows", "known", "unknown", "bars", "pending", "note"}}"#,
     ),
     (
         "ui.unsubscribeMany",
@@ -7422,6 +7428,8 @@ impl MailApp {
         // Before anything can start or end a Send/Receive in this frame ([`alerts`]).
         alerts::tick(self, ctx);
         self.drain_control(ctx);
+        // An agent's question that ran out is a no, the window drawn or not (#2233).
+        agent_gate::logic(self, ctx);
         // What is kept to show things again quickly goes once the window has been out of sight a while.
         out_of_sight::tick(self, ctx);
         // A window given back by the system while the main window is minimized.
@@ -8627,7 +8635,11 @@ pub fn now_ms() -> f64 {
     #[cfg(not(target_arch = "wasm32"))]
     {
         use std::time::{SystemTime, UNIX_EPOCH};
-        SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
+        let ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0);
+        // As a test set it ([`move_clocks`]).
+        #[cfg(test)]
+        let ms = ms + moved_clocks().0;
+        ms
     }
     // The std clock panics on wasm32-unknown-unknown, so ask the browser's.
     #[cfg(target_arch = "wasm32")]
@@ -8635,6 +8647,45 @@ pub fn now_ms() -> f64 {
         let ms = js_sys::Date::now();
         if ms.is_finite() && ms > 0.0 { ms } else { 0.0 }
     }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// How far a test moved the clocks on its thread, in milliseconds ([`move_clocks`]).
+    static MOVED_CLOCKS: std::cell::Cell<(f64, f64)> = const { std::cell::Cell::new((0.0, 0.0)) };
+    /// Where a test stopped the clock that only goes on, on its thread ([`stop_clock`]).
+    static STOPPED_CLOCK: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
+}
+
+/// Moves the clocks for the rest of a test, on its thread (#2233): the wall clock ([`now_ms`]) by
+/// `wall` ms, back if it is less than zero, as the system's can be set; and the clock that only
+/// goes on ([`control::clock_ms`]) by `on` ms.
+#[cfg(test)]
+pub(crate) fn move_clocks(wall: f64, on: f64) {
+    assert!(on >= 0.0, "the clock that only goes on doesn't go back");
+    MOVED_CLOCKS.with(|m| m.set((m.get().0 + wall, m.get().1 + on)));
+}
+
+/// How far [`move_clocks`] moved the wall clock, and the clock that only goes on.
+#[cfg(test)]
+pub(crate) fn moved_clocks() -> (f64, f64) {
+    MOVED_CLOCKS.with(std::cell::Cell::get)
+}
+
+/// Stops the clock that only goes on ([`control::clock_ms`]) where it is, for the rest of a test,
+/// on its thread (#2233): it reads the same however long the test takes, and goes on only as
+/// [`move_clocks`] moves it, so a test of when a question runs out knows its times exactly.
+#[cfg(test)]
+pub(crate) fn stop_clock() {
+    let at = control::clock_ms() - moved_clocks().1;
+    STOPPED_CLOCK.with(|s| s.set(Some(at)));
+}
+
+/// What the clock that only goes on read before [`move_clocks`] moved it: where [`stop_clock`]
+/// stopped it, or else `ms`, the system's clock.
+#[cfg(test)]
+pub(crate) fn stopped_clock(ms: f64) -> f64 {
+    STOPPED_CLOCK.with(std::cell::Cell::get).unwrap_or(ms)
 }
 
 #[cfg(test)]

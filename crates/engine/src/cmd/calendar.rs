@@ -16,6 +16,8 @@ mod hostile_tests;
 mod invitation;
 #[cfg(test)]
 mod invitation_tests;
+#[cfg(test)]
+mod left_by_tests;
 pub(crate) use invitation::{merge_answered_copies, same_organizer, tidy_imported};
 mod meeting;
 mod selection;
@@ -675,6 +677,40 @@ fn may_change(s: &Session, v: &Value, before: &Event, e: &Event) -> Result<bool,
     may_send(v, people, TELLS_UPDATE)
 }
 
+/// `one`, which is `series` as a change would leave it, moved to the occurrence of its day `day`:
+/// that is changed by as much as the series would be.
+fn on_its_day(s: &Session, series: &Event, day: Date, one: &mut Event) {
+    let apart = series.start.date.days_until(day);
+    (one.start, one.end) = (one.start.add_days(apart), one.end.add_days(apart));
+    if series.zone().is_some() && !series.all_day && !one.all_day {
+        // A series by another zone's clock has this occurrence wherever that clock puts it
+        // here: it is changed by as long as the series was (an hour later is an hour later).
+        let here = remote::offset_of(s);
+        let instant = |wall: DateTime| mailcraft_model::zoned::instant_at(wall.add_days(-apart), &here);
+        let was = remote::occurrence_in(series, day, &here).instants(&here);
+        let (from, to) = (series.instants(&here), (instant(one.start), instant(one.end)));
+        one.set_instants(was.0.saturating_add(to.0.saturating_sub(from.0)), was.1.saturating_add(to.1.saturating_sub(from.1)), &here);
+    }
+}
+
+/// The event as `calendar.new`, `calendar.newMeeting` or `calendar.edit` (`id`) with `v` would
+/// leave it, worked out as the command does it; nothing is changed. For whoever names it to the
+/// owner before the command runs. Whether the command is refused (a calendar that is only read,
+/// mail nobody approved) is for the command to say.
+pub fn left_by(s: &Session, id: &str, v: &Value) -> Result<Event, CmdError> {
+    if id != "calendar.edit" {
+        return drafted(s, v);
+    }
+    let before = s.mailbox.event(target(s, v)?).cloned().ok_or_else(|| fail("the event is gone"))?;
+    let one = part(s, &before, v)?;
+    let mut e = edited(s, &before, v, one)?;
+    if let Part::One(day) = one {
+        on_its_day(s, &before, day, &mut e);
+        (e.recurrence, e.exceptions) = (None, Vec::new());
+    }
+    Ok(e)
+}
+
 /// One occurrence of a series (`series`, on `day`) is changed on its own: the series skips that
 /// day from now on, and what happens on it is an event of its own. `changed` is the series as
 /// the change would leave it; the occurrence is changed by as much (an hour later, another
@@ -690,7 +726,6 @@ fn change_one(s: &mut Session, v: &Value, series: &Event, day: Date, changed: Ev
     if kept && series.origin.id.is_empty() {
         return Err(fail("This series is still on its way to the account's server. Change one of its days once it is there (in a moment)."));
     }
-    let apart = series.start.date.days_until(day);
     let origin = if kept {
         mailcraft_model::Origin {
             account: series.origin.account,
@@ -706,23 +741,8 @@ fn change_one(s: &mut Session, v: &Value, series: &Event, day: Date, changed: Ev
     let uid = String::new();
     let here = remote::offset_of(s);
     let was = Event { origin: origin.clone(), uid: uid.clone(), ..remote::occurrence_in(series, day, &here) };
-    let mut one = Event {
-        id: 0,
-        start: changed.start.add_days(apart),
-        end: changed.end.add_days(apart),
-        recurrence: None,
-        exceptions: Vec::new(),
-        origin,
-        uid,
-        ..changed
-    };
-    if series.zone().is_some() && !series.all_day && !one.all_day {
-        // A series by another zone's clock has this occurrence wherever that clock puts it
-        // here: it is changed by as long as the series was (an hour later is an hour later).
-        let instant = |wall: DateTime| mailcraft_model::zoned::instant_at(wall.add_days(-apart), &here);
-        let (from, to, at) = (series.instants(&here), (instant(one.start), instant(one.end)), was.instants(&here));
-        one.set_instants(at.0.saturating_add(to.0.saturating_sub(from.0)), at.1.saturating_add(to.1.saturating_sub(from.1)), &here);
-    }
+    let mut one = Event { id: 0, recurrence: None, exceptions: Vec::new(), origin, uid, ..changed };
+    on_its_day(s, series, day, &mut one);
     // What is the organizer's to say and the mail to those invited are refused before a full
     // list of categories is: neither depends on the categories, so a change of anything else is
     // checked first. The categories are spelled after that, and before whether the day changes

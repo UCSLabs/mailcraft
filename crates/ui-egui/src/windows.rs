@@ -41,7 +41,7 @@ use serde_json::{Value, json};
 
 use crate::dialogs::Unsaved;
 use crate::forms::kit::Host;
-use crate::forms::{Ask, Form, Verdict};
+use crate::forms::{Ask, Asked, Form, Saves, Verdict};
 use crate::reading::Place;
 use crate::theme::{Tokens, semibold};
 use crate::window_places::{self, Kind};
@@ -152,6 +152,9 @@ pub(crate) struct Open {
     asking: bool,
     /// What its form is asked to do when it is next laid out (the answer to that question).
     ask: Option<Ask>,
+    /// What the owner said yes to, when an agent asked for that ([`agreed`]): a save or a send
+    /// that would leave anything else by now isn't done.
+    agreed: Option<Saves>,
     /// A window of the system: the size it opened at and where, once that is settled
     /// ([`window_places::place_new`]).
     start: Option<window_places::Opening>,
@@ -162,6 +165,9 @@ pub(crate) struct Open {
     /// The backend was asked for its window at least once (it can be asked for it only while the
     /// main window is on screen, #1224).
     asked: bool,
+    /// It waited for an agent's question, and the main window, where the question is, was asked to
+    /// come forward in its stead ([`show_native`], #2233).
+    stood_in: bool,
     /// Its size and place, in the system's pixels, as the system last said.
     seen: Option<window_places::Place>,
 }
@@ -311,10 +317,12 @@ impl Windows {
             title: String::new(),
             asking: false,
             ask: None,
+            agreed: None,
             start: None,
             waited: false,
             positioned: false,
             asked: false,
+            stood_in: false,
             seen: None,
         });
         self.last
@@ -445,6 +453,10 @@ fn open_event(app: &mut MailApp, id: Id, p: &Value) -> Result<Value, String> {
     // that time goes into its fields, for the owner to send as an update or not.
     let proposed = p.get("proposed").filter(|proposed| proposed.is_object());
     if let Some(window) = app.windows.of_event(id) {
+        // A save or a send that waits is of the time it was told with, not of this one (#2233).
+        if proposed.is_some() {
+            app.windows.open.iter().filter(|w| w.id == window).try_for_each(still_to_do)?;
+        }
         app.windows.raise(window);
         let time = |key: &str| proposed.and_then(|proposed| proposed.get(key)).and_then(Value::as_str).and_then(mailcraft_time::parse_iso);
         if let (Some((start, _)), Some((end, _))) = (time("start"), time("end")) {
@@ -570,12 +582,25 @@ fn save_opened(app: &mut MailApp, p: &Value) -> Result<Value, String> {
 
 fn close(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let closing = closing(&app.windows.open, p)?;
+    app.windows.open.iter().filter(|w| closing.contains(&w.id)).try_for_each(still_to_do)?;
     // A message being written closes with its window, saved to Drafts or not as it was told (#286).
     compose_window::close_by_command(app, &closing, p)?;
     let open = &mut app.windows.open;
     let before = open.len();
     open.retain(|w| !closing.contains(&w.id));
     Ok(json!({"closed": before.saturating_sub(open.len()), "open": open.len()}))
+}
+
+/// An error while `window` still has a save or a send to do ([`Open::ask`]): another `do`, its
+/// recurrence dialog opened, or `ui.closeWindow` would lose it, and another time proposed would be
+/// saved instead, though whoever asked for it was answered `ok` (#2233). The window takes it up
+/// when it is next drawn, which can be much later: one that isn't made yet waits until the main
+/// window is on screen ([`show_native`]).
+fn still_to_do(window: &Open) -> Result<(), String> {
+    match window.ask {
+        None => Ok(()),
+        Some(_) => Err(format!("window {} still has a save or a send to do, which it takes up when it is next drawn; nothing was done", window.id)),
+    }
 }
 
 /// The windows that `ui.closeWindow` with `p` closes: every one (`all`), the one named
@@ -720,6 +745,17 @@ fn event_state(window: &Open) -> Value {
         "recurrence": form.is_some_and(|f| f.modal()),
         "asking": window.asking,
     });
+    // What it was told to do and hasn't done yet, and may still not do: until it is next drawn, and
+    // then until the owner answers, when it has to ask them something first (`confirm`).
+    let still = match window.ask {
+        Some(Ask::Save) => Some("save"),
+        Some(Ask::SaveAndClose) => Some("saveAndClose"),
+        Some(Ask::Send) => Some("send"),
+        None => window.what.form().is_some_and(Form::waiting).then_some("confirm"),
+    };
+    if let Some(still) = still {
+        state["pending"] = json!(still);
+    }
     // How much it matters, whether it is (to be) a Teams meeting, and the link to join it by.
     if let Some((importance, online, link)) = form.map(|f| f.meeting_state()) {
         state["importance"] = json!(importance);
@@ -745,18 +781,27 @@ fn event_state(window: &Open) -> Value {
     state
 }
 
-/// `ui.eventWindow`: the window of an appointment or a meeting, by its number or the one in
-/// front. It shows a page (`page`), opens or closes its Appointment Recurrence dialog
-/// (`recurrence`), and does what its keys and its close button do (`do`): whatever asks the
-/// owner first there, asks first here. `freeBusy` hands Find a Time an answer
-/// about the people invited in a server's place (a stand-in: nothing is asked of anybody).
-/// The people the appointment window `p` names (default: the one in front) is to invite, as the
-/// form has them now: for the question an agent's save or send is asked first.
-pub(crate) fn event_window_people(app: &MailApp, p: &Value) -> Vec<String> {
+/// What a save or a send of the appointment window that an agent's `ui.eventWindow` with `p` names
+/// (default: the one in front) would leave now, for the question that is asked first. `None` for
+/// another command, and when there is no such window.
+pub(crate) fn event_window_saves(app: &MailApp, id: &str, p: &Value) -> Option<Saves> {
+    if id != "ui.eventWindow" {
+        return None;
+    }
     let wanted = p.get("window").and_then(Value::as_u64);
     let form = app.windows.open.iter().rev().filter(|w| wanted.is_none_or(|id| w.id == id)).find_map(|w| w.what.form().and_then(Form::event));
-    let Some(meeting) = form.map(|f| f.meeting()) else { return Vec::new() };
-    meeting.required.iter().chain(meeting.optional.iter()).map(|a| a.email.clone()).collect()
+    form.map(|form| form.saves(&app.session))
+}
+
+/// The owner said yes to the save or the send an agent told the appointment window `p` names to
+/// do, which would leave `saves` ([`event_window_saves`]). The window does it when it is next
+/// drawn, and only if it would still leave that ([`Asked::agreed`]).
+pub(crate) fn agreed(app: &mut MailApp, p: &Value, saves: Saves) {
+    let wanted = p.get("window").and_then(Value::as_u64);
+    let is_event = |w: &&mut Open| wanted.is_none_or(|id| w.id == id) && w.what.form().is_some_and(|f| f.event().is_some());
+    if let Some(window) = app.windows.open.iter_mut().rev().find(is_event).filter(|w| w.ask.is_some()) {
+        window.agreed = Some(saves);
+    }
 }
 
 /// The windows as an agent's question saw them (AU3-20): which are open and in what order, what
@@ -791,6 +836,11 @@ pub(crate) fn told(app: &MailApp, id: u64) -> bool {
     app.windows.open.iter().any(|w| w.id == id && w.ask.is_some())
 }
 
+/// `ui.eventWindow`: the window of an appointment or a meeting, by its number or the one in
+/// front. It shows a page (`page`), opens or closes its Appointment Recurrence dialog
+/// (`recurrence`), and does what its keys and its close button do (`do`): whatever asks the
+/// owner first there, asks first here. `freeBusy` hands Find a Time an answer
+/// about the people invited in a server's place (a stand-in: nothing is asked of anybody).
 fn event_window(app: &mut MailApp, p: &Value) -> Result<Value, String> {
     let wanted = match p.get("window").filter(|v| !v.is_null()) {
         Some(v) => Some(v.as_u64().ok_or_else(|| "`window` is a number".to_string())?),
@@ -809,6 +859,25 @@ fn event_window(app: &mut MailApp, p: &Value) -> Result<Value, String> {
         Some(v) => Some(v.as_bool().ok_or_else(|| "`recurrence` is true or false".to_string())?),
         None => None,
     };
+    if let Some(window) = app.windows.open.get(at) {
+        // Its form takes no save and no send while the recurrence dialog is open, nor while the
+        // owner is asked about the last one: one that waits would be lost to opening the dialog,
+        // and one asked for then would never be done.
+        if action.is_some() || recurrence == Some(true) {
+            still_to_do(window)?;
+        }
+        if let (Some("save" | "saveAndClose" | "send"), Some(form)) = (action, window.what.form()) {
+            if form.waiting() {
+                return Err(format!("window {} isn't done with its last save or send, which the owner was asked about; nothing was done", window.id));
+            }
+            if recurrence.unwrap_or_else(|| form.modal()) {
+                return Err(
+                    "an appointment isn't saved or sent while its recurrence dialog is open (`\"recurrence\": false` closes it); nothing was done"
+                        .to_string(),
+                );
+            }
+        }
+    }
     if let Some(schedule) = p.get("freeBusy").filter(|v| !v.is_null()) {
         let meeting = app.windows.open.get(at).and_then(|w| w.what.form()).and_then(Form::event).map(|form| form.meeting());
         let Some(meeting) = meeting else { return Err(tl!("No appointment is open in a window of its own").to_string()) };
@@ -1110,7 +1179,6 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     // The main window waits to close: the next window with unsaved changes asks, and once none
     // is left, it closes.
     if app.windows.quitting {
-        let busy = |w: &Open| w.asking || w.ask.is_some() || w.what.form().is_some_and(Form::engaged);
         if !kept.iter().any(busy) {
             match kept.iter_mut().find(|w| w.what.dirty()) {
                 Some(next) => (next.asking, next.raise) = (true, true),
@@ -1123,6 +1191,12 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         ctx.request_repaint();
     }
     app.windows.open = kept;
+}
+
+/// Whether the main window, waiting to close, waits for `window`: it asks about its changes, has
+/// a save or a send to do, or its form has its recurrence dialog open or waits for an answer.
+fn busy(window: &Open) -> bool {
+    window.asking || window.ask.is_some() || window.what.form().is_some_and(Form::engaged)
 }
 
 /// What a window is called: the message's subject, or the appointment's title and what it is.
@@ -1162,7 +1236,7 @@ fn title(app: &MailApp, what: &What) -> String {
 /// its keys or its close button; the question about its unsaved changes). `wish` is what its
 /// keys asked, `closing` that its close button was pressed. `true` when it is to close.
 fn frame(app: &mut MailApp, ui: &mut Ui, window: &mut Open, wish: Keys, closing: bool, own_keys: bool) -> bool {
-    let ask = window.ask.take().or(wish.ask);
+    let ask = Asked { told: window.ask.take(), agreed: window.agreed.take(), keys: wish.ask };
     let waited = window.what.form().is_some_and(Form::waiting);
     let verdict = if window.what.compose().is_some() {
         let keyboard = !window.behind;
@@ -1289,6 +1363,12 @@ fn main_is_hidden(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.viewport().visible()) == Some(false)
 }
 
+/// The main window is minimized: asked to come forward, it doesn't (on macOS and Windows, winit
+/// brings forward only a window that isn't). One that is only covered by others does come forward.
+pub(crate) fn main_is_minimized(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.viewport().minimized) == Some(true)
+}
+
 /// How often at most [`wake`] has the main window painted unseen, in milliseconds.
 const WAKE_EVERY: f64 = 500.0;
 
@@ -1330,9 +1410,24 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
     // Windows and X11 a main window the host put away in the tray reports neither minimized nor
     // occluded (#2767), so the host's word for it counts too. One the owner opened asks for the
     // main window back, once; one an agent opened (behind, or `by_agent`) does not.
-    if !window.asked && (main_is_hidden(ctx) || app.in_tray) {
+    // Nor is one made while an agent's question is up in the main window: the system would put it
+    // in front of the question, even one an agent opened without the keyboard (#2233). It waits
+    // until no question is left, not only the first: it could otherwise cover the next (each runs
+    // out 50 s after it was asked, or, if it comes up with less left, 10 s after it comes up, and
+    // none later than 55 s after the agent asked: `agent_gate::LEAST_MS`, `LAST_MS`). One that
+    // was to come to the front with the keyboard (a Reply the owner starts in a message's window,
+    // say) has the main window, with the question, asked to come forward in its stead, once: the
+    // owner sees why it doesn't open. One with a save or a send to do doesn't wait for a question,
+    // which could lose it (the owner quits, say), nor does one the main window waits for to close
+    // ([`busy`]): the owner has to see it.
+    let asking = !app.asking.is_empty();
+    let needed = window.ask.is_some() || (app.windows.quitting && busy(window));
+    if !window.asked && (main_is_hidden(ctx) || app.in_tray || (asking && !needed)) {
         if app.in_tray && !std::mem::replace(&mut window.asked_main, true) {
             app.wants_main |= !(window.behind || window.by_agent);
+        }
+        if asking && !window.behind && !main_is_minimized(ctx) && !std::mem::replace(&mut window.stood_in, true) {
+            ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
         return false;
@@ -1362,13 +1457,16 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
         Some(at) => builder.with_position(at / start.pixels_per_point),
         None => builder,
     };
-    // One an agent opened comes up behind the owner's window, without the keyboard (#286).
+    // One an agent opened comes up without the keyboard, to stay behind the owner's window (#286).
+    // The system may still put it in front of the main window (macOS orders it in front): it isn't
+    // made while an agent's question is up there (above), but one made before can stay in front.
     let builder = like_main(ctx, if window.behind { builder.with_active(false) } else { builder });
     if std::mem::take(&mut window.raise) {
         ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::Focus);
     }
     let mut close = false;
-    window.asked = true;
+    // Made now, over a question, as it is needed (above).
+    let over = !std::mem::replace(&mut window.asked, true) && asking;
     show_own_window(ctx, viewport, builder, |ui, class| {
         let ctx = ui.ctx().clone();
         // eframe gives `raw_input_hook` no say over a window shown like this: where the window
@@ -1423,6 +1521,12 @@ fn show_native(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, last: 
         }
         crate::text_menu::finish(&ctx, menus);
     });
+    // It stays open, its save or send done or not: the main window, with the question, is asked
+    // to come forward again. (The backend carries out the main window's commands last, after this
+    // window's own Focus above.) Not while quitting: the owner is to answer this window then.
+    if over && !close && !app.windows.quitting {
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+    }
     close
 }
 
@@ -1565,7 +1669,7 @@ fn show_embedded(app: &mut MailApp, ctx: &egui::Context, window: &mut Open, behi
 
 /// What is in a window. `own_keys`: the window has the keyboard to itself (it is a window of the
 /// system), so the keys of its actions are its to act on. `ask`: what its form is asked to do.
-fn contents(app: &mut MailApp, ui: &mut Ui, id: u64, what: &mut What, own_keys: bool, ask: Option<Ask>) -> Verdict {
+fn contents(app: &mut MailApp, ui: &mut Ui, id: u64, what: &mut What, own_keys: bool, ask: Asked) -> Verdict {
     let t = Tokens::get(ui.ctx());
     match what {
         What::Message { seen, .. } => {
@@ -2423,7 +2527,7 @@ mod tests {
                     egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
                         shown.foot = ui.max_rect().max.y;
                         shown.app.hit.clear();
-                        contents(&mut shown.app, ui, 7, &mut shown.what, shown.fill, None);
+                        contents(&mut shown.app, ui, 7, &mut shown.what, shown.fill, Asked::default());
                     });
                 },
                 state,
@@ -2814,9 +2918,17 @@ mod tests {
         assert_eq!(harness.state().dialog.as_ref().map(|d| d.name()), Some("confirm"));
         assert!(says(&harness, "Send This Invitation?"));
         assert!(harness.state().windows.len() == 1 && event_named(&harness, "Retro").is_none());
+        // (A script's save or send isn't answered `ok` then: the window would never do it.)
+        for told in ["save", "saveAndClose", "send"] {
+            let said = harness.state_mut().execute("ui.eventWindow", json!({"window": w, "do": told}));
+            assert!(said.as_ref().is_err_and(|e| e.to_string().contains("which the owner was asked about")), "{told}: {said:?}");
+        }
+        let state = |harness: &mut Harness| run(harness, "ui.eventWindow", json!({"window": w}))["pending"].clone();
+        assert_eq!(state(&mut harness), "confirm", "it isn't done with it until the owner answers");
         // No: the window is still there with what was typed, and nothing went anywhere.
         press(&mut harness, Key::Escape);
         harness.run_steps(8);
+        assert_eq!(state(&mut harness), Value::Null);
         assert!(harness.state().dialog.is_none() && harness.state().windows.len() == 1 && windows(&mut harness)[0]["dirty"] == true);
         assert!(event_named(&harness, "Retro").is_none() && mail(&harness).len() == 1);
         // Yes: it is made, the invitation goes, and the window closes.

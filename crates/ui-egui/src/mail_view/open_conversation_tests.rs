@@ -611,23 +611,33 @@ fn an_agents_call_with_params_the_command_refuses_is_refused_not_asked_about_the
     }
 }
 
+/// Delete in the frame whose Escape or Enter says no to an agent's question doesn't reach the list
+/// under it. Nor does it while the question is held, for a second once it is on the screen, when
+/// Escape and Enter don't say no (`agent_gate::HOLD`, #2233).
 #[test]
 fn delete_in_the_frame_whose_escape_or_enter_answers_an_agents_question_leaves_the_list() {
-    for second in [Key::Escape, Key::Enter] {
-        let (mut w, newer, _, _) = release_checklist();
-        // A message of its own row: Delete on it asks nothing.
-        let single = w.state_mut().session.rows().iter().find(|r| r.size() == 1).map(|r| r.id).unwrap();
-        click(&mut w, "message", single);
-        let answer = an_agent_asks(&mut w, "mail.deletePermanently", json!({"id": newer}));
-        for pressed in [true, false] {
-            for key in [Key::Delete, second] {
-                w.input_mut().events.push(egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE });
+    for (wait, said) in [(66, true), (0, false)] {
+        for second in [Key::Escape, Key::Enter] {
+            let (mut w, newer, _, _) = release_checklist();
+            // A message of its own row: Delete on it asks nothing.
+            let single = w.state_mut().session.rows().iter().find(|r| r.size() == 1).map(|r| r.id).unwrap();
+            click(&mut w, "message", single);
+            let answer = an_agent_asks(&mut w, "mail.deletePermanently", json!({"id": newer}));
+            w.run_steps(wait);
+            for pressed in [true, false] {
+                for key in [Key::Delete, second] {
+                    w.input_mut().events.push(egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE });
+                }
+                w.run_steps(1);
             }
-            w.run_steps(1);
+            w.run_steps(2);
+            if said {
+                assert!(answer.try_recv().is_ok_and(|v| v["ok"] == json!(false)), "{second:?}: the agent was told no");
+            } else {
+                assert!(answer.try_recv().is_err() && w.state().asking.len() == 1, "{second:?}: while the question is held, it says nothing");
+            }
+            assert_eq!(kind(&w, single), Some(FolderKind::Inbox), "{second:?}: Delete under the agent's question took the message");
         }
-        w.run_steps(2);
-        assert!(answer.try_recv().is_ok_and(|v| v["ok"] == json!(false)), "{second:?}: the agent was told no");
-        assert_eq!(kind(&w, single), Some(FolderKind::Inbox), "{second:?}: Delete under the agent's question took the message");
     }
 }
 
