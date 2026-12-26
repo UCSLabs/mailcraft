@@ -1338,6 +1338,11 @@ fn a_picture_takes_its_size_from_its_style_where_its_attributes_give_none() {
     assert_eq!(dump(r#"a<img src="https://t.example/o.gif" style="width:1px!important;height:1px!important">b"#), ["p|ab"]);
 }
 
+/// How `span` looks, for telling two apart whatever their text (and whatever font they ask for).
+fn look(span: &Span) -> Span {
+    Span { text: String::new(), font: None, ..span.clone() }
+}
+
 /// What holds of every block, whatever the input.
 pub(crate) fn check_block(block: &Block, context: &str) {
     assert!(block.space <= MAX_SPACE, "{context}: {block:?}");
@@ -1385,7 +1390,7 @@ pub(crate) fn check_block(block: &Block, context: &str) {
         assert!(span.link.as_deref().is_none_or(is_safe_url), "{context}");
         assert!(span.size.is_none_or(|s| (MIN_FONT_PX..=MAX_FONT_PX).contains(&s)), "{context}: {span:?}");
         if let Some(next) = block.spans.get(i + 1) {
-            assert!(!span.same_format(next), "{context}: unmerged spans in {block:?}");
+            assert!(look(span) != look(next), "{context}: unmerged spans in {block:?}");
         }
     }
 }

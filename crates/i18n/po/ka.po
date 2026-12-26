@@ -27930,12 +27930,6 @@ msgstr "იდენტობის პროვაიდერით შეს�
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "საკუთარი იდენტობის პროვაიდერით შესვლა მხოლოდ ფოსტისთვისაა და არა Microsoft Graph-ისთვის"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "{provider}-ით შესვლა ბრუნდება მხოლოდ loopback პორტით"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -34609,6 +34603,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−სტრ."
+
+#, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "{provider}-ით შესვლა ბრუნდება მხოლოდ loopback პორტით"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

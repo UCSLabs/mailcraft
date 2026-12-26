@@ -27857,12 +27857,6 @@ msgstr "使用身份提供程序的登录信息仅用于此账户自己的邮件
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "使用你自己的身份提供程序的登录仅用于邮件，不用于 Microsoft Graph"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "使用 {provider} 的登录只通过环回端口返回"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -34380,6 +34374,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "使用 {provider} 的登录只通过环回端口返回"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

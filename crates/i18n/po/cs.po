@@ -27992,12 +27992,6 @@ msgstr "přihlášení u vašeho zprostředkovatele identity se používá jen s
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "přihlášení u vašeho vlastního zprostředkovatele identity je jen pro poštu, ne pro Microsoft Graph"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "přihlášení u {provider} se vrací jen přes port zpětné smyčky"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -34827,6 +34821,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "přihlášení u {provider} se vrací jen přes port zpětné smyčky"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

@@ -27928,12 +27928,6 @@ msgstr "uma entrada com o seu provedor de identidade só é usada com os própri
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "uma entrada com o seu próprio provedor de identidade é só para email, não para o Microsoft Graph"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "uma entrada com {provider} só volta por uma porta de loopback"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -34606,6 +34600,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linhas"
+
+#, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "uma entrada com {provider} só volta por uma porta de loopback"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
