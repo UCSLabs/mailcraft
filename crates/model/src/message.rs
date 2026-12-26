@@ -1240,18 +1240,20 @@ impl Message {
 
 /// Strip reply and forward prefixes (`Re:`, `RE:`, `Fw:`, `Fwd:`, `Re[2]:`; German `AW:`, `WG:`;
 /// Spanish `RV:`; Italian `R:`, `I:`; French `TR :`; Dutch `Antw:`, `Doorst:`; Slovenian `Odg:`,
-/// `Posl:`), however many there are.
+/// `Posl:`; Finnish `VS:`, `VL:`), however many there are.
 pub fn normalize_subject(subject: &str) -> String {
     topic_of(subject).to_string()
 }
 
 /// [`normalize_subject`] as a part of `subject`, without a copy.
 pub(crate) fn topic_of(subject: &str) -> &str {
-    const PREFIXES: [&str; 15] = ["re", "fw", "fwd", "aw", "wg", "sv", "vs", "tr", "rv", "r", "i", "antw", "doorst", "odg", "posl"];
+    const PREFIXES: [&str; 16] = ["re", "fw", "fwd", "aw", "wg", "sv", "vs", "vl", "tr", "rv", "r", "i", "antw", "doorst", "odg", "posl"];
     let mut s = subject.trim();
     while let Some((prefix, rest)) = s.split_once(':') {
         let p = prefix.trim().split('[').next().unwrap_or("").trim();
-        if PREFIXES.iter().any(|x| p.eq_ignore_ascii_case(x)) {
+        // A subject that is only `VL:` keeps it, as before `VL:` was a prefix: an empty topic
+        // threads with nothing.
+        if PREFIXES.iter().any(|x| p.eq_ignore_ascii_case(x)) && !(p.eq_ignore_ascii_case("vl") && rest.trim().is_empty()) {
             s = rest.trim();
         } else {
             break;
@@ -1282,6 +1284,9 @@ mod tests {
         assert_eq!(normalize_subject("R: I: Pranzo"), "Pranzo");
         assert_eq!(normalize_subject("Antw: Doorst: Lunch"), "Lunch");
         assert_eq!(normalize_subject("Odg: Posl: Kosilo"), "Kosilo");
+        assert_eq!(normalize_subject("VS: VL: Lounas"), "Lounas");
+        assert_eq!(normalize_subject("VL:"), "VL:");
+        assert_eq!(normalize_subject("Re: VL:"), "VL:");
         assert_eq!(normalize_subject("Ristorante: Pranzo"), "Ristorante: Pranzo");
     }
 
