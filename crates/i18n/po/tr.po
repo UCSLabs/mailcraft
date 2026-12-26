@@ -942,8 +942,8 @@ msgstr "Web üzerindeki bir resim, gönderene iletiyi açtığınızı ve ne zam
 msgid "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
 msgstr "İstediğiniz bir resim bir ay boyunca saklanır; böylece iletiyi yeniden okumak gönderenin sunucusuna tekrar istek göndermez. Saklanan hiçbir şey asla çalıştırılmaz ve gösterilmeden önce yeni bir indirme gibi denetlenir."
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "A port is a number from 1 to 65535"
 msgstr "Bağlantı noktası 1 ile 65535 arasında bir sayıdır"
@@ -1344,12 +1344,6 @@ msgstr "Tabloya Sütun Ekle"
 msgid "Add Table Row"
 msgstr "Tabloya Satır Ekle"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Add a Microsoft account to read your mail here."
-msgstr "Postalarınızı burada okumak için bir Microsoft hesabı ekleyin."
-
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
 #, fuzzy
@@ -1451,6 +1445,12 @@ msgstr "Bir hesap ekle"
 #, fuzzy
 msgid "Add an account first"
 msgstr "Önce bir hesap ekleyin"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Add an account to read your mail here."
+msgstr "Postanızı burada okumak için bir hesap ekleyin."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -2239,6 +2239,12 @@ msgstr "Daveti yanıtlayın. Düzenleyene bildirilip bildirilmeyeceği size soru
 #, fuzzy
 msgid "Any other mail server"
 msgstr "Diğer herhangi bir posta sunucusu"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Any provider that offers IMAP. You sign in with a password, or with an app password where the provider asks for one."
+msgstr "IMAP sunan herhangi bir sağlayıcı. Bir parolayla ya da sağlayıcı isterse bir uygulama parolasıyla oturum açarsınız."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -3471,6 +3477,12 @@ msgstr "Başka bir sunucudaki takvimler ve kişiler: ayarlanmadı"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts wait until the mail server accepts the password they share with it."
+msgstr "Takvimler ve kişiler, posta sunucusu onunla paylaştıkları parolayı kabul edene kadar bekler."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "Takvimler ve kişiler: ayarlanmadı"
 
@@ -3595,7 +3607,7 @@ msgid "Can't sign"
 msgstr "İmzalanamıyor"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "İptal"
@@ -3920,6 +3932,12 @@ msgstr "Hesap ayarlarını değiştir"
 msgid "Change email address"
 msgstr "E-posta adresini değiştir"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Change password"
+msgstr "Parolayı değiştir"
+
 #. interface
 #: crates/ui-egui/src/widgets.rs
 #, fuzzy
@@ -3931,6 +3949,12 @@ msgstr "Rengi değiştir"
 #, fuzzy
 msgid "Change the name the folder pane shows for this shared mailbox, and its colour"
 msgstr "Bu paylaşılan posta kutusunun klasör bölmesinde görünen adını ve rengini değiştirin"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Change the server settings"
+msgstr "Sunucu ayarlarını değiştir"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4775,7 +4799,7 @@ msgid "Contacts that stay where they were, because they weren't moved to the ser
 msgstr "Henüz sunucuya taşınmadığı için olduğu yerde kalan kişiler: {n}."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Continue"
 msgstr "Devam Et"
@@ -5216,8 +5240,8 @@ msgstr "\"{subject}\" gönderilemedi: {error}"
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "'{subject}' gönderilemedi: {why}. Giden Kutusu'nda tutuluyor."
 
-#. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/mobile/src/mail_accounts.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send mail"
 msgstr "E-posta gönderilemedi"
@@ -6644,8 +6668,8 @@ msgstr "Takvimi E-postayla Gönder"
 msgid "Email Message"
 msgstr "E-posta İletisi"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Email address"
 msgstr "E-posta adresi"
@@ -9455,6 +9479,12 @@ msgstr "Yanıtlarken özgün iletiyi dahil et"
 msgid "Incoming mail (IMAP)"
 msgstr "Gelen posta (IMAP)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Incoming mail server (IMAP)"
+msgstr "Gelen posta sunucusu (IMAP)"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9860,8 +9890,8 @@ msgstr "Postaları, posta sunucuları olmadan Microsoft Graph aracılığıyla e
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
 #, fuzzy
-msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from Microsoft's servers, and you can add the account again later."
-msgstr "Bu telefondaki postaları ve oturum açma bilgileri kaldırılır. Microsoft sunucularından hiçbir şey silinmez ve hesabı daha sonra yeniden ekleyebilirsiniz."
+msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
+msgstr "Hesabın bu telefondaki postaları ve oturum bilgisi kaldırılır. Posta sunucusundan hiçbir şey silinmez ve hesabı daha sonra yeniden ekleyebilirsiniz."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -10242,6 +10272,12 @@ msgstr "Yalnızca bu bilgisayarda saklanır"
 #, fuzzy
 msgid "Kept on this computer only: invitations and repeating events aren't sent to the server yet"
 msgstr "Yalnızca bu bilgisayarda saklanır: davetler ve yinelenen etkinlikler henüz sunucuya gönderilmez"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Kept only in this phone's secure store."
+msgstr "Yalnızca bu telefonun güvenli deposunda saklanır."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -10681,6 +10717,12 @@ msgstr "Exchange sunucunuz aranıyor…"
 msgid "Looking for your certificates and keys…"
 msgstr "Sertifikalarınız ve anahtarlarınız aranıyor…"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Looking for your mail servers…"
+msgstr "Posta sunucularınız aranıyor…"
+
 #. interface
 #: crates/ui-egui/src/check_names.rs
 #, fuzzy
@@ -11023,6 +11065,12 @@ msgstr "MailCraft son değişikliklerinizi henüz kaydedemedi. Tekrar deneyecek;
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
 msgstr "MailCraft okuyamadığı kayıtlı posta kutusunu kenara ayıramadı, bu nedenle değişiklikler bu sefer kaydedilmedi. Yer açın ve uygulamayı yeniden başlatın."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
+msgstr "MailCraft posta sunucularında oturum açamadı. Hiçbir şey saklanmadı."
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -11052,6 +11100,12 @@ msgstr "MailCraft henüz bir JMAP hesabının klasörlerini yeniden adlandırmı
 #, fuzzy
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft henüz POP'u desteklemiyor. Bunun yerine sağlayıcınızın IMAP sunucusunu kullanın (genellikle imap.<alan adınız>, bağlantı noktası 993)."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft found no mail servers for this address and guessed the usual names. Check them with your provider before you sign in."
+msgstr "MailCraft bu adres için posta sunucusu bulamadı ve alışılmış adları tahmin etti. Oturum açmadan önce bunları sağlayıcınızla denetleyin."
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
@@ -11160,6 +11214,12 @@ msgstr "MailCraft bu hesabın kurallarını bu bilgisayarda tutar: kural MailCra
 #, fuzzy
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
 msgstr "MailCraft bir JMAP hesabının postalarını yalnızca sunucusunun sahip olduğu klasörler arasında taşır: bir sonraki Gönder/Al işlemi onları geri getirir"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
+msgstr "MailCraft, {address} hesabının parolasına ihtiyaç duyuyor. Yazana kadar hiçbir şey gönderilmez veya alınmaz."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -11806,7 +11866,7 @@ msgid "Microsoft Application ID"
 msgstr "Microsoft Uygulama Kimliği"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "Microsoft account"
 msgstr "Microsoft hesabı"
@@ -11858,6 +11918,12 @@ msgstr "Microsoft, kişisel bir hesaba (Outlook.com) diğer kişilerin ne zaman 
 #, fuzzy
 msgid "Microsoft has no mailbox at this address"
 msgstr "Microsoft'ta bu adreste bir posta kutusu yok"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
+msgid "Microsoft has the mail of this address, so you sign in on Microsoft's page."
+msgstr "Bu adresin postaları Microsoft'ta, bu yüzden Microsoft'un sayfasında oturum açarsınız."
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
@@ -13306,13 +13372,13 @@ msgid "No messages in this folder."
 msgstr "Bu klasörde ileti yok."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages match."
 msgstr "Eşleşen ileti yok."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages."
 msgstr "İleti yok."
@@ -14415,12 +14481,6 @@ msgstr "Çevrimiçi Arşiv – {address}"
 msgid "Online meeting"
 msgstr "Çevrimiçi toplantı"
 
-#. what a command says
-#: crates/mobile/src/sync_api.rs
-#, fuzzy
-msgid "Only a Microsoft account signs in on the phone for now."
-msgstr "Şimdilik telefonda yalnızca bir Microsoft hesabıyla oturum açılabilir."
-
 #. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
@@ -15153,6 +15213,12 @@ msgstr "Diğer hesaplar ve Bu bilgisayarda"
 msgid "Other addresses of this mailbox that its mail server lets it send from. They count as yours: a reply to mail sent to one is sent from it."
 msgstr "Posta sunucusunun bu posta kutusundan gönderime izin verdiği diğer adresleri. Sizin sayılırlar: birine gönderilen postaya yanıt o adresten gönderilir."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Other mail account (IMAP)"
+msgstr "Diğer posta hesabı (IMAP)"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
 #, fuzzy
@@ -15195,6 +15261,12 @@ msgstr "Giden Kutusu"
 msgid "Outgoing mail (SMTP)"
 msgstr "Giden posta (SMTP)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Outgoing mail server (SMTP)"
+msgstr "Giden posta sunucusu (SMTP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -15236,6 +15308,12 @@ msgstr "Bu hesap için Outlook Sık Kullanılanları gösterilemiyor; bu nedenle
 #, fuzzy
 msgid "Outlook.com"
 msgstr "Outlook.com"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Outlook.com, Hotmail and Microsoft 365. You sign in on Microsoft's page."
+msgstr "Outlook.com, Hotmail ve Microsoft 365. Microsoft'un sayfasında oturum açarsınız."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -15393,8 +15471,8 @@ msgstr "Bu iletinin bir bölümü {signer} tarafından dijital olarak imzalanmı
 msgid "Part of your mailbox is damaged"
 msgstr "Posta kutunuzun bir bölümü bozuk"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Password"
 msgstr "Parola"
@@ -15730,6 +15808,12 @@ msgstr ""
 #, fuzzy
 msgid "Pop Out"
 msgstr "Ayrı Pencerede Aç"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Port"
+msgstr "Bağlantı noktası"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -18715,6 +18799,12 @@ msgstr "Ayrı kurulum"
 msgid "September"
 msgstr "Eylül"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Server"
+msgstr "Sunucu"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -19435,6 +19525,12 @@ msgstr "Her Yerde Oturumu Kapat"
 msgid "Sign Out of Microsoft Everywhere"
 msgstr "Microsoft Oturumunu Her Yerde Kapat"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Sign in"
+msgstr "Oturum aç"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -19722,6 +19818,12 @@ msgstr "Oturum açma, kimlik sağlayıcınızın sayfasında bir web tarayıcıs
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
 msgstr "Oturum açma beklenmedik şekilde durdu"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Signing in to your mail servers…"
+msgstr "Posta sunucularınızda oturum açılıyor…"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21080,7 +21182,7 @@ msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see 
 msgstr "UCS Labs adı ve logosu UCS Care Group Limited şirketinin ticari markalarıdır; bkz. TRADEMARKS.md."
 
 #. what a command says
-#: crates/mobile/src/sync_api.rs
+#: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
 #, fuzzy
 msgid "The account can't be signed in now."
 msgstr "Hesapta şu anda oturum açılamıyor."
@@ -21109,8 +21211,8 @@ msgstr "Hesap eklenemedi"
 msgid "The account couldn't be set up. Check the details, or type the server's address in Server settings."
 msgstr "Hesap kurulamadı. Bilgileri denetleyin veya Sunucu ayarları bölümüne sunucu adresini yazın."
 
-#. what a command says
-#: crates/mobile/src/fetch.rs
+#. interface, what a command says
+#: crates/mobile/src/fetch.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The account has to be signed in again."
 msgstr "Hesapta yeniden oturum açılması gerekiyor."
@@ -21441,6 +21543,12 @@ msgid_plural "The calendar server didn't take {n} new events: they are kept in a
 msgstr[0] "Takvim sunucusu \"{title}\" etkinliğini kabul etmedi: bu bilgisayardaki bir takvimde tutuluyor."
 msgstr[1] "Takvim sunucusu {n} yeni etkinliği kabul etmedi: bu bilgisayardaki bir takvimde tutuluyorlar."
 
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The calendar server has more of this than MailCraft shows (a very long text, or very many categories), and changing it here would lose the rest: change it on the server."
+msgstr "Takvim sunucusunda MailCraft'ın gösterdiğinden fazlası var (çok uzun bir metin veya çok sayıda kategori) ve burada değiştirmek geri kalanını kaybettirir: bunu sunucuda değiştirin."
+
 #. interface
 #: crates/ui-egui/src/dav_job.rs
 #, fuzzy
@@ -21578,6 +21686,18 @@ msgstr "Sertifika, bu bilgisayarın güvendiği bir sertifika yetkilisi tarafın
 #, fuzzy
 msgid "The certificates and keys couldn't be looked for."
 msgstr "Sertifikalar ve anahtarlar aranamadı."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "The check of the mail servers couldn't be started."
+msgstr "Posta sunucularının denetimi başlatılamadı."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "The check of the mail servers stopped unexpectedly."
+msgstr "Posta sunucularının denetimi beklenmedik biçimde durdu."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -22099,6 +22219,18 @@ msgstr "Logo, imzanın ilk resmidir: Resim Ekle ile bir tane ekleyin."
 msgid "The mail of this account is then downloaded again from Microsoft. The newest messages show within minutes; the rest follows in the background."
 msgstr "Bu hesabın postaları daha sonra Microsoft'tan yeniden indirilir. En yeni iletiler birkaç dakika içinde görünür; geri kalanı arka planda indirilir."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "The mail server didn't accept this user name and password. Check them and try again."
+msgstr "Posta sunucusu bu kullanıcı adını ve parolayı kabul etmedi. Bunları denetleyip yeniden deneyin."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
+msgstr "{address} hesabının posta sunucusu MailCraft'ın oturum açmasına izin vermedi ve parolanın yanlış olduğunu söylemedi. Değiştirdiyseniz yenisini yazın."
+
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
@@ -22278,6 +22410,12 @@ msgstr "İleti indirilemedi. Birkaç dakika içinde yeniden deneyin."
 #, fuzzy
 msgid "The message for your administrator could not be made."
 msgstr "Yöneticiniz için ileti oluşturulamadı."
+
+#. interface, what a command says
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#, fuzzy
+msgid "The message has more parts than MailCraft reads: some files may be missing."
+msgstr "İletinin MailCraft'ın okuduğundan daha fazla bölümü var: bazı dosyalar eksik olabilir."
 
 #. interface
 #: crates/ui-egui/src/attachment_open.rs
@@ -22917,6 +23055,12 @@ msgstr "sunucu \"{name}\" içindeki 1 iletiyi vermedi"
 msgid "The server didn't hand over {count} messages of \"{name}\""
 msgstr "sunucu \"{name}\" içindeki {count} iletiyi vermedi"
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+msgstr "Sunucu parolanın yanlış olduğunu söylemedi, bu nedenle MailCraft onu saklıyor. Değiştirdiyseniz yenisini yazın. Değiştirmediyseniz yeniden deneyin."
+
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
 #, fuzzy
@@ -22982,6 +23126,12 @@ msgstr "Sunucu meşgul. Birkaç dakika sonra yeniden deneyin."
 #, fuzzy
 msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
 msgstr "Sunucuda artık çevrimiçi arşiv yok: içinde yapılıp henüz sunucuya ulaşmamış değişiklikler kayboldu"
+
+#. what a command says
+#: crates/mobile/src/fetch.rs
+#, fuzzy
+msgid "The server of this account can't be searched from the phone yet."
+msgstr "Bu hesabın sunucusunda telefondan henüz arama yapılamıyor."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23861,6 +24011,12 @@ msgstr "Bu hesap Google ile oturum açmayı kullanmıyor."
 msgid "This account doesn't send mail from MailCraft, so it can't unsubscribe by mail."
 msgstr "Bu hesap MailCraft üzerinden posta göndermiyor, bu nedenle e-posta ile abonelikten çıkamıyor."
 
+#. what a command says
+#: crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "This account doesn't sign in on a page of its provider."
+msgstr "Bu hesap, sağlayıcısının bir sayfasında oturum açmaz."
+
 #. interface
 #: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -23878,6 +24034,12 @@ msgstr "Bu hesabın yanıtı göndereceği bir posta sunucusu yok."
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "Bu hesapta Microsoft ile oturum açma yok"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "This account is already on the phone."
+msgstr "Bu hesap zaten telefonda."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24670,6 +24832,12 @@ msgid "This message has a warning about its sender: move it to Junk E-mail inste
 msgstr "Bu iletide göndereniyle ilgili bir uyarı var: Abonelikten çıkmak yerine Gereksiz E-posta'ya taşıyın."
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message has more parts than MailCraft reads. Some of its files or text may be missing here."
+msgstr "Bu iletinin MailCraft'ın okuduğundan daha fazla bölümü var. Dosyalarının veya metninin bir kısmı burada eksik olabilir."
+
+#. interface
 #: crates/ui-egui/src/send_warnings.rs
 #, fuzzy
 msgid "This message has more recipients than MailCraft checks: only the first one was looked at."
@@ -24836,6 +25004,18 @@ msgstr "Bu kişi okunamadı."
 #, fuzzy
 msgid "This phone"
 msgstr "Bu telefon"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
+#, fuzzy
+msgid "This phone keeps the newest mail. There is more on the mail server."
+msgstr "Bu telefon en yeni postaları tutar. Posta sunucusunda daha fazlası var."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "This phone's secure store couldn't keep the password, so nothing was kept."
+msgstr "Bu telefonun güvenli deposu parolayı saklayamadı, bu yüzden hiçbir şey saklanmadı."
 
 #. interface
 #: crates/ui-egui/src/reading/select.rs
@@ -25392,7 +25572,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Güvenilen sertifika (SHA-256 parmak izi):"
 
 #. interface
-#: crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "Yeniden Dene"
@@ -25409,8 +25589,8 @@ msgstr "Resimleri İndirmeyi Yeniden Dene"
 msgid "Try Signing In Again"
 msgstr "Yeniden Oturum Açmayı Dene"
 
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "Yeniden dene"
@@ -25517,6 +25697,24 @@ msgstr "Gelen posta sunucusunun adını yazın"
 msgid "Type the outgoing server's password"
 msgstr "Giden sunucunun parolasını yazın"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Type the password"
+msgstr "Parolayı yaz"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Type the password again"
+msgstr "Parolayı yeniden yazın"
+
+#. android, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "Type the password."
+msgstr "Parolayı yazın."
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -25534,6 +25732,12 @@ msgstr "Adresinizi yazın. MailCraft posta sunucularınızı ve nasıl oturum a�
 #, fuzzy
 msgid "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
 msgstr "E-posta adresinizi yazın, gerisini MailCraft bulsun: Microsoft 365, Outlook.com, Google ve diğer sağlayıcılar veya yalnızca bu cihazdaki bir posta kutusu"
+
+#. android, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "Type your whole e-mail address."
+msgstr "E-posta adresinizin tamamını yazın."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -25950,8 +26154,8 @@ msgstr "Bunun yerine kendi kimlik sağlayıcınızı kullanın…"
 msgid "Use {address}"
 msgstr "{address} adresini kullan"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "User name"
 msgstr "Kullanıcı adı"
@@ -26256,6 +26460,12 @@ msgstr "Nelerden oluştuğu"
 msgid "What it opens to is larger than MailCraft keeps open at once."
 msgstr "Açıldığı şey, MailCraft'ın aynı anda açık tuttuğundan büyük."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "What kind of account is it?"
+msgstr "Bu ne tür bir hesap?"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -26395,6 +26605,12 @@ msgstr "Açıldığında"
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
 msgstr "Bu hesabın oturum açma bilgisi izne sahip değilse MailCraft bunu ister. Sorulmaması için kapatın; Dosya › Bilgi › Yeniden sor yine de sorar."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "When you continue, MailCraft looks up the mail servers of the part after the @. The rest of your address isn't sent."
+msgstr "Devam ettiğinizde MailCraft, @ işaretinden sonraki bölümün posta sunucularını arar. Adresinizin geri kalanı gönderilmez."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -26912,6 +27128,12 @@ msgstr "Bu toplantıyı geçici olarak kabul ettiniz."
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "Çevrimdışı çalışıyorsunuz. Bağlanmak için Çevrimdışı Çalış (Gönder / Al) seçeneğini kapatın."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Your address's domain names mail servers of another domain: {hosts}. Your password goes there. Sign in only if that is your provider."
+msgstr "Adresinizin etki alanı başka bir etki alanının posta sunucularını gösteriyor: {hosts}. Parolanız oraya gider. Yalnızca sağlayıcınız buysa oturum açın."
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -27062,8 +27284,8 @@ msgstr "Posta kutunuz otomatik yanıt gönderiyor. Değiştirmek için tıklayı
 msgid "Your mailbox was repaired"
 msgstr "Posta kutunuz onarıldı"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Your name"
 msgstr "Adınız"
@@ -34405,6 +34627,26 @@ msgstr "−İkili"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Satır"
+
+#, fuzzy
+#~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
+#~ msgstr "Hesabın posta sunucusu parolayı kabul etmedi. Yeniden yazana kadar hiçbir şey gönderilmez veya alınmaz."
+
+#, fuzzy
+#~ msgid "The password of {address} has to be typed again: its mail server didn't accept the one MailCraft had."
+#~ msgstr "{address} hesabının parolası yeniden yazılmalı: posta sunucusu MailCraft'taki parolayı kabul etmedi."
+
+#, fuzzy
+#~ msgid "Add a Microsoft account to read your mail here."
+#~ msgstr "Postalarınızı burada okumak için bir Microsoft hesabı ekleyin."
+
+#, fuzzy
+#~ msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from Microsoft's servers, and you can add the account again later."
+#~ msgstr "Bu telefondaki postaları ve oturum açma bilgileri kaldırılır. Microsoft sunucularından hiçbir şey silinmez ve hesabı daha sonra yeniden ekleyebilirsiniz."
+
+#, fuzzy
+#~ msgid "Only a Microsoft account signs in on the phone for now."
+#~ msgstr "Şimdilik telefonda yalnızca bir Microsoft hesabıyla oturum açılabilir."
 
 #, fuzzy
 #~ msgid "An encrypted mailbox was kept here, and its encrypted content is still beside it. But its file is gone, or another one that isn't encrypted is in its place. A cloud drive may not have brought it here yet, or someone may have replaced it."
