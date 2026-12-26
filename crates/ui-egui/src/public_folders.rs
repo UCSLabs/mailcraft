@@ -88,6 +88,11 @@ pub(crate) fn show(app: &mut MailApp, ui: &mut Ui, account: &mut Id, error: &mut
         tl!("Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."),
         &[("owner", &owner)],
     ));
+    // (Said before it is pressed: the listing rides a whole run, CodeRabbit on #3287.)
+    ui.label(
+        egui::RichText::new(tl!("Listing them runs this account's Send/Receive, which also sends the mail and changes that are waiting."))
+            .color(t.text_dim),
+    );
     ui.add_space(6.0);
     if folders.is_empty() {
         if has_list && !pending && !failed && !truncated {

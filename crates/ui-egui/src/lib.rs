@@ -5453,6 +5453,18 @@ impl MailApp {
         held.insert(account, password);
     }
 
+    /// What the owner typed for the Send/Receive of `account` asked for with `p` is the account's from
+    /// here on.
+    pub(crate) fn take_typed_passwords(&mut self, account: Id, p: &Value) {
+        if let Some(own) = self.session.mailbox.account(account).filter(|a| a.signs_in_with_password()).map(|a| a.outgoing_own_sign_in) {
+            for (typed, outgoing) in [("password", false), ("smtpPassword", true)] {
+                if let Some(pw) = p.get(typed).and_then(Value::as_str).filter(|_| own || !outgoing) {
+                    self.type_password(account, outgoing, pw.into());
+                }
+            }
+        }
+    }
+
     /// The password `wrong`, which a job of `account` went with, is wrong (its `outgoing` server's
     /// own): it is forgotten wherever it is still kept, and no other is. The one from before it,
     /// which no server called wrong, is the account's again.
@@ -5639,14 +5651,7 @@ impl MailApp {
             self.graph_after_sign_in = (after_sign_in && started.as_ref().is_ok_and(|v| v.get("started").is_some())).then_some(account);
             return started;
         }
-        // What the owner typed is the account's from here on.
-        if let Some(own) = self.session.mailbox.account(account).filter(|a| a.signs_in_with_password()).map(|a| a.outgoing_own_sign_in) {
-            for (typed, outgoing) in [("password", false), ("smtpPassword", true)] {
-                if let Some(pw) = p.get(typed).and_then(Value::as_str).filter(|_| own || !outgoing) {
-                    self.type_password(account, outgoing, pw.into());
-                }
-            }
-        }
+        self.take_typed_passwords(account, p);
         let mut request = self.session.run_request(account, by).map_err(|e| e.to_string())?;
         let mut outbox_left = false;
         // A run that only tells the server what changed here, when that is all it was started for.
