@@ -578,18 +578,21 @@ pub enum AccountKind {
     Unknown,
 }
 
+// (Each question names every kind, so that a new one has to say.)
 impl AccountKind {
     /// Whether the account is kept in step with a server (by IMAP, by Microsoft Graph or by JMAP).
     /// Not an account of a kind this version doesn't know: whatever server it has, this version
     /// can't use it.
     pub fn has_server(self) -> bool {
-        matches!(self, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra)
+        match self {
+            AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra => true,
+            AccountKind::Local | AccountKind::Unknown => false,
+        }
     }
 
     /// Whether an account of this kind may sign in with an identity provider of the owner's own
     /// ([`OAuthProvider::Custom`]): one with IMAP and SMTP servers alone. A mailbox file may give
-    /// such a sign-in to an account of any kind; it is nothing the account can use. (Each kind is
-    /// named, so that a new one has to say.)
+    /// such a sign-in to an account of any kind; it is nothing the account can use.
     pub fn may_sign_in_with_own_provider(self) -> bool {
         match self {
             AccountKind::Imap => true,
@@ -604,7 +607,10 @@ impl AccountKind {
     /// (#966) and a Zimbra account, which all bring every message's headers and fetch the whole
     /// messages afterwards.
     pub fn has_offline_window(self) -> bool {
-        matches!(self, AccountKind::Microsoft | AccountKind::Exchange | AccountKind::Zimbra)
+        match self {
+            AccountKind::Microsoft | AccountKind::Exchange | AccountKind::Zimbra => true,
+            AccountKind::Local | AccountKind::Imap | AccountKind::Jmap | AccountKind::Unknown => false,
+        }
     }
 
     /// Whether the account keeps a window of its mail in full ([`AccountKind::has_offline_window`]),
@@ -612,7 +618,10 @@ impl AccountKind {
     /// by its UID: the setting and the thinning are for these. (Fetching whole in the background,
     /// "Download messages in full", is for the first only.)
     pub fn keeps_offline_window(self) -> bool {
-        self.has_offline_window() || self == AccountKind::Imap
+        match self {
+            AccountKind::Imap | AccountKind::Microsoft | AccountKind::Exchange | AccountKind::Zimbra => true,
+            AccountKind::Local | AccountKind::Jmap | AccountKind::Unknown => false,
+        }
     }
 
     /// Whether a Send/Receive sends the mail that waits in the account's Outbox (through SMTP,
@@ -620,21 +629,42 @@ impl AccountKind {
     /// account: its sending comes after its reading, and until then no mail is put in its Outbox,
     /// where it would wait for ever.
     pub fn sends_mail(self) -> bool {
-        matches!(self, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange)
+        match self {
+            AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange => true,
+            AccountKind::Local | AccountKind::Zimbra | AccountKind::Unknown => false,
+        }
     }
 
     /// Whether the kind is kept in step only while its feature switch is on (`MAILCRAFT_ZIMBRA=1`:
     /// `Session::zimbra` in the engine). Switched off, an account of the kind opens and shows its
     /// mail, and nothing is synchronised or sent for it.
     pub fn needs_switch(self) -> bool {
-        matches!(self, AccountKind::Zimbra)
+        match self {
+            AccountKind::Zimbra => true,
+            AccountKind::Local | AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Unknown => {
+                false
+            }
+        }
     }
 
     /// Whether the account's folders and messages are known to its server by the ids the server
     /// hands out (Microsoft Graph, JMAP, Exchange Web Services, Zimbra), rather than by IMAP's
     /// paths and UIDs.
     pub fn server_ids(self) -> bool {
-        matches!(self, AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra)
+        match self {
+            AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra => true,
+            AccountKind::Local | AccountKind::Imap | AccountKind::Unknown => false,
+        }
+    }
+
+    /// Whether what is changed here of the account's mail goes up as the difference to what its
+    /// server last said of it (Microsoft Graph, JMAP, Exchange Web Services). Not yet for a Zimbra
+    /// account, whose mail is only read.
+    pub fn sends_differences(self) -> bool {
+        match self {
+            AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange => true,
+            AccountKind::Local | AccountKind::Imap | AccountKind::Zimbra | AccountKind::Unknown => false,
+        }
     }
 }
 
