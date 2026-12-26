@@ -3,6 +3,7 @@
 //! Plain text: a text body as display blocks or HTML, and HTML as readable text.
 
 use std::borrow::Cow;
+use std::ops::Range;
 
 use crate::bidi::{self, Dir};
 use crate::entities::escape;
@@ -85,35 +86,62 @@ fn split_quote(line: &str) -> (u8, &str) {
 /// sum of the lengths of the spans before it. A link is only ever an `http`, `https` or `mailto`
 /// address that [`crate::is_safe_url`] accepts; a `www.` address is written out as `https://`.
 pub fn autolink(text: &str) -> Vec<Span> {
-    let b = text.as_bytes();
     let mut spans = Vec::new();
     let mut plain = 0;
-    let mut i = 0;
-    while let Some(c) = b.get(i) {
-        let hit = match c {
-            b'h' | b'H' | b'w' | b'W' if i == 0 || b.get(i - 1).is_some_and(|p| !p.is_ascii_alphanumeric()) => url_at(text, i),
-            b'@' => email_at(text, i, plain),
-            _ => Hit::None,
-        };
-        match hit {
-            Hit::None => i += 1,
-            Hit::Skip(end) => i = end.max(i + 1),
-            // Only what the safety check accepts is a link, so it is never offered to be opened and then refused.
-            Hit::Link { end, ref url, .. } if !crate::is_safe_url(url) => i = end.max(i + 1),
-            Hit::Link { start, end, url } => {
-                if let Some(before) = text.get(plain..start).filter(|s| !s.is_empty()) {
-                    spans.push(Span::plain(before));
-                }
-                spans.push(Span::linked(text.get(start..end).unwrap_or(""), url));
-                plain = end;
-                i = end.max(i + 1);
-            }
+    for (at, url) in addresses(text) {
+        if let Some(before) = text.get(plain..at.start).filter(|s| !s.is_empty()) {
+            spans.push(Span::plain(before));
         }
+        plain = at.end;
+        spans.push(Span::linked(text.get(at).unwrap_or(""), url));
     }
     if let Some(rest) = text.get(plain..).filter(|s| !s.is_empty()) {
         spans.push(Span::plain(rest));
     }
     spans
+}
+
+/// The addresses [`autolink`] makes into links, in order and apart from each other: where each
+/// stands in `text`, in bytes, and where it leads.
+pub(crate) fn addresses(text: &str) -> Addresses<'_> {
+    Addresses { text, plain: 0, at: 0 }
+}
+
+/// What [`addresses`] gives: one pass over the text.
+pub(crate) struct Addresses<'a> {
+    text: &'a str,
+    /// The end of the address found last: the next one starts no earlier.
+    plain: usize,
+    /// How far the text has been read.
+    at: usize,
+}
+
+impl Iterator for Addresses<'_> {
+    type Item = (Range<usize>, String);
+
+    fn next(&mut self) -> Option<(Range<usize>, String)> {
+        let (text, b) = (self.text, self.text.as_bytes());
+        while let Some(c) = b.get(self.at) {
+            let i = self.at;
+            let hit = match c {
+                b'h' | b'H' | b'w' | b'W' if i == 0 || b.get(i - 1).is_some_and(|p| !p.is_ascii_alphanumeric()) => url_at(text, i),
+                b'@' => email_at(text, i, self.plain),
+                _ => Hit::None,
+            };
+            match hit {
+                Hit::None => self.at += 1,
+                Hit::Skip(end) => self.at = end.max(i + 1),
+                // Only what the safety check accepts is a link, so it is never offered to be opened and then refused.
+                Hit::Link { end, ref url, .. } if !crate::is_safe_url(url) => self.at = end.max(i + 1),
+                Hit::Link { start, end, url } => {
+                    self.plain = end;
+                    self.at = end.max(i + 1);
+                    return Some((start..end, url));
+                }
+            }
+        }
+        None
+    }
 }
 
 enum Hit {

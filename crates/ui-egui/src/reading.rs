@@ -145,6 +145,13 @@ pub enum Place {
     Preview,
 }
 
+impl Place {
+    /// A message that came is read here, rather than one being written shown as it will go out.
+    pub(crate) fn is_read(self) -> bool {
+        matches!(self, Place::Pane | Place::Window(_))
+    }
+}
+
 /// A message that is not in the mailbox (a message file opened without being filed, #515) in
 /// the room `ui` has: as [`show_message`], through the same display blocks, but read-only and
 /// asking nothing of the mailbox: its own pictures (`cid:`) are shown, pictures on the web are

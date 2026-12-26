@@ -91,6 +91,16 @@ impl Doc {
     /// The same for a body of a width and a theme (`env`): the message's `@media` is tested
     /// against it.
     pub fn of_in(message: &Message, can_download: bool, env: Env) -> Doc {
+        Doc::read(message, can_download, env, false)
+    }
+
+    /// The same as `place` shows it: where a message is read ([`Place::is_read`]), the addresses
+    /// its HTML has as ordinary text are links (#3259), as they are in a plain-text one.
+    fn at(place: Place, message: &Message, can_download: bool, env: Env) -> Doc {
+        Doc::read(message, can_download, env, place.is_read())
+    }
+
+    fn read(message: &Message, can_download: bool, env: Env, link_addresses: bool) -> Doc {
         let lists: Arc<[String]> = message.body.html.as_deref().map(mailcraft_html::media_lists).unwrap_or_default().into();
         let responsive = !lists.is_empty();
         let parsed = message.body.html.as_deref().map(|html| mailcraft_html::parse_in(html, &env));
@@ -99,7 +109,12 @@ impl Doc {
         let shows =
             |blocks: &[Block]| mailcraft_html::shows_html(blocks, &message.body.text, can_download, |src| images::attachment(message, src).is_some());
         let (blocks, sender_dark, from_text) = match parsed {
-            Some(read) if shows(&read.blocks) => (read.blocks, read.dark_design, false),
+            Some(mut read) if shows(&read.blocks) => {
+                if link_addresses {
+                    mailcraft_html::link_addresses(&mut read.blocks);
+                }
+                (read.blocks, read.dark_design, false)
+            }
             _ => (mailcraft_html::text_blocks(&message.body.text), false, true),
         };
         Doc { lists, responsive, sender_dark, from_text, ..Doc::from_blocks(blocks) }
@@ -316,9 +331,11 @@ impl Store {
         let index = match self.entries.iter().position(|e| e.place == place && shows(e)) {
             Some(index) => index,
             None => {
-                // The body may be known from the other place it is shown in.
-                let doc =
-                    self.entries.iter().find(|e| shows(e) && (!e.doc.responsive || e.look == Look::of(&e.doc.lists, env))).map(|e| e.doc.clone());
+                // The body may be known from the other place it is shown in, when both have the
+                // same links ([`Doc::at`]).
+                let known =
+                    |e: &Entry| e.place.is_read() == place.is_read() && shows(e) && (!e.doc.responsive || e.look == Look::of(&e.doc.lists, env));
+                let doc = self.entries.iter().find(|e| known(e)).map(|e| e.doc.clone());
                 // What was kept here of this message before it changed is of no use any more.
                 self.entries.retain(|e| e.place != place || e.message.id != message.id || message.id == 0);
                 let (kept, room) = match place {
@@ -339,7 +356,7 @@ impl Store {
                 {
                     self.made += usize::from(doc.is_none());
                 }
-                let doc = doc.unwrap_or_else(|| Arc::new(Doc::of_in(message, can_download, env)));
+                let doc = doc.unwrap_or_else(|| Arc::new(Doc::at(place, message, can_download, env)));
                 let look = Look::of(&doc.lists, env);
                 self.entries.push(Entry {
                     message: message.clone(),
@@ -411,7 +428,7 @@ impl Entry {
             Some(doc) => doc,
             None => {
                 made = 1;
-                let fresh = Arc::new(Doc::of_in(message, can_download, env));
+                let fresh = Arc::new(Doc::at(self.place, message, can_download, env));
                 // A look that has the blocks of the one in use keeps them, and what is laid out
                 // and selected in them.
                 if fresh.blocks == self.doc.blocks && fresh.sender_dark == self.doc.sender_dark { self.doc.clone() } else { fresh }
@@ -514,7 +531,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui, message: &Arc<Message>, place: Place
     let width = ((ui.available_width().min(super::MAX_TEXT_WIDTH) / WIDTH_STEP).floor() * WIDTH_STEP).max(1.0);
     // Links whose text names one place and which go to another wear a mark (#508); not in a
     // quote or a preview, which are the owner's own.
-    let flagged = if matches!(place, Place::Pane | Place::Window(_)) { super::warnings::mismatched(app, message) } else { Vec::new() };
+    let flagged = if place.is_read() { super::warnings::mismatched(app, message) } else { Vec::new() };
     let store = Store::of(&ctx);
     let mut store = store.lock().unwrap_or_else(|e| e.into_inner());
     #[cfg(test)]
@@ -753,6 +770,8 @@ pub fn layouts_begun(ctx: &egui::Context) -> usize {
 struct Hover {
     /// Where a click leads.
     link: Option<Arc<str>>,
+    /// The link goes somewhere other than its text says ([`is_flagged`]).
+    flagged: bool,
     /// What to say besides: where a picture that is not shown would have come from.
     note: Option<String>,
 }
@@ -817,15 +836,15 @@ pub fn paint(
             ItemKind::Text(text) => {
                 let mut galley = ctx.fonts_mut(|f| f.layout_job((*text.job).clone()));
                 let at = pos2(rect.min.x + text.anchor, rect.min.y);
-                if let Some(link) = over.and_then(|p| link_under(text, &galley, p - at)) {
-                    hover = Some(Hover { link: Some(link), note: None });
+                if let Some(link) = over.and_then(|p| link_at(text, &galley, p - at)) {
+                    hover = Some(Hover { link: Some(Arc::clone(&link.url)), flagged: is_flagged(link, flagged), note: None });
                 }
                 if let (Some(marks), Some(part)) = (&marks, part(text.chars as usize)) {
                     marks.text(&mut galley, part);
                 }
                 if !flagged.is_empty() {
                     for link in &text.links {
-                        if super::warnings::is_mismatched(&link.url, flagged) {
+                        if is_flagged(link, flagged) {
                             for r in char_rects(&galley, &link.range) {
                                 painter.rect_stroke(
                                     r.translate(at.to_vec2()).expand(1.5),
@@ -872,7 +891,11 @@ pub fn paint(
                     picture_hit = Some(picture);
                 }
                 if over.is_some() && (picture.link.is_some() || !picture.alt.is_empty()) {
-                    hover = Some(Hover { link: picture.link.clone(), note: (!picture.alt.is_empty()).then(|| picture.alt.clone()) });
+                    hover = Some(Hover {
+                        link: picture.link.clone(),
+                        flagged: picture.link.as_deref().is_some_and(|url| super::warnings::is_mismatched(url, flagged)),
+                        note: (!picture.alt.is_empty()).then(|| picture.alt.clone()),
+                    });
                 }
             }
             ItemKind::Backdrop(behind) => {
@@ -901,7 +924,11 @@ pub fn paint(
                 }
                 on_picture |= over.is_some();
                 if over.is_some() {
-                    hover = Some(Hover { link: placeholder.link.clone(), note: Some(placeholder_note(placeholder, access, came.as_ref())) });
+                    hover = Some(Hover {
+                        link: placeholder.link.clone(),
+                        flagged: placeholder.link.as_deref().is_some_and(|url| super::warnings::is_mismatched(url, flagged)),
+                        note: Some(placeholder_note(placeholder, access, came.as_ref())),
+                    });
                 }
             }
         }
@@ -964,7 +991,7 @@ pub fn paint(
             // A link is shown with where it really leads: the host it goes to, then the start of
             // its address, not a tracking address of a thousand characters over the message.
             if let Some(url) = &link {
-                if super::warnings::is_mismatched(url, flagged) {
+                if hover.flagged {
                     ui.label(egui::RichText::new(tl!("This link goes somewhere other than its text says.")).color(t.orange).strong());
                 }
                 ui.label(link_tip(url));
@@ -1091,9 +1118,22 @@ pub(super) fn paint_link_underlines(painter: &egui::Painter, at: egui::Pos2, gal
 }
 
 /// The link of a laid-out text that a point (from the text's origin) is on.
-pub fn link_under(text: &TextItem, galley: &egui::Galley, point: egui::Vec2) -> Option<Arc<str>> {
+fn link_at<'a>(text: &'a TextItem, galley: &egui::Galley, point: egui::Vec2) -> Option<&'a TextLink> {
     let index = char_at(galley, point)?;
-    text.links.iter().find(|link| link.range.contains(&index)).map(|link| Arc::clone(&link.url))
+    text.links.iter().find(|link| link.range.contains(&index))
+}
+
+/// Where [`link_at`] leads, for tests.
+#[cfg(test)]
+pub fn link_under(text: &TextItem, galley: &egui::Galley, point: egui::Vec2) -> Option<Arc<str>> {
+    link_at(text, galley, point).map(|link| Arc::clone(&link.url))
+}
+
+/// Whether a link wears the mark of one that goes somewhere other than its text says: its address
+/// is one of `flagged`, and it is the sender's. One MailCraft made of an address in the text
+/// (#3259) says where it goes, though a link of the sender's to the same place may not.
+pub(super) fn is_flagged(link: &TextLink, flagged: &[String]) -> bool {
+    !link.found && super::warnings::is_mismatched(&link.url, flagged)
 }
 
 /// A list bullet: a disc, a ring or a square by the depth of the list, as in a browser.
