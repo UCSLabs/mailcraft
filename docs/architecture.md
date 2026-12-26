@@ -127,6 +127,15 @@ can be avoided, no `TODO`); each file carries the SPDX lines (`cargo xtask spdx`
   was written in (`Event::start_zone`), so that it goes on repeating by that clock. A mailbox
   without the stamp (written before 2026-10-12) is read as it always was, by this computer's
   clock, and only stamped. Everything that converts goes through `mailcraft_model::zoned`.
+- **Accounts are asked about in one place** (#775): `crates/model/src/accounts.rs`. New code that needs
+  to know which accounts there are, in what order, which one is the default, which one to use or
+  what one can do asks there (`Mailbox::account_rows`, `account_row`, `default_account_row`,
+  `suitable_account`, the `can_…` checks of `AccountRow`) and doesn't read `mailbox.accounts`
+  itself; something about the accounts that isn't there yet is added there. `cargo xtask account-list`
+  fails on a new read outside `crates/model`; the older ones are listed in
+  `xtask/account-list-readers.txt`. A count there goes up only for code moved from another file, and
+  for code that changes every account at once, as an undo does, which no call does yet;
+  code that repairs a mailbox belongs in `Mailbox::repair`.
 - **Conversations are grouped by topic** (the subject without `RE:`/`FW:` prefixes) within an
   account, as the incumbent does, not by `References` chains.
 - **A mailbox file, and its content beside it.** On the desktop `mailbox.mailcraft` holds
