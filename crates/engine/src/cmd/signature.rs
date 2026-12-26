@@ -8,10 +8,9 @@
 //! (`compose.type`, `format.*`, `edit.*`, `compose.undo`) work on, and `signature.save` puts it
 //! back. While it is open, the picture and layout commands for it change the open one.
 
-use mailcraft_model::RichBody;
 use mailcraft_model::rich::{Paragraph, RichText, Run, Style};
 use mailcraft_model::signature::{Layout, Signature};
-use mailcraft_model::{AccountKind, Id, clean_name};
+use mailcraft_model::{AccountKind, Id, RichBody, clean_name};
 use serde_json::{Value, json};
 
 use super::{bad, done, fail};
@@ -34,7 +33,7 @@ pub fn specs() -> Vec<CommandSpec> {
             r#"{"name": string (the signature), "data"?: base64 | "path"?: string (PNG, JPEG or GIF; never a web address), "file"?: string (its name), "alt"?: string, "at"?: number (a position in the text; default: the start)} — answers the picture's id"#,
         ),
         CommandSpec::new("signature.picture.set", "Picture Size and Description", "File › Signatures", picture_set)
-            .params(r#"{"name": string, "id": number, "width"?: number (pixels, at most 600) | null (its own), "alt"?: string}"#),
+            .params(r#"{"name": string, "id": number, "width"?: number (pixels, 3 to 600) | null (its own), "alt"?: string}"#),
         CommandSpec::new("signature.picture.remove", "Remove Picture", "File › Signatures", picture_remove)
             .params(r#"{"name": string, "id": number}"#),
         CommandSpec::new("signature.layout", "Picture Layout", "File › Signatures", layout)
@@ -271,8 +270,13 @@ fn rename(s: &mut Session, v: &Value) -> CmdResult {
     let found =
         s.mailbox.signatures.iter_mut().find(|x| x.name.eq_ignore_ascii_case(&from)).ok_or_else(|| failed!("no signature named \"{from}\"", from))?;
     found.name = to.clone();
+    let place = super::format::place(s);
     if let Some(e) = s.signature_edit.as_mut().filter(|e| e.signature.name.eq_ignore_ascii_case(&from)) {
         e.signature.name = to.clone();
+        // (A copy made in it is still its own.)
+        if s.copied.from == place {
+            s.copied.from = super::format::place(s);
+        }
     }
     for a in s.mailbox.accounts.iter_mut().filter(|a| a.kind != AccountKind::Unknown) {
         let reply = a.reply_signature().to_string();
@@ -323,20 +327,49 @@ fn picture_add(s: &mut Session, v: &Value) -> CmdResult {
     let file = p::str(v, "file").or_else(|| (!path.is_empty()).then(|| path.rsplit(['/', '\\']).next().unwrap_or(path))).unwrap_or("picture");
     let at = p::u64(v, "at").and_then(|n| usize::try_from(n).ok());
     let alt = p::str(v, "alt");
-    if names_open(s, v)
-        && let Some(e) = s.signature_edit.as_mut()
-    {
-        // ponytail: the open one's pictures are first made what its text holds now, so a picture
-        // deleted and then brought back by undo is gone; add it again.
-        let mut sig = edited(e)?;
-        let id = sig.add_picture_after(e.picture_seq, file, bytes, alt, None).map_err(|err| fail(err.to_string()))?;
-        e.picture_seq = id;
-        if let Some(at) = at {
+    if names_open(s, v) && s.signature_edit.is_some() {
+        // Never the id of one it held before, which a step of undo may show again: refused, before
+        // anything changes, when no id is left.
+        if s.signature_edit.as_ref().is_some_and(|e| e.picture_seq == u32::MAX) {
+            return Err(fail(mailcraft_model::signature::NO_PICTURE_ID));
+        }
+        if let (Some(at), Some(e)) = (at, s.signature_edit.as_mut()) {
             e.body.select(at, at).map_err(|err| fail(err.to_string()))?;
         }
+        // Each time its text shows a picture counts, the selection it takes the place of aside.
+        if super::format::room(s) == Some(0) {
+            return Err(super::format::too_many(s));
+        }
+        let e = s.signature_edit.as_mut().ok_or_else(|| fail("no signature is open"))?;
+        // The pictures it holds that its text no longer shows (one cut, to be pasted back; one
+        // deleted, for undo) are kept beside the new one while its caps allow; when they don't,
+        // they are let go first, as saving lets them go, and one of them pasted or brought back by
+        // undo after that is gone: add it again. Words typed since make an HTML signature rich
+        // text again, as its text replaced would (`Signature::set_body`).
+        let mut sig = e.signature.clone();
+        if sig.body() != e.body.text() {
+            sig.set_html(None).map_err(|err| fail(err.to_string()))?;
+        }
+        // Those it shows only in the selection the new one takes the place of are kept, for undo:
+        // at a cap the new one is refused, as any is there.
+        // (One bigger than a signature's picture may be is refused either way: not copied first.)
+        let small = bytes.len() <= mailcraft_model::signature::MAX_PICTURE_BYTES;
+        let kept = if small { sig.hold_picture(e.picture_seq, file, bytes.clone(), alt).ok() } else { None };
+        let id = match kept {
+            Some(id) => id,
+            None => {
+                sig = edited(e)?;
+                sig.hold_picture(e.picture_seq, file, bytes, alt).map_err(|err| fail(err.to_string()))?
+            }
+        };
+        e.picture_seq = id;
         let run = RichText::from_paragraphs(vec![Paragraph::new(vec![Run::picture(id, Style::default())], Default::default())]);
+        let before = e.body.text().len();
         e.body.paste(&run).map_err(|err| fail(err.to_string()))?;
-        let bytes = sig.picture_bytes();
+        super::format::fits_a_signature(before, e.body.text().len())?;
+        // What it sends: the pictures its text shows, not those kept beside them.
+        let shown: std::collections::HashSet<u32> = e.body.text().pictures().into_iter().collect();
+        let bytes: usize = sig.pictures().iter().filter(|p| shown.contains(&p.id)).map(|p| p.data.len()).sum();
         e.signature = sig;
         e.dirty = true;
         return Ok(json!({"id": id, "bytes": bytes, "heavy": bytes > mailcraft_model::signature::HEAVY_BYTES}));

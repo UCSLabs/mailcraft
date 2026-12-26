@@ -1685,9 +1685,27 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 }
                 Event::Copy | Event::Cut if !sel.is_empty() => {
                     // HTML of the set and its text, through the host's clipboard where it has
-                    // one that takes HTML (the desktop); egui's takes the text.
+                    // one that takes HTML (the desktop); egui's takes the text. A cut whose HTML
+                    // names a picture goes on that clipboard first, and comes out of the text only
+                    // once it went: egui's would carry only the picture's description. Any other
+                    // cut comes out first, so that one refused (one that would join a picture onto
+                    // the signature, #580) puts nothing on the clipboard, and says why.
                     let cut = matches!(event, Event::Cut);
-                    if let Ok(got) = app.execute(if cut { "edit.cut" } else { "edit.copy" }, json!({})) {
+                    // What a paste elsewhere takes its pictures from: put back when nothing went.
+                    let copied_before = app.session.copied.clone();
+                    let copied = if cut && app.services.clipboard.is_some() { app.run("edit.copy", json!({})).ok() } else { None };
+                    let copied = copied.filter(|got| {
+                        got.get("html").is_some_and(Value::is_string) && got.get("pictures").and_then(Value::as_u64).is_some_and(|n| n > 0)
+                    });
+                    let first = copied.is_some();
+                    let got = match copied {
+                        Some(got) => Ok(got),
+                        None => app.run(if cut { "edit.cut" } else { "edit.copy" }, json!({})),
+                    };
+                    if got.is_err() {
+                        app.session.copied = copied_before.clone();
+                    }
+                    if let Ok(got) = got {
                         let text = got.get("text").and_then(Value::as_str).unwrap_or_default().to_string();
                         let html = got.get("html").and_then(Value::as_str);
                         let put = match (&app.services.clipboard, html) {
@@ -1695,8 +1713,28 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                             (Some(board), None) => board.put_text(&text),
                             (None, _) => Err(String::new()),
                         };
-                        if put.is_err() {
-                            ctx.copy_text(text);
+                        let cut_now = match (first, put) {
+                            (true, Ok(())) => app.run("edit.cut", json!({})).is_ok(),
+                            // Said where the refusal of a cut is.
+                            (true, Err(_)) => {
+                                app.session.copied = copied_before;
+                                let why = tl_later!("The picture wasn't cut: the clipboard didn't take it");
+                                match app.session.signature_edit {
+                                    Some(_) => crate::signatures::refuse(app, why.to_string()),
+                                    None => app.say_refused("edit.cut", why),
+                                }
+                                false
+                            }
+                            (false, put) => {
+                                if put.is_err() {
+                                    ctx.copy_text(text);
+                                }
+                                cut
+                            }
+                        };
+                        // A cut in File › Signatures takes away the note of an earlier one refused.
+                        if cut_now && app.session.signature_edit.is_some() {
+                            app.signature_note = None;
                         }
                         reveal = true;
                     }
@@ -1777,10 +1815,12 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 reveal = true;
                 // `run`: the link's dialog opens from Ctrl+K, and what goes wrong is said. A
                 // picture pasted into a signature goes as Paste Picture's does: made smaller when
-                // it is too big as it is.
+                // it is too big as it is; a paste into it says on its page what it left out.
                 let enabled = app.enabled(command);
                 if command == "signature.picture.add" {
                     crate::signatures::add_picture(app, params);
+                } else if command == "edit.paste" && which == Which::Signature {
+                    crate::signatures::paste(app, params);
                 } else if enabled
                     || !matches!(command, "compose.undo" | "compose.redo" | "format.bold" | "format.italic" | "format.underline" | "compose.link")
                 {
@@ -2205,7 +2245,7 @@ fn settle(app: &MailApp, ui: &Ui, which: Which, st: &mut State) {
     }
     let Ok(part) = body.text().slice(from, to) else { return };
     st.told = span;
-    let text = part.to_plain();
+    let text = mailcraft_engine::cmd::format::plain_text(&app.session, &part);
     if !text.is_empty() {
         ui.ctx().send_cmd(egui::OutputCommand::TextSelectionSettled(text));
     }
@@ -2538,13 +2578,19 @@ mod zoom_tests;
 /// or a rule (whose words `Block::text` doesn't hold) or a second picture is more than the one
 /// picture the clipboard has beside it.
 fn pictures_only(html: &str) -> bool {
+    pictures_alone(html) == 1
+}
+
+/// How many pictures the HTML is, when it is pictures and nothing else that reads (a copy of
+/// pictures alone in MailCraft, a browser's Copy Image); else 0. A table or a rule (whose words
+/// `Block::text` doesn't hold) is something else.
+pub(crate) fn pictures_alone(html: &str) -> usize {
     use mailcraft_html::BlockKind;
     let blocks = mailcraft_html::parse_text(html);
-    let pictures = blocks.iter().filter(|b| matches!(b.kind, BlockKind::Image { .. })).count();
-    pictures == 1
-        && blocks.iter().all(|b| match b.kind {
-            BlockKind::Image { .. } => true,
-            BlockKind::Table(_) | BlockKind::Rule => false,
-            _ => b.text().trim().is_empty(),
-        })
+    let alone = blocks.iter().all(|b| match b.kind {
+        BlockKind::Image { .. } => true,
+        BlockKind::Table(_) | BlockKind::Rule => false,
+        _ => b.text().trim().is_empty(),
+    });
+    if alone { blocks.iter().filter(|b| matches!(b.kind, BlockKind::Image { .. })).count() } else { 0 }
 }

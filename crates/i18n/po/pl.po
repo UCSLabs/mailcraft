@@ -22717,6 +22717,12 @@ msgid "The picture was too big, so it was made smaller ({w} px wide)."
 msgstr "Obraz był za duży, więc go zmniejszono (szerokość {w} px)."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "The picture wasn't cut: the clipboard didn't take it"
+msgstr "Obraz nie został wycięty: schowek go nie przyjął"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "The place your keys are kept (GnuPG, the system's certificates or a smartcard) can't be reached."
@@ -27815,6 +27821,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "wiadomości, która jest pisana lub czeka na wysłanie, nie można odłożyć"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "wiadomość zawiera najwyżej {n} obrazów"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -27999,6 +28011,18 @@ msgstr "logowanie przez własnego dostawcę tożsamości służy tylko do poczty
 #, fuzzy
 msgid "a sign-in with {provider} comes back through a loopback port only"
 msgstr "logowanie przez {provider} wraca tylko przez port pętli zwrotnej"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} characters"
+msgstr "podpis zawiera najwyżej {n} znaków"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "podpis zawiera najwyżej {n} obrazów"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -29610,6 +29634,12 @@ msgstr "osobista"
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "obrazy z sieci nie są pobierane: zapisz obraz i dodaj go z pliku"
 
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
+msgstr "obrazy we wklejonej treści zostały pominięte: zapisz każdy z nich i dodaj go poleceniem Wstaw obraz"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
@@ -30079,6 +30109,12 @@ msgstr "ten czas już minął: wybierz czas w przyszłości"
 #, fuzzy
 msgid "that was only looked at, not read in full"
 msgstr "została tylko przejrzana, a nie wczytana w całości"
+
+#. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "obraz trafiłby wtedy do podpisu, który zachowuje tylko własne obrazy: najpierw przenieś obraz"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -31447,6 +31483,12 @@ msgstr "logowanie wróciło bez nazwy Twojego dostawcy tożsamości, którą wed
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "podpis ma zmiany: zapisz go lub zamknij, odrzucając zmiany"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "podpis w wiadomości jest wysyłany tylko z własnymi obrazami: umieść obraz poza nim"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -34829,6 +34871,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Wiersze"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "ten podpis miał już tyle obrazów, ile może mieć"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

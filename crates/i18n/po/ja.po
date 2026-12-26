@@ -22641,6 +22641,12 @@ msgid "The picture was too big, so it was made smaller ({w} px wide)."
 msgstr "画像が大きすぎたため、縮小しました (幅 {w} px)。"
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "The picture wasn't cut: the clipboard didn't take it"
+msgstr "画像は切り取られませんでした。クリップボードが受け付けませんでした"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "The place your keys are kept (GnuPG, the system's certificates or a smartcard) can't be reached."
@@ -27684,6 +27690,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "作成中または送信待ちのメッセージは再通知できません"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "メッセージに含められる画像は最大 {n} 個です"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -27868,6 +27880,18 @@ msgstr "独自の ID プロバイダーによるサインインはメール専�
 #, fuzzy
 msgid "a sign-in with {provider} comes back through a loopback port only"
 msgstr "{provider} によるサインインは、ループバック ポート経由でのみ戻ります"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} characters"
+msgstr "署名に含められる文字は最大 {n} 文字です"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "署名に含められる画像は最大 {n} 個です"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -29470,6 +29494,12 @@ msgstr "個人用"
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "Web 上の画像はダウンロードされません。画像を保存して、ファイルから追加してください"
 
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
+msgstr "貼り付けた内容の画像は省略されました。それぞれを保存し、[画像の挿入] で追加してください"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
@@ -29939,6 +29969,12 @@ msgstr "その時刻は過ぎています。未来の時刻を選んでくださ
 #, fuzzy
 msgid "that was only looked at, not read in full"
 msgstr "それは確認しただけで、全体は読み取られていません"
+
+#. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "画像が署名の中に入ってしまいます。署名には独自の画像しか含められません。先に画像を移動してください"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -31307,6 +31343,12 @@ msgstr "常に含めるとしている ID プロバイダーの名前がない�
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "署名に変更があります。保存するか、破棄して閉じてください"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "メッセージ内の署名は独自の画像とだけ送信されます。画像は署名の外に置いてください"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -34385,6 +34427,10 @@ msgstr "−バイナリ"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "この署名には、追加できる上限まで画像が追加されています"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

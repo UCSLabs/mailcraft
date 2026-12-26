@@ -22084,6 +22084,12 @@ msgid "The picture was too big, so it was made smaller ({w} px wide)."
 msgstr "De afbeelding was te groot en is daarom kleiner gemaakt ({w} px breed)."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "The picture wasn't cut: the clipboard didn't take it"
+msgstr "De afbeelding is niet geknipt: het klembord heeft haar niet aangenomen"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "The place your keys are kept (GnuPG, the system's certificates or a smartcard) can't be reached."
@@ -27099,6 +27105,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "een bericht dat wordt geschreven of wacht om te worden verzonden, kan niet worden uitgesteld"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "een bericht bevat hoogstens {n} afbeeldingen"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -27283,6 +27295,18 @@ msgstr "een aanmelding bij uw eigen identiteitsprovider is alleen voor e-mail, n
 #, fuzzy
 msgid "a sign-in with {provider} comes back through a loopback port only"
 msgstr "een aanmelding bij {provider} komt alleen terug via een loopbackpoort"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} characters"
+msgstr "een handtekening bevat hoogstens {n} tekens"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "een handtekening bevat hoogstens {n} afbeeldingen"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -28888,6 +28912,12 @@ msgstr "persoonlijk"
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "afbeeldingen van het web worden niet gedownload: sla de afbeelding op en voeg die toe vanuit het bestand"
 
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
+msgstr "afbeeldingen in wat is geplakt, zijn weggelaten: sla ze elk op en voeg ze toe met Afbeelding invoegen"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
@@ -29356,6 +29386,12 @@ msgstr "die tijd is voorbij: kies een tijd in de toekomst"
 #, fuzzy
 msgid "that was only looked at, not read in full"
 msgstr "dat is alleen bekeken, niet volledig gelezen"
+
+#. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "daarmee komt de afbeelding in de handtekening, die alleen eigen afbeeldingen houdt: verplaats eerst de afbeelding"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -30717,6 +30753,12 @@ msgstr "de aanmelding kwam terug zonder de naam van uw identiteitsprovider, die 
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "de handtekening heeft wijzigingen: sla die op, of sluit die met verwerpen"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "de handtekening in het bericht gaat alleen met eigen afbeeldingen mee: zet de afbeelding erbuiten"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -34079,6 +34121,10 @@ msgstr "−Regels"
 #, fuzzy
 #~ msgid "Use a {service} app password, not your everyday account password."
 #~ msgstr "Gebruik een app-wachtwoord van {service}, niet het gewone wachtwoord van je account."
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "deze handtekening heeft al zoveel afbeeldingen gehad als mogelijk is"
 
 #, fuzzy
 #~ msgid "Saving sends nothing itself. MailCraft then reads the servers on its own. Giving an account other servers can't be undone, and nor can anything done before it."

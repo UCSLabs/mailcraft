@@ -22758,6 +22758,12 @@ msgid "The picture was too big, so it was made smaller ({w} px wide)."
 msgstr "Slika je bila prevelika, zato je bila pomanjšana (širina {w} px)."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "The picture wasn't cut: the clipboard didn't take it"
+msgstr "Slika ni bila izrezana: odložišče je ni sprejelo"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "The place your keys are kept (GnuPG, the system's certificates or a smartcard) can't be reached."
@@ -27879,6 +27885,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "ni mogoče odložiti sporočila, ki se piše ali čaka na pošiljanje"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "sporočilo ima največ {n} slik"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -28063,6 +28075,18 @@ msgstr "prijava z lastnim ponudnikom identitete je samo za pošto, ne za Microso
 #, fuzzy
 msgid "a sign-in with {provider} comes back through a loopback port only"
 msgstr "prijava s ponudnikom {provider} se vrne samo prek povratnih vrat (loopback)"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} characters"
+msgstr "podpis ima največ {n} znakov"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "podpis ima največ {n} slik"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -29677,6 +29701,12 @@ msgstr "osebno"
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "slike s spleta se ne prenesejo: shranite sliko in jo dodajte iz datoteke"
 
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
+msgstr "slike v prilepljeni vsebini so bile izpuščene: shranite vsako in jo dodajte z ukazom Vstavi sliko"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
@@ -30146,6 +30176,12 @@ msgstr "ta čas je minil: izberite čas v prihodnosti"
 #, fuzzy
 msgid "that was only looked at, not read in full"
 msgstr "bilo je samo pogledano, ne prebrano v celoti"
+
+#. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "s tem bi slika prišla v podpis, ki hrani samo lastne slike: najprej premaknite sliko"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -31514,6 +31550,12 @@ msgstr "prijava se je vrnila brez imena vašega ponudnika identitete, čeprav pr
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "podpis ima spremembe: shranite ga ali ga zaprite in zavrzite spremembe"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "podpis v sporočilu se pošlje samo z lastnimi slikami: sliko postavite zunaj njega"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -35048,6 +35090,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "ta podpis je že imel toliko slik, kolikor jih lahko ima"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

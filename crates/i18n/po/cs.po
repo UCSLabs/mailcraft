@@ -22715,6 +22715,12 @@ msgid "The picture was too big, so it was made smaller ({w} px wide)."
 msgstr "Obrázek byl příliš velký, takže byl zmenšen (šířka {w} px)."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "The picture wasn't cut: the clipboard didn't take it"
+msgstr "Obrázek nebyl vyjmut: schránka ho nepřijala"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "The place your keys are kept (GnuPG, the system's certificates or a smartcard) can't be reached."
@@ -27813,6 +27819,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "rozepsanou nebo k odeslání čekající zprávu nelze odložit"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "zpráva obsahuje nejvýše {n} obrázků"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -27997,6 +28009,18 @@ msgstr "přihlášení u vašeho vlastního zprostředkovatele identity je jen p
 #, fuzzy
 msgid "a sign-in with {provider} comes back through a loopback port only"
 msgstr "přihlášení u {provider} se vrací jen přes port zpětné smyčky"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} characters"
+msgstr "podpis obsahuje nejvýše {n} znaků"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "podpis obsahuje nejvýše {n} obrázků"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -29608,6 +29632,12 @@ msgstr "osobní"
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "obrázky z webu se nestahují: obrázek uložte a přidejte ho ze souboru"
 
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
+msgstr "obrázky z vloženého obsahu byly vynechány: každý uložte a přidejte pomocí Vložit obrázek"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
@@ -30077,6 +30107,12 @@ msgstr "ten čas už uplynul: zvolte čas v budoucnosti"
 #, fuzzy
 msgid "that was only looked at, not read in full"
 msgstr "to bylo jen nahlédnuto, ne přečteno celé"
+
+#. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "tím by se obrázek dostal do podpisu, který má jen vlastní obrázky: nejprve obrázek přesuňte"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -31445,6 +31481,12 @@ msgstr "přihlášení se vrátilo bez jména vašeho zprostředkovatele identit
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "podpis obsahuje změny: uložte ho, nebo ho zavřete se zahozením"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "podpis ve zprávě se odesílá jen se svými obrázky: vložte obrázek mimo něj"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -34827,6 +34869,10 @@ msgstr "−Binární"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Řádky"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "tento podpis už měl tolik obrázků, kolik může mít"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

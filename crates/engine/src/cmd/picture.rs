@@ -8,10 +8,8 @@
 //! Delete, cut and undo treat it as they do a letter. Its bytes stay in `Compose::pictures`; a
 //! message in HTML sends them as inline parts the HTML refers to by `cid:` (`compose.rs`).
 
-use std::collections::HashSet;
-
 use mailcraft_model::pictures as model;
-use mailcraft_model::pictures::{HEAVY_BYTES, MAX_PICTURE_BYTES, MAX_SHOWN_WIDTH};
+use mailcraft_model::pictures::{HEAVY_BYTES, MAX_PICTURE_BYTES, MAX_SHOWN_WIDTH, MIN_SHOWN_WIDTH};
 use mailcraft_model::rich::{Mark, Paragraph, RichText, Run, Style};
 use mailcraft_model::signature::Picture;
 use serde_json::{Value, json};
@@ -28,13 +26,13 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("insert.picture", "Pictures", "Insert › Illustrations", insert)
             .pure()
             .params(
-                r#"{"path": string (a PNG, JPEG, GIF or WebP file on this computer; never a web address) | "data": base64 (the picture's bytes), "file"?: string (its name, for `data`), "alt"?: string (what it shows, in words), "width"?: number (pixels; shown at most this wide), "at"?: number (a position in the text; default: the caret, over the selection)} — puts the picture in the text; a message in HTML sends it as part of the message, a plain-text one says `[picture]`. A picture wider than 1920 pixels, or over 5 MB, is made smaller to fit (an animated one is not: it is refused when over the cap); at most 5 MB each, 20 MB and 30 pictures together. Answers {"id", "bytes" (all the message's pictures), "heavy"}"#,
+                r#"{"path": string (a PNG, JPEG, GIF or WebP file on this computer; never a web address) | "data": base64 (the picture's bytes), "file"?: string (its name, for `data`), "alt"?: string (what it shows, in words), "width"?: number (pixels, at least 3; shown at most this wide), "at"?: number (a position in the text; default: the caret, over the selection)} — puts the picture in the text; a message in HTML sends it as part of the message, a plain-text one says `[picture]`. A picture wider than 1920 pixels, or over 5 MB, is made smaller to fit (an animated one is not: it is refused when over the cap); at most 5 MB each, 20 MB and 30 pictures together (a picture the text shows twice counted twice), and none in the message's signature (which goes out with its own pictures only). Answers {"id", "bytes" (all the message's pictures), "heavy"}"#,
             )
             .when_writing(needs_picture),
         CommandSpec::new("compose.picture.set", "Picture Size", "Picture Format › Size", set)
             .pure()
             .params(
-                r#"{"id": number (a picture in the message's text, as insert.picture answered), "width": number (pixels; more than 1920 is 1920) | null (its own width)} — the width the picture is shown and sent at, its height in proportion; one step of the message's undo (compose.undo). The width is the picture's, not the place's: where one picture stands twice in the text (a draft that names one cid: twice), both are sized. Answers {"id", "width"}"#,
+                r#"{"id": number (a picture in the message's text, as insert.picture answered), "width": number (pixels; more than 1920 is 1920, less than 3 is 3) | null (its own width)} — the width the picture is shown and sent at, its height in proportion; one step of the message's undo (compose.undo). The width is the picture's, not the place's: where one picture stands twice in the text (a draft that names one cid: twice), both are sized. Answers {"id", "width"}"#,
             )
             .when_writing(needs_resize),
         CommandSpec::new("compose.picture.replace", "Replace Picture", "Picture Format › Change Picture", replace)
@@ -58,10 +56,10 @@ fn replace(s: &mut Session, v: &Value) -> CmdResult {
     let (_, bytes) = super::source(&json!({"data": data}))?;
     let file = p::str(v, "file").unwrap_or("picture");
     let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
-    if !c.body.text().pictures().contains(&id) {
+    let held = super::format::message_shows(c.body.text());
+    if !held.contains(&id) {
         return Err(failed!("no picture {id} was put in this message", id));
     }
-    let held: HashSet<u32> = c.body.text().pictures().into_iter().collect();
     model::replace(&mut c.pictures, &held, id, file, bytes).map_err(|e| fail(e.to_string()))?;
     c.dirty = true;
     c.note_body_edit();
@@ -119,11 +117,21 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
     let file = renamed.as_deref().unwrap_or(file);
     let alt = p::str(v, "alt");
     let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
-    let (kept, seq) = (c.pictures.clone(), c.picture_seq);
     if let Some(at) = at {
         c.body.select(at, at).map_err(|e| fail(e.to_string()))?;
     }
-    let held: HashSet<u32> = c.body.text().pictures().into_iter().collect();
+    // Each time the text shows a picture counts (one pasted twice, twice), the selection it takes
+    // the place of aside, so that all of them cut can always be pasted back; and the signature put
+    // in the message goes out with its own pictures only.
+    match super::format::room(s) {
+        None => return Err(super::format::not_in_signature()),
+        Some(0) => return Err(super::format::too_many(s)),
+        Some(_) => {}
+    }
+    let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
+    let (kept, seq) = (c.pictures.clone(), c.picture_seq);
+    // The pictures the selection shows are kept, for undo: at a cap the new one is refused.
+    let held = super::format::message_shows(c.body.text());
     let id = model::add(&mut c.pictures, &mut c.picture_seq, &held, file, bytes, alt, width).map_err(|e| fail(e.to_string()))?;
     let run = RichText::from_paragraphs(vec![Paragraph::new(vec![Run::picture(id, Style::default())], Default::default())]);
     if let Err(e) = c.body.paste(&run) {
@@ -132,7 +140,7 @@ fn insert(s: &mut Session, v: &Value) -> CmdResult {
     }
     c.note_body_edit();
     c.dirty = true;
-    let held: HashSet<u32> = c.body.text().pictures().into_iter().collect();
+    let held = super::format::message_shows(c.body.text());
     let bytes: usize = c.pictures.iter().filter(|p| held.contains(&p.id)).map(|p| p.data.len()).sum();
     Ok(json!({"id": id, "bytes": bytes, "heavy": bytes > HEAVY_BYTES}))
 }
@@ -147,13 +155,13 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
         Some(_) => Some(
             p::u64(v, "width")
                 .filter(|n| *n > 0)
-                .map(|n| u16::try_from(n).unwrap_or(MAX_SHOWN_WIDTH).min(MAX_SHOWN_WIDTH))
+                .map(|n| u16::try_from(n).unwrap_or(MAX_SHOWN_WIDTH).clamp(MIN_SHOWN_WIDTH, MAX_SHOWN_WIDTH))
                 .ok_or_else(|| bad("`width` is a number of pixels, or null"))?,
         ),
         None => return Err(bad("`width` is a number of pixels, or null (its own width)")),
     };
     let c = s.compose.as_mut().ok_or_else(|| fail("no message is being written"))?;
-    let shown = c.body.text().pictures().contains(&id);
+    let shown = super::format::message_shows(c.body.text()).contains(&id);
     let Some(picture) = c.pictures.iter_mut().find(|p| p.id == id).filter(|_| shown) else {
         return Err(failed!("no picture {id} was put in this message", id));
     };
@@ -170,7 +178,9 @@ fn set(s: &mut Session, v: &Value) -> CmdResult {
 /// puts back the width it had (undo and redo, `format.rs`).
 pub(super) fn swap_width(pictures: &mut [Picture], mark: Mark) -> Mark {
     match pictures.iter_mut().find(|p| p.id == mark.picture) {
-        Some(p) => Mark { picture: mark.picture, width: std::mem::replace(&mut p.width, mark.width.map(|w| w.clamp(1, MAX_SHOWN_WIDTH))) },
+        Some(p) => {
+            Mark { picture: mark.picture, width: std::mem::replace(&mut p.width, mark.width.map(|w| w.clamp(MIN_SHOWN_WIDTH, MAX_SHOWN_WIDTH))) }
+        }
         None => mark,
     }
 }

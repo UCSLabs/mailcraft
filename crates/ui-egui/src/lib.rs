@@ -3697,7 +3697,7 @@ impl MailApp {
     /// Command `id` was refused with `e`: said in the status bar, in the interface language (the
     /// engine's refusal, its template filled; any other text looked up whole), and, when the
     /// owner has just done it by hand, in a message box too, as Outlook does (#152).
-    fn say_refused(&mut self, id: &str, e: &str) {
+    pub(crate) fn say_refused(&mut self, id: &str, e: &str) {
         let said = self.refusal_said(e);
         if self.by_hand && refusal_worth_a_box(id, e) {
             self.refused = Some(said.clone());
@@ -3706,9 +3706,10 @@ impl MailApp {
     }
 
     /// What a dialog or the status bar says of `e`, the refusal of the command just run: in the
-    /// window's language, as the engine gave its words.
+    /// window's language, as the engine gave its words. (Kept until the next command runs, so that
+    /// a page that says it as well, File › Signatures, says it alike.)
     pub(crate) fn refusal_said(&mut self, e: &str) -> String {
-        file_names::names_only(&match self.last_error.take() {
+        file_names::names_only(&match &self.last_error {
             Some(err) if err.to_string() == *e => err.in_lang(i18n::current()),
             _ => tl!(e).to_string(),
         })

@@ -22628,6 +22628,12 @@ msgid "The picture was too big, so it was made smaller ({w} px wide)."
 msgstr "图片过大，已缩小至 {w} 像素宽。"
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "The picture wasn't cut: the clipboard didn't take it"
+msgstr "图片未剪切：剪贴板未接受它"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "The place your keys are kept (GnuPG, the system's certificates or a smartcard) can't be reached."
@@ -27678,6 +27684,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "正在撰写或等待发送的邮件无法暂缓"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "一封邮件最多包含 {n} 张图片"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -27862,6 +27874,18 @@ msgstr "使用你自己的身份提供程序的登录仅用于邮件，不用于
 #, fuzzy
 msgid "a sign-in with {provider} comes back through a loopback port only"
 msgstr "使用 {provider} 的登录只通过环回端口返回"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} characters"
+msgstr "一个签名最多包含 {n} 个字符"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "一个签名最多包含 {n} 张图片"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -29465,6 +29489,12 @@ msgstr "个人"
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "无法下载网络图片：请先保存图片，再从文件添加"
 
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
+msgstr "粘贴内容中的图片已被省略：请分别保存，再用“插入图片”添加"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
@@ -29934,6 +29964,12 @@ msgstr "该时间已过：请选择未来的时间"
 #, fuzzy
 msgid "that was only looked at, not read in full"
 msgstr "仅预览过，尚未完整读取"
+
+#. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "这会将图片放入签名，而签名只保留自己的图片：请先移动图片"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -31302,6 +31338,12 @@ msgstr "登录返回时没有你的身份提供程序的名称，而它声称总
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "签名已有更改：请保存，或选择放弃更改后关闭"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "邮件中的签名只随附自己的图片发送：请将图片放在签名之外"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -34380,6 +34422,10 @@ msgstr "−二进制"
 #, fuzzy
 msgid "−Lines"
 msgstr "−行"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "此签名的图片数量已达上限"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

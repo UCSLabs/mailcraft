@@ -22713,6 +22713,12 @@ msgid "The picture was too big, so it was made smaller ({w} px wide)."
 msgstr "Imaginea era prea mare, așa că a fost micșorată ({w} px lățime)."
 
 #. interface
+#: crates/ui-egui/src/compose/editor.rs
+#, fuzzy
+msgid "The picture wasn't cut: the clipboard didn't take it"
+msgstr "Imaginea nu a fost decupată: clipboardul nu a acceptat-o"
+
+#. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "The place your keys are kept (GnuPG, the system's certificates or a smartcard) can't be reached."
@@ -27809,6 +27815,12 @@ msgid "a message being written or waiting to be sent can't be snoozed"
 msgstr "un mesaj în curs de scriere sau în așteptarea trimiterii nu poate fi amânat"
 
 #. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a message holds at most {n} pictures"
+msgstr "un mesaj conține cel mult {n} imagini"
+
+#. what a command says
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "a message is saved in the background by the window's own timer alone"
@@ -27993,6 +28005,18 @@ msgstr "o conectare cu propriul furnizor de identitate este doar pentru e-mail, 
 #, fuzzy
 msgid "a sign-in with {provider} comes back through a loopback port only"
 msgstr "o conectare cu {provider} revine doar printr-un port de loopback"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} characters"
+msgstr "o semnătură conține cel mult {n} caractere"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "a signature holds at most {n} pictures"
+msgstr "o semnătură conține cel mult {n} imagini"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -29603,6 +29627,12 @@ msgstr "personal"
 msgid "pictures from the web are not downloaded: save the picture and add it from the file"
 msgstr "imaginile de pe web nu se descarcă: salvați imaginea și adăugați-o din fișier"
 
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "pictures in what was pasted were left out: save each one and add it with Insert Picture"
+msgstr "imaginile din ce s-a lipit au fost omise: salvați-le pe fiecare și adăugați-le cu Inserare imagine"
+
 #. why a mail server couldn't be used
 #: crates/net/src/oauth.rs
 #, fuzzy
@@ -30072,6 +30102,12 @@ msgstr "acea oră a trecut: alegeți o oră viitoare"
 #, fuzzy
 msgid "that was only looked at, not read in full"
 msgstr "a fost doar privit, nu citit integral"
+
+#. what a command says
+#: crates/model/src/rich.rs
+#, fuzzy
+msgid "that would put the picture into the signature, which keeps only its own pictures: move the picture first"
+msgstr "imaginea ar ajunge astfel în semnătură, care păstrează doar imaginile proprii: mutați întâi imaginea"
 
 #. what a command says
 #: crates/engine/src/import_pst.rs
@@ -31439,6 +31475,12 @@ msgstr "conectarea a revenit fără numele furnizorului de identitate, pe care s
 #, fuzzy
 msgid "the signature has changes: save it, or close it with discard"
 msgstr "semnătura are modificări: salvați-o sau închideți-o renunțând la ele"
+
+#. what a command says
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "the signature in the message goes out with its own pictures only: put the picture outside it"
+msgstr "semnătura din mesaj pleacă doar cu imaginile proprii: puneți imaginea în afara ei"
 
 #. what a command says
 #: crates/engine/src/cmd/signature.rs
@@ -34821,6 +34863,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Linii"
+
+#, fuzzy
+#~ msgid "this signature has had as many pictures as it can"
+#~ msgstr "această semnătură a avut deja atâtea imagini câte poate avea"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

@@ -73,6 +73,23 @@ fn pictures_the_text_let_go_make_room_but_are_kept_until_then() {
 }
 
 #[test]
+fn a_picture_the_text_let_go_is_kept_when_letting_it_go_would_not_make_room() {
+    // 19 MB the text holds, and 1 MB it let go (a cut, for undo to bring back).
+    let (mut list, mut seq, mut held) = (Vec::new(), 0, HashSet::new());
+    for _ in 0..19 {
+        let id = add(&mut list, &mut seq, &held, "p.png", png((1 << 20) - 8), None, None).unwrap();
+        held.insert(id);
+    }
+    let cut = add(&mut list, &mut seq, &held, "cut.png", png((1 << 20) - 8), None, None).unwrap();
+    // A new one of 2 MB doesn't fit even without it: refused, and the cut one is still there.
+    assert!(add(&mut list, &mut seq, &held, "big.png", png((2 << 20) - 8), None, None).is_err());
+    assert!(list.iter().any(|p| p.id == cut));
+    // Nor do new bytes of 3 MB for one the text holds (18 MB beside them).
+    assert!(replace(&mut list, &held, FIRST_ID, "big.png", png((3 << 20) - 8)).is_err());
+    assert!(list.iter().any(|p| p.id == cut));
+}
+
+#[test]
 fn names_and_descriptions_are_cleaned() {
     assert_eq!(clean_name("C:\\Users\\me\\a\r\nb.png"), "ab.png");
     assert_eq!(clean_name("/home/me/../x\0.png"), "x.png");
@@ -97,4 +114,18 @@ fn a_message_has_its_own_caps_and_a_signatures_are_unchanged() {
         (crate::signature::MAX_PICTURE_BYTES, crate::signature::MAX_PICTURES_BYTES, crate::signature::MAX_PICTURES, crate::signature::MAX_WIDTH),
         (256 * 1024, 512 * 1024, 10, 600)
     );
+}
+
+#[test]
+fn a_picture_the_text_let_go_is_kept_when_no_id_is_left_for_a_new_one() {
+    // As many pictures as a message holds, one let go of (a cut, for undo), and no id left to give.
+    let (mut list, mut seq, mut held) = (Vec::new(), 0, HashSet::new());
+    for _ in 0..MAX_PICTURES {
+        let id = add(&mut list, &mut seq, &held, "p.png", png(8), None, None).unwrap();
+        held.insert(id);
+    }
+    held.remove(&FIRST_ID);
+    seq = u32::MAX;
+    assert!(add(&mut list, &mut seq, &held, "q.png", png(8), None, None).is_err());
+    assert!(list.iter().any(|p| p.id == FIRST_ID), "the cut one is still there for undo");
 }

@@ -8,13 +8,16 @@
 //! signature is open in File › Signatures they work on it instead ([`Session::doc`]).
 //! Positions count characters of the body's text, a paragraph break being one.
 
+use mailcraft_mime_model::rich::{Img, ImgRef};
 use mailcraft_model::rich::{Align, Font, Format, ListKind, MAX_SIZE, MIN_SIZE, Mark, Paragraph, Run, Style, safe_color};
+use mailcraft_model::signature::Picture;
 use mailcraft_model::{ModelError, RichBody, RichText};
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 use super::{bad, fail, needs_compose};
 use crate::Doc;
-use crate::session::{enum_code, parse_enum};
+use crate::session::{Copied, enum_code, parse_enum};
 use crate::{BodyFormat, CmdError, CmdResult, CommandSpec, Compose, ComposeMode, Session, p};
 
 const RANGE: &str = r#"{"from"?: number, "to"?: number} (default: the selection)"#;
@@ -92,15 +95,15 @@ pub fn specs() -> Vec<CommandSpec> {
             .when_writing(needs_html),
         CommandSpec::new("edit.copy", "Copy", "Message › Clipboard", copy)
             .pure()
-            .params(r#"{"from"?: number, "to"?: number} — answers the selection as {"html", "text"} for the clipboard (HTML only in an HTML message); changes nothing"#)
+            .params(r#"{"from"?: number, "to"?: number} — answers the selection as {"html", "text", "pictures"} for the clipboard (HTML only in an HTML message); a picture of the message's own, or of the open signature, is an <img> naming it by a cid: (never its bytes), and its description in brackets in the text; "pictures" counts the pictures its HTML names; changes nothing"#)
             .when_writing(needs_doc),
         CommandSpec::new("edit.cut", "Cut", "Message › Clipboard", cut)
             .pure()
-            .params(r#"{"from"?: number, "to"?: number} — answers the selection as edit.copy does, and takes it out of the text"#)
+            .params(r#"{"from"?: number, "to"?: number} — answers the selection as edit.copy does, and takes it out of the text (a picture taken out comes back with edit.paste, in the same message or signature)"#)
             .when_writing(needs_doc),
         CommandSpec::new("edit.paste", "Paste", "Message › Clipboard", paste)
             .pure()
-            .params(r#"{"html"?: string, "text"?: string} — over the selection; supported HTML formatting includes bold, italic, underline, font, size, colours, links, lists and a paragraph's indent and alignment. The HTML composer keeps bounded tables as selectable objects. Tables flatten to text in plain-text messages and signatures. A plain-text message takes `text` when it comes to something, and the HTML's text otherwise. HTML that comes to no text gives way to `text`, and nothing to paste changes nothing. Web and email addresses in pasted text, or in unlinked pasted HTML, become links in HTML messages and signatures"#)
+            .params(r#"{"html"?: string, "text"?: string} — over the selection; supported HTML formatting includes bold, italic, underline, font, size, colours, links, lists and a paragraph's indent and alignment. The HTML composer keeps bounded tables as selectable objects. Tables flatten to text in plain-text messages and signatures. A plain-text message takes `text` when it comes to something; otherwise HTML is the text a copy of it gives: lists with their markers, links with their address, each picture named by cid: as its description. HTML that comes to no text gives way to `text`, and nothing to paste changes nothing. A cid: picture comes only when it is one edit.copy named of the message's own pictures (in a signature, the open signature's) that it holds now, the same bytes, as wide and described as it has it; one edit.copy named of another message being written (into the open signature, of the current one too) or of a stored signature, the same bytes, comes as a new picture of the message or the open signature, as wide and described as the HTML has it, as a picture written into the HTML does (below); a paste that would show one in the message's signature (which goes out with its own pictures only), or have the text show pictures more than 30 times (a signature's, 10), each time counted, is refused; any other picture is left out, which a signature's answer says in `note` when the reading pane shows it (and then `text` doesn't come in its place). A picture written into the HTML as a data: address (a copy in the reading pane writes them so) is kept as a new picture of the message or the open signature, within its caps: one the message or signature can't hold is left out (it is a copy), while a paste that would have the text show pictures more often than it may is refused, as above; such HTML resolves no cid: of its own. Web and email addresses in pasted text, or in unlinked pasted HTML, become links in HTML messages and signatures"#)
             .when_writing(needs_doc),
         CommandSpec::new("compose.formatHtml", "HTML", "Format Text › Format", format_html).pure().when_writing(needs_compose),
         CommandSpec::new("compose.formatPlain", "Plain Text", "Format Text › Format", format_plain).pure().when_writing(needs_compose),
@@ -197,14 +200,21 @@ fn select_range(body: &mut RichBody, v: &Value) -> Result<(), CmdError> {
     body.select(from, to).map_err(model)
 }
 
-/// Run an edit of the text; the message (or signature) is changed when its text is.
+/// Run an edit of the text; the message (or signature) is changed when its text is. An edit that
+/// makes the open signature longer than a signature may be is refused, so that it can always be
+/// saved (`Session::run` puts it back as it was).
 pub(super) fn edit<T>(s: &mut Session, v: &Value, f: impl FnOnce(&mut RichBody) -> Result<T, ModelError>) -> Result<T, CmdError> {
+    let signature = s.signature_edit.is_some();
     let (out, changed) = {
         let d = doc_mut(s)?;
         select_range(d.body, v)?;
         let before = d.body.text().clone();
         let out = f(d.body).map_err(model)?;
-        let changed = *d.body.text() != before;
+        let after = d.body.text();
+        if signature {
+            fits_a_signature(before.len(), after.len())?;
+        }
+        let changed = *after != before;
         if changed {
             *d.dirty = true;
         }
@@ -218,6 +228,17 @@ pub(super) fn edit<T>(s: &mut Session, v: &Value, f: impl FnOnce(&mut RichBody) 
         c.note_body_edit();
     }
     Ok(out)
+}
+
+/// Refused when an edit of the open signature makes its text, `before` characters long, `after`
+/// long, past what a signature may hold, so that it can always be saved; an edit that leaves it no
+/// longer is never refused.
+pub(super) fn fits_a_signature(before: usize, after: usize) -> Result<(), CmdError> {
+    let most = mailcraft_model::signature::MAX_TEXT;
+    if after > most && after > before {
+        return Err(failed!("a signature holds at most {n} characters", n = most));
+    }
+    Ok(())
 }
 
 /// What the answer of an edit says: the selection now.
@@ -561,29 +582,143 @@ fn outdent(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// The selection (after the params' range, when they name one) as the clipboard takes it: HTML
-/// of the set, written as the message's own HTML part is, and its plain text.
-fn clipboard(s: &mut Session, v: &Value) -> Result<Value, CmdError> {
-    let d = doc_mut(s)?;
-    select_range(d.body, v)?;
-    let sel = d.body.selection();
+/// of the set, written as the message's own HTML part is, and its plain text. A picture of the
+/// text's holder ([`held`]) is an `<img>` naming it ([`picture_cid`]), never its bytes, and its
+/// description in brackets in the text, so that a picture alone is never an empty text.
+///
+/// With it, the pictures it names, for [`Session::copied`]: a paste into another message or
+/// signature takes their bytes from there.
+fn clipboard(s: &mut Session, v: &Value) -> Result<(Value, Copied), CmdError> {
+    select_range(doc_mut(s)?.body, v)?;
+    let (body, plain) = s.doc().ok_or_else(|| fail("no message is being written"))?;
+    let sel = body.selection();
     if sel.is_empty() {
         return Err(fail("nothing is selected in the message"));
     }
-    let part = d.body.text().slice(sel.start(), sel.end()).map_err(model)?;
-    let html = (!d.plain).then(|| mailcraft_mime_model::rich::to_html(&part));
-    Ok(json!({"text": part.to_plain(), "html": html}))
+    let part = own(s, &body.text().slice(sel.start(), sel.end()).map_err(model)?);
+    let (prefix, pictures, _) = held(s);
+    // Each picture shown named once, however often it is shown: a name hashes every byte.
+    let shown: std::collections::HashSet<u32> = part.pictures().into_iter().collect();
+    let mut copied = Copied { from: place(s), pictures: Vec::new() };
+    if !plain {
+        copied.pictures = pictures.iter().filter(|p| shown.contains(&p.id)).map(|p| (picture_cid(prefix, p), p.clone())).collect();
+    }
+    let img = |id: u32| copied.pictures.iter().find(|(_, p)| p.id == id).map(|(cid, p)| Img::of(p, cid.clone()));
+    let html = (!plain).then(|| mailcraft_mime_model::rich::to_html_with(&part, &img));
+    Ok((json!({"text": plain_text(s, &part), "html": html, "pictures": copied.pictures.len()}), copied))
+}
+
+/// `part` of the text being edited as plain text, as a copy of it has it: a picture of the
+/// text's holder ([`held`]) its description in brackets. Also what goes to the primary selection.
+pub fn plain_text(s: &Session, part: &RichText) -> String {
+    let (_, pictures, _) = held(s);
+    own(s, part).to_plain_with(|id| pictures.iter().find(|p| p.id == id).map(|p| super::compose::said(&p.alt)))
+}
+
+/// `part` of the text being edited with only its holder's pictures ([`held`]) named by their
+/// ids: in a message, a picture of the signature put in it (whose id may be one of the message's
+/// own) names none, so that it is copied, described and counted as nothing, as ever.
+fn own(s: &Session, part: &RichText) -> RichText {
+    if s.signature_edit.is_some() || !part.paragraphs().iter().any(|p| p.signature) {
+        return part.clone();
+    }
+    // (No picture of a message has an id below the first.)
+    let none = mailcraft_model::pictures::FIRST_ID.saturating_sub(1);
+    let paragraphs = part.paragraphs().iter().cloned().map(|mut p| {
+        if p.signature {
+            p.runs.iter_mut().filter(|r| r.picture.is_some()).for_each(|r| r.picture = Some(none));
+        }
+        p
+    });
+    RichText::from_paragraphs(paragraphs.collect())
+}
+
+/// The ids of the message's own pictures its text `t` shows: never those of the signature put in
+/// it, whose ids are the signature's and may be those of other pictures of the message.
+pub(super) fn message_shows(t: &RichText) -> std::collections::HashSet<u32> {
+    t.paragraphs().iter().filter(|p| !p.signature).flat_map(|p| p.runs.iter().filter_map(|r| r.picture)).collect()
+}
+
+/// Whose pictures the text being edited shows, as a copy names them: the open signature's
+/// (`sig-`), else the message's own (`pic-`; never its signature's, which go out only in their
+/// signature); and the most times its text may show them.
+fn held(s: &Session) -> (&'static str, &[Picture], usize) {
+    match (&s.signature_edit, &s.compose) {
+        (Some(e), _) => ("sig-", e.signature.pictures(), mailcraft_model::signature::MAX_PICTURES),
+        (None, Some(c)) => ("pic-", &c.pictures, mailcraft_model::pictures::MAX_PICTURES),
+        (None, None) => ("pic-", &[], 0),
+    }
+}
+
+/// The text being edited, as a copy made in it is known by ([`Copied::from`]): the message being
+/// written, or the open signature by its name.
+pub(super) fn place(s: &Session) -> String {
+    match (&s.signature_edit, &s.compose) {
+        (Some(e), _) => format!("sig-{}", e.signature.name),
+        (None, Some(c)) => format!("pic-{}", c.id),
+        (None, None) => String::new(),
+    }
+}
+
+/// How many more times a paste or a new picture may show the pictures of the text's holder
+/// ([`held`]): as many as it may hold, each time it shows one counted, less those it shows outside
+/// the selection it takes the place of; `None` in the signature put in a message, which goes out
+/// with its own pictures only ([`not_in_signature`]).
+pub(super) fn room(s: &Session) -> Option<usize> {
+    let (prefix, pictures, most) = held(s);
+    let (body, _) = s.doc()?;
+    let (text, sel) = (body.text(), body.selection());
+    let in_signature = text.signature_start().zip(text.signature()).is_some_and(|(at, sig)| (at..=at + sig.len()).contains(&sel.start()));
+    if prefix == "pic-" && in_signature {
+        return None;
+    }
+    let shown = |t: &RichText| own(s, t).pictures().iter().filter(|id| pictures.iter().any(|p| p.id == **id)).count();
+    let selected = text.slice(sel.start(), sel.end()).map_or(0, |t| shown(&t));
+    Some(most.saturating_sub(shown(text).saturating_sub(selected)))
+}
+
+/// Why a picture of the message does not go in the signature put in it.
+pub(super) fn not_in_signature() -> CmdError {
+    fail("the signature in the message goes out with its own pictures only: put the picture outside it")
+}
+
+/// Why no more pictures go in the text of its holder ([`held`]).
+pub(super) fn too_many(s: &Session) -> CmdError {
+    match s.signature_edit {
+        Some(_) => failed!("a signature holds at most {n} pictures", n = mailcraft_model::signature::MAX_PICTURES),
+        None => failed!("a message holds at most {n} pictures", n = mailcraft_model::pictures::MAX_PICTURES),
+    }
+}
+
+/// The Content-ID a copy names a picture by: its holder, its id and its bytes' [`fingerprint`].
+fn picture_cid(prefix: &str, p: &Picture) -> String {
+    format!("{prefix}{}.{}@mailcraft.invalid", p.id, fingerprint(&p.data))
+}
+
+/// What a copy names a picture by beside its id: 16 hex digits of the FNV-1a hash of its bytes, so
+/// that a picture of the same id in another message or signature is never taken for it.
+pub(super) fn fingerprint(bytes: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        hash = (hash ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{hash:016x}")
 }
 
 fn copy(s: &mut Session, v: &Value) -> CmdResult {
-    clipboard(s, v)
+    let (out, copied) = clipboard(s, v)?;
+    s.copied = copied;
+    Ok(out)
 }
 
 fn cut(s: &mut Session, v: &Value) -> CmdResult {
-    let out = clipboard(s, v)?;
+    let (out, copied) = clipboard(s, v)?;
     edit(s, &json!({}), |b| {
         let sel = b.selection();
         b.delete(sel.start(), sel.end())
     })?;
+    // (Only once it is cut: one refused leaves the copy before it to be pasted.)
+    s.copied = copied;
     Ok(out)
 }
 
@@ -665,48 +800,160 @@ fn paste(s: &mut Session, v: &Value) -> CmdResult {
         _ => None,
     };
     // Otherwise the HTML when there is some, reduced to the set; when it comes to nothing at all
-    // (a picture alone, which a text can't hold), the text beside it, weighed only then; and
-    // nothing at all changes nothing, the selection included. Lines left blank on purpose are
-    // something. (What is looked at is what would be pasted, once cleaned of what a text never
-    // keeps.)
-    // (Pictures a copy in the reading pane wrote into the HTML as `data:` addresses are kept, in a
-    // message or a signature, where they stood in the text: `pasted_pictures`.)
-    let mut kept_pictures = 0;
+    // (a picture not taken, alone), the text beside it, weighed only then; and nothing at all
+    // changes nothing, the selection included. Lines left blank on purpose are something. (What
+    // is looked at is what would be pasted, once cleaned of what a text never keeps.)
+    // Each picture is asked about where the reading pane shows it, and only there: one written
+    // into the HTML as a `data:` address (as a copy in the reading pane writes them, #2275) by the
+    // bytes the pane decoded, kept once as a new picture of the message or the open signature,
+    // within its caps (`pasted_pictures`); one named by `cid:` only when it is one the text's
+    // holder holds now, by the name a copy gives it (bytes and all), and then as the holder has
+    // it, whatever width or description the HTML gives it. Either way while there is room
+    // ([`room`]): a paste that would show more than that, or show one in the message's signature,
+    // is refused (and keeps nothing), so that nothing it names is lost unsaid. A plain-text
+    // message with no text beside the HTML takes the text a copy of it gives: lists with their
+    // markers, links with their address, and each attached picture the reading pane shows as its
+    // description, the holder's as it has it.
+    let mut left_out = 0usize;
+    // Whether what was left out is said instead of pasted ([`held`]'s pictures named, below).
+    let mut say_instead = false;
     let from_html = match html {
         _ if own.is_some() => None,
         Some(html) if html.len() > MAX_PASTE => return Err(too_much()),
         Some(html) => {
-            let with_pictures = if plain { None } else { super::pasted_pictures::take(html) };
-            let rich = if let Some(found) = &with_pictures {
-                let (rich, kept) = super::pasted_pictures::read(s, found)?;
-                kept_pictures = kept;
-                rich
-            } else if !plain && s.signature_edit.is_none() {
-                mailcraft_mime_model::rich::from_html_for_compose(html)
-            } else {
-                mailcraft_mime_model::rich::from_html(html)
+            // The HTML composer keeps a table's cells as a table; a plain-text message and a
+            // signature have them as text.
+            let tables = !plain && s.signature_edit.is_none();
+            // What each `cid:` a copy made here gives stands for: a picture the holder has now, or
+            // one of the last copy ([`Session::copied`]; from nowhere else, so that HTML from
+            // outside that names a picture of another message brings nothing). One in both is the
+            // holder's when it was copied here, or is the same in all but its place: the same
+            // picture put in two messages may have one name in both, described otherwise, and is
+            // then the one copied. Worked out once, and only when the HTML names a picture: a hash
+            // goes over every byte.
+            let (prefix, pictures, _) = held(s);
+            let holder: Vec<Picture> = pictures.to_vec();
+            let copied = s.copied.clone();
+            let here = copied.from == place(s);
+            let mut names: Option<Vec<(String, bool, Picture)>> = None;
+            let mut named_by = |img: &ImgRef| {
+                let names = names.get_or_insert_with(|| {
+                    let mut names: Vec<(String, bool, Picture)> = holder.iter().map(|p| (picture_cid(prefix, p), true, p.clone())).collect();
+                    for (cid, p) in &copied.pictures {
+                        match names.iter_mut().find(|(held, ..)| held == cid) {
+                            Some((_, _, h)) if here || (&h.alt, h.width, &h.name) == (&p.alt, p.width, &p.name) => {}
+                            Some(entry) => *entry = (cid.clone(), false, p.clone()),
+                            None => names.push((cid.clone(), false, p.clone())),
+                        }
+                    }
+                    names
+                });
+                names
+                    .iter()
+                    .find(|(cid, ..)| img.data.is_none() && *cid == img.cid)
+                    .map(|(_, mine, p)| (*mine, p.id, p.alt.clone(), Arc::clone(&p.data)))
             };
-            Some(if plain { RichText::from_plain(&rich.text()) } else { rich }).filter(|rich| !rich.is_empty())
+            // In a plain-text message, what each picture says, by the number it is given.
+            let mut described: Vec<String> = Vec::new();
+            // Pictures written into the HTML are kept where the paste goes (`pasted_pictures`).
+            // A message's own pictures the paste names are kept for it first: a picture written
+            // into it could otherwise make room by letting go of one cut from the text that the
+            // paste names too. Looked for only when that can happen: the message holds a picture
+            // its text no longer shows. The read asks about the same pictures whatever it is
+            // answered.
+            let mut named: std::collections::HashSet<u32> = std::collections::HashSet::new();
+            let unshown = s.signature_edit.is_none()
+                && s.compose.as_ref().is_some_and(|c| {
+                    let shown = message_shows(c.body.text());
+                    c.pictures.iter().any(|p| !shown.contains(&p.id))
+                });
+            if !plain && unshown {
+                let _ = mailcraft_mime_model::rich::from_html_with_pictures_and_others(html, tables, &mut |img| {
+                    if let Some((true, id, ..)) = named_by(img) {
+                        named.insert(id);
+                    }
+                    None
+                });
+            }
+            let mut keeper = if plain { None } else { Some(super::pasted_pictures::Keeper::of(s, named)?) };
+            let mut claim = |img: &ImgRef| {
+                if plain {
+                    // One written into the HTML that a message never takes (an SVG the pane draws)
+                    // is left out, as it is in HTML: its line goes on without a description.
+                    if img.data.as_ref().is_some_and(|bytes| mailcraft_model::pictures::picture_mime(bytes).is_none()) {
+                        left_out += 1;
+                        return None;
+                    }
+                    let n = u32::try_from(described.len()).ok();
+                    // (One of the last copy as the HTML describes it, which may be an older copy's of the
+                    // same name: never in words that are nowhere in what is pasted.)
+                    let alt = named_by(img).filter(|(mine, ..)| *mine).map_or_else(|| img.alt.clone(), |(_, _, alt, _)| alt);
+                    described.push(super::compose::said(&alt));
+                    return n;
+                }
+                let id = match (&img.data, keeper.as_mut()) {
+                    (Some(bytes), Some(keeper)) => keeper.keep(bytes, &img.alt, img.width),
+                    // One the holder doesn't hold, copied in another place: kept as a new picture,
+                    // as one written into the HTML is.
+                    (None, Some(keeper)) => match named_by(img) {
+                        Some((true, id, ..)) => Some(id),
+                        Some((false, _, _, bytes)) => keeper.keep(&bytes, &img.alt, img.width),
+                        None => None,
+                    },
+                    (_, None) => None,
+                };
+                left_out += usize::from(id.is_none());
+                id
+            };
+            let (rich, others) = mailcraft_mime_model::rich::from_html_with_pictures_and_others(html, tables, &mut claim);
+            if let Some(keeper) = keeper {
+                keeper.finish();
+            }
+            left_out += others;
+            say_instead = left_out > 0;
+            let rich = if plain {
+                RichText::from_plain(&rich.to_plain_with(|n| described.get(usize::try_from(n).ok()?).cloned()))
+            } else {
+                // Counted as they are pasted, the pictures written into the HTML as well: one past
+                // the most paragraphs a text holds is not. (A paste refused here keeps nothing,
+                // though the keeper above has already added pictures, and may have let go of
+                // unshown ones: `Session::run` puts the message and the open signature back as
+                // they were when a command fails. A caller that runs `paste` without it must do
+                // the same.)
+                let shown = rich.pictures().len();
+                match room(s) {
+                    None if shown > 0 => return Err(not_in_signature()),
+                    Some(room) if shown > room => return Err(too_many(s)),
+                    _ => rich,
+                }
+            };
+            Some(rich).filter(|rich| !rich.is_empty())
         }
         None => None,
     };
+    // A signature says what it left out (below): the text beside it, the left-out pictures'
+    // descriptions as a copy gives them, doesn't come in their place.
+    let said = say_instead && s.signature_edit.is_some();
     let fragment = match (own.or(from_html), text) {
-        (Some(rich), _) => rich,
+        (Some(rich), _) => Some(rich),
+        (None, _) if said => None,
         (None, Some(text)) if text.len() > MAX_PASTE => return Err(too_much()),
-        (None, Some(text)) => RichText::from_plain(text),
-        (None, None) => return Ok(state(s)),
+        (None, Some(text)) => Some(RichText::from_plain(text)),
+        (None, None) => None,
     };
-    if fragment.is_empty() {
-        return Ok(state(s));
+    if let Some(fragment) = fragment.filter(|f| !f.is_empty()) {
+        let fragment = if plain { fragment } else { autolink_rich(fragment) };
+        edit(s, &json!({}), |b| b.paste(&fragment))?;
     }
-    let fragment = if plain { fragment } else { autolink_rich(fragment) };
-    edit(s, &json!({}), |b| b.paste(&fragment))?;
     let mut out = state(s);
-    // A signature's pictures come from files only (nothing is fetched); say so when the paste
-    // had some.
-    let pictures = s.signature_edit.is_some() && p::str(v, "html").is_some_and(|h| h.to_ascii_lowercase().matches("<img").count() > kept_pictures);
-    if pictures && let Some(o) = out.as_object_mut() {
-        o.insert("note".into(), json!("pictures in what was pasted were left out: save each one and add it with Insert Picture"));
+    // A signature's pictures come from files only (nothing is fetched), from its own copied, or
+    // from a copy in the reading pane: say so when the paste left out others, even with nothing
+    // else pasted.
+    if left_out > 0
+        && s.signature_edit.is_some()
+        && let Some(o) = out.as_object_mut()
+    {
+        o.insert("note".into(), json!(said!("pictures in what was pasted were left out: save each one and add it with Insert Picture").to_string()));
     }
     Ok(out)
 }

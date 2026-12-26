@@ -255,3 +255,17 @@ fn no_picture_is_added_past_the_last_id() {
     assert_eq!(sig.add_picture_after(u32::MAX - 1, "a.png", png(0), None, None).unwrap(), u32::MAX);
     assert!(sig.add_picture("b.png", png(0), None, None).is_err());
 }
+
+/// A picture added to a signature as long as a signature may be is refused, and the signature is
+/// as it was: it could not be saved past that.
+#[test]
+fn a_picture_added_to_a_signature_as_long_as_it_may_be_is_refused() {
+    let mut sig = Signature::plain_text("S", &"x".repeat(MAX_TEXT));
+    let before = sig.clone();
+    let e = sig.add_picture("a.png", png(1), None, None).unwrap_err();
+    assert!(e.to_string().contains("characters"), "{e}");
+    assert_eq!(sig, before);
+    let mut sig = Signature::plain_text("S", &"x".repeat(MAX_TEXT - 1));
+    sig.add_picture("a.png", png(1), None, None).unwrap();
+    assert_eq!(sig.body().len(), MAX_TEXT);
+}
