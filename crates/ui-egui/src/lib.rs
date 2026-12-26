@@ -5998,7 +5998,8 @@ impl MailApp {
             self.secret_read = None;
             self.read_forgotten.clear();
             self.secrets_asked = None;
-            self.sync_after_secrets.clear();
+            let mut waiting_runs = std::mem::take(&mut self.sync_after_secrets);
+            waiting_runs.extend(self.take_after_folder_look());
             self.tokens.clear();
             self.graph_tokens.clear();
             // (Whose grant each account's sign-in was: another mailbox may reuse the ids.)
@@ -6083,15 +6084,15 @@ impl MailApp {
             for (account, token) in stopped_browses {
                 mailcraft_engine::cmd::public_folders::browse_lost(&mut self.session, account, token);
             }
-            browse_back.extend(
-                self.session
-                    .driver
-                    .round
-                    .queue
-                    .iter()
-                    .filter(|(account, _)| self.session.public_folders.get(account).is_some_and(|listing| listing.asked))
-                    .copied(),
-            );
+            let asked = |account: &Id| self.session.public_folders.get(account).is_some_and(|listing| listing.asked);
+            // (One asked for may still wait for the credential store, or for the read of the folder on
+            // screen to stop: neither under way nor in line, it goes in line as it was asked for,
+            // CodeRabbit on #1270.)
+            for p in &waiting_runs {
+                let quiet = p.get("quiet").and_then(Value::as_bool).unwrap_or(false);
+                browse_back.extend(self.accounts_of_run(p).into_iter().filter(asked).map(|account| (account, quiet)));
+            }
+            browse_back.extend(self.session.driver.round.queue.iter().filter(|(account, _)| asked(account)).copied());
             self.clear_jobs_on_replace();
             // (An account can be both running and queued, the queued turn an older quiet one: the
             // first entry, the run's, stands, so an owner-started retry keeps asking, #1270 review.)
@@ -6204,8 +6205,10 @@ impl MailApp {
         // (A quiet turn waits while the credential store is being read, as the first round does
         // (#1468): a password that is only there would else leave the account out of the run. A
         // reload clears what the window held and goes back to the store, and a browse put back in
-        // line first would be dropped by the first look, #1270 review.)
-        if self.secret_read.is_some() && self.session.driver.round.queue.front().is_some_and(|(_, quiet)| *quiet) {
+        // line first would be dropped by the first look, #1270 review. So does the owner's while
+        // another is held for the answer: of two held, only one could start.)
+        let waits = |(account, quiet): &(Id, bool)| *quiet || (!self.sync_after_secrets.is_empty() && self.store_may_know(*account));
+        if self.secret_read.is_some() && self.session.driver.round.queue.front().is_some_and(waits) {
             return;
         }
         use mailcraft_engine::sync_driver::{Next, Waiting};
