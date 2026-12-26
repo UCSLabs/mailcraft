@@ -251,6 +251,15 @@ pub(crate) fn refused_for_good(smtp: &Smtp<Stream<'_>>, account: &Account, e: &N
     }
 }
 
+/// Whether `e`, from handing a message to `smtp`, leaves it unknown whether the message went
+/// (AU3-26): it was being written, or was, when the connection went, or the answer to it was none
+/// that makes sense ([`Smtp::may_have_gone`]). Nothing else does: a refusal, a "later" (4xx: too
+/// many messages just now), a connection gone before any of the message was asked for, or a
+/// message found not to be one that can go, and so never offered.
+pub(crate) fn may_have_gone(smtp: &Smtp<Stream<'_>>, e: &NetError) -> bool {
+    !matches!(e, NetError::Config(_)) && smtp.may_have_gone()
+}
+
 /// Whether a refusal asks for a sign-in in so many words: a 530, or one with a word of its own
 /// that names authentication or relaying ("554 5.7.1 Relay access denied"). Not when it asks for
 /// STARTTLS. Only the server's reply is read, from its code on: never the address put in front of

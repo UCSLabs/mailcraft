@@ -612,9 +612,10 @@ fn send_outbox(run: &mut Run, host: Host) -> Vec<Message> {
                     continue;
                 }
                 run.out.problem(said!("Couldn't send \"{subject}\": {error}", subject = subject_said(&message), error = Arg::said(e.said())));
-                // Cut off once it was handed over: whether it went is not known (AU3-26). A
-                // refusal the server answered with is known not to have gone.
-                if matches!(e, NetError::Proto(ProtoError::Io(_)) | NetError::Tls { .. }) {
+                // Cut off once it was handed over: whether it went is not known (AU3-26). One the
+                // server refused, or that was never asked for (a server that says "too many" and
+                // hangs up on the rest), is known not to have gone, and goes with the next run.
+                if crate::send::may_have_gone(&smtp, &e) {
                     run.out.unsure.push(message.id);
                 }
                 // The rest waits for the next run when the connection is gone.
@@ -2920,6 +2921,10 @@ mod inbox_first_tests;
 #[cfg(test)]
 #[path = "sync_shared_namespace_tests.rs"]
 mod shared_namespace_tests;
+
+#[cfg(test)]
+#[path = "sync_send_unsure_tests.rs"]
+mod send_unsure_tests;
 
 #[cfg(test)]
 mod tests {

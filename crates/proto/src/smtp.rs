@@ -349,8 +349,18 @@ impl<S: Read + Write> Smtp<S> {
         }
         log::trace!("C: ({size} bytes)");
         self.handed_over = true;
-        self.wire.write(&data)?;
-        self.wire.flush()?;
+        if let Err(cut_off) = self.wire.write(&data).and_then(|()| self.wire.flush()) {
+            // A server that turns a message down while it is being written says so and hangs up: what
+            // it said may still be there to read, and only a refusal of it is taken from there.
+            if cut_off == crate::line::closed()
+                && let Ok(reply) = self.reply()
+                && matches!(reply.class(), 4 | 5)
+            {
+                self.refusal = Some(reply.code);
+                return Err(self.refused(&reply));
+            }
+            return Err(cut_off);
+        }
         let reply = self.reply()?;
         if reply.class() != 2 {
             // Only a 4xx or a 5xx refuses it. Another answer (a 1xx, a 3xx, a 6xx) leaves it unknown
@@ -586,6 +596,8 @@ fn data_block(message: &[u8]) -> (Vec<u8>, usize) {
     (out, size)
 }
 
+#[cfg(test)]
+mod cut_off_tests;
 #[cfg(test)]
 mod dsn_tests;
 #[cfg(test)]

@@ -1726,10 +1726,10 @@ pub struct Session {
     /// Messages being moved out of a Microsoft account that were whole in the mailbox file when
     /// it was last saved: only for those is the server's copy removed (R3 spec S19). Never saved.
     pub(crate) saved_whole: std::collections::HashSet<Id>,
-    /// What the server refused in the Graph run under way, for the status at its end (S20).
-    pub(crate) graph_said: Vec<String>,
-    /// Lines a JMAP run still has to say, by account. An Exchange push that finishes during the
-    /// run drains [`graph_said`] and must not take these with it. Never saved.
+    /// What the server refused in the Graph or Exchange run under way, for the status at its end
+    /// (S20), by account: another account's run that ends first says none of it. Never saved.
+    pub(crate) graph_said: std::collections::HashMap<Id, Vec<String>>,
+    /// Lines a JMAP run still has to say, by account. Never saved.
     pub(crate) jmap_said: std::collections::HashMap<Id, Vec<String>>,
     /// How many lines of [`jmap_said`] for that account are a notice rather than a refusal (a
     /// message that went without a delivery receipt). The count a run was refused by leaves them
@@ -2176,7 +2176,7 @@ impl Session {
             openings: 0,
             restored: 0,
             saved_whole: Default::default(),
-            graph_said: Vec::new(),
+            graph_said: std::collections::HashMap::new(),
             jmap_said: std::collections::HashMap::new(),
             jmap_noted: std::collections::HashMap::new(),
             graph_swept: Default::default(),
@@ -5087,6 +5087,7 @@ impl Session {
         self.graph_aside_full.clear();
         self.graph_listed_short.clear();
         self.run_had.clear();
+        self.graph_said.clear();
         self.jmap_read.clear();
         self.jmap_calendars_read.clear();
         self.auto_replies.clear();
@@ -5269,9 +5270,11 @@ impl Session {
 
     /// A run of `account` that ends without its last piece (an Inbox check that gave way to a run
     /// the owner asked for, a job whose thread ended early): what the account had before the run's new mail is let go of, so that
-    /// its next run starts from what it has then (#566).
+    /// its next run starts from what it has then (#566), and what the run was to say at its end,
+    /// which is not its next run's to say (#3299 review).
     pub fn end_run_unfinished(&mut self, account: Id) {
         self.run_had.remove(&account);
+        self.graph_said.remove(&account);
     }
 
     /// Forget every undo and redo step: the mailbox as it was then is not what the mail server

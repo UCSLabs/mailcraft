@@ -539,7 +539,7 @@ fn take_archive(s: &mut Session, owner: Id, seen: ArchiveSeen) -> bool {
             // review.)
             if super::account::archive_changes_wait(s, archive) {
                 let lang = s.interface_language;
-                s.graph_said.push(
+                s.graph_said.entry(owner).or_default().push(
                     lang.t("The server no longer has the online archive: changes made in it that hadn't reached the server are lost").to_string(),
                 );
             }
@@ -580,6 +580,11 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     // What became of what went up, as for a Microsoft account: the folders, the messages (a
     // refusal is said once per kind and reason), the drafts, and what was sent.
     let mut errors = result.errors.clone();
+    if result.partial {
+        // Said at the run's end too, as what was refused is: a send that waits over a limit that
+        // passes (#3296) is told while the changes go up, and the read after it may go well.
+        s.graph_said.entry(account).or_default().extend(result.errors.iter().cloned());
+    }
     for done in &result.changes {
         if let Some(said) = graph_mail::change_done(&mut s.mailbox, account, &done.change, &done.outcome, s.interface_language, &mut taken) {
             errors.push(said);
@@ -637,7 +642,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         }
     }
     errors.extend(refused.iter().cloned());
-    s.graph_said.extend(refused);
+    s.graph_said.entry(account).or_default().extend(refused);
     // Not Digitally signed or Encrypted as it was to be: held, its requirement kept, and told among
     // the run's problems, as for IMAP and Graph (#2424).
     let mut unsigned = Vec::new();
@@ -646,7 +651,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     }
     // (Said at the run's end too, as what was refused is: a later piece may end it.)
     errors.extend(unsigned.iter().cloned());
-    s.graph_said.extend(unsigned);
+    s.graph_said.entry(account).or_default().extend(unsigned);
     if let Some(deltas) = &result.folders {
         let ews_down::FoldersTaken { removed, lost, kept, joined } = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
         down.removed = removed;
@@ -815,13 +820,13 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         timings: Some(&result.timings),
     };
     s.sync_progress.take(account, piece);
-    let summary = errors.first().cloned().unwrap_or_else(|| "Up to date".to_string());
     if !result.partial {
         // What the server refused in this run, said once, ahead of anything else.
-        let refused = std::mem::take(&mut s.graph_said);
+        let refused = s.graph_said.remove(&account).unwrap_or_default();
         let fresh: Vec<String> = refused.into_iter().filter(|line| !errors.contains(line)).collect();
         errors.splice(0..0, fresh);
     }
+    let summary = errors.first().cloned().unwrap_or_else(|| "Up to date".to_string());
     if result.partial {
         // Under way: how far it has got.
         if let Some(progress) = &result.progress {
