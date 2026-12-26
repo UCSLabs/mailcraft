@@ -16,8 +16,11 @@
 //! Under Wayland in the Flatpak neither of those is there (no data-control protocol, no X11), so
 //! HTML, pictures and text are read through winit's own `wl_data_device`, the one the window
 //! already uses for its text and file drops: the types asked for and the caps are in
-//! `clipboard_mime`. Text is written through that same device when `arboard` cannot open a
-//! clipboard; an in-process HTML copy is retained for a matching text paste (#1217). A successful
+//! `clipboard_mime`. Text is written through that same device first where the compositor has no
+//! data-control protocol (GNOME): `arboard` would put it on XWayland's clipboard and call that
+//! done, though not every Wayland program gets it from there (#2838). Elsewhere it is written
+//! so when `arboard` cannot open a clipboard. That device's writer takes text alone, so an
+//! in-process HTML copy is retained for a matching text paste (#1217). A successful
 //! native HTML read invalidates that copy, since another application has replaced the clipboard's
 //! HTML offer.
 //!
@@ -100,6 +103,9 @@ struct Board {
     /// HTML accompanying text written through winit, whose Wayland API only writes text.
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fallback_html: FallbackHtml,
+    /// Whether the compositor has a data-control protocol, asked at the first copy.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    data_control: std::cell::OnceCell<bool>,
 }
 
 impl Board {
@@ -114,21 +120,23 @@ impl Board {
         }
     }
 
+    /// Writes with `primary` (`arboard`) or through the window's Wayland device, and says whether
+    /// it was the device, which took the text alone.
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    fn write(&self, primary: Result<(), String>, text: &str) -> (Result<(), String>, bool) {
-        let Some(wayland) = &self.wayland else { return (primary, false) };
-        let fallback_used = primary.is_err() && !text.is_empty();
-        (finish_wayland_write(primary, text, |text| wayland.store_text(text.to_owned()).map_err(|e| e.to_string())), fallback_used)
+    fn write(&self, text: &str, primary: impl FnOnce() -> Result<(), String>) -> (Result<(), String>, bool) {
+        let Some(wayland) = &self.wayland else { return (primary(), false) };
+        let native_first = !*self.data_control.get_or_init(has_data_control);
+        wayland_write(native_first, text, |text| wayland.store_text(text.to_owned()).map_err(|e| e.to_string()), primary)
     }
 }
 
 impl RichClipboard for Board {
     fn put(&self, html: &str, text: &str) -> Result<(), String> {
-        let primary = self.with(|b| b.set().html(html, Some(text)));
+        let primary = || self.with(|b| b.set().html(html, Some(text)));
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-        let (r, fallback_used) = self.write(primary, text);
+        let (r, fallback_used) = self.write(text, primary);
         #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
-        let r = primary;
+        let r = primary();
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if r.is_ok() && self.wayland.is_some() {
             if fallback_used {
@@ -144,11 +152,11 @@ impl RichClipboard for Board {
     }
 
     fn put_text(&self, text: &str) -> Result<(), String> {
-        let primary = self.with(|b| b.set_text(text.to_owned()));
+        let primary = || self.with(|b| b.set_text(text.to_owned()));
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-        let (r, _) = self.write(primary, text);
+        let (r, _) = self.write(text, primary);
         #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
-        let r = primary;
+        let r = primary();
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if r.is_ok() {
             self.fallback_html.clear();
@@ -276,6 +284,35 @@ fn download_gif(url: &str) -> Option<Vec<u8>> {
     drop(finished);
     let _ = timer.join();
     got.map_err(|e| log::debug!("the GIF on the clipboard was not downloaded: {e}")).ok()
+}
+
+/// Whether the compositor has the data-control protocol `arboard` needs to be a Wayland clipboard.
+/// When it can't be told, `arboard` goes first, as it does where the protocol is there.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn has_data_control() -> bool {
+    use wl_clipboard_rs::utils::{PrimarySelectionCheckError, is_primary_selection_supported};
+    !matches!(is_primary_selection_supported(), Err(PrimarySelectionCheckError::MissingProtocol))
+}
+
+/// One copy under Wayland: `native` (the window's device, text alone) first when `native_first`,
+/// else `primary` first; the other when that fails. Says whether `native` took it. Empty text (a
+/// picture's HTML) goes to `primary` alone.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn wayland_write(
+    native_first: bool,
+    text: &str,
+    native: impl Fn(&str) -> Result<(), String>,
+    primary: impl FnOnce() -> Result<(), String>,
+) -> (Result<(), String>, bool) {
+    if native_first && !text.is_empty() {
+        return match native(text) {
+            Ok(()) => (Ok(()), true),
+            Err(native) => (primary().map_err(|primary| format!("{native}; {primary}")), false),
+        };
+    }
+    let primary = primary();
+    let native_used = primary.is_err() && !text.is_empty();
+    (finish_wayland_write(primary, text, native), native_used)
 }
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
