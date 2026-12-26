@@ -463,3 +463,52 @@ fn no_theme_file_can_make_the_window_hard_to_read() {
     wrong.truncate(25);
     assert!(wrong.is_empty(), "{n} short:\n{}", wrong.join("\n"));
 }
+
+/// A title bar in the accent (#1203) is as easy to read, whatever the accent, in every appearance
+/// and over every theme.
+#[test]
+fn a_title_bar_in_the_accent_is_easy_to_read() {
+    let customs = [0x00_00_00, 0xFF_FF_FF, 0xFF_FF_00, 0x00_FF_00, 0xFF_00_00, 0x00_00_FF, 0x80_80_80, 0xFF_88_00_u32];
+    let mut accents: Vec<(Accent, Option<Color32>)> = Accent::ALL.into_iter().map(|a| (a, None)).collect();
+    accents.extend(customs.map(|c| {
+        let [_, r, g, b] = c.to_be_bytes();
+        (Accent::Custom, Some(Color32::from_rgb(r, g, b)))
+    }));
+    let mut looks = vec![None];
+    looks.extend(data_themes().iter().map(|file| Some(super::Themed::from(file))));
+    let mut wrong = Vec::new();
+    for (i, themed) in looks.into_iter().enumerate() {
+        // Every accent on what MailCraft comes with; one after another on the made-up themes.
+        let every = i <= crate::themes::built_in().len();
+        for (n, (accent, custom)) in accents.iter().enumerate() {
+            if !every && n != i % accents.len() {
+                continue;
+            }
+            for appearance in super::Appearance::ALL {
+                let choice = super::ThemeChoice { appearance, accent: *accent, custom: *custom, themed, accent_bar: true, ..Default::default() };
+                let palette = choice.palette();
+                for t in [palette.light, palette.dark] {
+                    let on = t.on_title();
+                    assert!(t.title_band);
+                    for (name, bg) in [("bar", on.title_bar), ("hover", on.hover), ("pressed", on.pressed)] {
+                        for (ink, color) in [("text", on.text), ("text_dim", on.text_dim), ("icon", on.icon), ("accent_text", on.accent_text)] {
+                            if ratio(color, bg) < TEXT {
+                                wrong.push(format!("{i} {accent:?} {custom:?} dark {}: {ink} on {name}: {:.2}", t.dark, ratio(color, bg)));
+                            }
+                        }
+                    }
+                    if ratio(on.text_disabled, on.title_bar) < GRAPHIC {
+                        wrong.push(format!("{i} {accent:?} {custom:?} dark {}: disabled: {:.2}", t.dark, ratio(on.text_disabled, on.title_bar)));
+                    }
+                }
+                // A theme stands in place of the appearance.
+                if themed.is_some() {
+                    break;
+                }
+            }
+        }
+    }
+    let n = wrong.len();
+    wrong.truncate(25);
+    assert!(wrong.is_empty(), "{n} short:\n{}", wrong.join("\n"));
+}

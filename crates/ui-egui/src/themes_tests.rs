@@ -49,7 +49,7 @@ fn shown(a: &mut MailApp, ctx: &egui::Context) -> Tokens {
 #[test]
 fn mailcrafts_own_themes_are_all_read() {
     let names: Vec<&str> = themes::built_in().iter().map(|t| t.name()).collect();
-    assert_eq!(names, ["Slate", "Parchment", "Harbour"]);
+    assert_eq!(names, ["Warm Light", "Slate", "Parchment", "Harbour", "Forest", "Desert", "Ocean"]);
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn a_theme_is_added_used_and_removed() {
     assert_eq!(a.ui.themes.len(), 1);
     assert_eq!(a.execute("ui.exportTheme", json!({})).unwrap()["theme"], theme("NIGHT"));
     let list = a.execute("ui.themes", json!({})).unwrap();
-    assert_eq!((list["using"].as_str(), list["themes"].as_array().unwrap().len()), (Some("NIGHT"), 4));
+    assert_eq!((list["using"].as_str(), list["themes"].as_array().unwrap().len()), (Some("NIGHT"), 8));
     // A plain appearance takes its place, and the theme is still there to go back to.
     a.execute("ui.theme", json!({"value": "light"})).unwrap();
     assert_eq!(shown(&mut a, &ctx).surface, light.surface);
@@ -237,4 +237,88 @@ fn a_coloured_title_bar_is_drawn_and_put_back() {
     assert!(t.title_band && t.title_bar == bar && t.surface == egui::Color32::WHITE);
     assert_ne!(t.text, egui::Color32::WHITE);
     assert_eq!(t.on_title().text, egui::Color32::WHITE);
+}
+
+#[test]
+fn an_owner_creates_a_theme_directly() {
+    let mut a = app();
+    let made = json!({
+        "mailcraftTheme": 1,
+        "name": "My Theme",
+        "base": "light",
+        "colors": {
+            "window": "#ECE6DA",
+            "panel": "#F5EFE3",
+            "surface": "#FFFDF8",
+            "ribbon": "#FFFFFF",
+            "accent": "#246B52"
+        }
+    });
+    assert_eq!(a.execute("ui.importTheme", json!({"theme": made.clone()})).unwrap()["name"], "My Theme");
+    assert_eq!(themes::in_use(&a.ui).unwrap().to_value(), made);
+    let changed = json!({"mailcraftTheme": 1, "name": "My Theme", "base": "dark", "colors": {"accent": "#88CCAA"}});
+    assert_eq!(a.execute("ui.importTheme", json!({"theme": changed})).unwrap()["replaced"], true);
+}
+
+/// The owner's accent over a theme's own, and the theme's back again.
+#[test]
+fn the_owners_accent_can_stand_before_a_themes() {
+    let mut a = app();
+    let ctx = egui::Context::default();
+    a.execute("ui.useTheme", json!({"name": "Harbour"})).unwrap();
+    a.execute("ui.accent", json!({"accent": "violet"})).unwrap();
+    let own = shown(&mut a, &ctx).accent;
+    a.execute("ui.ownAccent", json!({"on": true})).unwrap();
+    let violet = shown(&mut a, &ctx).accent;
+    assert_ne!(violet, own);
+    a.execute("ui.accent", json!({"accent": "teal"})).unwrap();
+    assert_ne!(shown(&mut a, &ctx).accent, violet);
+    // The theme itself is as it was: what is exported has its own accent.
+    assert_eq!(a.execute("ui.exportTheme", json!({})).unwrap()["theme"]["colors"]["accent"], "#17608A");
+    a.execute("ui.ownAccent", json!({"on": false})).unwrap();
+    assert_eq!(shown(&mut a, &ctx).accent, own);
+}
+
+/// The title bar follows the accent in every appearance and theme, and is plain in high contrast.
+#[test]
+fn the_title_bar_takes_the_accent_when_asked() {
+    let mut a = app();
+    let ctx = egui::Context::default();
+    a.execute("ui.accentTitleBar", json!({"on": true})).unwrap();
+    let looks = [("ui.theme", "value", "light"), ("ui.theme", "value", "classicLight"), ("ui.theme", "value", "dark")]
+        .into_iter()
+        .chain(themes::built_in().iter().map(|t| ("ui.useTheme", "name", t.name())));
+    for (id, key, name) in looks {
+        a.execute(id, json!({key: name})).unwrap();
+        a.execute("ui.accent", json!({"accent": "teal"})).unwrap();
+        a.execute("ui.ownAccent", json!({"on": true})).unwrap();
+        let teal = shown(&mut a, &ctx);
+        assert!(teal.title_band && teal.title_bar == teal.tab_strip && teal.title_bar != teal.canvas, "{name}");
+        a.execute("ui.accent", json!({"accent": "violet"})).unwrap();
+        assert_ne!(shown(&mut a, &ctx).title_bar, teal.title_bar, "{name}");
+    }
+    a.execute("ui.highContrast", json!({"on": true})).unwrap();
+    assert!(!shown(&mut a, &ctx).title_band);
+    a.execute("ui.highContrast", json!({"on": false})).unwrap();
+    a.execute("ui.theme", json!({"value": "light"})).unwrap();
+    a.execute("ui.accentTitleBar", json!({"on": false})).unwrap();
+    let t = shown(&mut a, &ctx);
+    assert!(!t.title_band && t.title_bar == t.canvas);
+}
+
+#[test]
+fn the_accent_switches_are_saved_and_junk_changes_nothing() {
+    let mut a = app();
+    for id in ["ui.accentTitleBar", "ui.ownAccent"] {
+        a.execute(id, json!({"on": true})).unwrap();
+        for junk in [json!({}), json!({"on": "yes"}), json!({"on": 1}), json!(null)] {
+            assert!(a.execute(id, junk).is_err());
+        }
+    }
+    let saved = serde_json::to_value(&a.ui).unwrap();
+    assert_eq!((&saved["accentTitleBar"], &saved["ownAccent"]), (&json!(true), &json!(true)));
+    let back: UiState = serde_json::from_value(saved).unwrap();
+    assert!(back.accent_title_bar && back.own_accent);
+    let bad: UiState = serde_json::from_value(json!({"theme": "dark", "accentTitleBar": 7, "ownAccent": "x"})).unwrap();
+    assert_eq!((bad.theme, bad.accent_title_bar, bad.own_accent), (Appearance::Dark, false, false));
 }

@@ -1170,10 +1170,15 @@ msgid "Above the status bar"
 msgstr "Nad stavovým řádkem"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Accent"
 msgstr "Zvýraznění"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Accent Color on the Title Bar"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -3190,6 +3195,11 @@ msgid "Bar on the Left"
 msgstr "Pruh vlevo"
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Base"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Basic (user name and password over a secure connection)"
@@ -4305,6 +4315,11 @@ msgid "Choose an account first."
 msgstr "Nejprve vyberte účet."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Choose colors and save a theme in MailCraft."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Choose default signatures"
@@ -4615,6 +4630,11 @@ msgstr "Sbalit tuto skupinu"
 #, fuzzy
 msgid "Collapse the Ribbon"
 msgstr "Sbalit pás karet"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Colors the title bar and the row of tabs, in any theme. High contrast keeps them plain."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/signatures.rs
@@ -5320,6 +5340,16 @@ msgstr "Vytvořit pravidlo"
 msgid "Create Rule…"
 msgstr "Vytvořit pravidlo…"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Create Theme"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Create Theme…"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -5398,8 +5428,8 @@ msgstr "DMARC"
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMÉNA\\uživatel nebo vy@example.org; prázdné pro vaši adresu"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Dark"
 msgstr "Tmavý"
@@ -6873,6 +6903,11 @@ msgstr "Zadat heslo…"
 #, fuzzy
 msgid "Enter a date and a time."
 msgstr "Zadejte datum a čas."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Enter a name to create the theme."
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -10525,8 +10560,8 @@ msgstr "Letter"
 msgid "Licences"
 msgstr "Licence"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Light"
 msgstr "Světlý"
@@ -12601,7 +12636,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Name"
 msgstr "Název"
@@ -15434,6 +15469,11 @@ msgid "Pages:"
 msgstr "Stránky:"
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Panel"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Paper"
@@ -17323,8 +17363,8 @@ msgstr "Odvolání nebylo ověřeno."
 msgid "Revocation:"
 msgstr "Odvolání:"
 
-#. ribbon location
-#: crates/ui-egui/src/lib.rs
+#. interface, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Ribbon"
 msgstr "Pás karet"
@@ -18217,6 +18257,11 @@ msgstr "Před náhledem přílohy vyberte zprávu."
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "Vyberte nejvýše {n} zpráv, ze kterých se chcete odhlásit."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Selections, unread items, links and the main highlight color."
+msgstr ""
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -19349,6 +19394,11 @@ msgstr "Zobrazit kopii v Sdílených kalendářích"
 #, fuzzy
 msgid "Show the Favorites from Outlook in the folder pane"
 msgstr "Zobrazovat oblíbené z Outlooku v podokně složek"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Show the accent color on the title bar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -20523,6 +20573,11 @@ msgstr "ne"
 #, fuzzy
 msgid "Sunday"
 msgstr "neděle"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Surface"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -22037,6 +22092,11 @@ msgid "The folder isn't there."
 msgstr "Složka tam není."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The folder pane."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
 msgid "The forward of several messages that was waiting was called off: another download took its place."
@@ -22439,6 +22499,11 @@ msgid "The message isn't there any more"
 msgstr "Zpráva už tam není"
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The message list, reading pane and calendar."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "The message says nothing of where it came from."
@@ -22815,6 +22880,11 @@ msgstr "Služba hlášení právě nefunguje. Zkuste to později znovu, nebo ho 
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "Odpověď služby hlášení nebyla taková, jakou MailCraft rozumí, takže hlášení možná dorazilo. Zkuste to později znovu, nebo ho otevřete na GitHubu."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The ribbon and menus."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -23514,6 +23584,11 @@ msgstr "Čipová karta {token} potřebuje svůj PIN, aby mohla přidat digitáln
 #, fuzzy
 msgid "The source is long: only its first megabyte is shown."
 msgstr "Zdroj je dlouhý: zobrazuje se jen jeho první megabajt."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The space between panes, module bar and status bar."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -26038,6 +26113,11 @@ msgstr "Místo toho použít přihlášení přes Google"
 msgid "Use It without Encryption"
 msgstr "Použít bez šifrování"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Use My Accent Color in Every Theme"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
@@ -26103,6 +26183,11 @@ msgstr "Místo toho použijte https://"
 #, fuzzy
 msgid "Use it"
 msgstr "Použít"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Use my accent color instead of the theme's"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -26349,6 +26434,11 @@ msgstr "Čeká se na vaše svolení měnit kontakty tohoto účtu na jeho server
 #, fuzzy
 msgid "Want to be one? Sign up in #11"
 msgstr "Chcete být mezi nimi? Přihlaste se v #11"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Warm Light"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -26691,7 +26781,7 @@ msgid "Width"
 msgstr "Šířka"
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Window"
 msgstr "Okno"

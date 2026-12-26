@@ -41,6 +41,12 @@ impl Themed {
         self.dark
     }
 
+    /// The theme without its accent: the owner's is used then.
+    pub fn without_accent(mut self) -> Themed {
+        self.colors.clear(Part::Accent);
+        self
+    }
+
     /// The colour the theme gives `part`, if it does.
     pub fn color(&self, part: Part) -> Option<Color32> {
         self.colors.get(part).map(super::c32)
@@ -170,6 +176,14 @@ impl Tokens {
                 *wash = wash.lerp_to_gamma(self.surface, 0.2);
             }
         }
+    }
+
+    /// This palette with the title bar and the tabs in the accent (#1203), in place of any colour
+    /// a theme gave them. The accent of a dark window is a light colour, made to be read on it: a
+    /// bar of it would glare, so there it is deepened until white reads on it.
+    pub fn with_accent_bar(self) -> Tokens {
+        let bar = if self.dark { fg_for(self.accent, &[Color32::WHITE], 6.0) } else { self.accent };
+        Tokens { title_bar: bar, tab_strip: bar, title_band: true, ..self }
     }
 
     /// The tokens for the title bar and the row of tabs: these, but on a theme that colours them

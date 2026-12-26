@@ -1372,6 +1372,12 @@ pub struct UiState {
     /// as none and the default custom colour is used.
     #[serde(default, with = "theme::color_option")]
     pub custom_accent: Option<egui::Color32>,
+    /// The title bar and the tabs in the accent colour (#1203).
+    #[serde(deserialize_with = "theme::lenient_bool")]
+    pub accent_title_bar: bool,
+    /// The owner's accent also in a theme that has one of its own (#1203).
+    #[serde(deserialize_with = "theme::lenient_bool")]
+    pub own_accent: bool,
     /// The greys of the dark theme: neutral (the default) or tinted blue (#1384).
     pub dark_style: theme::DarkStyle,
     /// What the window shows when MailCraft starts: Mail (the default), or the module that was
@@ -1580,6 +1586,8 @@ impl Default for UiState {
             close_to_tray_notice_seen: false,
             accent: theme::Accent::default(),
             custom_accent: None,
+            accent_title_bar: false,
+            own_accent: false,
             theme_file: String::new(),
             themes: Vec::new(),
             dark_style: theme::DarkStyle::default(),
@@ -1773,6 +1781,18 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Accent Colour",
         "File › Options",
         r##"{"accent": "blue"|"teal"|"violet"|"graphite"|"custom"|"#rrggbb", "color"?: "#rrggbb"|[r, g, b]} — with "custom", "color" picks the colour of your own (without it, the one last picked is kept); "#rrggbb" as "accent" itself picks a custom colour straight away"##,
+    ),
+    (
+        "ui.accentTitleBar",
+        "Accent Color on the Title Bar",
+        "File › Options",
+        r#"{"on": true|false} — the title bar and the tabs in the accent color, in any theme; high contrast keeps them plain"#,
+    ),
+    (
+        "ui.ownAccent",
+        "Use My Accent Color in Every Theme",
+        "File › Options",
+        r#"{"on": true|false} — the accent of `ui.accent` also in a theme that has an accent of its own"#,
     ),
     ("ui.darkStyle", "Dark Theme Style", "File › Options", r#"{"value": "neutral"|"blue"}"#),
     (
@@ -4229,6 +4249,14 @@ impl MailApp {
                     },
                 }
             }
+            "ui.accentTitleBar" | "ui.ownAccent" => match p.get("on").and_then(Value::as_bool) {
+                Some(on) => {
+                    let kept = if id == "ui.ownAccent" { &mut self.ui.own_accent } else { &mut self.ui.accent_title_bar };
+                    *kept = on;
+                    Ok(json!({"on": on}))
+                }
+                None => Err("`on` is true or false".into()),
+            },
             "ui.darkStyle" => match s("value").and_then(theme::DarkStyle::from_code) {
                 Some(style) => {
                     self.ui.dark_style = style;
@@ -7283,14 +7311,7 @@ impl MailApp {
             self.styled = true;
         }
         // Settled from the main window's input, so every window has the same theme.
-        let choice = theme::ThemeChoice {
-            appearance: self.ui.theme,
-            accent: self.ui.accent,
-            custom: self.ui.custom_accent,
-            high_contrast: self.ui.high_contrast,
-            dark_style: self.ui.dark_style,
-            themed: themes::drawn(&self.ui),
-        };
+        let choice = themes::choice(&self.ui);
         let preference = choice.preference(theme::main_system_theme(ctx));
         if self.applied_theme != Some((preference, choice)) {
             theme::apply(ctx, preference, &choice);

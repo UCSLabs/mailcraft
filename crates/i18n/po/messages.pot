@@ -972,8 +972,13 @@ msgid "Above the status bar"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/themes.rs
 msgid "Accent"
+msgstr ""
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Accent Color on the Title Bar"
 msgstr ""
 
 #. command label
@@ -2647,6 +2652,11 @@ msgid "Bar on the Left"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Base"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 msgid "Basic (user name and password over a secure connection)"
 msgstr ""
@@ -3573,6 +3583,11 @@ msgid "Choose an account first."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Choose colors and save a theme in MailCraft."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 msgid "Choose default signatures"
 msgstr ""
@@ -3830,6 +3845,11 @@ msgstr ""
 #. command label
 #: crates/ui-egui/src/lib.rs
 msgid "Collapse the Ribbon"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Colors the title bar and the row of tabs, in any theme. High contrast keeps them plain."
 msgstr ""
 
 #. interface
@@ -4416,6 +4436,16 @@ msgstr ""
 msgid "Create Rule…"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Create Theme"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Create Theme…"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/signature.rs
 msgid "Create from Details"
@@ -4481,8 +4511,8 @@ msgstr ""
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr ""
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes.rs
 msgid "Dark"
 msgstr ""
 
@@ -5699,6 +5729,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/send_later.rs
 msgid "Enter a date and a time."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Enter a name to create the theme."
 msgstr ""
 
 #. ribbon
@@ -8713,8 +8748,8 @@ msgstr ""
 msgid "Licences"
 msgstr ""
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes.rs
 msgid "Light"
 msgstr ""
 
@@ -10435,7 +10470,7 @@ msgid "NBSP"
 msgstr ""
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/themes.rs
 msgid "Name"
 msgstr ""
 
@@ -12782,6 +12817,11 @@ msgid "Pages:"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Panel"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 msgid "Paper"
 msgstr ""
@@ -14339,8 +14379,8 @@ msgstr ""
 msgid "Revocation:"
 msgstr ""
 
-#. ribbon location
-#: crates/ui-egui/src/lib.rs
+#. interface, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes.rs
 msgid "Ribbon"
 msgstr ""
 
@@ -15072,6 +15112,11 @@ msgstr ""
 #. interface, what a command says
 #: crates/engine/src/cmd/unsubscribe.rs crates/ui-egui/src/reading/unsubscribe.rs
 msgid "Select {n} messages at most to unsubscribe from."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Selections, unread items, links and the main highlight color."
 msgstr ""
 
 #. android, command label, interface, ribbon
@@ -16005,6 +16050,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/favorites_sync.rs
 msgid "Show the Favorites from Outlook in the folder pane"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Show the accent color on the title bar"
 msgstr ""
 
 #. interface
@@ -16982,6 +17032,11 @@ msgstr ""
 #. date and time, name
 #: crates/i18n/src/date.rs crates/time/src/lib.rs
 msgid "Sunday"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Surface"
 msgstr ""
 
 #. interface
@@ -18238,6 +18293,11 @@ msgid "The folder isn't there."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The folder pane."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/graph_fetch.rs
 msgid "The forward of several messages that was waiting was called off: another download took its place."
 msgstr ""
@@ -18573,6 +18633,11 @@ msgid "The message isn't there any more"
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The message list, reading pane and calendar."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 msgid "The message says nothing of where it came from."
 msgstr ""
@@ -18885,6 +18950,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/report_problem.rs
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The ribbon and menus."
 msgstr ""
 
 #. what a command says
@@ -19464,6 +19534,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/view_source.rs
 msgid "The source is long: only its first megabyte is shown."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The space between panes, module bar and status bar."
 msgstr ""
 
 #. interface
@@ -21542,6 +21617,11 @@ msgstr ""
 msgid "Use It without Encryption"
 msgstr ""
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Use My Accent Color in Every Theme"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 msgid "Use Send/Receive to sign in to {address}"
@@ -21595,6 +21675,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 msgid "Use it"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Use my accent color instead of the theme's"
 msgstr ""
 
 #. interface
@@ -21800,6 +21885,11 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/credits.rs
 msgid "Want to be one? Sign up in #11"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Warm Light"
 msgstr ""
 
 #. interface
@@ -22085,7 +22175,7 @@ msgid "Width"
 msgstr ""
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/themes.rs
 msgid "Window"
 msgstr ""
 

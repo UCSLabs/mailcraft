@@ -1164,10 +1164,15 @@ msgid "Above the status bar"
 msgstr "状态栏上方"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Accent"
 msgstr "强调色"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Accent Color on the Title Bar"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -3176,6 +3181,11 @@ msgid "Bar on the Left"
 msgstr "左侧栏"
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Base"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Basic (user name and password over a secure connection)"
@@ -4291,6 +4301,11 @@ msgid "Choose an account first."
 msgstr "首先选择一个帐户。"
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Choose colors and save a theme in MailCraft."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Choose default signatures"
@@ -4601,6 +4616,11 @@ msgstr "折叠此组"
 #, fuzzy
 msgid "Collapse the Ribbon"
 msgstr "折叠功能区"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Colors the title bar and the row of tabs, in any theme. High contrast keeps them plain."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/signatures.rs
@@ -5306,6 +5326,16 @@ msgstr "创建规则"
 msgid "Create Rule…"
 msgstr "创建规则…"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Create Theme"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Create Theme…"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -5384,8 +5414,8 @@ msgstr "DMARC"
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMAIN\\user 或 you@example.org；留空则使用您的地址"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Dark"
 msgstr "深色"
@@ -6852,6 +6882,11 @@ msgstr "输入密码…"
 #, fuzzy
 msgid "Enter a date and a time."
 msgstr "请输入日期和时间。"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Enter a name to create the theme."
+msgstr ""
 
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
@@ -10478,8 +10513,8 @@ msgstr "Letter"
 msgid "Licences"
 msgstr "许可证"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Light"
 msgstr "浅色"
@@ -12548,7 +12583,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Name"
 msgstr "名称"
@@ -15377,6 +15412,11 @@ msgid "Pages:"
 msgstr "页面："
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Panel"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Paper"
@@ -17262,8 +17302,8 @@ msgstr "未检查证书是否被吊销。"
 msgid "Revocation:"
 msgstr "吊销状态："
 
-#. ribbon location
-#: crates/ui-egui/src/lib.rs
+#. interface, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Ribbon"
 msgstr "功能区"
@@ -18150,6 +18190,11 @@ msgstr "请先选择邮件，再预览其附件。"
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "一次最多选择 {n} 封邮件来退订。"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Selections, unread items, links and the main highlight color."
+msgstr ""
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -19276,6 +19321,11 @@ msgstr "在共享日历下显示副本"
 #, fuzzy
 msgid "Show the Favorites from Outlook in the folder pane"
 msgstr "在文件夹窗格中显示 Outlook 中的收藏夹"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Show the accent color on the title bar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -20448,6 +20498,11 @@ msgstr "周日"
 #, fuzzy
 msgid "Sunday"
 msgstr "周日"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Surface"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/react.rs
@@ -21950,6 +22005,11 @@ msgid "The folder isn't there."
 msgstr "该文件夹不存在。"
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The folder pane."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
 msgid "The forward of several messages that was waiting was called off: another download took its place."
@@ -22352,6 +22412,11 @@ msgid "The message isn't there any more"
 msgstr "邮件已不存在"
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The message list, reading pane and calendar."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "The message says nothing of where it came from."
@@ -22728,6 +22793,11 @@ msgstr "报告服务暂时不可用。请稍后重试，或在 GitHub 上提交�
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "MailCraft 无法理解报告服务的回应，报告可能已经送达。请稍后重试，或在 GitHub 上提交。"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The ribbon and menus."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -23413,6 +23483,11 @@ msgstr "智能卡 {token} 需要其 PIN 才能添加数字签名或打开加密�
 #, fuzzy
 msgid "The source is long: only its first megabyte is shown."
 msgstr "源内容过长：仅显示前 1 MB。"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "The space between panes, module bar and status bar."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/folder_properties.rs
@@ -25903,6 +25978,11 @@ msgstr "请改用 Google 登录"
 msgid "Use It without Encryption"
 msgstr "不加密使用"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Use My Accent Color in Every Theme"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
@@ -25968,6 +26048,11 @@ msgstr "改用 https://"
 #, fuzzy
 msgid "Use it"
 msgstr "使用"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Use my accent color instead of the theme's"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -26214,6 +26299,11 @@ msgstr "正在等待您允许在其服务器上更改此帐户的联系人：文
 #, fuzzy
 msgid "Want to be one? Sign up in #11"
 msgstr "想成为其中一员吗？在 #11 中注册"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Warm Light"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -26556,7 +26646,7 @@ msgid "Width"
 msgstr "宽度"
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Window"
 msgstr "窗口"

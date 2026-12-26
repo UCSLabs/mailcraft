@@ -111,6 +111,13 @@ impl Colors {
         self.0.get(part as usize).copied().flatten()
     }
 
+    /// Leave `part` to what the others make of it.
+    pub fn clear(&mut self, part: Part) {
+        if let Some(slot) = self.0.get_mut(part as usize) {
+            *slot = None;
+        }
+    }
+
     fn set(&mut self, part: Part, color: Rgb) {
         if let Some(slot) = self.0.get_mut(part as usize) {
             *slot = Some(color);

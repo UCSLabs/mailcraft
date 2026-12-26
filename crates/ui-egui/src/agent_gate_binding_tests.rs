@@ -250,9 +250,6 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("ui.dictionary.add", r#"{"word": "colour"}"#, Setup::None),
     ("ui.dictionary.remove", r#"{"word": "colour"}"#, Setup::None),
     ("ui.dictionary.list", "{}", Setup::None),
-    // Adding or removing a theme (#1203).
-    ("ui.importTheme", r##"{"theme": {"mailcraftTheme": 1, "name": "Dusk", "base": "dark", "colors": {"accent": "#E0A458"}}}"##, Setup::None),
-    ("ui.removeTheme", r#"{"name": "Dusk"}"#, Setup::None),
     ("signature.set", r#"{"name": "x", "text": "y"}"#, Setup::None),
     ("signature.remove", r#"{"name": "Standard"}"#, Setup::None),
     ("signature.rename", r#"{"from": "Standard", "to": "y"}"#, Setup::None),
@@ -305,6 +302,9 @@ const ROWS: &[(&str, &str, Setup)] = &[
     ("category.set", r##"{"name": "Travel", "color": "#2E8B57", "account": $account}"##, Setup::Synced),
     ("mail.categorize", r#"{"ids": [$message], "category": "Travel"}"#, Setup::Synced),
     ("people.categorize", r#"{"id": $contact, "category": "Travel"}"#, Setup::Synced),
+    // Adding or removing a theme (#1203).
+    ("ui.importTheme", r##"{"theme": {"mailcraftTheme": 1, "name": "Dusk", "base": "dark", "colors": {"accent": "#E0A458"}}}"##, Setup::None),
+    ("ui.removeTheme", r#"{"name": "Dusk"}"#, Setup::None),
 ];
 
 /// Asked about only for a dialog with changes the owner hasn't saved, which a test can't fill in

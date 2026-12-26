@@ -3,9 +3,14 @@
 > **Status:** current · **Written:** 2026-12-25 · **Last updated:** 2026-12-25 · **Change:** minor
 
 A theme is a small file of colors. Choose one in **File › Options › General › Interface theme**:
-MailCraft comes with Slate, Parchment and Harbour, and **Import Theme…** adds your own. **Export
-Theme…** saves the one in use, which is the easiest start for making another: change its name and
-its colors, and import it.
+MailCraft comes with Warm Light, Slate, Parchment, Harbour, Forest, Desert and Ocean, and **Import Theme…** adds your own. **Export
+Theme…** saves the one in use. **Create Theme…** makes a theme in the app: choose light or dark, name it, set the window, panel, surface, ribbon and accent colors. A live picture and labeled color legend show what each choice affects; then save it.
+
+No file is needed just to pick a color. Under the themes, **Accent** sets your own, and **Show the
+accent color on the title bar** puts it on the title bar and the row of tabs, in any theme and in
+place of a theme's `titleBar`. Parchment, Harbour, Forest, Desert and Ocean have an accent of their
+own; **Use my accent color instead of the theme's** shows yours there too. Both choices are the
+window's: they aren't part of a theme, and an exported theme doesn't carry them.
 
 ```json
 {
@@ -46,7 +51,7 @@ a dark theme's are dark (a relative luminance of at most 0.09, about `#545454`),
 (at least 0.45, about `#B3B3B3`). A theme with another is refused. Everything else is moved, only as
 far as it has to be, until it has the contrast MailCraft's own themes have: 4.5:1 for text, 3:1 for
 icons and the outlines of fields. **High contrast** stands before a theme: the window then has the
-high-contrast greys, and only the theme's accent.
+high-contrast greys, a plain title bar, and only the theme's accent (or yours, if you chose that).
 
 ## What a theme can't do
 

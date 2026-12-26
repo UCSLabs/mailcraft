@@ -685,6 +685,8 @@ pub struct ThemeChoice {
     pub dark_style: DarkStyle,
     /// A theme that is data (#1203), in place of the appearance.
     pub themed: Option<Themed>,
+    /// The title bar and the tabs in the accent colour (#1203); plain in high contrast.
+    pub accent_bar: bool,
 }
 
 impl ThemeChoice {
@@ -699,8 +701,16 @@ impl ThemeChoice {
     }
 
     /// The palette this choice shows: Classic Light has a light half of its own (#1203), and a
-    /// theme that is data the half it is based on.
+    /// theme that is data the half it is based on. The title bar is coloured last, over any of them.
     pub fn palette(&self) -> Palette {
+        let palette = self.sheets();
+        if !self.accent_bar || self.high_contrast {
+            return palette;
+        }
+        Palette { light: palette.light.with_accent_bar(), dark: palette.dark.with_accent_bar() }
+    }
+
+    fn sheets(&self) -> Palette {
         let palette = Palette::for_choice(self.accent, self.custom, self.high_contrast, self.dark_style);
         if let Some(theme) = &self.themed {
             let tokens = Tokens::build_themed(theme, self.accent, self.custom, self.high_contrast);
