@@ -434,6 +434,64 @@ fn stop_is_offered_while_only_the_credential_store_is_waited_for() {
     assert_eq!(started.borrow().len(), 1);
 }
 
+/// The same once the store has answered and one account's password is asked for: the other's turn in
+/// line can be stopped, whether the owner asked for it or its listing waits. A turn nobody asked for is
+/// nothing to stop (CodeRabbit on #1270).
+#[test]
+fn stop_is_offered_for_a_turn_in_line_behind_a_question() {
+    for browse in [true, false] {
+        let (mut a, both, started) = two_that_need_the_store();
+        a.services.secrets = Some(std::sync::Arc::new(Kept::default()));
+        if !browse {
+            a.session.public_folders.clear();
+        }
+        for account in both {
+            assert_eq!(a.start_sync(&serde_json::json!({"account": account})).unwrap()["pending"], "secrets");
+        }
+        crate::secret_read_tests::settle(&mut a);
+        assert_eq!(a.session.driver.round.queue, [(both[1], false)]);
+        a.session.sync_status = String::new();
+        assert!(a.enabled("sync.cancel") && a.enabled("ui.cancelSync"), "browse {browse}");
+        // (A message on its way through Graph, before the account's run: Stop doesn't reach it.)
+        a.graph_rx = Some((both[0], false, false, a.session.openings(), std::sync::mpsc::channel().1));
+        assert!(!a.enabled("ui.cancelSync"), "browse {browse}");
+        a.graph_rx = None;
+        // (A sign-in page has its own Cancel.)
+        let (_tx, rx) = std::sync::mpsc::channel();
+        a.signing_in = Some(crate::SigningIn {
+            graph: false,
+            favorites: false,
+            quiet: false,
+            account: both[0],
+            snapshot: a.session.mailbox.account(both[0]).cloned(),
+            shared: None,
+            sync: false,
+            browser: true,
+            opening: a.session.openings(),
+            client: String::new(),
+            rx,
+            cancel: Default::default(),
+        });
+        assert!(!a.enabled("ui.cancelSync") && a.enabled("ui.cancelSignIn"), "browse {browse}");
+        a.signing_in = None;
+        a.execute("ui.cancelSync", serde_json::json!({})).unwrap();
+        assert!(a.session.driver.round.queue.is_empty() && !a.enabled("ui.cancelSync"), "browse {browse}: nothing is left to stop");
+        assert_eq!(a.session.public_folders.get(&both[1]).map(|listing| (listing.asked, listing.failed)), browse.then_some((false, true)));
+        assert!(!a.sync_stopped && a.session.sync_status.is_empty(), "browse {browse}: no run was told to stop");
+        a.dialog = None;
+        a.auto_sync();
+        assert!(started.borrow().is_empty(), "browse {browse}: nothing starts after Stop");
+        // (A turn by itself: offered only where a listing waits for it.)
+        a.session.public_folders.clear();
+        if browse {
+            let listing = mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 7, ..Default::default() };
+            a.session.public_folders.insert(both[1], listing);
+        }
+        a.session.driver.round.queue.push_back((both[1], true));
+        assert_eq!(a.enabled("ui.cancelSync"), browse, "a turn nobody asked for");
+    }
+}
+
 /// A quiet run reads the listing while the owner's Send/Receive of the account waits for the store: a
 /// reload makes one turn of the two, the owner's (CodeRabbit on #1270).
 #[test]
