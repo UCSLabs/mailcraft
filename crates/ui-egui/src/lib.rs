@@ -5172,7 +5172,9 @@ impl MailApp {
         // (Read through `gone`: the account is no longer in the mailbox, #1844 review.)
         let secret = self.client_secret_for(gone);
         self.client_secrets.remove(&gone.id);
-        if let (false, Some(revoke)) = (refresh.is_empty(), self.services.revoke_sign_in.as_ref()) {
+        if !oauth.may_give_back() {
+            log::info!("a removed account's sign-in is forgotten here only");
+        } else if let (false, Some(revoke)) = (refresh.is_empty(), self.services.revoke_sign_in.as_ref()) {
             revoke(oauth, secret, refresh.to_string());
         }
     }

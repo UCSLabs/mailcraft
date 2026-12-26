@@ -23902,8 +23902,8 @@ msgstr "Estas configurações não podem ser usadas como estão: verifique os en
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
 #, fuzzy
-msgid "These settings will no longer be {provider}'s: MailCraft will treat this account as one with your own identity provider, starting from the values above, and you'll sign in again."
-msgstr "Estas configurações deixarão de ser do {provider}: o MailCraft tratará esta conta como uma com o seu próprio provedor de identidade, a partir dos valores acima, e você entrará de novo."
+msgid "These settings will no longer be {provider}'s: MailCraft will treat this account as one with your own identity provider. Enter its addresses, and sign in again."
+msgstr "Estas configurações deixarão de ser do {provider}: o MailCraft tratará esta conta como uma com o seu próprio provedor de identidade. Informe os endereços dele e entre de novo."
 
 #. interface
 #: crates/ui-egui/src/task_sync.rs
