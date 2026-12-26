@@ -929,6 +929,12 @@ msgid "A part of this key is RSA (a subkey for encryption, perhaps), which MailC
 msgstr "Del tega ključa je RSA (morda podključ za šifriranje), ki ga MailCraft sam ne uporablja: ključ obdržite v GnuPG, z njegovim agentom MailCraft podpisuje, in ga tukaj ne dodajte."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "A part of this message was removed here, so it's no longer the message that was signed or encrypted."
+msgstr "Del tega sporočila je bil tukaj odstranjen, zato to ni več sporočilo, ki je bilo podpisano ali šifrirano."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "A picture couldn't be downloaded."
@@ -9878,12 +9884,6 @@ msgstr "Na tem računalniku čaka, dokler To Do ni dovoljen za ta račun"
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
-msgstr "Preneseno je bilo, preden je MailCraft začel hraniti bajte, v katerih je prispelo: Preveri znova jih prenese."
-
-#. interface
-#: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "Poslano je bilo s starejšim šifriranjem, ki ne more ugotoviti, ali je bilo na poti spremenjeno, zato se njegove slike nikoli ne prenesejo."
 
@@ -11126,6 +11126,18 @@ msgstr "MailCraft map računa JMAP še ne briše: naslednje Pošlji/prejmi bi ji
 #, fuzzy
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
 msgstr "MailCraft še nima poštnega gesla računa: Pošlji/prejmi ga zahteva. Ali pa označite polje zgoraj in ga vnesite tukaj."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as, and no server has the message to download them from."
+msgstr "MailCraft nima bajtov, v katerih je prispelo to sporočilo, in noben strežnik nima sporočila, s katerega bi jih prenesel."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as. Check Again downloads them."
+msgstr "MailCraft nima bajtov, v katerih je prispelo to sporočilo. Preveri znova jih prenese."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14638,6 +14650,18 @@ msgstr "Pošiljaj samo v tem časovnem obsegu:"
 #, fuzzy
 msgid "Only the beginning of this message is here. The rest downloads with the next Send/Receive."
 msgstr "Tukaj je samo začetek tega sporočila. Preostanek se prenese ob naslednjem Pošlji/prejmi."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is larger than {mb} MB, the most MailCraft downloads."
+msgstr "Tukaj je samo začetek tega sporočila: celotno sporočilo je večje od {mb} MB, kolikor največ prenese MailCraft."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is too large to download."
+msgstr "Tukaj je samo začetek tega sporočila: celotno sporočilo je preveliko za prenos."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -21407,6 +21431,12 @@ msgstr "Brskalnik ne hrani datoteke poštnega predala, ki bi jo bilo mogoče ši
 msgid "The browser opens no files from the system"
 msgstr "Brskalnik ne odpre datotek iz sistema"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "The bytes this message came as are downloaded at the next Send/Receive."
+msgstr "Bajti, v katerih je prispelo to sporočilo, se prenesejo ob naslednjem Pošlji/prejmi."
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -22516,12 +22546,6 @@ msgstr "Sporočilo ne pove, od kod je prišlo."
 #, fuzzy
 msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
 msgstr "Sporočilo čaka v mapi Odpošlji, kjer ga lahko spremenite ali prekličete. MailCraft ga pošlje ob tem času; če MailCraft takrat ne teče, gre naslednjič, ko se zažene."
-
-#. interface
-#: crates/ui-egui/src/reading/signature.rs
-#, fuzzy
-msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
-msgstr "Sporočilo je bilo preneseno, preden je MailCraft shranjeval bajte v obliki, v kateri je prispelo. Preveri znova jih prenese."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
@@ -23893,6 +23917,12 @@ msgstr "Na naslovu {address} ni poštnega predala ali pa njegovega koledarja ni 
 msgid "There's no mailbox at {address}."
 msgstr "Na naslovu {address} ni poštnega predala."
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "There's no room in memory for the bytes this message came as. Removing other signed or encrypted messages makes some."
+msgstr "V pomnilniku ni prostora za bajte, v katerih je prispelo to sporočilo. Z odstranitvijo drugih podpisanih ali šifriranih sporočil se prostor sprosti."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -24879,11 +24909,23 @@ msgstr "Povezave tega srečanja ni mogoče odpreti."
 msgid "This message came from outside your organisation."
 msgstr "To sporočilo je prišlo od zunaj vaše organizacije."
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "This message came with a Digital signature that can't be checked, so what's shown here may not be what was signed."
+msgstr "To sporočilo je prispelo z digitalnim podpisom, ki ga ni mogoče preveriti, zato to, kar je prikazano tukaj, morda ni tisto, kar je bilo podpisano."
+
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "This message carries no invitation."
 msgstr "To sporočilo ne vsebuje vabila."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message didn't come complete as it was signed or encrypted, so downloading it again wouldn't help."
+msgstr "To sporočilo ni prispelo v celoti, kot je bilo podpisano ali šifrirano, zato vnovičen prenos ne bi pomagal."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -24956,6 +24998,12 @@ msgid "This message hasn't been sent."
 msgstr "To sporočilo še ni bilo poslano."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message is being moved to another account. The bytes it came as can be downloaded once it's there."
+msgstr "To sporočilo se premika v drug račun. Bajte, v katerih je prispelo, bo mogoče prenesti, ko bo tam."
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "This message is delayed. It goes {when}."
@@ -24984,6 +25032,12 @@ msgstr "To sporočilo je v mapi Neželena pošta: izbrišite ga, namesto da se o
 #, fuzzy
 msgid "This message isn't an invitation that can be answered."
 msgstr "To sporočilo ni vabilo, na katerega bi bilo mogoče odgovoriti."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message isn't downloaded whole yet."
+msgstr "To sporočilo še ni preneseno v celoti."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -35048,6 +35102,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Vrstice"
+
+#, fuzzy
+#~ msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
+#~ msgstr "Preneseno je bilo, preden je MailCraft začel hraniti bajte, v katerih je prispelo: Preveri znova jih prenese."
+
+#, fuzzy
+#~ msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
+#~ msgstr "Sporočilo je bilo preneseno, preden je MailCraft shranjeval bajte v obliki, v kateri je prispelo. Preveri znova jih prenese."
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

@@ -88,7 +88,8 @@ pub fn wanted(mb: &Mailbox, account: Id, now: Timestamp) -> HashMap<Id, Vec<u32>
 pub fn take_again(mb: &mut Mailbox, id: Id, mut read: Message) {
     // What came brought no original (#30): its server's copy isn't protected either.
     let brought = read.original.is_some();
-    // Within what the mailbox keeps of originals in all (#30), counting the one it replaces.
+    // Within what the mailbox holds of originals in all, where that is limited (#30), counting
+    // the one it replaces.
     let replaced = mb.message(id).and_then(|m| m.original.as_ref()).map_or(0, mailcraft_model::Original::size);
     // (No room for it: how much room it needs, which there must be before it is asked again.)
     let mut no_room = 0;
@@ -101,8 +102,10 @@ pub fn take_again(mb: &mut Mailbox, id: Id, mut read: Message) {
     let Ok(m) = mb.message_mut(id) else { return };
     (m.refetch, m.refetched) = (false, true);
     let wanted = std::mem::take(&mut m.original_wanted);
-    m.original_asked |= wanted && !brought;
-    if wanted && no_room > 0 {
+    if wanted {
+        m.original_asked = !brought;
+    }
+    if no_room > 0 && (wanted || m.original.is_none()) {
         m.original_no_room = no_room;
     }
     if wanted {
@@ -155,6 +158,10 @@ pub fn take_again(mb: &mut Mailbox, id: Id, mut read: Message) {
     // its files aren't taken from this download, so its original would bring a removed one back.
     if read.original.is_some() && !m.parts_removed {
         m.original = read.original;
+    }
+    // (And whether its server has them at all, when it came whole.)
+    if !wanted {
+        m.original_asked = !brought && (m.original_asked || m.original.is_none() && read.original_asked);
     }
 }
 

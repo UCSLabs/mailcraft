@@ -305,6 +305,31 @@ fn changed_ciphertext_never_opens() {
     }
 }
 
+/// The largest message any account downloads is opened: files in base64 deflate to three
+/// quarters of what they were, so what it opens to is about as large as the message, and both
+/// are held at once while it is inflated.
+#[test]
+fn a_compressed_message_as_large_as_any_downloaded_is_opened() {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut x = 0x9E37_79B9_7F4A_7C15u64;
+    let mut text = Vec::with_capacity(152 << 20);
+    while text.len() < 150 << 20 {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        text.extend((0..10).map(|i| TABLE[(x >> (6 * i)) as usize & 63]));
+    }
+    let binary = encrypt_binary(&X25519, &text, Build { v2: true, compress: true, ..Build::default() });
+    assert!(binary.len() < text.len() / 5 * 4, "{}", binary.len());
+    let message = pgp_mime(&armoured(&binary));
+    drop(binary);
+    // (Over 64 MB, and over the 150 MB this reader once stopped at.)
+    assert!((150 << 20..160 << 20).contains(&message.len()), "{}", message.len());
+    let found = encrypted_message(&message).unwrap();
+    drop(message);
+    assert!(*open_with(&found, &X25519, false).unwrap().data == text);
+}
+
 #[test]
 fn a_compression_bomb_is_stopped_at_the_cap() {
     // More than the cap of zeros, compressed to a few hundred kilobytes.
@@ -312,7 +337,7 @@ fn a_compression_bomb_is_stopped_at_the_cap() {
     let binary = encrypt_binary(&X25519, &zeros, Build { v2: true, compress: true, ..Build::default() });
     assert!(binary.len() < 1 << 20, "{}", binary.len());
     let found = read(binary, false).unwrap();
-    assert_eq!(open_with(&found, &X25519, false).err(), Some(DecryptError::Failed));
+    assert_eq!(open_with(&found, &X25519, false).err(), Some(DecryptError::TooLarge));
 }
 
 #[test]
@@ -657,8 +682,8 @@ fn what_is_read_into_memory_never_takes_more_than_its_budget() {
         assert_eq!(read.len(), len);
         assert!(read.capacity() <= budget, "{len} in {budget}: {}", read.capacity());
     }
-    assert!(capped(std::io::repeat(7).take(11), 10).is_none());
-    assert!(capped(std::io::repeat(7), 1 << 20).is_none());
+    assert!(matches!(capped(std::io::repeat(7).take(11), 10), Err(DecryptError::TooLarge)));
+    assert!(matches!(capped(std::io::repeat(7), 1 << 20), Err(DecryptError::TooLarge)));
 }
 
 #[test]
@@ -671,7 +696,7 @@ fn a_layer_and_what_it_inflates_to_never_hold_more_than_the_budget_together() {
     let need = outer.len() + inner_len;
     let read = |budget: usize| read_plaintext(Zeroizing::new(outer.clone()), budget);
     assert_eq!(read(need).unwrap().data.len(), 1000);
-    assert_eq!(read(need - 1).err(), Some(DecryptError::Failed));
+    assert_eq!(read(need - 1).err(), Some(DecryptError::TooLarge));
 }
 
 #[test]

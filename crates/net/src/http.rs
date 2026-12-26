@@ -14,6 +14,7 @@
 use std::io::{ErrorKind, Read, Write};
 use std::time::{Duration, Instant};
 
+use mailcraft_model::sync::MAX_EWS_WHOLE_ANSWER;
 use mailcraft_model::{Security, Server};
 use mailcraft_proto::ProtoError;
 
@@ -23,8 +24,12 @@ use crate::transport::{self, Service};
 /// Largest answer body taken, unless the one who asks says otherwise ([`Request::max_body`]).
 pub(crate) const MAX_BODY: usize = 64 * 1024;
 /// Largest answer body anyone may ask for: a whole message of a Microsoft account (Microsoft's
-/// own limit is 150 MB). Each caller asks for no more than its own answers need (#175).
-pub(crate) const MAX_LARGE_BODY: usize = 160 * 1024 * 1024;
+/// own limit is 150 MB), or the answer that carries a whole message of an Exchange server in
+/// base64 ([`MAX_EWS_WHOLE_ANSWER`], about 206 MiB), whichever is larger. Each caller asks for no
+/// more than its own answers need (#175).
+pub(crate) const MAX_LARGE_BODY: usize = if MAX_EWS_WHOLE_ANSWER > 160 * 1024 * 1024 { MAX_EWS_WHOLE_ANSWER } else { 160 * 1024 * 1024 };
+/// The most one read of the stream takes in.
+const READ_CHUNK: usize = 4096;
 /// Most bytes the answer's status line and headers may take, and most lines.
 const MAX_HEAD: usize = 48 * 1024;
 const MAX_HEAD_LINES: usize = 200;
@@ -306,10 +311,82 @@ pub(crate) fn is_too_slow(error: &NetError) -> bool {
     matches!(error, NetError::Proto(ProtoError::Io(why)) if why.to_string() == TOO_SLOW)
 }
 
+/// What is said when there isn't the memory to hold an answer, whatever its length.
+const NO_MEMORY: &str = "there isn't enough memory for the server's answer";
+
+fn no_memory() -> NetError {
+    nonsense(NO_MEMORY)
+}
+
+/// Whether an error of [`read_reply`] says that there wasn't the memory to hold the answer.
+pub(crate) fn is_out_of_memory(error: &NetError) -> bool {
+    matches!(error, NetError::Proto(ProtoError::Protocol(why)) if why.to_string() == NO_MEMORY)
+}
+
+/// Room in `buf` for `more` bytes. It doubles as it grows (never on the word of the server alone),
+/// up to `most` in all; what the memory hasn't got is an error, not the end of the program.
+fn make_room(buf: &mut Vec<u8>, more: usize, most: usize) -> Result<(), NetError> {
+    let needed = buf.len().saturating_add(more);
+    if needed <= buf.capacity() {
+        return Ok(());
+    }
+    let to = buf.capacity().saturating_mul(2).max(64 * 1024).min(most).max(needed);
+    #[cfg(test)]
+    if MEMORY.get() < to {
+        return Err(no_memory());
+    }
+    buf.try_reserve_exact(to.saturating_sub(buf.len())).map_err(|_| no_memory())
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The most one buffer may be given in a test, for want of a computer without memory.
+    static MEMORY: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
+}
+
+/// What `run` comes to with memory for `most` bytes in one buffer.
+#[cfg(test)]
+fn with_memory_for<T>(most: usize, run: impl FnOnce() -> T) -> T {
+    MEMORY.set(most);
+    let out = run();
+    MEMORY.set(usize::MAX);
+    out
+}
+
+/// A body that is read into memory a piece at a time: at most `most` bytes, given room by [`make_room`].
+struct Held<'a> {
+    bytes: &'a mut Vec<u8>,
+    most: usize,
+}
+
+impl Write for Held<'_> {
+    fn write(&mut self, piece: &[u8]) -> std::io::Result<usize> {
+        make_room(self.bytes, piece.len(), self.most).map_err(|_| std::io::Error::from(ErrorKind::OutOfMemory))?;
+        self.bytes.extend_from_slice(piece);
+        Ok(piece.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// Whether an error of [`read_reply`] says that the answer is longer than was asked for.
 pub(crate) fn is_too_long(error: &NetError) -> bool {
     matches!(error, NetError::Proto(ProtoError::Protocol(why)) if why.to_string().starts_with(TOO_LONG))
 }
+
+/// The status of the answer that [`is_too_long`] speaks of when it was an error's (anything but a
+/// 2xx): that answer is no part of what was asked for, whose own size isn't known by it.
+pub(crate) fn too_long_refusal(error: &NetError) -> Option<u16> {
+    let NetError::Proto(ProtoError::Protocol(why)) = error else { return None };
+    let why = why.to_string();
+    let (_, status) = why.strip_prefix(TOO_LONG)?.strip_suffix(')')?.rsplit_once(REFUSED)?;
+    status.parse().ok()
+}
+
+/// What is said, before its status, of an error answer that is too long.
+const REFUSED: &str = " (status ";
 
 fn io_problem(e: &std::io::Error) -> NetError {
     match e.kind() {
@@ -377,6 +454,22 @@ pub(crate) fn request_with(url: &Url, request: &Request<'_>, tls: Option<std::sy
     exchange(&mut stream, url, request, false).map(|(reply, _)| reply)
 }
 
+/// [`request_with`] for an answer that may take as long as it takes, so long as no more than
+/// `quiet` goes by without a byte of it ([`Waits::Quiet`]): connecting, and any one read or write,
+/// have `quiet` too, and the connection's own limit on how long it is kept
+/// ([`transport::Stream::without_cap`]) doesn't apply.
+pub(crate) fn request_quiet(
+    url: &Url,
+    request: &Request<'_>,
+    tls: Option<std::sync::Arc<rustls::ClientConfig>>,
+    quiet: Duration,
+) -> Result<Reply, NetError> {
+    check_method(request.method)?;
+    let mut stream = connect_with(url, quiet, tls)?;
+    stream.without_cap(true);
+    exchange_waiting(&mut stream, url, request, false, Waits::Quiet(quiet)).map(|(reply, _)| reply)
+}
+
 /// A method is a short word in capitals, and nothing else is sent as one.
 pub(crate) fn check_method(method: &str) -> Result<(), NetError> {
     if method.is_empty() || method.len() > 10 || !method.bytes().all(|b| b.is_ascii_uppercase()) {
@@ -410,8 +503,19 @@ pub(crate) fn connect_with(
 /// closes. Without `keep` the request says `Connection: close`, and the answer is never
 /// followed by another.
 pub(crate) fn exchange<S: Read + Write>(stream: &mut S, url: &Url, request: &Request<'_>, keep: bool) -> Result<(Reply, bool), NetError> {
+    exchange_waiting(stream, url, request, keep, Waits::Total)
+}
+
+/// [`exchange`], its answer waited for as `waits` says.
+pub(crate) fn exchange_waiting<S: Read + Write>(
+    stream: &mut S,
+    url: &Url,
+    request: &Request<'_>,
+    keep: bool,
+    waits: Waits,
+) -> Result<(Reply, bool), NetError> {
     let (started, patience) = write_request(stream, url, request, keep)?;
-    let (reply, reusable) = read_reply_kept(stream, started, patience, request.max_body.min(MAX_LARGE_BODY))?;
+    let (reply, reusable) = read_reply_waiting(stream, started, patience, request.max_body.min(MAX_LARGE_BODY), waits, Instant::now)?;
     log::debug!("{} answered {} ({} bytes)", url.host, reply.status, reply.body.len());
     Ok((reply, keep && reusable))
 }
@@ -515,7 +619,7 @@ pub(crate) fn exchange_streaming<S: Read + Write>(
     // says nothing is not waited on for as long as a stream lasts.
     let limit = std::cell::Cell::new(head_patience);
     let mut ticking = Ticking { inner: stream, tick, started, limit: &limit, stopped: false, told: false };
-    let mut reader = Reader { stream: &mut ticking, buf: Vec::new(), start: 0, ended: false, started, patience: head_patience };
+    let mut reader = Reader::new(&mut ticking, started, head_patience, Waits::Total, Instant::now);
     let mut head = read_head(&mut reader)?;
     for _ in 0..4 {
         if !(100..200).contains(&head.status) {
@@ -642,7 +746,7 @@ pub(crate) fn stream(
     let started = Instant::now();
     write_all(&mut stream, head_of("GET", url, headers, None, false).as_bytes())?;
     stream.flush().map_err(|e| io_problem(&e))?;
-    let mut reader = Reader { stream: &mut stream, buf: Vec::new(), start: 0, ended: false, started, patience: patience.total };
+    let mut reader = Reader::new(&mut stream, started, patience.total, Waits::Total, Instant::now);
     let mut head = read_head(&mut reader)?;
     for _ in 0..4 {
         if !(100..200).contains(&head.status) {
@@ -730,6 +834,68 @@ struct Reader<'a, R> {
     /// When the request went out, and how long the answer may take from then.
     started: Instant,
     patience: Duration,
+    /// With [`Waits::Quiet`]: how long the answer has been silent, in place of `patience` for all
+    /// of it.
+    silence: Option<Silence>,
+    /// What the time is ([`Instant::now`], but in the tests).
+    clock: fn() -> Instant,
+}
+
+/// How long a connection has said nothing: the time since the last octets came (or since it
+/// began), against how long it may. The one measure of silence for every reader that waits on it
+/// rather than on a total time: an answer read whole as it comes ([`Waits::Quiet`], a message
+/// downloaded whole) and an event stream's body, which never ends ([`http_listen`], #2405).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Silence {
+    last: Instant,
+    within: Duration,
+    clock: fn() -> Instant,
+}
+
+impl Silence {
+    /// Silence of `within` at the most, counted from `since`, by `clock`.
+    pub(crate) fn from(since: Instant, within: Duration, clock: fn() -> Instant) -> Self {
+        Silence { last: since, within, clock }
+    }
+
+    /// Octets came: the silence is counted again from now.
+    pub(crate) fn heard(&mut self) {
+        self.last = (self.clock)();
+    }
+
+    /// Whether it has been silent for as long as it may.
+    pub(crate) fn over(&self) -> bool {
+        (self.clock)().saturating_duration_since(self.last) >= self.within
+    }
+}
+
+/// How long an answer may take: `Total`, the request's patience for all of it from when it went
+/// out (every answer but one); or `Quiet`, as long as it takes so long as no more than this goes
+/// by without a byte coming (an answer that may be very large, over a slow line: a message
+/// downloaded whole). Either way the answer's size has its limit, and the connection its own
+/// waits ([`transport::Stream::without_cap`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Waits {
+    Total,
+    Quiet(Duration),
+}
+
+impl<'a, R> Reader<'a, R> {
+    fn new(stream: &'a mut R, started: Instant, patience: Duration, waits: Waits, clock: fn() -> Instant) -> Self {
+        let silence = match waits {
+            Waits::Total => None,
+            Waits::Quiet(quiet) => Some(Silence::from(started, quiet, clock)),
+        };
+        Reader { stream, buf: Vec::new(), start: 0, ended: false, started, patience, silence, clock }
+    }
+
+    /// Whether the answer has had its time: all of `patience` since it went out, or its silence.
+    fn out_of_time(&self) -> bool {
+        match &self.silence {
+            Some(silence) => silence.over(),
+            None => (self.clock)().saturating_duration_since(self.started) >= self.patience,
+        }
+    }
 }
 
 impl<R: Read> Reader<'_, R> {
@@ -742,19 +908,26 @@ impl<R: Read> Reader<'_, R> {
         if self.ended {
             return Ok(false);
         }
-        if self.started.elapsed() >= self.patience {
+        if self.out_of_time() {
             return Err(too_slow());
         }
         if self.start > 0 {
             self.buf.drain(..self.start.min(self.buf.len()));
             self.start = 0;
         }
-        let mut chunk = [0u8; 4096];
+        let mut chunk = [0u8; READ_CHUNK];
         let mut interrupts = 0;
         loop {
             match self.stream.read(&mut chunk) {
                 Ok(0) => break,
                 Ok(n) => {
+                    // (Bytes that came after the answer had been quiet too long came too late.)
+                    if let Some(silence) = self.silence.as_mut() {
+                        if silence.over() {
+                            return Err(too_slow());
+                        }
+                        silence.heard();
+                    }
                     // A stream that claims more than the buffer holds is lying.
                     self.buf.extend_from_slice(chunk.get(..n.min(chunk.len())).unwrap_or(&[]));
                     return Ok(true);
@@ -795,15 +968,25 @@ impl<R: Read> Reader<'_, R> {
     }
 
     /// Exactly `n` bytes (the caller has checked that `n` is within limits).
+    ///
+    /// The buffer grows as the bytes come (doubling, never on the word of the server alone), but
+    /// never past `n` and one read more, and they are handed out as they were read, not copied:
+    /// a large body is held about once, not twice over.
     fn take(&mut self, n: usize) -> Result<Vec<u8>, NetError> {
-        while self.pending().len() < n {
+        if self.start > 0 {
+            self.buf.drain(..self.start.min(self.buf.len()));
+            self.start = 0;
+        }
+        // (One read past the end may come with the last of it.)
+        let most = n.saturating_add(READ_CHUNK);
+        while self.buf.len() < n {
+            make_room(&mut self.buf, READ_CHUNK, most)?;
             if !self.fill()? {
                 return Err(closed());
             }
         }
-        let out = self.pending().get(..n).unwrap_or(&[]).to_vec();
-        self.start = self.start.saturating_add(n);
-        Ok(out)
+        let rest = self.buf.split_off(n.min(self.buf.len()));
+        Ok(std::mem::replace(&mut self.buf, rest))
     }
 
     /// Up to `n` bytes on into `sink`, as they come; how many were written (fewer only when the
@@ -818,22 +1001,31 @@ impl<R: Read> Reader<'_, R> {
             let pending = self.pending();
             let piece = pending.get(..left.min(pending.len())).unwrap_or(&[]);
             let taken = piece.len();
-            sink.write_all(piece).map_err(|e| NetError::Config(format!("the download couldn't be written: {}", tidy(&e.to_string())).into()))?;
+            sink.write_all(piece).map_err(|e| match e.kind() {
+                ErrorKind::OutOfMemory => no_memory(),
+                _ => NetError::Config(format!("the download couldn't be written: {}", tidy(&e.to_string())).into()),
+            })?;
             self.start = self.start.saturating_add(taken);
             written = written.saturating_add(u64::try_from(taken).unwrap_or(u64::MAX));
         }
         Ok(written)
     }
 
-    /// Everything up to the end of the stream, when that is no more than `max`.
+    /// Everything up to the end of the stream, when that is no more than `max`: handed out as it
+    /// was read, not copied, so a large body is held once, not twice over.
     fn rest(&mut self, max: usize) -> Result<Vec<u8>, NetError> {
-        while self.pending().len() <= max && self.fill()? {}
+        while self.pending().len() <= max {
+            make_room(&mut self.buf, READ_CHUNK, max.saturating_add(READ_CHUNK))?;
+            if !self.fill()? {
+                break;
+            }
+        }
         if self.pending().len() > max {
             return Err(too_long(max));
         }
-        let out = self.pending().to_vec();
-        self.start = self.buf.len();
-        Ok(out)
+        self.buf.drain(..self.start.min(self.buf.len()));
+        self.start = 0;
+        Ok(std::mem::take(&mut self.buf))
     }
 }
 
@@ -883,7 +1075,19 @@ pub(crate) fn read_reply<R: Read>(stream: &mut R, started: Instant, patience: Du
 /// body by its status), not a byte came after it, and the server didn't say it closes. Never
 /// for a body read up to the end of the stream.
 pub(crate) fn read_reply_kept<R: Read>(stream: &mut R, started: Instant, patience: Duration, max_body: usize) -> Result<(Reply, bool), NetError> {
-    let mut reader = Reader { stream, buf: Vec::new(), start: 0, ended: false, started, patience };
+    read_reply_waiting(stream, started, patience, max_body, Waits::Total, Instant::now)
+}
+
+/// [`read_reply_kept`], waiting as `waits` says, by `clock`.
+pub(crate) fn read_reply_waiting<R: Read>(
+    stream: &mut R,
+    started: Instant,
+    patience: Duration,
+    max_body: usize,
+    waits: Waits,
+    clock: fn() -> Instant,
+) -> Result<(Reply, bool), NetError> {
+    let mut reader = Reader::new(stream, started, patience, waits, clock);
     let mut head = read_head(&mut reader)?;
     // "Go on" before the answer proper (100 Continue): never asked for, tolerated a few times.
     for _ in 0..4 {
@@ -896,7 +1100,12 @@ pub(crate) fn read_reply_kept<R: Read>(stream: &mut R, started: Instant, patienc
     if (100..200).contains(&head.status) {
         return Err(nonsense("the server didn't answer"));
     }
-    let (body, delimited) = read_body(&mut reader, &head, max_body)?;
+    let (body, delimited) = read_body(&mut reader, &head, max_body).map_err(|error| match &error {
+        NetError::Proto(ProtoError::Protocol(why)) if !(200..300).contains(&head.status) && is_too_long(&error) => {
+            nonsense(&format!("{why}{REFUSED}{})", head.status))
+        }
+        _ => error,
+    })?;
     let reusable = delimited && !head.close && !reader.ended && reader.pending().is_empty();
     let reply = Reply {
         status: head.status,
@@ -1028,7 +1237,11 @@ fn read_chunks<R: Read>(reader: &mut Reader<'_, R>, max: usize) -> Result<Vec<u8
         if size > max.saturating_sub(body.len()) {
             return Err(too_long(max));
         }
-        body.extend_from_slice(&reader.take(size)?);
+        // (Straight into the body: no copy of each piece on the way.)
+        if reader.pour(u64::try_from(size).unwrap_or(u64::MAX), &mut Held { bytes: &mut body, most: max })? < u64::try_from(size).unwrap_or(u64::MAX)
+        {
+            return Err(closed());
+        }
         match reader.line(2)? {
             Some(rest) if rest.is_empty() => {}
             Some(_) => return Err(broken()),
@@ -1048,6 +1261,10 @@ mod content_type_tests;
 #[cfg(test)]
 #[path = "http_streaming_tests.rs"]
 mod streaming_tests;
+
+#[cfg(test)]
+#[path = "http_quiet_tests.rs"]
+mod quiet_tests;
 
 #[cfg(test)]
 mod tests {

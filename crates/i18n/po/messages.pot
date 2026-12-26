@@ -770,6 +770,11 @@ msgid "A part of this key is RSA (a subkey for encryption, perhaps), which MailC
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+msgid "A part of this message was removed here, so it's no longer the message that was signed or encrypted."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 msgid "A picture couldn't be downloaded."
 msgstr ""
@@ -8153,11 +8158,6 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
-msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/reading/encrypted.rs
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr ""
 
@@ -9191,6 +9191,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+msgid "MailCraft doesn't have the bytes this message came as, and no server has the message to download them from."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+msgid "MailCraft doesn't have the bytes this message came as. Check Again downloads them."
 msgstr ""
 
 #. interface
@@ -12095,6 +12105,16 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/reading.rs
 msgid "Only the beginning of this message is here. The rest downloads with the next Send/Receive."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+msgid "Only the beginning of this message is here: the whole message is larger than {mb} MB, the most MailCraft downloads."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+msgid "Only the beginning of this message is here: the whole message is too large to download."
 msgstr ""
 
 #. interface
@@ -17689,6 +17709,11 @@ msgstr ""
 msgid "The browser opens no files from the system"
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+msgid "The bytes this message came as are downloaded at the next Send/Receive."
+msgstr ""
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 msgid "The calendar \"{name}\" can only be read: its owner hasn't let this account change it."
@@ -18600,11 +18625,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/send_later.rs
 msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/reading/signature.rs
-msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
 msgstr ""
 
 #. android
@@ -19738,6 +19758,11 @@ msgstr ""
 msgid "There's no mailbox at {address}."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+msgid "There's no room in memory for the bytes this message came as. Removing other signed or encrypted messages makes some."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 msgid "Thesaurus"
@@ -20549,9 +20574,19 @@ msgstr ""
 msgid "This message came from outside your organisation."
 msgstr ""
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+msgid "This message came with a Digital signature that can't be checked, so what's shown here may not be what was signed."
+msgstr ""
+
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs crates/ui-egui/src/reading/invitation.rs
 msgid "This message carries no invitation."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+msgid "This message didn't come complete as it was signed or encrypted, so downloading it again wouldn't help."
 msgstr ""
 
 #. interface
@@ -20612,6 +20647,11 @@ msgid "This message hasn't been sent."
 msgstr ""
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+msgid "This message is being moved to another account. The bytes it came as can be downloaded once it's there."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 msgid "This message is delayed. It goes {when}."
 msgstr ""
@@ -20634,6 +20674,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 msgid "This message isn't an invitation that can be answered."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+msgid "This message isn't downloaded whole yet."
 msgstr ""
 
 #. what a command says

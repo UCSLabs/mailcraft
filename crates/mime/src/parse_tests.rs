@@ -538,6 +538,33 @@ fn a_results_line_left_out_after_a_kept_one_ends_the_run() {
     assert!(m.results_end_dropped);
 }
 
+#[test]
+fn a_message_with_more_text_than_asked_for_is_not_read_and_a_file_does_not_count() {
+    let part = |kind: &str, encoding: &str, body: &str| {
+        format!("--b\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n{body}\r\n")
+    };
+    let of = |parts: &[String]| format!("Content-Type: multipart/mixed; boundary=b\r\n\r\n{}--b--\r\n", parts.concat()).into_bytes();
+    let fits = |bytes: &[u8]| parse_within(bytes, 1_000).is_some();
+    let words = "word ".repeat(100);
+    // Text, HTML, and the two together; in base64 and quoted-printable what it decodes to counts.
+    assert!(fits(&of(&[part("text/plain", "7bit", &words)])));
+    assert!(!fits(&of(&[part("text/plain", "7bit", &words.repeat(3))])));
+    assert!(!fits(&of(&[part("text/html", "7bit", &words.repeat(3))])));
+    assert!(!fits(&of(&[part("text/plain", "7bit", &words), part("text/html", "7bit", &words), part("text/plain", "7bit", &words)])));
+    assert!(fits(&of(&[part("text/plain", "quoted-printable", &"=41".repeat(900))])));
+    assert!(!fits(&of(&[part("text/plain", "quoted-printable", &"=41".repeat(1_100))])));
+    assert!(fits(&of(&[part("text/plain", "base64", &"QUFB".repeat(300))])));
+    assert!(!fits(&of(&[part("text/plain", "base64", &"QUFB".repeat(340))])));
+    // A message that is text alone, and one whose parts have no boundary.
+    assert!(!fits(format!("Subject: x\r\n\r\n{}", words.repeat(3)).as_bytes()));
+    assert!(!fits(format!("Content-Type: multipart/mixed\r\n\r\n{}", words.repeat(3)).as_bytes()));
+    // A file of any size is no text.
+    let file = of(&[part("text/plain", "7bit", &words), part("application/octet-stream", "7bit", &words.repeat(50))]);
+    assert_eq!(parse_within(&file, 1_000).unwrap().attachments.len(), 1);
+    // Read, it is as `parse` reads it.
+    assert_eq!(parse_within(&file, 1_000).unwrap(), parse(&file));
+}
+
 /// A message with `n` small files, `part-0.txt` on.
 fn with_files(n: usize) -> Vec<u8> {
     let mut m = b"Content-Type: multipart/mixed; boundary=w\r\n\r\n".to_vec();

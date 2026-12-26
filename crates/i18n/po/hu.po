@@ -926,6 +926,12 @@ msgid "A part of this key is RSA (a subkey for encryption, perhaps), which MailC
 msgstr "Ennek a kulcsnak egy része az RSA (a titkosító kulcs talán alkulcsa), amit MailCraft nem használ önmagában: tartsa meg a kulcsot GnuPG-ben, akinek az ügynöke MailCraft jelt ad, és hagyja ki innen."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "A part of this message was removed here, so it's no longer the message that was signed or encrypted."
+msgstr "Az üzenet egy részét itt eltávolították, ezért ez már nem az aláírt vagy titkosított üzenet."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "A picture couldn't be downloaded."
@@ -9814,12 +9820,6 @@ msgstr "Ezen a számítógépen marad, amíg nem engedélyezi a To Do használat
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
-msgstr "Azelőtt töltődött le, hogy a MailCraft megőrizte volna az érkezéskori bájtokat: az Újra ellenőrzés letölti őket."
-
-#. interface
-#: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "Régebbi titkosítással küldték, amely nem tudja megállapítani, hogy útközben módosították-e, ezért a képei soha nem töltődnek le."
 
@@ -11060,6 +11060,18 @@ msgstr "A MailCraft még nem törli JMAP fiók mappáit: a következő Küldés/
 #, fuzzy
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
 msgstr "A MailCraft még nem ismeri a fiók levelezési jelszavát: a Küldés/fogadás kéri majd. Vagy jelölje be fent a négyzetet, és írja be itt."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as, and no server has the message to download them from."
+msgstr "A MailCraftnak nincsenek meg az üzenet érkezéskori bájtjai, és egyetlen kiszolgálón sincs meg az üzenet, ahonnan letölthetné őket."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as. Check Again downloads them."
+msgstr "A MailCraftnak nincsenek meg az üzenet érkezéskori bájtjai. Az Ellenőrizze újra letölti őket."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14562,6 +14574,18 @@ msgstr "Csak ebben az időben küldjön:"
 #, fuzzy
 msgid "Only the beginning of this message is here. The rest downloads with the next Send/Receive."
 msgstr "Csak az üzenet kezdete van itt. A többi letöltés a következő Küldés/Értékelés."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is larger than {mb} MB, the most MailCraft downloads."
+msgstr "Csak az üzenet eleje van itt: a teljes üzenet nagyobb {mb} MB-nál, ennyit tölt le legfeljebb a MailCraft."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is too large to download."
+msgstr "Csak az üzenet eleje van itt: a teljes üzenet túl nagy a letöltéshez."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -21306,6 +21330,12 @@ msgstr "A böngésző nem tárol titkosítható postafiókfájlt"
 msgid "The browser opens no files from the system"
 msgstr "A böngésző nem nyit fájlokat a rendszerből"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "The bytes this message came as are downloaded at the next Send/Receive."
+msgstr "Az üzenet érkezéskori bájtjai a következő Küldés/fogadás során töltődnek le."
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -22403,12 +22433,6 @@ msgstr "Az üzenet nem mondja meg, honnan jött."
 #, fuzzy
 msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
 msgstr "Az üzenet a Postázandó üzenetek között vár, ahol módosíthatja vagy megszakíthatja. A MailCraft abban az időpontban elküldi; ha akkor nem fut, a következő futáskor megy."
-
-#. interface
-#: crates/ui-egui/src/reading/signature.rs
-#, fuzzy
-msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
-msgstr "Az üzenetet letöltötték, mielőtt MailCraft megtartotta a bájtokat, amik úgy jöttek, hogy. Ellenőrizze újra letölti őket."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
@@ -23764,6 +23788,12 @@ msgstr "Ehhez a címhez nincs postafiók, vagy a Microsofton keresztül nem érh
 msgid "There's no mailbox at {address}."
 msgstr "Ehhez a címhez nincs postafiók: {address}."
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "There's no room in memory for the bytes this message came as. Removing other signed or encrypted messages makes some."
+msgstr "Nincs hely a memóriában az üzenet érkezéskori bájtjainak. Más aláírt vagy titkosított üzenetek eltávolítása helyet szabadít fel."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -24734,11 +24764,23 @@ msgstr "A találkozó nem nyitható meg."
 msgid "This message came from outside your organisation."
 msgstr "Ez az üzenet a szervezetén kívülről jött."
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "This message came with a Digital signature that can't be checked, so what's shown here may not be what was signed."
+msgstr "Ez az üzenet olyan digitális aláírással érkezett, amely nem ellenőrizhető, ezért lehet, hogy az itt látható tartalom nem az, amit aláírtak."
+
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "This message carries no invitation."
 msgstr "Ez az üzenet nem tartalmaz meghívót."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message didn't come complete as it was signed or encrypted, so downloading it again wouldn't help."
+msgstr "Ez az üzenet nem érkezett meg teljes egészében úgy, ahogy aláírták vagy titkosították, ezért az újbóli letöltés nem segítene."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -24809,6 +24851,12 @@ msgid "This message hasn't been sent."
 msgstr "Ezt az üzenetet nem küldték el."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message is being moved to another account. The bytes it came as can be downloaded once it's there."
+msgstr "Ez az üzenet éppen egy másik fiókba kerül át. Az érkezéskori bájtjai akkor tölthetők le, amikor már ott van."
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "This message is delayed. It goes {when}."
@@ -24837,6 +24885,12 @@ msgstr "Ez az üzenet a Levélszemét mappában van: leiratkozás helyett törö
 #, fuzzy
 msgid "This message isn't an invitation that can be answered."
 msgstr "Ez az üzenet nem egy meghívó, amire válaszolhatunk."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message isn't downloaded whole yet."
+msgstr "Ez az üzenet még nem töltődött le teljesen."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -34569,6 +34623,14 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Sorok"
+
+#, fuzzy
+#~ msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
+#~ msgstr "Azelőtt töltődött le, hogy a MailCraft megőrizte volna az érkezéskori bájtokat: az Újra ellenőrzés letölti őket."
+
+#, fuzzy
+#~ msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
+#~ msgstr "Az üzenetet letöltötték, mielőtt MailCraft megtartotta a bájtokat, amik úgy jöttek, hogy. Ellenőrizze újra letölti őket."
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

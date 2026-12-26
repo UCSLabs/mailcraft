@@ -497,7 +497,30 @@ fn a_block_of_armour_is_begin_and_end() {
     assert!(!has_armour_block(b"-----END PGP MESSAGE-----\n-----BEGIN PGP MESSAGE-----\n"));
     assert!(!has_armour_block(b"> -----BEGIN PGP MESSAGE-----\n> -----END PGP MESSAGE-----\n"));
     assert!(!has_armour_block(b""));
-    // Past the scan, an END isn't looked for.
-    let late = [&b"-----BEGIN PGP MESSAGE-----\n"[..], &vec![b'a'; crate::protected::MAX_ARMOUR_SCAN], b"\n-----END PGP MESSAGE-----\n"].concat();
-    assert!(!has_armour_block(&late));
+    // However long it is; one that begins past the scan isn't looked for.
+    let long = vec![b'a'; crate::protected::MAX_ARMOUR_SCAN];
+    let late = [&b"-----BEGIN PGP MESSAGE-----\n"[..], &long, b"\n-----END PGP MESSAGE-----\n"].concat();
+    assert!(has_armour_block(&late));
+    let far = [&long[..], b"\n-----BEGIN PGP MESSAGE-----\nx\n-----END PGP MESSAGE-----\n"].concat();
+    assert!(!has_armour_block(&far));
+}
+
+/// At the largest a message is downloaded, its bytes are kept, in CRLF lines when it came in LF
+/// ones; a byte more, and it is read as any other message.
+#[test]
+fn the_largest_message_downloaded_keeps_its_bytes_and_no_larger_one() {
+    use crate::protected::MAX_FETCHED;
+    let mut bytes =
+        b"From: a@example.org\nContent-Type: application/pkcs7-mime; smime-type=signed-data\nContent-Transfer-Encoding: base64\n\n".to_vec();
+    let head = bytes.len();
+    let line = [&[b'='; 76][..], b"\n"].concat();
+    bytes.extend_from_slice(&line.repeat(MAX_FETCHED / line.len() + 1));
+    bytes.truncate(MAX_FETCHED);
+    let lines = bytes.iter().filter(|b| **b == b'\n').count();
+    let kept = parse_fetched(&bytes).original.expect("kept");
+    assert_eq!(kept.len(), MAX_FETCHED + lines);
+    assert!(kept.starts_with(b"From: a@example.org\r\n") && head < MAX_FETCHED);
+    drop(kept);
+    bytes.push(b'=');
+    assert!(parse_fetched(&bytes).original.is_none());
 }

@@ -922,6 +922,12 @@ msgid "A part of this key is RSA (a subkey for encryption, perhaps), which MailC
 msgstr "חלק ממפתח זה הוא מסוג RSA (ייתכן שתת-מפתח להצפנה), שבו MailCraft אינו משתמש בעצמו: יש לשמור את המפתח ב-GnuPG, שבאמצעות הסוכן שלו MailCraft חותם, ולהשאיר אותו מחוץ לכאן."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "A part of this message was removed here, so it's no longer the message that was signed or encrypted."
+msgstr "חלק מהודעה זו הוסר כאן, ולכן היא כבר אינה ההודעה שנחתמה או הוצפנה."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "A picture couldn't be downloaded."
@@ -9833,12 +9839,6 @@ msgstr "היא ממתינה במחשב זה עד שתינתן גישה ל־To Do
 #. interface
 #: crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
-msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
-msgstr "היא הורדה לפני ש-MailCraft שמר את הבתים שבהם הגיעה: בדיקה חוזרת מורידה אותם."
-
-#. interface
-#: crates/ui-egui/src/reading/encrypted.rs
-#, fuzzy
 msgid "It was sent with an older encryption that can't tell whether it was changed on the way, so its pictures are never downloaded."
 msgstr "היא נשלחה בהצפנה ישנה יותר שאינה יכולה לדעת אם היא שונתה בדרך, ולכן התמונות שלה לא יורדות לעולם."
 
@@ -11079,6 +11079,18 @@ msgstr "MailCraft עדיין אינו מוחק תיקיות של חשבון JMAP
 #, fuzzy
 msgid "MailCraft doesn't have the account's mail password yet: Send/Receive asks for it. Or tick the box above and type it here."
 msgstr "ל-MailCraft עדיין אין את סיסמת הדואר של החשבון: שליחה/קבלה תבקש אותה. אפשר גם לסמן את התיבה שלמעלה ולהקליד אותה כאן."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as, and no server has the message to download them from."
+msgstr "ל־MailCraft אין הבתים שבהם הגיעה הודעה זו, ובאף שרת אין ההודעה כדי להוריד אותם ממנו."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "MailCraft doesn't have the bytes this message came as. Check Again downloads them."
+msgstr "ל־MailCraft אין הבתים שבהם הגיעה הודעה זו. בדיקה חוזרת מורידה אותם."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -14585,6 +14597,18 @@ msgstr "שליחה רק במהלך טווח הזמנים הבא:"
 #, fuzzy
 msgid "Only the beginning of this message is here. The rest downloads with the next Send/Receive."
 msgstr "רק תחילת ההודעה נמצאת כאן. השאר יורד בפעולת השליחה/קבלה הבאה."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is larger than {mb} MB, the most MailCraft downloads."
+msgstr "רק תחילת ההודעה נמצאת כאן: ההודעה המלאה גדולה מ-{mb} MB, המרב ש-MailCraft מוריד."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is too large to download."
+msgstr "רק תחילת ההודעה נמצאת כאן: ההודעה המלאה גדולה מכדי להוריד אותה."
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -21340,6 +21364,12 @@ msgstr "הדפדפן אינו שומר קובץ תיבת דואר שניתן ל�
 msgid "The browser opens no files from the system"
 msgstr "הדפדפן אינו פותח קבצים מהמערכת"
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "The bytes this message came as are downloaded at the next Send/Receive."
+msgstr "הבתים שבהם הגיעה הודעה זו יורדים בשליחה/קבלה הבאה."
+
 #. what a command says
 #: crates/engine/src/cmd/remote.rs
 #, fuzzy
@@ -22437,12 +22467,6 @@ msgstr "ההודעה לא אומרת מאיפה היא הגיעה."
 #, fuzzy
 msgid "The message waits in your Outbox, where you can change or cancel it. MailCraft sends it at that time; if MailCraft isn't running then, it goes the next time it runs."
 msgstr "ההודעה ממתינה בדואר היוצא, שם ניתן לשנות או לבטל אותה. MailCraft שולח אותה במועד זה; אם MailCraft אינו פועל אז, היא תישלח בהפעלה הבאה."
-
-#. interface
-#: crates/ui-egui/src/reading/signature.rs
-#, fuzzy
-msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
-msgstr "ההודעה הורדה לפני ש־MailCraft שמר את הבתים המקוריים שבהם התקבלה. \"בדיקה חוזרת\" תוריד אותם."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/NoticeActions.kt
@@ -23798,6 +23822,12 @@ msgstr "אין תיבת דואר בכתובת {address}, או שלא ניתן ל
 msgid "There's no mailbox at {address}."
 msgstr "לא נמצאה תיבת דואר בכתובת {address}."
 
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "There's no room in memory for the bytes this message came as. Removing other signed or encrypted messages makes some."
+msgstr "אין מקום בזיכרון לבתים שבהם הגיעה הודעה זו. הסרת הודעות חתומות או מוצפנות אחרות תפנה מקום."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -24768,11 +24798,23 @@ msgstr "אי אפשר לפתוח את הקישור של פגישה זו."
 msgid "This message came from outside your organisation."
 msgstr "הודעה זו הגיעה מחוץ לארגון."
 
+#. interface
+#: crates/ui-egui/src/reading/signature.rs
+#, fuzzy
+msgid "This message came with a Digital signature that can't be checked, so what's shown here may not be what was signed."
+msgstr "הודעה זו הגיעה עם חתימה דיגיטלית שלא ניתן לאמת, ולכן ייתכן שמה שמוצג כאן אינו מה שנחתם."
+
 #. interface, what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs crates/ui-egui/src/reading/invitation.rs
 #, fuzzy
 msgid "This message carries no invitation."
 msgstr "הודעה זו אינה כוללת הזמנה."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message didn't come complete as it was signed or encrypted, so downloading it again wouldn't help."
+msgstr "הודעה זו לא הגיעה שלמה כפי שנחתמה או הוצפנה, ולכן הורדתה מחדש לא תעזור."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
@@ -24843,6 +24885,12 @@ msgid "This message hasn't been sent."
 msgstr "הודעה זו לא נשלחה."
 
 #. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message is being moved to another account. The bytes it came as can be downloaded once it's there."
+msgstr "הודעה זו מועברת לחשבון אחר. אפשר יהיה להוריד את הבתים שבהם הגיעה לאחר שתהיה שם."
+
+#. interface
 #: crates/ui-egui/src/send_later.rs
 #, fuzzy
 msgid "This message is delayed. It goes {when}."
@@ -24871,6 +24919,12 @@ msgstr "הודעה זו נמצאת בתיקיית ״דואר זבל״: יש למ
 #, fuzzy
 msgid "This message isn't an invitation that can be answered."
 msgstr "הודעה זו אינה הזמנה שאפשר להשיב לה."
+
+#. interface
+#: crates/ui-egui/src/reading/original.rs
+#, fuzzy
+msgid "This message isn't downloaded whole yet."
+msgstr "הודעה זו עדיין לא הורדה במלואה."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -34611,6 +34665,14 @@ msgstr "−בינארי"
 #, fuzzy
 msgid "−Lines"
 msgstr "−שורות"
+
+#, fuzzy
+#~ msgid "It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them."
+#~ msgstr "היא הורדה לפני ש-MailCraft שמר את הבתים שבהם הגיעה: בדיקה חוזרת מורידה אותם."
+
+#, fuzzy
+#~ msgid "The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."
+#~ msgstr "ההודעה הורדה לפני ש־MailCraft שמר את הבתים המקוריים שבהם התקבלה. \"בדיקה חוזרת\" תוריד אותם."
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

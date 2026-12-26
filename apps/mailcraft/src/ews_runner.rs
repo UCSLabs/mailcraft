@@ -65,6 +65,12 @@ use mailcraft_ui_egui::ews_mail::{EwsFetchJob, EwsJob};
 /// answer (an expired certificate, one for another server): in words with nothing of the certificate.
 const NO_SECURE_LINE: &str = "Couldn't set up a secure connection with the server";
 
+/// How long the answer that carries a whole message ([`HttpRequest::carries_whole_message`]) may go
+/// without a byte before it is given up on. It has no other limit on its time: a message of 150 MB
+/// is some 200 MB of base64, which a slow line takes a long while to bring. (Any other answer has
+/// 30 seconds in all.)
+const WHOLE_MESSAGE_QUIET: Duration = Duration::from_secs(60);
+
 /// Why the sign-in could not be had, in words for the run's last line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AuthProblem {
@@ -112,6 +118,8 @@ pub(crate) struct Transport {
     auth_problem: Mutex<Option<AuthProblem>>,
     /// How many EWS requests the run has made, for its timings ([`Transport::requests_asked`]).
     asked: AtomicU32,
+    /// [`WHOLE_MESSAGE_QUIET`] (a test's own is shorter).
+    quiet: Duration,
 }
 
 /// The host of an address (`mail.example.org` of `https://mail.example.org:444/EWS/…`), for the
@@ -134,7 +142,14 @@ impl Transport {
             sign_in: Mutex::new(SignIn::default()),
             auth_problem: Mutex::new(None),
             asked: AtomicU32::new(0),
+            quiet: WHOLE_MESSAGE_QUIET,
         }
+    }
+
+    /// How long `request`'s answer may go without a byte, when it is waited for that way rather
+    /// than for the usual 30 seconds in all: a whole message's.
+    fn quiet_for(&self, request: &HttpRequest) -> Option<Duration> {
+        request.carries_whole_message().then_some(self.quiet)
     }
 
     /// With the key NTLM signs in with, for a server that offers it.
@@ -224,7 +239,11 @@ impl Transport {
             max_response: request.max_response_bytes(),
             trusted: &self.trusted,
         };
-        mailcraft_net::https::send(&ask).map_err(|error| self.judged_for(error, request))
+        let answer = match self.quiet_for(request) {
+            Some(quiet) => mailcraft_net::https::send_quiet(&ask, quiet),
+            None => mailcraft_net::https::send(&ask),
+        };
+        answer.map_err(|error| self.judged_for(error, request))
     }
 
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
@@ -246,10 +265,12 @@ impl Transport {
                     url: request.url(),
                     fields: &fields,
                     body: &[],
-                    max_response: request.max_response_bytes(),
+                    // (Only how to sign in comes back: no message, however large the request's own
+                    // answer may be.)
+                    max_response: request.max_response_bytes().min(mailcraft_ews::http::RESPONSE_LIMIT),
                     trusted: &self.trusted,
                 };
-                let answer = probe.send(&ask).map_err(|error| self.judged_for(error, request))?;
+                let answer = probe.send(&ask).map_err(|error| self.judged_signing_in(error, request))?;
                 if answer.status != 401 {
                     state.scheme = Some(Scheme::Basic);
                     return self.alone(request, true).map(Self::response);
@@ -324,7 +345,7 @@ impl Transport {
         match signed {
             Ok(secret) => Ok(Ok((connection, secret))),
             // (The connection failed before the request went: nothing was done.)
-            Err(ntlm::SignInError::Exchange(error)) => Err(self.judged_for(error, request)),
+            Err(ntlm::SignInError::Exchange(error)) => Err(self.judged_signing_in(error, request)),
             // The server answered something else than a challenge: that answer is the run's.
             Err(ntlm::SignInError::Unexpected(status)) => Ok(Err(HttpResponse::new(status, Vec::new()))),
             Err(ntlm::SignInError::Ntlm(_)) => {
@@ -415,7 +436,11 @@ impl Transport {
                 max_response: request.max_response_bytes(),
                 trusted: &self.trusted,
             };
-            match connection.send(&ask) {
+            let answer = match self.quiet_for(request) {
+                Some(quiet) => connection.send_quiet(&ask, quiet),
+                None => connection.send(&ask),
+            };
+            match answer {
                 // A server that keeps no sign-in past one request (IIS `Persistent-Auth: false`)
                 // answers a request sent on a signed-in connection without credentials with 401:
                 // the server did nothing with it, so sign in again on a new connection and send
@@ -455,6 +480,15 @@ impl Transport {
         if after_write { TransportError::Lost } else { judged }
     }
 
+    /// [`Transport::judged_for`] an exchange that only signs in, before `request` itself goes: no
+    /// message comes back to it, so an answer too long says nothing of how large the one asked for is.
+    fn judged_signing_in(&self, error: NetError, request: &HttpRequest) -> TransportError {
+        match self.judged_for(error, request) {
+            TransportError::BodyTooLarge | TransportError::OutOfMemory if request.carries_whole_message() => TransportError::Other,
+            judged => judged,
+        }
+    }
+
     /// What a failed exchange is to the run. A certificate that is not accepted is kept apart (never
     /// a plain TLS error to the run's machine: it ends the run at once and asks); the rest is
     /// told by its kind.
@@ -468,6 +502,7 @@ impl Transport {
             NetError::Connect { .. } => TransportError::Unreachable,
             // (One answer past the limit is that message's own fault, not the server being out of reach.)
             too_long if mailcraft_net::https::is_too_long(&too_long) => TransportError::BodyTooLarge,
+            unheld if mailcraft_net::https::is_out_of_memory(&unheld) => TransportError::OutOfMemory,
             other => {
                 log::warn!("ews transport: a failure of no known kind: {other}");
                 TransportError::Other
@@ -1011,3 +1046,7 @@ pub(crate) fn run_calendar_with(request: &EwsDirectoryRequest, password: &str, c
 #[cfg(test)]
 #[path = "ews_runner_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ews_sign_in_wait_tests.rs"]
+mod sign_in_wait_tests;

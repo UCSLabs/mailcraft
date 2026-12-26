@@ -1713,8 +1713,14 @@ pub struct Session {
     pub(crate) run_had: std::collections::HashMap<Id, std::collections::HashSet<String>>,
     /// Messages of Microsoft and JMAP accounts the server wouldn't give whole this session (or, for
     /// JMAP, said it no longer has), by account and server id: the background passes them over
-    /// (opening one still asks). Never saved.
+    /// (opening one still asks). Never saved, and let go of with another mailbox.
     pub(crate) graph_unfetchable: std::collections::HashSet<(Id, String)>,
+    /// Of those, the ones refused for their size ([`GraphFetchResult::too_large`]), by account and
+    /// server id: the reading pane says they are too large to download rather than promising
+    /// them with the next Send/Receive ([`Session::too_large_to_download`]). Never saved.
+    ///
+    /// [`GraphFetchResult::too_large`]: mailcraft_model::sync::GraphFetchResult::too_large
+    pub(crate) fetch_too_large: std::collections::HashSet<(Id, String)>,
     /// Messages fetched whole this session although they are outside their account's mail to
     /// keep offline (the owner opened, answered or saved one, #143): kept in full until the
     /// mailbox is opened again, then back to their headers and preview. Never saved.
@@ -2172,6 +2178,7 @@ impl Session {
             ews_run_read: Default::default(),
             run_had: Default::default(),
             graph_unfetchable: Default::default(),
+            fetch_too_large: Default::default(),
             kept_for_now: Default::default(),
             openings: 0,
             restored: 0,
@@ -2554,6 +2561,18 @@ impl Session {
     /// something once a mailbox is opened looks for it to change.
     pub fn openings(&self) -> u64 {
         self.openings
+    }
+
+    /// Whether `m`'s server refused this session to give it whole because it is too large: asking
+    /// again would only be refused again.
+    /// A message moved into another account before it came whole is still its old server's to
+    /// give ([`Message::moving_out`]), and asked for there.
+    pub fn too_large_to_download(&self, m: &Message) -> bool {
+        if self.fetch_too_large.is_empty() {
+            return false;
+        }
+        let here = m.server.as_ref().is_some_and(|server| self.fetch_too_large.contains(&(m.account, server.id.clone())));
+        here || m.moving_out.as_ref().is_some_and(|out| self.fetch_too_large.contains(&(out.account, out.id.clone())))
     }
 
     /// Changes each time an undo or redo puts another version of the mailbox in place: what a
@@ -3771,7 +3790,7 @@ impl Session {
         if !self.held_for_original(m) {
             return None;
         }
-        let why = if m.original_no_room > 0 {
+        let why = if self.mailbox.no_room_for_original_of(m) {
             Held::NoRoom
         } else if m.original_tries >= mailcraft_model::ORIGINAL_TRIES {
             Held::NotGiven
@@ -3792,7 +3811,7 @@ impl Session {
                 )
             }
             Held::NoRoom => format!(
-                "\"{subject}\" waits to go: there is no room on this computer for the bytes it came as, and the copy where it came from stays; Check again asks once more"
+                "\"{subject}\" waits to go: there is no room in memory for the bytes it came as, and the copy where it came from stays; they are asked for again once there is"
             ),
         }))
     }
@@ -5070,6 +5089,10 @@ impl Session {
         self.searched_for = None;
         self.saved_whole.clear();
         self.kept_for_now.clear();
+        // (What a server refused, for its size or otherwise, was of the old mailbox's accounts
+        // and messages: the background passes over none of the new one's for it.)
+        self.graph_unfetchable.clear();
+        self.fetch_too_large.clear();
         self.rules_unread.clear();
         if let Ok(lost) = self.lost_originals.get_mut() {
             lost.clear();
@@ -6075,12 +6098,11 @@ impl Session {
     /// ([`crate::cmd::mail::check_again::ask_source`]). Whether it was asked for.
     fn ask_original(&mut self, id: Id) -> bool {
         // No room here for them when they last came: asked again once there is room for them.
-        let kept = self.mailbox.messages.originals_size();
         let Some(m) = self.mailbox.message(id) else { return false };
         let kind = self.mailbox.account(m.account).map(|a| a.kind);
         let source = crate::cmd::mail::check_again::source_copy(&self.mailbox, id);
         let mut copy = Message::clone(m);
-        if copy.original_no_room > 0 && kept.saturating_add(copy.original_no_room) <= mailcraft_model::MAX_ORIGINALS {
+        if !self.mailbox.no_room_for_original_of(&copy) {
             copy.original_no_room = 0;
         }
         let asked = if source.is_some() {
@@ -6094,8 +6116,19 @@ impl Session {
         asked
     }
 
+    /// The most bytes of originals the mailbox holds in all (#30); `None`: no limit. What is
+    /// stored on disk, in the content folder beside a mailbox file, isn't limited: a message kept
+    /// takes its bytes there as its attachments do. Where they stay in memory (the browser, which
+    /// has no folder to keep them in; a session with no mailbox file yet) they are, by
+    /// [`mailcraft_model::MAX_ORIGINALS_IN_MEMORY`]. The one place the total is decided.
+    fn originals_limit(&self) -> Option<u64> {
+        let on_disk = cfg!(not(target_arch = "wasm32")) && self.path.is_some();
+        (!on_disk).then_some(mailcraft_model::MAX_ORIGINALS_IN_MEMORY)
+    }
+
     /// [`Session::run`] on the message being written that is current now.
     pub(crate) fn run_here(&mut self, id: &str, params: &Value) -> Result<Value, CmdError> {
+        self.mailbox.originals_limit.0 = self.originals_limit();
         self.ask_for_lost_originals();
         // (Before the outermost command, as its own change: a command that only reads changes
         // nothing, and one run inside another would put them in its step, or let them go with

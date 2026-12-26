@@ -814,17 +814,30 @@ pub fn fetch_queue_passing_over(
     passed_over: &HashSet<(Id, String)>,
     after: Option<(Timestamp, Id)>,
 ) -> Vec<String> {
+    fetch_queue_with_sizes(mb, account, most, now, passed_over, after).into_iter().map(|(id, _)| id).collect()
+}
+
+/// [`fetch_queue_passing_over`], each with the size its server listed it at: 0 when it isn't known,
+/// as of a message being moved out (what is kept of it is where it goes).
+pub(crate) fn fetch_queue_with_sizes(
+    mb: &Mailbox,
+    account: Id,
+    most: usize,
+    now: Timestamp,
+    passed_over: &HashSet<(Id, String)>,
+    after: Option<(Timestamp, Id)>,
+) -> Vec<(String, u64)> {
     // (This account's, by server id: asked without making a copy of each message's id, #2594.)
     let passed: HashSet<&str> = passed_over.iter().filter(|(a, _)| *a == account).map(|(_, id)| id.as_str()).collect();
     let skip = |id: &str| !passed.is_empty() && passed.contains(id);
     // Messages being moved out of the account first, whatever their size: the move ends only
     // once they are whole here (S19).
-    let mut out: Vec<String> = mb
+    let mut out: Vec<(String, u64)> = mb
         .messages
         .values()
         // (Only a message being moved out matters here: tested first, as it is rare.)
         .filter(|m| m.moving_out.is_some() && (still_to_fetch(mb, m) || wants_from_source(m)) && !m.incomplete)
-        .filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account && !skip(&out.id)).map(|out| out.id.clone()))
+        .filter_map(|m| m.moving_out.as_ref().filter(|out| out.account == account && !skip(&out.id)).map(|out| (out.id.clone(), 0)))
         .take(most)
         .collect();
     out.extend(fetch_queue_of_account(mb, account, most.saturating_sub(out.len()), now, &skip, after));
@@ -838,7 +851,7 @@ fn fetch_queue_of_account(
     now: Timestamp,
     skip: &dyn Fn(&str) -> bool,
     after: Option<(Timestamp, Id)>,
-) -> Vec<String> {
+) -> Vec<(String, u64)> {
     let limit = keeps_whole(mb, account);
     let window = OfflineWindow::of(mb, now);
     // This walks every message of the mailbox, again for each batch, on the window's thread
@@ -846,7 +859,7 @@ fn fetch_queue_of_account(
     // a message's folder by a walk over the folders), and the window, which hashes the message's
     // folder on the server, is asked last.
     let outboxes: Vec<Id> = mb.folders.iter().filter(|f| f.kind == FolderKind::Outbox).map(|f| f.id).collect();
-    let mut waiting: Vec<(i64, &str)> = mb
+    let mut waiting: Vec<(i64, &str, u64)> = mb
         .messages
         .values()
         .filter(|m| m.account == account && waits_to_be_fetched(m, &outboxes) && Some(super::device_limits::age(m)) > after)
@@ -854,7 +867,7 @@ fn fetch_queue_of_account(
             m.server
                 .as_ref()
                 .filter(|s| !s.gone && limit.is_none_or(|limit| s.size <= limit) && !skip(&s.id) && window.within(m))
-                .map(|s| (m.received, s.id.as_str()))
+                .map(|s| (m.received, s.id.as_str(), s.size))
         })
         .collect();
     let most = most.min(waiting.len());
@@ -867,7 +880,7 @@ fn fetch_queue_of_account(
         waiting.truncate(most);
     }
     waiting.sort_by_key(|w| std::cmp::Reverse(w.0));
-    waiting.into_iter().map(|(_, id)| id.to_string()).collect()
+    waiting.into_iter().map(|(_, id, size)| (id.to_string(), size)).collect()
 }
 
 /// How many messages of `account` are kept in full here, and how many of them are still to be
@@ -942,7 +955,8 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     let mut read = crate::mime::parse_fetched_unmarked(mime);
     // What came brought no original (#30): the server's copy isn't protected either.
     let brought = read.original.is_some();
-    // Within what the mailbox keeps of originals in all (#30), counting the one it replaces.
+    // Within what the mailbox holds of originals in all, where that is limited (#30), counting
+    // the one it replaces.
     let replaced = mb.message(here).and_then(|m| m.original.as_ref()).map_or(0, mailcraft_model::Original::size);
     // (No room for it: how much room it needs, which there must be before it is asked again.)
     let mut no_room = 0;
@@ -966,7 +980,7 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     // since ([`Message::stale`], #566): what came is then taken whole, as any fetch's answer is,
     // and not left the old version with no fetch to come.
     if alone && std::mem::take(&mut m.original_wanted) {
-        m.original_asked |= !brought;
+        m.original_asked = !brought;
         if no_room > 0 {
             m.original_no_room = no_room;
         }
@@ -1042,6 +1056,11 @@ pub(crate) fn take_mime(mb: &mut Mailbox, here: Id, account: Id, mime: &[u8], al
     // move to another server write.
     if read.original.is_some() {
         m.original = read.original;
+    }
+    // (Whether its server has them at all, and what room they need when there was none here.)
+    m.original_asked = !brought && (m.original_asked || m.original.is_none() && read.original_asked);
+    if m.original.is_none() || brought {
+        m.original_no_room = no_room;
     }
     m.parts_removed = false;
     (m.headers, m.header_block, m.fresh_stamps, m.hops_kept, m.results_ends_kept, m.results_asides_kept) =

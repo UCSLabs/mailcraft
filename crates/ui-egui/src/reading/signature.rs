@@ -10,6 +10,7 @@
 //! data, shown cut short, never as ours.
 
 use egui::{Color32, Sense, Ui, vec2};
+use mailcraft_engine::cmd::mail::check_again::OriginalMissing;
 use mailcraft_model::Message;
 use mailcraft_model::digital_signature::{Coverage, DigitalSignature, SignatureFormat, Verdict, Why};
 use mailcraft_time::{DateTime, Timestamp};
@@ -41,8 +42,9 @@ fn verdict_name(verdict: Verdict) -> &'static str {
     }
 }
 
-/// Why a result is less than verified, in plain words.
-fn why_said(why: Why) -> &'static str {
+/// Why a result is less than verified, in plain words; `missing` says how it is with the bytes the
+/// message came as, when they aren't here.
+fn why_said(why: Why, missing: OriginalMissing) -> &'static str {
     match why {
         Why::UnknownIssuer => tl!("The certificate wasn't issued by a certification authority this computer trusts."),
         Why::SelfSigned => tl!("The certificate signed itself, and this computer doesn't trust it."),
@@ -67,7 +69,7 @@ fn why_said(why: Why) -> &'static str {
         Why::NotASigningKey => tl!("The key that made it isn't one that may sign."),
         Why::SignatureExpired => tl!("The Digital signature has expired."),
         Why::Unreadable => tl!("The Digital signature can't be read."),
-        Why::NoOriginal => tl!("The message was downloaded before MailCraft kept the bytes it came as. Check Again downloads them."),
+        Why::NoOriginal => super::original::said(missing),
         Why::TooMuch => tl!("There's more in this Digital signature than MailCraft checks for one message."),
     }
 }
@@ -85,6 +87,11 @@ fn lead(d: &DigitalSignature, t: &Tokens) -> (String, Color32) {
         Verdict::NotVerified if signer.is_empty() => (tl!("Digitally signed, but the signer isn't verified.").to_string(), t.orange),
         Verdict::NotVerified => (fill(tl!("Digitally signed by {signer}, but the signer isn't verified.")), t.orange),
         Verdict::Changed => (tl!("This message was changed after it was signed.").to_string(), t.red),
+        // (What the signature is of isn't known: never said of the words shown.)
+        Verdict::Unchecked if d.why == Some(Why::NoOriginal) => (
+            tl!("This message came with a Digital signature that can't be checked, so what's shown here may not be what was signed.").to_string(),
+            t.text_dim,
+        ),
         Verdict::Unchecked => (tl!("This message's Digital signature can't be checked.").to_string(), t.text_dim),
     }
 }
@@ -104,7 +111,8 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, t: 
     let mut toggle = false;
     let mut check_again = false;
     let mut verify = false;
-    let can_check_again = d.why == Some(Why::NoOriginal) && app.session.enabled("mail.checkAgain");
+    let missing = app.session.original_missing(m.id);
+    let can_check_again = d.why == Some(Why::NoOriginal) && missing == OriginalMissing::CheckAgain;
     // An OpenPGP key not marked Verified, kept for the sender: its fingerprint can be compared
     // and marked, in the window only (#30 R6).
     let to_verify = verifiable(app, &d, m);
@@ -117,8 +125,8 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, t: 
             let name = verdict_name(d.verdict);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, name));
             resp.on_hover_text(name);
-            ui.add(egui::Label::new(egui::RichText::new(&lead).font(semibold(11.5)).color(t.text)).wrap());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // (The buttons first: what is said has the room they leave, and goes on to a next line.)
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                 let label = if open { tl!("Hide Details") } else { tl!("Details") };
                 let resp = ui.add(egui::Button::new(egui::RichText::new(label).font(regular(11.0)).color(t.text)).small().frame(false));
                 toggle = resp.on_hover_text(tl!("Who signed this message, and the certificate")).clicked();
@@ -135,13 +143,16 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, t: 
                     verify = resp.on_hover_text(tl!("Compare the signer's key's fingerprint with theirs, and mark it as verified")).clicked()
                         && !app.driven;
                 }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(&lead).font(semibold(11.5)).color(t.text)).wrap());
+                });
             });
         });
         // (A part signed is said whatever else is: what's outside it is nobody's word.)
         let partly = (d.coverage == Coverage::Part && d.why != Some(Why::PartlySigned) && d.signer.is_some()).then_some(Why::PartlySigned);
         for why in d.why.into_iter().chain(partly) {
             indented(ui, |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(why_said(why)).font(regular(11.5)).color(t.text_dim)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(why_said(why, missing)).font(regular(11.5)).color(t.text_dim)).wrap());
             });
         }
         if open {

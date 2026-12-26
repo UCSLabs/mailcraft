@@ -87,8 +87,11 @@ pub use encrypt::{Certificate, EncryptError, MAX_ENCRYPTED_BYTES, MAX_RECIPIENTS
 pub use keys::{Fingerprint, KeyId, KeyRing, PublicKey};
 pub use sign::{AgentKey, HashAlgorithm, SignError, SignatureValue, SigningKey, sign_detached, signing_keys};
 
-/// The largest message looked at, as large as the largest any server is fetched for.
-pub const MAX_MESSAGE: usize = 150 << 20;
+/// The largest message looked at, in bytes: the largest original a mailbox keeps, so that one
+/// that came down whole can be checked and opened. That is the largest message any account
+/// downloads (160 MiB) in CRLF lines, at most twice as many bytes (`mailcraft_model::MAX_ORIGINAL`,
+/// which this crate can't name: `mailcraft-engine` doesn't build when this is smaller).
+pub const MAX_MESSAGE: usize = 320 << 20;
 /// How deep into wrapping `multipart/mixed` parts the signed part is looked for, and how deep
 /// into multiparts an attached key.
 const MAX_DEPTH: usize = 8;

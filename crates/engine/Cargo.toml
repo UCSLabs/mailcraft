@@ -78,3 +78,6 @@ mailcraft-pst = { workspace = true, features = ["test-writer"] }
 mailcraft-tnef = { workspace = true, features = ["test-writer"] }
 mailcraft-i18n = { workspace = true, features = ["test-support"] }
 proptest = { workspace = true }
+# A signer's certificate and key made in a test that signs a message of many megabytes.
+p256 = { workspace = true }
+rcgen = { workspace = true }

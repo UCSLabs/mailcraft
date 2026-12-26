@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use egui::Ui;
+use mailcraft_engine::cmd::mail::check_again::OriginalMissing;
 use mailcraft_engine::decrypt::{Decryption, Failure, Outside};
 use mailcraft_model::Message;
 use serde_json::json;
@@ -91,12 +92,10 @@ pub(super) fn bar(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place) {
             extra.extend(outside_said(app.session.decrypted_outside(m.id)));
             (tl!("Opened with your key. What it says is held in memory only and never saved.").to_string(), t.green, false, false)
         }
-        Decryption::NoOriginal => (
-            tl!("It was downloaded before MailCraft kept the bytes it came as: Check Again downloads them.").to_string(),
-            t.text_dim,
-            false,
-            app.session.enabled("mail.checkAgain"),
-        ),
+        Decryption::NoOriginal => {
+            let missing = app.session.original_missing(m.id);
+            (super::original::said(missing).to_string(), t.text_dim, false, missing == OriginalMissing::CheckAgain)
+        }
         Decryption::Failed(_, failure) => (why(failure).to_string(), t.orange, true, false),
     };
     let mut again = false;

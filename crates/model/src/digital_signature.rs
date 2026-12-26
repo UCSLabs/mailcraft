@@ -176,7 +176,7 @@ impl Why {
             Why::NotASigningKey => "the key that made it isn't one that may sign",
             Why::SignatureExpired => "the Digital signature has expired",
             Why::Unreadable => "the Digital signature can't be read",
-            Why::NoOriginal => "the bytes the message came as aren't on this computer; Check again downloads them",
+            Why::NoOriginal => "the bytes the message came as aren't here (mail.checkAgain says whether they can be downloaded)",
             Why::TooMuch => "there is too much to check in this Digital signature",
         }
     }

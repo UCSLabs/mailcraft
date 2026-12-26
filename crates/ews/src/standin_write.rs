@@ -433,7 +433,11 @@ impl State {
             element: "Message".into(),
         };
         if let Some(mime) = message.child_in(TYPES, "MimeContent") {
-            let bytes = crate::b64::decode(&mime.text, 64 << 20).ok_or_else(|| invalid("MimeContent is Base64"))?;
+            // (The reader decodes it as it reads it: one that isn't base64 is cut.)
+            if mime.text_cut {
+                return Err(invalid("MimeContent is Base64"));
+            }
+            let bytes = mime.content.to_vec();
             let text = String::from_utf8_lossy(&bytes).into_owned();
             let header = |name: &str| {
                 text.lines()

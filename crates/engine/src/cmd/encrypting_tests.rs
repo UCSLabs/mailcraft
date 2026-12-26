@@ -1746,7 +1746,7 @@ fn a_draft_refused_for_want_of_room_leaves_the_draft_before_it() {
     s.mailbox.message_mut(plain).unwrap().server =
         Some(mailcraft_model::sync::ServerMessage { id: "AAMkAD-clear".into(), folder: "drafts".into(), ..Default::default() });
     let inbox = s.mailbox.folder_of_kind(a, FolderKind::Inbox).unwrap();
-    let full = mailcraft_model::ContentRef { sha256: [7; 32], len: mailcraft_model::MAX_ORIGINALS };
+    let full = mailcraft_model::ContentRef { sha256: [7; 32], len: mailcraft_model::MAX_ORIGINALS_IN_MEMORY };
     let original = Some(Original { data: std::sync::Arc::new(Vec::new()), kept: Some(full) });
     s.mailbox.add_message(Message { folder: inbox, original, ..Default::default() }).unwrap();
     s.run("compose.encrypt", &json!({"value": true})).unwrap();

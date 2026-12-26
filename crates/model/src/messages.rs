@@ -61,6 +61,20 @@ impl PartialEq for Originals {
 
 impl Eq for Originals {}
 
+/// The most bytes of originals (#30) a mailbox holds in all; `None`: as many as its messages
+/// have. Set by the program that holds the mailbox, by where it keeps them. Not part of what the
+/// mailbox is: two with the same messages are equal whatever each may hold.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OriginalsLimit(pub Option<u64>);
+
+impl PartialEq for OriginalsLimit {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for OriginalsLimit {}
+
 /// A message that differs between two maps ([`Messages::changes`]): as it was, and as it is.
 /// `None` for one that isn't there.
 pub type Change<'a> = (Id, Option<&'a Arc<Message>>, Option<&'a Arc<Message>>);
@@ -78,16 +92,27 @@ impl Messages {
     /// kept outside it: a running total, brought up to date for the chunks changed since it was
     /// last asked for.
     pub fn originals_size(&mut self) -> u64 {
-        let o = &mut self.originals;
-        for key in std::mem::take(&mut o.stale) {
-            let share = self
-                .chunks
-                .get(&key)
-                .map_or(0, |c| c.values().filter_map(|m| m.original.as_ref()).map(crate::Original::size).fold(0u64, u64::saturating_add));
+        for key in std::mem::take(&mut self.originals.stale) {
+            let share = self.originals_in(key);
+            let o = &mut self.originals;
             let was = if share == 0 { o.per_chunk.remove(&key) } else { o.per_chunk.insert(key, share) };
             o.total = o.total.saturating_sub(was.unwrap_or(0)).saturating_add(share);
         }
-        o.total
+        self.originals.total
+    }
+
+    /// [`Messages::originals_size`] for a caller that only looks: the chunks changed since the
+    /// total was last brought up to date are counted, and the total is left as it was.
+    pub fn originals_size_now(&self) -> u64 {
+        let o = &self.originals;
+        o.stale
+            .iter()
+            .fold(o.total, |total, key| total.saturating_sub(o.per_chunk.get(key).copied().unwrap_or(0)).saturating_add(self.originals_in(*key)))
+    }
+
+    /// The bytes of originals the messages of chunk `key` hold.
+    fn originals_in(&self, key: Id) -> u64 {
+        self.chunks.get(&key).map_or(0, |c| c.values().filter_map(|m| m.original.as_ref()).map(crate::Original::size).fold(0u64, u64::saturating_add))
     }
 
     /// The chunks, in order: for an index of the messages that follows the map chunk by chunk

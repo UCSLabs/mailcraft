@@ -11,9 +11,8 @@
 //! (`MaxChangesReturned`), and a later one brings what changed since as `Create`, `Update`,
 //! `Delete` and `ReadFlagChange`.
 
-use crate::basic::base64;
 use crate::soap::{MESSAGES, TYPES};
-use crate::standin::{Check, Folder, Hostile, Refusal, State, error_message, invalid, response};
+use crate::standin::{Check, Folder, Hostile, Refusal, State, error_message, invalid, response, response_owned};
 use crate::xml::{Node, escape};
 
 /// The `FieldURI`s a request may ask for besides the shape's own (the ones this stand-in knows).
@@ -784,12 +783,25 @@ impl State {
                     "ErrorInvalidPropertyRequest"
                 }
                 Some(item) => {
-                    let mut xml = self.message_xml(item, &base, &extra);
-                    if mime {
-                        let content = format!("<t:MimeContent CharacterSet=\"UTF-8\">{}</t:MimeContent>", base64(&item.mime));
-                        xml = xml.replacen("<t:ItemId", &format!("{content}<t:ItemId"), 1);
+                    let xml = self.message_xml(item, &base, &extra);
+                    // (Written straight into the answer, the message's base64 before its `ItemId`:
+                    // a message of 150 MB is 200 MB of it, which is not copied about.)
+                    let (before, after) = xml.find("<t:ItemId").map_or((xml.as_str(), ""), |at| xml.split_at(at));
+                    let content = mime && !after.is_empty();
+                    messages.reserve(
+                        xml.len()
+                            .saturating_add(if content { item.mime.len().div_ceil(3).saturating_mul(4).saturating_add(64) } else { 0 })
+                            .saturating_add(256),
+                    );
+                    messages.push_str("<m:GetItemResponseMessage ResponseClass=\"Success\"><m:ResponseCode>NoError</m:ResponseCode><m:Items>");
+                    messages.push_str(before);
+                    if content {
+                        messages.push_str("<t:MimeContent CharacterSet=\"UTF-8\">");
+                        crate::basic::base64_onto(&mut messages, &item.mime);
+                        messages.push_str("</t:MimeContent>");
                     }
-                    messages.push_str(&ok_message("GetItem", &format!("<m:Items>{xml}</m:Items>")));
+                    messages.push_str(after);
+                    messages.push_str("</m:Items></m:GetItemResponseMessage>");
                     "NoError"
                 }
                 None => {
@@ -801,7 +813,7 @@ impl State {
                 first = code.to_owned();
             }
         }
-        Ok((200, first, response("GetItem", &messages)))
+        Ok((200, first, response_owned("GetItem", messages)))
     }
 }
 

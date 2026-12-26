@@ -199,7 +199,7 @@ fn the_holders_error_is_passed_through() {
 #[test]
 fn too_much_to_sign_is_too_large() {
     let key = only_key(&ED);
-    let data = vec![0u8; crate::MAX_MESSAGE + 1];
+    let data = vec![0u8; crate::sign::MAX_SIGNED + 1];
     let result = sign_detached(&data, &key, 1, HashAlgorithm::Sha256, |_| -> Result<SignatureValue, ()> { panic!("not asked") });
     assert_eq!(result, Err(SignError::TooLarge));
 }

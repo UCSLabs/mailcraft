@@ -333,7 +333,8 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
 /// ([`graph_down::fetch_queue_passing_over`]).
 pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: usize) -> Result<EwsFetchRequest, CmdError> {
     let (a, server) = ews_account(&s.mailbox, account)?;
-    let ids = match message {
+    // Each with the size it was listed at, so that a fetch asks for as many at once as it may hold.
+    let (ids, sizes) = match message {
         Some(id) => {
             let m = s
                 .mailbox
@@ -343,13 +344,13 @@ pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: us
             m.server
                 .as_ref()
                 .filter(|server| (graph_down::still_to_fetch(&s.mailbox, m) || s.asked_for_save(id)) && ews_down::is_id(&server.id))
-                .map(|server| vec![server.id.clone()])
+                .map(|server| (vec![server.id.clone()], vec![server.size]))
                 .unwrap_or_default()
         }
-        None => graph_down::fetch_queue_passing_over(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable, None)
+        None => graph_down::fetch_queue_with_sizes(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable, None)
             .into_iter()
-            .filter(|id| ews_down::is_id(id))
-            .collect(),
+            .filter(|(id, _)| ews_down::is_id(id))
+            .unzip(),
     };
     Ok(EwsFetchRequest {
         account,
@@ -358,6 +359,7 @@ pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: us
         username: server.username.clone(),
         trusted: server.trusted.clone(),
         ids,
+        sizes,
         background: message.is_none(),
     })
 }
@@ -878,6 +880,10 @@ pub fn apply_ews_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
 #[cfg(test)]
 #[path = "ews_mail_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ews_large_fetch_tests.rs"]
+mod large_fetch_tests;
 
 #[cfg(test)]
 #[path = "ews_up_tests.rs"]

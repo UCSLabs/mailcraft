@@ -60,8 +60,14 @@ impl Secret {
 
 /// Standard Base64 with padding (RFC 4648).
 pub(crate) fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3).saturating_mul(4));
+    base64_onto(&mut out, bytes);
+    out
+}
+
+/// [`base64`] written onto the end of `out`.
+pub(crate) fn base64_onto(out: &mut String, bytes: &[u8]) {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     for chunk in bytes.chunks(3) {
         let at = |n: usize| u32::from(chunk.get(n).copied().unwrap_or(0));
         let group = (at(0) << 16) | (at(1) << 8) | at(2);
@@ -75,7 +81,6 @@ pub(crate) fn base64(bytes: &[u8]) -> String {
         push(6, chunk.len() > 1);
         push(0, chunk.len() > 2);
     }
-    out
 }
 
 #[cfg(test)]

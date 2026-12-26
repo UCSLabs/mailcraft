@@ -9,6 +9,7 @@ use mailcraft_model::{AccountKind, Id, Mailbox};
 use serde_json::json;
 
 use crate::Session;
+use crate::cmd::mail::check_again::OriginalMissing;
 use crate::cmd::{graph_down, imap_again};
 
 const SIGNED: &[u8] = b"From: Ada <ada@example.org>\r\nTo: avery@example.org\r\nSubject: Signed\r\nMessage-ID: <ca-1@example.org>\r\n\
@@ -237,12 +238,38 @@ fn a_message_a_part_was_removed_from_is_never_checked_again() {
     assert!(back.parts_removed);
 }
 
+/// A mailbox kept in a file stores its originals on disk: whatever they come to, one more is
+/// kept (#2936). One dropped before for want of room is recovered.
 #[test]
-fn past_the_mailboxs_cap_an_original_isnt_kept_and_can_be_checked_again_later() {
+fn a_mailbox_kept_on_disk_keeps_originals_whatever_they_come_to() {
+    let (mut s, id) = read_before(AccountKind::Imap, SIGNED);
+    s.path = Some("mailbox.mailcraft".into());
+    let folder = s.mailbox.message(id).unwrap().folder;
+    let many = mailcraft_model::ContentRef { sha256: [7; 32], len: 64 << 30 };
+    let original = Some(mailcraft_model::Original { data: std::sync::Arc::default(), kept: Some(many) });
+    s.mailbox.add_message(mailcraft_model::Message { folder, original, ..Default::default() }).unwrap();
+    // As an earlier build left it: its bytes came, and the mailbox had no room for them.
+    s.mailbox.message_mut(id).unwrap().original_no_room = SIGNED.len() as u64;
+    assert_eq!(s.original_missing(id), OriginalMissing::CheckAgain);
+    s.run("mail.checkAgain", &json!({"id": id})).unwrap();
+    imap_again::take_again(&mut s.mailbox, id, mailcraft_mime_model::parse_fetched(SIGNED));
+    let m = s.mailbox.message(id).unwrap();
+    assert!(m.original_bytes() == Some(SIGNED) && m.original_no_room == 0);
+    // New mail, too.
+    let mut read = mailcraft_mime_model::parse_fetched(SIGNED);
+    read.folder = folder;
+    let new = s.mailbox.add_message(read).unwrap();
+    assert!(s.mailbox.message(new).unwrap().has_original());
+}
+
+/// Where originals are only in memory (no mailbox file; the browser) their total is limited.
+/// Check again isn't offered while it couldn't keep what it downloads, and is once it could.
+#[test]
+fn in_memory_an_original_past_the_limit_isnt_kept_and_can_be_checked_again_later() {
     let (mut s, id) = read_before(AccountKind::Imap, SIGNED);
     // Another message names a whole cap's worth of originals.
     let folder = s.mailbox.message(id).unwrap().folder;
-    let full = mailcraft_model::ContentRef { sha256: [7; 32], len: mailcraft_model::MAX_ORIGINALS };
+    let full = mailcraft_model::ContentRef { sha256: [7; 32], len: mailcraft_model::MAX_ORIGINALS_IN_MEMORY };
     let original = Some(mailcraft_model::Original { data: std::sync::Arc::default(), kept: Some(full) });
     let other = s.mailbox.add_message(mailcraft_model::Message { folder, original, ..Default::default() }).unwrap();
     assert!(s.mailbox.message(other).unwrap().has_original());
@@ -254,6 +281,11 @@ fn past_the_mailboxs_cap_an_original_isnt_kept_and_can_be_checked_again_later() 
     read.folder = folder;
     let new = s.mailbox.add_message(read).unwrap();
     assert!(s.mailbox.message(new).unwrap().original.is_none());
+    for full in [id, new] {
+        assert_eq!(s.original_missing(full), OriginalMissing::NoRoom);
+        assert!(s.run("mail.checkAgain", &json!({"id": full})).unwrap_err().to_string().contains("no room in memory"));
+    }
+    assert!(!s.enabled("mail.checkAgain"));
     // Once there is room, Check again fetches it.
     s.mailbox.message_mut(other).unwrap().original = None;
     assert!(s.enabled("mail.checkAgain"));
@@ -301,9 +333,10 @@ fn an_original_taken_again_counts_only_what_it_adds() {
     let (mut s, id) = read_before(AccountKind::Imap, SIGNED);
     s.mailbox.message_mut(id).unwrap().original = mailcraft_model::Original::new(SIGNED.to_vec());
     let folder = s.mailbox.message(id).unwrap().folder;
-    let rest = mailcraft_model::ContentRef { sha256: [7; 32], len: mailcraft_model::MAX_ORIGINALS - SIGNED.len() as u64 };
+    let rest = mailcraft_model::ContentRef { sha256: [7; 32], len: mailcraft_model::MAX_ORIGINALS_IN_MEMORY - SIGNED.len() as u64 };
     let original = Some(mailcraft_model::Original { data: std::sync::Arc::default(), kept: Some(rest) });
     s.mailbox.add_message(mailcraft_model::Message { folder, original, ..Default::default() }).unwrap();
+    s.mailbox.originals_limit.0 = Some(mailcraft_model::MAX_ORIGINALS_IN_MEMORY);
     assert!(!s.mailbox.room_for_original(1));
     // Downloaded again (#650), the same bytes come: the mailbox holds no more than before.
     s.mailbox.message_mut(id).unwrap().refetch = true;
@@ -428,6 +461,56 @@ fn check_again_on_text_read_wrongly_on_disk_takes_the_text_too() {
     assert_eq!(m.original_bytes(), Some(SIGNED));
     assert_eq!(m.body.text.trim(), "Signed text.");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A server whose copy isn't a whole signed message (one put there from its parts) brings none:
+/// asked once, and never offered again, whichever way the message is fetched.
+#[test]
+fn a_server_without_the_bytes_is_asked_once() {
+    let parts: &[u8] = b"From: Ada <ada@example.org>\r\nSubject: Signed\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
+--b\r\nContent-Type: text/plain\r\n\r\nSigned text.\r\n--b\r\nContent-Type: application/pkcs7-signature; name=\"smime.p7s\"\r\n\r\nx\r\n--b--\r\n";
+    for kind in [AccountKind::Imap, AccountKind::Exchange, AccountKind::Microsoft, AccountKind::Jmap] {
+        let (mut s, id) = read_before(kind, SIGNED);
+        let account = s.mailbox.message(id).unwrap().account;
+        assert_eq!(s.original_missing(id), OriginalMissing::CheckAgain, "{kind:?}");
+        s.run("mail.checkAgain", &json!({"id": id})).unwrap();
+        assert_eq!(s.original_missing(id), OriginalMissing::Coming, "{kind:?}");
+        if kind == AccountKind::Imap {
+            imap_again::take_again(&mut s.mailbox, id, mailcraft_mime_model::parse_fetched(parts));
+        } else {
+            assert!(graph_down::take_fetched(&mut s.mailbox, &mut Default::default(), account, "AAkA1", parts));
+        }
+        assert_eq!(s.original_missing(id), OriginalMissing::NotThere, "{kind:?}");
+        assert!(!s.enabled("mail.checkAgain"), "{kind:?}");
+        assert!(s.run("mail.checkAgain", &json!({"id": id})).is_err(), "{kind:?}");
+        // One that comes so from the start is known to have none, without asking.
+        let (mut s, id) = read_before(kind, SIGNED);
+        let (uid, server) = (s.mailbox.message(id).unwrap().uid, s.mailbox.message(id).unwrap().server.clone());
+        let folder = s.mailbox.message(id).unwrap().folder;
+        let new = s.mailbox.add_message(mailcraft_model::Message { folder, uid, server, ..mailcraft_mime_model::parse_fetched(parts) }).unwrap();
+        assert_eq!(s.original_missing(new), OriginalMissing::NotThere, "{kind:?}");
+        // The bytes do come after all: nothing says any more that its server hasn't them.
+        imap_again::take_again(&mut s.mailbox, new, mailcraft_mime_model::parse_fetched(SIGNED));
+        let m = s.mailbox.message(new).unwrap();
+        assert!(m.has_original() && !m.original_asked, "{kind:?}");
+    }
+}
+
+/// The refusal is the true one for a message that isn't here whole, or is on its way elsewhere.
+#[test]
+fn why_a_message_isnt_checked_again_is_the_true_reason() {
+    let (mut s, id) = read_before(AccountKind::Exchange, SIGNED);
+    s.mailbox.message_mut(id).unwrap().unfetched = true;
+    assert_eq!(s.original_missing(id), OriginalMissing::NotWhole);
+    let m = s.mailbox.message_mut(id).unwrap();
+    m.unfetched = false;
+    m.moving_out = Some(mailcraft_model::sync::MovingOut { id: "AAkB1".into(), account: 99, ..Default::default() });
+    assert_eq!(s.original_missing(id), OriginalMissing::Moving);
+    let (mut s, id) = read_before(AccountKind::Exchange, SIGNED);
+    s.run("mail.removeAttachment", &json!({"id": id, "index": 0})).unwrap();
+    assert_eq!(s.original_missing(id), OriginalMissing::PartRemoved);
+    let (s, id) = read_before(AccountKind::Local, SIGNED);
+    assert_eq!(s.original_missing(id), OriginalMissing::NoServer);
 }
 
 /// #3139: a message read before the mark was kept has it once it is read again from its server, and

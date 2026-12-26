@@ -14,14 +14,21 @@ use crate::Message;
 use crate::header::{self, Headers, parse_params};
 use crate::{PLACE_HEADER, parse, transfer};
 
-/// The most bytes of the original a Digitally signed or Encrypted message keeps (#30): a
-/// larger one is read as any other message.
-pub const MAX_ORIGINAL: usize = 64 << 20;
+/// The largest message, in bytes as it came, whose original is kept when it is Digitally signed
+/// or Encrypted (#30): a larger one is read as any other message. As large as the largest any
+/// account downloads (`mailcraft_model::sync::MAX_DOWNLOADED_MESSAGE`, which this crate can't
+/// name: `mailcraft-mime-model` doesn't build when the two differ).
+pub const MAX_FETCHED: usize = 160 << 20;
 
-/// Most bytes of a text looked through for OpenPGP armour.
+/// The most bytes of an original kept: a message of [`MAX_FETCHED`] in CRLF lines, which are at
+/// most twice as many bytes (every byte a bare LF).
+pub const MAX_ORIGINAL: usize = 2 * MAX_FETCHED;
+
+/// Within how many bytes of a text OpenPGP armour begins, for the text to be taken for one.
 pub const MAX_ARMOUR_SCAN: usize = 4 << 20;
 
-/// Whether `text` holds a whole piece of OpenPGP armour in its first [`MAX_ARMOUR_SCAN`] bytes,
+/// Whether `text` holds a whole piece of OpenPGP armour that begins in its first
+/// [`MAX_ARMOUR_SCAN`] bytes (it may be as long as the text is, a message of many megabytes),
 /// each line of it a line of its own: `-----BEGIN PGP MESSAGE-----` and, after it,
 /// `-----END PGP MESSAGE-----`; or `-----BEGIN PGP SIGNED MESSAGE-----`, then
 /// `-----BEGIN PGP SIGNATURE-----`, then `-----END PGP SIGNATURE-----`. What a message must hold
@@ -29,10 +36,15 @@ pub const MAX_ARMOUR_SCAN: usize = 4 << 20;
 pub(crate) fn has_armour_block(text: &[u8]) -> bool {
     const MESSAGE: [&[u8]; 2] = [b"-----BEGIN PGP MESSAGE-----", b"-----END PGP MESSAGE-----"];
     const SIGNED: [&[u8]; 3] = [b"-----BEGIN PGP SIGNED MESSAGE-----", b"-----BEGIN PGP SIGNATURE-----", b"-----END PGP SIGNATURE-----"];
-    let text = text.get(..MAX_ARMOUR_SCAN).unwrap_or(text);
-    // How far into each sequence the lines so far have come.
+    // How far into each sequence the lines so far have come, and how far into the text.
     let (mut message, mut signed) = (0usize, 0usize);
+    let mut at = 0usize;
     for line in text.split(|b| *b == b'\n') {
+        // (Nothing has begun where it may: the rest isn't looked through.)
+        if message == 0 && signed == 0 && at >= MAX_ARMOUR_SCAN {
+            return false;
+        }
+        at = at.saturating_add(line.len()).saturating_add(1);
         let line = line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line);
         let end = line.iter().rposition(|b| !matches!(b, b' ' | b'\t' | b'\r')).map_or(0, |i| i.saturating_add(1));
         let line = line.get(..end).unwrap_or_default();
@@ -207,15 +219,14 @@ fn canonical(bytes: &[u8]) -> Vec<u8> {
 
 /// [`parse()`] for a message as its server or a file gave it: a Digitally signed or Encrypted
 /// one ([`protection`]) keeps the bytes it came as ([`Message::original`]), in CRLF lines
-/// ([`canonical`]), up to [`MAX_ORIGINAL`]; any other is read exactly as
+/// ([`canonical`]), when it is at most [`MAX_FETCHED`] bytes; any other is read exactly as
 /// [`parse()`] reads it. The line of MailCraft's own that a copy put on a server carries first
 /// ([`PLACE_HEADER`]) is not kept.
 pub fn parse_fetched(bytes: &[u8]) -> Message {
     let mut message = parse(bytes);
-    // (Measured in CRLF lines before anything is made of it: no more than the cap is ever held.)
-    let bare = bytes.windows(2).filter(|w| matches!(w, [before, b'\n'] if *before != b'\r')).count();
-    let bare = bare.saturating_add(usize::from(bytes.first() == Some(&b'\n')));
-    if bytes.len().saturating_add(bare) <= MAX_ORIGINAL && is_protected(bytes) {
+    // (Measured before anything is made of it: in CRLF lines it is at most twice as large,
+    // [`MAX_ORIGINAL`].)
+    if bytes.len() <= MAX_FETCHED && is_protected(bytes) {
         message.original = Some(Arc::new(canonical(without_place(bytes)))).filter(|o| !o.is_empty());
     }
     message

@@ -650,6 +650,22 @@ pub struct GraphFetchRequest {
     pub most_total: u64,
 }
 
+/// The largest message of a Microsoft account that is downloaded whole, in bytes: the host's own
+/// cap ([`GraphFetchRequest::most_bytes`] of 0), over Microsoft's own limit of 150 MB. A larger one
+/// is too large to download, and is said to be larger than this.
+pub const MAX_GRAPH_MESSAGE: usize = 160 * 1024 * 1024;
+
+/// The largest message any account downloads whole, in bytes as it comes: the largest of the caps
+/// of the kinds of account ([`MAX_GRAPH_MESSAGE`], [`MAX_EWS_MESSAGE`], [`crate::MAX_IMAP_MESSAGE`];
+/// JMAP's, which is the engine's and its host's, is checked against this where it is). What a
+/// Digitally signed or Encrypted message came as is kept, checked and opened up to this
+/// ([`crate::MAX_ORIGINAL`]), so that one that came down whole is never too large to check or open.
+pub const MAX_DOWNLOADED_MESSAGE: usize = {
+    let exchange_or_graph = if MAX_EWS_MESSAGE > MAX_GRAPH_MESSAGE { MAX_EWS_MESSAGE } else { MAX_GRAPH_MESSAGE };
+    let imap = crate::MAX_IMAP_MESSAGE as usize;
+    if imap > exchange_or_graph { imap } else { exchange_or_graph }
+};
+
 /// What fetching brought: each message's MIME as it came, and what the server no longer has.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

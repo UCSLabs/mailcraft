@@ -73,6 +73,8 @@ fn a_message_read_before_looks_protected_by_its_parts_or_its_text() {
         ("signature.asc", "application/pgp-signature"),
         ("", "application/pgp-encrypted"),
         ("SMIME.P7S", "application/octet-stream"),
+        ("signature.asc", "text/plain"),
+        ("encrypted.asc", "application/octet-stream"),
     ] {
         assert!(is_protection_part(mime, name), "{name} {mime}");
         assert!(Message { attachments: vec![file(name, mime)], ..Default::default() }.looks_protected());
@@ -157,22 +159,63 @@ fn the_running_total_of_originals_follows_every_change() {
 }
 
 #[test]
-fn a_mailbox_keeps_originals_within_its_cap() {
+fn a_mailbox_with_no_limit_keeps_every_original() {
     let mut mb = crate::Mailbox::with_local_account("Avery", "avery@example.org");
     let inbox = mb.inbox().unwrap();
-    assert!(mb.room_for_original(crate::MAX_ORIGINALS));
-    assert!(!mb.room_for_original(crate::MAX_ORIGINALS + 1));
+    assert_eq!(mb.originals_limit.0, None, "none unless one is set");
+    let big = ContentRef { sha256: [1; 32], len: 8 << 40 };
+    mb.add_message(Message { folder: inbox, original: Some(Original { data: Arc::default(), kept: Some(big) }), ..Default::default() }).unwrap();
+    assert!(mb.room_for_original(crate::MAX_ORIGINAL as u64));
+    let next = mb.add_message(Message { folder: inbox, original: Original::new(vec![b'x'; 11]), ..Default::default() }).unwrap();
+    assert!(mb.message(next).unwrap().has_original());
+}
+
+/// One that says it had no room says so only while there is none.
+#[test]
+fn a_mailbox_keeps_originals_within_its_limit() {
+    let mut mb = crate::Mailbox::with_local_account("Avery", "avery@example.org");
+    let inbox = mb.inbox().unwrap();
+    let limit = crate::MAX_ORIGINALS_IN_MEMORY;
+    mb.originals_limit.0 = Some(limit);
+    assert!(mb.room_for_original(limit));
+    assert!(!mb.room_for_original(limit + 1));
     // Originals named on disk count with their length, without their bytes in memory.
-    let big = ContentRef { sha256: [1; 32], len: crate::MAX_ORIGINALS - 10 };
+    let big = ContentRef { sha256: [1; 32], len: limit - 10 };
     let first = Message { folder: inbox, original: Some(Original { data: Arc::default(), kept: Some(big) }), ..Default::default() };
     let first = mb.add_message(first).unwrap();
     assert!(mb.message(first).unwrap().has_original());
     // One more past the cap is kept without its original; one that fits, with it.
     let over = mb.add_message(Message { folder: inbox, original: Original::new(vec![b'x'; 11]), ..Default::default() }).unwrap();
-    assert!(mb.message(over).unwrap().original.is_none());
+    let m = mb.message(over).unwrap();
+    assert!(m.original.is_none() && m.original_no_room == 11 && mb.no_room_for_original_of(m));
     // But one kept Encrypted, whose bytes are all it holds, is refused (CodeRabbit on #1116).
     let sealed = Message { folder: inbox, original: Original::new(vec![b'x'; 11]), sealed_draft: true, ..Default::default() };
     assert!(mb.add_message(sealed).is_err());
     let fits = mb.add_message(Message { folder: inbox, original: Original::new(vec![b'x'; 10]), ..Default::default() }).unwrap();
     assert!(mb.message(fits).unwrap().has_original());
+    // Room again: for a caller that only looks, too, whatever changed since the total was last asked for.
+    mb.message_mut(first).unwrap().original = None;
+    assert_eq!(mb.messages.originals_size_now(), 10);
+    assert!(!mb.no_room_for_original_of(mb.message(over).unwrap()));
+    assert_eq!(mb.messages.originals_size(), 10);
+}
+
+/// A build that kept nothing over 64 MB wrote `originalAsked` of a message whose bytes had come
+/// and were too many: what it says isn't read, and what this build says is kept with the mailbox.
+#[test]
+fn what_an_earlier_build_said_of_a_servers_copy_is_not_taken() {
+    let back: Message = serde_json::from_str(r#"{"id": 7, "originalAsked": true}"#).unwrap();
+    assert!(!back.original_asked);
+    let told = Message { original_asked: true, ..Default::default() };
+    let back: Message = serde_json::from_str(&serde_json::to_string(&told).unwrap()).unwrap();
+    assert!(back.original_asked);
+}
+
+/// The cap follows from what the kinds of account download, whichever is the largest.
+#[test]
+fn an_original_is_kept_of_any_message_that_is_downloaded() {
+    use crate::sync::{MAX_DOWNLOADED_MESSAGE, MAX_EWS_MESSAGE, MAX_GRAPH_MESSAGE};
+    assert!([MAX_EWS_MESSAGE, MAX_GRAPH_MESSAGE, crate::MAX_IMAP_MESSAGE as usize].into_iter().all(|most| most <= MAX_DOWNLOADED_MESSAGE));
+    // In CRLF lines, whatever it came in.
+    assert_eq!(MAX_ORIGINAL, 2 * MAX_DOWNLOADED_MESSAGE);
 }
