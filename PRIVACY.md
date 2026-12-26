@@ -203,13 +203,21 @@ computer, for you, and for nothing else:
 - reading the calendar of a Microsoft 365 group (`Group.Read.All`), only once you open one by its address:
   Microsoft has no permission for a group's calendar alone, and this one would let a program read more of your
   organisation's groups. MailCraft reads the calendar of the group you opened with it, and changes nothing;
+- writing to the calendars of the Microsoft 365 groups you opened and are a member of
+  (`Group.ReadWrite.All`, which Microsoft has nothing narrower for): the events you add, change or
+  delete in such a calendar go to that group's calendar, and nothing else of a group is changed;
+- checking that you are a member of those groups (`User.Read`): MailCraft asks Microsoft which of
+  the groups you opened you belong to before anything is written to one, and uses it for nothing
+  else;
 - signing a work or school account out everywhere (`User.RevokeSessions.All`), only if you choose that when you
   remove the account: it ends every sign-in of that account, in every program and on every device;
 - keeping you signed in (a refresh token, stored as described above).
 
-All of these but the Favorites, a group's calendar and signing out everywhere are on the page of a sign-in, so that you are asked once. When
-Microsoft's page won't have them all, it is asked again: a personal account is never asked for the
-shared mailboxes and calendars (it has none); a page that won't have some of the permissions is asked
+All of these but the Favorites, reading groups (`Group.Read.All`) and signing out everywhere are on
+the page of a sign-in, so that you are asked once (the groups' two, `Group.ReadWrite.All` and
+`User.Read`, only for a work or school account, and not in the phone apps). When Microsoft's page
+won't have them all, it is asked again: a personal account is never asked for the shared mailboxes
+and calendars, nor for the groups' (it has none); a page that won't have some of the permissions is asked
 again without the shared mailboxes' and calendars', then without the to-dos' and the settings' too; an
 organisation that makes an administrator approve some, or an owner who says no on the page, is not
 asked again for a bit less, only (for an administrator's approval) once more for what mail alone needs,
@@ -217,6 +225,11 @@ so that signing in for mail never waits on the rest.
 The Favorites' two (`MailboxConfigItem.Read`, `Mail.ReadBasic`) are asked for by themselves, only
 when you ask for them, because an organisation may need an administrator to approve them.
 So are `Group.Read.All` and `User.RevokeSessions.All`, for the same reason; mail never waits for either.
+Your organisation may need its administrator to approve `Group.ReadWrite.All` too: a sign-in's page
+that is refused for that is asked once more without the groups' two, so that nothing else waits on
+them. Until they are approved, and for a group you aren't a member of, a group's calendar can only be
+read (without `Group.Read.All` it waits on your list, unread), and changes you made in it wait on this
+computer, sent nowhere, until it can be changed again.
 
 An account that signed in before MailCraft asked for all of this on one page is asked by the
 program, when it first needs one it doesn't have, in one question ("Keep in Step with Outlook", or

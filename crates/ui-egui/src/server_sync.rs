@@ -8,7 +8,9 @@
 //!
 //! A new sign-in's page asks for what all of those take (`Tasks.ReadWrite`,
 //! `MailboxSettings.ReadWrite`, `Mail.ReadWrite.Shared`, `Mail.Send.Shared`,
-//! `Calendars.ReadWrite.Shared`) beside the rest, and none of them is asked for by itself. An
+//! `Calendars.ReadWrite.Shared`, and for a work or school account `Group.ReadWrite.All` and
+//! `User.Read` for the calendars of Microsoft 365 groups, #2353) beside the rest, and none of them
+//! is asked for by itself. An
 //! account that signed in before is asked once, by the window, when the first of them finds its
 //! sign-in doesn't cover it: one question, then one page of Microsoft's for all of it
 //! (`ui.allowSync`, `mailcraft_net::oauth::sign_in_for_sync`; Microsoft shows only what wasn't

@@ -1,0 +1,1 @@
+| 2026-12-21 | #2353: a Microsoft 365 group's calendar opened by address can be changed by a member of the group, with `Group.ReadWrite.All` and `User.Read` on a work or school account's sign-in page |

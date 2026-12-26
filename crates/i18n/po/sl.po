@@ -606,6 +606,12 @@ msgstr "Digitalni podpis kaže, da je sporočilo z računa {account} prišlo od 
 msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "Pošte računa JMAP še ni mogoče odložiti."
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A Microsoft 365 group's calendar takes no answers: answer the meeting in your own calendar."
+msgstr "Koledar skupine Microsoft 365 ne sprejema odgovorov: na sestanek odgovorite v svojem koledarju."
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
@@ -21226,6 +21232,12 @@ msgstr "Povezava računa GNOME je spremenjena. Odstranite ga iz MailCrafta in ga
 #, fuzzy
 msgid "The GNOME account is unavailable."
 msgstr "Račun GNOME ni na voljo."
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The Microsoft 365 group's calendar \"{name}\" can only be read for now, for one of these reasons: this account's sign-in doesn't cover changing groups yet (Group.ReadWrite.All, asked for when you sign in; your organisation may need its administrator to approve it, or a further step of signing in first), this account isn't a member of the group, or whether it is couldn't be checked just now. It is checked again with the next look at the calendars."
+msgstr "Koledar »{name}« skupine Microsoft 365 je zaenkrat samo za branje, iz enega od teh razlogov: prijava tega računa še ne zajema spreminjanja skupin (Group.ReadWrite.All, ki se zahteva ob prijavi; vaša organizacija bo morda potrebovala odobritev svojega skrbnika ali najprej dodaten korak prijave), ta račun ni član skupine ali pa zdaj ni bilo mogoče preveriti, ali je. To se znova preveri ob naslednjem branju koledarjev."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

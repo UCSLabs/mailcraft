@@ -4,7 +4,9 @@
 //! shared mailboxes' and the shared calendars' permissions beside the rest; nothing asks for one of
 //! them by itself any more; a page that won't have them is asked again without them; and the one
 //! page an older sign-in is put (`sign_in_for_sync`) asks for them too, but never for a personal
-//! account, and never past an administrator's no. Nothing here leaves this machine.
+//! account, and never past an administrator's no. Changing the calendars of Microsoft 365 groups
+//! (#2353) is on a work or school account's pages too, and a page refused for an administrator is
+//! asked once more without it, so that nothing else waits on it. Nothing here leaves this machine.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -25,7 +27,10 @@ const SHARED_CALENDARS: &str = "https://graph.microsoft.com/Calendars.ReadWrite.
 const TASKS: &str = "https://graph.microsoft.com/Tasks.ReadWrite";
 const SETTINGS_WRITE: &str = "https://graph.microsoft.com/MailboxSettings.ReadWrite";
 const FAVORITES: [&str; 2] = ["https://graph.microsoft.com/MailboxConfigItem.Read", "https://graph.microsoft.com/Mail.ReadBasic"];
-const GROUPS: &str = "https://graph.microsoft.com/Group.Read.All";
+/// Reading groups: asked for by itself, never on a page.
+const GROUPS_READ: &str = "https://graph.microsoft.com/Group.Read.All";
+/// Changing the groups' calendars and checking that the owner is a member: on the page (#2353).
+const GROUPS_CHANGE: [&str; 2] = ["https://graph.microsoft.com/Group.ReadWrite.All", "https://graph.microsoft.com/User.Read"];
 
 fn oauth() -> OAuth {
     OAuth { provider: OAuthProvider::Microsoft, client_id: "client-1".into(), ..Default::default() }
@@ -81,18 +86,18 @@ const ADMIN_ONLY: &str = "error=access_denied&error_description=AADSTS90094%3A+A
 fn a_sign_ins_page_asks_for_every_permission_an_owner_can_give_but_the_favorites() {
     for resource in [Resource::Mail, Resource::Graph, Resource::GraphMail] {
         let page = Endpoints::for_resource(&oauth(), resource);
-        for permission in [SHARED_MAIL, SHARED_SEND, SHARED_CALENDARS, TASKS, SETTINGS_WRITE] {
+        for permission in [SHARED_MAIL, SHARED_SEND, SHARED_CALENDARS, TASKS, SETTINGS_WRITE].into_iter().chain(GROUPS_CHANGE) {
             assert!(has(&page.consent, permission), "{resource:?} misses {permission}: {}", page.consent);
         }
         let asked = format!("{} {} {} {}", page.scope, page.consent, page.fewer, page.lesser);
-        for permission in FAVORITES {
+        for permission in FAVORITES.into_iter().chain([GROUPS_READ]) {
             assert!(!has(&asked, permission), "{resource:?}: {asked}");
         }
         // What a page that won't have all of it is asked again for: first without the shared
-        // mailboxes' and calendars' (a personal account has no such permissions), then what was
-        // asked before any of the extras.
-        let without_shared: BTreeSet<String> =
-            words(&page.consent).into_iter().filter(|p| ![SHARED_MAIL, SHARED_SEND, SHARED_CALENDARS].contains(&p.as_str())).collect();
+        // mailboxes' and calendars' and the groups' (a personal account has no such permissions),
+        // then what was asked before any of the extras.
+        let theirs = [SHARED_MAIL, SHARED_SEND, SHARED_CALENDARS].into_iter().chain(GROUPS_CHANGE).collect::<Vec<_>>();
+        let without_shared: BTreeSet<String> = words(&page.consent).into_iter().filter(|p| !theirs.contains(&p.as_str())).collect();
         assert_eq!(words(&page.fewer), without_shared, "{resource:?}");
         assert!(has(&page.fewer, TASKS) && has(&page.fewer, SETTINGS_WRITE), "{resource:?}");
         assert!(!page.lesser.contains("Shared") && !has(&page.lesser, TASKS) && !has(&page.lesser, SETTINGS_WRITE), "{resource:?}");
@@ -107,6 +112,8 @@ fn the_phones_page_asks_for_the_shared_mailboxes_it_reads_and_nothing_it_keeps_n
         let page = Endpoints::for_resource_without_sync(&oauth(), resource);
         assert!(has(&page.consent, SHARED_MAIL) && has(&page.consent, SHARED_SEND), "{resource:?}: {}", page.consent);
         assert!(!has(&page.consent, SHARED_CALENDARS) && !has(&page.consent, TASKS) && !has(&page.consent, SETTINGS_WRITE), "{}", page.consent);
+        // Nor does it read any group's calendar.
+        assert!(!page.consent.contains("Group.") && !page.consent.contains("User.Read"), "{}", page.consent);
         // Refused, it is asked again for what it asked before.
         assert!(page.fewer.is_empty() && !page.lesser.is_empty() && !page.lesser.contains("Shared"), "{page:?}");
     }
@@ -126,7 +133,7 @@ fn one_approval_is_exactly_what_the_pages_ask_the_favorites_reading_groups_and_e
     }
     asked.extend(FAVORITES.iter().map(|p| p.to_string()));
     // (Reading groups, for the calendars of Microsoft 365 groups: a job asks for it by itself.)
-    asked.insert(GROUPS.to_string());
+    asked.insert(GROUPS_READ.to_string());
     // (Ending every session, which only an administrator can allow: asked for on its own page.)
     asked.insert(MICROSOFT_GRAPH_END_SESSIONS.to_string());
     assert_eq!(words(&admin_scope()), asked);
@@ -159,13 +166,14 @@ fn a_personal_accounts_first_page_has_no_shared_permissions_and_is_the_only_one(
     let pages = pages.lock().unwrap().clone();
     assert_eq!(pages.len(), 1, "{pages:?}");
     assert!(!pages[0].contains("Shared") && has(&pages[0], TASKS) && has(&pages[0], SETTINGS_WRITE), "{}", pages[0]);
+    // Nor has it Microsoft 365 groups: never asked for changing them.
+    assert!(!pages[0].contains("Group.") && !pages[0].contains("User.Read"), "{}", pages[0]);
 }
 
 #[test]
 fn an_organisation_that_wants_an_administrator_for_the_new_permissions_still_signs_in_with_what_it_had() {
-    // The page with everything is refused for an administrator: there is no asking again for a bit
-    // less in between, only once more for what was asked before #661, which an administrator
-    // approved long ago, so that signing in to mail never waits on the rest.
+    // The page with everything is refused for an administrator: it is asked once more without
+    // changing groups (#2353), which an administrator approves, and with all the rest.
     let server = FakeHttp::answering(json_answer("200 OK", TOKENS));
     let (back, open, pages) = answering(&[ADMIN_ONLY, YES]);
     let page = at(&server, Endpoints::for_resource(&oauth(), Resource::GraphMail));
@@ -173,12 +181,22 @@ fn an_organisation_that_wants_an_administrator_for_the_new_permissions_still_sig
     assert!(got.is_ok(), "{got:?}");
     let pages = pages.lock().unwrap().clone();
     assert_eq!(pages.len(), 2, "{pages:?}");
-    assert!(has(&pages[0], SHARED_SEND) && has(&pages[0], TASKS) && !has(&pages[1], SHARED_SEND) && !has(&pages[1], TASKS), "{pages:?}");
+    assert!(GROUPS_CHANGE.iter().all(|p| has(&pages[0], p) && !has(&pages[1], p)), "{pages:?}");
+    assert!(has(&pages[1], SHARED_SEND) && has(&pages[1], TASKS), "nothing else is given up for the groups: {}", pages[1]);
+    // Refused for an administrator without them too: there is no asking again for a bit less in
+    // between, only once more for what was asked before #661, which an administrator approved long
+    // ago, so that signing in to mail never waits on the rest.
+    let (back, open, pages) = answering(&[ADMIN_ONLY, ADMIN_ONLY, YES]);
+    let got = sign_in_refused_via(&page, &oauth(), "ada@example.org", &*open, &AtomicBool::new(false), PATIENCE, &via(&*back));
+    assert!(got.is_ok(), "{got:?}");
+    let pages = pages.lock().unwrap().clone();
+    assert_eq!(pages.len(), 3, "{pages:?}");
+    assert!(!has(&pages[2], SHARED_SEND) && !has(&pages[2], TASKS), "{pages:?}");
     // An administrator even for that: the sign-in says so (the approval help comes up).
     let (back, open, pages) = answering(&[ADMIN_ONLY]);
     let got = sign_in_refused_via(&page, &oauth(), "ada@example.org", &*open, &AtomicBool::new(false), PATIENCE, &via(&*back));
     assert_eq!(got.map_err(|refused| refused.policy).err(), Some(Policy::Approval));
-    assert_eq!(pages.lock().unwrap().len(), 2);
+    assert_eq!(pages.lock().unwrap().len(), 3);
     // The owner's own no on the page (Cancel) is one page, and no more.
     let (back, open, pages) = answering(&["error=access_denied&error_description=AADSTS65004%3A+User+declined+to+consent.", YES]);
     let got = sign_in_refused_via(&page, &oauth(), "ada@example.org", &*open, &AtomicBool::new(false), PATIENCE, &via(&*back));
@@ -200,7 +218,7 @@ fn the_one_page_for_an_older_sign_in_asks_for_the_shared_permissions_too_but_not
         ] {
             let settings = OAuth { directory, tenant: tenant.into(), ..oauth() };
             let page = sync_endpoints(&settings, email, mail_write);
-            for permission in [SHARED_MAIL, SHARED_SEND, SHARED_CALENDARS] {
+            for permission in [SHARED_MAIL, SHARED_SEND, SHARED_CALENDARS].into_iter().chain(GROUPS_CHANGE) {
                 assert_eq!(has(&page.consent, permission), shared, "{directory:?}: {}", page.consent);
                 // The tokens are never for them: a shared mailbox's job asks for its own.
                 assert!(!has(&page.scope, permission));
@@ -237,13 +255,22 @@ fn the_one_page_is_asked_again_without_the_shared_permissions_only_when_they_can
     let pages = pages.lock().unwrap().clone();
     assert_eq!(pages.len(), 3, "{pages:?}");
     assert!(has(&pages[2], SHARED_MAIL) && has(&pages[2], SHARED_SEND) && !has(&pages[2], TASKS) && !has(&pages[2], SETTINGS_WRITE), "{}", pages[2]);
-    // An administrator has to approve: said as such, and not asked again without them (the
-    // owner is told what to do next; an approval covers all of it).
+    // An administrator has to approve: asked once more without changing groups (#2353), which an
+    // administrator approves, and with the shared ones; given, the shared ones are had.
     let server = FakeHttp::answering(json_answer("200 OK", TOKENS));
     let (back, open, pages) = answering(&[ADMIN_ONLY, YES]);
     let got = sync_page_within(&page(&server), &oauth(), "ada@example.org", &*open, &AtomicBool::new(false), PATIENCE, &via(&*back));
+    assert!(got.as_ref().is_ok_and(|tokens| !tokens.shared_not_given), "{got:?}");
+    let pages = pages.lock().unwrap().clone();
+    assert_eq!(pages.len(), 2, "{pages:?}");
+    assert!(GROUPS_CHANGE.iter().all(|p| has(&pages[0], p) && !has(&pages[1], p)) && has(&pages[1], SHARED_MAIL), "{pages:?}");
+    // An administrator even for that: said as such, and not asked again for less (the owner is
+    // told what to do next; an approval covers all of it).
+    let server = FakeHttp::answering(json_answer("200 OK", TOKENS));
+    let (back, open, pages) = answering(&[ADMIN_ONLY]);
+    let got = sync_page_within(&page(&server), &oauth(), "ada@example.org", &*open, &AtomicBool::new(false), PATIENCE, &via(&*back));
     assert_eq!(got, Err(FavoritesRefusal::Approval));
-    assert_eq!(pages.lock().unwrap().len(), 1);
+    assert_eq!(pages.lock().unwrap().len(), 2);
     assert_eq!(server.asked(), 0);
     // The owner's own no: the answer, nothing asked again.
     let server = FakeHttp::answering(json_answer("200 OK", TOKENS));

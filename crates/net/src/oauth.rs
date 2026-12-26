@@ -218,8 +218,26 @@ const MICROSOFT_GRAPH_SHARED_CONTACTS: &str = "https://graph.microsoft.com/Conta
 /// organisation's administrator consents to, so it is **not** on the page of a sign-in, which must
 /// never wait on an administrator: a calendar job with a group's calendar to read asks for a token
 /// with it by itself ([`refresh_graph_group_calendars`]), and nothing of the group is read without
-/// one. Never written with it.
+/// one.
 const MICROSOFT_GRAPH_GROUPS: &str = "https://graph.microsoft.com/Group.Read.All";
+/// And writing to the calendars of the groups the owner is a member of (#2353):
+/// `Group.ReadWrite.All`, the only permission Graph has for a group's events (it reads too). Put
+/// to a work or school account on the page of a sign-in beside the rest
+/// ([`MICROSOFT_GRAPH_GROUPS_CHANGE`]); a calendar job with the list of calendars or with a group's
+/// events to send asks for a token with it ([`refresh_graph_group_calendars`]).
+const MICROSOFT_GRAPH_GROUPS_WRITE: &str = "https://graph.microsoft.com/Group.ReadWrite.All";
+/// And checking that the owner is a member of those groups (#2353): `User.Read`, the least
+/// permission Graph has for `/me/checkMemberGroups`, asked before anything of a group is changed,
+/// and used for nothing else. Not on the token that only reads groups.
+const MICROSOFT_GRAPH_ME: &str = "https://graph.microsoft.com/User.Read";
+/// What changing the calendars of Microsoft 365 groups takes, as it is put to the owner of a work
+/// or school account on the page of a sign-in and on the one page for an older sign-in (#2353):
+/// [`MICROSOFT_GRAPH_GROUPS_WRITE`] and [`MICROSOFT_GRAPH_ME`]. An organisation's administrator
+/// approves the first, so a page refused for an administrator is asked once more without these two
+/// before anything else is given up ([`without_groups`]): the rest never waits on them. A personal
+/// account has no such groups and is never asked; nor is the phone's page, which reads no group's
+/// calendar.
+const MICROSOFT_GRAPH_GROUPS_CHANGE: &str = "https://graph.microsoft.com/Group.ReadWrite.All https://graph.microsoft.com/User.Read";
 /// Whether the page of an ordinary sign-in also puts the Favorites' permissions to the owner,
 /// so that one page settles everything. **Off**: Microsoft's permissions reference lists
 /// `MailboxConfigItem.Read` as one that takes an administrator's consent in an organisation
@@ -378,14 +396,20 @@ impl Endpoints {
                 };
                 // Every permission an owner can give, on the one page (2026-11-17): keeping the
                 // to-dos, the rules, the automatic replies and the categories in step with the
-                // server (#661), for a host that keeps them; and the shared mailboxes and the
-                // calendars shared with the owner (#70). A page that won't have it all is asked
-                // again without the shared ones (a personal account has none), then for what was
-                // asked before any of it, and then for the tokens alone.
+                // server (#661), for a host that keeps them; the shared mailboxes and the
+                // calendars shared with the owner (#70); and, for a host that keeps them, changing
+                // the calendars of the Microsoft 365 groups he is a member of (#2353). A page that
+                // won't have it all is asked again without the shared ones and the groups' (a
+                // personal account has none), then for what was asked before any of it, and then
+                // for the tokens alone; one refused for an administrator, first without the
+                // groups' ([`MICROSOFT_GRAPH_GROUPS_CHANGE`]).
                 let (fewer, shared) = if sync {
-                    (format!("{plain} {MICROSOFT_GRAPH_TASKS} {MICROSOFT_GRAPH_SETTINGS_WRITE}"), MICROSOFT_GRAPH_SHARED_ALL)
+                    (
+                        format!("{plain} {MICROSOFT_GRAPH_TASKS} {MICROSOFT_GRAPH_SETTINGS_WRITE}"),
+                        format!("{MICROSOFT_GRAPH_SHARED_ALL} {MICROSOFT_GRAPH_GROUPS_CHANGE}"),
+                    )
                 } else {
-                    (plain.clone(), MICROSOFT_GRAPH_SHARED_PHONE)
+                    (plain.clone(), MICROSOFT_GRAPH_SHARED_PHONE.to_string())
                 };
                 // (Microsoft has no shared mailboxes nor calendars for a personal account: its
                 // page is not asked for them, so it is one page and not two.)
@@ -482,9 +506,20 @@ fn with_smtp_send(consent: String, personal: bool, resource: Resource) -> String
     if consent.trim().is_empty() { MICROSOFT_SMTP_SEND.to_string() } else { format!("{consent} {MICROSOFT_SMTP_SEND}") }
 }
 
-/// `consent` without the shared mailboxes' and calendars' permissions.
+/// `consent` without the shared mailboxes' and calendars' permissions, nor the groups' (#2353): a
+/// personal account has none of them.
 fn without_shared(consent: &str) -> String {
-    consent.split(' ').filter(|scope| !MICROSOFT_GRAPH_SHARED_ALL.split(' ').any(|shared| shared == *scope)).collect::<Vec<_>>().join(" ")
+    let theirs = |scope: &&str| MICROSOFT_GRAPH_SHARED_ALL.split(' ').chain(MICROSOFT_GRAPH_GROUPS_CHANGE.split(' ')).any(|shared| shared == *scope);
+    consent.split(' ').filter(|scope| !theirs(scope)).collect::<Vec<_>>().join(" ")
+}
+
+/// `consent` without what changing the groups' calendars takes ([`MICROSOFT_GRAPH_GROUPS_CHANGE`]),
+/// which an organisation's administrator approves (#2353): what a page refused for an
+/// administrator is asked again for, so that the rest never waits on it. `None` when `consent`
+/// doesn't ask for it.
+fn without_groups(consent: &str) -> Option<String> {
+    let groups = |scope: &&str| MICROSOFT_GRAPH_GROUPS_CHANGE.split(' ').any(|group| group == *scope);
+    consent.split(' ').any(|scope| groups(&scope)).then(|| consent.split(' ').filter(|scope| !groups(scope)).collect::<Vec<_>>().join(" "))
 }
 
 /// [`sign_in`] at endpoints other than the provider's usual ones, or asking for something else
@@ -589,8 +624,17 @@ fn sign_in_refused_via(
     patience: Duration,
     via: &RedirectStrategy,
 ) -> Result<Tokens, Refused> {
-    let mut consent = endpoints.consent.trim();
-    let mut outcome = attempt_via(endpoints, consent, oauth, login_hint, open, cancel, patience, via);
+    let mut consent = endpoints.consent.trim().to_string();
+    let mut outcome = attempt_via(endpoints, &consent, oauth, login_hint, open, cancel, patience, via);
+    // An administrator has to approve something of it, and it asked for changing groups, which an
+    // administrator approves (#2353): once more without that, before anything else is given up.
+    if let (Err(refused), Some(ungrouped)) = (&outcome, without_groups(&consent))
+        && refused.policy == Policy::Approval
+    {
+        log::debug!("the sign-in was refused for an administrator; asking again without changing groups");
+        consent = ungrouped;
+        outcome = attempt_via(endpoints, &consent, oauth, login_hint, open, cancel, patience, via);
+    }
     // The page won't have all it was asked for (the provider has no such permission for this
     // kind of account, or it is not the owner's to give, or an administrator has to approve it),
     // and there is less that is known to be had: once more for that, and once more for less.
@@ -611,8 +655,8 @@ fn sign_in_refused_via(
             continue;
         }
         log::debug!("the sign-in was refused for what it asked for; asking again for less");
-        consent = less;
-        outcome = attempt_via(endpoints, consent, oauth, login_hint, open, cancel, patience, via);
+        consent = less.to_string();
+        outcome = attempt_via(endpoints, &consent, oauth, login_hint, open, cancel, patience, via);
     }
     match outcome {
         // The provider won't have what was asked for, and more was asked for than the tokens
@@ -649,9 +693,10 @@ pub enum FavoritesRefusal {
 /// Microsoft Graph's sending, calendar, contacts, mailbox settings and, for an account kept in step
 /// through Graph, its mail; keeping the to-dos, the rules, the automatic replies and the
 /// categories in step; reading and sending from shared mailboxes and reading the calendars shared
-/// with the owner), and what reading the Favorites of Outlook through Graph takes and what
-/// ending every sign-in does, which are the two things still asked for by themselves. Exactly that,
-/// and nothing more.
+/// with the owner; changing the calendars of the Microsoft 365 groups he is a member of, and
+/// checking that membership), and what reading the Favorites of Outlook through Graph, reading
+/// groups and ending every sign-in take, the three things still asked for by themselves. Exactly
+/// that, and nothing more.
 ///
 /// A sign-in asks for no more than is here: a page that asked for one permission an
 /// administrator had not approved would send the owner to find one again.
@@ -671,6 +716,7 @@ fn admin_scope() -> String {
         MICROSOFT_GRAPH_CONTACTS,
         MICROSOFT_GRAPH_SHARED_CONTACTS,
         MICROSOFT_GRAPH_GROUPS,
+        MICROSOFT_GRAPH_GROUPS_CHANGE,
         // (Microsoft lets nobody but an administrator allow it, for any work account.)
         MICROSOFT_GRAPH_END_SESSIONS,
         SIGN_IN_SCOPE,
@@ -1038,25 +1084,31 @@ pub fn refresh_graph_opened_calendars_at(endpoints: &Endpoints, oauth: &OAuth, r
     Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
 }
 
-/// What the tokens for reading the calendars of Microsoft 365 groups are asked for (#2353):
-/// reading groups, and who signs in. Nothing else.
-fn group_calendars_scope() -> String {
-    format!("{MICROSOFT_GRAPH_GROUPS} {SIGN_IN_SCOPE}")
+/// What the tokens for the calendars of Microsoft 365 groups are asked for (#2353): reading
+/// groups, or with `write` what changing their calendars takes (as a sign-in's page asks for it),
+/// and who signs in. Nothing else.
+fn group_calendars_scope(write: bool) -> String {
+    if write { format!("{MICROSOFT_GRAPH_GROUPS_CHANGE} {SIGN_IN_SCOPE}") } else { format!("{MICROSOFT_GRAPH_GROUPS} {SIGN_IN_SCOPE}") }
 }
 
-/// A token for reading the calendars of the Microsoft 365 groups the owner opened by address
-/// (#2353): asked for with `Group.Read.All`, and for nothing less. A sign-in that doesn't cover it
-/// (the organisation's administrator hasn't consented) gets [`NetError::ConsentNeeded`]: the
-/// groups' calendars aren't read, and the job goes on with the rest.
-pub fn refresh_graph_group_calendars(oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
-    refresh_graph_group_calendars_at(&Endpoints::for_resource(oauth, Resource::Graph), oauth, refresh_token)
+/// A token for the calendars of the Microsoft 365 groups the owner opened by address (#2353):
+/// asked for with `Group.Read.All`, which is asked for by itself, or with `write` with
+/// `Group.ReadWrite.All` and `User.Read`, which a sign-in's page asks for; and for nothing less. A
+/// sign-in that doesn't cover it (an older one, or the organisation's administrator hasn't
+/// approved it) gets [`NetError::ConsentNeeded`]: the groups' calendars aren't read (or written),
+/// and the job goes on with the rest.
+pub fn refresh_graph_group_calendars(oauth: &OAuth, refresh_token: &str, write: bool) -> Result<GraphTokens, NetError> {
+    refresh_graph_group_calendars_at(&Endpoints::for_resource(oauth, Resource::Graph), oauth, refresh_token, write)
 }
 
 /// [`refresh_graph_group_calendars`] at endpoints other than the provider's usual ones.
-pub fn refresh_graph_group_calendars_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str) -> Result<GraphTokens, NetError> {
-    let endpoints = Endpoints { scope: group_calendars_scope(), ..endpoints.clone() };
+pub fn refresh_graph_group_calendars_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str, write: bool) -> Result<GraphTokens, NetError> {
+    let endpoints = Endpoints { scope: group_calendars_scope(write), ..endpoints.clone() };
     let tokens = refresh_for_at(&endpoints, oauth, refresh_token, Resource::Graph)?;
-    let tokens = granted(tokens, MICROSOFT_GRAPH_GROUPS)?;
+    let tokens = match write {
+        true => granted(granted(tokens, MICROSOFT_GRAPH_GROUPS_WRITE)?, MICROSOFT_GRAPH_ME)?,
+        false => granted(tokens, MICROSOFT_GRAPH_GROUPS)?,
+    };
     Ok(GraphTokens { tokens, extras_missing: true, covers_favorites: false })
 }
 
@@ -1214,12 +1266,14 @@ fn sync_scope(mail_write: bool) -> String {
 /// that his older sign-in doesn't cover (Microsoft shows only what wasn't given yet): keeping the
 /// to-dos, rules, automatic replies and categories in step with the server (`Tasks.ReadWrite`,
 /// `MailboxSettings.ReadWrite`, #661), and, for an account that isn't a personal one, reading and
-/// sending from the shared mailboxes he was given access to and reading the calendars shared with
-/// him (`Mail.ReadWrite.Shared`, `Mail.Send.Shared`, `Calendars.ReadWrite.Shared`, #70). Only after
-/// the window has asked him; `mail_write` as for [`sync_scope`]. A no says whose it is
-/// ([`FavoritesRefusal`]). A page that can't have the shared ones (the account has no such
-/// permissions) is asked again without them; an administrator's no is the answer, so that the
-/// owner is told how to have one approve it all.
+/// sending from the shared mailboxes he was given access to, reading the calendars shared with
+/// him (`Mail.ReadWrite.Shared`, `Mail.Send.Shared`, `Calendars.ReadWrite.Shared`, #70) and
+/// changing the calendars of the Microsoft 365 groups he is a member of (`Group.ReadWrite.All`,
+/// `User.Read`, #2353). Only after the window has asked him; `mail_write` as for [`sync_scope`]. A
+/// no says whose it is ([`FavoritesRefusal`]). A page that can't have the shared ones (the account
+/// has no such permissions) is asked again without them; one refused for an administrator is asked
+/// once more without the groups' alone, and an administrator's no to that is the answer, so that
+/// the owner is told how to have one approve it all.
 pub fn sign_in_for_sync(
     oauth: &OAuth,
     login_hint: &str,
@@ -1231,8 +1285,8 @@ pub fn sign_in_for_sync(
 }
 
 /// The page and the tokens [`sign_in_for_sync`] asks for: [`sync_scope`] for the tokens, and the
-/// shared mailboxes' and calendars' permissions put to the owner beside them, unless the account
-/// is a personal one (Microsoft has no shared mailboxes for those).
+/// shared mailboxes', calendars' and groups' permissions put to the owner beside them, unless the
+/// account is a personal one (Microsoft has no shared mailboxes nor such groups for those).
 fn sync_endpoints(oauth: &OAuth, email: &str, mail_write: bool) -> Endpoints {
     let plain = Endpoints::for_resource(oauth, if mail_write { Resource::GraphMail } else { Resource::Graph });
     // (A personal account kept in step through Graph has sending over SMTP put to it instead, #2603:
@@ -1240,7 +1294,7 @@ fn sync_endpoints(oauth: &OAuth, email: &str, mail_write: bool) -> Endpoints {
     let consent = match oauth.is_personal(email) {
         true if mail_write => MICROSOFT_SMTP_SEND.to_string(),
         true => String::new(),
-        false => format!("{MICROSOFT_GRAPH_SHARED_ALL} {MICROSOFT_GRAPH_SHARED_CONTACTS}"),
+        false => format!("{MICROSOFT_GRAPH_SHARED_ALL} {MICROSOFT_GRAPH_SHARED_CONTACTS} {MICROSOFT_GRAPH_GROUPS_CHANGE}"),
     };
     Endpoints { scope: sync_scope(mail_write), consent, fewer: String::new(), lesser: String::new(), ..plain }
 }
@@ -1252,8 +1306,9 @@ fn without_sync_scopes(scope: &str) -> String {
 }
 
 /// [`sign_in_for_sync`] at `endpoints`, waiting no longer than `patience`, coming back the way
-/// `via` says: the page, and once more without what it put to the owner beside the tokens' scopes
-/// when the provider has no such permissions for the account. Nothing else is tried again.
+/// `via` says: the page, once more without the groups' permissions when an administrator has to
+/// approve, and once more without what it put to the owner beside the tokens' scopes when the
+/// provider has no such permissions for the account. Nothing else is tried again.
 fn sync_page_within(
     endpoints: &Endpoints,
     oauth: &OAuth,
@@ -1263,12 +1318,21 @@ fn sync_page_within(
     patience: Duration,
     via: &RedirectStrategy,
 ) -> Result<Tokens, FavoritesRefusal> {
-    let consent = endpoints.consent.trim();
+    let mut consent = endpoints.consent.trim().to_string();
     let mut without_shared = consent.is_empty();
     let mut reduced = false;
     // (No such permissions for this kind of account, in either of Microsoft's ways of saying so.)
     let no_such = |refused: &Refused| refused.policy == Policy::Account || (refused.about == About::Scope && refused.policy == Policy::None);
-    let mut outcome = attempt_via(endpoints, consent, oauth, login_hint, open, cancel, patience, via);
+    let mut outcome = attempt_via(endpoints, &consent, oauth, login_hint, open, cancel, patience, via);
+    // An administrator has to approve something of it, and it asked for changing groups, which an
+    // administrator approves (#2353): once more without that, so that the rest never waits on it.
+    if let (Err(refused), Some(ungrouped)) = (&outcome, without_groups(&consent))
+        && refused.policy == Policy::Approval
+    {
+        log::debug!("the one page was refused for an administrator; asking again without changing groups");
+        consent = ungrouped;
+        outcome = attempt_via(endpoints, &consent, oauth, login_hint, open, cancel, patience, via);
+    }
     if !consent.is_empty() && outcome.as_ref().is_err_and(no_such) {
         log::debug!("the one page was refused for what it asked for; asking again without the shared mailboxes' permissions");
         without_shared = true;
@@ -1283,7 +1347,7 @@ fn sync_page_within(
         let alone = Endpoints { scope: without_sync_scopes(&endpoints.scope), ..endpoints.clone() };
         reduced = true;
         without_shared = false;
-        outcome = attempt_via(&alone, consent, oauth, login_hint, open, cancel, patience, via);
+        outcome = attempt_via(&alone, &consent, oauth, login_hint, open, cancel, patience, via);
     }
     // (Tokens of a page that was not given the shared permissions say so, so that nobody takes
     // them for allowed to use a shared mailbox: that would only ask for the page again. Nor are

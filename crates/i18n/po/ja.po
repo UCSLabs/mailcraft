@@ -602,6 +602,12 @@ msgstr "デジタル署名は、{account} からのメッセージが本人か�
 msgid "A JMAP account's mail can't be snoozed yet."
 msgstr "JMAP アカウントのメールは、まだ再通知できません。"
 
+#. what a command says
+#: crates/engine/src/cmd/calendar.rs
+#, fuzzy
+msgid "A Microsoft 365 group's calendar takes no answers: answer the meeting in your own calendar."
+msgstr "Microsoft 365 グループの予定表では返答できません。ご自身の予定表で会議に返答してください。"
+
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
@@ -21127,6 +21133,12 @@ msgstr "GNOME アカウントの接続が変更されました。これを MailC
 #, fuzzy
 msgid "The GNOME account is unavailable."
 msgstr "GNOME アカウントは使用できません。"
+
+#. what a command says
+#: crates/engine/src/cmd/remote.rs
+#, fuzzy
+msgid "The Microsoft 365 group's calendar \"{name}\" can only be read for now, for one of these reasons: this account's sign-in doesn't cover changing groups yet (Group.ReadWrite.All, asked for when you sign in; your organisation may need its administrator to approve it, or a further step of signing in first), this account isn't a member of the group, or whether it is couldn't be checked just now. It is checked again with the next look at the calendars."
+msgstr "Microsoft 365 グループの予定表「{name}」は現在読み取り専用です。理由は次のいずれかです: このアカウントのサインインがまだグループの変更に対応していない (Group.ReadWrite.All。サインイン時に要求されます。組織によっては管理者の承認や、先に追加のサインイン手順が必要です)、このアカウントがグループのメンバーではない、またはメンバーかどうかを今は確認できなかった。次に予定表を確認するときに再度確認されます。"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs

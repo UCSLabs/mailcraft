@@ -1,0 +1,1 @@
+| 2026-12-21 | #2353: a member of a Microsoft 365 group changes its calendar when the sign-in covers `Group.ReadWrite.All` (on a work or school account's sign-in page), its changes up after the rest of the job's, before the calendar comes down; read-only to anybody else, with the reason, the changes already made in it waiting until it may be changed again |
