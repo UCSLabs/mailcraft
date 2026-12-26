@@ -291,7 +291,7 @@ fn another_mailbox_in_the_window_takes_its_lock_before_the_old_one_goes() {
 
     // B is another window's: refused, and A stays this window's, with its lock and `.instance`.
     assert!(!claimer.claim(&b));
-    mine.follow(Some(&a));
+    mine.follow(Some(&a), None);
     assert!(matches!(start_within(&a, &[], Duration::from_millis(500)), Start::Handed));
     assert_eq!(mine.handed_over(), Some(Handed::default()));
 
@@ -305,14 +305,14 @@ fn another_mailbox_in_the_window_takes_its_lock_before_the_old_one_goes() {
     assert!(matches!(start_within(&b, &[], Duration::from_millis(300)), Start::Unreachable(_)), "nobody opens B meanwhile");
 
     // The window has B open: later starts on B reach it, and A is free.
-    mine.follow(Some(&b));
+    mine.follow(Some(&b), None);
     assert!(beside(&b, "instance").exists() && !beside(&a, "instance").exists());
     assert!(matches!(start_within(&b, &[], Duration::from_millis(500)), Start::Handed));
     assert_eq!(mine.handed_over(), Some(Handed::default()));
     drop(first_of(start(&a, &[])));
 
     // File › New keeps nothing in a file: nothing is held.
-    mine.follow(None);
+    mine.follow(None, None);
     assert!(!beside(&b, "instance").exists());
     drop(first_of(start(&b, &[])));
     drop(mine);
@@ -328,12 +328,12 @@ fn a_lock_for_a_mailbox_not_opened_goes_and_the_sample_holds_one_without_listeni
     let b = a.with_file_name("other.mailcraft");
     let mine = first_of(start(&a, &[]));
     assert!(mine.claimer().claim(&b));
-    mine.follow(Some(&a));
+    mine.follow(Some(&a), None);
     first_of(start(&b, &[])).close();
 
     let sample = none();
     assert!(sample.claimer().claim(&b));
-    sample.follow(Some(&b));
+    sample.follow(Some(&b), None);
     assert!(!beside(&b, "instance").exists());
     assert!(matches!(start_within(&b, &[], Duration::from_millis(300)), Start::Unreachable(_)));
     assert!(!sample.claimer().claim(&a), "the first window's");
@@ -391,4 +391,43 @@ fn a_link_from_the_system_is_a_mailto_link_or_nothing() {
         assert_eq!(link_from_system(&url), None, "{url:?}");
     }
     let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_previous_mailbox_stays_locked_until_its_index_worker_exits() {
+    use mailcraft_engine::{Session, mailbox_lock, store};
+    use mailcraft_model::Mailbox;
+
+    let previous = temp_mailbox("retiring-index");
+    let current = previous.with_file_name("current.mailcraft");
+    let guard = first_of(start(&previous, &[]));
+    let fifo = store::words_file(&previous);
+    assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+
+    let mut session = Session::new(Mailbox::with_local_account("Avery", "avery@example.org"));
+    session.index_words = true;
+    session.path = Some(previous.clone());
+    session.rows();
+
+    assert!(guard.claimer().claim(&current));
+    session.path = Some(current.clone());
+    let parked = session.let_go_of_words();
+    let ctx = egui::Context::default();
+    guard.follow_mailbox(&mut session, &ctx);
+    let previous_still_locked = mailbox_lock::lock(&previous).is_err();
+    let current_locked = mailbox_lock::lock(&current).is_err();
+
+    // Release the old reader before asserting, so a failure can drop the session.
+    std::fs::OpenOptions::new().write(true).open(&fifo).unwrap();
+    session.wait_for_word_index();
+    guard.follow_mailbox(&mut session, &ctx);
+    let previous_released = mailbox_lock::lock(&previous).is_ok_and(|lock| lock.is_some());
+
+    drop((session, guard));
+    std::fs::remove_dir_all(previous.parent().unwrap()).unwrap();
+    assert!(!parked, "the old worker was still blocked");
+    assert!(current_locked, "the window should hold the new mailbox too");
+    assert!(previous_still_locked, "the window released the previous lock while the index worker was still running");
+    assert!(previous_released, "the previous lock should be released after the worker exits");
 }
