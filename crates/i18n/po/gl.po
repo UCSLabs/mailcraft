@@ -939,8 +939,8 @@ msgstr "Unha imaxe da web le indica a seu remitente que usted abriu a mensaxe, e
 msgid "A picture you asked for is kept for a month, so that reading the message again doesn't ask its sender's server again. Nothing kept is ever run, and it is checked like a new download before it is shown."
 msgstr "Unha imaxe que haxa pedido se conserva durante un mes, para que ao volver a ler a mensaxe non se pida de novo ao servidor do remitente. Nada de lo conservado se ejecuta nunca, e se comproba como unha descarga nova antes de mostrarse."
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "A port is a number from 1 to 65535"
 msgstr "Un puerto é un número do 1 ao 65535"
@@ -1341,12 +1341,6 @@ msgstr "Engadir columna á táboa"
 msgid "Add Table Row"
 msgstr "Engadir fila á táboa"
 
-#. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
-#, fuzzy
-msgid "Add a Microsoft account to read your mail here."
-msgstr "Agregue unha conta de Microsoft para ler aquí seu correo."
-
 #. interface
 #: crates/ui-egui/src/compose/editor.rs
 #, fuzzy
@@ -1448,6 +1442,12 @@ msgstr "Engadir unha conta"
 #, fuzzy
 msgid "Add an account first"
 msgstr "Agregue primeiro unha conta"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#, fuzzy
+msgid "Add an account to read your mail here."
+msgstr "Engada unha conta para ler o seu correo aquí."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -2236,6 +2236,12 @@ msgstr "Responda á invitación. Se le preguntará se desea avisar ao organizado
 #, fuzzy
 msgid "Any other mail server"
 msgstr "Calquera outro servidor de correo"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Any provider that offers IMAP. You sign in with a password, or with an app password where the provider asks for one."
+msgstr "Calquera provedor que ofreza IMAP. Inicia sesión cun contrasinal ou cun contrasinal de aplicación cando o provedor o pida."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -3468,6 +3474,12 @@ msgstr "Calendarios e contactos doutro servidor: sen configurar"
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
 #, fuzzy
+msgid "Calendars and contacts wait until the mail server accepts the password they share with it."
+msgstr "Os calendarios e os contactos agardan ata que o servidor de correo acepte o contrasinal que comparten con el."
+
+#. interface
+#: crates/ui-egui/src/dav_settings.rs
+#, fuzzy
 msgid "Calendars and contacts: not set up"
 msgstr "Calendarios e contactos: sen configurar"
 
@@ -3592,7 +3604,7 @@ msgid "Can't sign"
 msgstr "Non se pode firmar"
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MovePerson.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PersonEditor.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/chrome.rs crates/ui-egui/src/close_to_tray.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/encryption.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/gnome_accounts.rs crates/ui-egui/src/import_pst.rs crates/ui-egui/src/import_tree.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/report_problem.rs crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "Cancel"
 msgstr "Cancelar"
@@ -3917,6 +3929,12 @@ msgstr "Cambiar a configuración da conta"
 msgid "Change email address"
 msgstr "Cambiar enderezo de correo electrónico"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Change password"
+msgstr "Cambiar contrasinal"
+
 #. interface
 #: crates/ui-egui/src/widgets.rs
 #, fuzzy
@@ -3928,6 +3946,12 @@ msgstr "Cambiar o cor"
 #, fuzzy
 msgid "Change the name the folder pane shows for this shared mailbox, and its colour"
 msgstr "Cambie o nome que o panel de cartafoles mostra para esta caixa de correo compartida, e seu cor"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Change the server settings"
+msgstr "Cambiar os axustes do servidor"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -4772,7 +4796,7 @@ msgid "Contacts that stay where they were, because they weren't moved to the ser
 msgstr "Contactos que quedan onde estaban porque aínda non se moveron ao servidor: {n}."
 
 #. android, interface
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/opening.rs crates/ui-egui/src/server_sync.rs
 #, fuzzy
 msgid "Continue"
 msgstr "Continuar"
@@ -5213,8 +5237,8 @@ msgstr "Non se puido enviar «{subject}»: {error}"
 msgid "Couldn't send '{subject}': {why}. It is held in the Outbox."
 msgstr "Non se puido enviar «{subject}»: {why}. Se conserva na Caixa de saída."
 
-#. why a mail server couldn't be used
-#: crates/net/src/sync.rs
+#. what a command says, why a mail server couldn't be used
+#: crates/mobile/src/mail_accounts.rs crates/net/src/sync.rs
 #, fuzzy
 msgid "Couldn't send mail"
 msgstr "Non se puido enviar o correo"
@@ -6641,8 +6665,8 @@ msgstr "Calendario de correo"
 msgid "Email Message"
 msgstr "Mensaxe de correo"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Email address"
 msgstr "Enderezo de correo electrónico"
@@ -9451,6 +9475,12 @@ msgstr "Incluir a mensaxe orixinal ao responder"
 msgid "Incoming mail (IMAP)"
 msgstr "Correo entrante (IMAP)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Incoming mail server (IMAP)"
+msgstr "Servidor de correo entrante (IMAP)"
+
 #. command label, ribbon
 #: crates/engine/src/cmd/format.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -9856,8 +9886,8 @@ msgstr "Seu correo se sincroniza mediante Microsoft Graph, sen servidores de cor
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountDialogs.kt
 #, fuzzy
-msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from Microsoft's servers, and you can add the account again later."
-msgstr "Se retiran seu correo en este teléfono e seu inicio de sesión. Non se elimina nada dos servidores de Microsoft, e pode engadir a conta de novo máis tarde."
+msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from the mail server, and you can add the account again later."
+msgstr "Elimínanse o seu correo neste teléfono e o seu inicio de sesión. Non se elimina nada do servidor de correo e pode engadir a conta de novo máis tarde."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -10238,6 +10268,12 @@ msgstr "Gardada só en este equipo"
 #, fuzzy
 msgid "Kept on this computer only: invitations and repeating events aren't sent to the server yet"
 msgstr "Só se guarda en este equipo: as invitaciones e os eventos periódicos aínda non se envían ao servidor"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Kept only in this phone's secure store."
+msgstr "Gárdase só no almacén seguro deste teléfono."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -10677,6 +10713,12 @@ msgstr "Buscando seu servidor Exchange…"
 msgid "Looking for your certificates and keys…"
 msgstr "Buscando os seus certificados e chaves…"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Looking for your mail servers…"
+msgstr "Buscando os seus servidores de correo…"
+
 #. interface
 #: crates/ui-egui/src/check_names.rs
 #, fuzzy
@@ -11019,6 +11061,12 @@ msgstr "MailCraft aínda non puido gardar seus últimos cambios. Lo intentará d
 msgid "MailCraft couldn't set aside the saved mailbox it couldn't read, so changes aren't saved this time. Free up space and restart the app."
 msgstr "MailCraft non puido apartar a caixa de correo gardado que non puido ler, así que esta vez os cambios non se guardan. Libere espacio e reinicie a aplicación."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "MailCraft couldn't sign in to the mail servers. Nothing was kept."
+msgstr "MailCraft non puido iniciar sesión nos servidores de correo. Non se gardou nada."
+
 #. what a command says
 #: crates/model/src/mailbox.rs
 #, fuzzy
@@ -11048,6 +11096,12 @@ msgstr "MailCraft aínda non cambia o nome ni move os cartafoles dunha conta JMA
 #, fuzzy
 msgid "MailCraft doesn't support POP yet. Use your provider's IMAP server instead (usually imap.<your domain>, port 993)."
 msgstr "MailCraft aínda non admite POP. Use en seu lugar o servidor IMAP de seu proveedor (normalmente imap.<seu dominio>, puerto 993)."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft found no mail servers for this address and guessed the usual names. Check them with your provider before you sign in."
+msgstr "MailCraft non atopou servidores de correo para este enderezo e supuxo os nomes habituais. Compróbeos co seu provedor antes de iniciar sesión."
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
@@ -11156,6 +11210,12 @@ msgstr "MailCraft guarda as regras de esta conta en este equipo: a regra se ejec
 #, fuzzy
 msgid "MailCraft moves a JMAP account's mail only between the folders its server has: the next Send/Receive would bring it back"
 msgstr "MailCraft move o correo dunha conta JMAP só entre os cartafoles que ten seu servidor: o próximo envío e recepción lo traería de vuelta"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "MailCraft needs the password of {address}. Nothing is sent or received until you type it."
+msgstr "MailCraft precisa o contrasinal de {address}. Non se envía nin se recibe nada ata que o escriba."
 
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
@@ -11802,7 +11862,7 @@ msgid "Microsoft Application ID"
 msgstr "Id. de aplicación de Microsoft"
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
 #, fuzzy
 msgid "Microsoft account"
 msgstr "Conta de Microsoft"
@@ -11854,6 +11914,12 @@ msgstr "Microsoft non lle indica a unha conta persoal (Outlook.com) cando outras
 #, fuzzy
 msgid "Microsoft has no mailbox at this address"
 msgstr "Microsoft non ten ningún caixa de correo en esta enderezo"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Accounts.kt
+#, fuzzy
+msgid "Microsoft has the mail of this address, so you sign in on Microsoft's page."
+msgstr "Microsoft ten o correo deste enderezo, polo que inicia sesión na páxina de Microsoft."
 
 #. interface
 #: crates/ui-egui/src/microsoft_removed.rs
@@ -13302,13 +13368,13 @@ msgid "No messages in this folder."
 msgstr "Non hai mensaxes neste cartafol."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages match."
 msgstr "Ningunha mensaxe coincide."
 
 #. android
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
 #, fuzzy
 msgid "No messages."
 msgstr "Sen mensaxes."
@@ -14411,12 +14477,6 @@ msgstr "Arquivo en liña – {address}"
 msgid "Online meeting"
 msgstr "Xuntanza en liña"
 
-#. what a command says
-#: crates/mobile/src/sync_api.rs
-#, fuzzy
-msgid "Only a Microsoft account signs in on the phone for now."
-msgstr "Por agora só unha conta de Microsoft inicia sesión non teléfono."
-
 #. interface
 #: crates/ui-egui/src/windows.rs
 #, fuzzy
@@ -15137,6 +15197,12 @@ msgstr "Outras contas e En este equipo"
 msgid "Other addresses of this mailbox that its mail server lets it send from. They count as yours: a reply to mail sent to one is sent from it."
 msgstr "Outros enderezos desta caixa de correo desde os que o seu servidor de correo lle permite enviar. Contan como seus: unha resposta ao correo enviado a un deles envíase desde el."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Other mail account (IMAP)"
+msgstr "Outra conta de correo (IMAP)"
+
 #. what a command says
 #: crates/engine/src/cmd/calendar_opened.rs
 #, fuzzy
@@ -15179,6 +15245,12 @@ msgstr "Caixa de saída"
 msgid "Outgoing mail (SMTP)"
 msgstr "Correo saliente (SMTP)"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Outgoing mail server (SMTP)"
+msgstr "Servidor de correo saínte (SMTP)"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -15220,6 +15292,12 @@ msgstr "Non se poden mostrar os Favoritos de Outlook para esta conta, así que s
 #, fuzzy
 msgid "Outlook.com"
 msgstr "Outlook.com"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Outlook.com, Hotmail and Microsoft 365. You sign in on Microsoft's page."
+msgstr "Outlook.com, Hotmail e Microsoft 365. Inicia sesión na páxina de Microsoft."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt
@@ -15377,8 +15455,8 @@ msgstr "Parte de esta mensaxe está firmada digitalmente por {signer} e verifica
 msgid "Part of your mailbox is damaged"
 msgstr "Parte de a súa caixa de correo está dañada"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "Password"
 msgstr "Contrasinal"
@@ -15714,6 +15792,12 @@ msgstr ""
 #, fuzzy
 msgid "Pop Out"
 msgstr "Abrir en xanela"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Port"
+msgstr "Porto"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -18699,6 +18783,12 @@ msgstr "Configuración separada"
 msgid "September"
 msgstr "setembro"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Server"
+msgstr "Servidor"
+
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -19419,6 +19509,12 @@ msgstr "Pechar sesión en todas partes"
 msgid "Sign Out of Microsoft Everywhere"
 msgstr "Pechar sesión de Microsoft en todas partes"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Sign in"
+msgstr "Iniciar sesión"
+
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
@@ -19706,6 +19802,12 @@ msgstr "O inicio de sesión faise na páxina do seu provedor de identidade nun n
 #, fuzzy
 msgid "Signing in stopped unexpectedly"
 msgstr "O inicio de sesión se detuvo de forma inesperada"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Signing in to your mail servers…"
+msgstr "Iniciando sesión nos seus servidores de correo…"
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -21064,7 +21166,7 @@ msgid "The UCS Labs name and logo are trademarks of UCS Care Group Limited; see 
 msgstr "O nome e o logotipo de UCS Labs son marcas comerciais de UCS Care Group Limited; consulte TRADEMARKS.md."
 
 #. what a command says
-#: crates/mobile/src/sync_api.rs
+#: crates/mobile/src/mail_accounts.rs crates/mobile/src/sync_api.rs
 #, fuzzy
 msgid "The account can't be signed in now."
 msgstr "Non se pode iniciar sesión na conta agora."
@@ -21093,8 +21195,8 @@ msgstr "Non se puido engadir a conta"
 msgid "The account couldn't be set up. Check the details, or type the server's address in Server settings."
 msgstr "Non se puido configurar a conta. Revise os datos ou escriba o enderezo do servidor na configuración do servidor."
 
-#. what a command says
-#: crates/mobile/src/fetch.rs
+#. interface, what a command says
+#: crates/mobile/src/fetch.rs crates/ui-egui/src/lib.rs
 #, fuzzy
 msgid "The account has to be signed in again."
 msgstr "Hai que volver a iniciar sesión na conta."
@@ -21568,6 +21670,18 @@ msgstr "O certificado non lo emitió unha entidad de certificación na que este 
 #, fuzzy
 msgid "The certificates and keys couldn't be looked for."
 msgstr "Non se puideron buscar os certificados e as chaves."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "The check of the mail servers couldn't be started."
+msgstr "Non se puido iniciar a comprobación dos servidores de correo."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "The check of the mail servers stopped unexpectedly."
+msgstr "A comprobación dos servidores de correo detívose inesperadamente."
 
 #. interface
 #: crates/ui-egui/src/digital_signatures.rs
@@ -22082,6 +22196,18 @@ msgstr "O logotipo é a primeira imaxe da sinatura: agregue unha con Insertar im
 #, fuzzy
 msgid "The mail of this account is then downloaded again from Microsoft. The newest messages show within minutes; the rest follows in the background."
 msgstr "Despois, o correo de esta conta se vuelve a descargar de Microsoft. As mensaxes máis recientes aparecen en poucos minutos; o resto llega en segundo plano."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccounts.kt
+#, fuzzy
+msgid "The mail server didn't accept this user name and password. Check them and try again."
+msgstr "O servidor de correo non aceptou este nome de usuario e contrasinal. Compróbeos e ténteo de novo."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "The mail server of {address} didn't let MailCraft sign in, and didn't say that the password is wrong. If you changed it, type the new one."
+msgstr "O servidor de correo de {address} non deixou que MailCraft iniciase sesión e non indicou que o contrasinal sexa incorrecto. Se o cambiou, escriba o novo."
 
 #. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
@@ -22907,6 +23033,12 @@ msgstr "O servidor non entregó 1 mensaxe de «{name}»"
 msgid "The server didn't hand over {count} messages of \"{name}\""
 msgstr "O servidor non entregó {count} mensaxes de «{name}»"
 
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
+msgid "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+msgstr "O servidor non indicou que o contrasinal sexa incorrecto, polo que MailCraft consérvao. Se o cambiou, escriba o novo. Se non, ténteo de novo."
+
 #. what a command says
 #: crates/engine/src/sync_driver/free_busy.rs
 #, fuzzy
@@ -22972,6 +23104,12 @@ msgstr "O servidor está ocupado. Inténtelo de novo nuns minutos."
 #, fuzzy
 msgid "The server no longer has the online archive: changes made in it that hadn't reached the server are lost"
 msgstr "O servidor xa non ten o arquivo en liña: os cambios feitos nel que non chegaran ao servidor perdéronse"
+
+#. what a command says
+#: crates/mobile/src/fetch.rs
+#, fuzzy
+msgid "The server of this account can't be searched from the phone yet."
+msgstr "Aínda non se pode buscar no servidor desta conta desde o teléfono."
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
@@ -23851,6 +23989,12 @@ msgstr "Esta conta non usa o inicio de sesión de Google."
 msgid "This account doesn't send mail from MailCraft, so it can't unsubscribe by mail."
 msgstr "Esta conta non envía correo desde MailCraft, así que non pode darse de baja por correo."
 
+#. what a command says
+#: crates/mobile/src/sync_api.rs
+#, fuzzy
+msgid "This account doesn't sign in on a page of its provider."
+msgstr "Esta conta non inicia sesión nunha páxina do seu provedor."
+
 #. interface
 #: crates/ui-egui/src/approval.rs crates/ui-egui/src/calendar_sync.rs crates/ui-egui/src/favorites_sync.rs crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -23868,6 +24012,12 @@ msgstr "Esta conta non ten ningún servidor de correo polo que enviar a resposta
 #, fuzzy
 msgid "This account has no sign-in with Microsoft"
 msgstr "Esta conta non ten inicio de sesión con Microsoft"
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "This account is already on the phone."
+msgstr "Esta conta xa está no teléfono."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs
@@ -24833,6 +24983,18 @@ msgstr "Non se puido ler esta persoa."
 msgid "This phone"
 msgstr "Este teléfono"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListModel.kt
+#, fuzzy
+msgid "This phone keeps the newest mail. There is more on the mail server."
+msgstr "Este teléfono garda o correo máis recente. Hai máis no servidor de correo."
+
+#. what a command says
+#: crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "This phone's secure store couldn't keep the password, so nothing was kept."
+msgstr "O almacén seguro deste teléfono non puido gardar o contrasinal, polo que non se gardou nada."
+
 #. interface
 #: crates/ui-egui/src/reading/select.rs
 #, fuzzy
@@ -25388,7 +25550,7 @@ msgid "Trusted certificate (SHA-256 fingerprint):"
 msgstr "Certificado de confianza (huella digital SHA-256):"
 
 #. interface
-#: crates/ui-egui/src/reading/encrypted.rs
+#: crates/ui-egui/src/dialogs.rs crates/ui-egui/src/reading/encrypted.rs
 #, fuzzy
 msgid "Try Again"
 msgstr "Tentar de novo"
@@ -25405,8 +25567,8 @@ msgstr "Volver a intentar descargar imaxes"
 msgid "Try Signing In Again"
 msgstr "Volver a intentar iniciar sesión"
 
-#. interface
-#: crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup/help.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/reading/remote.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/report_problem.rs
 #, fuzzy
 msgid "Try again"
 msgstr "Volver a intentarlo"
@@ -25513,6 +25675,24 @@ msgstr "Escriba o nome do servidor de correo entrante"
 msgid "Type the outgoing server's password"
 msgstr "Escriba o contrasinal do servidor de saída"
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Type the password"
+msgstr "Escriba o contrasinal"
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Type the password again"
+msgstr "Escriba o contrasinal de novo"
+
+#. android, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "Type the password."
+msgstr "Escriba o contrasinal."
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -25530,6 +25710,12 @@ msgstr "Escriba seu enderezo. MailCraft atopa os seus servidores de correo e có
 #, fuzzy
 msgid "Type your e-mail address and MailCraft finds the rest: Microsoft 365, Outlook.com, Google and other providers, or a mailbox on this device only"
 msgstr "Escriba seu enderezo de correo electrónico e MailCraft atopa o resto: Microsoft 365, Outlook.com, Google e outros proveedores, ou unha caixa de correo só en este dispositivo"
+
+#. android, what a command says
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountSetup.kt crates/mobile/src/mail_accounts.rs
+#, fuzzy
+msgid "Type your whole e-mail address."
+msgstr "Escriba o seu enderezo de correo electrónico completo."
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -25947,8 +26133,8 @@ msgstr "Usar o seu propio provedor de identidade no seu lugar…"
 msgid "Use {address}"
 msgstr "Usar {address}"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/dav_settings.rs
 #, fuzzy
 msgid "User name"
 msgstr "Nome de usuario"
@@ -26253,6 +26439,12 @@ msgstr "De que está feito"
 msgid "What it opens to is larger than MailCraft keeps open at once."
 msgstr "O contido ao abrir é maior do que MailCraft mantén aberto á vez."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "What kind of account is it?"
+msgstr "Que tipo de conta é?"
+
 #. interface
 #: crates/ui-egui/src/sync_panel.rs
 #, fuzzy
@@ -26392,6 +26584,12 @@ msgstr "Ao abrir"
 #, fuzzy
 msgid "When this account's sign-in lacks the permission, MailCraft asks for it. Turn off to stop being asked; File › Info › Ask again still asks."
 msgstr "Cando o inicio de sesión desta conta carece do permiso, MailCraft pídeo. Desactíveo para deixar de recibir a pregunta; Ficheiro › Información › Preguntar de novo segue preguntando."
+
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "When you continue, MailCraft looks up the mail servers of the part after the @. The rest of your address isn't sent."
+msgstr "Cando continúe, MailCraft buscará os servidores de correo da parte posterior ao @. O resto do seu enderezo non se envía."
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -26909,6 +27107,12 @@ msgstr "Ha aceptado provisionalmente esta xuntanza."
 msgid "You're working offline. Turn off Work Offline (Send / Receive) to connect."
 msgstr "Está trabajando sen conexión. Desactive Traballar sen conexión (Enviar e recibir) para conectarse."
 
+#. android
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt
+#, fuzzy
+msgid "Your address's domain names mail servers of another domain: {hosts}. Your password goes there. Sign in only if that is your provider."
+msgstr "O dominio do seu enderezo indica servidores de correo doutro dominio: {hosts}. O seu contrasinal vai alí. Inicie sesión só se ese é o seu provedor."
+
 #. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
@@ -27059,8 +27263,8 @@ msgstr "A súa caixa de correo está enviando respostas automáticas. Haga clic 
 msgid "Your mailbox was repaired"
 msgstr "Se reparó a súa caixa de correo"
 
-#. interface
-#: crates/ui-egui/src/account_setup.rs
+#. android, interface
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailAccountScreens.kt crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Your name"
 msgstr "Seu nome"
@@ -34408,6 +34612,18 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Liñas"
+
+#, fuzzy
+#~ msgid "Add a Microsoft account to read your mail here."
+#~ msgstr "Agregue unha conta de Microsoft para ler aquí seu correo."
+
+#, fuzzy
+#~ msgid "Its mail on this phone and its sign-in are removed. Nothing is deleted from Microsoft's servers, and you can add the account again later."
+#~ msgstr "Se retiran seu correo en este teléfono e seu inicio de sesión. Non se elimina nada dos servidores de Microsoft, e pode engadir a conta de novo máis tarde."
+
+#, fuzzy
+#~ msgid "Only a Microsoft account signs in on the phone for now."
+#~ msgstr "Por agora só unha conta de Microsoft inicia sesión non teléfono."
 
 #, fuzzy
 #~ msgid "something MailCraft kept there may still be there: unlock it if it is locked, look for entries named MailCraft and delete them"
