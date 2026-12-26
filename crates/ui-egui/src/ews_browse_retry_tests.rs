@@ -1024,7 +1024,8 @@ fn a_listing_left_out_of_the_round_says_when_it_is_read() {
     assert!(said(&mut a, account, "").iter().any(|text| text == waits), "{:?}", said(&mut a, account, ""));
     assert!(!said(&mut a, account, "Something went wrong.").iter().any(|text| text == waits));
     let (_tx, rx) = std::sync::mpsc::channel();
-    a.sync_rx = Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), pieces: rx });
+    a.sync_rx =
+        Some(crate::MailRun::Ews { account, opening: a.session.openings(), browse: Some(4), picks: Vec::new(), caches: Vec::new(), pieces: rx });
     let reading = said(&mut a, account, "");
     assert!(reading.iter().any(|text| text.starts_with("Reading the list")) && !reading.iter().any(|text| text == waits), "{reading:?}");
     a.sync_rx = None;
