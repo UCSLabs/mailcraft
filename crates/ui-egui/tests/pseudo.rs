@@ -32,6 +32,14 @@ const ALLOWED: &[&str] = &[
     "Skype",
     "IMAP",
     "SMTP",
+    // The themes MailCraft comes with are names, the same in every language (#1203). Not Warm
+    // Light, which says what it is and is translated.
+    "Slate",
+    "Parchment",
+    "Harbour",
+    "Forest",
+    "Desert",
+    "Ocean",
     // A language is named in its own language; the pseudo one has no other name.
     "Pseudo",
 ];

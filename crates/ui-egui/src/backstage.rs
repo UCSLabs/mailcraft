@@ -1054,15 +1054,9 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         });
     });
     row(ui, tl!("Interface theme"), |ui| {
-        let cur = app.ui.theme;
-        egui::ComboBox::from_id_salt("opt_theme").selected_text(tl!(cur.label())).show_ui(ui, |ui| {
-            for a in crate::theme::Appearance::ALL {
-                if ui.selectable_label(a == cur, tl!(a.label())).clicked() {
-                    let _ = app.run("ui.theme", json!({"value": a.code()}));
-                }
-            }
-        });
+        crate::themes::picker(app, ui, t);
     });
+    crate::themes::options(app, ui, t);
     // The greys of the dark theme (#1384): neutral, or tinted blue as before #1242.
     let pick =
         Choice { id: "opt_dark_style", hit: "optionDarkStyle", command: "ui.darkStyle", all: &crate::theme::DarkStyle::ALL, cur: app.ui.dark_style };
@@ -1082,8 +1076,27 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     crate::rtl::line_wrapped(ui, |ui| {
         let (r, _) = ui.allocate_exact_size(vec2(210.0, 24.0), Sense::hover());
         ui.painter().text(pos2(crate::rtl::x_at(r, 0.0), r.center().y), crate::rtl::anchor(), tl!("Accent"), regular(12.5), t.text);
-        accent_swatches(app, ui, t);
+        if crate::themes::sets_accent(&app.ui) && !app.ui.own_accent {
+            ui.label(tl!("This theme has its own accent color."));
+        } else {
+            accent_swatches(app, ui, t);
+        }
     });
+    // Only where it changes anything: in a theme with an accent of its own (#1203).
+    if crate::themes::sets_accent(&app.ui) {
+        let mut own = app.ui.own_accent;
+        if ui.checkbox(&mut own, tl!("Use my accent color instead of the theme's")).changed() {
+            let _ = app.run("ui.ownAccent", json!({"on": own}));
+        }
+    }
+    let mut bar = app.ui.accent_title_bar;
+    if ui
+        .checkbox(&mut bar, tl!("Show the accent color on the title bar"))
+        .on_hover_text(tl!("Colors the title bar and the row of tabs, in any theme. High contrast keeps them plain."))
+        .changed()
+    {
+        let _ = app.run("ui.accentTitleBar", json!({"on": bar}));
+    }
     let mut light = app.ui.light_messages;
     if ui
         .checkbox(&mut light, tl!("Show messages on a light background in the dark theme"))

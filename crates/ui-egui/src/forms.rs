@@ -1054,7 +1054,7 @@ pub(crate) mod kit {
         pub fn show(ui: &mut Ui, hit: &mut HitMap, window: u64, items: &[Item], menu: &mut dyn FnMut(&mut Ui, &'static str)) -> Option<&'static str> {
             let t = Tokens::get(ui.ctx());
             let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width().max(0.0), HEIGHT), Sense::hover());
-            ui.painter().rect_filled(strip, 0.0, t.tab_strip);
+            ui.painter().rect_filled(strip, 0.0, t.canvas);
             let sheet = Rect::from_min_max(pos2(strip.min.x + SIDE, strip.min.y + OVER), pos2(strip.max.x - SIDE, strip.min.y + OVER + BAND_H));
             // In the dark the sheet stands out by itself; on a light window it needs its edge.
             let line = t.ribbon_edge;

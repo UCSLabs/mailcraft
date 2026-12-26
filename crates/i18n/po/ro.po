@@ -1070,6 +1070,36 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "Un fișier de semnătură text are cel mult 10.000 de caractere."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme file is at most 16 KB."
+msgstr "Un fișier de temă are cel mult 16 KB."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme needs a name of 1 to 40 characters."
+msgstr "O temă are nevoie de un nume de 1 până la 40 de caractere."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme that comes with MailCraft can't be removed."
+msgstr "O temă livrată cu MailCraft nu poate fi eliminată."
+
+#. interface
+#: crates/ui-egui/src/themes.rs crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "A theme that comes with MailCraft has that name. Give yours another one."
+msgstr "O temă livrată cu MailCraft are deja acest nume. Dați-i alt nume temei dvs."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme's “base” is “light” or “dark”."
+msgstr "Valoarea „base” a unei teme este „light” sau „dark”."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "A time zone of its own"
@@ -1140,10 +1170,15 @@ msgid "Above the status bar"
 msgstr "Deasupra barei de stare"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Accent"
 msgstr "Accent"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Accent Color on the Title Bar"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -1423,6 +1458,12 @@ msgstr "Adăugați o sarcină la {address}"
 msgid "Add a task to {address} (it waits here until To Do is allowed)"
 msgstr "Adăugați o sarcină la {address} (așteaptă aici până când To Do e permis)"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Add a theme from a file. A theme holds colors only, and MailCraft adjusts text so that it can be read on them."
+msgstr "Adăugați o temă dintr-un fișier. O temă conține doar culori, iar MailCraft ajustează textul ca să poată fi citit."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
 #, fuzzy
@@ -1570,6 +1611,12 @@ msgstr "Adaugă în calendar"
 #, fuzzy
 msgid "Added by a newer version of MailCraft: send and receive with it there"
 msgstr "Adăugat de o versiune mai nouă a MailCraft: trimiteți și primiți cu acea versiune"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Added the theme {name}"
+msgstr "Tema {name} a fost adăugată"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -3154,6 +3201,11 @@ msgid "Bar on the Left"
 msgstr "Bară în stânga"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Base"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Basic (user name and password over a secure connection)"
@@ -4287,6 +4339,11 @@ msgid "Choose an account first."
 msgstr "Alegeți mai întâi un cont."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Choose colors and save a theme in MailCraft."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Choose default signatures"
@@ -4597,6 +4654,11 @@ msgstr "Restrângerea acestui grup"
 #, fuzzy
 msgid "Collapse the Ribbon"
 msgstr "Restrângere panglică"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Colors the title bar and the row of tabs, in any theme. High contrast keeps them plain."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/signatures.rs
@@ -5302,6 +5364,16 @@ msgstr "Creare regulă"
 msgid "Create Rule…"
 msgstr "Creare regulă…"
 
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Create Theme"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Create Theme…"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -5380,8 +5452,8 @@ msgstr "DMARC"
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMENIU\\utilizator sau dvs@example.org; gol pentru adresa dvs."
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Dark"
 msgstr "Întunecat"
@@ -6322,7 +6394,7 @@ msgid "Downloaded updates"
 msgstr "Actualizări descărcate"
 
 #. interface
-#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Downloaded {name}"
 msgstr "S-a descărcat {name}"
@@ -6856,6 +6928,11 @@ msgstr "Introduceți parola…"
 msgid "Enter a date and a time."
 msgstr "Introduceți o dată și o oră."
 
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Enter a name to create the theme."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -7175,6 +7252,18 @@ msgstr "Export contacte"
 #, fuzzy
 msgid "Export Folder"
 msgstr "Export dosar"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Export Theme"
+msgstr "Exportă tema"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Export Theme…"
+msgstr "Exportă tema…"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -9152,6 +9241,18 @@ msgstr "Import chei publice"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Import Theme"
+msgstr "Importă o temă"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Import Theme…"
+msgstr "Importă o temă…"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Import Your Certificate or Key"
 msgstr "Importați certificatul sau cheia dvs."
 
@@ -10493,8 +10594,8 @@ msgstr "Letter"
 msgid "Licences"
 msgstr "Licențe"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Light"
 msgstr "Luminos"
@@ -10630,6 +10731,12 @@ msgstr "Listare note"
 #, fuzzy
 msgid "List Tasks"
 msgstr "Listare sarcini"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "List Themes"
+msgstr "Listează temele"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
@@ -12593,7 +12700,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Name"
 msgstr "Nume"
@@ -15438,6 +15545,11 @@ msgid "Pages:"
 msgstr "Pagini:"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Panel"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Paper"
@@ -16734,6 +16846,12 @@ msgstr "Elimină conectările"
 msgid "Remove Them"
 msgstr "Elimină"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Remove Theme"
+msgstr "Elimină tema"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -17016,6 +17134,12 @@ msgstr "Înlocuiește textul subiectului"
 #, fuzzy
 msgid "Replace Text at Position"
 msgstr "Înlocuiește textul la poziția indicată"
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "Replace Theme"
+msgstr "Înlocuiește tema"
 
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opening.rs
@@ -17327,8 +17451,8 @@ msgstr "Revocarea nu a fost verificată."
 msgid "Revocation:"
 msgstr "Revocare:"
 
-#. ribbon location
-#: crates/ui-egui/src/lib.rs
+#. interface, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Ribbon"
 msgstr "Panglică"
@@ -17749,6 +17873,12 @@ msgstr "Salvați sau renunțați la modificările acestui cont înainte de a tre
 msgid "Save out"
 msgstr "Salvare în afară"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Save this theme to a file, to share it or to make your own from it."
+msgstr "Salvați această temă într-un fișier, pentru a o partaja sau pentru a crea propria temă din ea."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17792,7 +17922,7 @@ msgid "Saved to Drafts"
 msgstr "Salvat în Ciorne"
 
 #. interface
-#: crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Saved {name}"
 msgstr "S-a salvat {name}"
@@ -18215,6 +18345,11 @@ msgstr "Selectați mesajul înainte de a-i previzualiza atașamentul."
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "Selectați cel mult {n} mesaje pentru dezabonare."
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Selections, unread items, links and the main highlight color."
+msgstr ""
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -19353,6 +19488,11 @@ msgstr "Afișați copia la Calendare partajate"
 #, fuzzy
 msgid "Show the Favorites from Outlook in the folder pane"
 msgstr "Afișați în panoul de dosare Favoritele din Outlook"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Show the accent color on the title bar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -20541,6 +20681,11 @@ msgid "Sunday"
 msgstr "duminică"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Surface"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/react.rs
 #, fuzzy
 msgid "Surprised"
@@ -21033,6 +21178,12 @@ msgid "That file is larger than a key file can be."
 msgstr "Acel fișier este mai mare decât poate fi un fișier de cheie."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That file isn't a MailCraft theme."
+msgstr "Acest fișier nu este o temă MailCraft."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "That file isn't a key file: it is empty, or larger than one is."
@@ -21115,6 +21266,18 @@ msgstr "Nu se poate imprima pe acea imprimantă."
 #, fuzzy
 msgid "That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."
 msgstr "Acea autentificare este pentru cutia poștală altcuiva, nu pentru acest cont. Nu s-a păstrat nimic."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That theme has something in it that isn't a color setting, so it wasn't added."
+msgstr "Această temă conține ceva ce nu este o setare de culoare, așa că nu a fost adăugată."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That theme was made for a newer version of MailCraft."
+msgstr "Această temă a fost creată pentru o versiune mai nouă de MailCraft."
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -22047,6 +22210,11 @@ msgid "The folder isn't there."
 msgstr "Dosarul nu există."
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "The folder pane."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
 msgid "The forward of several messages that was waiting was called off: another download took its place."
@@ -22461,6 +22629,11 @@ msgid "The message isn't there any more"
 msgstr "Mesajul nu mai există"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "The message list, reading pane and calendar."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "The message says nothing of where it came from."
@@ -22837,6 +23010,11 @@ msgstr "Serviciul de rapoarte nu funcționează acum. Încercați din nou mai t�
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "Răspunsul serviciului de rapoarte nu este unul pe care MailCraft îl înțelege, deci raportul poate să fi ajuns. Încercați din nou mai târziu sau deschideți-l pe GitHub."
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "The ribbon and menus."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -23550,6 +23728,11 @@ msgid "The source is long: only its first megabyte is shown."
 msgstr "Sursa este lungă: se afișează doar primul ei megaoctet."
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "The space between panes, module bar and status bar."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "The space the folder and the folders under it take on this computer"
@@ -23662,6 +23845,30 @@ msgstr "Programarea de test a dispărut din nou. Nimic altceva din calendar nu a
 #, fuzzy
 msgid "The text wasn't found."
 msgstr "Textul nu a fost găsit."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme couldn't be saved."
+msgstr "Tema nu a putut fi salvată."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme file couldn't be read."
+msgstr "Fișierul temei nu a putut fi citit."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme's “{part}” is too light or too dark for its base, so text on it would be hard to read."
+msgstr "Culoarea „{part}” a temei este prea deschisă sau prea închisă pentru baza ei, iar textul ar fi greu de citit."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme's “{part}” isn't a color written as #RRGGBB."
+msgstr "Valoarea „{part}” a temei nu este o culoare de forma #RRGGBB."
 
 #. interface
 #: crates/ui-egui/src/reminder_dialog.rs
@@ -23794,6 +24001,12 @@ msgstr "Nu există nicio cutie poștală păstrată de descărcat"
 #, fuzzy
 msgid "There is no such account"
 msgstr "Nu există un astfel de cont"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "There is no theme with that name."
+msgstr "Nu există nicio temă cu acest nume."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -25182,6 +25395,12 @@ msgid "This task could not be read."
 msgstr "Această sarcină nu a putut fi citită."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "This theme has its own accent color."
+msgstr "Această temă are propria culoare de accent."
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "This version of MailCraft can't search an address list"
@@ -26084,11 +26303,22 @@ msgstr "Folosiți în schimb conectarea Google"
 msgid "Use It without Encryption"
 msgstr "Folosire fără criptare"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Use My Accent Color in Every Theme"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Use Send/Receive to sign in to {address}"
 msgstr "Folosiți Trimitere/primire ca să vă conectați la {address}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Use Theme"
+msgstr "Folosește tema"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -26143,6 +26373,11 @@ msgstr "Folosiți https:// în schimb"
 #, fuzzy
 msgid "Use it"
 msgstr "Utilizați-l"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Use my accent color instead of the theme's"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -26389,6 +26624,11 @@ msgstr "Se așteaptă permisiunea dvs. de a modifica persoanele de contact ale a
 #, fuzzy
 msgid "Want to be one? Sign up in #11"
 msgstr "Vreți să deveniți unul? Înscrieți-vă în #11"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Warm Light"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -26741,7 +26981,7 @@ msgid "Width"
 msgstr "Lățime"
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Window"
 msgstr "Fereastră"
@@ -27017,6 +27257,12 @@ msgid "You accepted this meeting."
 msgstr "Ați acceptat această întâlnire."
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "You already have a theme with that name. Replacing it can't be undone."
+msgstr "Aveți deja o temă cu acest nume. Înlocuirea nu poate fi anulată."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "You always download this sender's pictures, but the mail server didn't confirm that this message came from them, so it is asked first."
@@ -27093,6 +27339,12 @@ msgstr "Ați redirecționat acest mesaj."
 #, fuzzy
 msgid "You get a recovery key to write down. If the credential store loses the key and you have no recovery key, nobody can open the mailbox again: only mail that is still on a server comes back."
 msgstr "Primiți o cheie de recuperare pe care să o notați. Dacă depozitul de acreditări pierde cheia și nu aveți cheia de recuperare, nimeni nu mai poate deschide cutia poștală: revin doar e-mailurile care se mai află pe un server."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "You have as many themes as MailCraft keeps. Remove one first."
+msgstr "Aveți numărul maxim de teme. Eliminați mai întâi una."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

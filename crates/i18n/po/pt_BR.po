@@ -1067,6 +1067,36 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "Um arquivo de assinatura de texto tem no máximo 10.000 caracteres."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme file is at most 16 KB."
+msgstr "Um arquivo de tema tem no máximo 16 KB."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme needs a name of 1 to 40 characters."
+msgstr "Um tema precisa de um nome de 1 a 40 caracteres."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme that comes with MailCraft can't be removed."
+msgstr "Um tema que vem com o MailCraft não pode ser removido."
+
+#. interface
+#: crates/ui-egui/src/themes.rs crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "A theme that comes with MailCraft has that name. Give yours another one."
+msgstr "Um tema que vem com o MailCraft já tem esse nome. Dê outro ao seu."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme's “base” is “light” or “dark”."
+msgstr "O valor “base” de um tema é “light” ou “dark”."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "A time zone of its own"
@@ -1137,10 +1167,15 @@ msgid "Above the status bar"
 msgstr "Acima da barra de status"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Accent"
 msgstr "Destaque"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Accent Color on the Title Bar"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -1420,6 +1455,12 @@ msgstr "Adicionar uma tarefa a {address}"
 msgid "Add a task to {address} (it waits here until To Do is allowed)"
 msgstr "Adicionar uma tarefa a {address} (espera aqui até o To Do ser permitido)"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Add a theme from a file. A theme holds colors only, and MailCraft adjusts text so that it can be read on them."
+msgstr "Adicione um tema de um arquivo. Um tema contém apenas cores, e o MailCraft ajusta o texto para que possa ser lido sobre elas."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
 #, fuzzy
@@ -1567,6 +1608,12 @@ msgstr "Adicionar ao calendário"
 #, fuzzy
 msgid "Added by a newer version of MailCraft: send and receive with it there"
 msgstr "Adicionado por uma versão mais nova do MailCraft: envie e receba com ela lá"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Added the theme {name}"
+msgstr "Tema {name} adicionado"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -3149,6 +3196,11 @@ msgid "Bar on the Left"
 msgstr "Barra à Esquerda"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Base"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Basic (user name and password over a secure connection)"
@@ -4283,6 +4335,11 @@ msgid "Choose an account first."
 msgstr "Escolha uma conta primeiro."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Choose colors and save a theme in MailCraft."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Choose default signatures"
@@ -4593,6 +4650,11 @@ msgstr "Recolher Este Grupo"
 #, fuzzy
 msgid "Collapse the Ribbon"
 msgstr "Recolher a Faixa de Opções"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Colors the title bar and the row of tabs, in any theme. High contrast keeps them plain."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/signatures.rs
@@ -5298,6 +5360,16 @@ msgstr "Criar Regra"
 msgid "Create Rule…"
 msgstr "Criar regra…"
 
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Create Theme"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Create Theme…"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -5376,8 +5448,8 @@ msgstr "DMARC"
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMÍNIO\\usuário ou voce@exemplo.org; vazio para o seu endereço"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Dark"
 msgstr "Escuro"
@@ -6317,7 +6389,7 @@ msgid "Downloaded updates"
 msgstr "Atualizações baixadas"
 
 #. interface
-#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Downloaded {name}"
 msgstr "Baixado: {name}"
@@ -6848,6 +6920,11 @@ msgstr "Digitar senha…"
 msgid "Enter a date and a time."
 msgstr "Digite uma data e uma hora."
 
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Enter a name to create the theme."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -7161,6 +7238,18 @@ msgstr "Exportar Contatos"
 #, fuzzy
 msgid "Export Folder"
 msgstr "Exportar Pasta"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Export Theme"
+msgstr "Exportar tema"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Export Theme…"
+msgstr "Exportar tema…"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -9134,6 +9223,18 @@ msgstr "Importar Chaves Públicas"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Import Theme"
+msgstr "Importar tema"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Import Theme…"
+msgstr "Importar tema…"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Import Your Certificate or Key"
 msgstr "Importar Seu Certificado ou Chave"
 
@@ -10473,8 +10574,8 @@ msgstr "Carta"
 msgid "Licences"
 msgstr "Licenças"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Light"
 msgstr "Claro"
@@ -10610,6 +10711,12 @@ msgstr "Listar Anotações"
 #, fuzzy
 msgid "List Tasks"
 msgstr "Listar Tarefas"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "List Themes"
+msgstr "Listar temas"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
@@ -12570,7 +12677,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Name"
 msgstr "Nome"
@@ -15414,6 +15521,11 @@ msgid "Pages:"
 msgstr "Páginas:"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Panel"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Paper"
@@ -16709,6 +16821,12 @@ msgstr "Remover entradas"
 msgid "Remove Them"
 msgstr "Remover"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Remove Theme"
+msgstr "Remover tema"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -16992,6 +17110,12 @@ msgstr "Substituir Texto do Assunto"
 #, fuzzy
 msgid "Replace Text at Position"
 msgstr "Substituir Texto na Posição"
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "Replace Theme"
+msgstr "Substituir tema"
 
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opening.rs
@@ -17303,8 +17427,8 @@ msgstr "Revogação não verificada."
 msgid "Revocation:"
 msgstr "Revogação:"
 
-#. ribbon location
-#: crates/ui-egui/src/lib.rs
+#. interface, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Ribbon"
 msgstr "Faixa de Opções"
@@ -17725,6 +17849,12 @@ msgstr "Salve ou descarte alterações desta conta antes de mudar para entrada d
 msgid "Save out"
 msgstr "Salvar fora"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Save this theme to a file, to share it or to make your own from it."
+msgstr "Salve este tema em um arquivo, para compartilhá-lo ou criar o seu a partir dele."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17768,7 +17898,7 @@ msgid "Saved to Drafts"
 msgstr "Salvo em Rascunhos"
 
 #. interface
-#: crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Saved {name}"
 msgstr "Salvo: {name}"
@@ -18188,6 +18318,11 @@ msgstr "Selecione a mensagem antes de pré-visualizar o anexo."
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "Selecione no máximo {n} mensagens para cancelar assinatura."
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Selections, unread items, links and the main highlight color."
+msgstr ""
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -19324,6 +19459,11 @@ msgstr "Mostrar a Cópia em Calendários Compartilhados"
 #, fuzzy
 msgid "Show the Favorites from Outlook in the folder pane"
 msgstr "Mostrar os Favoritos do Outlook no painel de pastas"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Show the accent color on the title bar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -20512,6 +20652,11 @@ msgid "Sunday"
 msgstr "domingo"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Surface"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/react.rs
 #, fuzzy
 msgid "Surprised"
@@ -21004,6 +21149,12 @@ msgid "That file is larger than a key file can be."
 msgstr "Esse arquivo é maior do que um arquivo de chave pode ser."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That file isn't a MailCraft theme."
+msgstr "Esse arquivo não é um tema do MailCraft."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "That file isn't a key file: it is empty, or larger than one is."
@@ -21086,6 +21237,18 @@ msgstr "Não é possível imprimir nessa impressora."
 #, fuzzy
 msgid "That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."
 msgstr "Essa entrada é da caixa de outra pessoa, não desta conta. Nada foi guardado."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That theme has something in it that isn't a color setting, so it wasn't added."
+msgstr "Esse tema contém algo que não é uma configuração de cor, por isso não foi adicionado."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That theme was made for a newer version of MailCraft."
+msgstr "Esse tema foi feito para uma versão mais nova do MailCraft."
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -22012,6 +22175,11 @@ msgid "The folder isn't there."
 msgstr "A pasta não está lá."
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "The folder pane."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
 msgid "The forward of several messages that was waiting was called off: another download took its place."
@@ -22426,6 +22594,11 @@ msgid "The message isn't there any more"
 msgstr "A mensagem não está mais lá"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "The message list, reading pane and calendar."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "The message says nothing of where it came from."
@@ -22802,6 +22975,11 @@ msgstr "O serviço de relatórios não está funcionando agora. Tente mais tarde
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "A resposta do serviço de relatórios não é uma que o MailCraft entende, então o relatório pode ter chegado. Tente mais tarde ou abra no GitHub."
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "The ribbon and menus."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -23508,6 +23686,11 @@ msgid "The source is long: only its first megabyte is shown."
 msgstr "A fonte é longa: só o primeiro megabyte é mostrado."
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "The space between panes, module bar and status bar."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "The space the folder and the folders under it take on this computer"
@@ -23620,6 +23803,30 @@ msgstr "O compromisso de teste sumiu de novo. Nada mais no calendário foi lido 
 #, fuzzy
 msgid "The text wasn't found."
 msgstr "O texto não foi encontrado."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme couldn't be saved."
+msgstr "Não foi possível salvar o tema."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme file couldn't be read."
+msgstr "Não foi possível ler o arquivo do tema."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme's “{part}” is too light or too dark for its base, so text on it would be hard to read."
+msgstr "O valor “{part}” do tema é claro ou escuro demais para a base, e o texto seria difícil de ler."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme's “{part}” isn't a color written as #RRGGBB."
+msgstr "O valor “{part}” do tema não é uma cor no formato #RRGGBB."
 
 #. interface
 #: crates/ui-egui/src/reminder_dialog.rs
@@ -23752,6 +23959,12 @@ msgstr "Não há caixa salva para baixar"
 #, fuzzy
 msgid "There is no such account"
 msgstr "Não existe essa conta"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "There is no theme with that name."
+msgstr "Não há nenhum tema com esse nome."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -25128,6 +25341,12 @@ msgid "This task could not be read."
 msgstr "Esta tarefa não pôde ser lida."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "This theme has its own accent color."
+msgstr "Este tema tem sua própria cor de destaque."
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "This version of MailCraft can't search an address list"
@@ -26024,11 +26243,22 @@ msgstr "Usar entrada do Google em vez disso"
 msgid "Use It without Encryption"
 msgstr "Usar sem criptografia"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Use My Accent Color in Every Theme"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Use Send/Receive to sign in to {address}"
 msgstr "Use Enviar/Receber para entrar em {address}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Use Theme"
+msgstr "Usar tema"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -26083,6 +26313,11 @@ msgstr "Use https:// em vez disso"
 #, fuzzy
 msgid "Use it"
 msgstr "Usar"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Use my accent color instead of the theme's"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -26329,6 +26564,11 @@ msgstr "À espera da sua permissão para alterar os contatos desta conta no serv
 #, fuzzy
 msgid "Want to be one? Sign up in #11"
 msgstr "Quer ser um? Cadastre-se em #11"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Warm Light"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -26681,7 +26921,7 @@ msgid "Width"
 msgstr "Largura"
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Window"
 msgstr "Janela"
@@ -26957,6 +27197,12 @@ msgid "You accepted this meeting."
 msgstr "Você aceitou esta reunião."
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "You already have a theme with that name. Replacing it can't be undone."
+msgstr "Você já tem um tema com esse nome. A substituição não pode ser desfeita."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "You always download this sender's pictures, but the mail server didn't confirm that this message came from them, so it is asked first."
@@ -27033,6 +27279,12 @@ msgstr "Você encaminhou esta mensagem."
 #, fuzzy
 msgid "You get a recovery key to write down. If the credential store loses the key and you have no recovery key, nobody can open the mailbox again: only mail that is still on a server comes back."
 msgstr "Você recebe uma chave de recuperação para anotar. Se o armazenamento de credenciais perder a chave e você não tiver a chave de recuperação, ninguém poderá abrir a caixa de correio de novo: só volta o email que ainda estiver em um servidor."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "You have as many themes as MailCraft keeps. Remove one first."
+msgstr "Você tem o número máximo de temas. Remova um primeiro."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

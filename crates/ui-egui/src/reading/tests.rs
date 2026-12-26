@@ -1707,7 +1707,7 @@ fn a_long_list_of_remembered_senders_is_folded_and_paged() {
 fn the_list_of_remembered_senders_pages_in_a_narrow_window() {
     let (mut app, _) = app_with(vec![]);
     app.ui.picture_senders = (0..45).map(|i| format!("sender{i:02}@shop.example")).collect();
-    let mut harness = window(app, (760.0, 2400.0));
+    let mut harness = window(app, (760.0, 3200.0));
     harness.state_mut().execute("ui.backstage", json!({"value": true, "page": "options"})).unwrap();
     harness.run_steps(3);
     harness.get_by_label_contains("Pictures are always downloaded from").click();

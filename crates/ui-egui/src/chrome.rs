@@ -350,7 +350,15 @@ pub(crate) fn caret_at_end(ctx: &egui::Context, text: &str) {
 }
 
 pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
-    let t = Tokens::get(ui.ctx());
+    let window = Tokens::get(ui.ctx());
+    // On a title bar with a colour of its own (#1203), in the ink that reads on it; the search box
+    // on it, and the list under that, stay the window's.
+    let t = window.on_title();
+    let ctx = ui.ctx().clone();
+    Tokens::scoped(&ctx, t, || title_bar_in(app, ui, &t, window));
+}
+
+fn title_bar_in(app: &mut MailApp, ui: &mut Ui, t: &Tokens, window: Tokens) {
     let mac = app.integrated_titlebar;
     // The first button stands over the module bar's icons.
     let left = if mac { MAC_CONTENT_LEFT as i8 } else { 10 };
@@ -416,7 +424,8 @@ pub fn title_bar(app: &mut MailApp, ui: &mut Ui) {
             app.search_box_shown = w >= 220.0;
             if w >= 220.0 {
                 let cx = full.center().x.clamp(qat_end + 20.0 + w / 2.0, (right_start - 20.0 - w / 2.0).max(qat_end + 20.0 + w / 2.0));
-                search_box(app, ui, Rect::from_center_size(pos2(cx, full.center().y), vec2(w, search_h)));
+                let rect = Rect::from_center_size(pos2(cx, full.center().y), vec2(w, search_h));
+                Tokens::scoped(&ui.ctx().clone(), window, || search_box(app, ui, rect));
             }
         });
 }

@@ -10,11 +10,13 @@ use mailcraft_model::rich::Built;
 mod accent;
 mod blue;
 mod classic;
+mod custom;
 pub use accent::{
     Accent, AccentInk, DEFAULT_CUSTOM_COLOR, black_or_white_on, color_option, hex_string, lenient_bool, lenient_bool_on, parse_color_value,
     parse_hex_color,
 };
 pub use blue::DarkStyle;
+pub use custom::Themed;
 
 /// MailCraft's own colour, the teal of its icon (and its darker ink for text on light
 /// backgrounds). The interface itself is neutral greys with a blue accent: see [`Tokens`].
@@ -160,6 +162,9 @@ pub struct Tokens {
     pub title_bar: Color32,
     pub ribbon: Color32,
     pub tab_strip: Color32,
+    /// The title bar and the row of tabs have a colour of their own (#1203), and what is on them
+    /// is drawn with [`Tokens::on_title`].
+    pub title_band: bool,
     /// The module bar (Mail, Calendar, People, Tasks) down the left edge.
     pub nav: Color32,
     /// Behind the panes.
@@ -321,6 +326,7 @@ impl Tokens {
             title_bar: window,
             ribbon: Color32::WHITE,
             tab_strip: window,
+            title_band: false,
             nav: window,
             canvas: window,
             panel,
@@ -428,6 +434,7 @@ impl Tokens {
             title_bar: window,
             ribbon,
             tab_strip: window,
+            title_band: false,
             nav: window,
             canvas: window,
             panel,
@@ -676,12 +683,39 @@ pub struct ThemeChoice {
     pub high_contrast: bool,
     /// The greys of the dark theme (#1384).
     pub dark_style: DarkStyle,
+    /// A theme that is data (#1203), in place of the appearance.
+    pub themed: Option<Themed>,
+    /// The title bar and the tabs in the accent colour (#1203); plain in high contrast.
+    pub accent_bar: bool,
 }
 
 impl ThemeChoice {
-    /// The palette this choice shows: Classic Light has a light half of its own (#1203).
+    /// The egui theme preference: the theme's own when there is one, else the appearance's
+    /// ([`Appearance::preference`]).
+    pub fn preference(&self, system: Option<egui::Theme>) -> egui::ThemePreference {
+        match self.themed {
+            Some(t) if t.dark() => egui::ThemePreference::Dark,
+            Some(_) => egui::ThemePreference::Light,
+            None => self.appearance.preference(system),
+        }
+    }
+
+    /// The palette this choice shows: Classic Light has a light half of its own (#1203), and a
+    /// theme that is data the half it is based on. The title bar is coloured last, over any of them.
     pub fn palette(&self) -> Palette {
+        let palette = self.sheets();
+        if !self.accent_bar || self.high_contrast {
+            return palette;
+        }
+        Palette { light: palette.light.with_accent_bar(), dark: palette.dark.with_accent_bar() }
+    }
+
+    fn sheets(&self) -> Palette {
         let palette = Palette::for_choice(self.accent, self.custom, self.high_contrast, self.dark_style);
+        if let Some(theme) = &self.themed {
+            let tokens = Tokens::build_themed(theme, self.accent, self.custom, self.high_contrast);
+            return if theme.dark() { Palette { dark: tokens, ..palette } } else { Palette { light: tokens, ..palette } };
+        }
         match self.appearance {
             Appearance::ClassicLight => Palette { light: Tokens::build_classic(self.accent, self.custom, self.high_contrast), ..palette },
             Appearance::Light | Appearance::Dark | Appearance::System => palette,

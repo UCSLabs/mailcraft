@@ -1070,6 +1070,36 @@ msgid "A text signature file is at most 10,000 characters."
 msgstr "A szöveges aláírásfájl legfeljebb 10 000 karakter lehet."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme file is at most 16 KB."
+msgstr "Egy témafájl legfeljebb 16 KB lehet."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme needs a name of 1 to 40 characters."
+msgstr "A témának 1–40 karakteres név kell."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme that comes with MailCraft can't be removed."
+msgstr "A MailCrafttal együtt kapott téma nem távolítható el."
+
+#. interface
+#: crates/ui-egui/src/themes.rs crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "A theme that comes with MailCraft has that name. Give yours another one."
+msgstr "A MailCrafttal együtt kapott egyik téma már ezt a nevet viseli. Adjon másikat a sajátjának."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "A theme's “base” is “light” or “dark”."
+msgstr "A téma „base” értéke „light” vagy „dark”."
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "A time zone of its own"
@@ -1140,10 +1170,15 @@ msgid "Above the status bar"
 msgstr "Az állapotsor felett"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Accent"
 msgstr "Kiemelőszín"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Accent Color on the Title Bar"
+msgstr ""
 
 #. command label
 #: crates/ui-egui/src/lib.rs
@@ -1423,6 +1458,12 @@ msgstr "Feladat hozzáadása ehhez a fiókhoz: {address}"
 msgid "Add a task to {address} (it waits here until To Do is allowed)"
 msgstr "Feladat hozzáadása ehhez a fiókhoz: {address}. A feladat helyben vár a To Do engedélyezéséig."
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Add a theme from a file. A theme holds colors only, and MailCraft adjusts text so that it can be read on them."
+msgstr "Téma hozzáadása fájlból. A téma csak színeket tartalmaz, a MailCraft pedig úgy igazítja a szöveget, hogy olvasható legyen."
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AccountScreens.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AppDrawer.kt
 #, fuzzy
@@ -1570,6 +1611,12 @@ msgstr "Hozzáadás a naptárhoz"
 #, fuzzy
 msgid "Added by a newer version of MailCraft: send and receive with it there"
 msgstr "Hozzáadva egy újabb verziója MailCraft: küldje el és fogadja ott"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Added the theme {name}"
+msgstr "{name} téma hozzáadva"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs
@@ -3148,6 +3195,11 @@ msgid "Bar on the Left"
 msgstr "Sáv a bal oldalon"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Base"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/ews_setup.rs
 #, fuzzy
 msgid "Basic (user name and password over a secure connection)"
@@ -4279,6 +4331,11 @@ msgid "Choose an account first."
 msgstr "Először válasszon egy fiókot."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Choose colors and save a theme in MailCraft."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/signatures.rs
 #, fuzzy
 msgid "Choose default signatures"
@@ -4589,6 +4646,11 @@ msgstr "Ennek a csoportnak az összecsukása"
 #, fuzzy
 msgid "Collapse the Ribbon"
 msgstr "Összeomlik a Ribbon"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Colors the title bar and the row of tabs, in any theme. High contrast keeps them plain."
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/signatures.rs
@@ -5292,6 +5354,16 @@ msgstr "Szabály létrehozása"
 msgid "Create Rule…"
 msgstr "Szabály létrehozása…"
 
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Create Theme"
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Create Theme…"
+msgstr ""
+
 #. command label
 #: crates/engine/src/cmd/signature.rs
 #, fuzzy
@@ -5370,8 +5442,8 @@ msgstr "DMARC"
 msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMAIN\\user or you@pexage.org; üresen áll a címre"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Dark"
 msgstr "Sötét"
@@ -6307,7 +6379,7 @@ msgid "Downloaded updates"
 msgstr "Letöltött frissítések"
 
 #. interface
-#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Downloaded {name}"
 msgstr "Letöltött {name}"
@@ -6836,6 +6908,11 @@ msgstr "Jelszó megadása…"
 msgid "Enter a date and a time."
 msgstr "Adjon meg dátumot és időpontot."
 
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Enter a name to create the theme."
+msgstr ""
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -7147,6 +7224,18 @@ msgstr "Névjegyek exportálása"
 #, fuzzy
 msgid "Export Folder"
 msgstr "Mappa exportálása"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Export Theme"
+msgstr "Téma exportálása"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Export Theme…"
+msgstr "Téma exportálása…"
 
 #. interface
 #: crates/ui-egui/src/people_view.rs
@@ -9116,6 +9205,18 @@ msgstr "Nyilvános kulcsok importálása"
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
+msgid "Import Theme"
+msgstr "Téma importálása"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Import Theme…"
+msgstr "Téma importálása…"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
 msgid "Import Your Certificate or Key"
 msgstr "A tanúsítvány vagy kulcs importálása"
 
@@ -10455,8 +10556,8 @@ msgstr "Letter"
 msgid "Licences"
 msgstr "Licencek"
 
-#. android, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs
+#. android, interface, name
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Light"
 msgstr "Világos"
@@ -10592,6 +10693,12 @@ msgstr "Lista megjegyzések"
 #, fuzzy
 msgid "List Tasks"
 msgstr "Listafeladatok"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "List Themes"
+msgstr "Témák listázása"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Tasks.kt
@@ -12550,7 +12657,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Name"
 msgstr "Név"
@@ -15392,6 +15499,11 @@ msgid "Pages:"
 msgstr "Oldalak:"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Panel"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/printing.rs
 #, fuzzy
 msgid "Paper"
@@ -16683,6 +16795,12 @@ msgstr "Bejelentkezések eltávolítása"
 msgid "Remove Them"
 msgstr "Eltávolítás"
 
+#. command label, interface
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Remove Theme"
+msgstr "Téma eltávolítása"
+
 #. command label
 #: crates/ui-egui/src/lib.rs
 #, fuzzy
@@ -16963,6 +17081,12 @@ msgstr "Tárgyszöveg cseréje"
 #, fuzzy
 msgid "Replace Text at Position"
 msgstr "Szöveg cseréje a megadott helyen"
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "Replace Theme"
+msgstr "Téma cseréje"
 
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opening.rs
@@ -17274,8 +17398,8 @@ msgstr "A visszavonás nem ellenőrizve."
 msgid "Revocation:"
 msgstr "Visszavonás:"
 
-#. ribbon location
-#: crates/ui-egui/src/lib.rs
+#. interface, ribbon location
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Ribbon"
 msgstr "Menüszalag"
@@ -17696,6 +17820,12 @@ msgstr "Mielőtt Google-bejelentkezésre vált, mentse vagy vesse el a fiók mó
 msgid "Save out"
 msgstr "Mentés"
 
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "Save this theme to a file, to share it or to make your own from it."
+msgstr "A téma mentése fájlba, hogy megoszthassa vagy sajátot készíthessen belőle."
+
 #. ribbon
 #: crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17739,7 +17869,7 @@ msgid "Saved to Drafts"
 msgstr "Mentve a Piszkozatok mappába"
 
 #. interface
-#: crates/ui-egui/src/files.rs
+#: crates/ui-egui/src/files.rs crates/ui-egui/src/themes.rs
 #, fuzzy
 msgid "Saved {name}"
 msgstr "Megmentett {name}"
@@ -18159,6 +18289,11 @@ msgstr "Válassza ki az üzenetet, mielőtt megtekintené a csatolását."
 #, fuzzy
 msgid "Select {n} messages at most to unsubscribe from."
 msgstr "Legfeljebb {n} üzenetet jelöljön ki a leiratkozáshoz."
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Selections, unread items, links and the main highlight color."
+msgstr ""
 
 #. android, command label, interface, ribbon
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt crates/engine/src/cmd/compose.rs crates/ui-egui/src/agent_gate.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs.rs crates/ui-egui/src/reading/unsubscribe.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/send_later.rs
@@ -19291,6 +19426,11 @@ msgstr "Másolat megjelenítése a Megosztott naptárak alatt"
 #, fuzzy
 msgid "Show the Favorites from Outlook in the folder pane"
 msgstr "A kedvencek megjelenítése az Outlook mappában"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Show the accent color on the title bar"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
@@ -20479,6 +20619,11 @@ msgid "Sunday"
 msgstr "vasárnap"
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "Surface"
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/reading/react.rs
 #, fuzzy
 msgid "Surprised"
@@ -20971,6 +21116,12 @@ msgid "That file is larger than a key file can be."
 msgstr "Az a fájl nagyobb, mint egy kulcsfájl lehet."
 
 #. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That file isn't a MailCraft theme."
+msgstr "Ez a fájl nem MailCraft-téma."
+
+#. interface
 #: crates/ui-egui/src/security.rs
 #, fuzzy
 msgid "That file isn't a key file: it is empty, or larger than one is."
@@ -21053,6 +21204,18 @@ msgstr "Erre a nyomtatóra nem lehet nyomtatni."
 #, fuzzy
 msgid "That sign-in is for somebody else's mailbox, not this account's. Nothing was kept."
 msgstr "Másik postafiókhoz jelentkezett be. A MailCraft nem mentette a bejelentkezést."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That theme has something in it that isn't a color setting, so it wasn't added."
+msgstr "Ez a téma olyasmit is tartalmaz, ami nem színbeállítás, ezért nem lett hozzáadva."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "That theme was made for a newer version of MailCraft."
+msgstr "Ez a téma a MailCraft egy újabb verziójához készült."
 
 #. interface
 #: crates/ui-egui/src/spelling.rs
@@ -21979,6 +22142,11 @@ msgid "The folder isn't there."
 msgstr "Nincs ott a mappa."
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "The folder pane."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/graph_fetch.rs
 #, fuzzy
 msgid "The forward of several messages that was waiting was called off: another download took its place."
@@ -22393,6 +22561,11 @@ msgid "The message isn't there any more"
 msgstr "Az üzenet már nincs ott."
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "The message list, reading pane and calendar."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/view_source.rs
 #, fuzzy
 msgid "The message says nothing of where it came from."
@@ -22769,6 +22942,11 @@ msgstr "A riport nem működik, próbáld meg később, vagy nyisd ki GitHub-on.
 #, fuzzy
 msgid "The report service's answer wasn't one MailCraft understands, so the report may have arrived. Try again later, or open it on GitHub."
 msgstr "A jelentés nem MailCraft által értett válasz volt, tehát a jelentés talán megérkezett. Próbálja meg később, vagy nyissa ki a GitHub."
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "The ribbon and menus."
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/account.rs
@@ -23475,6 +23653,11 @@ msgid "The source is long: only its first megabyte is shown."
 msgstr "A forrás hosszú: csak az első megabájt jelenik meg."
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+msgid "The space between panes, module bar and status bar."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/folder_properties.rs
 #, fuzzy
 msgid "The space the folder and the folders under it take on this computer"
@@ -23587,6 +23770,30 @@ msgstr "A teszt időpont már megint eltűnt, és a naptárban semmi mást nem o
 #, fuzzy
 msgid "The text wasn't found."
 msgstr "Az SMS-t nem találták meg."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme couldn't be saved."
+msgstr "A témát nem sikerült menteni."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme file couldn't be read."
+msgstr "A témafájlt nem sikerült beolvasni."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme's “{part}” is too light or too dark for its base, so text on it would be hard to read."
+msgstr "A téma „{part}” színe túl világos vagy túl sötét az alapjához, így a szöveg nehezen lenne olvasható rajta."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "The theme's “{part}” isn't a color written as #RRGGBB."
+msgstr "A téma „{part}” értéke nem #RRGGBB alakú szín."
 
 #. interface
 #: crates/ui-egui/src/reminder_dialog.rs
@@ -23719,6 +23926,12 @@ msgstr "Nincs letölthető tárolt postafiók"
 #, fuzzy
 msgid "There is no such account"
 msgstr "Nincs ilyen fiók"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "There is no theme with that name."
+msgstr "Nincs ilyen nevű téma."
 
 #. interface
 #: crates/ui-egui/src/opening.rs
@@ -25095,6 +25308,12 @@ msgid "This task could not be read."
 msgstr "Ezt a feladatot nem sikerült beolvasni."
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "This theme has its own accent color."
+msgstr "Ennek a témának saját kiemelőszíne van."
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "This version of MailCraft can't search an address list"
@@ -25990,11 +26209,22 @@ msgstr "A Google-bejelentkezés használata helyett"
 msgid "Use It without Encryption"
 msgstr "Használat titkosítás nélkül"
 
+#. command label
+#: crates/ui-egui/src/lib.rs
+msgid "Use My Accent Color in Every Theme"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/lib.rs crates/ui-egui/src/shared_mailboxes.rs
 #, fuzzy
 msgid "Use Send/Receive to sign in to {address}"
 msgstr "A Küldés/fogadás paranccsal jelentkezhet be ebbe a fiókba: {address}"
+
+#. command label
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Use Theme"
+msgstr "Téma használata"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -26049,6 +26279,11 @@ msgstr "Használja inkább a https://-t"
 #, fuzzy
 msgid "Use it"
 msgstr "Használat"
+
+#. interface
+#: crates/ui-egui/src/backstage.rs
+msgid "Use my accent color instead of the theme's"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -26295,6 +26530,11 @@ msgstr "Várakozás az engedélyére a fiók névjegyeinek módosításához a k
 #, fuzzy
 msgid "Want to be one? Sign up in #11"
 msgstr "Akarsz egy lenni? Regisztrálj a 11-esben"
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+msgid "Warm Light"
+msgstr ""
 
 #. interface
 #: crates/ui-egui/src/forms.rs crates/ui-egui/src/merge_contacts.rs crates/ui-egui/src/signatures.rs
@@ -26647,7 +26887,7 @@ msgid "Width"
 msgstr "Szélesség"
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Window"
 msgstr "Ablak"
@@ -26919,6 +27159,12 @@ msgid "You accepted this meeting."
 msgstr "Elfogadta ezt az értekezletet."
 
 #. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "You already have a theme with that name. Replacing it can't be undone."
+msgstr "Már van ilyen nevű témája. A csere nem vonható vissza."
+
+#. interface
 #: crates/ui-egui/src/reading/remote.rs
 #, fuzzy
 msgid "You always download this sender's pictures, but the mail server didn't confirm that this message came from them, so it is asked first."
@@ -26995,6 +27241,12 @@ msgstr "Továbbította ezt az üzenetet."
 #, fuzzy
 msgid "You get a recovery key to write down. If the credential store loses the key and you have no recovery key, nobody can open the mailbox again: only mail that is still on a server comes back."
 msgstr "Kap egy helyreállítási kulcsot, amelyet fel kell írnia. Ha a hitelesítőadat-tároló elveszíti a kulcsot, és Önnek nincs helyreállítási kulcsa, a postafiókot többé senki sem tudja megnyitni: csak azok a levelek térnek vissza, amelyek még megvannak egy kiszolgálón."
+
+#. interface
+#: crates/ui-egui/src/themes.rs
+#, fuzzy
+msgid "You have as many themes as MailCraft keeps. Remove one first."
+msgstr "Elérte a témák legnagyobb számát. Előbb távolítson el egyet."
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs
