@@ -504,8 +504,7 @@ fn title_of(app: &MailApp, id: Id) -> String {
 /// is the account's once the field is left, or Enter is pressed; Escape puts back what it was.
 fn text_setting(app: &mut MailApp, ui: &mut Ui, id: Id, key: &'static str, now: &str, hint: &str, label: egui::Id) {
     let field = super::key(app, ("accounts_text", id, key));
-    let typing = super::typing(ui, field);
-    let mut text = if typing { ui.data(|d| d.get_temp::<String>(field)).unwrap_or_else(|| now.to_string()) } else { now.to_string() };
+    let mut text = super::typed(ui, field, now);
     // (Escape stays with the field, as in a category's name: egui would let go of it first.)
     let keys = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, tab: false, escape: true };
     let edit_box =
@@ -515,14 +514,14 @@ fn text_setting(app: &mut MailApp, ui: &mut Ui, id: Id, key: &'static str, now: 
     // Escape in the field gives up what was typed there, and is the field's: File stays open.
     if crate::keys::take_escape_in(ui.ctx(), ui.layer_id(), field) {
         ui.memory_mut(|m| m.surrender_focus(field));
-        ui.data_mut(|d| d.remove::<String>(field));
+        super::forget_typed(ui, field);
         return;
     }
     if resp.has_focus() {
-        ui.data_mut(|d| d.insert_temp(field, text.clone()));
+        super::keep_typed(ui, field, &text, now);
     }
     if resp.lost_focus() {
-        ui.data_mut(|d| d.remove::<String>(field));
+        super::forget_typed(ui, field);
         if text.trim() != now.trim() {
             edit(app, id, json!({key: text.trim()}));
         }

@@ -1675,3 +1675,70 @@ fn automatic_replies_ask_for_the_password_they_wait_for() {
     assert!(w.query_by_label_contains("The account's password is needed first").is_some());
     assert!(w.query_by_label_contains("Reading your automatic replies").is_none());
 }
+
+/// A press in a text field further down takes the keyboard in the pass of the press, before the
+/// field above is drawn again: what was typed there is kept all the same.
+#[test]
+fn a_click_in_a_field_below_keeps_what_was_typed() {
+    let mut w = window();
+    let work = named_account(&mut w);
+    type_into(&mut w, "work@example.org", "s");
+    let below = hit(&w, "accountsYourName", work).center();
+    testing::click(&mut w, below, egui::PointerButton::Primary, 1);
+    w.run_steps(3);
+    let name = w.state().session.mailbox.account(work).unwrap().name.clone();
+    assert!(name != "work@example.org" && name.contains('s'), "{name}");
+}
+
+/// ✕ on an address that was just edited asks about it as it is now, and removes it.
+#[test]
+fn an_address_just_edited_is_removed() {
+    let mut w = window();
+    let work = named_account(&mut w);
+    let address = sender(&mut w, work);
+    type_into(&mut w, &address, "x");
+    let at = hit(&w, "accountsAliasRemove", 0).center();
+    testing::click(&mut w, at, egui::PointerButton::Primary, 1);
+    w.run_steps(3);
+    assert_eq!(w.state().session.mailbox.account(work).unwrap().sender_addresses.len(), 1, "asked first");
+    w.get_by_role_and_label(egui::accesskit::Role::Button, "Remove Address").click();
+    w.run_steps(3);
+    assert!(w.state().session.mailbox.account(work).unwrap().sender_addresses.is_empty());
+}
+
+/// Closing the window while a name is being typed takes the name first, then closes by itself.
+#[test]
+fn closing_takes_a_name_still_being_typed() {
+    let mut w = window();
+    let work = named_account(&mut w);
+    type_into(&mut w, "Work Name", "s");
+    assert!(!w.state_mut().close_requested(), "the name first");
+    w.run_steps(4);
+    let name = w.state().session.mailbox.account(work).unwrap().display_name.clone();
+    assert!(name != "Work Name" && name.contains('s'), "{name}");
+    assert!(w.state().quit_requested, "then it closes");
+}
+
+/// A Save that doesn't reach the server leaves everything as it was typed, before the Save and
+/// after it, as a change that can be saved again, and says why on the page.
+#[test]
+fn replies_the_server_didnt_take_stay_as_typed() {
+    let mut w = window();
+    let (microsoft, _, waiting) = replies_on_their_way(&mut w);
+    w.get_by_label("Send automatic replies").click();
+    w.run_steps(3);
+    w.get_by_role_and_label(egui::accesskit::Role::Button, "Save").click();
+    w.run_steps(4);
+    assert!(!w.state().accounts_page.unsaved(), "saved, on its way");
+    w.get_by_label("Reply inside my organization").focus();
+    w.run_steps(2);
+    w.event(egui::Event::Text("Back on Monday.".into()));
+    w.run_steps(3);
+    let failed = crate::auto_replies::AutoRepliesResult { account: microsoft, error: "the server didn't answer".into(), ..Default::default() };
+    waiting.lock().unwrap().pop().expect("the change, on its way").send(failed).unwrap();
+    w.run_steps(4);
+    assert!(w.state().accounts_page.unsaved(), "to be saved again");
+    assert!(w.query_by_label("Reply inside my organization").is_some(), "still on");
+    assert!(w.query_all_by_value("Back on Monday.").next().is_some(), "and as typed");
+    assert!(w.query_by_label_contains("Your automatic replies weren't changed").is_some(), "and why");
+}

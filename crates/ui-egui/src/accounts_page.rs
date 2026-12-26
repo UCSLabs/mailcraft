@@ -135,6 +135,11 @@ pub struct AccountsPage {
     /// Closing the window was held once for the changes that aren't saved: the next close leaves
     /// them unsaved.
     quit_held: bool,
+    /// A name or an address differs from what is saved while it is being typed ([`keep_typed`]).
+    typing: bool,
+    /// Closing waits for what is being typed: it is taken as when the field is left, then the
+    /// window closes.
+    closing: bool,
 }
 
 /// An account being dragged up or down the list (#702).
@@ -190,6 +195,11 @@ impl AccountsPage {
         }
     }
 
+    /// Whether a name or an address differs from what is saved while it is being typed.
+    pub(crate) fn typing(&self) -> bool {
+        self.typing
+    }
+
     /// Whether Save would save the form in view now: Automatic Replies may wait for their
     /// server's answer, or for the permission; Account Settings says why not, if it can't.
     fn can_save(&self, app: &MailApp) -> bool {
@@ -241,6 +251,7 @@ pub(crate) fn follow(app: &mut MailApp) {
         // (Edit Order, and the mail kept here brought into view, end with the page.)
         (app.accounts_page.ordering, app.accounts_page.to_offline) = (false, false);
         app.accounts_page.leaving = None;
+        (app.accounts_page.typing, app.accounts_page.closing) = (false, false);
     }
     // (An account that went, removed here or by an agent, takes its form with it.)
     let gone = app.accounts_page.account != 0 && app.session.mailbox.account(app.accounts_page.account).is_none();
@@ -261,7 +272,13 @@ pub(crate) fn follow(app: &mut MailApp) {
 
 /// Closing the window while the page has changes that aren't saved: the page is shown with them,
 /// saying so, and `true`; the next close leaves them unsaved, as File › Signatures does (#1746).
+///
+/// A name or an address still being typed is taken first, and the window then closes by itself.
 pub(crate) fn hold_quit(app: &mut MailApp) -> bool {
+    if app.accounts_page.typing {
+        app.accounts_page.closing = true;
+        return true;
+    }
     if !app.accounts_page.unsaved() {
         app.accounts_page.quit_held = false;
         return false;
@@ -288,10 +305,34 @@ pub(crate) fn key(app: &MailApp, what: impl std::hash::Hash + std::fmt::Debug) -
     egui::Id::unique(("accounts_page", app.session.openings(), what))
 }
 
-/// Whether the text field `id` is being typed in, or was until this pass: Shift+Tab takes the
-/// keyboard off it before it is drawn, and what was typed is still to be taken.
-fn typing(ui: &egui::Ui, id: egui::Id) -> bool {
-    ui.memory(|m| m.has_focus(id) || m.had_focus_last_frame(id))
+/// The text of the field `id`: what is being typed in it, or was in the pass before (Shift+Tab, or
+/// a press in a field drawn after it, takes the keyboard off it first, and what was typed is still
+/// to be taken); else `now`, what is saved.
+fn typed(ui: &egui::Ui, id: egui::Id, now: &str) -> String {
+    let pass = ui.ctx().cumulative_pass_nr();
+    let kept = ui.data(|d| d.get_temp::<(String, u64)>(id)).filter(|(_, at)| at.saturating_add(1) >= pass);
+    kept.map_or_else(|| now.to_string(), |(text, _)| text)
+}
+
+/// Keep what is being typed in the field `id` for the next pass ([`typed`]).
+fn keep_typed(ui: &egui::Ui, id: egui::Id, text: &str, now: &str) {
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.data_mut(|d| {
+        d.insert_temp(id, (text.to_string(), pass));
+        if text.trim() != now.trim() {
+            d.insert_temp(typing_key(), pass);
+        }
+    });
+}
+
+/// What was typed in the field `id` is taken, or given up.
+fn forget_typed(ui: &egui::Ui, id: egui::Id) {
+    ui.data_mut(|d| d.remove::<(String, u64)>(id));
+}
+
+/// Where the last pass in which a field differed from what is saved is kept.
+fn typing_key() -> egui::Id {
+    egui::Id::unique("accounts_page_typing")
 }
 
 /// Put `account`'s `tab` in view; the form of what was in view goes.
@@ -440,7 +481,7 @@ fn ask(app: &mut MailApp, ctx: &egui::Context) {
 }
 
 /// Save the form in view, as its OK or Save does; `true` when it is saved (else its error is on
-/// it, or the status bar says what Save waits for).
+/// it, or the page's bar says what Save waits for).
 fn save(app: &mut MailApp) -> bool {
     if !app.accounts_page.can_save(app) {
         app.status(app.accounts_page.said(app));
@@ -787,10 +828,25 @@ fn drop_here(app: &mut MailApp, ui: &mut Ui, t: &Tokens, blocks: &[crate::nav::B
 /// over it; the account's name and what it is; its tabs; the tab in view. In Hebrew it is laid
 /// out from the right, at the right edge.
 pub(crate) fn page(app: &mut MailApp, ui: &mut Ui, t: &Tokens, narrow: bool) {
-    ask(app, &ui.ctx().clone());
+    let ctx = ui.ctx().clone();
+    ask(app, &ctx);
+    if app.accounts_page.closing {
+        // (The field is left, as by a click elsewhere: what was typed in it is taken below.)
+        ctx.memory_mut(|m| {
+            if let Some(field) = m.focused() {
+                m.surrender_focus(field);
+            }
+        });
+    }
     ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
     crate::rtl::body(ui, |ui| page_in(app, ui, t, narrow));
-    leave(app, &ui.ctx().clone());
+    app.accounts_page.typing = ctx.data(|d| d.get_temp::<u64>(typing_key())) == Some(ctx.cumulative_pass_nr());
+    if app.accounts_page.closing && !app.accounts_page.typing {
+        app.accounts_page.closing = false;
+        app.quit_requested = true;
+        ctx.request_repaint();
+    }
+    leave(app, &ctx);
 }
 
 /// [`page`], in a `ui` whose lines start at the reading edge.

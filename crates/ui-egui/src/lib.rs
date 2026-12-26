@@ -7631,7 +7631,7 @@ impl MailApp {
         if let Some(f) = &self.services.on_dirty {
             // (A message being written keeps its changes to itself until it is saved to Drafts.)
             let changed = self.session.dirty && self.session.rev() != self.saved_rev;
-            f(changed || self.session.all_composing().any(|c| c.dirty) || self.accounts_page.unsaved());
+            f(changed || self.session.all_composing().any(|c| c.dirty) || self.accounts_page.unsaved() || self.accounts_page.typing());
         }
     }
 

@@ -36,6 +36,7 @@
 //! **What a server says** is the engine's to make text of: the replies are shown as plain text in
 //! plain text fields, never as a page, and what the owner types goes up as simple HTML.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Receiver;
@@ -121,6 +122,10 @@ pub struct AutoRepliesSync {
     used: Option<String>,
     /// The mailbox opening all of this is about ([`mailcraft_engine::Session::openings`]).
     opening: u64,
+    /// How many changes of each account its server took.
+    taken: HashMap<Id, u64>,
+    /// Why each account's last change didn't reach its server, as it was said.
+    not_taken: HashMap<Id, String>,
 }
 
 pub(crate) use mailcraft_engine::sync_driver::{Permission, RepliesTrouble as Trouble};
@@ -245,6 +250,13 @@ impl MailApp {
         }
     }
 
+    /// A change of `account`'s replies didn't reach its server: `said` in the status bar, and on
+    /// the form it was made on ([`Draft::fill`]).
+    fn auto_replies_not_taken(&mut self, account: Id, said: String) {
+        self.auto_replies.not_taken.insert(account, said.clone());
+        self.status(said);
+    }
+
     /// Hand the host a job for `account`: read its replies, after changing them as `change` says.
     fn start_auto_replies_job(&mut self, account: Id, change: Option<AutoReplies>, now: f64) -> bool {
         if is_ews(&self.session.mailbox, account) {
@@ -256,7 +268,7 @@ impl MailApp {
         if refresh.is_empty() {
             // (Nothing to renew with yet: Send/Receive signs in first.)
             if change.is_some() {
-                self.status(tl!("Sign in with Send/Receive first, then change your automatic replies."));
+                self.auto_replies_not_taken(account, tl!("Sign in with Send/Receive first, then change your automatic replies.").to_string());
             }
             return false;
         }
@@ -281,7 +293,8 @@ impl MailApp {
         }
         let Some(secret) = self.ews_secret(account).filter(|secret| !secret.is_empty()) else {
             if change.is_some() {
-                self.status(tl!("Type the account's password with Send/Receive first, then change your automatic replies."));
+                let said = tl!("Type the account's password with Send/Receive first, then change your automatic replies.");
+                self.auto_replies_not_taken(account, said.to_string());
             }
             return false;
         };
@@ -428,6 +441,10 @@ impl MailApp {
         if change.is_none() || asked {
             return;
         }
+        if result.changed {
+            let taken = self.auto_replies.taken.entry(account).or_default();
+            *taken = taken.saturating_add(1);
+        }
         // A change the owner asked for: said whichever way it went. When the read after it failed,
         // what is known is from before it: what was set is the change's (#2255 review).
         let set = change.as_ref().and_then(|c| c.status).filter(|_| result.setting.is_none());
@@ -458,7 +475,9 @@ impl MailApp {
                     None => Unchanged::Unknown,
                 }
             };
-            unchanged.said()
+            let said = unchanged.said();
+            self.auto_replies.not_taken.insert(account, said.clone());
+            said
         };
         self.status(said);
     }
@@ -519,7 +538,7 @@ impl MailApp {
             driver.answered_no(account, Permission::Declined);
         }
         if driver.drop_held(account) {
-            self.status(Unchanged::NotAllowed.said());
+            self.auto_replies_not_taken(account, Unchanged::NotAllowed.said());
         }
     }
 
@@ -532,7 +551,7 @@ impl MailApp {
             driver.needed(account);
         }
         if driver.drop_held(account) {
-            self.status(Unchanged::Failed(tl!("you signed in as somebody else").to_string()).said());
+            self.auto_replies_not_taken(account, Unchanged::Failed(tl!("you signed in as somebody else").to_string()).said());
         }
     }
 
@@ -668,7 +687,7 @@ pub struct Draft {
     pub outside: bool,
     pub contacts_only: bool,
     /// Whether the fields were filled from what the server has (else from nothing, while it is
-    /// read): they are filled once, when it comes.
+    /// read).
     pub filled: bool,
     pub error: String,
     /// The first field takes the keyboard once.
@@ -683,7 +702,15 @@ pub struct Draft {
     from: Option<Known>,
     /// Save sent a change from here: the fields stay as saved until it is no longer on its way,
     /// whatever a read brings meanwhile.
-    sent: bool,
+    sent: Option<Sent>,
+}
+
+/// What a [`Draft`] was before its Save, for when the server doesn't take the change.
+#[derive(Clone)]
+struct Sent {
+    /// How many changes the server had taken.
+    taken: u64,
+    was: Option<Box<Draft>>,
 }
 
 impl Draft {
@@ -718,7 +745,7 @@ impl Draft {
             filled_params: None,
             was: None,
             from: None,
-            sent: false,
+            sent: None,
         };
         draft.default_range(app);
         draft.fill(app);
@@ -739,10 +766,18 @@ impl Draft {
     /// (their window or Outlook changed it): what was changed here meanwhile stays, and the rest
     /// is as the server has it, so that a Save never puts an older setting back.
     pub(crate) fn fill(&mut self, app: &MailApp) {
-        if self.sent && app.auto_replies_on_way(self.account) {
+        if self.sent.is_some() && app.auto_replies_on_way(self.account) {
             return;
         }
-        self.sent = false;
+        if let Some(sent) = self.sent.take()
+            && app.auto_replies.taken.get(&self.account).copied().unwrap_or_default() == sent.taken
+        {
+            // It wasn't taken: what was saved is a change again, beside any made since.
+            self.error = app.auto_replies.not_taken.get(&self.account).cloned().unwrap_or_else(|| Unchanged::Unknown.said());
+            if let Some(was) = sent.was {
+                self.filled_as(*was);
+            }
+        }
         let Some(known) = app.auto_replies_known(self.account).filter(|known| self.from.as_ref() != Some(*known)) else { return };
         let was = self.was.take();
         let mut server = was.as_deref().unwrap_or(self).clone();
@@ -758,7 +793,7 @@ impl Draft {
     /// The fields count as filled with what `now` has.
     fn filled_as(&mut self, now: Draft) {
         self.filled_params = Some(now.params());
-        self.was = Some(Box::new(Draft { was: None, ..now }));
+        self.was = Some(Box::new(Draft { was: None, sent: None, ..now }));
     }
 
     /// The fields as `known` has them.
@@ -818,16 +853,21 @@ impl Draft {
     /// Set them on the server, as OK does: `true` when that went through, else why not is on the
     /// form.
     pub(crate) fn save(&mut self, app: &mut MailApp) -> bool {
+        // (An answer that came in this very pass counts too.)
+        self.fill(app);
         if !self.editable(app) || !self.dates_ok() {
             return false;
         }
+        let taken = app.auto_replies.taken.get(&self.account).copied().unwrap_or_default();
+        app.auto_replies.not_taken.remove(&self.account);
         match app.run("account.setAutomaticReplies", self.params()) {
             Ok(_) => {
                 // (Kept as saved while the change is on its way, not filled again from what the
                 // server had before it.)
                 self.error.clear();
+                self.sent = Some(Sent { taken, was: self.was.take() });
                 self.filled_as(self.clone());
-                (self.from, self.sent) = (None, true);
+                self.from = None;
                 true
             }
             Err(e) => {

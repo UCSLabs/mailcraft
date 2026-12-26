@@ -788,9 +788,15 @@ pub(super) fn aliases_card(app: &mut MailApp, ui: &mut Ui, t: &Tokens, account: 
                 ui.data_mut(|d| d.remove::<String>(new_key));
             }
         }
-        Err(e) => ui.data_mut(|d| {
-            d.insert_temp(error_key, e);
-        }),
+        Err(e) => {
+            // (Nothing was changed: no address to ask about by its new name, and no closing with
+            // what was typed refused.)
+            app.accounts_page.closing = false;
+            ui.data_mut(|d| {
+                d.insert_temp(error_key, e);
+                d.remove::<String>(remove_key);
+            });
+        }
     }
 }
 
@@ -862,7 +868,9 @@ fn alias_line(app: &mut MailApp, ui: &mut Ui, id: Id, at: usize, sender: &Sender
         button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Remove this address")));
         app.hit.add("accountsAliasRemove", at as u64, button.rect);
         if button.clicked() {
-            ui.data_mut(|d| d.insert_temp(remove, sender.email.clone()));
+            // (As it was just typed, which is what it is called once this pass is through.)
+            let address = now.as_ref().unwrap_or(sender).email.clone();
+            ui.data_mut(|d| d.insert_temp(remove, address));
         }
     };
     if one_line {
@@ -884,8 +892,7 @@ fn alias_line(app: &mut MailApp, ui: &mut Ui, id: Id, at: usize, sender: &Sender
 /// A field whose text is taken once it is left: what was typed stays in egui's memory under `key`
 /// meanwhile. `Some` with the text when it was left changed; Escape puts back what it was.
 fn left_changed(ui: &mut Ui, key: egui::Id, now: &str, hint: &str, width: f32, most: usize, name: &str) -> Option<String> {
-    let typing = super::typing(ui, key);
-    let mut text = if typing { ui.data(|d| d.get_temp::<String>(key)).unwrap_or_else(|| now.to_string()) } else { now.to_string() };
+    let mut text = super::typed(ui, key, now);
     // (Escape stays with the field, as in a category's name: egui would let go of it first.)
     let keys = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, tab: false, escape: true };
     let field = egui::TextEdit::singleline(&mut text).id(key).hint_text(hint).desired_width(width).char_limit(most).event_filter(keys);
@@ -893,14 +900,14 @@ fn left_changed(ui: &mut Ui, key: egui::Id, now: &str, hint: &str, width: f32, m
     // Escape in the field gives up what was typed there, and is the field's: File stays open.
     if crate::keys::take_escape_in(ui.ctx(), ui.layer_id(), key) {
         ui.memory_mut(|m| m.surrender_focus(key));
-        ui.data_mut(|d| d.remove::<String>(key));
+        super::forget_typed(ui, key);
         return None;
     }
     if resp.has_focus() {
-        ui.data_mut(|d| d.insert_temp(key, text.clone()));
+        super::keep_typed(ui, key, &text, now);
     }
     if resp.lost_focus() {
-        ui.data_mut(|d| d.remove::<String>(key));
+        super::forget_typed(ui, key);
         if text.trim() != now.trim() {
             return Some(text);
         }
