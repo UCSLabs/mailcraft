@@ -686,13 +686,13 @@ mod in_step {
         let tmp = Temp::new("parked-building");
         let (path, _, _) = kept(&tmp);
         let mut s = session(&path);
-        s.view.search.clear();
-        let _ = s.rows();
-        if s.word_index() != crate::WordIndex::Complete {
-            assert!(!s.let_go_of_words());
-            assert_ne!(s.word_index(), crate::WordIndex::Off);
-        }
         s.wait_for_word_index();
+        // Said to be building by hand: a real build can finish between two lines of the test.
+        let shared = s.words().unwrap().shared.clone();
+        shared.building.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(!s.let_go_of_words());
+        assert!(matches!(s.word_index(), crate::WordIndex::Building { .. }), "{:?}", s.word_index());
+        shared.building.store(false, std::sync::atomic::Ordering::Relaxed);
         assert!(s.let_go_of_words());
         assert_eq!(s.word_index(), crate::WordIndex::Off);
     }
