@@ -134,8 +134,14 @@ impl MailApp {
 
     /// Whether Stop has something to stop: a Send/Receive under way, or a run beside the first,
     /// also one that only goes up and outlives the reads ([`MailApp::syncing`] is for what the round
-    /// waits for, and does not count it).
+    /// waits for, and does not count it). One the owner asked for that waits for the credential store
+    /// is there to stop too: it would start with the store's answer (CodeRabbit on #1270).
     pub(crate) fn stoppable(&self) -> bool {
+        self.a_run_to_stop() || !self.sync_after_secrets.is_empty()
+    }
+
+    /// Whether a run is under way that Stop calls off, as [`Self::stoppable`] says.
+    pub(crate) fn a_run_to_stop(&self) -> bool {
         self.syncing() || !self.ews_extra.is_empty()
     }
 
