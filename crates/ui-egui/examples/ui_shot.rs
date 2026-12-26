@@ -15,7 +15,10 @@
 //! window is 1440×900 pt at 2× (override with `{"width": w, "height": h}` and `{"scale": s}` on
 //! any line; `{"scale": 1}` is a screen at 100 %, where the fonts' hinting shows) and opens the
 //! sample mailbox, as of a fixed Wednesday afternoon so shots compare, unless the first line is
-//! `{"empty": true}`. `{"overlayScrollBars": true}` (or `false`) on any line selects the Mac overlay style
+//! `{"empty": true}`. `{"drawnCaption": true}` on any line has the title row be the window's caption,
+//! with its own minimise, maximise and close, as on Windows (#1851); `{"maximized": true}` (or
+//! `false`) has the window maximised from that line on, as the system would say.
+//! `{"overlayScrollBars": true}` (or `false`) on any line selects the Mac overlay style
 //! (or the usual style elsewhere) for the Mail, People and Tasks lists, whatever the computer
 //! the shot is taken on. The computer is in UTC unless a line says where it is (`{"zone":
 //! "America/Chicago"}`: the calendar is then shown in that zone, and `view.timeZone` can show it
@@ -843,6 +846,9 @@ fn main() {
     if let Some(overlay) = lines.iter().find_map(|l| l.get("overlayScrollBars").and_then(|v| v.as_bool())) {
         app.overlay_scroll_bars = overlay;
     }
+    // The title row as the window's caption, as on Windows (#1851).
+    let drawn_caption = lines.iter().any(|l| l.get("drawnCaption").and_then(|v| v.as_bool()) == Some(true));
+    app.drawn_caption = drawn_caption;
     // A window still opening its mailbox (#519), until `after` ms have gone by (never, without it).
     let mut _arriving = None;
     if let Some(said) = lines.iter().find_map(|l| l.get("opening").cloned()) {
@@ -904,9 +910,14 @@ fn main() {
             app,
         );
     harness.input_mut().max_texture_side = Some(8192);
+    harness.state_mut().drawn_caption = drawn_caption;
     READY.store(true, std::sync::atomic::Ordering::Relaxed);
     step_n(&mut harness, 6);
     for l in lines {
+        // The window maximised, or not, from this line on, as the system says it is.
+        if let Some(maximized) = l.get("maximized").and_then(|v| v.as_bool()) {
+            harness.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().maximized = Some(maximized);
+        }
         if let Some(said) = l.get("host") {
             if let Ok(mut host) = host.lock() {
                 host.told(said);

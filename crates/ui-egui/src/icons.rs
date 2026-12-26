@@ -766,6 +766,19 @@ pub fn paint(p: &Painter, r: Rect, name: &str, c: Color32, accent: Color32) {
             pen.line_c(&[(5.0, 5.0), (15.0, 15.0)], k);
             pen.line_c(&[(15.0, 5.0), (5.0, 15.0)], k);
         }
+        // The window's own buttons, where the title row is its caption (#1851): plain marks in the
+        // middle of the grid, smaller than the other icons, as a caption's are.
+        "windowMinimize" => pen.line(&[(5.0, 10.0), (15.0, 10.0)]),
+        "windowMaximize" => pen.rect(5.0, 5.0, 15.0, 15.0, c),
+        // Restore: a window with another behind it.
+        "windowRestore" => {
+            pen.rect(5.0, 7.0, 13.0, 15.0, c);
+            pen.rounded(&[(7.0, 7.0), (7.0, 5.0), (15.0, 5.0), (15.0, 13.0), (13.0, 13.0)], false, 1.0, c);
+        }
+        "windowClose" => {
+            pen.line(&[(5.0, 5.0), (15.0, 15.0)]);
+            pen.line(&[(15.0, 5.0), (5.0, 15.0)]);
+        }
         "tentative" => pen.question(10.0, 10.0, 1.2, c),
         // Modules and navigation
         "calendar" | "appointment" => {
@@ -1427,6 +1440,10 @@ pub const NAMES: &[&str] = &[
     "close",
     "decline",
     "cancel",
+    "windowMinimize",
+    "windowMaximize",
+    "windowRestore",
+    "windowClose",
     "tentative",
     "calendar",
     "appointment",
