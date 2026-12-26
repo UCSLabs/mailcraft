@@ -743,6 +743,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     }
                 }
                 Err(Asked::Stop(stop)) => {
+                    if std::mem::take(&mut self.stopped_with_hole) {
+                        short.insert(at);
+                    }
                     stopped = Some(stop);
                     break;
                 }

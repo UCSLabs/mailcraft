@@ -25,14 +25,14 @@ struct Books {
     /// The sign-in is turned down for the request that names this alone.
     stops: Option<&'static str>,
     /// The server has it and won't give it.
-    refuses: Option<&'static str>,
+    refuses: &'static [&'static str],
     /// Each request's body, with the mailbox its routing fields name.
     asked: Mutex<Vec<(Option<String>, String)>>,
 }
 
 impl Books {
     fn new(books: Vec<(&'static str, Vec<String>)>, gone: &[&str], page: usize) -> Books {
-        Books { books, gone: gone.iter().map(|id| (*id).to_owned()).collect(), page, stops: None, refuses: None, asked: Mutex::default() }
+        Books { books, gone: gone.iter().map(|id| (*id).to_owned()).collect(), page, stops: None, refuses: &[], asked: Mutex::default() }
     }
 
     fn asked(&self) -> Vec<(Option<String>, String)> {
@@ -54,7 +54,7 @@ impl Books {
                 if self.gone.contains(*id) {
                     return error_message("GetItem", "ErrorItemNotFound");
                 }
-                if self.refuses == Some(*id) {
+                if self.refuses.contains(id) {
                     return error_message("GetItem", "ErrorAccessDenied");
                 }
                 format!(
@@ -244,11 +244,11 @@ fn a_confirmation_the_server_refuses_is_said_and_one_put_off_is_not() {
     let many: Vec<&str> = left_out.iter().map(String::as_str).collect();
     // (53 lookups are 27 contacts asked for, 25 and 2 at a time, and all but the last of them asked
     // for again by itself.)
-    let cases: [(&str, &[&str], &[&str], Option<&'static str>, u32, usize, usize); 4] = [
-        ("refused beside one that is gone", &["a-gone", "a-kept"], &["a-gone"], Some("a-kept"), 0, 1, 1),
-        ("refused alone", &["a-kept"], &[], Some("a-kept"), 0, 0, 1),
-        ("more than a run asks for", &many, &[], None, 0, 0, 0),
-        ("more gone than a run confirms", &many, &many, None, 3, 26, 0),
+    let cases: [(&str, &[&str], &[&str], &'static [&'static str], u32, usize, usize); 4] = [
+        ("refused beside one that is gone", &["a-gone", "a-kept"], &["a-gone"], &["a-kept"], 0, 1, 1),
+        ("refused alone", &["a-kept"], &[], &["a-kept"], 0, 0, 1),
+        ("more than a run asks for", &many, &[], &[], 0, 0, 0),
+        ("more gone than a run confirms", &many, &many, &[], 3, 26, 0),
     ];
     for (what, known, gone, refuses, confirms, confirmed, said) in cases {
         let server = Books { refuses, ..Books::new(vec![("pf-a", ids("a", 4))], gone, 2) };
@@ -258,6 +258,28 @@ fn a_confirmation_the_server_refuses_is_said_and_one_put_off_is_not() {
         assert_eq!((a.gone.len(), a.complete), (confirmed, false), "{what}");
         assert_eq!(out.errors.iter().filter(|e| e.contains("all the way")).count(), said, "{what}: {:?}", out.errors);
         assert_eq!(out.errors.len(), said, "{what}: {:?}", out.errors);
+    }
+}
+
+/// A contact that couldn't be read is said also when the server stops the run at one after it, in a
+/// book's read as in its confirmations, and so is a listing that wasn't whole. The stop alone leaves
+/// nothing to say of the book (CodeRabbit on #3243).
+#[test]
+fn a_contact_the_server_refuses_is_said_when_the_run_stops_after_it() {
+    let (both, one): (&[&str], &[&str]) = (&["a-1", "a-2"], &["a-2"]);
+    // (Several pages, which leave out both; one that lists both; one with a contact nobody can name.)
+    let (left_out, listed, nameless): (&[&str], &[&str], &[&str]) = (&["a-0", "a-3", "a-4"], &["a-1", "a-2"], &["", "a-1", "a-2"]);
+    for (lists, refuses, said) in [(left_out, both, 1), (left_out, one, 0), (listed, both, 1), (listed, one, 0), (nameless, one, 1)] {
+        // (Asked for with the other one, "a-2" is refused; by itself, it is where the server stops.)
+        let books = vec![("pf-a", lists.iter().map(|id| (*id).to_owned()).collect())];
+        let server = Books { refuses, stops: Some("a-2"), ..Books::new(books, &[], if lists == left_out { 2 } else { 512 }) };
+        let known = vec![held("pf-a", true, &["a-1", "a-2"])];
+        let request = EwsDirectoryRequest { public: vec![book("pf-a")], contact_held: Some(known), ..request() };
+        let (out, through) = read_until(&server, &request, &mut ContactsRoom::of_public(), &[], 4);
+        assert!(!through, "stopped");
+        assert!(server.asked().last().is_some_and(|(_, body)| body.contains("Id=\"a-2\"") && !body.contains("Id=\"a-1\"")));
+        let short = out.errors.iter().filter(|e| e.contains("all the way")).count();
+        assert_eq!(short, said, "lists {lists:?}, refuses {refuses:?}: {:?}", out.errors);
     }
 }
 

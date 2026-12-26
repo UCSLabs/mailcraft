@@ -211,6 +211,10 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     /// spent run-wide budget can't leave a book's deletions unconfirmed ([`CONFIRM_ONE_AT_A_TIME`];
     /// #1270 review round 28).
     pub(crate) confirm_at_a_time: u32,
+    /// The read of contacts that a stop ended had one before that couldn't be read, or its book's listing
+    /// wasn't whole: the stop takes the read's answer with it, and this is still to be said (CodeRabbit
+    /// on #3243).
+    pub(crate) stopped_with_hole: bool,
     /// Which store the run reads and writes the folders of (#1818): where its folder list is read
     /// from and where a folder made at the top goes.
     pub(crate) store: Store,
@@ -255,6 +259,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             answered: false,
             routes: Default::default(),
             confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
+            stopped_with_hole: false,
             store: Store::Primary,
             on_screen: &no_folder,
             page: PAGE,

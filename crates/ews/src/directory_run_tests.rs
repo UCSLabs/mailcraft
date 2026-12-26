@@ -980,6 +980,7 @@ fn directory_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, se
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
+        stopped_with_hole: false,
         answered: false,
         waits: 0,
         sends: 0,

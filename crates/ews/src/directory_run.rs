@@ -450,6 +450,7 @@ pub(crate) async fn sync_directory_after<E: HttpExchange>(
         route: None,
         routes: Default::default(),
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
+        stopped_with_hole: false,
         page: crate::run::PAGE,
         page_said: false,
         waits: 0,
@@ -1229,6 +1230,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (The confirmation never ran: the window's head doesn't move (#1270 review
                 // round 40).)
                 *on_stop = Some((std::mem::take(&mut stop_contacts), std::mem::take(&mut stop_gone), 0));
+                self.stopped_with_hole |= !listed && !unchecked;
                 return Err(Asked::Stop(stop));
             }
             Err(other) => return Err(other),
@@ -1320,7 +1322,8 @@ impl<E: HttpExchange> Run<'_, E> {
                 // (One the server answered with that isn't among those kept had no room: that is
                 // still to be said (CodeRabbit on #3243).)
                 let full = stood.iter().any(|id| !stop_contacts.iter().any(|kept| &kept.id == id));
-                (Confirmed { contacts: stop_contacts, gone: stop_gone, walked, settled: false, full, short: false }, Some(Asked::Stop(stop)))
+                let short = std::mem::take(&mut self.stopped_with_hole);
+                (Confirmed { contacts: stop_contacts, gone: stop_gone, walked, settled: false, full, short }, Some(Asked::Stop(stop)))
             }
             // (The reader folds every answer it can't use into a hole and a book that isn't whole;
             // an error that still comes out says nothing about the candidates: unsettled.)
@@ -1816,6 +1819,7 @@ impl<E: HttpExchange> Run<'_, E> {
                                     // the stop (#1270 review round 39).)
                                     *walked = (*walked).max(walked_prefix(&answered_at));
                                     partial.append(&mut out);
+                                    self.stopped_with_hole = hole;
                                     return Err(Asked::Stop(stop));
                                 }
                                 Err(_) => {
@@ -1847,6 +1851,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(Asked::Stop(stop)) => {
                     *walked = (*walked).max(walked_prefix(&answered_at));
                     partial.append(&mut out);
+                    self.stopped_with_hole = hole;
                     return Err(Asked::Stop(stop));
                 }
                 // An answer that can't be used (too big, too many parts, one contact the reader
@@ -1913,6 +1918,7 @@ impl<E: HttpExchange> Run<'_, E> {
                             Err(Asked::Stop(stop)) => {
                                 *walked = (*walked).max(walked_prefix(&answered_at));
                                 partial.append(&mut out);
+                                self.stopped_with_hole = hole;
                                 return Err(Asked::Stop(stop));
                             }
                             // (One id the reader wouldn't take even alone: the list isn't whole.)
