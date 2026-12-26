@@ -212,3 +212,48 @@ fn a_drags_files_stay_after_it_for_what_reads_them_later() {
     first.remove().unwrap();
     second.remove().unwrap();
 }
+
+#[test]
+fn a_drags_files_go_by_themselves_once_their_time_is_over() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut a, ctx) = (app(), egui::Context::default());
+    let id = a.session.mailbox.messages.values().find(|m| !m.draft && !m.subject.trim().is_empty()).map(|m| m.id).expect("sample mail");
+    let out = dragged_out(&mut a, &ctx, vec![id]).expect("written");
+    let later = dragged_out(&mut a, &ctx, vec![id]).expect("written");
+    let folder = out.folder.clone();
+    // No other drag out and no frame of the window is needed for it.
+    out.remove_after(std::time::Duration::from_millis(50));
+    let asked = std::time::Instant::now();
+    while folder.exists() && asked.elapsed() < std::time::Duration::from_secs(20) {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(!folder.exists(), "gone without another drag out");
+    assert!(later.files[0].exists(), "another drag's files have their own time");
+    later.remove().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_where_the_runs_folder_should_be_is_never_followed() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut a, ctx) = (app(), egui::Context::default());
+    let id = a.session.mailbox.messages.values().find(|m| !m.draft && !m.subject.trim().is_empty()).map(|m| m.id).expect("sample mail");
+    let out = dragged_out(&mut a, &ctx, vec![id]).expect("written");
+    let run = out.folder.parent().expect("the run's folder").to_path_buf();
+    let elsewhere = std::env::temp_dir().join(format!("mailcraft-test-elsewhere-{}", std::process::id()));
+    let theirs = elsewhere.join(out.folder.file_name().expect("the drag's folder")).join("theirs.txt");
+    std::fs::create_dir_all(theirs.parent().unwrap()).unwrap();
+    std::fs::write(&theirs, b"theirs").unwrap();
+    std::fs::remove_dir_all(&run).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &run).unwrap();
+    assert!(out.remove().is_err(), "a drag's end takes nothing away through the link");
+    assert!(theirs.exists());
+    // The next drag out takes the link's place, and what it led to stays as it was.
+    let next = dragged_out(&mut a, &ctx, vec![id]).expect("written");
+    assert!(std::fs::symlink_metadata(&run).unwrap().is_dir(), "a real folder again");
+    assert!(next.files[0].exists());
+    assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 1, "nothing was written there");
+    assert!(theirs.exists());
+    next.remove().unwrap();
+    std::fs::remove_dir_all(&elsewhere).unwrap();
+}

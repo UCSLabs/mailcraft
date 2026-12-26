@@ -7,7 +7,7 @@
 //!
 //! Explorer copies a file while it is let go, but a chat program or a terminal often reads it only
 //! later (when the message is sent, or the path typed in is read): so a drag's files stay a while
-//! after the drop ([`KEEP`]), and go with the next drag after that, or when the window closes.
+//! after the drop ([`KEEP`]), then go by themselves, or when the window closes before that.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,10 +18,10 @@ use serde_json::json;
 use crate::MailApp;
 use crate::mail_view::MessageDrag;
 
-/// How long a drag's files stay after it: what they were let go on may read them only when the
-/// message there is sent. An older drag's folder goes at the next drag out; every one goes when the
-/// window closes ([`sweep`]).
-const KEEP: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+/// How long a drag's files stay after the drop: what they were let go on may read them only when the
+/// message there is sent. Then they go by themselves ([`Outgoing::remove_after`]), or before that
+/// when the window closes ([`sweep`]).
+pub const KEEP: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 /// The number of this run's next drag out, for the name of its folder.
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -37,7 +37,7 @@ const EXIT_MARGIN: f32 = 24.0;
 const PREFIX: &str = "mailcraft-drag-";
 
 /// A drag-out folder this old is a leftover of a run that ended without taking it away (a crash):
-/// a running copy's files are needed for about [`KEEP`], long before that.
+/// a running copy's files stay for [`KEEP`] only, so nothing in one this old is still needed.
 const STALE: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
 /// The folder of this run's drag outs: one for each running copy of the program, so that two never
@@ -81,8 +81,8 @@ fn sweep_others() {
 }
 
 /// The files of a drag out, in a folder that is the drag's own. It stays after the drop, for what
-/// reads its files later ([`KEEP`]); [`Outgoing::remove`] takes it away at once, when the system
-/// could not take the drag.
+/// reads its files later ([`Outgoing::remove_after`]); [`Outgoing::remove`] takes it away at once,
+/// when the drag was cancelled or the system could not take it.
 pub struct Outgoing {
     pub folder: PathBuf,
     pub files: Vec<PathBuf>,
@@ -93,11 +93,36 @@ impl Outgoing {
     /// away now (a file the system still holds) goes with the sweep when the window closes, else
     /// with one at the next start once stale ([`sweep`]).
     pub fn remove(self) -> std::io::Result<()> {
+        // Through a link put where the run's folder was, it would be another folder's files.
+        if self.folder.starts_with(folder()) && is_link(&folder()) {
+            return Err(std::io::Error::other("a link stands where the drag-out folder was"));
+        }
         remove_folder(&self.folder)
+    }
+
+    /// Takes the folder away once `delay` has gone by, on a thread of its own: it needs neither
+    /// another drag nor a frame (the window may be hidden), and a clock set forward or back
+    /// changes nothing.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn remove_after(self, delay: std::time::Duration) {
+        let waiting = std::thread::Builder::new().name("drag-out".into()).spawn(move || {
+            std::thread::sleep(delay);
+            if let Err(e) = self.remove() {
+                log::warn!("a drag out's files couldn't be taken away from the temporary folder now: {e}; they go when the window closes");
+            }
+        });
+        if let Err(e) = waiting {
+            log::warn!("a drag out's files stay in the temporary folder until the window closes: {e}");
+        }
     }
 }
 
-/// Takes `folder` away; one that is gone already is no failure.
+/// Whether something other than a real folder (a link, a junction) stands at `path`.
+fn is_link(path: &std::path::Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| !m.is_dir())
+}
+
+/// Takes `folder` away; one that is gone already is no failure. Of a link, only the link goes.
 fn remove_folder(folder: &std::path::Path) -> std::io::Result<()> {
     match std::fs::remove_dir_all(folder) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
@@ -113,21 +138,6 @@ fn pointer_left(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.pointer.primary_down() && i.pointer.latest_pos().is_some_and(|p| !window.contains(p)))
 }
 
-/// Takes away this run's drag-out folders older than [`KEEP`], and the stale ones of other runs: a
-/// new drag out starts. One whose age can't be told (the clock was set back) stays until the window
-/// closes.
-fn forget_old() {
-    if let Ok(entries) = std::fs::read_dir(folder()) {
-        for entry in entries.flatten() {
-            let old = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > KEEP);
-            if old {
-                let _ = std::fs::remove_dir_all(entry.path());
-            }
-        }
-    }
-    sweep_others();
-}
-
 impl MailApp {
     /// The messages being dragged, written as `.eml` files, once the pointer has left the window:
     /// the drag inside the window ends there (a drop on a folder is over). None while the pointer
@@ -141,10 +151,18 @@ impl MailApp {
             return None;
         }
         egui::DragAndDrop::clear_payload(ctx);
-        forget_old();
+        sweep_others();
+        // Mail is never written through a link put where this run's folder should be.
+        let run = folder();
+        if is_link(&run)
+            && let Err(e) = remove_folder(&run)
+        {
+            log::warn!("messages couldn't be dragged out: a link stands where their folder should be: {e}");
+            return None;
+        }
         // A folder of this drag's own: the files of earlier drags may still be read where they
         // were let go.
-        let folder = folder().join(NEXT.fetch_add(1, Ordering::Relaxed).to_string());
+        let folder = run.join(NEXT.fetch_add(1, Ordering::Relaxed).to_string());
         let _ = std::fs::remove_dir_all(&folder);
         let files = self.write_messages(&folder, &ids);
         if files.is_empty() {
