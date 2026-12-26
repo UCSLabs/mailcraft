@@ -294,6 +294,7 @@ mod unsubscribe_tests;
 #[cfg(test)]
 mod upcoming_reminders_tests;
 pub mod view;
+mod went_up;
 #[cfg(test)]
 mod wipe_tests;
 pub mod writing_tools;
