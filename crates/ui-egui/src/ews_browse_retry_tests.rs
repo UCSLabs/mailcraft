@@ -178,6 +178,104 @@ fn a_same_file_reload_through_the_window_keeps_the_browse_in_line() {
     drop(tx);
 }
 
+/// A Send/Receive the owner asked for, of the account or of all, that still waits for the credential
+/// store when the file is read again: it is neither in line nor under way, and the account with the
+/// kept browse goes in line as the owner's. One without a browse, or for another file, doesn't
+/// (CodeRabbit on #1270).
+#[test]
+fn a_reload_keeps_a_browse_that_waits_for_the_credential_store() {
+    for (named, browse, same_file) in [(true, true, true), (false, true, true), (true, false, true), (true, true, false)] {
+        let (mut a, account) = app_with_asked_browse(4);
+        a.services.ews = Some(Box::new(|_: crate::ews_mail::EwsJob| std::sync::mpsc::channel().1));
+        a.services.secrets = Some(std::sync::Arc::new(Kept::default()));
+        if !browse {
+            a.session.public_folders.clear();
+        }
+        let p = if named { serde_json::json!({"account": account}) } else { serde_json::json!({}) };
+        assert_eq!(a.start_sync(&p).unwrap()["pending"], "secrets");
+        assert!(a.sync_rx.is_none() && a.session.driver.round.queue.is_empty(), "neither under way nor in line");
+        let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+        a.session.replace_mailbox(mailbox, path.filter(|_| same_file));
+        a.drop_secrets_if_replaced();
+        let line: Vec<_> = a.session.driver.round.queue.iter().copied().collect();
+        let back = if browse && same_file { vec![(account, false)] } else { Vec::new() };
+        assert_eq!(line, back, "named {named}, browse {browse}, same file {same_file}");
+    }
+}
+
+/// The runs a window started: the account of each, and the password it went with.
+type Started = std::rc::Rc<std::cell::RefCell<Vec<(mailcraft_model::Id, String)>>>;
+
+/// Two accounts with a browse asked for, their passwords in the credential store alone, and a host
+/// that notes each run, which ends at once.
+fn two_that_need_the_store() -> (MailApp, [mailcraft_model::Id; 2], Started) {
+    let (mut a, first) = app_with_asked_browse(4);
+    a.own_mailbox = Some(crate::unconfirmed::kept_path("mailbox.mailcraft"));
+    let mut twin = a.session.mailbox.accounts[0].clone();
+    twin.id = 77;
+    twin.email = "twin@example.org".into();
+    a.session.mailbox.accounts.push(twin);
+    a.session.public_folders.insert(77, mailcraft_engine::cmd::public_folders::Listing { asked: true, browse_token: 5, ..Default::default() });
+    a.session.driver.set_auto_sync(false);
+    let started = Started::default();
+    let noted = started.clone();
+    a.services.ews = Some(Box::new(move |job: crate::ews_mail::EwsJob| {
+        noted.borrow_mut().push((job.request.account, job.secret.as_str().to_string()));
+        std::sync::mpsc::channel().1
+    }));
+    let store = std::sync::Arc::new(Kept::default());
+    for account in [first, 77] {
+        let key = MailApp::secret_key("password", a.session.mailbox.account(account).unwrap());
+        store.0.lock().unwrap().insert(key, format!("made up for {account}"));
+    }
+    a.services.secrets = Some(store);
+    (a, [first, 77], started)
+}
+
+/// A held Send/Receive of all, with a browse in two accounts: after the reload both have their run,
+/// one after the other, with the password the store gives. The second waits in line while the first is
+/// held for the store, which the owner's prompt may keep for long (#1270 review).
+#[test]
+fn two_browses_that_wait_for_the_credential_store_both_go_on_after_a_reload() {
+    let (mut a, both, started) = two_that_need_the_store();
+    assert_eq!(a.start_sync(&serde_json::json!({})).unwrap()["pending"], "secrets");
+    let (mailbox, path) = (a.session.mailbox.clone(), a.session.path.clone());
+    a.session.replace_mailbox(mailbox, path);
+    a.drop_secrets_if_replaced();
+    assert_eq!(a.session.driver.round.round(), both);
+    // (Two frames with no answer yet.)
+    a.auto_sync();
+    a.auto_sync();
+    assert_eq!((a.sync_after_secrets.len(), a.session.driver.round.round()), (1, vec![both[1]]), "one is held, the other in line");
+    for _ in 0..4 {
+        crate::secret_read_tests::settle(&mut a);
+        a.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
+        a.auto_sync();
+    }
+    assert_eq!(*started.borrow(), both.map(|account| (account, format!("made up for {account}"))));
+}
+
+/// List pressed for one account and then for another while the store is read: the one that can't start
+/// beside the first keeps its turn (#1270 review).
+#[test]
+fn of_two_lists_held_for_the_credential_store_the_second_keeps_its_turn() {
+    let (mut a, both, started) = two_that_need_the_store();
+    for account in both {
+        assert_eq!(a.start_sync(&serde_json::json!({"account": account})).unwrap()["pending"], "secrets");
+    }
+    crate::secret_read_tests::settle(&mut a);
+    assert_eq!(started.borrow().len(), 1, "one run at a time");
+    let line: Vec<_> = a.session.driver.round.queue.iter().copied().collect();
+    assert_eq!(line, [(both[1], false)], "the other is the owner's next");
+    // List pressed twice for one account: the run it started reads it, and no other is to follow.
+    let (mut a, [first, _], started) = two_that_need_the_store();
+    for _ in 0..2 {
+        assert_eq!(a.start_sync(&serde_json::json!({"account": first})).unwrap()["pending"], "secrets");
+    }
+    crate::secret_read_tests::settle(&mut a);
+    assert_eq!((started.borrow().len(), a.session.driver.round.queue.len()), (1, 0));
+}
+
 /// The line keeps its order through the reload: two accounts with a kept browse, queued A then B,
 /// stay A then B (#1270 review).
 #[test]
