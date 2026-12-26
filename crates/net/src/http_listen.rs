@@ -9,7 +9,10 @@
 use std::io::{ErrorKind, Read, Write};
 use std::time::{Duration, Instant};
 
-use super::{LINE_PATIENCE, MAX_INTERRUPTS, MAX_STREAM_CHUNK, Reader, Url, closed, head_of, io_problem, nonsense, problem, read_head, write_all};
+use super::{
+    LINE_PATIENCE, MAX_INTERRUPTS, MAX_STREAM_CHUNK, Reader, Silence, Url, Waits, closed, head_of, io_problem, nonsense, problem, read_head,
+    write_all,
+};
 use crate::NetError;
 use crate::transport::Stream;
 
@@ -96,7 +99,7 @@ pub(crate) fn open(
     let mut go_on = || !stop() && started.elapsed() < within;
     let (head, rest) = {
         let mut watched = Watched { stream: &mut stream, go_on: &mut go_on };
-        let mut reader = Reader { stream: &mut watched, buf: Vec::new(), start: 0, ended: false, started, patience: within };
+        let mut reader = Reader::new(&mut watched, started, within, Waits::Total, Instant::now);
         let head = (|| {
             let mut head = read_head(&mut reader)?;
             for _ in 0..4 {
@@ -151,7 +154,7 @@ impl Flow {
     /// second, and once it says so the read ends ([`is_stopped`]). A body cut off before it said it ends is [`super::is_closed`].
     pub(crate) fn next(&mut self, within: Duration, stop: &dyn Fn() -> bool) -> Result<Option<Vec<u8>>, NetError> {
         // Silence is measured from the last octets that came, not from the call.
-        let mut started = Instant::now();
+        let mut silence = Silence::from(Instant::now(), within, Instant::now);
         // A line of the framing that has begun is whole in moments.
         let mut begun: Option<Instant> = None;
         loop {
@@ -202,7 +205,7 @@ impl Flow {
                 _ => {}
             }
             // More is needed.
-            if !self.fill(started, within, stop)? {
+            if !self.fill(&silence, stop)? {
                 return match self.framing {
                     // A body that runs to the end of the connection has ended.
                     Framing::ToClose => {
@@ -212,7 +215,7 @@ impl Flow {
                     _ => Err(closed()),
                 };
             }
-            started = Instant::now();
+            silence.heard();
         }
     }
 
@@ -237,7 +240,7 @@ impl Flow {
     }
 
     /// Read some more: `false` at the end of the connection.
-    fn fill(&mut self, started: Instant, within: Duration, stop: &dyn Fn() -> bool) -> Result<bool, NetError> {
+    fn fill(&mut self, silence: &Silence, stop: &dyn Fn() -> bool) -> Result<bool, NetError> {
         if self.ended {
             return Ok(false);
         }
@@ -248,7 +251,7 @@ impl Flow {
         let mut chunk = [0u8; 4096];
         let mut interrupts = 0;
         loop {
-            match self.stream.read_watched(&mut chunk, &mut || !stop() && started.elapsed() < within) {
+            match self.stream.read_watched(&mut chunk, &mut || !stop() && !silence.over()) {
                 Ok(0) => break,
                 Ok(n) => {
                     self.buf.extend_from_slice(chunk.get(..n.min(chunk.len())).unwrap_or(&[]));
@@ -259,7 +262,7 @@ impl Flow {
                     if stop() {
                         return Err(problem(STOPPED));
                     }
-                    if started.elapsed() >= within {
+                    if silence.over() {
                         return Err(problem(SILENT));
                     }
                 }

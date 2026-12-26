@@ -1713,8 +1713,14 @@ pub struct Session {
     pub(crate) run_had: std::collections::HashMap<Id, std::collections::HashSet<String>>,
     /// Messages of Microsoft and JMAP accounts the server wouldn't give whole this session (or, for
     /// JMAP, said it no longer has), by account and server id: the background passes them over
-    /// (opening one still asks). Never saved.
+    /// (opening one still asks). Never saved, and let go of with another mailbox.
     pub(crate) graph_unfetchable: std::collections::HashSet<(Id, String)>,
+    /// Of those, the ones refused for their size ([`GraphFetchResult::too_large`]), by account and
+    /// server id: the reading pane says they are too large to download rather than promising
+    /// them with the next Send/Receive ([`Session::too_large_to_download`]). Never saved.
+    ///
+    /// [`GraphFetchResult::too_large`]: mailcraft_model::sync::GraphFetchResult::too_large
+    pub(crate) fetch_too_large: std::collections::HashSet<(Id, String)>,
     /// Messages fetched whole this session although they are outside their account's mail to
     /// keep offline (the owner opened, answered or saved one, #143): kept in full until the
     /// mailbox is opened again, then back to their headers and preview. Never saved.
@@ -2172,6 +2178,7 @@ impl Session {
             ews_run_read: Default::default(),
             run_had: Default::default(),
             graph_unfetchable: Default::default(),
+            fetch_too_large: Default::default(),
             kept_for_now: Default::default(),
             openings: 0,
             restored: 0,
@@ -2554,6 +2561,18 @@ impl Session {
     /// something once a mailbox is opened looks for it to change.
     pub fn openings(&self) -> u64 {
         self.openings
+    }
+
+    /// Whether `m`'s server refused this session to give it whole because it is too large: asking
+    /// again would only be refused again.
+    /// A message moved into another account before it came whole is still its old server's to
+    /// give ([`Message::moving_out`]), and asked for there.
+    pub fn too_large_to_download(&self, m: &Message) -> bool {
+        if self.fetch_too_large.is_empty() {
+            return false;
+        }
+        let here = m.server.as_ref().is_some_and(|server| self.fetch_too_large.contains(&(m.account, server.id.clone())));
+        here || m.moving_out.as_ref().is_some_and(|out| self.fetch_too_large.contains(&(out.account, out.id.clone())))
     }
 
     /// Changes each time an undo or redo puts another version of the mailbox in place: what a
@@ -5070,6 +5089,10 @@ impl Session {
         self.searched_for = None;
         self.saved_whole.clear();
         self.kept_for_now.clear();
+        // (What a server refused, for its size or otherwise, was of the old mailbox's accounts
+        // and messages: the background passes over none of the new one's for it.)
+        self.graph_unfetchable.clear();
+        self.fetch_too_large.clear();
         self.rules_unread.clear();
         if let Ok(lost) = self.lost_originals.get_mut() {
             lost.clear();

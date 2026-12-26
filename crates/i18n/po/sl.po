@@ -14640,6 +14640,18 @@ msgid "Only the beginning of this message is here. The rest downloads with the n
 msgstr "Tukaj je samo začetek tega sporočila. Preostanek se prenese ob naslednjem Pošlji/prejmi."
 
 #. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is larger than {mb} MB, the most MailCraft downloads."
+msgstr "Tukaj je samo začetek tega sporočila: celotno sporočilo je večje od {mb} MB, kolikor največ prenese MailCraft."
+
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "Only the beginning of this message is here: the whole message is too large to download."
+msgstr "Tukaj je samo začetek tega sporočila: celotno sporočilo je preveliko za prenos."
+
+#. interface
 #: crates/ui-egui/src/address_book.rs
 #, fuzzy
 msgid "Only the first {n} are shown: type more of the name to find somebody else."

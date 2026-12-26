@@ -39,3 +39,29 @@ fn a_busy_answer_with_a_body_longer_than_the_devices_room_is_busy_not_a_message_
     assert!(got.failed.is_empty(), "{got:?}");
     assert!(got.fetched.is_empty());
 }
+
+/// #3003 review: an error answer of any length is told by its status. Only an answer that carries
+/// the message says that the message is too large.
+#[test]
+fn an_error_longer_than_any_message_may_be_is_not_a_message_too_large() {
+    use crate::fake::FakeHttp;
+    let get = |status: &str| {
+        let body = "x".repeat(65 * 1024 + 128);
+        let server =
+            FakeHttp::answering(format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).into_bytes());
+        let request = mailcraft_model::sync::GraphFetchRequest {
+            email: "owner@example.org".into(),
+            ids: vec!["AAMkAD1".into()],
+            most_bytes: 128,
+            ..Default::default()
+        };
+        super::fetch::fetch_messages_with(&server.url(""), TOKEN, &request, Arc::new(Gate::new()), QUICK, &AtomicBool::new(false))
+    };
+    let refused = get("500 Internal Server Error");
+    assert!(refused.too_large.is_empty(), "{refused:?}");
+    assert_eq!(refused.failed, ["AAMkAD1"]);
+    let gone = get("404 Not Found");
+    assert!(gone.too_large.is_empty() && gone.failed.is_empty() && gone.missing == ["AAMkAD1"], "{gone:?}");
+    let large = get("200 OK");
+    assert_eq!(large.too_large, ["AAMkAD1"], "{large:?}");
+}

@@ -112,6 +112,8 @@ fn an_answer_past_the_size_limit_is_told_apart_from_an_unreachable_server() {
     let said = |why: &str| NetError::Proto(mailcraft_proto::ProtoError::Protocol(why.into()));
     assert_eq!(transport.judged(said("the server's answer is longer than 64 KB")), TransportError::BodyTooLarge);
     assert_eq!(transport.judged(said("the server's answer is garbled")), TransportError::Other);
+    // Nor is one there wasn't the memory for longer than was asked for.
+    assert_eq!(transport.judged(said("there isn't enough memory for the server's answer")), TransportError::OutOfMemory);
 }
 
 #[test]
@@ -228,4 +230,53 @@ fn a_calendar_read_full_of_problems_stays_within_the_cap() {
     let signed = settled_directory(full(), None, Some(AuthProblem::NtlmFailed));
     assert_eq!(signed.errors.len(), mailcraft_model::sync::MAX_EWS_ERRORS);
     assert_eq!(signed.check(), Ok(()));
+}
+
+#[test]
+fn the_answer_that_carries_a_whole_message_is_waited_for_while_it_comes_not_for_a_fixed_time() {
+    let client = Client::new("https://mail.example.org/EWS/Exchange.asmx", Secret::new("Basic invented")).unwrap();
+    let request = client.request(&mailcraft_ews::GetItemMime::new("AAMk").element()).unwrap();
+    // Any other answer has the usual 30 seconds in all.
+    let transport = Transport::new("");
+    assert_eq!(transport.quiet_for(&request), None);
+    let whole = request.with_larger_response_limit(mailcraft_ews::http::MAX_RESPONSE_LIMIT);
+    // A whole message's has a minute without a byte, and no limit on its time besides.
+    assert_eq!(transport.quiet_for(&whole), Some(Duration::from_secs(60)));
+    assert!(WHOLE_MESSAGE_QUIET <= mailcraft_net::https::MOST_QUIET);
+}
+
+/// The first request of a run, which only asks how to sign in, is not one a message comes back to
+/// (#3003 review): its answer has the usual limit, whatever the request it is made for may bring,
+/// and one past it says nothing of the message's size.
+#[test]
+fn the_question_how_to_sign_in_is_never_read_past_the_usual_limit() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/EWS/Exchange.asmx", listener.local_addr().unwrap());
+    let asked = Arc::new(AtomicU32::new(0));
+    let count = asked.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            count.fetch_add(1, Ordering::Relaxed);
+            let mut head = Vec::new();
+            let mut byte = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") {
+                match stream.read(&mut byte) {
+                    Ok(1) => head.extend_from_slice(&byte),
+                    _ => break,
+                }
+            }
+            // "Sign in", with more to say about it than any answer but a whole message has.
+            let body = vec![b' '; mailcraft_ews::http::RESPONSE_LIMIT + 1];
+            let head = format!("HTTP/1.1 401 No\r\nWWW-Authenticate: Basic realm=\"x\"\r\nContent-Length: {}\r\n\r\n", body.len());
+            let _ = stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(&body));
+        }
+    });
+    let client = Client::new(&url, Secret::new("Basic invented")).unwrap();
+    let request = client.request(&mailcraft_ews::GetItemMime::new("AAMk").element()).unwrap();
+    let whole = request.with_larger_response_limit(mailcraft_ews::http::MAX_RESPONSE_LIMIT);
+    let why = Transport::new("").send(&whole).unwrap_err();
+    assert_eq!(why, TransportError::Other, "not the message's size: {why}");
+    assert_eq!(asked.load(Ordering::Relaxed), 1, "no credential goes to a server that answers so");
 }

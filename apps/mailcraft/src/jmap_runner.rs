@@ -183,6 +183,8 @@ pub(crate) fn judged(error: &NetError) -> TransportError {
         NetError::Connect { .. } => TransportError::Unreachable,
         _ if mailcraft_net::https::is_too_slow(error) => TransportError::TimedOut,
         _ if mailcraft_net::https::is_too_long(error) => TransportError::BodyTooLarge,
+        // (No memory for it: passed over as one too long is, which here marks no message for good.)
+        _ if mailcraft_net::https::is_out_of_memory(error) => TransportError::BodyTooLarge,
         _ => TransportError::Other,
     }
 }

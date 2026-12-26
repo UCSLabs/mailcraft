@@ -930,6 +930,23 @@ pub(crate) fn response(operation: &str, messages: &str) -> String {
     ))
 }
 
+/// [`response`] of `messages` it takes: written once, around them, rather than copied twice over
+/// (an answer that carries a whole message of 150 MB is 200 MB).
+pub(crate) fn response_owned(operation: &str, messages: String) -> String {
+    let head = format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"{SOAP}\"><s:Header>\
+         <h:ServerVersionInfo MajorVersion=\"15\" MinorVersion=\"20\" MajorBuildNumber=\"9000\" MinorBuildNumber=\"10\" Version=\"V2018_01_08\" xmlns:h=\"{TYPES}\"/>\
+         </s:Header><s:Body><m:{operation}Response xmlns:m=\"{MESSAGES}\" xmlns:t=\"{TYPES}\"><m:ResponseMessages>"
+    );
+    let tail = format!("</m:ResponseMessages></m:{operation}Response></s:Body></s:Envelope>");
+    let mut out = String::with_capacity(head.len().saturating_add(messages.len()).saturating_add(tail.len()));
+    out.push_str(&head);
+    out.push_str(&messages);
+    drop(messages);
+    out.push_str(&tail);
+    out
+}
+
 fn fault(code: &str, why: &str) -> String {
     envelope(&format!(
         "<s:Fault><faultcode xmlns:a=\"{TYPES}\">a:{code}</faultcode><faultstring xml:lang=\"en-US\">{}</faultstring>\

@@ -253,3 +253,12 @@ fn absorbing_keeps_the_sends_held_unsigned() {
     all.absorb(EwsMailResult { unsigned: vec![held(2)], ..Default::default() });
     assert_eq!(all.unsigned, vec![held(1), held(2)]);
 }
+
+#[test]
+fn the_largest_message_fits_its_answer_in_base64_folded_into_lines_too() {
+    // Base64 may come in lines of 76 with CRLF after each (RFC 2045), which the reader skips: a
+    // message of the most size, so written, is not too large for the answer that carries it.
+    let base64 = MAX_EWS_MESSAGE.div_ceil(3) * 4;
+    let folded = base64 + base64.div_ceil(76) * 2;
+    assert!(folded + (1 << 20) <= MAX_EWS_WHOLE_ANSWER, "{folded} folded, {MAX_EWS_WHOLE_ANSWER} allowed");
+}
