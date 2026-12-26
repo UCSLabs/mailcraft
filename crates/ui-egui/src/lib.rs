@@ -201,6 +201,7 @@ mod font_index;
 mod foreign_sign_in_tests;
 #[cfg_attr(target_arch = "wasm32", path = "mailbox_encryption_none.rs")]
 pub mod mailbox_encryption;
+pub mod run_stop;
 pub mod signature_files;
 
 #[cfg(test)]
@@ -556,8 +557,9 @@ pub struct Services {
     /// the host wakes the UI for each. Absent in the browser, which can't open sockets.
     pub sync: Option<Box<dyn Fn(SyncRequest) -> Receiver<SyncResult>>>,
     /// Set to call a Send/Receive off: the host's run stops at the next safe place and says so
-    /// in its last piece. The host clears it when it starts a run.
-    pub sync_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// in its last piece. Each run takes a flag of its own from it as it starts
+    /// ([`run_stop::RunStop::begin`]; an IMAP run's is taken by the host).
+    pub sync_cancel: run_stop::RunStop,
     /// Desktop: keep a connection to an IMAP account's server open in IDLE on its Inbox, on a
     /// thread of the host's, and say when mail arrives (#276, [`idle_watch`]). The watch ends when
     /// its flag is set. Absent in the browser, and where the host doesn't listen.
@@ -5795,7 +5797,7 @@ impl MailApp {
         // The mail comes a piece at a time; a busy window holds the run back rather than letting
         // pieces pile up.
         let (pieces, taken) = std::sync::mpsc::sync_channel(8);
-        let ask = GraphRequest {
+        let mut ask = GraphRequest {
             account: owner,
             oauth: self.effective_oauth(oauth),
             refresh,
@@ -5814,14 +5816,14 @@ impl MailApp {
             favorites_scopes: false,
             mail: Some(mail),
             mail_pieces: Some(pieces),
-            cancel: self.services.sync_cancel.clone(),
+            cancel: Default::default(),
             // A renewed sign-in that isn't the account's own stops the run before the Outbox or
             // anything of the mail goes.
             signer: Some(signer),
             contacts: None,
         };
         self.resume_fetch();
-        self.services.sync_cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        ask.cancel = self.services.sync_cancel.begin();
         // What it sends is marked so, on disk, before it leaves (AU3-26).
         let opening = self.session.openings();
         let rx = self.hand_graph(account, ask)?;

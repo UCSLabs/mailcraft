@@ -335,7 +335,7 @@ impl MailApp {
         if self.services.ews.is_none() {
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
-        self.services.sync_cancel.store(false, Ordering::Relaxed);
+        let cancel = self.services.sync_cancel.begin();
         // A read of the calendar alone may have been asked for before what this run sends: it is
         // called off, and the run reads the calendar itself (#1274).
         self.ews_calendar_stop();
@@ -343,7 +343,7 @@ impl MailApp {
         // (Only a run of every folder reads the folder on screen next, `crate::ews_folder_look`.)
         let follows = request.scope == EwsScope::All && !request.inbox_pass && !request.push_only;
         // What it sends is marked so, on disk, before it leaves (AU3-26).
-        let job = EwsJob { request, secret: secret.into(), cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
+        let job = EwsJob { request, secret: secret.into(), cancel, on_screen: self.ews_on_screen.clone() };
         let pieces = self.hand_ews(account, job)?;
         (self.sync_refused, self.sync_password, self.ews_run_trouble, self.ews_run_stopped) = (false, sent, false, false);
         self.sync_password_kept = false;
