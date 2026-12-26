@@ -36,7 +36,7 @@ fn window() -> (MailApp, Id, Answers, Jobs) {
     let (answers, jobs): (Answers, Jobs) = Default::default();
     let (to_answer, log) = (answers.clone(), jobs.clone());
     app.services.sieve = Some(Box::new(move |job: SieveJob| {
-        log.lock().unwrap().push((job.account.id, job.write.clone(), job.secret.clone()));
+        log.lock().unwrap().push((job.account.id, job.write.clone(), job.secret.to_string()));
         let (tx, rx) = mpsc::channel();
         // An answer of the test's, else a write taken as it came, MailCraft's script then active.
         let answer = to_answer.lock().unwrap().pop_front().unwrap_or_else(|| match &job.write {

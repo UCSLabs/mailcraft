@@ -259,6 +259,8 @@ pub(crate) fn told(s: &Session, e: &mailcraft_model::Event) -> bool {
     let dav = s.dav_writes_on()
         && super::remote::dav_addable(mb, e.calendar)
         && super::remote::dav_changeable(e, e).is_ok()
+        // (Nor for one whose categories may not all be here: it keeps the old name there, too.)
+        && !mailcraft_model::dav_down::categories_cut(e)
         && super::remote::dav_shown(s, e).is_ok();
     !shared && (super::remote::writable(mb, e.calendar).is_ok() || dav)
 }

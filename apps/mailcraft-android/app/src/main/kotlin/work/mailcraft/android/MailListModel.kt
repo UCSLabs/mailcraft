@@ -39,6 +39,13 @@ internal data class MailQuery(
 
     fun sameFolder(other: MailQuery?): Boolean = folder == other?.folder && unified == other.unified
 
+    /** Whether the mail server has mail of this list that the phone doesn't keep: the list says so at its end. */
+    fun moreOnServer(accounts: List<AccountItem>): Boolean = accounts.any { account ->
+        account.folders.any {
+            it.moreOnServer && if (unified == null) it.id == folder else it.kind == unified.code && it.parent == null
+        }
+    }
+
     /** Whether anything narrows the list: what an empty result is then said to be about. */
     val narrowed: Boolean get() = filter != ListFilter.All || search.isNotBlank() || split.isNotEmpty()
 
@@ -329,3 +336,14 @@ internal class SwipeOrder {
         return Neighbours(at, snapshot.row(at - 1), snapshot.row(if (gone) at else at + 1))
     }
 }
+
+/** What an empty list of [query] says. */
+internal fun emptyListText(texts: Texts, accounts: List<AccountItem>, query: MailQuery?): String = when {
+    query?.narrowed == true -> texts.t("No messages match.")
+    query?.moreOnServer(accounts) == true -> moreOnServerText(texts)
+    else -> texts.t("No messages.")
+}
+
+/** Why a list ends before the folder does. */
+internal fun moreOnServerText(texts: Texts): String =
+    texts.t("This phone keeps the newest mail. There is more on the mail server.")

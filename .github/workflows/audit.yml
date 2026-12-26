@@ -32,3 +32,6 @@ jobs:
         run: cargo deny --locked check
       - name: The fuzz targets, with their committed lock
         run: cargo deny --manifest-path fuzz/Cargo.toml --locked check advisories sources
+      # cargo-deny sees no advisory for a crate from git: the same versions from crates.io.
+      - name: The crates taken from our forks, at the versions they start from
+        run: cargo deny --manifest-path xtask/forks/Cargo.toml --locked check advisories

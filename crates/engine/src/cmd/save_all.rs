@@ -19,6 +19,8 @@ use crate::{CmdError, CmdResult, Session, p};
 const MAX_DATA: usize = 64 << 20;
 /// Most numbered names tried for one file before giving up on it.
 const MAX_TRIES: u32 = 1000;
+/// What is said of a message past the reader's limits (#3139), as the window says it.
+const CUT: &str = "The message has more parts than MailCraft reads: some files may be missing.";
 
 /// `mail.saveAllAttachments`.
 pub(super) fn save_all(s: &mut Session, v: &Value) -> CmdResult {
@@ -26,14 +28,21 @@ pub(super) fn save_all(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::id_strict(v, "id")?.or(s.reading()).ok_or_else(|| fail("select a message first"))?;
     let m = s.mailbox.message(id).ok_or_else(|| failed!("no message with id {id}", id))?;
     let listed: Vec<(usize, String)> = m.listed_attachments().map(|(i, a)| (i, crate::opening::save_name(&a.name))).collect();
+    let cut = m.parts_cut;
     if listed.is_empty() {
-        return Err(fail("the message has no attachments to save"));
+        // None listed of a message cut short is not none (#3139).
+        return Err(if cut { fail(CUT) } else { fail("the message has no attachments to save") });
     }
-    match v.get("path") {
+    let mut done = match v.get("path") {
         None | Some(Value::Null) => as_data(s, id, &listed),
-        Some(Value::String(folder)) if !folder.trim().is_empty() => into_folder(s, id, &listed, folder),
+        Some(Value::String(folder)) if !folder.trim().is_empty() => into_folder(s, id, &listed, folder, cut),
         Some(_) => Err(bad("`path` is the folder to save the attachments in")),
+    }?;
+    // What was read of a message past the reader's limits: said, so that nobody takes it for all (#3139).
+    if let (true, Some(o)) = (cut, done.as_object_mut()) {
+        o.insert("partsCut".into(), json!(true));
     }
+    Ok(done)
 }
 
 /// The files as base64 `data`, each under its safe name, numbered where two are the same.
@@ -55,13 +64,13 @@ fn as_data(s: &mut Session, id: Id, listed: &[(usize, String)]) -> CmdResult {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn into_folder(s: &mut Session, id: Id, listed: &[(usize, String)], _folder: &str) -> CmdResult {
+fn into_folder(s: &mut Session, id: Id, listed: &[(usize, String)], _folder: &str, _cut: bool) -> CmdResult {
     as_data(s, id, listed)
 }
 
 /// Each file written into `folder`, which must be there already, under a name nothing there has.
 #[cfg(not(target_arch = "wasm32"))]
-fn into_folder(s: &mut Session, id: Id, listed: &[(usize, String)], folder: &str) -> CmdResult {
+fn into_folder(s: &mut Session, id: Id, listed: &[(usize, String)], folder: &str, cut: bool) -> CmdResult {
     let dir = std::path::Path::new(folder);
     if !dir.is_dir() {
         return Err(fail(format!("{folder}: not a folder")));
@@ -81,21 +90,26 @@ fn into_folder(s: &mut Session, id: Id, listed: &[(usize, String)], folder: &str
                     break;
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(saved_so_far(&files, fail(format!("{}: {e}", path.display())))),
+                Err(e) => return Err(saved_so_far(files.len(), cut, fail(format!("{}: {e}", path.display())))),
             }
         }
         let Some((saved, path)) = written else {
-            return Err(saved_so_far(&files, failed!("{name} couldn't be saved: the folder has too many files of that name", name)));
+            return Err(saved_so_far(files.len(), cut, failed!("{name} couldn't be saved: the folder has too many files of that name", name)));
         };
         files.push(json!({"index": index, "name": saved, "path": path.to_string_lossy(), "bytes": bytes.len()}));
     }
     Ok(json!({"saved": files.len(), "path": folder, "files": files}))
 }
 
-/// The error, saying how many files were saved before it.
+/// The error, saying how many files were saved before it, and that those weren't all when the
+/// message was `cut` (#3139: saving again doesn't bring what wasn't read).
 #[cfg(not(target_arch = "wasm32"))]
-fn saved_so_far(files: &[Value], e: CmdError) -> CmdError {
-    if files.is_empty() { e } else { fail(format!("{e} ({} saved before it)", files.len())) }
+pub(crate) fn saved_so_far(saved: usize, cut: bool, e: CmdError) -> CmdError {
+    match (saved, cut) {
+        (0, _) => e,
+        (_, false) => fail(format!("{e} ({saved} saved before it)")),
+        (_, true) => fail(format!("{e} ({saved} saved before it). {CUT}")),
+    }
 }
 
 /// The first of `name`, `name (2)`, `name (3)`… that `taken` says isn't taken.

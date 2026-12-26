@@ -1248,6 +1248,7 @@ fn a_heading_from_before_kinds_that_reads_as_a_kind_is_still_its_own_group() {
     assert!(kept.is_collapsed(1, &date("Today")));
     assert!(!kept.is_collapsed(1, &Prefs::group_key("from", "date:Today")), "a sender called date:Today is not the Today group");
     assert_eq!(Prefs::split_group_key("from:date:Today"), (Some("from"), "date:Today"));
+    assert_eq!(Prefs::split_group_key(&Prefs::group_key("read", "Unread")), (Some("read"), "Unread"));
     assert_eq!(Prefs::split_group_key("Re: lunch"), (None, "Re: lunch"), "a heading alone with a colon in it");
 }
 

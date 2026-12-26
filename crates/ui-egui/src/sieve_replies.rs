@@ -40,7 +40,7 @@ pub const REFRESH_MS: f64 = 15.0 * 60_000.0;
 pub struct SieveJob {
     pub account: Account,
     /// The password, or the access token of an account that signs in with OAuth.
-    pub secret: String,
+    pub secret: mailcraft_model::secret::Secret,
     /// What to write first (`account.setAutomaticReplies`' `sieve`); `None` only reads.
     pub write: Option<SieveWrite>,
     pub cancel: Arc<AtomicBool>,
@@ -152,7 +152,7 @@ impl MailApp {
     }
 
     /// What the account signs in with, from memory: `None` while there is nothing.
-    fn sieve_secret(&self, account: &Account) -> Option<String> {
+    fn sieve_secret(&self, account: &Account) -> Option<mailcraft_model::secret::Secret> {
         if account.oauth.is_some() {
             return self.tokens.get(&account.id).filter(|t| t.fresh(mailcraft_time::now() + 60)).map(|t| t.access.clone());
         }
@@ -410,7 +410,7 @@ impl MailApp {
     /// password dialog keeps it.
     #[doc(hidden)]
     pub fn stand_in_password(&mut self, account: Id, password: &str) {
-        self.passwords.insert(account, password.to_string());
+        self.passwords.insert(account, password.into());
     }
 
     /// Forget everything about the mailbox that was open when another has taken its place.
