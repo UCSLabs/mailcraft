@@ -5087,6 +5087,7 @@ impl Session {
         self.graph_aside_full.clear();
         self.graph_listed_short.clear();
         self.run_had.clear();
+        self.graph_said.clear();
         self.jmap_read.clear();
         self.jmap_calendars_read.clear();
         self.auto_replies.clear();
@@ -5269,9 +5270,11 @@ impl Session {
 
     /// A run of `account` that ends without its last piece (an Inbox check that gave way to a run
     /// the owner asked for, a job whose thread ended early): what the account had before the run's new mail is let go of, so that
-    /// its next run starts from what it has then (#566).
+    /// its next run starts from what it has then (#566), and what the run was to say at its end,
+    /// which is not its next run's to say (#3299 review).
     pub fn end_run_unfinished(&mut self, account: Id) {
         self.run_had.remove(&account);
+        self.graph_said.remove(&account);
     }
 
     /// Forget every undo and redo step: the mailbox as it was then is not what the mail server

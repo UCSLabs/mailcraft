@@ -877,3 +877,31 @@ fn a_send_that_waits_is_told_by_its_own_accounts_run_and_no_other() {
     let end = took(&mut s, account, EwsMailResult { whole: true, ..piece(account) });
     assert_eq!(end["errors"], json!([why]), "{end}");
 }
+
+/// The answer a run ends with says what its status says. What a run was to say goes with it when
+/// it ends without its last piece, and with its mailbox when another is opened.
+#[test]
+fn what_a_run_was_to_say_is_in_its_summary_and_is_not_the_next_runs() {
+    use mailcraft_model::sync::{EwsMailResult, SendDone};
+    let (mut s, account, ..) = setup();
+    let why = "The server takes no more messages from this account for now";
+    let waits = || {
+        let sent = vec![SendDone { message: 0, ..SendDone::default() }];
+        EwsMailResult { sent, errors: vec![why.into()], partial: true, ..piece(account) }
+    };
+    let whole = || EwsMailResult { whole: true, ..piece(account) };
+    took(&mut s, account, waits());
+    let end = took(&mut s, account, whole());
+    assert_eq!((&end["summary"], &end["errors"]), (&json!(why), &json!([why])), "{end}");
+
+    took(&mut s, account, waits());
+    s.end_run_unfinished(account);
+    let end = took(&mut s, account, whole());
+    assert_eq!((&end["summary"], &end["errors"]), (&json!("Up to date"), &json!([])), "{end}");
+
+    took(&mut s, account, waits());
+    let same = s.mailbox.clone();
+    s.replace_mailbox(same, None);
+    let end = took(&mut s, account, whole());
+    assert_eq!(end["errors"], json!([]), "{end}");
+}

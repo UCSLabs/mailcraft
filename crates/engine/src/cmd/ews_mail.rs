@@ -820,13 +820,13 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         timings: Some(&result.timings),
     };
     s.sync_progress.take(account, piece);
-    let summary = errors.first().cloned().unwrap_or_else(|| "Up to date".to_string());
     if !result.partial {
         // What the server refused in this run, said once, ahead of anything else.
         let refused = s.graph_said.remove(&account).unwrap_or_default();
         let fresh: Vec<String> = refused.into_iter().filter(|line| !errors.contains(line)).collect();
         errors.splice(0..0, fresh);
     }
+    let summary = errors.first().cloned().unwrap_or_else(|| "Up to date".to_string());
     if result.partial {
         // Under way: how far it has got.
         if let Some(progress) = &result.progress {
