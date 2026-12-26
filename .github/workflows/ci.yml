@@ -176,6 +176,20 @@ jobs:
           toolchain: 1.98.1
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
+      # These are the two slowest test builds on Windows (#2688). Cargo's config also
+      # reaches Nextest and doctests launched by xtask.
+      - name: Set Windows test optimization
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $overrides = @'
+          [profile.test.package.mailcraft-engine]
+          opt-level = 0
+
+          [profile.test.package.mailcraft-ui-egui]
+          opt-level = 0
+          '@
+          Add-Content -Path .cargo/config.toml -Value ("`n" + $overrides)
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         # Pull requests read main's cache but don't write their own: a cache per PR fills the
         # repository's 10 GB and pushes out the caches that matter (FreeBSD's above all). On a commit
