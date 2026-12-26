@@ -772,3 +772,126 @@ fn a_public_folders_appointments_neither_remind_nor_go_out_as_the_owners() {
         }
     }
 }
+
+/// An appointment that names its server's item but no account of the mailbox, where a public folder's
+/// calendar stands under its number: it can't be told from the public folder's, so it is neither
+/// changed, deleted, categorized nor moved away, also beside the owner's own calendar under that
+/// number. What the owner made there is the owner's (CodeRabbit on #3243).
+#[test]
+fn an_appointment_that_may_be_a_public_folders_is_not_changed_from_here() {
+    for shared_number in [false, true] {
+        for account in [0, 9_999] {
+            let mut s = Session::at(mailcraft_model::Mailbox::default(), now(), 0);
+            let own = run(&mut s, "calendar.addCalendar", json!({"name": "Mine"}))["id"].as_u64().unwrap();
+            let side = run(&mut s, "calendar.addCalendar", json!({"name": "Side"}))["id"].as_u64().unwrap();
+            let ex = exchange(&mut s, "ada@example.org");
+            let number = if shared_number { own } else { 9_001 };
+            mirror_row(&mut s, ex, number);
+            let nobodys = in_public(&mut s, account, number, "uid-2");
+            let before = s.mailbox.event(nobodys).unwrap().clone();
+            for (command, params) in [
+                ("calendar.edit", json!({"id": nobodys, "title": "Changed"})),
+                ("calendar.delete", json!({"id": nobodys})),
+                ("calendar.categorize", json!({"id": nobodys, "category": "Red"})),
+                ("calendar.paste", json!({"items": [{"id": nobodys}], "cut": true, "start": "2026-10-16T09:00", "calendar": side})),
+            ] {
+                let refused = s.run(command, &params).expect_err(command).to_string();
+                assert!(refused.contains("public folder"), "{command}, shared number: {shared_number}, account {account}: {refused}");
+                assert_eq!(s.mailbox.event(nobodys), Some(&before), "{command}");
+            }
+            // (Nor does a file with the same meeting replace it: what the file has is added beside it.)
+            let file = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:uid-2\r\nORGANIZER:mailto:bo@example.org\r\nSUMMARY:From a file\r\nDTSTART:20261015T140000\r\nDTEND:20261015T150000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+            let read = crate::io::import(&mut s, "meeting.ics", file.as_bytes(), None).unwrap();
+            assert_eq!((read["events"].as_u64(), read["updated"].as_u64()), (Some(1), Some(0)), "{read}");
+            assert_eq!(s.mailbox.event(nobodys), Some(&before), "import");
+        }
+    }
+    let mut s = Session::at(mailcraft_model::Mailbox::default(), now(), 0);
+    let own = run(&mut s, "calendar.addCalendar", json!({"name": "Mine"}))["id"].as_u64().unwrap();
+    let made = json!({"title": "Dentist", "start": "2026-10-15T09:00", "end": "2026-10-15T10:00", "calendar": own});
+    let mine = run(&mut s, "calendar.new", made)["id"].as_u64().unwrap();
+    let ex = exchange(&mut s, "ada@example.org");
+    mirror_row(&mut s, ex, own);
+    run(&mut s, "calendar.edit", json!({"id": mine, "title": "Dentist, moved"}));
+    run(&mut s, "calendar.delete", json!({"id": mine}));
+    assert!(s.mailbox.event(mine).is_none());
+}
+
+/// A public folder's appointment is copied into the owner's own calendar, also when a damaged file
+/// left the two under one number: the copy is a new appointment, and the rights that count are those
+/// of the calendar it goes into. It can't be cut from the public folder (CodeRabbit on #3243).
+#[test]
+fn a_public_folders_appointment_is_copied_into_an_own_calendar_under_its_number() {
+    for shared_number in [false, true] {
+        let mut s = Session::at(mailcraft_model::Mailbox::default(), now(), 0);
+        let own = run(&mut s, "calendar.addCalendar", json!({"name": "Mine"}))["id"].as_u64().unwrap();
+        let ex = exchange(&mut s, "ada@example.org");
+        let number = if shared_number { own } else { 9_001 };
+        mirror_row(&mut s, ex, number);
+        let public = in_public(&mut s, ex, number, "uid-1");
+        let before = s.mailbox.event(public).unwrap().clone();
+        let paste = |cut: bool| json!({"items": [{"id": public}], "cut": cut, "start": "2026-10-16T09:00", "calendar": own});
+
+        assert!(s.run("calendar.paste", &paste(true)).is_err(), "shared number: {shared_number}");
+        let made = run(&mut s, "calendar.paste", paste(false))["ids"][0].as_u64().unwrap();
+        let copy = s.mailbox.event(made).unwrap();
+        assert_eq!((copy.calendar, copy.origin.account, copy.start), (own, 0, clock(16, 9)), "shared number: {shared_number}");
+        assert_eq!(s.mailbox.event(public), Some(&before), "the public folder's stays as it was");
+        assert!(s.mailbox.event_changes.is_empty(), "and no server is told anything");
+    }
+}
+
+/// Which of the calendars under one number a reminder is judged by doesn't depend on which comes
+/// first: an ordinary one of the appointment's account before that account's public folder, and where
+/// two ordinary ones don't agree, neither (CodeRabbit on #3243).
+#[test]
+fn whose_an_appointment_is_does_not_depend_on_the_order_of_the_calendars() {
+    use mailcraft_model::{Calendar, Origin};
+    let reminded = |others: &[(&str, Rights)], mirror: bool, turned: bool| {
+        let mut s = Session::at(mailcraft_model::Mailbox::default(), now(), 0);
+        let ex = exchange(&mut s, "ada@example.org");
+        s.mailbox.calendars.clear();
+        if mirror {
+            mirror_row(&mut s, ex, 9_001);
+        }
+        for (id, rights) in others {
+            let origin = Origin { account: ex, id: (*id).into(), ..Default::default() };
+            s.mailbox.calendars.push(Calendar { id: 9_001, name: (*id).into(), rights: *rights, origin, ..Default::default() });
+        }
+        if turned {
+            s.mailbox.calendars.reverse();
+        }
+        let event = in_public(&mut s, ex, 9_001, "uid-1");
+        s.mailbox.event_mut(event).unwrap().reminder_minutes = Some(60);
+        let due = !crate::cmd::view::due_reminders(&s, clock(15, 13)).is_empty();
+        assert_eq!(due, !crate::cmd::view::upcoming_reminders(&s, now(), 64).is_empty(), "both lists say the same");
+        due
+    };
+    for turned in [false, true] {
+        assert!(reminded(&[("work", Rights::Edit)], false, turned), "turned: {turned}");
+        assert!(reminded(&[("work", Rights::Edit)], true, turned), "the ordinary one decides, turned: {turned}");
+        assert!(!reminded(&[], true, turned), "a public folder's alone, turned: {turned}");
+        assert!(!reminded(&[("work", Rights::Edit), ("busy", Rights::FreeBusy)], false, turned), "they don't agree, turned: {turned}");
+        let two = [("work", Rights::Edit), ("home", Rights::Edit)];
+        assert!(reminded(&two, false, turned), "both are the owner's, turned: {turned}");
+        assert!(!reminded(&two, true, turned), "it may be the public folder's, turned: {turned}");
+    }
+    // One that a server named and that names no account may be anybody's under that number: beside a
+    // calendar only this computer has, a colleague's counts too. One made here is the owner's.
+    for turned in [false, true] {
+        let mut s = Session::at(mailcraft_model::Mailbox::default(), now(), 0);
+        let own = run(&mut s, "calendar.addCalendar", json!({"name": "Mine"}))["id"].as_u64().unwrap();
+        let ex = exchange(&mut s, "ada@example.org");
+        let origin = Origin { account: ex, id: "busy".into(), ..Default::default() };
+        s.mailbox.calendars.push(Calendar { id: own, name: "Cy".into(), rights: Rights::FreeBusy, origin, ..Default::default() });
+        if turned {
+            s.mailbox.calendars.reverse();
+        }
+        for (id, due) in [("pf-ev", false), ("", true)] {
+            let event = in_public(&mut s, 0, own, "uid-1");
+            let e = s.mailbox.event_mut(event).unwrap();
+            (e.reminder_minutes, e.origin.id) = (Some(60), id.into());
+            assert_eq!(crate::cmd::view::due_reminders(&s, clock(15, 13)).len(), usize::from(due), "{id:?}, turned: {turned}");
+        }
+    }
+}

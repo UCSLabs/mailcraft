@@ -149,6 +149,7 @@ pub(super) fn document_kept(s: &Session, e: &Event, deleting: bool) -> Result<()
 /// may only read, and for one in a copy of a calendar on the web (#209). What [`changing`] asks of
 /// one event and a batch asks of each of its items (`selection`), so that the two can't differ.
 pub fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
+    not_a_mirrors(s, e)?;
     // (A copy of a calendar on the web is read here, as one the account may only read is.)
     if kept_by(s, e).is_some() || remote::row_of(&s.mailbox, e.calendar, e.origin.account).is_some_and(|c| c.is_subscribed()) {
         // (A calendar server's event is checked for what may change when it is noted.)
@@ -157,6 +158,23 @@ pub fn may_alter(s: &Session, e: &Event) -> Result<(), CmdError> {
             remote::dav_changeable(e, e)?;
             remote::dav_shown(s, e)?;
         }
+    }
+    Ok(())
+}
+
+/// Whether an appointment may be a public folder's though no account of the mailbox keeps it: a server
+/// named it, and a public folder's calendar stands under its number. One made on this computer is the
+/// owner's, wherever a damaged file left it.
+pub(crate) fn may_be_a_mirrors(s: &Session, e: &Event) -> bool {
+    let named = !(e.origin.id.is_empty() && e.origin.series.is_empty());
+    named && kept_by(s, e).is_none() && super::public_folders::holds_on_mirror(&s.mailbox, e)
+}
+
+/// Refuse to change such an appointment ([`may_be_a_mirrors`]): no row of an account says it may only be
+/// read (CodeRabbit on #3243).
+fn not_a_mirrors(s: &Session, e: &Event) -> Result<(), CmdError> {
+    if may_be_a_mirrors(s, e) {
+        return Err(fail("This item is in a public folder, which is only read: it can't be changed from here."));
     }
     Ok(())
 }
@@ -171,6 +189,7 @@ fn dav_deleting(s: &Session, v: &Value) -> Result<Option<Event>, CmdError> {
     else {
         return Ok(None);
     };
+    not_a_mirrors(s, &e)?;
     // (The day may be the selected one: `"scope": "occurrence"` alone means that.)
     if p::date(v, "occurrence")?.is_some() || !e.origin.series.is_empty() || part(s, &e, v)? != Part::Series {
         return Err(fail(
