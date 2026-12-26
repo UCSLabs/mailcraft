@@ -13,29 +13,33 @@
 //! - **Bounded**: a message larger than a synchronisation takes whole is refused (it stays as it
 //!   is here); nothing is downloaded whole while the server doesn't say how large it is, and is
 //!   asked for again; and one request brings at most so many bytes; what it didn't get to is
-//!   asked for again.
+//!   asked for again. A request may ask for less than that ([`ImapFetchRequest::most_bytes`]).
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use mailcraft_i18n::{Lang, said};
-use mailcraft_model::sync::{GraphFetchResult, GraphFetched, ImapFetchKey, ImapFetchRequest};
+use mailcraft_model::sync::{GraphFetchResult, GraphFetched, ImapFetchKey, ImapFetchRequest, SignInNo};
 use mailcraft_proto::imap::uid_sets;
 
-use crate::sync::{MAX_MESSAGE, because, open_imap_with, shown};
+use crate::sync::{MAX_MESSAGE, PASSWORD_RETRY_DELAY, because, open_imap_twice, shown};
 use crate::transport::Patience;
 use crate::{NetError, kinds, scrub};
 
 /// Most messages one request asks for.
 const MOST: usize = 100;
 /// Most bytes of messages one request brings; the rest waits for the next.
-const MOST_BYTES: usize = 64 * 1024 * 1024;
+const MOST_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Fetch the messages `request` names, whole, signing in with `secret` (the password, or the
 /// access token of an account that signs in with OAuth). Never fails as a whole: what couldn't
-/// be had is said in the answer, in the interface's language `lang`, and a server that couldn't be
-/// reached makes it [`offline`](GraphFetchResult::offline). Setting `cancel` stops it before the
-/// next message.
+/// be had is said in the answer, and a server that couldn't be reached makes it
+/// [`offline`](GraphFetchResult::offline). Setting `cancel` stops it before the next message.
+pub fn fetch_imap(request: &ImapFetchRequest, secret: &str, cancel: &AtomicBool) -> GraphFetchResult {
+    fetch_imap_in(request, secret, cancel, Lang::English)
+}
+
+/// Fetch whole messages, saying any problems in the interface's language.
 pub fn fetch_imap_in(request: &ImapFetchRequest, secret: &str, cancel: &AtomicBool, lang: Lang) -> GraphFetchResult {
     let mut out = GraphFetchResult { account: request.account.id, email: request.account.email.clone(), ..Default::default() };
     fetch_into(request, secret, cancel, lang, &mut out);
@@ -61,12 +65,15 @@ fn fetch_into(request: &ImapFetchRequest, secret: &str, cancel: &AtomicBool, lan
     if by_mailbox.is_empty() || cancel.load(Ordering::Relaxed) {
         return;
     }
-    let mut imap = match open_imap_with(&request.account, secret, &Patience::default(), Some(cancel)) {
+    let mut imap = match open_imap_twice(&request.account, secret, &Patience::default(), PASSWORD_RETRY_DELAY, Some(cancel), cancel) {
         Ok(imap) => imap,
         Err(e) => {
             out.offline = e.is_unreachable();
             out.auth_refused = e.is_refused_sign_in();
-            out.errors.push(because(said!("Couldn't download the message"), &e.without(secret)).in_lang(lang));
+            let ask = e.unclear_sign_in();
+            let said = because(said!("Couldn't download the message"), &e.without(secret)).in_lang(lang);
+            out.sign_in_unclear = ask.map(|ask| SignInNo { said: said.clone(), ask });
+            out.errors.push(said);
             return;
         }
     };
@@ -79,6 +86,9 @@ fn fetch_into(request: &ImapFetchRequest, secret: &str, cancel: &AtomicBool, lan
             return;
         }
     };
+    let least = |asked: u64, most: u64| if asked == 0 { most } else { asked.min(most) };
+    let largest = least(request.most_bytes, MAX_MESSAGE);
+    let most_total = usize::try_from(least(request.most_total, MOST_BYTES)).unwrap_or(usize::MAX);
     let mut bytes = 0usize;
     'mailboxes: for (remote, keys) in by_mailbox {
         let Some(mailbox) = mailboxes.iter().find(|m| kinds::selectable(m) && kinds::remote_name(m) == remote) else {
@@ -136,12 +146,13 @@ fn fetch_into(request: &ImapFetchRequest, secret: &str, cancel: &AtomicBool, lan
                     continue;
                 }
             };
-            if size > MAX_MESSAGE {
+            if size > largest {
+                out.too_large.push(key.write());
                 out.failed.push(key.write());
                 continue;
             }
             // One that would take the request past what it brings waits for the next.
-            if bytes > 0 && bytes.saturating_add(usize::try_from(size).unwrap_or(usize::MAX)) > MOST_BYTES {
+            if bytes > 0 && bytes.saturating_add(usize::try_from(size).unwrap_or(usize::MAX)) > most_total {
                 break 'mailboxes;
             }
             match imap.uid_fetch_message(key.uid) {
