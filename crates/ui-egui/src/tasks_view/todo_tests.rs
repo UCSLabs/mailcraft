@@ -180,6 +180,35 @@ fn space_leaves_a_message_the_filter_no_longer_shows_alone() {
     space_leaves(&mut w, id, FlagStatus::Complete);
 }
 
+/// Space and then Enter, both pressed and let go of within one frame.
+fn space_and_enter_in_a_frame(w: &mut testing::Window) {
+    for key in [egui::Key::Space, egui::Key::Enter] {
+        for pressed in [true, false] {
+            w.input_mut().events.push(egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE });
+        }
+    }
+    w.run_steps(2);
+}
+
+#[test]
+fn enter_in_the_frame_of_a_space_that_took_the_row_away_opens_nothing() {
+    let mut w = testing::window("view.tasks");
+    let id = flagged(&w)[0];
+    // Active: Space marks it complete and its row goes, so Enter has nothing to open.
+    w.state_mut().execute("todo.select", json!({"message": id})).unwrap();
+    w.run_steps(3);
+    space_and_enter_in_a_frame(&mut w);
+    assert_eq!(w.state().session.mailbox.message(id).unwrap().flag, FlagStatus::Complete);
+    assert_eq!(w.state().windows.len(), 0);
+    // All: the row stays, selected, and Enter opens it.
+    w.state_mut().execute("view.taskFilter", json!({"value": "all"})).unwrap();
+    w.state_mut().execute("todo.select", json!({"message": id})).unwrap();
+    w.run_steps(3);
+    space_and_enter_in_a_frame(&mut w);
+    assert_eq!(w.state().session.mailbox.message(id).unwrap().flag, FlagStatus::Flagged);
+    assert_eq!(w.state().windows.len(), 1);
+}
+
 #[test]
 fn space_leaves_the_message_alone_under_the_tasks_alone_after_undo() {
     let mut w = testing::window("view.tasks");

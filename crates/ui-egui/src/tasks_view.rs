@@ -348,6 +348,9 @@ fn keyboard(app: &mut MailApp, ui: &Ui, lists: &Lists) {
     } else if space && app.session.sel.task.is_some() {
         let _ = app.run("tasks.complete", json!({}));
     }
+    // Space may have taken the message's row away (marked complete under Active): an Enter in the
+    // same frame doesn't open a message the list no longer shows.
+    let message = message.filter(|m| todo::selected_message(&app.session) == Some(*m));
     // Only a new press that is the main window's: not the repeats of an Enter that closed a dialog
     // (#406).
     if (app.session.sel.task.is_some() || message.is_some()) && crate::keys::take_enter_alone(ui.ctx(), ui.layer_id()) {
