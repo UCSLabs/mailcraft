@@ -67,6 +67,12 @@ msgstr "\"{line}\" não é uma resposta SMTP"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "\"{name}\" tem alterações não salvas. Continuar sem salvá-las?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "\"{name}\" tem alterações não salvas. Salvá-las?"
 
@@ -4527,6 +4533,12 @@ msgstr "Fechar e manter como rascunho"
 #, fuzzy
 msgid "Close menu"
 msgstr "Fechar menu"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Close the dialog that is open first"
+msgstr "Feche primeiro a caixa de diálogo aberta"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -12787,6 +12799,16 @@ msgstr ""
 "Nova\n"
 "Tarefa"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"Nova\n"
+"Janela"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -14848,6 +14870,12 @@ msgstr "Abrir uma Caixa de Correio Criptografada"
 #, fuzzy
 msgid "Open event"
 msgstr "Abrir evento"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "Abrir em Nova Janela"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -20932,7 +20960,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "Esse calendário não foi aberto pelo endereço: está na lista própria da conta."
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "Isso não pode ser aberto numa janela própria"
@@ -32666,6 +32694,12 @@ msgid "{name} ({n} message)"
 msgid_plural "{name} ({n} messages)"
 msgstr[0] "{name} ({n} mensagem)"
 msgstr[1] "{name} ({n} mensagens)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{name} - MailCraft"
+msgstr "{name} - MailCraft"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

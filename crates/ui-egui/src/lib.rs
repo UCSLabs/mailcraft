@@ -277,6 +277,7 @@ mod merge_contacts;
 mod microsoft_removed;
 #[cfg(test)]
 mod module_foot_tests;
+mod module_window;
 pub mod motion;
 #[cfg(test)]
 mod motion_tests;
@@ -2343,6 +2344,9 @@ pub struct MailApp {
     pub(crate) spelling_rev: u64,
     pub services: Services,
     pub dialog: Option<dialogs::Dialog>,
+    /// The dialog that is to take the place of a form with changes that aren't saved, while the
+    /// owner is asked about them ([`MailApp::set_dialog`]).
+    pub(crate) dialog_next: Option<dialogs::Next>,
     /// The contacts picked together in the People list with Ctrl (⌘ on a Mac) and a click, the
     /// selected one among them; empty when one contact alone is selected. The window's own: a
     /// command is given the ids (Merge Contacts…, #506).
@@ -2918,6 +2922,7 @@ impl MailApp {
             read_wait: None,
             services,
             dialog: None,
+            dialog_next: None,
             people_picked: Vec::new(),
             status_msg: None,
             integrated_titlebar: false,
@@ -3349,7 +3354,49 @@ impl MailApp {
     /// afterwards ([`windows::compose_window`]), and any other replacement is the main window's,
     /// drawn over the main window rather than over the compose window the previous one belonged to.
     /// The rules for that owner are on [`windows::Windows::dialog_for`].
-    pub(crate) fn set_dialog(&mut self, next: Option<dialogs::Dialog>) {
+    /// A form with changes that aren't saved stays until the owner has said that they may go: there
+    /// is one dialog for all the windows, and another window than the form's isn't blocked by it.
+    /// What the owner does in another window than the dialog's leaves it there, whatever it is: its
+    /// window comes forward instead. One dialog at most waits for a form to go. `false`: `next` was
+    /// refused, as the status bar says.
+    pub(crate) fn set_dialog(&mut self, next: Option<dialogs::Dialog>) -> bool {
+        let Some(next) = next else {
+            self.dialog_next = None;
+            self.replace_dialog(None);
+            return true;
+        };
+        let here = Some(module_window::here()).filter(|window| *window != 0).map(windows::DialogOwner::Module);
+        let owner = windows::dialog_owner(self);
+        let by_owner = here.is_some() || self.by_hand && matches!(owner, Some(windows::DialogOwner::Module(_)));
+        if self.dialog.is_some() && (self.dialog_next.is_some() || by_owner && here != owner) {
+            self.windows.dialog_front = true;
+            self.status(tl!(DIALOG_OPEN));
+            return false;
+        }
+        if matches!(&self.dialog, Some(dialogs::Dialog::Form(form)) if form.changed()) {
+            self.dialog_next = Some(dialogs::Next { dialog: next, owner: here, asked: false });
+            return true;
+        }
+        self.replace_dialog(Some(next));
+        true
+    }
+
+    /// [`MailApp::set_dialog`] for a command that waits for the dialog's answer: what it answers
+    /// meanwhile, or that the dialog was refused.
+    pub(crate) fn ask_in(&mut self, dialog: Option<dialogs::Dialog>, pending: &str) -> Result<Value, String> {
+        if self.set_dialog(dialog) { Ok(json!({"pending": pending})) } else { Err(tl!(DIALOG_OPEN).to_string()) }
+    }
+
+    /// The dialog that waited for a form to go ([`MailApp::dialog_next`]) comes up in its place.
+    pub(crate) fn show_next_dialog(&mut self) {
+        let Some(next) = self.dialog_next.take() else { return };
+        self.replace_dialog(Some(next.dialog));
+        if let Some(owner) = next.owner {
+            self.windows.claim_dialog(owner);
+        }
+    }
+
+    fn replace_dialog(&mut self, next: Option<dialogs::Dialog>) {
         self.windows.dialog_gen = self.windows.dialog_gen.wrapping_add(1);
         self.windows.dialog_for = None;
         self.let_go_of_pin_question();
@@ -3394,6 +3441,11 @@ impl MailApp {
             self.say_refused(id, &e);
             return Err(e);
         }
+        // Nor does another mailbox take away a dialog in a Calendar or People window (#287).
+        if let Some(e) = windows::dialog_refuses(self, id) {
+            self.status(e.clone());
+            return Err(e);
+        }
         // Undo (Ctrl+Z) while Undo Send's wait runs takes the message back, as the bar's button does (#950).
         if id == "edit.undo" && self.session.undo_send_wait().is_some() && self.session.undo_send_latest() {
             return self.run("compose.undoSend", json!({}));
@@ -3404,8 +3456,7 @@ impl MailApp {
         let params = printing::with_labels(id, params);
         // A message being written isn't let go of without a word (#442).
         if dialogs::leaves_message(self, id, &params) {
-            self.set_dialog(Some(dialogs::leaving(id, params)));
-            return Ok(json!({"pending": "discardDraft"}));
+            return self.ask_in(Some(dialogs::leaving(id, params)), "discardDraft");
         }
         // Input the control channel injected never turns Encrypt off for the owner (#30 part 7); a
         // command it runs directly is refused the same in `control`.
@@ -3420,8 +3471,7 @@ impl MailApp {
             && self.by_hand
             && let Some(stop) = encryption::before_send(self)
         {
-            self.set_dialog(Some(dialogs::Dialog::EncryptStop(Box::new(stop))));
-            return Ok(json!({"pending": "encryptStop"}));
+            return self.ask_in(Some(dialogs::Dialog::EncryptStop(Box::new(stop))), "encryptStop");
         }
         // What is selected is what the reading pane shows (#727): the message being written there
         // goes to Drafts first, as leaving it does.
@@ -3458,11 +3508,11 @@ impl MailApp {
                 (_, asked) => asked,
             };
             let dialog = dialogs::open_dialog(self, name, &asked);
-            self.set_dialog(dialog);
+            let asked = self.ask_in(dialog, name)?;
             // Folder Properties asks the engine first: when the engine refuses, there is no
             // dialog, and the command runs below so that the refusal is said as any command's is.
             if self.dialog.is_some() || !matches!(name, "folderProperties" | "wordCount" | "print" | "senders") {
-                return Ok(json!({"pending": name}));
+                return Ok(asked);
             }
         }
         // A message not fetched yet is fetched first, and then the command goes on (R3.2); one that
@@ -3494,8 +3544,7 @@ impl MailApp {
             if let Some(map) = params.as_object_mut() {
                 map.insert(send_warnings::ASKED_ABOUT.into(), asked);
             }
-            self.set_dialog(Some(dialogs::Dialog::Confirm { command: id.to_string(), params, ask: Box::new(ask) }));
-            return Ok(json!({"pending": "confirm"}));
+            return self.ask_in(Some(dialogs::Dialog::Confirm { command: id.to_string(), params, ask: Box::new(ask) }), "confirm");
         }
         // Unsubscribing from several messages' lists (#1207): the question says what goes, as the
         // engine says it, each request by mail with its address and subject; a yes goes with
@@ -3509,9 +3558,7 @@ impl MailApp {
                     return Err(e);
                 }
             };
-            self.let_go_of_pin_question();
-            self.dialog = Some(dialogs::Dialog::Confirm { command: id.to_string(), params, ask: Box::new(ask) });
-            return Ok(json!({"pending": "confirm"}));
+            return self.ask_in(Some(dialogs::Dialog::Confirm { command: id.to_string(), params, ask: Box::new(ask) }), "confirm");
         }
         // In the browser, File › New and File › Open's first step: a copy of the mailbox kept
         // there, which the next save writes over (`opening::replaces_kept`).
@@ -3532,8 +3579,7 @@ impl MailApp {
                 self.status(why.clone());
                 return Err(why);
             }
-            self.set_dialog(Some(dialogs::Dialog::Confirm { command: id.to_string(), params, ask: Box::new(ask) }));
-            return Ok(json!({"pending": "confirm"}));
+            return self.ask_in(Some(dialogs::Dialog::Confirm { command: id.to_string(), params, ask: Box::new(ask) }), "confirm");
         }
         let named = params.get("id").and_then(Value::as_u64);
         // (A move in the list is the owner's choice only when it moved: see below.)
@@ -3734,7 +3780,7 @@ impl MailApp {
         }
         // Another window's mailbox is neither opened nor written over, and what is under way here
         // stays as it is (#517).
-        if let Some(e) = opening::claim_refused(self, id, &params) {
+        if let Some(e) = opening::claim_refused(self, id, &params).or_else(|| windows::dialog_refuses(self, id)) {
             return Err(e);
         }
         // Whatever replaces the mailbox gives up one being read in the background, which would
@@ -3821,6 +3867,8 @@ impl MailApp {
         send_receive::after(self, id, &r);
         // A subscribed calendar's address, which only this window keeps (#209).
         self.subscribed_after(id, &params, &r);
+        // The module the engine answered opens in a window of its own (#287).
+        let r = if id == "view.newWindow" { r.and_then(|answer| module_window::open(self, &answer)) } else { r };
         // Asked for the reminders: their window comes up, due or not.
         if r.is_ok() && id == "view.reminders" {
             self.reminders.asked_for = true;
@@ -4140,9 +4188,14 @@ impl MailApp {
                     }
                     ids = Some(normal);
                 }
+                if self.dialog.is_some() && self.dialog_next.is_some() {
+                    return Some(Err(tl!(DIALOG_OPEN).to_string()));
+                }
                 match dialogs::open_dialog(self, name, ids.as_ref().unwrap_or(p)) {
                     Some(d) => {
-                        self.set_dialog(Some(d));
+                        if !self.set_dialog(Some(d)) {
+                            return Some(Err(tl!(DIALOG_OPEN).to_string()));
+                        }
                         self.sync_panel = None;
                         Ok(json!({"dialog": name}))
                     }
@@ -5688,8 +5741,7 @@ impl MailApp {
                     return Err(tl!("The account has to be signed in again.").to_string());
                 }
                 let dialog = dialogs::Dialog::open("password", self, &json!({"account": account}));
-                self.set_dialog(dialog);
-                return Ok(json!({"pending": "password"}));
+                return self.ask_in(dialog, "password");
             };
             self.passwords.insert(account, password.clone());
             request.password = password;
@@ -5715,8 +5767,7 @@ impl MailApp {
                         }
                         None => {
                             let dialog = dialogs::Dialog::open("password", self, &json!({"account": account, "outgoing": true}));
-                            self.set_dialog(dialog);
-                            return Ok(json!({"pending": "outgoingPassword"}));
+                            return self.ask_in(dialog, "outgoingPassword");
                         }
                     }
                 }
@@ -5894,6 +5945,8 @@ impl MailApp {
         let opening = self.session.openings();
         if opening != self.secrets_opening {
             self.secrets_opening = opening;
+            // (And whatever waits behind a form, which stays.)
+            self.dialog_next = None;
             // A question about the mailbox that was open goes with it: it names messages and
             // accounts by ids, which the other mailbox may have too (#503). So does a calendar
             // server's password being typed: it would be held for the other mailbox's account, and
@@ -8051,7 +8104,7 @@ impl MailApp {
         sync_panel::show(self, &ctx);
         // (Unless a window of the system has drawn it over itself.)
         if !std::mem::take(&mut self.windows.dialog_shown) {
-            dialogs::show(self, &ctx);
+            windows::show_dialog(self, &ctx);
         }
         mailbox_encryption::show(self, &ctx);
         self.show_data_removal(&ctx);
@@ -8074,7 +8127,7 @@ impl MailApp {
         }
         self.refusal();
         self.google_not_revoked_box();
-        let title = format!("{} - MailCraft", self.title_stem());
+        let title = window_title(&self.title_stem());
         if title != self.sent_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.sent_title = title;
@@ -8403,6 +8456,14 @@ pub(crate) struct Noted {
 
 /// The most characters of a Send/Receive problem that are kept and shown.
 const MAX_PROBLEM: usize = 600;
+
+/// The title of a window that shows `name`.
+pub(crate) fn window_title(name: &str) -> String {
+    i18n::fmt(tl!("{name} - MailCraft"), &[("name", name)])
+}
+
+/// Why a dialog doesn't come up in the place of the one that is open ([`MailApp::set_dialog`]).
+const DIALOG_OPEN: &str = tl_later!("Close the dialog that is open first");
 
 pub(crate) fn refusal_worth_a_box(id: &str, error: &str) -> bool {
     let quiet = ["not available:", "unknown command", "bad parameters:", "nothing "];

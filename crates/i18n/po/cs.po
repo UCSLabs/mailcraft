@@ -67,6 +67,12 @@ msgstr "„{line}“ není odpověď SMTP"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "„{name}“ obsahuje neuložené změny. Pokračovat bez uložení?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "„{name}“ obsahuje neuložené změny. Uložit je?"
 
@@ -4531,6 +4537,12 @@ msgstr "Zavřít a ponechat jako koncept"
 #, fuzzy
 msgid "Close menu"
 msgstr "Zavřít nabídku"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Close the dialog that is open first"
+msgstr "Nejprve zavřete otevřené dialogové okno"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -12812,6 +12824,16 @@ msgstr ""
 "Nový\n"
 "úkol"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"Nové\n"
+"okno"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -14874,6 +14896,12 @@ msgstr "Otevřít zašifrovanou poštovní schránku"
 #, fuzzy
 msgid "Open event"
 msgstr "Otevřít událost"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "Otevřít v novém okně"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -20963,7 +20991,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "Ten kalendář nebyl otevřen podle adresy: je ve vlastním seznamu účtu."
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "To nelze otevřít ve vlastním okně"
@@ -32739,6 +32767,12 @@ msgid_plural "{name} ({n} messages)"
 msgstr[0] "{name} ({n} zpráva)"
 msgstr[1] "{name} ({n} zprávy)"
 msgstr[2] "{name} ({n} zpráv)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{name} - MailCraft"
+msgstr "{name} - MailCraft"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

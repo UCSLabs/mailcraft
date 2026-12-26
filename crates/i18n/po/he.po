@@ -66,6 +66,12 @@ msgstr "\"{line}\" אינה תשובת SMTP"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "יש שינויים שלא נשמרו ב־\"{name}\". להמשיך בלי לשמור אותם?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "יש שינויים שלא נשמרו ב־\"{name}\". לשמור אותם?"
 
@@ -4526,6 +4532,12 @@ msgstr "סגירה ושמירה כטיוטה"
 #, fuzzy
 msgid "Close menu"
 msgstr "סגירת תפריט"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Close the dialog that is open first"
+msgstr "יש לסגור תחילה את תיבת הדו-שיח הפתוחה"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -12788,6 +12800,16 @@ msgstr ""
 "משימה\n"
 "חדשה"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"חלון\n"
+"חדש"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -14849,6 +14871,12 @@ msgstr "פתיחת תיבת דואר מוצפנת"
 #, fuzzy
 msgid "Open event"
 msgstr "פתיחת אירוע"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "פתיחה בחלון חדש"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -20933,7 +20961,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "לוח שנה זה לא נפתח לפי כתובת: הוא נמצא ברשימה של החשבון עצמו."
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "לא ניתן לפתוח פריט זה בחלון משלו"
@@ -32671,6 +32699,12 @@ msgid "{name} ({n} message)"
 msgid_plural "{name} ({n} messages)"
 msgstr[0] "{name} ({n} הודעה)"
 msgstr[1] "{name} ({n} הודעות)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{name} - MailCraft"
+msgstr "{name} - MailCraft"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

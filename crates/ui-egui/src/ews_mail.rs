@@ -310,8 +310,7 @@ impl MailApp {
         // dialog says why it asks, and the status bar keeps Sign In Again if it is closed.)
         let Some(secret) = self.ews_secret(account) else {
             let dialog = dialogs::Dialog::open("password", self, &json!({"account": holder}));
-            self.set_dialog(dialog);
-            return Ok(json!({"pending": "password"}));
+            return self.ask_in(dialog, "password");
         };
         // The owner asked: a password turned down before is tried again.
         if !quiet {

@@ -659,7 +659,10 @@ struct Scratch(std::path::PathBuf);
 #[cfg(unix)]
 impl Scratch {
     fn new(name: &str) -> Scratch {
-        let dir = std::env::temp_dir().join(format!("mc-dav-{name}-{}", std::process::id()));
+        // (Numbered, so that it is no other test's folder, whatever that one is called.)
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("mc-dav-{name}-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // Refusals are kept under the mailbox's resolved folder: the scratch is spelled that way.

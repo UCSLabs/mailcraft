@@ -206,7 +206,7 @@ pub(crate) fn listed<G>(layout: &Layout<G>) -> usize {
 /// Which of the selected item's rows has the selection, for an item a list shows more than once:
 /// the row clicked or stepped to, kept for the list `slot`; the first otherwise.
 pub(crate) fn chosen_copy(ctx: &egui::Context, slot: &'static str, selected: Option<Id>) -> u16 {
-    match ctx.data(|d| d.get_temp::<(Id, u16)>(egui::Id::unique(slot))) {
+    match ctx.data(|d| d.get_temp::<(Id, u16)>(crate::module_window::id(slot))) {
         Some((id, copy)) if Some(id) == selected => copy,
         _ => 0,
     }
@@ -236,14 +236,14 @@ pub(crate) fn row_selected(ctx: &egui::Context, slot: &'static str, selected: Op
 
 /// Remembers which of an item's rows was chosen ([`chosen_copy`]).
 pub(crate) fn choose_copy(ctx: &egui::Context, slot: &'static str, id: Id, copy: u16) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(slot), (id, copy)));
+    ctx.data_mut(|d| d.insert_temp(crate::module_window::id(slot), (id, copy)));
 }
 
 /// Whether the selected row is not the one this list showed last frame: a selection that changed
 /// (the keyboard, a command, a new item) is scrolled into view. The row, not only the item: Down
 /// from an item's last row under one category may reach its row under the next.
 pub(crate) fn selection_changed(ui: &Ui, slot: &'static str, selected: Option<(Id, u16)>) -> bool {
-    let slot = egui::Id::unique(slot);
+    let slot = crate::module_window::id(slot);
     let changed = ui.data(|d| d.get_temp::<Option<(Id, u16)>>(slot)) != Some(selected);
     ui.data_mut(|d| d.insert_temp(slot, selected));
     changed
@@ -311,7 +311,7 @@ struct CachedLayout {
 /// The list for the account and the search in view. Sorting every contact is the slow part, so the
 /// result is kept until the mailbox, the account, the search or the arrangement changes.
 fn list_layout(app: &MailApp, ctx: &egui::Context) -> Arc<PeopleList> {
-    let slot = egui::Id::unique("people_list_layout");
+    let slot = crate::module_window::id("people_list_layout");
     let s = &app.session;
     let query = &s.view.people_search;
     let shown = people::shown_account(s);
@@ -476,7 +476,7 @@ fn recent_mail(mailbox: &Mailbox, c: &Contact, limit: usize) -> Vec<Id> {
 /// [`recent_mail`] for the selected contact, kept until the mailbox changes.
 fn recent_for(app: &MailApp, ctx: &egui::Context, c: &Contact) -> Arc<Vec<Id>> {
     type Cached = ((u64, usize, Id), Arc<Vec<Id>>);
-    let slot = egui::Id::unique("people_recent_mail");
+    let slot = crate::module_window::id("people_recent_mail");
     let key = (app.session.rev(), app.session.mailbox.messages.len(), c.id);
     if let Some((_, list)) = ctx.data(|d| d.get_temp::<Cached>(slot)).filter(|(k, _)| *k == key) {
         return list;
@@ -495,7 +495,12 @@ fn text_width(ui: &Ui, text: &str, font: FontId) -> f32 {
 /// Up and Down move the selection and Enter opens the contact, unless a text field, a menu or a
 /// dialog has the keyboard.
 fn keyboard(app: &mut MailApp, ui: &Ui, layout: &Layout<Group>) {
-    if app.dialog.is_some() || ui.ctx().egui_wants_keyboard_input() || egui::Popup::is_any_open(ui.ctx()) || !ui.input(|i| i.modifiers.is_none()) {
+    if crate::keys::active(ui.ctx()) != crate::module_window::layer()
+        || app.dialog.is_some()
+        || ui.ctx().egui_wants_keyboard_input()
+        || egui::Popup::is_any_open(ui.ctx())
+        || !ui.input(|i| i.modifiers.is_none())
+    {
         return;
     }
     let none = egui::Modifiers::NONE;
@@ -732,7 +737,7 @@ fn card(app: &mut MailApp, ui: &mut Ui, total: usize) {
     // One scroll state for the card, at the top again for another contact: not one in egui's
     // memory for every contact ever shown.
     let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt("contact_card");
-    let shown = egui::Id::unique("mailcraft-contact-card-shown");
+    let shown = crate::module_window::id("mailcraft-contact-card-shown");
     if ui.ctx().data(|d| d.get_temp::<Id>(shown)) != Some(c.id) {
         ui.ctx().data_mut(|d| d.insert_temp(shown, c.id));
         area = area.vertical_scroll_offset(0.0);

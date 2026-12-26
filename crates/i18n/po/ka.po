@@ -67,6 +67,12 @@ msgstr "„{line}“ SMTP-ის პასუხი არ არის"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "„{name}“ შეიცავს შეუნახავ ცვლილებებს. გავაგრძელო შენახვის გარეშე?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "„{name}“ შეიცავს შეუნახავ ცვლილებებს. შევინახო?"
 
@@ -4526,6 +4532,12 @@ msgstr "დახურვა და მონახაზად შენახ
 #, fuzzy
 msgid "Close menu"
 msgstr "მენიუს დახურვა"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Close the dialog that is open first"
+msgstr "ჯერ დახურეთ გახსნილი დიალოგი"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -12788,6 +12800,16 @@ msgstr ""
 "ახალი\n"
 "დავალება"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"ახალი\n"
+"ფანჯარა"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -14849,6 +14871,12 @@ msgstr "დაშიფრული საფოსტო ყუთის გა
 #, fuzzy
 msgid "Open event"
 msgstr "ღონისძიების გახსნა"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "ახალ ფანჯარაში გახსნა"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -20932,7 +20960,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "ეს კალენდარი მისამართით არ გახსნილა: ის ანგარიშის საკუთარ სიაშია."
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "ეს ცალკე ფანჯარაში ვერ გაიხსნება"
@@ -32669,6 +32697,12 @@ msgid "{name} ({n} message)"
 msgid_plural "{name} ({n} messages)"
 msgstr[0] "{name} ({n} წერილი)"
 msgstr[1] "{name} ({n} წერილი)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{name} - MailCraft"
+msgstr "{name} - MailCraft"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

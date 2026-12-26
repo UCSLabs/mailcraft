@@ -67,6 +67,12 @@ msgstr "“{line}”不是 SMTP 回复"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "“{name}”有未保存的更改。要继续而不保存吗？"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "“{name}”有未保存的更改。要保存吗？"
 
@@ -4517,6 +4523,12 @@ msgstr "关闭并保留为草稿"
 #, fuzzy
 msgid "Close menu"
 msgstr "关闭菜单"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Close the dialog that is open first"
+msgstr "请先关闭已打开的对话框"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -12759,6 +12771,16 @@ msgstr ""
 "新建\n"
 "任务"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"新建\n"
+"窗口"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -14817,6 +14839,12 @@ msgstr "打开已加密的邮箱"
 #, fuzzy
 msgid "Open event"
 msgstr "打开活动"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "在新窗口中打开"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -20888,7 +20916,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "该日历并非通过地址打开，而是在账户自己的日历列表中。"
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "无法在单独的窗口中打开"
@@ -32588,6 +32616,12 @@ msgstr "{names} 仍在发送到其服务器：请稍后重试。"
 msgid "{name} ({n} message)"
 msgid_plural "{name} ({n} messages)"
 msgstr[0] "{name}（{n} 封邮件）"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{name} - MailCraft"
+msgstr "{name} - MailCraft"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

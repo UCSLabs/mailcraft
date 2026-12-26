@@ -67,6 +67,12 @@ msgstr "„{line}” nie jest odpowiedzią SMTP"
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
+msgid "\"{name}\" has changes that aren't saved. Continue without saving them?"
+msgstr "„{name}” ma niezapisane zmiany. Kontynuować bez zapisywania?"
+
+#. interface
+#: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "\"{name}\" has changes that aren't saved. Save them?"
 msgstr "„{name}” ma niezapisane zmiany. Zapisać je?"
 
@@ -4533,6 +4539,12 @@ msgstr "Zamknij i zachowaj jako wersję roboczą"
 #, fuzzy
 msgid "Close menu"
 msgstr "Zamknij menu"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "Close the dialog that is open first"
+msgstr "Najpierw zamknij otwarte okno dialogowe"
 
 #. interface
 #: crates/ui-egui/src/backstage.rs
@@ -12814,6 +12826,16 @@ msgstr ""
 "Nowe\n"
 "zadanie"
 
+#. ribbon
+#: crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid ""
+"New\n"
+"Window"
+msgstr ""
+"Nowe\n"
+"okno"
+
 #. interface
 #: crates/ui-egui/src/calendar_view.rs
 #, fuzzy
@@ -14876,6 +14898,12 @@ msgstr "Otwórz zaszyfrowaną skrzynkę pocztową"
 #, fuzzy
 msgid "Open event"
 msgstr "Otwórz wydarzenie"
+
+#. command label, interface, ribbon
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/ribbon.rs
+#, fuzzy
+msgid "Open in New Window"
+msgstr "Otwórz w nowym oknie"
 
 #. interface
 #: crates/ui-egui/src/mail_view.rs
@@ -20965,7 +20993,7 @@ msgid "That calendar wasn't opened by address: it is in the account's own list."
 msgstr "Ten kalendarz nie został otwarty według adresu: znajduje się na liście samego konta."
 
 #. interface
-#: crates/ui-egui/src/windows.rs
+#: crates/ui-egui/src/module_window.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "That can't be opened in a window of its own"
 msgstr "Tego nie można otworzyć w osobnym oknie"
@@ -32741,6 +32769,12 @@ msgid_plural "{name} ({n} messages)"
 msgstr[0] "{name} ({n} wiadomość)"
 msgstr[1] "{name} ({n} wiadomości)"
 msgstr[2] "{name} ({n} wiadomości)"
+
+#. interface
+#: crates/ui-egui/src/lib.rs
+#, fuzzy
+msgid "{name} - MailCraft"
+msgstr "{name} - MailCraft"
 
 #. interface
 #: crates/ui-egui/src/reading/invitation.rs

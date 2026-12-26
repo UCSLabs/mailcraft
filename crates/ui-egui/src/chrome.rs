@@ -92,7 +92,7 @@ pub const MAC_CONTENT_LEFT: f32 = MAC_LIGHTS_LEFT + 2.0 * MAC_LIGHT_PITCH + MAC_
 /// word being typed may be (#308; `search_suggest`), and Escape closes that first; and the button
 /// at its right opens Advanced Search under it (#329), which Escape closes before it clears
 /// anything (`advanced_search::escape`).
-fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
+pub(crate) fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     let t = Tokens::get(ui.ctx());
     let id = search_box_id();
     let focused = ui.memory(|m| m.has_focus(id));
@@ -175,7 +175,9 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
         ui.input_mut(|i| crate::keys::drop_repeats(i, &[egui::Key::Enter, egui::Key::Tab]));
     }
     // What the word being typed may be (#308), for mail: the list's keys come before the box's.
-    let mut suggesting = crate::search_suggest::Suggesting::load(ui.ctx());
+    // (They are the main window's: People's own search in another window leaves them alone, #287.)
+    let main = crate::module_window::here() == 0;
+    let mut suggesting = if main { crate::search_suggest::Suggesting::load(ui.ctx()) } else { Default::default() };
     let over = suggesting.pointer_over(ui);
     // With a dialog open, the list is not drawn: it would be on top of the dialog.
     let open = mail_search && free && !panel && crate::search_suggest::Suggesting::is_open(ui.ctx());
@@ -232,13 +234,18 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
     let pressed = focused && free && crate::keys::take_escape_in(ui.ctx(), ui.layer_id(), id);
     if pressed {
         app.search_text.clear();
-        let _ = app.execute("view.clearSearch", json!({}));
+        // (The search of the mail is the main window's: one of People's own leaves it, #287.)
+        if main {
+            let _ = app.execute("view.clearSearch", json!({}));
+        }
         let _ = app.execute("people.search", json!({"query": ""}));
         resp.surrender_focus();
     }
     // Not while Advanced Search is open under the box.
     let wanted = mail_search && free && !panel && (focused || over) && !suggesting.items.is_empty();
-    take = suggesting.show(ui, rect, wanted).or(take);
+    if main {
+        take = suggesting.show(ui, rect, wanted).or(take);
+    }
     let mut cursor = output.cursor_range.map(|r| r.primary.index.0);
     // Only what was offered for the search as it is now: not for one this frame's typing changed.
     let fresh = app.search_text == suggesting.for_text;
@@ -265,7 +272,9 @@ fn search_box(app: &mut MailApp, ui: &mut Ui, rect: Rect) {
         _ if !ui.memory(|m| m.has_focus(id)) => suggesting = crate::search_suggest::Suggesting::default(),
         _ => suggesting.clear(),
     }
-    suggesting.store(ui.ctx());
+    if main {
+        suggesting.store(ui.ctx());
+    }
     if in_mail {
         crate::advanced_search::show(app, ui.ctx(), rect, advanced);
     }
@@ -336,7 +345,7 @@ fn list_keys(open: bool) -> egui::EventFilter {
 
 /// The search box, for the window's keys (`keys.rs`).
 pub(crate) fn search_box_id() -> egui::Id {
-    egui::Id::unique("search_box")
+    crate::module_window::id("search_box")
 }
 
 /// For `text`, just written in the search box from outside it: the caret at its end, so that what
@@ -427,6 +436,8 @@ pub const STATUS_BAR_H: f32 = 30.0;
 pub(crate) const STATUS_TEXT: f32 = 12.0;
 /// The bar a Send/Receive under way fills, in the status bar.
 const SYNC_BAR: egui::Vec2 = egui::Vec2::new(120.0, 6.0);
+/// How long the status bar says a message, in milliseconds.
+pub(crate) const STATUS_MSG_MS: f64 = 6000.0;
 /// The most of the bar's width a message at its left takes, so the right side keeps room.
 const STATUS_MSG_SHARE: f32 = 0.45;
 
@@ -543,7 +554,7 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                         }
                     }
                     if let Some((msg, at)) = &app.status_msg
-                        && crate::now_ms() - at < 6000.0
+                        && crate::now_ms() - at < STATUS_MSG_MS
                     {
                         let shown = st_most(ui, msg, t.accent_text, full_w * STATUS_MSG_SHARE);
                         app.hit.add("statusMessage", 0, shown.rect);

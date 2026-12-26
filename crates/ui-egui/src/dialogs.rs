@@ -23,6 +23,16 @@ pub enum FolderMode {
     Rename { id: Id },
 }
 
+/// A dialog that waits for the owner's answer about the form it is to take the place of
+/// ([`MailApp::set_dialog`]).
+pub(crate) struct Next {
+    pub(crate) dialog: Dialog,
+    /// The window that opened it.
+    pub(crate) owner: Option<crate::windows::DialogOwner>,
+    /// The form's window has come forward with the question.
+    pub(crate) asked: bool,
+}
+
 pub enum Dialog {
     /// File › Print (#32): the printer and how to print, then the messages go to it.
     Print(Box<crate::printing::PrintDialog>),
@@ -2560,13 +2570,20 @@ fn answers_one_under_the_other(ui: &Ui, action: &str, more: &[(String, Value)], 
 
 pub fn show(app: &mut MailApp, ctx: &egui::Context) {
     let Some(mut dialog) = app.dialog.take() else { return };
+    if std::mem::take(&mut app.windows.dialog_front) {
+        // (A request for the focus alone doesn't bring back a minimized window.)
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+    }
     // Escape and Enter are the dialog's when it is on top: not while a list in it is open, or
     // something of its own over it, which get them first (#406). A held key is one press (#393):
     // its repeats don't close the dialog or press OK. (Enter's repeats are still in the input for
     // the boxes of several lines that type them.)
     let layer = crate::keys::dialog_layer();
-    let escape = crate::keys::escape(ctx, layer);
-    let enter = crate::keys::enter(ctx, layer);
+    // (While another dialog waits to take its place, they are the question's about that.)
+    let asking = app.dialog_next.is_some();
+    let escape = !asking && crate::keys::escape(ctx, layer);
+    let enter = !asking && crate::keys::enter(ctx, layer);
     let t = Tokens::get(ctx);
     // A scrim: what is behind the dialog is out of reach until it is answered.
     scrim(ctx, &t, scrim_layer());
@@ -3406,6 +3423,23 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                 form.closed(app);
             }
             close |= !open || done;
+            // (Saved or closed in this frame, the form has nothing left to ask about.)
+            if let Some(next) = app.dialog_next.as_mut().filter(|_| !close) {
+                // The click that opened the other one was in another window.
+                if !std::mem::replace(&mut next.asked, true) {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                }
+                let title = form.unsaved().and_then(|u| u.get("title").and_then(Value::as_str).map(str::to_string)).filter(|t| !t.is_empty());
+                match leave_form(ctx, &mut app.hit, &title.unwrap_or_else(|| form.title())) {
+                    None => {}
+                    // The one that waits comes up on the next frame ([`crate::windows::show`]).
+                    Some(true) => {
+                        close = true;
+                        ctx.request_repaint_of(egui::ViewportId::ROOT);
+                    }
+                    Some(false) => app.dialog_next = None,
+                }
+            }
         }
         // (Enter is nobody's in this one either: it has boxes of several lines.)
         Dialog::ReportProblem(draft) => {
@@ -3570,7 +3604,7 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
         // While it stays open the dialog is a modal layer: egui keeps the keyboard and the pointer
         // from what is under it (#406), and it is in front of a window that opened meanwhile.
         // (What it has open over itself is a modal layer of its own, then.)
-        if !dialog.inner_open() {
+        if !dialog.inner_open() && app.dialog_next.is_none() {
             ctx.memory_mut(|m| m.set_modal_layer(layer));
         }
         ctx.move_to_top(layer);
@@ -3629,14 +3663,27 @@ pub(crate) enum Unsaved {
 /// goes into `hit` (`unsavedSave`, `unsavedDiscard`, `unsavedCancel`, by the window's number).
 /// Enter saves, Escape stays. `None` until there is an answer.
 pub(crate) fn unsaved_changes(ctx: &egui::Context, hit: &mut crate::control::HitMap, window: u64, name: &str) -> Option<Unsaved> {
-    let t = Tokens::get(ctx);
-    let mut answer = None;
     let name: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
     let text = if name.trim().is_empty() {
         tl!("This item has changes that aren't saved. Save them?").to_string()
     } else {
         crate::i18n::fmt(tl!("\"{name}\" has changes that aren't saved. Save them?"), &[("name", name.trim())])
     };
+    ask_unsaved(ctx, hit, window, text, true)
+}
+
+/// Another dialog is to take the place of a form called `name` with changes that aren't saved:
+/// whether they may go. `None` until there is an answer; Escape keeps the form.
+fn leave_form(ctx: &egui::Context, hit: &mut crate::control::HitMap, name: &str) -> Option<bool> {
+    let name: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
+    let text = crate::i18n::fmt(tl!("\"{name}\" has changes that aren't saved. Continue without saving them?"), &[("name", name.trim())]);
+    ask_unsaved(ctx, hit, 0, text, false).map(|said| said == Unsaved::Discard)
+}
+
+/// The question itself. `save`: Save is one of the answers.
+fn ask_unsaved(ctx: &egui::Context, hit: &mut crate::control::HitMap, window: u64, text: String, save: bool) -> Option<Unsaved> {
+    let t = Tokens::get(ctx);
+    let mut answer = None;
     let frame = egui::Frame::window(&ctx.global_style()).fill(t.surface).inner_margin(egui::Margin::same(16));
     let width = (ctx.content_rect().width() - 48.0).clamp(120.0, 420.0);
     // Saving is what Enter means, staying what Escape means, whatever has the keyboard in it;
@@ -3653,9 +3700,10 @@ pub(crate) fn unsaved_changes(ctx: &egui::Context, hit: &mut crate::control::Hit
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(vec2(72.0, 26.0)));
             let discard = ui.add(egui::Button::new(tl!("Don't Save")).min_size(vec2(72.0, 26.0)));
-            let save = primary_button(ui, tl!("Save"), true);
+            let save = save.then(|| primary_button(ui, tl!("Save"), true));
+            let save = save.as_ref().map(|save| ("unsavedSave", save, Unsaved::Save));
             for (kind, button, said) in
-                [("unsavedCancel", &cancel, Unsaved::Cancel), ("unsavedDiscard", &discard, Unsaved::Discard), ("unsavedSave", &save, Unsaved::Save)]
+                [("unsavedCancel", &cancel, Unsaved::Cancel), ("unsavedDiscard", &discard, Unsaved::Discard)].into_iter().chain(save)
             {
                 hit.add(kind, window, button.rect);
                 if button.clicked() {
@@ -3666,7 +3714,7 @@ pub(crate) fn unsaved_changes(ctx: &egui::Context, hit: &mut crate::control::Hit
     });
     answer.or(if escape {
         Some(Unsaved::Cancel)
-    } else if enter {
+    } else if enter && save {
         Some(Unsaved::Save)
     } else {
         None
