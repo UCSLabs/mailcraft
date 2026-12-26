@@ -7,7 +7,7 @@
 //! on it, inline, as Outlook writes it), `<ul>` and `<ol>` lists, `<b>`, `<i>`, `<u>`,
 //! `<span style="…">` with a font size, a colour and a font from the model's list, `<a href>`,
 //! and pictures as `<img src="cid:…">` when the text's holder says which ([`to_html_with`]), one
-//! with a link inside its `<a href>` as text with one is, and bounded tables. Every character of
+//! with a link inside its `<a href>` as text with one is, bounded tables, and horizontal lines (`<hr>`). Every character of
 //! text and of an address is escaped, and a link is written only when its address is one the
 //! model accepts (`rich::safe_link`: any scheme but `javascript`, `vbscript`, `data`, `file` and
 //! `cid`). [`signature_html`] lays a signature out, its first picture beside or above the text
@@ -19,7 +19,8 @@
 //! draft of this program's, [`from_html_with_pictures`], keeps any the model accepts).
 //! [`from_html_for_compose`] and draft reopening preserve bounded text tables with cell alignment,
 //! colours, and merged cells. [`from_html`] and tables outside those bounds give their cells'
-//! paragraphs in reading order. A paragraph's indent and its alignment (a list item's excepted)
+//! paragraphs in reading order. A horizontal line stays one, whatever drew it (an `<hr>`, the border
+//! of a block), but for one in a cell of a table that is kept. A paragraph's indent and its alignment (a list item's excepted)
 //! are kept.
 
 use mailcraft_html::{Block, BlockKind, Marker, Span};
@@ -338,6 +339,12 @@ fn runs(out: &mut String, p: &Paragraph, pictures: &dyn Fn(u32) -> Option<Img>) 
         let style = run.style.clone().clean();
         if let Some(table) = &run.table {
             write_table(out, table);
+            index += 1;
+            after_space = true;
+            continue;
+        }
+        if run.rule {
+            out.push_str("<hr>");
             index += 1;
             after_space = true;
             continue;
@@ -700,7 +707,7 @@ fn read_in(html: &str, claimed: Claimed, tables: bool, own_links: bool, keep_bre
     let capped = report && blocks_hit_cap(&blocks);
     let read = html.len().min(mailcraft_html::MAX_INPUT_WITH_PICTURES);
     let copies = read.saturating_mul(COPY_ALLOWANCE).saturating_add(COPY_FLOOR);
-    let mut reader = Reader { out: Vec::new(), claimed, copies, tables, short: false, keep_breaks, lines: 0 };
+    let mut reader = Reader { out: Vec::new(), claimed, copies, tables, short: false, keep_breaks, lines: 0, in_cell: false, after_h: false };
     reader.blocks(&blocks);
     let short = reader.short;
     let (lead, trail) = edge_blank_lines(html);
@@ -721,8 +728,8 @@ fn read_in(html: &str, claimed: Claimed, tables: bool, own_links: bool, keep_bre
 /// Whether [`RichText::from_paragraphs`] would keep `paragraphs`. The cost is high: every
 /// character counts, and each `\n` or `\r` counts again as a paragraph it may start, so a text
 /// near the cap can be refused when it would have fitted. A table costs its stored size plus one
-/// (it is dropped unless that size is under the budget), a picture costs one, and each paragraph
-/// costs one.
+/// (it is dropped unless that size is under the budget), a picture costs one, a horizontal
+/// line its one character, and each paragraph costs one.
 fn paragraphs_fit(paragraphs: &[Paragraph]) -> bool {
     if paragraphs.len() >= mailcraft_model::rich::MAX_PARAGRAPHS {
         return false;
@@ -846,15 +853,26 @@ struct Reader {
     /// document: each paragraph may keep [`MAX_PARAGRAPHS`] lines, and the document may keep
     /// that many in total. Past it, a later line is not made into a run.
     lines: usize,
+    /// The last item of an outermost list was `h.`.
+    after_h: bool,
+    /// The cells of a table that is kept are read: they hold text alone, so a line in one is left out.
+    in_cell: bool,
 }
 
 impl Reader {
     fn blocks(&mut self, blocks: &[Block]) {
+        self.blocks_in(blocks, &mut None);
+    }
+
+    /// `open`: the list item read last, and which paragraph it is.
+    fn blocks_in(&mut self, blocks: &[Block], open: &mut Option<(u32, usize)>) {
         for b in blocks {
             if self.out.len() >= mailcraft_model::rich::MAX_PARAGRAPHS {
                 self.short = true;
                 return;
             }
+            // Whether the last paragraph is the item this block is in.
+            let here = b.item != 0 && open.is_some_and(|(item, at)| item == b.item && at.saturating_add(1) == self.out.len());
             match &b.kind {
                 BlockKind::Table(table) => {
                     self.gap(b.space);
@@ -865,8 +883,31 @@ impl Reader {
                         self.out.push(Paragraph::new(vec![Run::table(std::sync::Arc::new(table))], ListKind::None));
                     } else {
                         for cell in table.rows.iter().flat_map(|r| &r.cells) {
-                            self.blocks(&cell.blocks);
+                            self.blocks_in(&cell.blocks, open);
                         }
+                    }
+                }
+                BlockKind::Rule if !self.in_cell => {
+                    let leads = b.leads.as_ref().filter(|(marker, _)| *marker != Marker::None);
+                    // A line inside a list item is that item's: a paragraph of its own would end the
+                    // list, and its numbers would start again.
+                    // (One after a list inside the item stands at the end of that list.)
+                    let inner = leads.is_none() && open.is_some_and(|(item, _)| b.item != 0 && item > b.item);
+                    if let Some(item) = self.out.last_mut().filter(|p| here || (inner && p.list != ListKind::None)) {
+                        // The blank lines before it: a line of text is ended by a break of its own.
+                        if b.space > 0 {
+                            let ends = usize::from(item.runs.last().is_some_and(|r| !r.rule));
+                            item.runs.push(Run::plain(LINE_BREAK.to_string().repeat(usize::from(b.space).saturating_add(ends))));
+                            self.lines = self.lines.saturating_add(usize::from(b.space));
+                        }
+                        item.runs.push(Run::rule());
+                    } else {
+                        self.gap_before(leads.map(|(marker, depth)| (marker, *depth)), b.space);
+                        let (list, level) = leads.map_or((ListKind::None, 0), |(marker, depth)| list_of(marker, *depth));
+                        if leads.is_some() {
+                            *open = Some((b.item, self.out.len()));
+                        }
+                        self.out.push(Paragraph { level: level.min(MAX_LEVEL), ..Paragraph::new(vec![Run::rule()], list) });
                     }
                 }
                 BlockKind::Rule | BlockKind::Image { .. } => {}
@@ -875,9 +916,7 @@ impl Reader {
                     // and so is everything inside one, whatever it looks like (a further paragraph
                     // is an ordinary paragraph here, and so are a heading and preformatted text).
                     let (list, level) = match kind {
-                        BlockKind::ListItem { marker: Marker::Bullet, depth } => (ListKind::Bullet, *depth),
-                        BlockKind::ListItem { marker: Marker::Number(_) | Marker::Label(_), depth } => (ListKind::Numbered, *depth),
-                        BlockKind::ListItem { .. } => (ListKind::None, 0),
+                        BlockKind::ListItem { marker, depth } => list_of(marker, *depth),
                         // A paragraph moved in from the left keeps its indent (#1658).
                         _ => (ListKind::None, level_of_inset(b.inset[0])),
                     };
@@ -887,8 +926,31 @@ impl Reader {
                         mailcraft_html::Align::Center => Align::Center,
                         mailcraft_html::Align::Right => Align::Right,
                     };
-                    self.gap(b.space);
+                    // The text after a line in an item goes on in it, a blank line before it too. So
+                    // does text with the item's marker, when a line in a box brought that before it.
+                    let after_line = self.out.last().and_then(|p| p.runs.last()).is_some_and(|r| r.rule);
+                    let goes_on = here && (after_line || list != ListKind::None);
+                    if !goes_on {
+                        self.gap_before(if let BlockKind::ListItem { marker, depth } = kind { Some((marker, *depth)) } else { None }, b.space);
+                    }
+                    // (What splits off it is of its kind, as the lines of any item are.)
+                    let (list, level) = self.out.last().filter(|_| goes_on).map_or((list, level), |item| (item.list, item.level));
+                    let at = self.out.len();
                     self.paragraph(&b.spans, list, level.min(MAX_LEVEL), align);
+                    if goes_on && at < self.out.len() {
+                        let text = self.out.remove(at);
+                        if let Some(item) = at.checked_sub(1).and_then(|i| self.out.get_mut(i)) {
+                            let breaks = usize::from(b.space).saturating_add(usize::from(!after_line));
+                            if breaks > 0 {
+                                item.runs.push(Run::plain(LINE_BREAK.to_string().repeat(breaks)));
+                                self.lines = self.lines.saturating_add(breaks);
+                            }
+                            item.runs.extend(text.runs);
+                        }
+                    }
+                    if list != ListKind::None {
+                        *open = Some((b.item, self.out.len().saturating_sub(1)));
+                    }
                 }
             }
         }
@@ -920,6 +982,8 @@ impl Reader {
                     short: false,
                     keep_breaks: false,
                     lines: 0,
+                    after_h: false,
+                    in_cell: true,
                 };
                 reader.blocks(&cell.blocks);
                 self.claimed = std::mem::take(&mut reader.claimed);
@@ -950,6 +1014,67 @@ impl Reader {
         self.copies = copies;
         self.short |= short;
         Some(table)
+    }
+
+    /// What stands between a list item (its marker and depth) and the item before it: lines, and
+    /// `space` blank lines below one. They are that item's when the list goes on: paragraphs of
+    /// their own would end it, and its numbers start again.
+    fn gap_before(&mut self, item: Option<(&Marker, u8)>, space: u8) {
+        // Whether it is an item after the first of its list, as far as its marker says.
+        let later = match item {
+            Some((Marker::Label(label), depth)) => {
+                let label = label.trim_end_matches(['.', ')']).to_ascii_lowercase();
+                // (`i.` is the first of a Roman list, or what follows `h.`.)
+                let letter = label != "a" && (label != "i" || self.after_h) && label.bytes().all(|b| b.is_ascii_lowercase());
+                if depth == 0 {
+                    self.after_h = label == "h";
+                }
+                label.parse::<u32>().map_or(letter, |n| n > 1)
+            }
+            Some((marker @ (Marker::Number(_) | Marker::Bullet), depth)) => {
+                self.after_h &= depth > 0;
+                matches!(marker, Marker::Number(n) if *n > 1)
+            }
+            _ => false,
+        };
+        let ruled = |p: &Paragraph| p.runs.last().is_some_and(|r| r.rule);
+        let between = |p: &Paragraph| p.list == ListKind::None && p.runs.iter().all(|r| r.rule);
+        let deeper = item.filter(|(_, depth)| *depth > 0);
+        let at = self.out.len().saturating_sub(self.out.iter().rev().take_while(|p| (later || deeper.is_some()) && between(p)).count());
+        // The first item of a list in another goes on in that one, when that one is still open; below
+        // a numbered item as deep as it is, with no list around both, it starts a list of its own.
+        // (Only a line makes a difference, so without one the list above is not gone through.)
+        let near = self.out.iter().skip(at.saturating_sub(1)).any(ruled);
+        let goes_on = later
+            || deeper.filter(|_| near).is_some_and(|(marker, depth)| {
+                let (list, level) = list_of(marker, depth.min(MAX_LEVEL));
+                let mut above = self.out.iter().take(at).rev().take_while(|p| p.list != ListKind::None);
+                list != ListKind::Numbered
+                    || above.clone().next().is_none_or(|p| (p.list, p.level) != (list, level))
+                    || above.any(|p| p.level < level)
+            });
+        let of_list = at.checked_sub(1).and_then(|i| self.out.get(i)).is_some_and(|p| p.list != ListKind::None);
+        if goes_on && of_list && self.out.iter().skip(at).any(ruled) {
+            let lines = self.out.split_off(at);
+            if let Some(item) = self.out.last_mut() {
+                for p in lines {
+                    if p.runs.is_empty() {
+                        // (A line of text is ended by a break of its own.)
+                        let breaks = 1 + usize::from(item.runs.last().is_some_and(|r| !r.rule && !r.text.ends_with(LINE_BREAK)));
+                        item.runs.push(Run::plain(LINE_BREAK.to_string().repeat(breaks)));
+                        self.lines = self.lines.saturating_add(1);
+                    }
+                    item.runs.extend(p.runs);
+                }
+            }
+        }
+        match self.out.last_mut().filter(|p| goes_on && space > 0 && p.list != ListKind::None && ruled(p)) {
+            Some(item) => {
+                item.runs.push(Run::plain(LINE_BREAK.to_string().repeat(usize::from(space))));
+                self.lines = self.lines.saturating_add(usize::from(space));
+            }
+            None => self.gap(space),
+        }
     }
 
     /// The blank lines above a block, as empty paragraphs (none above the first).
@@ -1078,13 +1203,27 @@ impl Reader {
 /// `text` on the run being built when it looks the same, otherwise a run of its own.
 fn push_text(cur: &mut Vec<Run>, text: &str, style: &Style) {
     if let Some(run) = cur.last_mut()
-        && run.picture.is_none()
-        && run.table.is_none()
+        && !run.is_object()
         && run.style == *style
     {
         run.text.push_str(text);
     } else {
         cur.push(Run::new(text, style.clone()));
+    }
+}
+
+/// Whether `rich`, read from `html`, can stand for it where it is edited: it has words, or a
+/// horizontal line and nothing else. A logo alone is better told by its description.
+pub fn stands_for(rich: &RichText, html: &str) -> bool {
+    rich.has_words() || (rich.has_rules() && mailcraft_html::to_text(html).chars().all(|c| c == '-' || c.is_whitespace()))
+}
+
+/// The kind and the level a list item with `marker` has here.
+fn list_of(marker: &Marker, depth: u8) -> (ListKind, u8) {
+    match marker {
+        Marker::Bullet => (ListKind::Bullet, depth),
+        Marker::Number(_) | Marker::Label(_) => (ListKind::Numbered, depth),
+        Marker::None => (ListKind::None, 0),
     }
 }
 

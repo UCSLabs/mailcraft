@@ -388,7 +388,7 @@ pub struct Block {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub beside: bool,
     /// The block is part of a list item: the item itself, or a further paragraph, heading,
-    /// preformatted text, picture or table inside one, and the blocks of that table's cells. What
+    /// preformatted text, picture, rule or table inside one, and the blocks of that table's cells. What
     /// it looks like is its `kind`; a paste into the composer reads all of it as the item's.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub in_item: bool,
@@ -409,6 +409,15 @@ pub struct Block {
     /// How a rule looks, where the source draws it with a border (a `Rule` block only).
     #[serde(default, skip_serializing_if = "is_default_line")]
     pub line: Line,
+    /// Which list item (`<li>`) text or a rule is directly or further inside of, counted from 1 in the
+    /// order they open: what tells the blocks of one item from the next one's. 0 for none, and
+    /// for a picture or a table.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub item: u32,
+    /// The marker and the depth of the list item a rule stands at the start of, before any of the
+    /// item's text (a `Rule` block only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leads: Option<(Marker, u8)>,
 }
 
 fn is_no_inset(inset: &[u8; 2]) -> bool {
@@ -417,6 +426,10 @@ fn is_no_inset(inset: &[u8; 2]) -> bool {
 
 fn is_default_line(line: &Line) -> bool {
     *line == Line::default()
+}
+
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
 }
 
 fn is_zero_u8(n: &u8) -> bool {
@@ -435,6 +448,8 @@ impl Block {
             space: 0,
             beside: false,
             in_item: false,
+            item: 0,
+            leads: None,
             gap: 0,
             line_height: None,
             inset: [0, 0],

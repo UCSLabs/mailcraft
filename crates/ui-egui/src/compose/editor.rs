@@ -282,6 +282,9 @@ struct TableBox {
     grid: table::TableLayout,
 }
 
+/// How tall the room of a horizontal line is; the line is drawn in the middle of it.
+const RULE_HEIGHT: f32 = 13.0;
+
 /// One paragraph, laid out.
 struct Para {
     /// What it was laid out from.
@@ -302,6 +305,8 @@ struct Para {
     spelling: Option<spelling::Checked>,
     spelling_retry_at: f64,
     tables: Vec<TableBox>,
+    /// The horizontal lines, each with its place in the paragraph.
+    rules: Vec<(usize, Rect)>,
     /// How far right of its indent it is drawn: beside a signature's picture (#2068), else 0.
     left: f32,
     /// It holds a signature's picture alone, drawn left of the rest of the signature (#2068): it
@@ -350,9 +355,12 @@ impl Para {
         self.pictures.iter().find(|b| b.local == local)
     }
 
-    /// The rectangle reserved for a picture or table at a place in the paragraph.
+    /// The rectangle reserved for a picture, a table or a horizontal line at a place in the paragraph.
     fn object_at(&self, local: usize) -> Option<Rect> {
-        self.picture_at(local).map(|b| b.rect).or_else(|| self.tables.iter().find(|b| b.local == local).map(|b| b.rect))
+        self.picture_at(local)
+            .map(|b| b.rect)
+            .or_else(|| self.tables.iter().find(|b| b.local == local).map(|b| b.rect))
+            .or_else(|| self.rules.iter().find(|(at, _)| *at == local).map(|(_, rect)| *rect))
     }
 
     /// The style of the character at `local` (the one after that offset).
@@ -516,6 +524,8 @@ impl Layout {
                 };
                 sized.push((r, local, None, grid.size + strips, true));
                 tables.insert(r, grid);
+            } else if run.rule {
+                sized.push((r, local, None, vec2(room, RULE_HEIGHT), true));
             }
             local += run.text.chars().count();
             last = run.text.chars().last().or(last);
@@ -590,6 +600,8 @@ impl Layout {
         // table then moves with its row when the paragraph is aligned.
         let mut pictures: Vec<(usize, PictureBox)> = Vec::new();
         let mut grids: Vec<(usize, TableBox)> = Vec::new();
+        // (As wide as the body, so there is no row to move it with.)
+        let mut rules: Vec<(usize, Rect)> = Vec::new();
         for (run, local, id, size, _) in sized {
             let cursor = CCursor { index: local.into(), prefer_next_row: true };
             let glyph = galley.pos_from_cursor(cursor);
@@ -603,6 +615,8 @@ impl Layout {
                     // (The table itself, at the top left of the room kept for it.)
                     let rect = Rect::from_min_size(rect.min, grid.size);
                     grids.push((row, TableBox { local, rect, grid }));
+                } else {
+                    rules.push((local, rect));
                 }
             }
         }
@@ -631,6 +645,7 @@ impl Layout {
             top: 0.0,
             pictures: pictures.into_iter().map(|(_, b)| b).collect(),
             tables: grids.into_iter().map(|(_, g)| g).collect(),
+            rules,
             spelling: None,
             spelling_retry_at: 0.0,
             left: 0.0,
@@ -717,6 +732,9 @@ impl Layout {
         }
         if let Some(b) = p.tables.iter().find(|b| b.rect.contains(local.to_pos2())) {
             return p.start + b.local + usize::from(local.x > b.rect.center().x);
+        }
+        if let Some((at, rect)) = p.rules.iter().find(|(_, rect)| rect.contains(local.to_pos2())) {
+            return p.start + at + usize::from(local.x > rect.center().x);
         }
         p.start + p.galley.cursor_from_pos(local).index.0.min(p.chars)
     }
@@ -1292,7 +1310,7 @@ fn beside(app: &MailApp, which: Which, plain: bool, all: &[Paragraph]) -> Option
     // spaces before it (they would push it into the text beside it; they go out in the text).
     let alone = p.runs.first().is_some_and(|r| r.picture.is_some())
         && p.runs.iter().filter(|r| r.picture.is_some()).count() == 1
-        && p.runs.iter().all(|r| r.picture.is_some() || (r.table.is_none() && !r.text.contains(LINE_BREAK) && r.text.trim().is_empty()));
+        && p.runs.iter().all(|r| r.picture.is_some() || (!r.is_object() && !r.text.contains(LINE_BREAK) && r.text.trim().is_empty()));
     // And at the left margin, where it goes out (the first cell of the table): a centred,
     // right-aligned or indented picture paragraph is drawn as it stands.
     let at_margin = p.align == Align::Left && indent_of(p) == 0.0;
@@ -1864,6 +1882,15 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
                 }
             }
         }
+        for (local, rect) in &p.rules {
+            let rect = rect.translate(at.to_vec2());
+            let index = p.start + local;
+            if sel.start() <= index && sel.end() > index {
+                let tint = if focused { t.text_selection } else { t.text_selection.gamma_multiply(0.55) };
+                painter.rect_filled(rect, 0.0, tint);
+            }
+            painter.hline(rect.x_range(), rect.center().y, Stroke::new(1.0, t.border_strong));
+        }
         for table in &p.tables {
             let rect = table.rect.translate(at.to_vec2());
             table.grid.paint(painter, rect.min, &t, app.ui.show_formatting_marks.then_some(t.blue));
@@ -2226,6 +2253,7 @@ fn marked_space(c: char) -> bool {
 /// written into the text. A picture or a table is drawn past the placeholder character, so the
 /// mark at the end of that row stands to the right of it.
 fn paint_marks(painter: &egui::Painter, p: &Para, at: egui::Pos2, ink: egui::Color32) {
+    // (Not the horizontal lines: after one, which is as wide as the body, a mark would not be seen.)
     let mut objects = Vec::with_capacity(p.pictures.len() + p.tables.len());
     objects.extend(p.pictures.iter().map(|b| b.rect));
     objects.extend(p.tables.iter().map(|b| b.rect));
