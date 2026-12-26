@@ -1085,7 +1085,7 @@ msgid "A theme that comes with MailCraft can't be removed."
 msgstr "Um tema que vem com o MailCraft não pode ser removido."
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "A theme that comes with MailCraft has that name. Give yours another one."
 msgstr "Um tema que vem com o MailCraft já tem esse nome. Dê outro ao seu."
@@ -1167,7 +1167,7 @@ msgid "Above the status bar"
 msgstr "Acima da barra de status"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Accent"
 msgstr "Destaque"
@@ -3190,7 +3190,7 @@ msgid "Bar on the Left"
 msgstr "Barra à Esquerda"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Base"
 msgstr ""
 
@@ -5337,7 +5337,7 @@ msgid "Create Rule…"
 msgstr "Criar regra…"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Create Theme"
 msgstr ""
 
@@ -5425,7 +5425,7 @@ msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMÍNIO\\usuário ou voce@exemplo.org; vazio para o seu endereço"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Dark"
 msgstr "Escuro"
@@ -6897,7 +6897,7 @@ msgid "Enter a date and a time."
 msgstr "Digite uma data e uma hora."
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Enter a name to create the theme."
 msgstr ""
 
@@ -10539,7 +10539,7 @@ msgid "Licences"
 msgstr "Licenças"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Light"
 msgstr "Claro"
@@ -12611,7 +12611,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/themes.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Name"
 msgstr "Nome"
@@ -15443,7 +15443,7 @@ msgid "Pages:"
 msgstr "Páginas:"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Panel"
 msgstr ""
 
@@ -17027,6 +17027,12 @@ msgstr "Substituir Texto do Assunto"
 msgid "Replace Text at Position"
 msgstr "Substituir Texto na Posição"
 
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "Replace Theme"
+msgstr "Substituir tema"
+
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -17338,7 +17344,7 @@ msgid "Revocation:"
 msgstr "Revogação:"
 
 #. interface, ribbon location
-#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Ribbon"
 msgstr "Faixa de Opções"
@@ -18230,7 +18236,7 @@ msgid "Select {n} messages at most to unsubscribe from."
 msgstr "Selecione no máximo {n} mensagens para cancelar assinatura."
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Selections, unread items, links and the main highlight color."
 msgstr ""
 
@@ -20544,7 +20550,7 @@ msgid "Sunday"
 msgstr "domingo"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Surface"
 msgstr ""
 
@@ -22055,7 +22061,7 @@ msgid "The folder isn't there."
 msgstr "A pasta não está lá."
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "The folder pane."
 msgstr ""
 
@@ -22462,7 +22468,7 @@ msgid "The message isn't there any more"
 msgstr "A mensagem não está mais lá"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "The message list, reading pane and calendar."
 msgstr ""
 
@@ -22845,7 +22851,7 @@ msgid "The report service's answer wasn't one MailCraft understands, so the repo
 msgstr "A resposta do serviço de relatórios não é uma que o MailCraft entende, então o relatório pode ter chegado. Tente mais tarde ou abra no GitHub."
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "The ribbon and menus."
 msgstr ""
 
@@ -23542,7 +23548,7 @@ msgid "The source is long: only its first megabyte is shown."
 msgstr "A fonte é longa: só o primeiro megabyte é mostrado."
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "The space between panes, module bar and status bar."
 msgstr ""
 
@@ -26717,7 +26723,7 @@ msgid "Width"
 msgstr "Largura"
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/themes.rs
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Window"
 msgstr "Janela"
@@ -26991,6 +26997,12 @@ msgstr "Você"
 #, fuzzy
 msgid "You accepted this meeting."
 msgstr "Você aceitou esta reunião."
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "You already have a theme with that name. Replacing it can't be undone."
+msgstr "Você já tem um tema com esse nome. A substituição não pode ser desfeita."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

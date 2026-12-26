@@ -1091,7 +1091,7 @@ msgid "A theme that comes with MailCraft can't be removed."
 msgstr "Teme, priložene programu MailCraft, ni mogoče odstraniti."
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "A theme that comes with MailCraft has that name. Give yours another one."
 msgstr "Tema, priložena programu MailCraft, že ima to ime. Svoji dajte drugo."
@@ -1173,7 +1173,7 @@ msgid "Above the status bar"
 msgstr "Nad vrstico stanja"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Accent"
 msgstr "Poudarek"
@@ -3204,7 +3204,7 @@ msgid "Bar on the Left"
 msgstr "Vrstica na levi"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Base"
 msgstr ""
 
@@ -5351,7 +5351,7 @@ msgid "Create Rule…"
 msgstr "Ustvari pravilo…"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Create Theme"
 msgstr ""
 
@@ -5439,7 +5439,7 @@ msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMENA\\uporabnik ali vi@example.org; prazno za vaš naslov"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Dark"
 msgstr "Temno"
@@ -6919,7 +6919,7 @@ msgid "Enter a date and a time."
 msgstr "Vnesite datum in uro."
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Enter a name to create the theme."
 msgstr ""
 
@@ -10587,7 +10587,7 @@ msgid "Licences"
 msgstr "Licence"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Light"
 msgstr "Svetla"
@@ -12665,7 +12665,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/themes.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Name"
 msgstr "Ime"
@@ -15499,7 +15499,7 @@ msgid "Pages:"
 msgstr "Strani:"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Panel"
 msgstr ""
 
@@ -17085,6 +17085,12 @@ msgstr "Zamenjaj besedilo zadeve"
 msgid "Replace Text at Position"
 msgstr "Zamenjaj besedilo na mestu"
 
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "Replace Theme"
+msgstr "Zamenjaj temo"
+
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -17396,7 +17402,7 @@ msgid "Revocation:"
 msgstr "Preklic:"
 
 #. interface, ribbon location
-#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Ribbon"
 msgstr "Trak"
@@ -18294,7 +18300,7 @@ msgid "Select {n} messages at most to unsubscribe from."
 msgstr "Izberite največ {n} sporočil za odjavo."
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Selections, unread items, links and the main highlight color."
 msgstr ""
 
@@ -20612,7 +20618,7 @@ msgid "Sunday"
 msgstr "nedelja"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Surface"
 msgstr ""
 
@@ -22135,7 +22141,7 @@ msgid "The folder isn't there."
 msgstr "Mape ni."
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "The folder pane."
 msgstr ""
 
@@ -22542,7 +22548,7 @@ msgid "The message isn't there any more"
 msgstr "Sporočila ni več"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "The message list, reading pane and calendar."
 msgstr ""
 
@@ -22925,7 +22931,7 @@ msgid "The report service's answer wasn't one MailCraft understands, so the repo
 msgstr "Odgovor storitve za poročila ni bil tak, da bi ga MailCraft razumel, zato je poročilo morda prispelo. Pozneje poskusite znova ali ga odprite na GitHubu."
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "The ribbon and menus."
 msgstr ""
 
@@ -23636,7 +23642,7 @@ msgid "The source is long: only its first megabyte is shown."
 msgstr "Vir je dolg: prikazan je samo prvi megabajt."
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "The space between panes, module bar and status bar."
 msgstr ""
 
@@ -26847,7 +26853,7 @@ msgid "Width"
 msgstr "Širina"
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/themes.rs
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Window"
 msgstr "Okno"
@@ -27121,6 +27127,12 @@ msgstr "Vi"
 #, fuzzy
 msgid "You accepted this meeting."
 msgstr "To srečanje je sprejeto."
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "You already have a theme with that name. Replacing it can't be undone."
+msgstr "Temo s tem imenom že imate. Zamenjave ni mogoče razveljaviti."
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs

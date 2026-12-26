@@ -4,7 +4,11 @@
 
 A theme is a small file of colors. Choose one in **File › Options › General › Interface theme**:
 MailCraft comes with Warm Light, Slate, Parchment, Harbour, Forest, Desert and Ocean, and **Import Theme…** adds your own. **Export
-Theme…** saves the one in use. **Create Theme…** makes a theme in the app: choose light or dark, name it, set the window, panel, surface, ribbon and accent colors. A live picture and labeled color legend show what each choice affects; then save it.
+Theme…** saves the one in use. **Create Theme…** makes a theme in the app:
+name it, choose light or dark, and set the window, panel, surface, ribbon and accent colors, with one
+picker for the swatch you press or by typing a code. A live picture shows the result, and a color that
+couldn't be read on, or a name MailCraft's own themes have, is said before you save. A theme of yours
+with the same name is only replaced by the button that says **Replace Theme**.
 
 No file is needed just to pick a color. Under the themes, **Accent** sets your own, and **Show the
 accent color on the title bar** puts it on the title bar and the row of tabs, in any theme and in

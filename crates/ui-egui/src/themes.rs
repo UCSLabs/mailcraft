@@ -16,6 +16,10 @@ use serde_json::{Value, json};
 use crate::theme::{ThemeChoice, Themed, Tokens, regular};
 use crate::{MailApp, UiState, files};
 
+mod creator;
+#[cfg(test)]
+mod creator_tests;
+
 /// What a file dialog for a theme is opened for.
 pub const PURPOSE: &str = "theme";
 
@@ -384,7 +388,7 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         }
         let create = ui.button(tl!("Create Theme…")).on_hover_text(tl!("Choose colors and save a theme in MailCraft."));
         app.hit.add("optionCreateTheme", 0, create.rect);
-        theme_creator(app, ui, &create);
+        creator::show(app, ui, &create);
     });
     if let Some(note) = &app.theme_note {
         ui.colored_label(t.red, note);
@@ -394,140 +398,4 @@ pub(crate) fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
 /// Whether the theme in use has an accent of its own, which stands before the owner's choice.
 pub(crate) fn sets_accent(ui: &UiState) -> bool {
     in_use(ui).is_some_and(|t| t.colors().get(Part::Accent).is_some())
-}
-
-/// A draft theme, for in-app creation.
-#[derive(Clone, Debug)]
-struct ThemeDraft {
-    name: String,
-    dark: bool,
-    colors: [egui::Color32; 5],
-}
-
-impl Default for ThemeDraft {
-    fn default() -> Self {
-        ThemeDraft {
-            name: String::new(),
-            dark: true,
-            colors: [
-                egui::Color32::from_rgb(0x26, 0x2B, 0x33),
-                egui::Color32::from_rgb(0x2C, 0x32, 0x3B),
-                egui::Color32::from_rgb(0x33, 0x3A, 0x45),
-                egui::Color32::from_rgb(0x3B, 0x43, 0x50),
-                egui::Color32::from_rgb(0x7F, 0xB4, 0xE6),
-            ],
-        }
-    }
-}
-
-fn theme_creator(app: &mut MailApp, ui: &mut Ui, response: &egui::Response) {
-    let popup_id = egui::Popup::default_response_id(response);
-    let draft_id = ui.scope_id().with("theme-creator-draft");
-    egui::Popup::from_toggle_button_response(response)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .accessible_name(tl!("Create Theme"))
-        .show(|ui| {
-            ui.set_min_width(280.0);
-            let mut draft = ui.ctx().data_mut(|d| d.get_temp::<ThemeDraft>(draft_id).unwrap_or_default());
-
-            ui.horizontal(|ui| {
-                ui.label(tl!("Name"));
-                ui.add(egui::TextEdit::singleline(&mut draft.name).desired_width(180.0));
-            });
-            ui.horizontal(|ui| {
-                ui.label(tl!("Base"));
-                if ui.radio(!draft.dark, tl!("Light")).clicked() {
-                    draft.dark = false;
-                }
-                if ui.radio(draft.dark, tl!("Dark")).clicked() {
-                    draft.dark = true;
-                }
-            });
-
-            let labels = [tl!("Window"), tl!("Panel"), tl!("Surface"), tl!("Ribbon"), tl!("Accent")];
-            let descriptions = [
-                tl!("The space between panes, module bar and status bar."),
-                tl!("The folder pane."),
-                tl!("The message list, reading pane and calendar."),
-                tl!("The ribbon and menus."),
-                tl!("Selections, unread items, links and the main highlight color."),
-            ];
-            for i in 0..draft.colors.len() {
-                ui.horizontal(|ui| {
-                    ui.label(labels[i]).on_hover_text(descriptions[i]);
-                    let mut color = draft.colors[i];
-                    egui::widgets::color_picker::color_picker_color32(ui, &mut color, egui::widgets::color_picker::Alpha::Opaque);
-                    draft.colors[i] = color;
-                    let mut hex = crate::theme::hex_string(color);
-                    let field = ui.add(egui::TextEdit::singleline(&mut hex).desired_width(90.0));
-                    if field.changed()
-                        && let Some(parsed) = crate::theme::parse_hex_color(&hex)
-                    {
-                        draft.colors[i] = parsed;
-                    }
-                });
-            }
-
-            let preview = theme_draft_preview(&draft, app);
-            let (preview_rect, _) = ui.allocate_exact_size(vec2(260.0, 86.0), egui::Sense::hover());
-            theme_draft_card(ui, preview_rect, &draft.name, &preview);
-
-            let legend_labels = [tl!("Window"), tl!("Panel"), tl!("Surface"), tl!("Ribbon"), tl!("Accent")];
-            ui.horizontal_wrapped(|ui| {
-                for i in 0..draft.colors.len() {
-                    let (dot, _) = ui.allocate_exact_size(vec2(14.0, 18.0), egui::Sense::hover());
-                    ui.painter().circle_filled(dot.center(), 5.0, draft.colors[i]);
-                    ui.label(legend_labels[i]).on_hover_text(descriptions[i]);
-                    ui.add_space(4.0);
-                }
-            });
-
-            ui.ctx().data_mut(|d| d.insert_temp(draft_id, draft.clone()));
-            let usable_name = !draft.name.trim().is_empty();
-            if ui.add_enabled(usable_name, egui::Button::new(tl!("Create Theme"))).clicked()
-                && let Some(theme) = theme_draft_value(&draft)
-            {
-                let _ = app.run("ui.importTheme", json!({"theme": theme}));
-                egui::Popup::close_id(ui.ctx(), popup_id);
-            }
-            if !usable_name {
-                ui.label(tl!("Enter a name to create the theme."));
-            }
-        });
-}
-
-fn theme_draft_value(draft: &ThemeDraft) -> Option<Value> {
-    let name = mailcraft_names::incoming(draft.name.trim(), 40)?;
-    Some(json!({
-        "mailcraftTheme": 1,
-        "name": name,
-        "base": if draft.dark { "dark" } else { "light" },
-        "colors": {
-            "window": crate::theme::hex_string(draft.colors[0]),
-            "panel": crate::theme::hex_string(draft.colors[1]),
-            "surface": crate::theme::hex_string(draft.colors[2]),
-            "ribbon": crate::theme::hex_string(draft.colors[3]),
-            "accent": crate::theme::hex_string(draft.colors[4])
-        }
-    }))
-}
-
-fn theme_draft_preview(draft: &ThemeDraft, app: &MailApp) -> Tokens {
-    let value = theme_draft_value(draft);
-    value
-        .and_then(|v| ThemeFile::from_value(&v).ok())
-        .map(|theme| Tokens::build_themed(&Themed::from(&theme), app.ui.accent, app.ui.custom_accent, app.ui.high_contrast))
-        .unwrap_or_else(|| if draft.dark { Tokens::dark() } else { Tokens::light() })
-}
-
-fn theme_draft_card(ui: &mut Ui, rect: egui::Rect, name: &str, preview: &Tokens) {
-    let painter = ui.painter();
-    painter.rect_filled(rect, 5.0, preview.canvas);
-    painter.rect_filled(egui::Rect::from_min_size(rect.min, vec2(rect.width(), 14.0)), 5.0, preview.ribbon);
-    let panel = egui::Rect::from_min_size(pos2(rect.min.x, rect.min.y + 14.0), vec2(64.0, rect.height() - 14.0));
-    painter.rect_filled(panel, 0.0, preview.panel);
-    let surface = egui::Rect::from_min_size(pos2(panel.max.x, panel.min.y), vec2(rect.width() - panel.width(), panel.height()));
-    painter.rect_filled(surface, 0.0, preview.surface);
-    painter.text(pos2(surface.min.x + 8.0, surface.min.y + 14.0), egui::Align2::LEFT_CENTER, name, regular(12.0), preview.text);
-    painter.rect_filled(egui::Rect::from_min_size(pos2(surface.min.x + 8.0, surface.min.y + 28.0), vec2(110.0, 6.0)), 3.0, preview.accent);
 }

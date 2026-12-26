@@ -1082,7 +1082,7 @@ msgid "A theme that comes with MailCraft can't be removed."
 msgstr "MailCraft 自带的主题无法移除。"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "A theme that comes with MailCraft has that name. Give yours another one."
 msgstr "MailCraft 自带的主题已使用此名称。请为您的主题换一个名称。"
@@ -1164,7 +1164,7 @@ msgid "Above the status bar"
 msgstr "状态栏上方"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Accent"
 msgstr "强调色"
@@ -3181,7 +3181,7 @@ msgid "Bar on the Left"
 msgstr "左侧栏"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Base"
 msgstr ""
 
@@ -5327,7 +5327,7 @@ msgid "Create Rule…"
 msgstr "创建规则…"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Create Theme"
 msgstr ""
 
@@ -5415,7 +5415,7 @@ msgid "DOMAIN\\user or you@example.org; empty for your address"
 msgstr "DOMAIN\\user 或 you@example.org；留空则使用您的地址"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Dark"
 msgstr "深色"
@@ -6884,7 +6884,7 @@ msgid "Enter a date and a time."
 msgstr "请输入日期和时间。"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Enter a name to create the theme."
 msgstr ""
 
@@ -10514,7 +10514,7 @@ msgid "Licences"
 msgstr "许可证"
 
 #. android, interface, name
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingPrefs.kt crates/ui-egui/src/theme.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Light"
 msgstr "浅色"
@@ -12583,7 +12583,7 @@ msgid "NBSP"
 msgstr "NBSP"
 
 #. interface, name
-#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/themes.rs
+#: crates/engine/src/session.rs crates/ui-egui/src/credits.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/forms.rs crates/ui-egui/src/meeting_dialogs/share.rs crates/ui-egui/src/signatures.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Name"
 msgstr "名称"
@@ -15412,7 +15412,7 @@ msgid "Pages:"
 msgstr "页面："
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Panel"
 msgstr ""
 
@@ -16992,6 +16992,12 @@ msgstr "替换主题文本"
 msgid "Replace Text at Position"
 msgstr "替换指定位置的文本"
 
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "Replace Theme"
+msgstr "替换主题"
+
 #. command label, interface
 #: crates/ui-egui/src/backstage.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/opening.rs
 #, fuzzy
@@ -17303,7 +17309,7 @@ msgid "Revocation:"
 msgstr "吊销状态："
 
 #. interface, ribbon location
-#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/lib.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Ribbon"
 msgstr "功能区"
@@ -18192,7 +18198,7 @@ msgid "Select {n} messages at most to unsubscribe from."
 msgstr "一次最多选择 {n} 封邮件来退订。"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Selections, unread items, links and the main highlight color."
 msgstr ""
 
@@ -20500,7 +20506,7 @@ msgid "Sunday"
 msgstr "周日"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "Surface"
 msgstr ""
 
@@ -22005,7 +22011,7 @@ msgid "The folder isn't there."
 msgstr "该文件夹不存在。"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "The folder pane."
 msgstr ""
 
@@ -22412,7 +22418,7 @@ msgid "The message isn't there any more"
 msgstr "邮件已不存在"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "The message list, reading pane and calendar."
 msgstr ""
 
@@ -22795,7 +22801,7 @@ msgid "The report service's answer wasn't one MailCraft understands, so the repo
 msgstr "MailCraft 无法理解报告服务的回应，报告可能已经送达。请稍后重试，或在 GitHub 上提交。"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "The ribbon and menus."
 msgstr ""
 
@@ -23485,7 +23491,7 @@ msgid "The source is long: only its first megabyte is shown."
 msgstr "源内容过长：仅显示前 1 MB。"
 
 #. interface
-#: crates/ui-egui/src/themes.rs
+#: crates/ui-egui/src/themes/creator.rs
 msgid "The space between panes, module bar and status bar."
 msgstr ""
 
@@ -26646,7 +26652,7 @@ msgid "Width"
 msgstr "宽度"
 
 #. interface, ribbon, ribbon location
-#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/themes.rs
+#: crates/engine/src/cmd/view.rs crates/ui-egui/src/lib.rs crates/ui-egui/src/menubar.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/themes/creator.rs
 #, fuzzy
 msgid "Window"
 msgstr "窗口"
@@ -26920,6 +26926,12 @@ msgstr "您"
 #, fuzzy
 msgid "You accepted this meeting."
 msgstr "您已接受此会议。"
+
+#. interface
+#: crates/ui-egui/src/themes/creator.rs
+#, fuzzy
+msgid "You already have a theme with that name. Replacing it can't be undone."
+msgstr "您已有同名主题。替换后无法撤消。"
 
 #. interface
 #: crates/ui-egui/src/reading/remote.rs
