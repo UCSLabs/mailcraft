@@ -571,7 +571,7 @@ fn list(app: &mut MailApp, ui: &mut Ui, layout: &PeopleList) {
 
 /// Whether each row says where its contact is: every account's contacts are in one list.
 fn labelled(app: &MailApp) -> bool {
-    people::shown_account(&app.session) == AccountChoice::All && !people::contact_accounts(&app.session.mailbox).is_empty()
+    people::shown_account(&app.session) == AccountChoice::All && people::has_contact_accounts(&app.session.mailbox)
 }
 
 fn empty_list(app: &mut MailApp, ui: &mut Ui, searching: bool) {
@@ -897,7 +897,7 @@ fn kept_in(app: &MailApp, c: &Contact) -> Option<String> {
         Some(_) => folder_name(mailbox, c.folder),
         None => widgets::place_name(mailbox, c.origin.account),
     };
-    (c.origin.is_remote() || !people::contact_accounts(mailbox).is_empty()).then_some(place)
+    (c.origin.is_remote() || people::has_contact_accounts(mailbox)).then_some(place)
 }
 
 /// What a contacts folder is called where it is shown (#1917): "Contacts (ada@example.org)" for
