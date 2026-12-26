@@ -147,6 +147,7 @@ fn the_remembered_sign_ins_of_every_account_go_and_nothing_is_remembered_again()
     store.set("password:other", "x").ok();
     a.passwords.insert(7, "in memory".into());
     a.outgoing_passwords.insert(7, "in memory".into());
+    a.sync_after_secrets.push(json!({"account": 7, "smtpPassword": "in memory"}));
     a.older_passwords.insert((7, false), crate::OlderPassword { key: Default::default(), password: "in memory".into(), waits: Vec::new() });
     a.fetching.with.insert(mailcraft_engine::sync_driver::SignInFor::Owner, "in memory".into());
     a.ui.remember_sign_in = true;
@@ -157,6 +158,7 @@ fn the_remembered_sign_ins_of_every_account_go_and_nothing_is_remembered_again()
     assert!(left.is_empty(), "{left:?}");
     assert!(a.passwords.is_empty() && a.tokens.is_empty());
     assert!(a.outgoing_passwords.is_empty() && a.older_passwords.is_empty() && a.fetching.with.is_empty());
+    assert!(a.sync_after_secrets.is_empty());
     // A Send/Receive that was still under way can't put one back.
     a.remember("password", a.account_at("avery@mail.example").map_or(0, |x| x.id), "late");
     assert!(store.get("password:avery@mail.example|imap=imap.mail.example:0|smtp=none").is_none());

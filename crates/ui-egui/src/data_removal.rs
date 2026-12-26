@@ -596,6 +596,8 @@ impl MailApp {
         }
         self.passwords.clear();
         self.outgoing_passwords.clear();
+        // (A Send/Receive held for the credential store may have come with one, #1270.)
+        self.sync_after_secrets.clear();
         self.older_passwords.clear();
         self.fetching.with.clear();
         self.dav_passwords.clear();
