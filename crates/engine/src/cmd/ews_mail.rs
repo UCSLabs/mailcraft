@@ -636,6 +636,15 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
             s.graph_index = Default::default();
         }
     }
+    // The draft of a message told of as sent in this same answer, and taken away since: its
+    // deletion, taken in above, is what the send has just queued.
+    let taken_away = |done: &&mailcraft_model::sync::MessageChangeDone| {
+        matches!(done.outcome, MessageOutcome::Done { .. } | MessageOutcome::Gone)
+            && matches!(&done.change, mailcraft_model::sync::MessageChange::Delete { id } if result.sent.iter().any(|sent| sent.draft_left == *id))
+    };
+    for done in result.messages.iter().filter(taken_away) {
+        graph_up::message_done(&mut s.mailbox, account, done, &mut Refusals::default());
+    }
     errors.extend(refused.iter().cloned());
     s.graph_said.extend(refused);
     // Not Digitally signed or Encrypted as it was to be: held, its requirement kept, and told among

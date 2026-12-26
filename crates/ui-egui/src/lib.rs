@@ -263,6 +263,9 @@ mod label_columns_tests;
 mod late_work_tests;
 #[cfg(test)]
 mod leave_message_tests;
+mod leaving;
+#[cfg(test)]
+mod leaving_tests;
 mod left_out;
 #[cfg(test)]
 mod left_out_tests;
@@ -2793,6 +2796,11 @@ pub struct MailApp {
     /// The signature open in File › Signatures couldn't be kept when the window was closed: the
     /// window stayed open on that page saying why, and the next close leaves it as it is (#1746).
     signature_held: bool,
+    /// The window is going away ([`leaving`]): no Send/Receive starts any more.
+    leaving: bool,
+    /// The accounts whose last run left with changes for the server, and the step to undo or redo
+    /// ([`Session::undo_steps_moved`]) that was the last one then.
+    left_with_changes: std::collections::BTreeMap<Id, u64>,
     /// File › New or File › Open, asked for while the saver had the open mailbox to write: it
     /// runs once the saver is done with the file ([`MailApp::through_saver`]).
     pub(crate) after_save: Option<(String, Value)>,
@@ -3097,6 +3105,8 @@ impl MailApp {
             close_ready: false,
             close_anyway: false,
             signature_held: false,
+            leaving: false,
+            left_with_changes: Default::default(),
             after_save: None,
             after_search: None,
             copy_hint: calendar_view::CopyHint::default(),
@@ -8175,6 +8185,8 @@ impl MailApp {
         if self.data_removed || self.opening.is_some() {
             return Ok(());
         }
+        // What a run under way did on the server so far goes into what is saved.
+        self.end_runs_to_leave();
         let unsaved = self.autosave && self.session.path.is_some() && (self.session.dirty || self.session.rev() != self.saved_rev);
         if let (Some(saver), Some(path)) = (&self.services.saver, &self.session.path) {
             // Through the saver too, never in place: a save in place would wait out whatever the
