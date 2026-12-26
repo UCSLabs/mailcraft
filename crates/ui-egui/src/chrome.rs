@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Title bar (Quick Access Toolbar, search, account) and status bar.
 
+use std::collections::BTreeMap;
+
 use egui::{Align2, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::{Module, Pane, Scope};
+use mailcraft_model::{FolderKind, Id, Message};
 use serde_json::json;
 
 use crate::theme::{Tokens, TypeRung, medium, regular, semibold, text_width};
@@ -441,16 +444,57 @@ pub(crate) enum SyncShown {
     Text(String),
 }
 
+#[cfg(test)]
+std::thread_local! {
+    pub(crate) static HELD_OUTBOX_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Held messages in each account's Outbox, also counted by the status bar.
+pub(crate) fn held_outbox_counts(app: &MailApp) -> BTreeMap<Id, u64> {
+    let mailbox = &app.session.mailbox;
+    let mut held = BTreeMap::new();
+    let mut count = |message: &Message| {
+        if !message.held.is_empty() {
+            *held.entry(message.account).or_default() += 1;
+        }
+    };
+    if let Some(counts) = app.session.fresh_counts() {
+        mailbox
+            .folders
+            .iter()
+            .filter(|folder| folder.kind == FolderKind::Outbox)
+            .flat_map(|folder| counts.ids(folder.id))
+            .filter_map(|&id| mailbox.message(id))
+            .for_each(count);
+    } else {
+        #[cfg(test)]
+        HELD_OUTBOX_SCANS.with(|scans| scans.set(scans.get() + 1));
+        for message in mailbox.messages.values().filter(|message| !message.held.is_empty()) {
+            if mailbox.folder(message.folder).is_some_and(|folder| folder.kind == FolderKind::Outbox) {
+                count(message);
+            }
+        }
+    }
+    held
+}
+
+pub(crate) fn held_outbox_label(held: u64) -> String {
+    tln!(held, "{n} Outbox message needs attention", "{n} Outbox messages need attention")
+}
+
+/// How far the active Send/Receive bar has got, while progress can be shown.
+fn sync_bar_fraction(app: &MailApp) -> Option<f32> {
+    app.session.sync_progress.fraction().filter(|_| app.syncing() && !app.signing_in() && !app.approving())
+}
+
 /// What the status bar says of Send/Receive now: while a run goes on, a bar under a label that
 /// changes only from one account to the next; else the words the run left.
 pub(crate) fn sync_shown(app: &MailApp) -> SyncShown {
-    let progress = &app.session.sync_progress;
-    let waiting_for_owner = app.signing_in() || app.approving();
-    if let Some(fraction) = progress.fraction().filter(|_| app.syncing() && !waiting_for_owner) {
+    if let Some(fraction) = sync_bar_fraction(app) {
         let label = if app.services.sync_cancel.load(std::sync::atomic::Ordering::Relaxed) {
             tl!("Stopping…").to_string()
         } else {
-            match progress.current().and_then(|r| app.session.mailbox.account(r.account)) {
+            match app.session.sync_progress.current().and_then(|r| app.session.mailbox.account(r.account)) {
                 Some(account) => {
                     let name: String = account.name.chars().filter(|c| !c.is_control()).take(32).collect();
                     crate::i18n::fmt(tl!("Updating {account}"), &[("account", name.trim())])
@@ -461,6 +505,12 @@ pub(crate) fn sync_shown(app: &MailApp) -> SyncShown {
         return SyncShown::Bar { label, fraction };
     }
     let sync = &app.session.sync_status;
+    if !app.syncing() && !app.signing_in() && !app.approving() {
+        let held = held_outbox_counts(app).values().sum();
+        if held > 0 {
+            return SyncShown::Text(held_outbox_label(held));
+        }
+    }
     if sync.is_empty() { SyncShown::Nothing } else { SyncShown::Text(sync.clone()) }
 }
 
@@ -646,6 +696,11 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                                 app.open_password_question(account);
                             }
                         }
+                        // In modules without a message list, refresh the same folder index the
+                        // mail view uses so the status need only inspect the Outbox messages.
+                        if app.session.fresh_counts().is_none() {
+                            app.session.folder_counts();
+                        }
                         let shown_sync = sync_shown(app);
                         if shown_sync != SyncShown::Nothing {
                             // Waiting for the owner in the browser (or for an administrator on
@@ -674,12 +729,13 @@ pub fn status_bar(app: &mut MailApp, ui: &mut Ui) {
                             if shown.hovered() {
                                 ui.painter().hline(shown.rect.x_range(), shown.rect.max.y - 1.0, egui::Stroke::new(1.0, t.text_dim));
                             }
-                            // Under the pointer, the run's own words say where it is.
-                            let tip = match &shown_sync {
-                                SyncShown::Bar { .. } if !app.session.sync_status.is_empty() => {
-                                    format!("{}\n{}", app.session.sync_status, tl!("Show Send/Receive Progress"))
-                                }
-                                _ => tl!("Show Send/Receive Progress").to_string(),
+                            // Keep the run's words under the pointer when the bar shows something else.
+                            let summary = &app.session.sync_status;
+                            let open = tl!("Show Send/Receive Progress");
+                            let tip = if summary.is_empty() || matches!(&shown_sync, SyncShown::Text(said) if said == summary) {
+                                open.to_string()
+                            } else {
+                                format!("{summary}\n{open}")
                             };
                             if shown.on_hover_text(tip).clicked() {
                                 if app.sync_panel.is_some() {
@@ -775,7 +831,7 @@ fn indexing_bar(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
 
 /// Forget how far the bar of the last run got, once no run is under way.
 pub(crate) fn sync_bar_rest(app: &MailApp, ctx: &egui::Context) {
-    if !matches!(sync_shown(app), SyncShown::Bar { .. }) {
+    if sync_bar_fraction(app).is_none() {
         ctx.data_mut(|d| d.remove::<f32>(egui::Id::unique("status_sync_bar")));
     }
 }
