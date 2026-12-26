@@ -74,6 +74,8 @@ mod attachment_preview_rtl_tests;
 #[cfg(test)]
 mod keep_pictures_tests;
 #[cfg(test)]
+mod open_with_tests;
+#[cfg(test)]
 mod refused_documents_tests;
 #[cfg(test)]
 mod rtl_dialogs_tests;
@@ -244,6 +246,11 @@ mod inbox_pass;
 pub mod jmap_mail;
 #[cfg(test)]
 mod job_replacement_tests;
+mod job_sign_in;
+#[cfg(test)]
+mod job_sign_in_store_tests;
+#[cfg(test)]
+mod job_sign_in_tests;
 mod jobs;
 mod keep_offline;
 #[cfg(test)]
@@ -292,6 +299,9 @@ pub mod out_of_sight;
 mod out_of_sight_tests;
 pub mod own_keys;
 #[cfg(test)]
+#[path = "own_provider_revoke_tests.rs"]
+mod own_provider_revoke_tests;
+#[cfg(test)]
 mod password_kept_tests;
 pub mod paste_keys;
 pub mod people_view;
@@ -323,6 +333,8 @@ pub mod rtl;
 pub mod rule_sync;
 #[cfg(test)]
 mod rule_sync_tests;
+#[cfg(test)]
+mod saved_search_count_tests;
 pub mod scheduling;
 mod search_marks;
 #[cfg(test)]
@@ -467,6 +479,7 @@ mod zones;
 use std::sync::mpsc::Receiver;
 
 use mailcraft_engine::Session;
+use mailcraft_engine::sync_driver::SignInFor;
 use mailcraft_model::Id;
 use mailcraft_model::sync::{SyncPhase, SyncRequest, SyncResult, Tokens};
 use serde::{Deserialize, Serialize};
@@ -525,6 +538,10 @@ pub struct Services {
     /// programs and scripts and asked about macros. An error means nothing was opened. Absent in
     /// the browser (the file is downloaded instead) and the tests.
     pub open_file: Option<Box<dyn Fn(&str, &[u8]) -> Result<(), String>>>,
+    /// Desktop: [`open_file`](Self::open_file), but the system asks the owner which program to open
+    /// it with (Open With, #288). Absent where the system has no window for that (the entry is then
+    /// left out of the menus), in the browser and in the tests.
+    pub open_file_with: Option<Box<dyn Fn(&str, &[u8]) -> Result<(), String>>>,
     pub attachment_preview: Option<attachment_preview::Host>,
     /// Desktop: list the system's printers and send a PDF to one (File › Print, #32). Absent in
     /// the browser and where the host can't print: the PDF then opens in the system's viewer, or
@@ -2076,6 +2093,12 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
         "Message › Include",
         r#"{"compose": id, "index": zero-based, "confirmed"?: bool} — open a copy of the attachment in that draft, or download it in the browser"#,
     ),
+    (
+        "ui.openPicture",
+        "Open Picture",
+        "Reading Pane",
+        r#"{"src"?: string (a `cid:` address), "id"?: number, "data"?: string (base64), "with"?: bool} — open a picture the message shows with the computer's program for pictures, or with `"with": true` with the program the owner picks in the system's window (where it has one); in the MailCraft window only, never for an agent"#,
+    ),
     ("ui.toggleFolder", "Expand or Collapse Folder", "Folder", r#"{"id": number}"#),
     (
         "ui.openWindow",
@@ -2280,6 +2303,15 @@ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
+/// A password no server called wrong, that the owner typed another in place of (#2804).
+struct OlderPassword {
+    /// What it was for: the credential store's name of it, and the server and the user name.
+    key: (String, String),
+    password: mailcraft_model::secret::Secret,
+    /// The waits its servers' noes had begun.
+    waits: Vec<mailcraft_model::SignInWait>,
+}
+
 /// The application.
 pub struct MailApp {
     attachment_selection: Option<attachment_preview::Selection>,
@@ -2367,6 +2399,9 @@ pub struct MailApp {
     /// The outgoing (SMTP) server's own passwords typed this session, per account, for an account
     /// that gives it sign-in details of its own (#1089). Never saved here.
     outgoing_passwords: std::collections::HashMap<Id, mailcraft_model::secret::Secret>,
+    /// The password an account had when the owner typed another for its incoming server, or its
+    /// `outgoing` one, until a server takes the new one: no server called it wrong (#2804).
+    older_passwords: std::collections::HashMap<(Id, bool), OlderPassword>,
     /// The passwords of the calendar and contacts servers of the accounts, in memory for the
     /// session, by account and **origin** ([`mailcraft_model::origin_of`]): one origin's is never
     /// sent to, or lent to, another's (#209). Dropped with the account's other secrets, and with
@@ -2423,6 +2458,8 @@ pub struct MailApp {
     /// The opening whose accounts were last looked at for an address two of them have: the
     /// mailbox the window started with is looked at too (AU3-03).
     shared_address_judged: Option<u64>,
+    /// The opening of the mailbox whose servers' last words were put among the problems (#2804).
+    sign_in_troubles_said: Option<u64>,
     /// The settings file couldn't be read at start, and the line saying so hasn't been put away
     /// ([`settings_notice`]).
     pub settings_unread: Option<settings_notice::SettingsUnread>,
@@ -2445,6 +2482,9 @@ pub struct MailApp {
     /// nobody asked, whether the calendar and contacts were asked for, and the answer to come.
     /// And the mailbox opening it was started under ([`Session::openings`]).
     graph_rx: Option<(Id, bool, bool, u64, Receiver<GraphResult>)>,
+    /// The sign-in each job under way was started with: what its answer brings is kept only for
+    /// that one ([`job_sign_in`]).
+    job_sign_ins: job_sign_in::JobSignIns,
     /// The pieces of a Graph mail run as they come (R3.2), and what they had to say.
     graph_pieces: Option<Receiver<mailcraft_model::sync::GraphMailResult>>,
     graph_problems: Vec<String>,
@@ -2598,6 +2638,8 @@ pub struct MailApp {
     /// The password the run in flight went with, until the system is asked to remember it: once
     /// a run (#802).
     sync_password: Option<mailcraft_model::secret::Secret>,
+    /// Whether the system was asked to remember it already, or isn't to be ([`Self::keep_accepted_password`]).
+    sync_password_kept: bool,
     /// The outgoing server's own password that run went with, kept like [`Self::sync_password`],
     /// with the credential key it was for (#1089): its verdict is for that sign-in only.
     sync_outgoing_password: Option<(String, mailcraft_model::secret::Secret)>,
@@ -2718,6 +2760,9 @@ pub struct MailApp {
     /// asked for went with, while another question was open (Add Account's last page, say): its
     /// password is asked for as soon as nothing else is under way ([`ews_mail`], #971).
     ews_ask_again: Option<Id>,
+    /// The account whose mail server turned away the Send/Receive the owner asked for without
+    /// saying the password is wrong: it is asked for as soon as nothing else is under way (#2804).
+    password_ask_again: Option<std::collections::VecDeque<Id>>,
     /// How many changes the server made in the JMAP run under way, as its pieces said so far.
     jmap_made: usize,
     last_autosave: f64,
@@ -2897,6 +2942,7 @@ impl MailApp {
             list_page_rows: 10,
             passwords: Default::default(),
             outgoing_passwords: Default::default(),
+            older_passwords: Default::default(),
             dav_passwords: Default::default(),
             dav_forgetting: Vec::new(),
             dav_forget_queue: Vec::new(),
@@ -2916,6 +2962,7 @@ impl MailApp {
             sync_after_secrets: Vec::new(),
             unconfirmed: false,
             shared_address_judged: None,
+            sign_in_troubles_said: None,
             settings_unread: None,
             software_drawing: false,
             held: Default::default(),
@@ -2924,6 +2971,7 @@ impl MailApp {
             tokens: Default::default(),
             graph_tokens: Default::default(),
             graph_rx: None,
+            job_sign_ins: Default::default(),
             graph_pieces: None,
             graph_problems: Vec::new(),
             graph_pieces_taken: 0,
@@ -2987,6 +3035,7 @@ impl MailApp {
             ews_run_follows: false,
             ews_run_stopped: false,
             sync_password: None,
+            sync_password_kept: false,
             sync_outgoing_password: None,
             sync_outbox_left: false,
             jmap_refused: Default::default(),
@@ -3035,6 +3084,7 @@ impl MailApp {
             follow_up_last: 0,
             jmap_send_asks: Default::default(),
             ews_ask_again: None,
+            password_ask_again: None,
             jmap_made: 0,
             last_autosave: 0.0,
             unkept_said: None,
@@ -3822,6 +3872,7 @@ impl MailApp {
             self.graph_tokens.remove(&account);
             self.passwords.remove(&account);
             self.outgoing_passwords.remove(&account);
+            self.older_passwords.retain(|(id, _), _| *id != account);
             self.dav_passwords.retain(|(id, _), _| *id != account);
             // An own identity provider is given its refresh token back, when it says where
             // (RFC 7009): on a thread of the host's, best effort; it is forgotten here either way.
@@ -3858,13 +3909,15 @@ impl MailApp {
         // (#1089): a new name for it forgets that password only, never the account's. Moving it
         // to another server forgets both: the account's password is kept for its two servers
         // together (the outgoing one would be sent it again the moment its own sign-in is off).
+        let oauth_changed = |before: &mailcraft_model::Account, after: &mailcraft_model::Account| {
+            before.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str()))
+                != after.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str()))
+        };
         if let (Ok(_), Some(before)) = (&r, edited)
             && let Some(after) = self.session.mailbox.account(before.id).cloned()
         {
-            let oauth_changed = before.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str()))
-                != after.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str()));
-            let mail_key_changed =
-                oauth_changed || ["password", "refresh"].into_iter().any(|k| Self::secret_key(k, &before) != Self::secret_key(k, &after));
+            let mail_key_changed = oauth_changed(&before, &after)
+                || ["password", "refresh"].into_iter().any(|k| Self::secret_key(k, &before) != Self::secret_key(k, &after));
             let outgoing_key_changed = Self::secret_key("smtp", &before) != Self::secret_key("smtp", &after);
             if mail_key_changed {
                 // (The mail sign-in's only: the calendar and contacts server's go when its own
@@ -3894,8 +3947,17 @@ impl MailApp {
                 // (The outgoing server's own sign-in is compared apart, as on an edit: undoing a
                 // change of it alone forgets that password only, never the account's.)
                 let [was_password, was_refresh, was_smtp] = was;
-                let now = self.session.mailbox.account(account).map(keys);
-                if now.as_ref().is_none_or(|[password, refresh, _]| *password != was_password || *refresh != was_refresh) {
+                let after = self.session.mailbox.account(account).cloned();
+                let now = after.as_ref().map(keys);
+                // (Another client id or directory leaves a Microsoft account's names as they are.)
+                let same = after.as_ref().is_some_and(|after| Self::same_sign_in_identity(&was_account, after));
+                if !same || now.as_ref().is_none_or(|[password, refresh, _]| *password != was_password || *refresh != was_refresh) {
+                    // Under the one name the store would give the other client's token back.
+                    if after.as_ref().is_some_and(|after| oauth_changed(&was_account, after))
+                        && now.as_ref().is_some_and(|[_, refresh, _]| *refresh == was_refresh)
+                    {
+                        self.forget_account_refresh(&was_account);
+                    }
                     self.passwords.remove(&account);
                     self.outgoing_passwords.remove(&account);
                     self.tokens.remove(&account);
@@ -4503,9 +4565,14 @@ impl MailApp {
 
     /// Every name the account's secret of this kind may be kept under: its own, the one from
     /// before a pin was part of an Exchange server account's name, and the one from before
-    /// secrets were bound to servers. For forgetting, never for reading.
-    pub(crate) fn secret_keys_of(kind: &str, a: &mailcraft_model::Account) -> Vec<String> {
-        let mut keys = vec![Self::secret_key(kind, a), Self::legacy_secret_key(kind, &a.email)];
+    /// secrets were bound to servers. That last one holds the address alone, so it may be the
+    /// owner's own sign-in: it isn't this account's when it signs in with an own provider, or is
+    /// in a mailbox that isn't the owner's (GHSA-pcvw-p8q8-7gc3). For forgetting, never for reading.
+    pub(crate) fn secret_keys_of(&self, kind: &str, a: &mailcraft_model::Account) -> Vec<String> {
+        let mut keys = vec![Self::secret_key(kind, a)];
+        if self.opened_own_mailbox() && !a.signs_in_with_own_provider() {
+            keys.push(Self::legacy_secret_key(kind, &a.email));
+        }
         if let Some(e) = a.ews.as_ref().filter(|e| !e.trusted.trim().is_empty()) {
             let unpinned = mailcraft_model::Account { ews: Some(mailcraft_model::EwsServer { trusted: String::new(), ..e.clone() }), ..a.clone() };
             keys.push(Self::secret_key(kind, &unpinned));
@@ -4823,7 +4890,8 @@ impl MailApp {
         self.secrets_noted = keys.clone();
         for a in &self.session.mailbox.accounts {
             for kind in ["password", "refresh", "smtp", mailcraft_host::secrets::OAUTH_CLIENT] {
-                keys.extend(Self::secret_keys_of(kind, a));
+                keys.extend(self.secret_keys_of(kind, a));
+                keys.push(Self::legacy_secret_key(kind, &a.email));
             }
             keys.extend(Self::dav_secret_keys(a));
         }
@@ -4929,7 +4997,7 @@ impl MailApp {
         }
         let named = ["password", "refresh", "smtp", mailcraft_host::secrets::OAUTH_CLIENT]
             .into_iter()
-            .flat_map(|kind| Self::secret_keys_of(kind, a))
+            .flat_map(|kind| self.secret_keys_of(kind, a))
             .chain(dav)
             .collect::<Vec<_>>();
         for key in &named {
@@ -4964,7 +5032,7 @@ impl MailApp {
 
     /// Forget only this account's rejected refresh grant, including the in-memory cache.
     fn forget_account_refresh(&mut self, account: &mailcraft_model::Account) {
-        let keys = Self::secret_keys_of("refresh", account);
+        let keys = self.secret_keys_of("refresh", account);
         for key in &keys {
             self.secret_cache.remove(key);
         }
@@ -4975,7 +5043,7 @@ impl MailApp {
     /// the server names a different sign-in of its own (#1089). The account's own password is
     /// left alone.
     fn forget_outgoing_secret(&mut self, a: &mailcraft_model::Account) {
-        let keys = Self::secret_keys_of("smtp", a);
+        let keys = self.secret_keys_of("smtp", a);
         for key in &keys {
             self.secret_cache.remove(key);
         }
@@ -5047,7 +5115,7 @@ impl MailApp {
         if secret.is_empty() {
             self.client_secrets.remove(&account);
             if let Some(a) = self.session.mailbox.account(account).cloned() {
-                let keys = Self::secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, &a);
+                let keys = self.secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, &a);
                 for key in &keys {
                     self.secret_cache.remove(key);
                 }
@@ -5074,9 +5142,9 @@ impl MailApp {
         if !before.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Custom && o.has_secret) {
             return;
         }
-        let now = self.session.mailbox.account(before.id).map(|a| Self::secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, a)).unwrap_or_default();
+        let now = self.session.mailbox.account(before.id).map(|a| self.secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, a)).unwrap_or_default();
         let stale: Vec<String> =
-            Self::secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, before).into_iter().filter(|k| !now.contains(k)).collect();
+            self.secret_keys_of(mailcraft_host::secrets::OAUTH_CLIENT, before).into_iter().filter(|k| !now.contains(k)).collect();
         for key in &stale {
             self.secret_cache.remove(key);
         }
@@ -5089,8 +5157,13 @@ impl MailApp {
 
     /// Hand an own identity provider's refresh token for `gone`, an account being removed, to the
     /// host to give back (`Services::revoke_sign_in`), with its client secret. Nothing when it
-    /// names nowhere to give it back, or there is none.
+    /// names nowhere to give it back, or there is none; nor for an account of a kind that never
+    /// signs in with an own provider, whatever a mailbox file says of it: no such provider gave
+    /// it a token, so none of its secrets is the provider's to have.
     fn revoke_own_sign_in(&mut self, gone: &mailcraft_model::Account) {
+        if !gone.kind.may_sign_in_with_own_provider() {
+            return;
+        }
         let Some(oauth) = gone.oauth.clone().filter(|o| o.provider == mailcraft_model::OAuthProvider::Custom && !o.revoke.trim().is_empty()) else {
             return;
         };
@@ -5293,13 +5366,113 @@ impl MailApp {
     pub(crate) fn adopt_password(&mut self, account: Id, password: String) {
         self.jmap_refused.remove(&account);
         self.ews_refused.remove(&account);
-        self.passwords.insert(account, password.into());
+        self.type_password(account, false, password.into());
     }
 
     /// Account setup or settings: the outgoing server's own password (#1089), for this session's
     /// Send/Receive: remembered for later runs once the server has let it in.
     pub(crate) fn adopt_outgoing_password(&mut self, account: Id, password: String) {
-        self.outgoing_passwords.insert(account, password.into());
+        self.type_password(account, true, password.into());
+    }
+
+    /// The password `account`'s mail servers are shown for `by`: typed this session or remembered,
+    /// and none while they may not be shown it ([`mailcraft_engine::Session::may_sign_in`], #2804).
+    /// Whatever signs in to a mail server without the owner asking takes it from here.
+    pub(crate) fn mail_password(&self, account: Id, by: SignInFor) -> Option<mailcraft_model::secret::Secret> {
+        if !self.session.may_sign_in(account, by) {
+            return None;
+        }
+        self.passwords.get(&account).cloned().or_else(|| self.remembered("password", account))
+    }
+
+    /// The owner typed a password for `account`'s incoming server, or its `outgoing` one's own. The
+    /// one before it, which no server called wrong, is kept until a server takes this one (not for an
+    /// Exchange or JMAP server's account, where nothing gives it back).
+    fn type_password(&mut self, account: Id, outgoing: bool, password: mailcraft_model::secret::Secret) {
+        let kind = if outgoing { "smtp" } else { "password" };
+        let key = self.session.mailbox.account(account).map(|a| (Self::secret_key(kind, a), a.sign_in_server(outgoing))).unwrap_or_default();
+        let held = if outgoing { &self.outgoing_passwords } else { &self.passwords };
+        let before = held.get(&account).cloned().or_else(|| self.remembered(kind, account)).filter(|before| **before != *password);
+        let waits = self.session.password_typed(account, outgoing);
+        let known = self.older_passwords.get(&(account, outgoing)).is_some_and(|older| older.key == key);
+        use mailcraft_model::AccountKind::{Exchange, Jmap};
+        let gives_back = |a: &mailcraft_model::Account| !matches!(a.kind, Exchange | Jmap);
+        if let Some(before) = before
+            && !known
+            && self.session.mailbox.account(account).is_some_and(gives_back)
+        {
+            self.older_passwords.insert((account, outgoing), OlderPassword { key, password: before, waits });
+        }
+        let held = if outgoing { &mut self.outgoing_passwords } else { &mut self.passwords };
+        held.insert(account, password);
+    }
+
+    /// The password `wrong`, which a job of `account` went with, is wrong (its `outgoing` server's
+    /// own): it is forgotten wherever it is still kept, and no other is. The one from before it,
+    /// which no server called wrong, is the account's again.
+    fn forget_wrong_password(&mut self, account: Id, outgoing: bool, wrong: &str) {
+        let kind = if outgoing { "smtp" } else { "password" };
+        let Some((key, server)) = self.session.mailbox.account(account).map(|a| (Self::secret_key(kind, a), a.sign_in_server(outgoing))) else {
+            return;
+        };
+        if self.secret_cache.get(&key).is_none_or(|stored| **stored == *wrong) {
+            if let Some(store) = &self.services.secrets {
+                store.delete(&key);
+            }
+            self.secret_cache.remove(&key);
+        }
+        if self.older_passwords.get(&(account, outgoing)).is_some_and(|older| older.key != (key, server) || *older.password == *wrong) {
+            self.older_passwords.remove(&(account, outgoing));
+        }
+        let held = if outgoing { &mut self.outgoing_passwords } else { &mut self.passwords };
+        if held.get(&account).is_none_or(|held| **held != *wrong) {
+            return;
+        }
+        held.remove(&account);
+        if let Some(older) = self.older_passwords.remove(&(account, outgoing)) {
+            held.insert(account, older.password);
+            self.session.password_restored(account, outgoing, older.waits);
+        }
+    }
+
+    /// A mail server turned the owner's own Send/Receive away without saying the password is wrong,
+    /// which it may be (#2804): the owner is asked, for one account after the other, unless they are
+    /// writing a message by now, whose text would go in the box. The status bar offers Sign In Again
+    /// as long as the no holds. Called when nothing else is under way or open.
+    fn ask_password_again(&mut self) -> bool {
+        if self.session.composing_count() > 0 {
+            self.password_ask_again = None;
+        }
+        let Some(asks) = &mut self.password_ask_again else { return false };
+        let Some(account) = asks.pop_front() else { return false };
+        self.open_password_question(account)
+    }
+
+    /// The box that asks for the password an unclear no of `account`'s servers may be about, if there
+    /// is one.
+    pub(crate) fn open_password_question(&mut self, account: Id) -> bool {
+        let Some((outgoing, _)) = self.session.password_question(account) else { return false };
+        let own = self.session.mailbox.account(account).is_some_and(|a| a.outgoing_own_sign_in);
+        let dialog = dialogs::Dialog::open("password", self, &json!({"account": account, "outgoing": outgoing && own}));
+        self.set_dialog(dialog);
+        self.dialog.is_some()
+    }
+
+    /// The first account, in the folder pane's order, whose password an unclear no may be about, and
+    /// its address: the status bar's Sign In Again is for it.
+    pub(crate) fn password_to_ask(&self) -> Option<(Id, String)> {
+        let asks = |a: &&mailcraft_model::Account| self.session.password_question(a.id).is_some();
+        self.session.mailbox.accounts_in_order().into_iter().find(asks).map(|a| (a.id, a.email.clone()))
+    }
+
+    /// What keeps `account`'s mail from coming or going is said among its problems for as long as it
+    /// does, whatever its runs do meanwhile, and after a restart too (#2804).
+    fn say_sign_in_troubles(&mut self, account: Id) {
+        // (The run told it in both languages, and it was noted in the mailbox's.)
+        let lines = self.sync_problems.iter().find(|(a, ..)| *a == account).map(|(.., lines)| lines.as_slice()).unwrap_or_default();
+        let known = |said: &String| lines.iter().any(|line| line.to_string() == *said || problem_line(line) == *said);
+        let said: Vec<String> = self.session.sign_in_troubles(account).into_iter().filter(|said| !known(said)).collect();
+        self.keep_sync_problems(account, &said);
     }
 
     /// Start a Send/Receive for an account (default: the first one with a server). Asks for the
@@ -5390,6 +5563,13 @@ impl MailApp {
                 self.session.driver.round.queue.pop_front().map(|(first, _)| first).ok_or_else(none)?
             }
         };
+        // What the owner asks for goes at once; what starts by itself waits while the server turns the
+        // sign-in away (#2804).
+        let by = match self.session.quiet_run(account) {
+            _ if !quiet => SignInFor::Owner,
+            Some(by) => by,
+            None => return Err(self.session.sign_in_trouble(account, false).map(|no| no.said.clone()).unwrap_or_default()),
+        };
         // A message an earlier run handed to the server, whose answer never came back, may have
         // gone: it is held for the owner to look at, never sent again by itself (AU3-26).
         if let Some(first) = self.session.send_hold_unanswered(account) {
@@ -5413,7 +5593,15 @@ impl MailApp {
             self.graph_after_sign_in = (after_sign_in && started.as_ref().is_ok_and(|v| v.get("started").is_some())).then_some(account);
             return started;
         }
-        let mut request = mailcraft_engine::cmd::account::sync_request(&self.session, account).map_err(|e| e.to_string())?;
+        // What the owner typed is the account's from here on.
+        if let Some(own) = self.session.mailbox.account(account).filter(|a| a.signs_in_with_password()).map(|a| a.outgoing_own_sign_in) {
+            for (typed, outgoing) in [("password", false), ("smtpPassword", true)] {
+                if let Some(pw) = p.get(typed).and_then(Value::as_str).filter(|_| own || !outgoing) {
+                    self.type_password(account, outgoing, pw.into());
+                }
+            }
+        }
+        let mut request = self.session.run_request(account, by).map_err(|e| e.to_string())?;
         let mut outbox_left = false;
         // A run that only tells the server what changed here, when that is all it was started for.
         request.push_only = self.session.driver.round.push_only_next.remove(&account) && quiet && request.outbox.is_empty();
@@ -5488,24 +5676,22 @@ impl MailApp {
                 let opening = self.session.openings();
                 let rx = self.hand_graph(account, ask)?;
                 self.graph_rx = Some((account, quiet, false, opening, rx));
+                self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
                 return Ok(json!({"pending": "graph", "account": account}));
             }
             // What Graph sent, or couldn't say whether it sent, is not sent again by SMTP.
             let skip: Vec<Id> = p.get("skip").and_then(Value::as_array).map(|ids| ids.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
             request.outbox.retain(|m| !skip.contains(&m.id));
         } else {
-            if let Some(pw) = p.get("password").and_then(Value::as_str) {
-                self.passwords.insert(account, pw.into());
-            } else if !self.passwords.contains_key(&account)
-                && let Some(pw) = self.remembered("password", account)
-            {
-                self.passwords.insert(account, pw);
-            }
-            let Some(password) = self.passwords.get(&account).cloned() else {
+            let Some(password) = self.mail_password(account, by) else {
+                if quiet {
+                    return Err(tl!("The account has to be signed in again.").to_string());
+                }
                 let dialog = dialogs::Dialog::open("password", self, &json!({"account": account}));
                 self.set_dialog(dialog);
                 return Ok(json!({"pending": "password"}));
             };
+            self.passwords.insert(account, password.clone());
             request.password = password;
             // The outgoing server's own sign-in details, when the account has them (#1089).
             let own = self.session.mailbox.account(account).map(|a| (a.outgoing_own_sign_in, a.outgoing_login().to_string()));
@@ -5514,9 +5700,7 @@ impl MailApp {
                 // A run with nothing to send never needs the outgoing server's password: asking
                 // for it there would hold up receiving mail (#1089).
                 if !request.outbox.is_empty() {
-                    if let Some(pw) = p.get("smtpPassword").and_then(Value::as_str) {
-                        self.outgoing_passwords.insert(account, pw.into());
-                    } else if !self.outgoing_passwords.contains_key(&account)
+                    if !self.outgoing_passwords.contains_key(&account)
                         && let Some(pw) = self.remembered("smtp", account)
                     {
                         self.outgoing_passwords.insert(account, pw);
@@ -5549,7 +5733,8 @@ impl MailApp {
         self.sync_outbox_left = outbox_left;
         // (A refusal said by a run whose thread ended before its last piece is not this run's.)
         self.sync_refused = false;
-        self.sync_password = Some(request.password.clone()).filter(|password| !password.is_empty());
+        // (Nor is a run that only sends word of the incoming server's password: nothing to keep.)
+        (self.sync_password, self.sync_password_kept) = (Some(request.password.clone()), request.send_only);
         self.sync_outgoing_password = request
             .smtp_password
             .clone()
@@ -5590,7 +5775,7 @@ impl MailApp {
         use mailcraft_engine::sync_driver::{MailRefusal, MailStart, plan_graph_mail};
         let kept = self.tokens.get(&account).or(self.graph_tokens.get(&account)).map(|t| t.refresh.clone());
         let refresh = mailcraft_engine::sync_driver::refresh_token(kept.as_deref(), self.remembered("refresh", account).map(|r| r.to_string()));
-        let plan = match plan_graph_mail(&self.session, account, quiet, refresh) {
+        let plan = match plan_graph_mail(&mut self.session, account, quiet, refresh) {
             Ok(MailStart::Run(plan)) => *plan,
             // Nobody asked for this run: no page is put in front of the owner.
             Ok(MailStart::Quiet { address }) => return Err(i18n::fmt(tl!("Use Send/Receive to sign in to {address}"), &[("address", &address)])),
@@ -5645,6 +5830,7 @@ impl MailApp {
         self.graph_pieces_taken = 0;
         self.sync_run = Some((account, None, false, quiet));
         self.graph_rx = Some((account, quiet, false, opening, rx));
+        self.note_job_sign_in(crate::jobs::JobKind::Graph, account);
         self.session.sync_status = tl!("Sending and receiving…").to_string();
         Ok(json!({"started": true, "account": account, "graph": true}))
     }
@@ -5753,6 +5939,8 @@ impl MailApp {
             self.ews_refused.clear();
             self.jmap_send_asks.clear();
             self.ews_ask_again = None;
+            self.password_ask_again = None;
+            self.older_passwords.clear();
             self.ews_unreadable.clear();
             self.ews_signed_in.clear();
             self.ews_certificate.clear();
@@ -5820,7 +6008,7 @@ impl MailApp {
         } else {
             // (The outgoing server's own sign-in, #1089, is never needed: a quiet run without its
             // password brings the mail in and leaves the Outbox for the owner's Send/Receive.)
-            self.passwords.contains_key(&account) || self.remembered("password", account).is_some()
+            self.session.quiet_run(account).is_some_and(|by| self.mail_password(account, by).is_some())
         }
     }
 
@@ -5828,6 +6016,13 @@ impl MailApp {
     /// round when the app starts and every few minutes after (the owner's `syncMinutes`). A round
     /// that started by itself skips accounts it would have to ask about.
     fn auto_sync(&mut self) {
+        // What its accounts' servers said before the last restart, once.
+        if self.sign_in_troubles_said != Some(self.session.openings()) {
+            self.sign_in_troubles_said = Some(self.session.openings());
+            for account in self.server_accounts() {
+                self.say_sign_in_troubles(account);
+            }
+        }
         // Something the owner did (a read mark, a move, a message to send) waits while a long run
         // is still bringing mail down: the run is called off, which loses nothing, and the next
         // one tells the server first.
@@ -5887,7 +6082,7 @@ impl MailApp {
             return;
         }
         // An Exchange server account turned down while another question was open: asked now (#971).
-        if self.ask_ews_again() {
+        if self.ask_ews_again() || self.ask_password_again() {
             return;
         }
         self.settle_progress();
@@ -5914,8 +6109,7 @@ impl MailApp {
         if self.secret_read.is_some() {
             return;
         }
-        let round = self.server_accounts();
-        self.session.driver.round.begin_auto_round(&round, now);
+        let round = self.session.begin_auto_round(self.server_accounts(), now);
         if !round.is_empty() {
             self.session.sync_progress.begin(&round);
             self.queue_inbox_passes(&round, true);
@@ -6044,6 +6238,15 @@ impl MailApp {
             }
         };
         self.graph_rx = None;
+        // The owner changed how the account signs in while the job ran (another identity
+        // provider, say): what it renewed is the old sign-in's, never kept under the new one,
+        // whose provider it would be handed to (GHSA-m8gv-9w82-whgj). (Before the Inbox pass and
+        // the shared mailbox take theirs.) A token refused was the old sign-in's too. The rest of
+        // the answer is taken in: it says what was sent, which can't be let go of.
+        if !self.job_sign_in_held(crate::jobs::JobKind::Graph, account) {
+            result.tokens = None;
+            result.token_refused = false;
+        }
         // The Inbox pass is over: the round goes on (#276).
         if self.inbox_run.take() == Some(account) {
             self.graph_pieces_taken = 0;
@@ -6671,10 +6874,11 @@ impl MailApp {
     /// next piece. Only the password the run went with, while it is still the one in memory: one
     /// typed since (in Account Settings, say) has not been tried, and the next run tries it.
     pub(crate) fn keep_accepted_password(&mut self, account: Id) {
-        if self.sync_refused || !self.ui.remember_sign_in {
+        if self.sync_refused || self.sync_password_kept {
             return;
         }
-        if let Some(sent) = self.sync_password.take() {
+        if let Some(sent) = self.sync_password.clone() {
+            self.sync_password_kept = self.ui.remember_sign_in;
             self.keep_password_sent(account, &sent);
         }
     }
@@ -6684,6 +6888,7 @@ impl MailApp {
         if self.outgoing_passwords.get(&account).map(|kept| &**kept) != Some(sent) {
             return;
         }
+        self.older_passwords.remove(&(account, true));
         let Some(a) = self.session.mailbox.account(account).filter(|a| a.outgoing_own_sign_in) else { return };
         let key = Self::secret_key("smtp", a);
         if self.secret_cache.get(&key).map(|kept| &**kept) != Some(sent) {
@@ -6697,6 +6902,7 @@ impl MailApp {
         if self.passwords.get(&account).map(|kept| &**kept) != Some(sent) {
             return;
         }
+        self.older_passwords.remove(&(account, false));
         let Some(key) = self.session.mailbox.account(account).map(|a| Self::secret_key("password", a)) else { return };
         if self.secret_cache.get(&key).map(|kept| &**kept) != Some(sent) {
             self.remember("password", account, sent);
@@ -6774,15 +6980,7 @@ impl MailApp {
             let last = pieces.last().is_some_and(|piece| !piece.partial);
             let downloading = pieces.iter().any(|piece| !piece.folders.is_empty());
             let signed_in = pieces.iter().any(|piece| piece.step.as_ref().is_some_and(|step| step.stage.signed_in()));
-            let refused = pieces.iter().any(|piece| {
-                piece.auth_refused.unwrap_or_else(|| {
-                    piece.errors.iter().any(|e| {
-                        let e = e.to_lowercase();
-                        // Microsoft's word for a token that ran out during the run.
-                        e.contains("sign-in") || e.contains("sign in") || e.contains("accesstokenexpired")
-                    })
-                })
-            });
+            let refused = pieces.iter().any(mailcraft_host::imap::sign_in_refused);
             self.sync_refused |= refused;
             if signed_in {
                 self.keep_accepted_password(account);
@@ -6836,15 +7034,22 @@ impl MailApp {
             // the same Send/Receive, and a second refusal there waits for the next one.)
             let retried = if called_off { self.token_retried.contains(&account) } else { self.token_retried.remove(&account) };
             let totals = std::mem::take(&mut self.sync_totals);
+            // The owner asked for this one, and is asked in turn.
+            if !quiet && self.session.password_question(account).is_some() {
+                let asks = self.password_ask_again.get_or_insert_default();
+                asks.retain(|a| *a != account);
+                asks.push_back(account);
+            }
+            let own_outgoing = self.session.mailbox.account(account).is_some_and(|a| a.outgoing_own_sign_in);
+            let refused = std::mem::take(&mut self.sync_refused);
+            let verdict = mailcraft_host::imap::Verdict::of(refused, &totals, own_outgoing);
             // The outgoing password is kept once that server took it (#1089), even when the run
             // was called off later: a run whose SMTP sign-in never happened proves nothing,
             // whatever the incoming server did. Only for the sign-in the run used: one whose name
             // changed while it was under way is another's (`smtp_key`).
             let smtp_key = self.session.mailbox.account(account).map(|a| Self::secret_key("smtp", a));
-            if totals.smtp_signed_in == Some(true)
-                && totals.smtp_auth_refused != Some(true)
-                && self.ui.remember_sign_in
-                && let Some((key, sent)) = self.sync_outgoing_password.take()
+            if verdict.keep_outgoing
+                && let Some((key, sent)) = self.sync_outgoing_password.clone()
                 && smtp_key.as_ref() == Some(&key)
             {
                 self.keep_outgoing_password_sent(account, &sent);
@@ -6852,33 +7057,23 @@ impl MailApp {
             // A refusal of the outgoing server's own password forgets that one (#1089): only the
             // password that run used, for the sign-in it used; one saved in Account Settings while
             // it was under way is newer and is kept.
-            let outgoing = totals.smtp_auth_refused == Some(true);
-            if outgoing {
-                let same = self.sync_outgoing_password.as_ref().is_some_and(|(key, used)| {
-                    smtp_key.as_ref() == Some(key) && self.outgoing_passwords.get(&account).is_some_and(|held| **held == **used)
-                });
-                if same {
-                    self.outgoing_passwords.remove(&account);
-                    if let (Some(store), Some(key)) = (&self.services.secrets, &smtp_key) {
-                        store.delete(key);
-                        self.secret_cache.remove(key);
-                    }
-                }
+            if verdict.forget_outgoing
+                && let Some((key, used)) = self.sync_outgoing_password.clone()
+                && smtp_key.as_ref() == Some(&key)
+            {
+                self.forget_wrong_password(account, true, &used);
             }
-            // With an outgoing sign-in of its own the run's refusal is the incoming server's
-            // alone (the outgoing one's is `smtp_auth_refused`), so both are forgotten when both
-            // refused; otherwise an outgoing refusal never forgets the account's password.
-            let own_outgoing = self.session.mailbox.account(account).is_some_and(|a| a.outgoing_own_sign_in);
-            let refused = std::mem::take(&mut self.sync_refused);
             if refused {
                 // Forget the password so the next try asks again, and the access token so the
                 // next try renews it (the refresh token stays for that).
-                if !outgoing || own_outgoing {
-                    self.passwords.remove(&account);
-                    if let (Some(store), Some(a)) = (&self.services.secrets, self.session.mailbox.account(account)) {
-                        let key = Self::secret_key("password", a);
-                        store.delete(&key);
-                        self.secret_cache.remove(&key);
+                if verdict.forget {
+                    // (Not one typed while the run was under way, nor for a server named since.)
+                    let same = |outgoing| self.session.same_sign_in_server(account, SignInFor::Round, outgoing);
+                    if same(false)
+                        && (own_outgoing || same(true))
+                        && let Some(used) = self.sync_password.clone()
+                    {
+                        self.forget_wrong_password(account, false, &used);
                     }
                     // (Kept for a run called off to go on after this Send/Receive's one renewal: the
                     // run that goes on uses it rather than renewing a second time, #1844 review.)
@@ -6889,9 +7084,8 @@ impl MailApp {
                     }
                 }
             } else if totals.errors.is_empty() {
-                // It went through: this password is worth remembering, if no piece said so before
-                // (a run called off may have been before it signed in, and proves nothing).
-                if !totals.stopped {
+                // It went through: this password is worth remembering, if no piece said so before.
+                if verdict.keep {
                     self.keep_accepted_password(account);
                 }
                 // And nothing is left of the last run's problems.
@@ -6907,6 +7101,7 @@ impl MailApp {
                     self.keep_sync_problems(account, std::slice::from_ref(&line));
                 }
             }
+            self.say_sign_in_troubles(account);
             let summary = self.sync_summary_said(account, totals.summary_in(i18n::current()));
             self.status(summary);
             self.note_pushed(account);
@@ -7841,12 +8036,16 @@ impl MailApp {
             send_later::undo_bar(self, ui);
             nav::module_bar(self, ui);
             ribbon::show(self, ui);
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| match self.session.view.module {
-                mailcraft_engine::Module::Mail => mail_view::show(self, ui),
-                mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
-                mailcraft_engine::Module::People => people_view::show(self, ui),
-                mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
-            });
+            // The panes keep the ribbon's gap (8) from the window's left and right edges.
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas).inner_margin(egui::Margin::symmetric(8, 0))).show(
+                ui,
+                |ui| match self.session.view.module {
+                    mailcraft_engine::Module::Mail => mail_view::show(self, ui),
+                    mailcraft_engine::Module::Calendar => calendar_view::show(self, ui),
+                    mailcraft_engine::Module::People => people_view::show(self, ui),
+                    mailcraft_engine::Module::Tasks => tasks_view::show(self, ui),
+                },
+            );
         }
         windows::compose_window::back(self, fronted);
         sync_panel::show(self, &ctx);
@@ -8208,7 +8407,9 @@ const MAX_PROBLEM: usize = 600;
 pub(crate) fn refusal_worth_a_box(id: &str, error: &str) -> bool {
     let quiet = ["not available:", "unknown command", "bad parameters:", "nothing "];
     let lower = error.trim_start().to_lowercase();
-    (!id.starts_with("ui.") || id == attachment_open::OPEN_DRAFT) && !error.trim().is_empty() && !quiet.iter().any(|q| lower.starts_with(q))
+    (!id.starts_with("ui.") || [attachment_open::OPEN_DRAFT, attachment_open::OPEN_PICTURE].contains(&id))
+        && !error.trim().is_empty()
+        && !quiet.iter().any(|q| lower.starts_with(q))
 }
 
 fn feedback(id: &str, v: &Value) -> Option<String> {
