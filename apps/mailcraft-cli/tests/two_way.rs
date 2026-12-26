@@ -1077,3 +1077,86 @@ fn an_imap_sent_copy_moved_off_and_back_stays_signed_or_goes_nowhere() {
     assert!(r.server("Sent Items").is_empty());
     assert_eq!(r.smtp.world().delivered.len(), 1);
 }
+
+/// A flag or a read mark undone after it went to the server is taken back there too, and doesn't
+/// come back with the next run; what was changed on the server since stays (#3357).
+#[test]
+fn a_flag_and_a_read_mark_undone_after_they_went_up_are_undone_on_the_server() {
+    let mut r = Rig::new(true, true);
+    r.sync();
+    let inbox = r.folder(FolderKind::Inbox);
+    let (id, uid) = r.s.mailbox.messages_in(inbox).find(|m| m.uid != 0 && !m.read && m.flag == FlagStatus::None).map(|m| (m.id, m.uid)).unwrap();
+    let there = |r: &Rig| {
+        let mut world = r.imap.world();
+        let m = world.mailbox("INBOX").messages.iter().find(|m| m.uid == uid).unwrap();
+        (m.has("\\Seen"), m.has("\\Flagged"))
+    };
+    let here = |r: &Rig| r.s.mailbox.message(id).map(|m| (m.read, m.flag == FlagStatus::Flagged)).unwrap();
+
+    r.run("mail.flag", json!({"id": id}));
+    r.sync();
+    assert_eq!(there(&r), (false, true));
+    r.run("edit.undo", json!({}));
+    assert_eq!((here(&r), r.waiting()), ((false, false), 1), "the undo waits to go up");
+    r.sync();
+    assert_eq!((here(&r), there(&r)), ((false, false), (false, false)));
+    r.run("edit.redo", json!({}));
+    r.sync();
+    assert_eq!((here(&r), there(&r)), ((false, true), (false, true)));
+
+    // Read on another device since: an undo of the flag leaves that alone.
+    r.imap.world().mailbox("INBOX").messages.iter_mut().find(|m| m.uid == uid).unwrap().flags.push_str(" \\Seen");
+    r.sync();
+    assert_eq!(here(&r), (true, true));
+    r.run("edit.undo", json!({}));
+    r.sync();
+    assert_eq!((here(&r), there(&r)), ((true, false), (true, false)));
+
+    r.run("mail.markUnread", json!({"id": id}));
+    r.sync();
+    assert_eq!(there(&r), (false, false));
+    r.run("edit.undo", json!({}));
+    r.sync();
+    assert_eq!((here(&r), there(&r)), ((true, false), (true, false)));
+}
+
+/// The marks a step left alone stay as they are when it is undone: a message read by opening it
+/// since, before any run and after one, and one read and moved elsewhere since (#3357).
+#[test]
+fn undoing_a_flag_leaves_the_read_mark_alone() {
+    let mut r = Rig::new(true, true);
+    r.sync();
+    let archive = r.folder(FolderKind::Archive);
+    let marks = |r: &Rig, id| r.s.mailbox.message(id).map(|m| (m.read, m.flag == FlagStatus::Flagged)).unwrap();
+    for synced in [false, true] {
+        let id = r.titled(if synced { "Two" } else { "Three" });
+        r.run("mail.flag", json!({"id": id}));
+        if synced {
+            r.sync();
+        }
+        // (Opened: read with no step of its own.)
+        r.s.mailbox.message_mut(id).unwrap().read = true;
+        r.run("edit.undo", json!({}));
+        assert_eq!(marks(&r, id), (true, false), "synced: {synced}");
+        r.sync();
+        assert_eq!(marks(&r, id), (true, false), "synced: {synced}");
+    }
+
+    let id = r.titled("Four");
+    r.run("mail.flag", json!({"id": id}));
+    r.sync();
+    // (Moved with no step of its own, so that it is the same message in another place.)
+    r.s.mailbox.move_message(id, archive).unwrap();
+    r.s.mailbox.message_mut(id).unwrap().read = true;
+    r.sync();
+    let there = |r: &Rig| {
+        let mut world = r.imap.world();
+        let m = world.mailbox("Archive").messages.last().unwrap();
+        (m.has("\\Seen"), m.has("\\Flagged"))
+    };
+    assert_eq!((marks(&r, id), there(&r)), ((true, true), (true, true)));
+    r.run("edit.undo", json!({}));
+    r.sync();
+    assert_eq!(r.s.mailbox.message(id).unwrap().folder, archive);
+    assert_eq!((marks(&r, id), there(&r)), ((true, false), (true, false)));
+}

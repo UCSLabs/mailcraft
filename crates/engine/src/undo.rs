@@ -59,6 +59,9 @@ pub(crate) struct Touched {
     /// Of those, the ones it took away: an undo brings back only these, not one a server
     /// removed since ([`imap_back`]).
     removed_messages: BTreeSet<Id>,
+    /// Of those, the ones whose read mark, flag or answered mark it changed, and which of the
+    /// three: undone, only those go back, and the others stay as they are by then.
+    changed_flags: BTreeMap<Id, [bool; 3]>,
     /// The messages whose reminder the change itself changed (#948).
     follow_up_changed: BTreeSet<Id>,
     changed_folders: BTreeSet<Id>,
@@ -230,6 +233,10 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
                 }
                 if a.follow_up != b.follow_up {
                     t.follow_up_changed.insert(id);
+                }
+                let flags = [a.read != b.read, (a.flag, a.flag_due) != (b.flag, b.flag_due), a.answered != b.answered];
+                if flags.contains(&true) {
+                    t.changed_flags.insert(id, flags);
                 }
                 if relevant(b, &g) || relevant(a, &g) {
                     t.messages.insert(id, Some(a.clone()));
@@ -1339,6 +1346,36 @@ fn returned(out: &mut Mailbox, now: &Mailbox) {
     }
 }
 
+/// Of a message's read mark, flag and answered mark, only those the change changed go back: the
+/// others are as they are now (read by opening it since, or flagged elsewhere). And what an IMAP
+/// server last said of them is the server's, not the change's: a mark goes back against what the
+/// server says now, so that one that has gone up is taken back there too at the next run.
+fn flags_back(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet<Id>) {
+    for id in &touched.changed_messages {
+        let (Some(t), Some(c)) = (out.messages.get(id), now.messages.get(id)) else { continue };
+        if relevant(t, g) || relevant(c, g) {
+            continue;
+        }
+        let imap = now.account(c.account).is_some_and(|a| a.kind == AccountKind::Imap);
+        // (Of one that is elsewhere on the server now, `imap_back` sees to it.)
+        let same_place = (t.account, t.folder, t.uid) == (c.account, c.folder, c.uid) && c.uid != 0;
+        let synced = if imap && same_place { c.synced } else { t.synced };
+        let [read, flag, answered] = touched.changed_flags.get(id).copied().unwrap_or_default();
+        let marks = (
+            if read { t.read } else { c.read },
+            if flag { (t.flag, t.flag_due) } else { (c.flag, c.flag_due) },
+            if answered { t.answered } else { c.answered },
+        );
+        if (t.read, (t.flag, t.flag_due), t.answered, t.synced) != (marks.0, marks.1, marks.2, synced)
+            && let Some(t) = out.messages.get_mut(id)
+        {
+            let t = Arc::make_mut(t);
+            (t.read, (t.flag, t.flag_due), t.answered) = marks;
+            t.synced = synced;
+        }
+    }
+}
+
 /// Everything but the Microsoft accounts' mail (the rest of `keep_in_step`'s work) stays as it is
 /// now, but for what the change touched (#605): mail that came down after it, a message the
 /// server took away since, and how far each IMAP folder has been read are not the change's to
@@ -1392,6 +1429,7 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
             (t.gmail_synced, t.gmail_refusals) = (synced, 0);
         }
     }
+    flags_back(out, touched, now, g);
     // Gmail's refusals count against a move waiting, and nothing else.
     for id in &touched.changed_messages {
         if let Some(t) = out.messages.get_mut(id)
