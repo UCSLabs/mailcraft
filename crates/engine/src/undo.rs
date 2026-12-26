@@ -1433,6 +1433,7 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
                 (f.whole, f.server, f.awaiting_listing, f.unlisted, f.unlisted_runs) =
                     (c.whole, c.server.clone(), c.awaiting_listing, c.unlisted, c.unlisted_runs);
                 (f.imap_status, f.theirs) = (c.imap_status, c.theirs);
+                (f.not_here, f.older_there, f.not_opened) = (c.not_here, c.older_there, c.not_opened);
                 kept.push(f);
             }
             (true, None) => kept.push(t),

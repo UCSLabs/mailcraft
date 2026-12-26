@@ -362,9 +362,9 @@ impl MailApp {
         let job = EwsJob { request, secret: secret.into(), cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
         let pieces = self.hand_ews(account, job)?;
         (self.sync_refused, self.sync_password, self.ews_run_trouble, self.ews_run_stopped) = (false, sent, false, false);
+        self.sync_password_kept = false;
         // (An online archive signs in as its owner, #1818.)
         self.sync_signer = self.signer(holder);
-        self.sync_sent = self.sync_password.clone();
         self.ews_run_said = false;
         self.ews_run_follows = follows;
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
@@ -430,11 +430,11 @@ impl MailApp {
                     self.session.end_run_unfinished(account);
                     self.archive_run_ended(account, false, true);
                     let then = self.folder_look_ended(account);
-                    (self.sync_rx, self.sync_password) = (None, None);
+                    self.sync_rx = None;
                     // A piece said the password was turned down before it stopped (#1556): it goes
                     // as at a run's end, and the account is marked, so the next try asks again.
                     if std::mem::take(&mut self.sync_refused) && self.runs_sign_in(self.ews_credential_account(account)) {
-                        let used = self.sync_sent.clone();
+                        let used = self.sync_password.clone();
                         self.ews_password_refused(account, used.as_deref());
                     }
                     self.sync_sign_in_over();
@@ -458,7 +458,7 @@ impl MailApp {
             if opening != self.session.openings() {
                 self.services.sync_cancel.store(true, Ordering::Relaxed);
                 if last {
-                    (self.sync_rx, self.sync_run, self.sync_refused, self.sync_password) = (None, None, false, None);
+                    (self.sync_rx, self.sync_run, self.sync_refused) = (None, None, false);
                     // (Another mailbox: nothing of the folder look is about it any more.)
                     let _ = self.folder_look_ended(account);
                     self.sync_sign_in_over();
@@ -563,7 +563,7 @@ impl MailApp {
                 if !self.runs_sign_in(self.ews_credential_account(account)) {
                     log::info!("ews mail: the sign-in turned down was the one the account had before an edit; nothing forgotten");
                 } else {
-                    let used = self.sync_sent.clone();
+                    let used = self.sync_password.clone();
                     let counts = self.ews_password_refused(account, used.as_deref());
                     // A run the owner asked for asks for the password again at once, rather than only
                     // say it was turned down (#971); a question already open (Add Account's last page,
@@ -598,7 +598,6 @@ impl MailApp {
             if !(restarts && stopped && !trouble) {
                 self.archive_run_ended(account, !trouble && !stopped, said);
             }
-            self.sync_password = None;
             self.sync_sign_in_over();
             self.note_pushed(account);
             if quiet_look {

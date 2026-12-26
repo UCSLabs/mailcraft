@@ -113,6 +113,10 @@ pub struct Imap<S> {
     authenticated: bool,
     /// An actual tagged NO to the last password authentication, excluding service outages.
     password_refused: bool,
+    /// The last password sign-in put the password on the wire.
+    password_sent: bool,
+    /// The last command went out to its end, or was about to.
+    all_sent: bool,
     /// What the mailbox being opened has said about itself so far.
     selected: Selected,
     /// Every `COPYUID` answer since the last copy or move was sent (`None` for one that couldn't
@@ -785,6 +789,8 @@ impl<S: Read + Write> Imap<S> {
             capabilities: None,
             authenticated: false,
             password_refused: false,
+            password_sent: false,
+            all_sent: false,
             selected: Selected::default(),
             copied: Vec::new(),
             appended: Vec::new(),
@@ -835,24 +841,29 @@ impl<S: Read + Write> Imap<S> {
         Ok(self.wire.into_inner())
     }
 
-    /// LOGIN with properly quoted (or literal) strings. A credential refusal becomes
-    /// `ProtoError::Auth`; temporary UNAVAILABLE remains a non-authentication rejection.
+    /// LOGIN with properly quoted (or literal) strings. A refusal of the password itself becomes
+    /// `ProtoError::Auth`; a NO for another reason by its code is `ProtoError::SignInBusy`, and one
+    /// that doesn't say is `ProtoError::NotSignedIn`.
     pub fn login(&mut self, user: &str, password: &str) -> Result<(), ProtoError> {
-        self.password_refused = false;
+        (self.password_refused, self.password_sent) = (false, false);
         if user.contains('\0') || password.contains('\0') {
             return Err(ProtoError::Unsent(said!("the user name or password has a character that can't be sent")));
         }
         // RFC 3501 §6.2.3: a server that says LOGINDISABLED must not be sent a password.
         if self.offers("LOGINDISABLED") {
-            return Err(ProtoError::Unsent(said!("the server doesn't take a password on this connection")));
+            return Err(ProtoError::SignInBusy(said!("the server doesn't take a password on this connection")));
         }
         self.secrets.add(password);
         let command = Command::new("LOGIN").string(user.as_bytes()).string(password.as_bytes()).shown_as("LOGIN ***");
-        let line = self.exchange(command, &mut ignore)?;
+        let answer = self.exchange(command, &mut ignore);
+        // (The password is the last of it: a user name before it may be a literal the server never took.)
+        self.password_sent = self.all_sent;
+        let line = answer?;
         match line.status {
             Status::Ok => self.signed_in(&line),
             Status::No => Err(self.password_refusal(&line)),
-            _ => Err(ProtoError::Rejected(self.refusal(&line))),
+            // (Some say BAD of a wrong password: it was shown, and it wasn't taken.)
+            _ => Err(ProtoError::NotSignedIn(self.refusal(&line))),
         }
     }
 
@@ -1500,6 +1511,7 @@ impl<S: Read + Write> Imap<S> {
 
     /// Send a command and read up to its tagged answer: OK, NO or BAD.
     fn exchange(&mut self, command: Command<'_>, on_data: &mut dyn FnMut(Vec<Value>)) -> Result<StatusLine, ProtoError> {
+        self.all_sent = false;
         if command.unsendable {
             return Err(ProtoError::Protocol(said!("the text has a character that can't be sent")));
         }
@@ -1511,7 +1523,7 @@ impl<S: Read + Write> Imap<S> {
         let mut out = Vec::with_capacity(128);
         out.extend_from_slice(tag.as_bytes());
         out.push(b' ');
-        for part in &command.parts {
+        for (n, part) in command.parts.iter().enumerate() {
             match part {
                 Part::Text(text) => out.extend_from_slice(text),
                 Part::Literal(bytes) => {
@@ -1526,10 +1538,12 @@ impl<S: Read + Write> Imap<S> {
                         Some(line) if line.status == Status::Ok => return Err(ProtoError::Protocol(said!("the server ended the command early"))),
                         Some(refused) => return Ok(refused),
                     }
+                    self.all_sent = n.saturating_add(1) == command.parts.len();
                     self.wire.write(bytes)?;
                 }
             }
         }
+        self.all_sent = true;
         out.extend_from_slice(b"\r\n");
         self.wire.write(&out)?;
         self.wire.flush()?;
@@ -1675,18 +1689,38 @@ impl<S: Read + Write> Imap<S> {
         }
     }
 
-    /// Whether the last password authentication received a tagged refusal from the server.
-    /// Local validation, unsupported mechanisms, protocol errors and temporary service
-    /// unavailability do not count. No error text is inspected by the caller.
+    /// Whether the server judged the password of the last password authentication and refused it.
+    /// Local validation, unsupported mechanisms, protocol errors and a NO that doesn't say it is
+    /// about the password do not count. No error text is inspected by the caller.
     pub fn password_was_refused(&self) -> bool {
         self.password_refused
     }
 
+    /// Whether the last password sign-in put the password on the wire, whatever came back.
+    pub fn password_was_sent(&self) -> bool {
+        self.password_sent
+    }
+
     fn password_refusal(&mut self, line: &StatusLine) -> ProtoError {
-        // RFC 9051 section 7.1: UNAVAILABLE is a temporary authentication backend outage,
-        // not evidence that the saved password is wrong.
-        if line.code == "UNAVAILABLE" {
-            return ProtoError::Rejected(self.refusal(line));
+        // Only the codes of RFC 5530 (RFC 9051 section 7.1) that say the password itself is wrong
+        // or has run out. Any other NO may be said of a good password, which is not to be forgotten
+        // over it (#2804): the owner is told what the server said, and asked for the password only
+        // when the server doesn't name another reason (Exchange, Courier and others give no code).
+        match line.code.as_str() {
+            // (Said before the password went out, it is about something else.)
+            "AUTHENTICATIONFAILED" | "EXPIRED" if self.password_sent => {}
+            "UNAVAILABLE"
+            | "LIMIT"
+            | "INUSE"
+            | "SERVERBUG"
+            | "CLIENTBUG"
+            | "CANNOT"
+            | "OVERQUOTA"
+            | "NOPERM"
+            | "CONTACTADMIN"
+            | "AUTHORIZATIONFAILED"
+            | "PRIVACYREQUIRED" => return ProtoError::SignInBusy(self.refusal(line)),
+            _ => return ProtoError::NotSignedIn(self.refusal(line)),
         }
         self.password_refused = true;
         ProtoError::Auth(self.refusal(line))

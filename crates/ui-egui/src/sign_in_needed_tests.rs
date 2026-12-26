@@ -1173,7 +1173,7 @@ fn a_password_typed_during_a_refused_run_is_kept() {
         assert!(!a.syncing(), "early: {early}");
         assert_eq!(a.passwords.get(&id).map(|p| p.as_str()), Some("new-password"), "early: {early}");
         assert!(needed(&a, id), "early: {early}");
-        assert!(a.sync_signer.is_none() && a.sync_sent.is_none(), "early: {early}");
+        assert!(a.sync_signer.is_none() && a.sync_password.is_none(), "early: {early}");
     }
     // The password the run went with, still the one in memory, is forgotten.
     let mut a = app();
@@ -1191,6 +1191,23 @@ fn a_password_typed_during_a_refused_run_is_kept() {
     tx.send(SyncResult { account: id, email: "avery@mail.example".into(), auth_refused: Some(true), ..Default::default() }).unwrap();
     settle(&mut a);
     assert!(!a.passwords.contains_key(&id) && needed(&a, id));
+}
+
+/// A run that went with an empty password (a script's Send/Receive) and was turned down says nothing
+/// of one typed while it was under way: that one is kept, and nothing is marked (#1556 review).
+#[test]
+fn a_password_typed_during_a_run_that_went_with_an_empty_one_is_kept() {
+    let mut a = app();
+    let held = held_runs(&mut a);
+    let id =
+        a.execute("account.add", json!({"email": "avery@mail.example", "incoming": {"host": "imap.mail.example"}})).unwrap()["id"].as_u64().unwrap();
+    a.execute("ui.sync", json!({"account": id, "password": ""})).unwrap();
+    let tx = held.lock().unwrap().take().unwrap();
+    a.passwords.insert(id, TYPED.into());
+    tx.send(SyncResult { account: id, email: "avery@mail.example".into(), auth_refused: Some(true), ..Default::default() }).unwrap();
+    settle(&mut a);
+    assert!(!a.syncing() && !needed(&a, id));
+    assert_eq!(a.passwords.get(&id).map(|p| p.as_str()), Some(TYPED));
 }
 
 /// A new password given before the server's refusal of the one the run went with came: it hasn't been

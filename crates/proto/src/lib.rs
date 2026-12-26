@@ -45,13 +45,21 @@ pub enum ProtoError {
     Rejected(Text),
     /// The server turned the sign-in down: its answer to the credential, never a check of ours.
     Auth(Text),
-    /// A sign-in that never went to the server: the credential can't be sent as it is, or what the
-    /// server offers leaves no way to send it. Ours, not the server's verdict (#1556 review).
+    /// A sign-in that never went to the server: the credential can't be sent as it is, or it is a
+    /// token and the server offers no way to take it. Ours, not the server's verdict (#1556 review).
+    /// (A server that takes no password is [`ProtoError::SignInBusy`].)
     Unsent(Text),
     /// The server let go of a sign-in part-way through the session, known by what it said and not
     /// by its words: a command answered with the RFC 5530 `AUTHENTICATIONFAILED` code, or a `BYE`
     /// that says the access token ran out (#1556 review). The session can't go on.
     SignInEnded(Text),
+    /// A sign-in with a password that came to nothing without the server saying the password is
+    /// wrong: a plain no, or a reason of its own that may be the password (a policy). It may be
+    /// good, and the owner may have changed it: only the owner knows.
+    NotSignedIn(Text),
+    /// The same for a reason that is not the password, by the server's own word: it is busy, has too
+    /// many connections, or takes no password here. Typing it again changes nothing.
+    SignInBusy(Text),
 }
 
 impl ProtoError {
@@ -61,9 +69,11 @@ impl ProtoError {
             ProtoError::Io(why) => said!("connection problem: {reason}", reason = Arg::said(why.clone())),
             ProtoError::Protocol(why) => said!("unexpected server response: {reason}", reason = Arg::said(why.clone())),
             ProtoError::Rejected(why) => said!("the server said: {reason}", reason = Arg::said(why.clone())),
-            ProtoError::Auth(why) | ProtoError::Unsent(why) | ProtoError::SignInEnded(why) => {
-                said!("sign-in failed: {reason}", reason = Arg::said(why.clone()))
-            }
+            ProtoError::Auth(why)
+            | ProtoError::Unsent(why)
+            | ProtoError::SignInEnded(why)
+            | ProtoError::NotSignedIn(why)
+            | ProtoError::SignInBusy(why) => said!("sign-in failed: {reason}", reason = Arg::said(why.clone())),
         }
     }
 
@@ -74,6 +84,17 @@ impl ProtoError {
         matches!(self, ProtoError::Auth(why) if why.template == oauthbearer::scope_missing_said().template)
     }
 
+    /// What a sign-in that ended with this error came to once the password was `sent`: anything but
+    /// a yes is a sign-in turned away. A connection that was cut off there may be the network's
+    /// doing, so nobody is asked for the password; it waits all the same before it is shown again.
+    pub fn after_password(self, sent: bool) -> ProtoError {
+        match self {
+            ProtoError::Io(why) if sent => ProtoError::SignInBusy(why),
+            ProtoError::Protocol(why) | ProtoError::Rejected(why) if sent => ProtoError::NotSignedIn(why),
+            other => other,
+        }
+    }
+
     /// Why, without the kind of trouble before it.
     pub fn reason(&self) -> &Text {
         match self {
@@ -82,7 +103,9 @@ impl ProtoError {
             | ProtoError::Rejected(why)
             | ProtoError::Auth(why)
             | ProtoError::Unsent(why)
-            | ProtoError::SignInEnded(why) => why,
+            | ProtoError::SignInEnded(why)
+            | ProtoError::NotSignedIn(why)
+            | ProtoError::SignInBusy(why) => why,
         }
     }
 }

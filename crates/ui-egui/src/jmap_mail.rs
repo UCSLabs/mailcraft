@@ -200,7 +200,7 @@ impl MailApp {
         self.sync_refused = false;
         self.sync_signer = self.signer(account);
         // (Empty when the host holds the credential: nothing of ours to forget.)
-        self.sync_sent = Some(secret_sent).filter(|sent| !sent.is_empty());
+        self.sync_password = Some(secret_sent).filter(|sent| !sent.is_empty());
         // (Something made here while the run is under way calls it off to go up first, as a Microsoft account's does.)
         self.sync_run = Some((account, Some(self.waiting_to_go(account)), false, quiet));
         self.jmap_made = 0;
@@ -258,7 +258,7 @@ impl MailApp {
                     // (A piece that said the sign-in was turned down still counts: as at the end
                     // of a run, the account is marked and the secret asked for again.)
                     if std::mem::take(&mut self.sync_refused) && self.runs_sign_in(account) {
-                        let used = self.sync_sent.clone();
+                        let used = self.sync_password.clone();
                         self.jmap_secret_refused(account, used.as_deref());
                     }
                     self.sync_sign_in_over();
@@ -329,7 +329,7 @@ impl MailApp {
             let ours = self.runs_sign_in(account);
             if std::mem::take(&mut self.sync_refused) {
                 if ours {
-                    let used = self.sync_sent.clone();
+                    let used = self.sync_password.clone();
                     self.jmap_secret_refused(account, used.as_deref());
                 }
             } else {

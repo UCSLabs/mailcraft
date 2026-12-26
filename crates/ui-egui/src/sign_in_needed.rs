@@ -85,7 +85,7 @@ impl MailApp {
     /// The run in flight (IMAP, JMAP or Exchange) is over: who it signed in as and the password it
     /// went with are let go of, so that nothing after it reads them as its own (#1556 review).
     pub(crate) fn sync_sign_in_over(&mut self) {
-        (self.sync_signer, self.sync_sent) = (None, None);
+        (self.sync_signer, self.sync_password) = (None, None);
     }
 
     /// Whether the owner typed another password for `account` since `used`, the one a run went with.
