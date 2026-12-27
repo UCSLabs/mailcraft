@@ -4540,26 +4540,29 @@ impl crate::http::HttpExchange for ById {
 
 /// An item refused in one calendar, also when asked for by itself, doesn't keep the removals of the
 /// next calendar from being confirmed; within one read no more is asked so once a batch's failed
-/// rows were all refused (CodeRabbit on #3243).
+/// rows were all refused (CodeRabbit on #3243), but for those asked about by name (#3093 review).
 #[test]
 fn an_item_refused_in_one_calendar_leaves_the_next_its_confirmations() {
     let client = calendar_client();
     let server = ById(Mutex::default());
     let mut run = directory_run(&client, &server);
-    let mut read = |ids: &[String]| {
+    let mut read = |ids: &[String], by_name: &[String]| {
         let (mut changed, mut answered, mut said_gone) = (Vec::new(), BTreeSet::new(), BTreeSet::new());
         let mut room = EventsRoom::new();
-        let expected = ids.iter().cloned().collect();
-        let read = run.read_whole(ids, &mut room, ids, &expected, &mut changed, &|_| true, &mut answered, &mut said_gone);
+        let expected = by_name.iter().cloned().collect();
+        let read = run.read_whole(ids, &mut room, by_name, &expected, &mut changed, &|_| true, &mut answered, &mut said_gone);
         let Some(Ok((events, whole, gone))) = crate::standin::block_on(read) else { panic!("the read didn't answer") };
         (events.len(), whole, gone)
     };
-    assert_eq!(read(&["ok-1".to_owned(), "refused-1".to_owned()]), (1, false, Vec::new()));
+    let refused = ["ok-1".to_owned(), "refused-1".to_owned()];
+    assert_eq!(read(&refused, &refused), (1, false, Vec::new()));
     let removed = ["gone-1".to_owned(), "gone-2".to_owned()];
-    assert_eq!(read(&removed), (0, true, removed.to_vec()), "both are confirmed one by one");
+    assert_eq!(read(&removed, &removed), (0, true, removed.to_vec()), "both are confirmed one by one");
     // (More than one batch, the first with one refused, the second with a removal to confirm.)
     let mut many: Vec<String> = (0..directory::GET_BATCH - 1).map(|n| format!("ok-{n}")).collect();
     many.extend(["refused-1", "gone-1", "gone-2"].map(str::to_owned));
-    assert_eq!(read(&many), (directory::GET_BATCH - 1, false, Vec::new()));
-    assert_eq!(*server.0.lock().unwrap(), [2, 1, 2, 1, 1, directory::GET_BATCH, 1, 2], "how many items each request asked for");
+    assert_eq!(read(&many, &removed), (directory::GET_BATCH - 1, false, removed.to_vec()), "asked about by name");
+    assert_eq!(read(&many, &[]), (directory::GET_BATCH - 1, false, Vec::new()), "listed");
+    let batch = directory::GET_BATCH;
+    assert_eq!(*server.0.lock().unwrap(), [2, 1, 2, 1, 1, batch, 1, 2, 1, 1, batch, 1, 2], "how many items each request asked for");
 }
