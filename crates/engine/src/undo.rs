@@ -73,6 +73,9 @@ pub(crate) struct Touched {
     pending_removed: HashSet<String>,
     /// What the change did to each account's own list of categories (#661).
     categories: BTreeMap<Id, CategoryStep>,
+    /// The categories of the list the other accounts share that it made, changed or took away, by
+    /// [`mailcraft_model::category_key`] (#2171).
+    shared_categories: BTreeSet<String>,
     /// What the changes the step added or took away were while they waited for their copy.
     waiting: HashSet<String>,
     /// The Public keys it imported, removed or changed (#30): an undo puts back only those.
@@ -356,6 +359,10 @@ pub(crate) fn touched(before: &Mailbox, after: &Mailbox) -> Touched {
     let (was, is) = (calendars(before), calendars(after));
     t.changed_calendars = was.keys().chain(is.keys()).filter(|id| was.get(id) != is.get(id)).copied().collect();
     t.categories = touched_categories(before, after);
+    if before.categories != after.categories {
+        let (was, is) = (by_key(&before.categories), by_key(&after.categories));
+        t.shared_categories = was.keys().chain(is.keys()).filter(|k| was.get(*k) != is.get(*k)).cloned().collect();
+    }
     t.keys = after.public_keys.differences(&before.public_keys);
     t
 }
@@ -599,6 +606,7 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
     dav_stay(&mut out, touched, now);
     events_stay(&mut out, touched, now);
     subscribed_stay(&mut out, now);
+    shared_categories_stay(&mut out, touched, now);
     // A message handed to a server to be sent (AU3-26) is the run's until its answer comes: undo
     // and redo leave it as it is now, or its mark would be lost and it could be sent twice (#950).
     for m in now.messages.values().filter(|m| m.sending) {
@@ -1060,6 +1068,52 @@ fn by_events<T: Clone>(then: Vec<T>, now: &[T], event: impl Fn(&T) -> Id, mine: 
     }
     out.extend(theirs.cloned());
     out
+}
+
+/// A category that came onto the list the accounts share since the change, given by a rule to mail
+/// that arrived meanwhile, stays on it (#2171): only what the change itself did to the list goes
+/// back. A name the change put there that a rule gave such mail too stays, in grey, as that rule
+/// would have listed it.
+fn shared_categories_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
+    if out.categories == now.categories {
+        return;
+    }
+    let mut have: HashSet<String> = out.categories.iter().map(|c| category_key(&c.name)).collect();
+    for c in &now.categories {
+        let key = category_key(&c.name);
+        if out.categories.len() >= mailcraft_model::MAX_CATEGORIES || have.contains(&key) {
+            continue;
+        }
+        let color = if !touched.shared_categories.contains(&key) {
+            c.color
+        } else if given_by_a_rule_since(out, touched, now, &c.name) {
+            mailcraft_model::GREY_CATEGORY
+        } else {
+            continue;
+        };
+        have.insert(key);
+        out.categories.push(mailcraft_model::Category { name: c.name.clone(), color });
+    }
+}
+
+/// Whether a rule here gave the category `name` to mail that uses the shared list since the
+/// change: mail the change didn't touch, which hadn't the category before it (in `out`), and which
+/// a rule that gives it is for.
+fn given_by_a_rule_since(out: &Mailbox, touched: &Touched, now: &Mailbox, name: &str) -> bool {
+    let gives = |action: &mailcraft_model::Action| matches!(action, mailcraft_model::Action::Categorize(n) if same_category(n, name));
+    let accounts: BTreeSet<Id> = now
+        .accounts
+        .iter()
+        .map(|a| a.id)
+        .filter(|a| now.category_list_owner(*a).is_none() && now.rules.iter().any(|r| r.is_for(*a) && r.actions.iter().any(gives)))
+        .collect();
+    !accounts.is_empty()
+        && now.messages.values().any(|m| {
+            accounts.contains(&m.account)
+                && !touched.changed_messages.contains(&m.id)
+                && m.has_category(name)
+                && !out.message(m.id).is_some_and(|was| was.has_category(name))
+        })
 }
 
 /// Each account's list of categories in `out` with what reads have done to it since kept, and

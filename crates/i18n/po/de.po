@@ -6353,6 +6353,12 @@ msgid "Edit task"
 msgstr "Aufgabe bearbeiten"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Edit the original message in replies and forwards as part of my text"
+msgstr "Ursprüngliche Nachricht in Antworten und Weiterleitungen als Teil meines Textes bearbeiten"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Edit this rule"
@@ -6992,6 +6998,12 @@ msgstr "Dateien von einer Änderung der Verschlüsselung liegen noch neben dem P
 #, fuzzy
 msgid "Files from a change of the mailbox's encryption are still beside it: see File › Info."
 msgstr "Dateien von einer Änderung der Verschlüsselung liegen noch neben dem Postfach: siehe Datei › Informationen."
+
+#. interface
+#: crates/ui-egui/src/attached_files.rs
+#, fuzzy
+msgid "Files in This Message"
+msgstr "Dateien in dieser Nachricht"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -9581,6 +9593,12 @@ msgstr "MailCraft für E-Mails und Erinnerungen weiterlaufen lassen, wenn Sie da
 #, fuzzy
 msgid "Keep Rule on Server"
 msgstr "Regel auf dem Server speichern"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Keep Style"
+msgstr "Stil beibehalten"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -13998,7 +14016,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "Nur Sie legen im Fenster fest, wie dieses Konto signiert"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 msgid "Open"
 msgstr "Öffnen"
 
@@ -14124,7 +14142,7 @@ msgid "Open Shared Calendar…"
 msgstr "Freigegebenen Kalender öffnen…"
 
 #. interface
-#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Open With…"
 msgstr "Öffnen mit…"
@@ -14784,6 +14802,18 @@ msgstr "Füge den HTML-Code der Signatur ein oder schreibe ihn"
 #, fuzzy
 msgid "Paste takes no parameters: it puts what was copied or cut where a time is picked"
 msgstr "Einfügen nimmt keine Parameter an: Es fügt das Kopierte oder Ausgeschnittene dort ein, wo eine Zeit gewählt ist"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Pasted Look"
+msgstr "Aussehen des Eingefügten"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Pasted text has a look of its own."
+msgstr "Der eingefügte Text hat ein eigenes Aussehen."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -15927,6 +15957,12 @@ msgid "Remove Sign-ins"
 msgstr "Anmeldungen entfernen"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Style"
+msgstr "Stil entfernen"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Remove Them"
@@ -16759,6 +16795,12 @@ msgstr "Alle Anlagen speichern"
 msgid "Save All Attachments…"
 msgstr "Alle Anlagen speichern…"
 
+#. interface
+#: crates/ui-egui/src/attached_files.rs
+#, fuzzy
+msgid "Save All Files in This Message…"
+msgstr "Alle Dateien in dieser Nachricht speichern…"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -16766,7 +16808,7 @@ msgid "Save As"
 msgstr "Speichern unter"
 
 #. interface
-#: crates/ui-egui/src/opened_message.rs crates/ui-egui/src/reading.rs
+#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/opened_message.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Save As…"
 msgstr "Speichern unter…"
@@ -20335,6 +20377,12 @@ msgid "The approval didn't go through."
 msgstr "Die Genehmigung ist nicht durchgegangen."
 
 #. interface
+#: crates/ui-egui/src/attached_files.rs
+#, fuzzy
+msgid "The attached message has no files"
+msgstr "Die angehängte Nachricht enthält keine Dateien"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 msgid "The attachment preview could not be opened."
 msgstr "Die Anlagenvorschau konnte nicht geöffnet werden."
@@ -21365,7 +21413,7 @@ msgid "The message for your administrator could not be made."
 msgstr "Die Nachricht für Ihren Administrator konnte nicht erstellt werden."
 
 #. interface, what a command says
-#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/attached_files.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "The message has more parts than MailCraft reads: some files may be missing."
 msgstr "Die Nachricht hat mehr Teile, als MailCraft liest: einige Dateien fehlen möglicherweise."
@@ -26539,6 +26587,12 @@ msgid "a picture is at most {mb} MB"
 msgstr "Ein Bild ist höchstens {mb} MB groß"
 
 #. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a picture of the original would be left out"
+msgstr "ein Bild der ursprünglichen Nachricht würde ausgelassen"
+
+#. what a command says
 #: crates/engine/src/cmd/react.rs
 #, fuzzy
 msgid "a reaction can't be sent to a draft or to mail you wrote"
@@ -26864,6 +26918,12 @@ msgstr "eingetroffen {date}"
 msgid "at most 200 messages can be forwarded together"
 msgstr "höchstens 200 Nachrichten können zusammen weitergeleitet werden"
 
+#. what a command says
+#: crates/engine/src/cmd/attached.rs
+#, fuzzy
+msgid "attachment {index} isn't an attached message"
+msgstr "Anlage {index} ist keine angehängte Nachricht"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -27028,6 +27088,14 @@ msgstr "Tag"
 #, fuzzy
 msgid "delete it"
 msgstr "löschen"
+
+#. what a command says
+#: crates/engine/src/agent.rs
+#, fuzzy
+msgid "delete the folder {folder} and the {n} message in it and request a recoverable deletion on Exchange"
+msgid_plural "delete the folder {folder} and the {n} messages in it and request a recoverable deletion on Exchange"
+msgstr[0] "den Ordner {folder} und die {n} darin enthaltene Nachricht löschen und auf Exchange eine wiederherstellbare Löschung anfordern"
+msgstr[1] "den Ordner {folder} und die {n} darin enthaltenen Nachrichten löschen und auf Exchange eine wiederherstellbare Löschung anfordern"
 
 #. interface
 #: crates/ui-egui/src/compose_window.rs
@@ -27632,6 +27700,14 @@ msgstr "nach {folder} verschieben"
 msgid "move it to {folder} - {who}"
 msgstr "nach {folder} - {who} verschieben"
 
+#. what a command says
+#: crates/engine/src/agent.rs
+#, fuzzy
+msgid "move the folder {folder} and the {n} message in it to Deleted Items"
+msgid_plural "move the folder {folder} and the {n} messages in it to Deleted Items"
+msgstr[0] "den Ordner {folder} und die {n} darin enthaltene Nachricht nach „Gelöschte Elemente“ verschieben"
+msgstr[1] "den Ordner {folder} und die {n} darin enthaltenen Nachrichten nach „Gelöschte Elemente“ verschieben"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -27876,7 +27952,7 @@ msgid "no message is being written"
 msgstr "es wird keine Nachricht geschrieben"
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/attached.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "no message with id {id}"
 msgstr "keine Nachricht mit der ID {id}"
@@ -28091,6 +28167,12 @@ msgstr "nichts rückgängig zu machen"
 msgid "nothing to undo in the message"
 msgstr "in der Nachricht ist nichts rückgängig zu machen"
 
+#. why a command can't run
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "nothing was pasted with a look of its own"
+msgstr "es wurde nichts mit eigenem Aussehen eingefügt"
+
 #. interface
 #: crates/ui-egui/src/reminders.rs
 #, fuzzy
@@ -28203,6 +28285,14 @@ msgstr "Besitzer"
 #, fuzzy
 msgid "past"
 msgstr "past"
+
+#. what a command says
+#: crates/engine/src/agent.rs
+#, fuzzy
+msgid "permanently delete the folder {folder} and the {n} message in it"
+msgid_plural "permanently delete the folder {folder} and the {n} messages in it"
+msgstr[0] "den Ordner {folder} und die {n} darin enthaltene Nachricht endgültig löschen"
+msgstr[1] "den Ordner {folder} und die {n} darin enthaltenen Nachrichten endgültig löschen"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -28808,6 +28898,24 @@ msgid "the app's own code failed"
 msgstr "der Code der App selbst ist fehlgeschlagen"
 
 #. what a command says
+#: crates/engine/src/cmd/attached.rs crates/engine/src/cmd/save_all.rs
+#, fuzzy
+msgid "the attached message has no file {inner}"
+msgstr "die angehängte Nachricht hat keine Datei {inner}"
+
+#. what a command says
+#: crates/engine/src/cmd/save_all.rs
+#, fuzzy
+msgid "the attached message has no files to save"
+msgstr "die angehängte Nachricht enthält keine Dateien zum Speichern"
+
+#. what a command says
+#: crates/engine/src/cmd/attached.rs
+#, fuzzy
+msgid "the attached message is larger than {mb} MB"
+msgstr "die angehängte Nachricht ist größer als {mb} MB"
+
+#. what a command says
 #: crates/mobile/src/attachments.rs
 #, fuzzy
 msgid "the attachment could not be read"
@@ -29361,7 +29469,7 @@ msgid "the message has no HTML signature"
 msgstr "die Nachricht hat keine HTML-Signatur"
 
 #. what a command says
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attached.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "the message has no attachment {index}"
 msgstr "die Nachricht hat keine Anlage {index}"
@@ -29389,8 +29497,8 @@ msgstr "Die Nachricht enthält kein solches Bild"
 msgid "the message has too many recipients"
 msgstr "Die Nachricht hat zu viele Empfänger"
 
-#. why a command can't run
-#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
 msgid "the message is plain text; switch it to HTML first"
 msgstr "die Nachricht ist Nur-Text; stellen Sie sie zuerst auf HTML um"
@@ -29406,6 +29514,12 @@ msgstr "die Nachricht ist nicht verschlüsselt"
 #, fuzzy
 msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
 msgstr "die Nachricht wartet darauf, erneut von ihrem Server heruntergeladen zu werden; eine Anlage kann entfernt werden, sobald sie angekommen ist"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "die Nachricht wurde bereits bearbeitet"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -29856,6 +29970,12 @@ msgstr "der Server bietet nur ältere Verschlüsselungsverfahren (CBC-Suites) an
 #, fuzzy
 msgid "the server refused the connection"
 msgstr "Der Server hat die Verbindung abgelehnt"
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+#, fuzzy
+msgid "the server refused the {protocol} command {command}: {reason}"
+msgstr "Der Server hat den {protocol}-Befehl {command} abgelehnt: {reason}"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs

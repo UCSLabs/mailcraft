@@ -470,8 +470,9 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
 - **An Offline Address Book is a server's file, read as hostile** (#1393). People's Address Book
   downloads an Exchange server account's whole address list when it is first shown in a run (and
   a day later, when its table of contents names another generation than the one held): Autodiscover at the host of the account's own Exchange Web Services address
-  for `OABUrl`, which is taken only when it names that same host (so the sign-in goes nowhere
-  else), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
+  for `OABUrl`, taken when it names that same host, else for its path alone, asked for on that same
+  host (#3216; either way the sign-in goes nowhere else, and a 401 after Autodiscover took it is
+  about the address book: the password is kept), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
   digits, `.`, `-` and `_` alone), and the full file of version 4, at most 16 MB, unpacked to at most 256 MB with at most 128 MB of its values kept while it is read
   (each value counting 48 bytes more for what it costs in memory, so that millions of empty ones
   are held too; at most 6.4 million values, 32 for each person of the 200,000 kept; a schema that
