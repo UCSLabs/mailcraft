@@ -383,7 +383,7 @@ fn folders_of(s: &Session, here: Vec<Id>, scope: Scope) -> (bool, HashSet<Id>) {
     let hidden = |account: Option<Id>| -> HashSet<Id> {
         mb.folders
             .iter()
-            .filter(|f| account.is_none_or(|a| f.account == a) && matches!(f.kind, FolderKind::Deleted | FolderKind::Junk))
+            .filter(|f| account.is_none_or(|a| f.account == a) && (f.is_bin() || f.kind == FolderKind::Junk))
             .flat_map(|f| mb.subtree(f.id))
             .collect()
     };

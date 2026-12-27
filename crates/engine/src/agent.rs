@@ -2135,11 +2135,7 @@ fn rules_onto_another_server(s: &Session, id: &str, params: &Value) -> bool {
 
 /// Deleting this message removes it (it is in Deleted Items, or its account has none).
 fn deletes_for_good(mb: &Mailbox, id: Id) -> bool {
-    let Some(m) = mb.message(id) else { return false };
-    match mb.folder_of_kind(m.account, FolderKind::Deleted) {
-        Some(d) => mb.subtree(d).contains(&m.folder),
-        None => true,
-    }
+    mb.message(id).is_some_and(|m| mb.goes_for_good(m))
 }
 
 /// What the gate says about one call.

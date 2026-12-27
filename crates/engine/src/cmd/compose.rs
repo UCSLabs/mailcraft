@@ -972,19 +972,22 @@ fn reply(s: &mut Session, v: &Value) -> CmdResult {
 /// account without one, stays where it is: this never deletes for good.
 fn reply_and_delete(s: &mut Session, v: &Value) -> CmdResult {
     let id = p::message_strict(v)?.or(s.reading()).ok_or_else(|| fail("select a message first"))?;
+    // Where it goes: one that can't be deleted from a shared mailbox (#1660) is said before the
+    // reply is begun too.
+    let bin = match s.mailbox.message(id) {
+        Some(m) if !s.mailbox.goes_for_good(m) => s.mailbox.bin_for(m.account, m.folder)?,
+        _ => None,
+    };
     // Mail a JMAP account's server has goes to Deleted Items only when the server has that folder
     // too: said before the reply is begun, not after.
     if s.mailbox.has_jmap_account()
-        && let Some(m) = s.mailbox.message(id)
-        && let Some(bin) = s.mailbox.folder_of_kind(m.account, FolderKind::Deleted).filter(|bin| !s.mailbox.subtree(*bin).contains(&m.folder))
+        && let Some(bin) = bin
         && s.mailbox.stays_out_of(id, bin)
     {
         return Err(fail(mailcraft_model::ONLY_SERVER_FOLDERS));
     }
     let before = s.rows();
     let mut out = respond(s, &with_window(id, v), ComposeMode::Reply)?;
-    let m = s.mailbox.message(id).ok_or_else(|| failed!("no message with id {id}", id))?;
-    let bin = s.mailbox.folder_of_kind(m.account, FolderKind::Deleted).filter(|bin| !s.mailbox.subtree(*bin).contains(&m.folder));
     let deleted = match bin {
         Some(bin) => {
             s.mailbox.move_message(id, bin)?;

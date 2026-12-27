@@ -11083,6 +11083,11 @@ msgstr "MailCraft אינו יכול לפתוח את {name} בגלל סוג הק�
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
 msgstr "MailCraft עדיין אינו יכול להיכנס לשרת זה בשיטה זו (הוא דורש Kerberos). יש לבדוק מול מנהל המערכת אם השרת מקבל שם משתמש וסיסמה דרך חיבור מוצפן."
 
+#. what a command says
+#: crates/model/src/shared_folders.rs
+msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -32236,6 +32241,11 @@ msgstr "לסדרה זו יש יותר מדי ימים מבוטלים"
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "לסדרה זו יש יותר מדי ימים שעברו שינוי"
+
+#. what a command says
+#: crates/model/src/shared_folders.rs
+msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/signature.rs

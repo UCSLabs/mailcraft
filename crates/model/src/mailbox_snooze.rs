@@ -272,7 +272,7 @@ impl Mailbox {
         let mut at = Some(id);
         for _ in 0..=crate::MAX_FOLDER_DEPTH {
             let Some(f) = at.and_then(|id| self.folder(id)) else { return true };
-            if matches!(f.kind, FolderKind::Deleted | FolderKind::Drafts | FolderKind::Outbox) || self.is_send_queue(f.id) {
+            if f.is_bin() || matches!(f.kind, FolderKind::Drafts | FolderKind::Outbox) || self.is_send_queue(f.id) {
                 return false;
             }
             at = f.parent;
@@ -280,13 +280,13 @@ impl Mailbox {
         false
     }
 
-    /// Whether the folder `id` is Deleted Items or lies under it (a folder the owner deleted goes
+    /// Whether the folder `id` is Deleted Items (a shared mailbox's too) or lies under it (a folder the owner deleted goes
     /// there as it is).
     pub(super) fn is_in_deleted(&self, id: Id) -> bool {
         let mut at = Some(id);
         for _ in 0..=crate::MAX_FOLDER_DEPTH {
             let Some(f) = at.and_then(|id| self.folder(id)) else { return false };
-            if f.kind == FolderKind::Deleted {
+            if f.is_bin() {
                 return true;
             }
             at = f.parent;

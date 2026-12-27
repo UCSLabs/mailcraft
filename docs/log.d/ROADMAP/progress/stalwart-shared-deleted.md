@@ -1,0 +1,1 @@
+| 2026-12-23 | #1660: mail deleted in a mailbox shared over IMAP goes into its own Deleted Items (`Mailbox::bin_for`), by the key, the ribbon, a rule, Reply and Delete, emptying a folder or a drop on the account's own Deleted Items; never into the account's own instead, nor for good: refused in words when there is none |

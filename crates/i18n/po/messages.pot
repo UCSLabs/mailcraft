@@ -9198,6 +9198,11 @@ msgstr ""
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
 msgstr ""
 
+#. what a command says
+#: crates/model/src/shared_folders.rs
+msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 msgid "MailCraft carries the software below. The Rust libraries of its core are listed with their versions in the source repository."
@@ -26771,6 +26776,11 @@ msgstr ""
 #. what a command says
 #: crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/calendar/selection.rs
 msgid "this series has too many changed days"
+msgstr ""
+
+#. what a command says
+#: crates/model/src/shared_folders.rs
+msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
 msgstr ""
 
 #. what a command says

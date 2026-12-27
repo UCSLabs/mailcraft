@@ -195,7 +195,7 @@ fn arrived_for(mb: &Mailbox, waiting: &[&Message], oldest: Id) -> Vec<Id> {
         }
     }
     // Looked up once: a run may bring thousands of messages.
-    let kinds: HashMap<Id, FolderKind> = mb.folders.iter().map(|f| (f.id, f.kind)).collect();
+    let kinds: HashMap<Id, FolderKind> = mb.folders.iter().map(|f| (f.id, if f.is_bin() { FolderKind::Deleted } else { f.kind })).collect();
     let snoozed: HashMap<Id, Option<Id>> = mb.accounts.iter().map(|a| (a.id, mb.snoozed_folder(a.id))).collect();
     let emails: HashMap<Id, &str> = mb.accounts.iter().map(|a| (a.id, a.email.trim())).collect();
     let after_id = |id: Id| mb.message(id).and_then(|m| m.snooze).map_or(Id::MAX, |z| z.after_id);

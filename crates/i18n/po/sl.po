@@ -11130,6 +11130,11 @@ msgstr "MailCraft ne more odpreti {name} zaradi vrste datoteke."
 msgid "MailCraft can't sign in to this server this way yet (it wants Kerberos). Ask your administrator whether it can take a user name and password over an encrypted connection."
 msgstr "MailCraft se v ta strežnik tako še ne more prijaviti (zahteva Kerberos). Skrbnika vprašajte, ali lahko sprejme uporabniško ime in geslo prek šifrirane povezave."
 
+#. what a command says
+#: crates/model/src/shared_folders.rs
+msgid "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive"
+msgstr ""
+
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AboutPages.kt
 #, fuzzy
@@ -32375,6 +32380,11 @@ msgstr "ta serija ima preveč preklicanih dni"
 #, fuzzy
 msgid "this series has too many changed days"
 msgstr "ta serija ima preveč spremenjenih dni"
+
+#. what a command says
+#: crates/model/src/shared_folders.rs
+msgid "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is"
+msgstr ""
 
 #. what a command says
 #: crates/model/src/signature.rs

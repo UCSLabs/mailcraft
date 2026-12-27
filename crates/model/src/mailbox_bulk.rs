@@ -82,8 +82,8 @@ impl Mailbox {
         done
     }
 
-    /// [`Mailbox::delete_message`] for each of `ids`: each goes to its account's Deleted Items, or
-    /// for good when it is in that folder already (or under it, or the account has none). Answers
+    /// [`Mailbox::delete_message`] for each of `ids`: each goes to its account's Deleted Items (a
+    /// shared mailbox's own, [`Mailbox::bin_for`]: none goes when one of them can't), or for good when it is in that folder already (or under it, or the account has none). Answers
     /// how many went for good. A message named twice is deleted once (not moved and then removed
     /// for good). The messages that move are moved first, then the others are removed.
     pub fn delete_messages(&mut self, ids: &[Id]) -> Result<usize, ModelError> {
@@ -102,18 +102,23 @@ impl Mailbox {
     /// What deleting `ids` does: the messages that move, each with its account's Deleted Items, and
     /// those that are removed for good.
     fn sort_deletes(&self, ids: &[Id]) -> Result<(Vec<(Id, Id)>, Vec<Id>), ModelError> {
-        // Each account's Deleted Items and the folders under it, looked for once.
-        let mut bins: HashMap<Id, Option<(Id, HashSet<Id>)>> = HashMap::new();
+        // Where what is deleted in each folder goes, looked for once: `None` for good.
+        let mut bins: HashMap<(Id, Id), Option<Id>> = HashMap::new();
         let mut moves = Vec::new();
         let mut removals = Vec::new();
         for id in distinct(ids) {
             let (account, folder) = self.message(id).map(|m| (m.account, m.folder)).ok_or(not_found("message", id))?;
-            let bin = bins
-                .entry(account)
-                .or_insert_with(|| self.folder_of_kind(account, FolderKind::Deleted).map(|d| (d, self.subtree(d).into_iter().collect())));
+            let bin = match bins.get(&(account, folder)) {
+                Some(bin) => *bin,
+                None => {
+                    let bin = self.bin_for(account, folder)?.filter(|bin| !self.lies_in(folder, *bin));
+                    bins.insert((account, folder), bin);
+                    bin
+                }
+            };
             match bin {
-                Some((d, under)) if !under.contains(&folder) => moves.push((id, *d)),
-                _ => removals.push(id),
+                Some(bin) => moves.push((id, bin)),
+                None => removals.push(id),
             }
         }
         Ok((moves, removals))

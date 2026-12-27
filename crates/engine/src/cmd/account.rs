@@ -3246,7 +3246,7 @@ fn move_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, moved:
                 }
             } else if moved.gone
                 && let Some(m) = mb.message(message).filter(|m| m.account == account)
-                && mb.folder(m.folder).is_some_and(|f| f.kind != FolderKind::Deleted)
+                && mb.folder(m.folder).is_some_and(|f| !f.is_bin())
             {
                 // Its copy can't be waited for: kept here at once, as in [`keep_vanished`].
                 counts.vanished.push(m.subject.clone());
@@ -3861,7 +3861,7 @@ fn keep_vanished(mb: &mut Mailbox, on_server: &OnServer, folder: Id, counts: &mu
     if gone.is_empty() {
         return;
     }
-    let deleted = mb.folder(folder).is_some_and(|f| f.kind == FolderKind::Deleted);
+    let deleted = mb.folder(folder).is_some_and(Folder::is_bin);
     let came: HashSet<String> =
         mb.messages.values().filter(|m| m.folder == folder && m.uid != 0 && !m.message_id.is_empty()).map(|m| m.message_id.clone()).collect();
     for id in gone {

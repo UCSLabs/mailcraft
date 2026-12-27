@@ -4,7 +4,10 @@
 //! what is sent.
 
 use crate::sync::{SENT_COPY_MARKER, is_sent_copy, is_shared_sent_copy, is_signed_sent_copy, own_sent_copy, sent_copy_start};
-use crate::{Account, AccountKind, Address, Folder, FolderKind, Id, Mailbox, Message, SenderAddress, SenderKind, SharedPlace};
+use crate::{
+    Account, AccountKind, Address, Folder, FolderKind, Id, Mailbox, Message, NO_SHARED_DELETED_ITEMS, SenderAddress, SenderKind, SharedPlace,
+    WHOSE_FOLDER_UNKNOWN,
+};
 
 fn mailbox() -> (Mailbox, Id) {
     let mut mb = Mailbox::default();
@@ -79,4 +82,52 @@ fn a_file_keeps_whose_a_folder_is_and_reads_anything_in_its_place() {
         let read: Folder = serde_json::from_str(&format!(r#"{{"sharedPlace":{odd}}}"#)).unwrap();
         assert_eq!(read.shared_place, None, "{odd}");
     }
+}
+
+fn mail(mb: &mut Mailbox, account: Id, folder: Id) -> Id {
+    mb.add_message(Message { account, folder, ..Default::default() }).unwrap()
+}
+
+#[test]
+fn whats_deleted_in_a_shared_mailbox_goes_into_its_own_deleted_items() {
+    let (mut mb, account) = mailbox();
+    let own = mb.folder_of_kind(account, FolderKind::Deleted).unwrap();
+    let inbox = shared(&mut mb, account, "team@example.org", FolderKind::Inbox);
+    let bin = shared(&mut mb, account, "Team@example.org", FolderKind::Deleted);
+    let under = shared(&mut mb, account, "team@example.org", FolderKind::Custom);
+    mb.folder_mut(under).unwrap().parent = Some(bin);
+    let ids = [mail(&mut mb, account, inbox), mail(&mut mb, account, under), mail(&mut mb, account, bin)];
+    let good: Vec<bool> = ids.iter().map(|id| mb.goes_for_good(mb.message(*id).unwrap())).collect();
+    assert_eq!(good, [false, true, true]);
+    assert_eq!(mb.delete_messages(&ids).unwrap(), 2);
+    assert_eq!(mb.message(ids[0]).unwrap().folder, bin);
+    assert_eq!(mb.messages_in(own).count(), 0);
+    // Moved by hand, or by a rule, into the owner's own Deleted Items: the same. One in the shared
+    // ones stays there.
+    let (one, gone) = (mail(&mut mb, account, inbox), mail(&mut mb, account, bin));
+    mb.move_messages(&[one, gone], own).unwrap();
+    assert_eq!([one, gone].map(|id| mb.message(id).unwrap().folder), [bin, bin]);
+}
+
+#[test]
+fn without_deleted_items_there_nothing_is_deleted() {
+    let (mut mb, account) = mailbox();
+    let own = mb.folder_of_kind(account, FolderKind::Deleted).unwrap();
+    let mine = mb.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let inbox = shared(&mut mb, account, "ivan@example.org", FolderKind::Inbox);
+    shared(&mut mb, account, "team@example.org", FolderKind::Deleted);
+    let ids = [mail(&mut mb, account, mine), mail(&mut mb, account, inbox)];
+    let why = |e: crate::ModelError| e.to_string();
+    assert!(mb.delete_messages(&ids).map_err(why).unwrap_err().contains(NO_SHARED_DELETED_ITEMS));
+    assert!(mb.delete_message(ids[1]).map_err(why).unwrap_err().contains(NO_SHARED_DELETED_ITEMS));
+    assert!(mb.move_messages(&ids, own).map_err(why).unwrap_err().contains(NO_SHARED_DELETED_ITEMS));
+    assert_eq!(ids.map(|id| mb.message(id).unwrap().folder), [mine, inbox], "all of them or none");
+    assert!(!mb.goes_for_good(mb.message(ids[1]).unwrap()));
+    // A file from before doesn't say whose it is; a folder everyone shares is nobody's.
+    let f = mb.folder_mut(inbox).unwrap();
+    (f.shared_place, f.remote) = (None, "Shared Folders/ivan@example.org/INBOX".into());
+    assert!(mb.delete_message(ids[1]).map_err(why).unwrap_err().contains(WHOSE_FOLDER_UNKNOWN));
+    mb.folder_mut(inbox).unwrap().shared_place = Some(SharedPlace::default());
+    mb.delete_message(ids[1]).unwrap();
+    assert_eq!(mb.message(ids[1]).unwrap().folder, own);
 }

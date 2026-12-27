@@ -695,10 +695,7 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
                 Err(_) => return None,
             };
             // An ordinary delete only asks when it is for good: the message is in Deleted Items already.
-            let for_good = |m: &mailcraft_model::Message| {
-                id == "mail.deletePermanently"
-                    || mb.folder_of_kind(m.account, mailcraft_model::FolderKind::Deleted).is_none_or(|bin| mb.subtree(bin).contains(&m.folder))
-            };
+            let for_good = |m: &mailcraft_model::Message| id == "mail.deletePermanently" || mb.goes_for_good(m);
             let going: Vec<&mailcraft_model::Message> = ids.iter().filter_map(|id| mb.message(*id)).filter(|m| for_good(m)).collect();
             if going.is_empty() {
                 // (Once the owner said yes to it, it isn't asked again; Delete Permanently still is, above.)

@@ -1,0 +1,1 @@
+- Mail you delete in a mailbox that someone shares with you over IMAP goes into that mailbox's Deleted Items, where everyone who shares it finds it, instead of into your own. When the mailbox has no Deleted Items you can open, the message stays where it is and MailCraft says so ([#1660](https://github.com/GITHUB_REPOSITORY/issues/1660)).

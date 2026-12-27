@@ -32,7 +32,7 @@ pub use followup::{FollowUp, FollowUpsSettled, MAX_FOLLOW_UP_AHEAD, PendingFollo
 pub use snooze::{MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, Settled, Snooze};
 
 /// Deepest a folder tree may nest (a hostile file could otherwise chain folders without end).
-const MAX_DEPTH: usize = 32;
+pub(crate) const MAX_DEPTH: usize = 32;
 /// [`MAX_DEPTH`], for an import that fits a deeper tree into it.
 pub const MAX_FOLDER_DEPTH: usize = MAX_DEPTH;
 /// Largest id a file may hold: 2^53, the largest integer every JSON reader keeps exactly.
@@ -3355,7 +3355,7 @@ impl Mailbox {
     /// something waited for before the first of them was moved: moving one adds nothing for
     /// another, so a big move takes time in proportion to its size rather than to its square.
     pub fn move_messages(&mut self, ids: &[Id], folder: Id) -> Result<Vec<(Id, Id)>, ModelError> {
-        let moves: Vec<(Id, Id)> = ids.iter().map(|id| (*id, folder)).collect();
+        let moves = ids.iter().map(|id| Ok((*id, self.moved_into(*id, folder)?))).collect::<Result<Vec<(Id, Id)>, ModelError>>()?;
         self.move_each(&moves)
     }
 
@@ -4337,13 +4337,13 @@ impl Mailbox {
         Ok(Arc::unwrap_or_clone(m))
     }
 
-    /// Delete a message: it moves to Deleted Items, or is removed for good when it already is
-    /// there (or the account has no such folder). Returns `true` when removed for good.
+    /// Delete a message: it moves to Deleted Items ([`Mailbox::bin_for`]), or is removed for good
+    /// when it already is there (or the account has no such folder). Returns `true` when removed
+    /// for good.
     pub fn delete_message(&mut self, id: Id) -> Result<bool, ModelError> {
         let m = self.message(id).ok_or(not_found("message", id))?;
-        let deleted = self.folder_of_kind(m.account, FolderKind::Deleted);
-        match deleted {
-            Some(d) if !self.subtree(d).contains(&m.folder) => {
+        match self.bin_for(m.account, m.folder)? {
+            Some(d) if !self.lies_in(m.folder, d) => {
                 self.move_message(id, d)?;
                 Ok(false)
             }
@@ -4380,12 +4380,15 @@ impl Mailbox {
 
     /// The folders of `account` a conversation read in `folder` leaves out: its Deleted Items and
     /// its Junk E-mail and the folders under them (a folder deleted is one), but for `folder`,
-    /// where it is read. The reading pane's conversation and the message list's (#503) take the
-    /// rest of the account's folders.
+    /// where it is read, and so the Deleted Items of the mailboxes shared with it (#1660). The
+    /// reading pane's conversation and the message list's (#503) take the rest of the account's
+    /// folders.
     pub fn conversation_skips(&self, account: Id, folder: Id) -> Vec<Id> {
+        let shared = self.folders.iter().filter(|f| f.account == account && f.kind == FolderKind::Custom && f.is_bin()).map(|f| f.id);
         [FolderKind::Deleted, FolderKind::Junk]
             .into_iter()
             .filter_map(|kind| self.folder_of_kind(account, kind))
+            .chain(shared)
             .flat_map(|f| self.subtree(f))
             .filter(|f| *f != folder)
             .collect()
@@ -4971,25 +4974,10 @@ impl Mailbox {
         self.act(id, &rule.actions, &mut Vec::new(), clock).0
     }
 
-    /// Whether message `id` lies in its account's Deleted Items, or a folder under it: looked for
-    /// up from its folder, as [`Mailbox::in_junk`] does, so that Run Rules Now over many messages
-    /// doesn't walk every folder under Deleted Items for each.
+    /// Whether message `id` lies in Deleted Items (its account's, or a shared mailbox's), or a
+    /// folder under it.
     fn in_deleted_items(&self, id: Id) -> bool {
-        let Some(m) = self.message(id) else { return false };
-        let Some(deleted) = self.folder_of_kind(m.account, FolderKind::Deleted) else { return false };
-        let mut cur = Some(m.folder);
-        let mut steps = 0;
-        while let Some(f) = cur.and_then(|c| self.folder(c)) {
-            if f.id == deleted {
-                return true;
-            }
-            cur = f.parent;
-            steps += 1;
-            if steps > MAX_DEPTH {
-                break;
-            }
-        }
-        false
+        self.message(id).is_some_and(|m| self.is_in_deleted(m.folder))
     }
 
     /// Do what a rule says to a message: change it first, then copy it, then move it
@@ -5019,6 +5007,14 @@ impl Mailbox {
                 // A rule pointing at a folder that is gone does nothing, and none puts mail into a
                 // send queue (the next Send/Receive would send it).
                 Action::MoveTo(folder) => {
+                    let folder = match self.moved_into(id, *folder) {
+                        Ok(folder) => folder,
+                        Err(e) => {
+                            problem = Some(e.to_string());
+                            continue;
+                        }
+                    };
+                    let folder = &folder;
                     let moves = self.message(id).is_some_and(|m| m.folder != *folder);
                     if moves && !self.is_send_queue(*folder) {
                         match self.move_message(id, *folder) {
@@ -5044,11 +5040,12 @@ impl Mailbox {
                 // Deleted Items already (Run Rules Now over it), or in an account with none, stays
                 // where it is (#566).
                 Action::Delete => {
-                    let Some(account) = self.message(id).map(|m| m.account) else { break };
-                    did |= match self.folder_of_kind(account, FolderKind::Deleted) {
-                        Some(d) if !self.in_deleted_items(id) => self.move_message(id, d).is_ok(),
-                        _ => false,
-                    };
+                    let Some((account, folder)) = self.message(id).map(|m| (m.account, m.folder)) else { break };
+                    match self.bin_for(account, folder) {
+                        Ok(Some(d)) if !self.lies_in(folder, d) => did |= self.move_message(id, d).is_ok(),
+                        Ok(_) => {}
+                        Err(e) => problem = Some(e.to_string()),
+                    }
                 }
                 change => {
                     let Ok(m) = self.message_mut(id) else { break };

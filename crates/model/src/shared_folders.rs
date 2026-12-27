@@ -2,14 +2,25 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The standard folders of other people's mailboxes (#1660): a mailbox shared with an account
 //! over IMAP is shown as ordinary folders of that account ([`crate::Folder::theirs`]), and its
-//! own Sent Items is where the copy of what is sent as its address goes.
+//! own Sent Items is where the copy of what is sent as its address goes, and its own Deleted
+//! Items where what is deleted in it goes.
 //!
 //! Whose a folder is comes from the server's NAMESPACE answer (RFC 2342) alone, worked out where
 //! the list is read ([`SharedPlace`]), never from how a folder is called here.
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Folder, FolderKind, Id, Mailbox, Message, Queued};
+use crate::mailbox::MAX_DEPTH;
+use crate::{Folder, FolderKind, Id, Mailbox, Message, ModelError, Queued};
+
+/// Why mail of a mailbox shared with the account isn't deleted: it would go into the owner's own
+/// Deleted Items, where the others who share the mailbox never find it, or be gone for good.
+pub const NO_SHARED_DELETED_ITEMS: &str = "this shared mailbox has no Deleted Items folder you can open, so its mail stays where it is";
+
+/// Why mail isn't deleted from another person's folder a mailbox file from an earlier version
+/// has: it doesn't say whose, which the server's next list does.
+pub const WHOSE_FOLDER_UNKNOWN: &str =
+    "MailCraft can't tell yet whose shared mailbox this mail is in, so it stays where it is until the next Send/Receive";
 
 /// Where a folder that isn't the account's own belongs, as the server's last list said.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,7 +59,68 @@ impl Folder {
     }
 }
 
+impl Folder {
+    /// Whether there is an owner who isn't said: a file from an earlier version doesn't, but a
+    /// server that names mailboxes by address shows by the path that there is one.
+    fn owner_unsaid(&self) -> bool {
+        self.shared_place.is_none() && self.theirs == Some(true) && self.kind == FolderKind::Custom && self.remote.contains('@')
+    }
+
+    /// Whether what is deleted goes into it: Deleted Items, or a shared mailbox's.
+    pub fn is_bin(&self) -> bool {
+        self.kind == FolderKind::Deleted || (self.owner().is_some() && self.shared_place.as_ref().is_some_and(|p| p.job == FolderKind::Deleted))
+    }
+}
+
 impl Mailbox {
+    /// The Deleted Items that what is deleted in the folder `folder` of `account` goes into: the
+    /// account's own, or, from a mailbox shared with it, that mailbox's (#1660). `None` when the
+    /// account has none. An error when it is another person's and can't be told or isn't here:
+    /// what is deleted there never goes into the owner's own instead, nor for good.
+    pub fn bin_for(&self, account: Id, folder: Id) -> Result<Option<Id>, ModelError> {
+        if let Some(f) = self.folder(folder) {
+            if let Some(owner) = f.owner() {
+                let bin = self.shared_folder(f.account, owner, FolderKind::Deleted);
+                return bin.map(Some).ok_or_else(|| ModelError::Invalid(NO_SHARED_DELETED_ITEMS.into()));
+            }
+            if f.owner_unsaid() {
+                return Err(ModelError::Invalid(WHOSE_FOLDER_UNKNOWN.into()));
+            }
+        }
+        Ok(self.folder_of_kind(account, FolderKind::Deleted))
+    }
+
+    /// Whether deleting the message removes it for good: it is in the Deleted Items it would go
+    /// into, or under them, or its account has none. Not one that isn't deleted at all
+    /// ([`Mailbox::bin_for`]).
+    pub fn goes_for_good(&self, m: &Message) -> bool {
+        self.bin_for(m.account, m.folder).is_ok_and(|bin| bin.is_none_or(|bin| self.lies_in(m.folder, bin)))
+    }
+
+    /// Whether `folder` is `root` or lies under it: looked for up from the folder, so that asking
+    /// it of many messages doesn't walk every folder under `root` for each.
+    pub(crate) fn lies_in(&self, folder: Id, root: Id) -> bool {
+        let mut at = Some(folder);
+        for _ in 0..=MAX_DEPTH {
+            let Some(f) = at.and_then(|id| self.folder(id)) else { return false };
+            if f.id == root {
+                return true;
+            }
+            at = f.parent;
+        }
+        false
+    }
+
+    /// Where the message goes when the owner, or a rule, moves it into `folder`: there, but into
+    /// the shared mailbox's own Deleted Items when it is mail of one, put into the account's. That
+    /// is deleting it.
+    pub(crate) fn moved_into(&self, id: Id, folder: Id) -> Result<Id, ModelError> {
+        let deleting = self.folder(folder).filter(|f| f.kind == FolderKind::Deleted);
+        let Some((m, _)) = self.message(id).zip(deleting).filter(|(m, f)| m.account == f.account) else { return Ok(folder) };
+        let Some(bin) = self.bin_for(m.account, m.folder)?.filter(|bin| *bin != folder) else { return Ok(folder) };
+        Ok(if self.lies_in(m.folder, bin) { m.folder } else { bin })
+    }
+
     /// The folder for `job` in the mailbox of `owner` that is shared with `account`, when the
     /// account has it in its list.
     pub fn shared_folder(&self, account: Id, owner: &str, job: FolderKind) -> Option<Id> {
