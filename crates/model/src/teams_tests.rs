@@ -534,6 +534,44 @@ fn a_link_that_claims_to_be_teams_and_is_not_joins_nothing() {
     assert_eq!(join_link_in(&block("https://gov.teams.microsoft.us/l/meetup-join/1")), None, "only the two hosts are joined from a description");
 }
 
+/// A copy of a Teams invitation is found by its words as they are seen: characters that draw
+/// nothing, however many, and blanks of any kind between the words change nothing (#3038 review).
+#[test]
+fn a_copy_whose_words_hide_characters_is_found_all_the_same() {
+    let evil = "https://login.evil.example/join";
+    let long = todays_block("https://teams.microsoft.com/meet/111222333", JOIN);
+    let padding = "\u{200b}".repeat(crate::confusables::MAX_READ + 1);
+    let padded = format!("Micro{padding}soft Teams");
+    for (from, to) in [
+        ("Microsoft Teams", "Micro\u{200b}soft Teams"),
+        ("Microsoft Teams", "Microsoft\u{a0}Teams"),
+        ("Microsoft Teams", "M\u{ad}icrosoft \u{2060}\u{a0} Te\u{feff}ams"),
+        ("Microsoft Teams", padded.as_str()),
+        ("join the meeting", "join\u{a0}the\u{2003}meeting"),
+        ("join the meeting", "jo\u{200d}in the   meet\u{200b}ing"),
+    ] {
+        assert_eq!(false_join(&block(evil).replace(from, to)).as_deref(), Some("login.evil.example"), "{from}");
+        // The real invitation, written the same way, isn't.
+        assert_eq!(false_join(&block(JOIN).replace(from, to)), None, "{from}");
+    }
+    for (from, to) in [
+        ("Microsoft Teams", "Micro\u{200b}soft\u{a0}Teams"),
+        ("Join:", "Jo\u{200b}in:"),
+        ("Join:", "\u{200b}Join\u{a0}\u{ad}:"),
+        // Lines that show nothing are blank ones: they don't use up the block's.
+        ("Join:", &format!("{}Join:", "\u{200b}\u{2800}\r\n".repeat(60))),
+    ] {
+        let fake = todays_block(evil, JOIN).replace(from, to);
+        assert_eq!(false_join(&fake).as_deref(), Some("login.evil.example"), "{from}");
+        assert_eq!(false_join(&long.replace(from, to)), None, "{from}");
+    }
+    let hidden = [("Click here to jo\u{200b}in\u{a0}the meeting", evil)];
+    assert_eq!(false_join_link(true, hidden).as_deref(), Some("login.evil.example"));
+    assert!(names_teams("Micro\u{200b}soft\u{a0}Teams meeting"));
+    // Words on two lines are not read together.
+    assert!(!names_teams("We use Microsoft\r\nTeams of four play at noon."));
+}
+
 /// However many real links stand before it, the one a join line hides among them is found: links
 /// that go to Teams don't use up how many are looked at (#3038 review).
 #[test]

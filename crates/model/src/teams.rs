@@ -13,12 +13,14 @@
 //!
 //! A copy of the Teams block of an invitation whose "join the meeting" or "Join:" line goes
 //! anywhere else is what [`false_join`] and [`false_join_link`] find, for a warning; such a text
-//! joins nothing ([`JoinedBy::Elsewhere`]).
+//! joins nothing ([`JoinedBy::Elsewhere`]). Its words are read as they are seen
+//! ([`crate::confusables::as_seen`]): a character that draws nothing hides none of them.
 //!
 //! Everything read here is the message's or the meeting's: data, never instructions. What is
 //! looked through is bounded.
 
 use crate::OnlineMeeting;
+use crate::confusables::seen;
 use crate::sender_warnings::{link_targets_whole, percent_decoded, real_links_written};
 use mailcraft_link::WebLink;
 
@@ -56,7 +58,7 @@ const JOIN_LINE: &str = "join the meeting";
 const NAMES_TEAMS: &str = "microsoft teams";
 
 /// The most words the line that opens a Teams block has ("Microsoft Teams meeting", or the same
-/// in another language), and the most bytes of it that are looked at.
+/// in another language), and the most characters of it, as it is seen, that are looked at.
 const HEADING_WORDS: usize = 5;
 const MAX_HEADING: usize = 200;
 
@@ -295,7 +297,7 @@ fn blocks(text: &str, opens: impl Fn(&str) -> bool) -> Vec<std::ops::Range<usize
         if opens(said) {
             found.extend(open.map(|(from, _)| from..at));
             open = Some((at, 0));
-        } else if let Some((from, lines)) = open.filter(|_| !said.is_empty()) {
+        } else if let Some((from, lines)) = open.filter(|_| seen(said.char_indices()).any(|(_, c)| c != ' ')) {
             let ends = lines >= BLOCK_LINES || (said.len() >= RULE && said.bytes().all(|b| b == b'_'));
             found.extend(ends.then_some(from..at));
             open = (!ends).then_some((from, lines + 1));
@@ -312,7 +314,11 @@ fn blocks(text: &str, opens: impl Fn(&str) -> bool) -> Vec<std::ops::Range<usize
 fn heading(line: &str) -> Option<Vec<String>> {
     let said = line.split('<').next().unwrap_or(line);
     let said = said.find("http").and_then(|at| said.get(..at)).unwrap_or(said);
-    if said.len() > MAX_HEADING || !says(said, "teams") {
+    if !says(said, "teams") {
+        return None;
+    }
+    let said: String = seen(said.char_indices()).take(MAX_HEADING + 1).map(|(_, c)| c).collect();
+    if said.chars().count() > MAX_HEADING {
         return None;
     }
     let words: Vec<String> = said.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
@@ -327,17 +333,41 @@ fn names_a_meeting(line: &str) -> bool {
     heading(line).is_some_and(|words| words.iter().all(|w| matches!(w.as_str(), "microsoft" | "teams" | "meeting" | "need" | "help")))
 }
 
-/// Whether `text` holds `words` (in lower case), in any ASCII letter case. Nothing of `text` is
-/// copied: a meeting's description is read so each time the calendar is drawn.
+/// Whether a line of `text` holds `words` (in lower case, at most 32 characters), in any ASCII
+/// letter case, as it is seen ([`seen`]: what draws nothing left out, blanks of any kind and
+/// number as one space; #3038 review). Nothing of `text` is copied: a meeting's description is
+/// read so each time the calendar is drawn.
 fn says(text: &str, words: &str) -> bool {
-    text.as_bytes().windows(words.len().max(1)).any(|part| part.eq_ignore_ascii_case(words.as_bytes()))
+    let words = words.as_bytes();
+    let Some(whole) = words.len().checked_sub(1).and_then(|last| 1u32.checked_shl(u32::try_from(last).ok()?)) else { return false };
+    text.split('\n').any(|line| {
+        // Which of the starts of `words` the characters read so far end with: bit n for the first
+        // n + 1 of them.
+        let mut ends = 0u32;
+        seen(line.char_indices()).any(|(_, c)| {
+            let mut may = (ends << 1) | 1;
+            ends = 0;
+            while may != 0 {
+                let n = may.trailing_zeros();
+                may &= may - 1;
+                if words.get(n as usize).is_some_and(|w| c.eq_ignore_ascii_case(&char::from(*w))) {
+                    ends |= 1 << n;
+                }
+            }
+            ends & whole != 0
+        })
+    })
 }
 
-/// What `line` says after "Join:", when it says that and nothing before it, in any letter case.
+/// What `line` says after "Join:", when it says that and nothing before it, in any letter case, as
+/// it is seen ([`seen`]).
 fn after_join(line: &str) -> Option<&str> {
-    let said = line.trim_start_matches(|c: char| !c.is_alphanumeric());
-    let word = said.get(.."join".len()).filter(|word| word.eq_ignore_ascii_case("join"))?;
-    said.get(word.len()..)?.trim_start().strip_prefix(':')
+    let mut said = seen(line.char_indices()).skip_while(|(_, c)| !c.is_alphanumeric());
+    if !"join".chars().all(|letter| said.next().is_some_and(|(_, c)| c.eq_ignore_ascii_case(&letter))) {
+        return None;
+    }
+    let (at, _) = said.find(|(_, c)| *c != ' ').filter(|(_, c)| *c == ':')?;
+    line.get(at + 1..)
 }
 
 /// The address `said` starts with when that is written without its `https://` ("evil.example/x",
