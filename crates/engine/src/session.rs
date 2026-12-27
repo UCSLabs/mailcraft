@@ -1826,6 +1826,11 @@ pub struct Session {
     /// post-run guard can refuse (an account removal, `cmd::account`) puts them aside here too,
     /// by the same rule.
     pub(crate) public_aside: Option<std::collections::HashMap<Id, crate::cmd::public_folders::Listing>>,
+    /// What the sync driver remembered of the mailbox a swap of this run took, or before this run
+    /// removed an account: it goes back with that mailbox should the run fail, as the listings do. The host's jobs under way are that
+    /// mailbox's still, and what they signed in with is what their answers are held against
+    /// (CodeRabbit on #1270).
+    pub(crate) driver_aside: Option<Box<crate::sync_driver::Driver>>,
     /// Counts the browses of the public folders this session asked for: every browse gets its
     /// own number for its whole life, and a listing settles only the browse numbered on the
     /// request it answers — so the late answer to one mailbox's browse can't settle another's,
@@ -2242,6 +2247,7 @@ impl Session {
             auto_replies: Default::default(),
             public_folders: Default::default(),
             public_aside: None,
+            driver_aside: None,
             browse_seq: 0,
             public_closes: Default::default(),
             history: Vec::new(),
@@ -5149,8 +5155,6 @@ impl Session {
         self.dav_again.clear();
         self.dav_asked_from.clear();
         self.dav_contacts = Default::default();
-        // The background fetch's waits and offline flag were the old mailbox's.
-        self.driver.fetch.forget();
         // (The listed public folders and the request to list them belong to the mailbox, not to
         // this copy of it: reading the same file back — Save, or File › Open of the open file —
         // is not another mailbox, and the owner's listing question must not go silent there
@@ -5196,7 +5200,12 @@ impl Session {
         } else {
             Vec::new()
         };
-        self.driver.reset();
+        // (The background fetch's waits and offline flag among it.)
+        let old = self.driver.reset();
+        // (Only for a command, which may still be refused: a host's own swap stands.)
+        if self.in_command() {
+            self.driver_aside.get_or_insert_with(|| Box::new(old));
+        }
         if same_path {
             for (account, quiet) in in_line {
                 if self.public_folders.get(&account).is_some_and(|listing| listing.asked) {
@@ -6320,6 +6329,7 @@ impl Session {
         let light = (spec.reads || staged) && self.agent.is_none();
         // (Only what this run's own swap puts aside can come back with its failure.)
         self.public_aside = None;
+        self.driver_aside = None;
         let before = if light { self.snapshot_light(spec.label) } else { self.snapshot(spec.label) };
         #[cfg(test)]
         let claimed = spec.reads.then(|| self.mailbox.clone());
@@ -6474,6 +6484,7 @@ impl Session {
         }
         match &result {
             Ok(_) => {
+                self.driver_aside = None;
                 // Whatever put the caret there (a format, an account, a signature, an undo, an agent).
                 if let Some(c) = self.compose.as_mut() {
                     c.keep_out_of_signature();
@@ -6627,6 +6638,10 @@ impl Session {
                 self.public_closes = closes;
                 self.path = path;
                 self.dirty = dirty;
+                // (And so does all else the sync driver remembered of it.)
+                if let Some(driver) = self.driver_aside.take() {
+                    self.driver = *driver;
+                }
                 self.driver.round.queue = in_line;
                 // The message selected waits File › Options' seconds as it did: what the command
                 // did to the wait goes with the selection it made (an Undo refused after it ran
