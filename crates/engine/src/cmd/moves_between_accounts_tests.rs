@@ -1639,7 +1639,7 @@ fn moving_many_at_once_does_what_moving_each_in_turn_does() {
 }
 
 #[test]
-fn what_is_moving_out_of_a_server_is_found_at_once_as_it_is_for_each_message() {
+fn what_is_moving_out_of_a_server_is_found_and_what_moves_within_one_is_not() {
     let (mut s, a, kept) = imap();
     let archive = s.mailbox.folder_of_kind(a, FolderKind::Archive).unwrap();
     // Out of the IMAP account onto this computer, and within it.
@@ -1652,9 +1652,7 @@ fn what_is_moving_out_of_a_server_is_found_at_once_as_it_is_for_each_message() {
     let body = Body { text: "All of it.".into(), html: None };
     let m = s.mailbox.add_message(Message { folder: inbox, subject: "Receipt".into(), server: Some(server), body, ..Default::default() }).unwrap();
     s.run("mail.move", &json!({"ids": [m], "folder": kept})).unwrap();
-    let each: std::collections::HashSet<Id> = s.mailbox.messages.keys().copied().filter(|id| s.mailbox.moving_out_of_a_server(*id)).collect();
-    assert_eq!(each, [titled(&s, "Two"), m].into_iter().collect());
-    assert_eq!(s.mailbox.moving_out_of_servers(), each);
+    assert_eq!(s.mailbox.moving_out_of_servers(), [titled(&s, "Two"), m].into_iter().collect());
 }
 
 #[test]

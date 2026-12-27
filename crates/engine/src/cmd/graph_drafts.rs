@@ -43,11 +43,18 @@ pub fn pending(mb: &Mailbox, account: Id) -> usize {
 /// The drafts of `account` that wait to go up, each with what is known of it on the server.
 pub(super) fn waiting(mb: &Mailbox, account: Id) -> impl Iterator<Item = (&Message, &ServerDraft)> {
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
-    mb.messages
-        .values()
-        .map(AsRef::as_ref)
-        .filter(move |m| m.account == account && m.draft && !m.local_only && !to_be_encrypted(m) && Some(m.folder) != outbox)
-        .filter_map(|m| m.server_draft.as_ref().filter(|d| d.pending).map(|d| (m, d)))
+    mb.messages.values().map(AsRef::as_ref).filter(move |m| waits_to_go(m, account, outbox)).filter_map(|m| m.server_draft.as_ref().map(|d| (m, d)))
+}
+
+/// Whether `m` is a draft of `account` whose change waits to go ([`waiting`]), `outbox` being the
+/// account's Outbox.
+pub(super) fn waits_to_go(m: &Message, account: Id, outbox: Option<Id>) -> bool {
+    m.account == account
+        && m.draft
+        && !m.local_only
+        && !to_be_encrypted(m)
+        && Some(m.folder) != outbox
+        && m.server_draft.as_ref().is_some_and(|d| d.pending)
 }
 
 /// Whether `m` is to go Encrypted (asked for, or planned at Send): what a server would be given of

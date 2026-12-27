@@ -3694,6 +3694,7 @@ dependencies = [
  "mailcraft-ber",
  "mailcraft-charset",
  "mailcraft-engine",
+ "mailcraft-ews",
  "mailcraft-html",
  "mailcraft-i18n",
  "mailcraft-ical",
