@@ -1896,6 +1896,50 @@ pub fn unpushed(s: &Session, account: Id) -> usize {
     remote_ops(s, account, 0, false).1 + place_ops(s, account, 0).1
 }
 
+/// How many of [`unpushed`] are copies of sent messages for the server's mailbox for sent mail.
+/// Each run spends one of the few tries a copy has (#2657): none is to be made for them alone.
+pub fn sent_copies_waiting(s: &Session, account: Id) -> usize {
+    let others = [AccountKind::Microsoft, AccountKind::Exchange, AccountKind::Jmap, AccountKind::Zimbra];
+    if s.mailbox.account(account).is_some_and(|a| others.contains(&a.kind)) {
+        return 0;
+    }
+    s.mailbox.queued.iter().filter_map(|q| to_place(&s.mailbox, account, q)).filter(|(_, _, marker)| sent_copy(marker)).count()
+}
+
+/// What waits to go from `account`, each change by itself: one that is not among those of an
+/// earlier look was made since, which the number of them ([`unpushed`]) doesn't tell (a message
+/// marked read and then flagged is one change waiting both times). The copies of sent messages
+/// are left out: they are a run's own, tried a few times only (#2657).
+pub fn waiting_changes(s: &Session, account: Id) -> HashSet<String> {
+    // lean: the first of each kind; past them a change waits as one the server refused does.
+    const MOST: usize = 500;
+    let mb = &s.mailbox;
+    let mut out = HashSet::new();
+    if mb.account(account).is_some_and(|a| a.kind == AccountKind::Microsoft) {
+        out.extend(super::graph_mail::folder_changes(mb, account, MOST).0.iter().map(|c| format!("{c:?}")));
+        for mut change in super::graph_up::message_changes(s, account, MOST).0 {
+            // (The time a flag is completed is the time of asking: no change of its own.)
+            if let mailcraft_model::sync::MessageChange::Update { flag: Some(flag), .. } = &mut change {
+                flag.completed = None;
+            }
+            out.insert(format!("{change:?}"));
+        }
+        // (A draft saved again is another change: each save is counted.)
+        out.extend(super::graph_drafts::waiting(mb, account).map(|(m, d)| format!("draft {} {}", m.id, d.saves)));
+    } else {
+        out.extend(remote_ops(s, account, MOST, false).0.iter().map(|op| format!("{op:?}")));
+    }
+    out.extend(mb.queued.iter().filter_map(|q| match q {
+        Queued::PlaceMessage { account: a, message, marker, .. } if *a == account && !sent_copy(marker) => Some(format!("place {message}")),
+        _ => None,
+    }));
+    let now = s.now();
+    if let Some(outbox) = mb.folder_of_kind(account, FolderKind::Outbox) {
+        out.extend(mb.messages_in(outbox).filter(|m| m.held.is_empty() && !m.waits_until(now)).map(|m| format!("send {}", m.id)));
+    }
+    out
+}
+
 /// How many originals of messages moved out of `account` wait on its server for their message to
 /// be safe where it is now (#451). [`unpushed`] counts one only from then on, as a deletion; one
 /// that would never go (its message has left for an account that keeps no copy) isn't counted.
@@ -2022,6 +2066,36 @@ fn remote_ops(s: &Session, account: Id, limit: usize, asking: bool) -> (Vec<Remo
     (ops, count)
 }
 
+/// The message `queued` puts on `account`'s server, the folder it goes into and its marker; none
+/// when it is no such change, or one that can't go now.
+fn to_place<'a>(mb: &'a Mailbox, account: Id, queued: &'a Queued) -> Option<(&'a Message, &'a Folder, &'a str)> {
+    let Queued::PlaceMessage { account: a, message, marker, .. } = queued else { return None };
+    if *a != account {
+        return None;
+    }
+    // (Not one whose text couldn't be read here: the server's original is all there is of it.)
+    let whole = |m: &Message| !m.only_a_part_here() && !m.kept.as_deref().is_some_and(|k| k.failed);
+    let m = mb.message(*message).filter(|m| m.account == account && m.uid == 0 && whole(m))?;
+    let here = mb.folder(m.folder).filter(|f| f.account == account && f.kind != FolderKind::Outbox)?;
+    // The copy of a sent message goes into the server's mailbox for sent mail, wherever the
+    // message is here now: moved on meanwhile, it follows the copy there once the server
+    // says where the copy is (`places_finished`), so that a copy put there before whose
+    // answer was lost is found there and none is put anywhere else. Only into the mailbox
+    // Sent Items follows, never one made for it: until it follows one, it waits. One whose
+    // Encrypted bytes aren't here would go up as the note shown in their place: it never
+    // does (#2657).
+    let folder = if sent_copy(marker) {
+        let sent = mb.folder_of_kind(account, FolderKind::Sent).and_then(|f| mb.folder(f)).filter(|f| follows_a_mailbox(f));
+        match sent {
+            Some(sent) if !m.sealed_draft => sent,
+            _ => return None,
+        }
+    } else {
+        here
+    };
+    Some((m, folder, marker))
+}
+
 /// The messages waiting to be put on the account's server, moved or copied into its folders from
 /// elsewhere ([`Queued::PlaceMessage`], #451): at most `limit` spelled out, each whole (its body
 /// and files read in when they are kept on disk), and how many there are. One in the Outbox
@@ -2030,30 +2104,7 @@ fn place_ops(s: &Session, account: Id, limit: usize) -> (Vec<ImapPlace>, usize) 
     let mb = &s.mailbox;
     let (mut out, mut count, mut spent) = (Vec::new(), 0usize, 0u64);
     for queued in &mb.queued {
-        let Queued::PlaceMessage { account: a, message, marker, .. } = queued else { continue };
-        if *a != account {
-            continue;
-        }
-        // (Not one whose text couldn't be read here: the server's original is all there is of it.)
-        let whole = |m: &Message| !m.only_a_part_here() && !m.kept.as_deref().is_some_and(|k| k.failed);
-        let Some(m) = mb.message(*message).filter(|m| m.account == account && m.uid == 0 && whole(m)) else { continue };
-        let Some(here) = mb.folder(m.folder).filter(|f| f.account == account && f.kind != FolderKind::Outbox) else { continue };
-        // The copy of a sent message goes into the server's mailbox for sent mail, wherever the
-        // message is here now: moved on meanwhile, it follows the copy there once the server
-        // says where the copy is (`places_finished`), so that a copy put there before whose
-        // answer was lost is found there and none is put anywhere else. Only into the mailbox
-        // Sent Items follows, never one made for it: until it follows one, it waits. One whose
-        // Encrypted bytes aren't here would go up as the note shown in their place: it never
-        // does (#2657).
-        let folder = if sent_copy(marker) {
-            let sent = mb.folder_of_kind(account, FolderKind::Sent).and_then(|f| mb.folder(f)).filter(|f| follows_a_mailbox(f));
-            match sent {
-                Some(sent) if !m.sealed_draft => sent,
-                _ => continue,
-            }
-        } else {
-            here
-        };
+        let Some((m, folder, marker)) = to_place(mb, account, queued) else { continue };
         count += 1;
         if out.len() >= limit || (!out.is_empty() && spent.saturating_add(m.size()) > PLACE_BYTES) {
             continue;
@@ -2066,7 +2117,7 @@ fn place_ops(s: &Session, account: Id, limit: usize) -> (Vec<ImapPlace>, usize) 
             Ok(Some(whole)) => {
                 spent = spent.saturating_add(m.size());
                 let (to, create) = destination(mb, folder);
-                out.push(ImapPlace { message: whole.as_ref().clone(), to, to_folder: folder.id, create, marker: marker.clone() });
+                out.push(ImapPlace { message: whole.as_ref().clone(), to, to_folder: folder.id, create, marker: marker.to_string() });
             }
             Err(e) => log::warn!("message {} waits to go to the server: {e}", m.id),
         }

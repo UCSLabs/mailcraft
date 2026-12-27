@@ -60,17 +60,19 @@ internal class MailListActions(
     val onOpen: (InboxRow) -> Unit = {},
     /** Reply to a message (continue it, in Drafts), from the row's actions. */
     val onReply: (InboxRow) -> Unit = {},
+    /** The owner answered whether to delete for good. */
+    val onAnswer: (DeleteQuestion, Boolean) -> Unit = { _, _ -> },
 ) {
     /** These actions with a tap on a row doing [open]. */
     fun withOpen(open: (InboxRow) -> Unit) = MailListActions(
         onSearch, onEverywhere, onFilter, onConversations, onSplit, onRefresh, onRange, onTriage, onUndo,
-        onNoticeShown, open, onReply,
+        onNoticeShown, open, onReply, onAnswer,
     )
 
     /** These actions with Reply on a row doing [reply]. */
     fun withReply(reply: (InboxRow) -> Unit) = MailListActions(
         onSearch, onEverywhere, onFilter, onConversations, onSplit, onRefresh, onRange, onTriage, onUndo,
-        onNoticeShown, onOpen, reply,
+        onNoticeShown, onOpen, reply, onAnswer,
     )
 
     companion object {
@@ -105,6 +107,7 @@ internal fun MailListScreen(
     val query = ui.query
     val snackbar = remember { SnackbarHostState() }
     NoticeEffect(texts, ui.notice, snackbar, actions)
+    ui.question?.let { asked -> DeleteForGood(texts, asked) { yes -> actions.onAnswer(asked, yes) } }
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (query != null) {
