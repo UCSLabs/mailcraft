@@ -1692,10 +1692,14 @@ fn a_list_without_an_end_is_read_through_unless_it_contradicts_itself() {
                     .await;
             }
             let from: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
-            let rows: String = (from..from + 2).map(|n| format!(r#"<t:Contact><t:ItemId Id="a-{n}" ChangeKey="k"/></t:Contact>"#)).collect();
+            let row = |n: u32| {
+                let kind = if self.0 == "fewer, of lists" && n > 0 { "DistributionList" } else { "Contact" };
+                format!(r#"<t:{kind}><t:ItemId Id="a-{n}" ChangeKey="k"/></t:{kind}>"#)
+            };
+            let rows: String = (from..from + 2).map(row).collect();
             let total = match self.0 {
                 "count" if from == 3 => 9_001,
-                "fewer" => 100,
+                "fewer" | "fewer, of lists" => 100,
                 _ => 9_000,
             };
             let mut page = find_ok_total(&rows, false, total);
@@ -1705,7 +1709,7 @@ fn a_list_without_an_end_is_read_through_unless_it_contradicts_itself() {
             Ok(crate::http::HttpResponse::new(200, page.into_bytes()))
         }
     }
-    for (fault, through) in [("", true), ("count", false), ("fewer", false), ("split", false)] {
+    for (fault, through) in [("", true), ("count", false), ("fewer", false), ("fewer, of lists", false), ("split", false)] {
         let book = read_the_book(&Endless(fault), None, 0);
         assert!(!book.complete && !book.contacts.is_empty());
         assert_eq!(book.through, through, "{fault}");

@@ -1525,8 +1525,10 @@ impl<E: HttpExchange> Run<'_, E> {
                     capped = true;
                 }
             }
-            // (More than the count says there are: it contradicts itself, wherever the walk ends.)
-            gap |= reported.is_some_and(|total| total < u32::try_from(ids.len().max(raw_named.len())).unwrap_or(u32::MAX));
+            // (More rows than the count says there are, distribution lists included as the count has
+            // them: the listing contradicts itself, wherever the walk ends (CodeRabbit on #3093).)
+            let walked = offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX));
+            gap |= reported.is_some_and(|total| total < walked);
             // (By what the server listed, read or not: a contact that can't be read is neither
             // asked for twice nor the end of the listing.)
             if page.last || page.listed == 0 {
@@ -1542,7 +1544,6 @@ impl<E: HttpExchange> Run<'_, E> {
                 // page of one can't, is made good only by a count of just as many as were walked. So
                 // a server that never says which page is the last still has its lists read through,
                 // and one that breaks off doesn't (CodeRabbit on #3093).)
-                let walked = offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX));
                 gap |= unmet && reported != Some(walked);
                 gap |= reported.is_some_and(|total| total > walked);
                 listed = page.last && !capped && !gap && !page.total_invalid;
