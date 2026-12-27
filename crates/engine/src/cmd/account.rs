@@ -2318,7 +2318,7 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
             run.problems = true;
         }
     }
-    let (counts, sent) = if result.has_news() { take_in_news(s, account, &mut result) } else { (Counts::default(), 0) };
+    let (mut counts, sent) = if result.has_news() { take_in_news(s, account, &mut result) } else { (Counts::default(), 0) };
     // A reading that wasn't taken in (the folder it was worked out against is gone) read nothing.
     for remote in &counts.unapplied {
         if run.unfinished.len() < mailcraft_model::sync::MAX_LISTED_FOLDERS {
@@ -2349,6 +2349,14 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
         }
         run.notices.extend(said.iter().cloned());
         result.errors.extend(said);
+    }
+    // What lies in Drafts without the server's mark is a draft (#3246).
+    if !partial {
+        let drafts = super::unmarked_drafts::settle(&mut s.mailbox, account);
+        if drafts > 0 {
+            counts.updated += drafts;
+            s.mailbox_changed();
+        }
     }
     // Looking at a folder says which of how many it is.
     let folders = result.step.as_ref().filter(|step| step.stage == SyncStage::Checking).map(|step| (step.done, step.total));
@@ -2654,6 +2662,21 @@ impl OnServer {
     }
 }
 
+/// `body`, what the Digitally signed or Encrypted message `m` went as, under the header it went
+/// with: kept as a message received is, so that its signature is checked for its sender, and it
+/// is saved whole (#3106). One that has a header with it (a received one sent again) stays as it is,
+/// as does one whose header is so large that what it is would no longer be read after it.
+pub(super) fn under_its_header(m: &Message, body: mailcraft_model::Original) -> mailcraft_model::Original {
+    let whole = Message { original: Some(body.clone()), draft: false, ..m.clone() };
+    if mailcraft_mime::sender(&body.data) != mailcraft_mime::Sender::Missing || !mailcraft_mime_model::writes_original(&whole) {
+        return body;
+    }
+    let opts = mailcraft_mime_model::WriteOptions { include_bcc: false, offset_minutes: mailcraft_time::local_offset_minutes(m.date) };
+    let bytes = mailcraft_mime_model::write_to_send(&whole, &opts);
+    let still_told = mailcraft_mime::protection(&bytes) == mailcraft_mime::protection(&body.data);
+    mailcraft_model::Original::new(bytes).filter(|_| still_told).unwrap_or(body)
+}
+
 /// Sent messages leave the Outbox for Sent Items. One with a copy in the server's mailbox for
 /// sent mail (`filed`) is marked as expected there, so that the copy is matched to it when it
 /// comes down. That it was filed may be said later than that it was sent (a piece of the answer
@@ -2694,7 +2717,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
                     // (Kept marked so, as its bytes aren't here to say it, so that Resend and Send
                     // Again never take the note for its text, CodeRabbit on #1116.)
                     m.sealed_draft = sealed.is_none();
-                    m.original = sealed;
+                    m.original = sealed.map(|body| under_its_header(m, body));
                     m.body = mailcraft_model::Body {
                         text: lang.t("This message was Encrypted when it was sent. It can't be opened here yet.").to_string(),
                         html: None,
@@ -2750,7 +2773,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             && m.uid == 0
             && (!m.parts_removed || m.attachments.len() == signed.attachments)
         {
-            m.original = Some(signed.original.clone());
+            m.original = Some(under_its_header(m, signed.original.clone()));
         }
     }
     // The server's copy is marked as read.
@@ -4169,9 +4192,12 @@ fn take_in(
             m.returned -= 1;
         }
     }
+    // In Drafts, one the server doesn't mark is a draft all the same (#3246).
+    let drafts = super::unmarked_drafts::folder(mb, account) == Some(folder);
     for theirs in &delta.flags {
         if let Some(id) = on_server.by_uid.get(&(folder, theirs.uid)) {
-            counts.updated += usize::from(merge_flags(mb, *id, *theirs));
+            let unmarked = drafts && mb.message(*id).is_some_and(|m| super::unmarked_drafts::is_draft(mb, m));
+            counts.updated += usize::from(merge_flags(mb, *id, RemoteFlags { draft: theirs.draft || unmarked, ..*theirs }));
         }
     }
     // Mail downloaded again to be read anew (#650); a mailbox numbered anew has no UID to find it by.
@@ -4209,6 +4235,7 @@ fn take_in(
         if uid != 0 && (on_server.by_uid.contains_key(&(folder, uid)) || on_server.leaving.contains(&(folder, uid))) {
             continue;
         }
+        m.draft |= drafts && super::unmarked_drafts::is_draft(mb, &m);
         // Gmail's labels of it, cleaned again: a result can say anything (#1153).
         m.gmail_labels = mailcraft_model::gmail::tidy_labels(&m.gmail_labels);
         if let Some(id) = matched(mb, on_server, folder, &m) {

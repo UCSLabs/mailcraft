@@ -5,7 +5,7 @@
 //! what a longer window covers again, in the background, newest first. The engine says what to
 //! fetch ([`imap_fetch_request`], `sync.imapFetchRequest`) and takes in what came
 //! ([`apply_imap_fetch`], `sync.applyImapFetch`); the host does the talking in between
-//! (`mailcraft_net::fetch_imap`), with the password or the token the account's Send/Receive goes
+//! (`mailcraft_net::fetch_imap_in`), with the password or the token the account's Send/Receive goes
 //! with. A message is named by its mailbox, that mailbox's `UIDVALIDITY` and its UID there
 //! ([`ImapFetchKey`]), so a copy Gmail keeps under another label is another message.
 
@@ -162,6 +162,8 @@ pub fn apply_imap_fetch(s: &mut Session, mut result: GraphFetchResult) -> CmdRes
     s.took_whole(&taken);
     s.graph_unfetchable.extend(result.failed.iter().chain(&result.missing).take(1_000).map(|id| (account, id.clone())));
     if !taken.is_empty() {
+        // (One in Drafts can be told for a draft now that all of it is here, #3246.)
+        super::unmarked_drafts::settle(&mut s.mailbox, account);
         s.mailbox_changed();
     }
     let now = s.now();

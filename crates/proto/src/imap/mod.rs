@@ -147,6 +147,10 @@ pub struct Imap<S> {
     /// Why the last token sign-in was refused, when the server said: a refusal for want of a
     /// scope is said as one.
     sasl_failure: Option<crate::SaslFailure>,
+    /// The name of the command in progress, and whether the server answered it NO or BAD
+    /// ([`Imap::refused_command`]).
+    verb: Option<&'static str>,
+    refused: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -262,6 +266,7 @@ enum Part<'a> {
 
 /// A command being put together (without its tag).
 struct Command<'a> {
+    verb: &'static str,
     parts: Vec<Part<'a>>,
     /// What the log shows in place of the command.
     shown: Option<&'static str>,
@@ -270,8 +275,8 @@ struct Command<'a> {
 }
 
 impl<'a> Command<'a> {
-    fn new(verb: &str) -> Self {
-        Command { parts: vec![Part::Text(verb.as_bytes().to_vec())], shown: None, unsendable: false }
+    fn new(verb: &'static str) -> Self {
+        Command { verb, parts: vec![Part::Text(verb.as_bytes().to_vec())], shown: None, unsendable: false }
     }
 
     fn text(&mut self, bytes: &[u8]) {
@@ -804,7 +809,16 @@ impl<S: Read + Write> Imap<S> {
             idle_tag: None,
             go_ahead: Vec::new(),
             sasl_failure: None,
+            verb: None,
+            refused: false,
         }
+    }
+
+    /// The name of the last command sent, when the server answered it NO or BAD. A fixed name
+    /// (`CAPABILITY`, `LOGIN`), never what the command carried. It covers the commands up to and
+    /// including the sign-in; not every later one (IDLE, a batched STATUS) is named.
+    pub fn refused_command(&self) -> Option<&'static str> {
+        self.verb.filter(|_| self.refused)
     }
 
     /// Whether the session is signed in: after [`login`](Self::login) or
@@ -846,6 +860,11 @@ impl<S: Read + Write> Imap<S> {
     /// that doesn't say is `ProtoError::NotSignedIn`.
     pub fn login(&mut self, user: &str, password: &str) -> Result<(), ProtoError> {
         (self.password_refused, self.password_sent) = (false, false);
+        // A fall-back from a refused AUTHENTICATE leaves verb and refused set; a local LOGINDISABLED
+        // (or NUL) error below would then be named as a server refusal of that command (#1289). Clear
+        // them here: a LOGIN actually sent records its own refusal through tag().
+        self.verb = None;
+        self.refused = false;
         if user.contains('\0') || password.contains('\0') {
             return Err(ProtoError::Auth(said!("the user name or password has a character that can't be sent")));
         }
@@ -955,6 +974,7 @@ impl<S: Read + Write> Imap<S> {
         self.sasl_failure = None;
         let inline = self.offers("SASL-IR") && self.offers(&format!("AUTH={mechanism}"));
         let tag = self.tag();
+        self.verb = Some("AUTHENTICATE");
         log::trace!("C: {tag} AUTHENTICATE {mechanism}{}", if inline { " ***" } else { "" });
         let mut out = format!("{tag} AUTHENTICATE {mechanism}");
         if inline {
@@ -1206,7 +1226,26 @@ impl<S: Read + Write> Imap<S> {
         let [(set, uids)] = sets.as_slice() else {
             return if sets.is_empty() { Ok(BTreeMap::new()) } else { Err(ProtoError::Protocol(said!("not a set of messages"))) };
         };
-        let command = Self::fetch(set, "(UID FLAGS INTERNALDATE BODY.PEEK[])")?;
+        self.fetch_many(set, uids, "(UID FLAGS INTERNALDATE BODY.PEEK[])", Section::Whole, bytes)
+    }
+
+    /// The first `bytes` bytes of each of `uids`, as [`Imap::uid_fetch_start`] reads one, with one
+    /// UID FETCH. Answers and fails as [`Imap::uid_fetch_messages`] does; a server that sends
+    /// more than was asked for (whole messages) goes past the budget of the command.
+    pub fn uid_fetch_starts(&mut self, uids: &[u32], bytes: u32) -> Result<BTreeMap<u32, Fetched>, ProtoError> {
+        let sets = uid_sets(uids);
+        let [(set, uids)] = sets.as_slice() else {
+            return if sets.is_empty() { Ok(BTreeMap::new()) } else { Err(ProtoError::Protocol(said!("not a set of messages"))) };
+        };
+        let each = usize::try_from(bytes.max(1)).unwrap_or(usize::MAX);
+        let items = format!("(UID FLAGS INTERNALDATE BODY.PEEK[]<0.{each}>)");
+        self.fetch_many(set, uids, &items, Section::Start(each), each.saturating_mul(uids.len()))
+    }
+
+    /// One UID FETCH of `items` for `uids` (sorted; `set` names them), whose bodies together are
+    /// at most `bytes`.
+    fn fetch_many(&mut self, set: &str, uids: &[u32], items: &str, section: Section, bytes: usize) -> Result<BTreeMap<u32, Fetched>, ProtoError> {
+        let command = Self::fetch(set, items)?;
         let mut found = BTreeMap::new();
         let budget = bytes.min(MAX_LITERAL);
         let mut kept = 0usize;
@@ -1219,7 +1258,7 @@ impl<S: Read + Write> Imap<S> {
             {
                 let message = found.entry(item.uid).or_insert_with(|| Fetched { uid: item.uid, ..Default::default() });
                 // A server can quote a short body instead of sending it as a literal.
-                if let Some(body) = &item.body {
+                if let Some(body) = item.body.as_ref().or(item.start.as_ref()) {
                     // Every body that arrives counts, also one that replaces an earlier body.
                     let total = kept.saturating_add(body.len());
                     if total > budget {
@@ -1228,7 +1267,7 @@ impl<S: Read + Write> Imap<S> {
                     }
                     kept = total;
                 }
-                include_body(message, item, Section::Whole);
+                include_body(message, item, section);
             }
         });
         self.body_batch_left = None;
@@ -1408,7 +1447,7 @@ impl<S: Read + Write> Imap<S> {
         self.transfer("UID COPY", set, raw_name)
     }
 
-    fn transfer(&mut self, verb: &str, set: &str, raw_name: &str) -> Result<Option<Copied>, ProtoError> {
+    fn transfer(&mut self, verb: &'static str, set: &str, raw_name: &str) -> Result<Option<Copied>, ProtoError> {
         let command = Command::new(verb).arg(named(set)?).string(raw_name.as_bytes());
         self.copied.clear();
         let done = self.run(command, &mut ignore);
@@ -1497,6 +1536,8 @@ impl<S: Read + Write> Imap<S> {
     fn tag(&mut self) -> String {
         let tag = format!("A{:04}", self.next_tag);
         self.next_tag = self.next_tag.wrapping_add(1);
+        self.verb = None;
+        self.refused = false;
         tag
     }
 
@@ -1516,6 +1557,7 @@ impl<S: Read + Write> Imap<S> {
             return Err(ProtoError::Protocol(said!("the text has a character that can't be sent")));
         }
         let tag = self.tag();
+        self.verb = Some(command.verb);
         self.text_seen = 0;
         if log::log_enabled!(log::Level::Trace) {
             log::trace!("C: {tag} {}", for_trace(&self.secrets.hide(&command.for_log())));
@@ -1569,6 +1611,7 @@ impl<S: Read + Write> Imap<S> {
                         return Err(ProtoError::Protocol(said!("the server answered a command that wasn't sent")));
                     }
                     self.note_status(&line);
+                    self.refused = line.status != Status::Ok;
                     return Ok(Some(line));
                 }
                 Response::Status { tag: None, line } => {
@@ -1719,7 +1762,13 @@ impl<S: Read + Write> Imap<S> {
             | "CONTACTADMIN"
             | "AUTHORIZATIONFAILED"
             | "PRIVACYREQUIRED" => return ProtoError::SignInBusy(self.refusal(line)),
-            _ => return ProtoError::NotSignedIn(self.refusal(line)),
+            _ => {
+                // A NO that names no reason may be said of a good password (#2804): the account
+                // check must not name the sign-in command with it, only a BAD or a coded refusal
+                // does (#1289). Decided here, where the answer is read, not from the text.
+                self.refused = false;
+                return ProtoError::NotSignedIn(self.refusal(line));
+            }
         }
         self.password_refused = true;
         ProtoError::Auth(self.refusal(line))
