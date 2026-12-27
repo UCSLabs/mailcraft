@@ -476,8 +476,9 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   (the account's mail says whether it is wrong) and never sent again for the list by itself, so
   that it can't lock the account (only a hash of it is held, to tell another one from it); a
   shared mailbox or an online archive asks for none of its own. The download: Autodiscover at the host of the account's own Exchange Web Services address
-  for `OABUrl`, which is taken only when it names that same host (so the sign-in goes nowhere
-  else), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
+  for `OABUrl`, taken when it names that same host, else for its path alone, asked for on that same
+  host (#3216; either way the sign-in goes nowhere else, and a 401 after Autodiscover took it is
+  about the address book: the password is kept), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
   digits, `.`, `-` and `_` alone), and the full file of version 4, at most 16 MB, unpacked to at most 256 MB with at most 128 MB of its values kept while it is read
   (each value counting 48 bytes more for what it costs in memory, so that millions of empty ones
   are held too; at most 6.4 million values, 32 for each person of the 200,000 kept; a schema that
@@ -566,6 +567,11 @@ Watches or changes traffic between MailCraft and its servers.
   connection to its server can be made and the owner says so for that message; with that yes too, each
   server a redirect leads to is asked over `https` first, and one that had less than ten seconds left to
   answer there isn't taken to have none; nothing of the owner's travels with it.
+- On Android the system fetches the revocation lists of Google Trust Services and Let's Encrypt over
+  plain `http`, the only way they are published: their certificates name no other check, and without
+  the list they were refused as revoked. A list is signed by its authority, so one changed on the way
+  is refused; somebody on the way can keep it from arriving (the connection is then refused) and sees
+  which list was asked for. No other host is reached unencrypted (`network_security_config.xml`).
 
 ### A hostile mailbox or import file
 

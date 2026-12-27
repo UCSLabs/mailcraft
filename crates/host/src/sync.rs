@@ -166,6 +166,9 @@ struct Running {
     stopped: bool,
     /// Lines for the owner's log from the pieces taken so far.
     errors: Vec<String>,
+    /// What waited to go when the run was planned: what waits at its end and isn't here was done
+    /// while it ran.
+    had: HashSet<String>,
     /// The run reads every folder (its plan's full sweep).
     full: bool,
     /// It only sends, or tells the server what changed here: it brings no mail.
@@ -793,6 +796,7 @@ impl SendReceive {
         if !mark_going(session, ctx, account, &going) {
             return Step::LeftOut { account, why: Left::NotSaved };
         }
+        let had = mailcraft_engine::cmd::account::waiting_changes(session, account);
         let (pieces_tx, pieces) = sync_channel(8);
         // A flag of this run's own: an earlier job that is still winding down can't call it off.
         self.cancel = Arc::new(AtomicBool::new(false));
@@ -831,6 +835,7 @@ impl SendReceive {
             called_off: false,
             stopped: false,
             errors: Vec::new(),
+            had,
             full,
             only_sends: false,
         });
@@ -891,6 +896,7 @@ impl SendReceive {
         if !mark_going(session, ctx, account, &going) {
             return Step::LeftOut { account, why: Left::NotSaved };
         }
+        let had = mailcraft_engine::cmd::account::waiting_changes(session, account);
         let (pieces_tx, pieces) = sync_channel(8);
         self.cancel = Arc::new(AtomicBool::new(false));
         session.driver.fetch.resume();
@@ -918,6 +924,7 @@ impl SendReceive {
             called_off: false,
             stopped: false,
             errors: Vec::new(),
+            had,
             full: false,
             only_sends,
         });
@@ -989,13 +996,13 @@ impl SendReceive {
                 (GraphResult { account, ..Default::default() }, false)
             }
         };
-        let (errors, called_off) = (std::mem::take(&mut running.errors), running.called_off);
+        let (errors, called_off, had) = (std::mem::take(&mut running.errors), running.called_off, std::mem::take(&mut running.had));
         self.running = None;
         // Called off so that what the owner did could go out: it goes on at once, as it was.
         if called_off {
             session.driver.round.put_back(account, quiet);
         }
-        self.finish(session, ctx, account, answered, &mut result, errors)
+        self.finish(session, ctx, account, answered, &had, &mut result, errors)
     }
 
     /// [`take_result`](Self::take_result) for a run over IMAP: the pieces that wait, taken in
@@ -1061,11 +1068,11 @@ impl SendReceive {
             Err(TryRecvError::Empty) => return Taken::Pending,
             Err(TryRecvError::Disconnected) => None,
         };
-        let Some(Running { quiet, called_off, mut errors, leg: Leg::Imap(leg), .. }) = self.running.take() else { return Taken::Nothing };
+        let Some(Running { quiet, called_off, had, mut errors, leg: Leg::Imap(leg), .. }) = self.running.take() else { return Taken::Nothing };
         if called_off {
             session.driver.round.put_back(account, quiet);
         }
-        self.finish_imap(session, ctx, account, *leg, answer, &mut errors)
+        self.finish_imap(session, ctx, account, *leg, answer, &had, &mut errors)
     }
 
     /// An IMAP run is over: what became of its sign-in, and the end of the run.
@@ -1076,6 +1083,7 @@ impl SendReceive {
         account: Id,
         leg: ImapLeg,
         answer: Option<ImapAnswer>,
+        had: &HashSet<String>,
         errors: &mut Vec<String>,
     ) -> Taken {
         let errors = std::mem::take(errors);
@@ -1094,9 +1102,7 @@ impl SendReceive {
             session.end_run_unfinished(account);
         }
         session.sync_progress.end(account, !leg.last);
-        // What still waits after this run doesn't start another every few seconds.
-        let waiting = mailcraft_engine::sync_driver::waiting_to_go(session, account);
-        session.driver.round.note_pushed(account, waiting, ctx.now_ms);
+        note_left(session, ctx, account, had);
         let mut errors = errors;
         errors.extend(renewal.error);
         if let Some(tokens) = renewal.tokens
@@ -1142,6 +1148,7 @@ impl SendReceive {
         ctx: &Context,
         account: Id,
         answered: bool,
+        had: &HashSet<String>,
         result: &mut GraphResult,
         mut errors: Vec<String>,
     ) -> Taken {
@@ -1188,9 +1195,7 @@ impl SendReceive {
             }
         }
         session.sync_progress.end(account, false);
-        // What still waits after this run doesn't start another every few seconds.
-        let waiting = mailcraft_engine::sync_driver::waiting_to_go(session, account);
-        session.driver.round.note_pushed(account, waiting, ctx.now_ms);
+        note_left(session, ctx, account, had);
         if wrong_person {
             return Taken::WrongPerson { account };
         }
@@ -1308,9 +1313,23 @@ fn mark_going(session: &mut Session, ctx: &Context, account: Id, going: &[Id]) -
         log::warn!("send/receive: the mailbox couldn't be saved before sending; nothing is sent: {e}");
         session.sending_answered(account);
         session.sync_progress.leave_out(account);
+        // (Not tried again at every look: each would write the whole mailbox.)
+        let waiting = mailcraft_engine::sync_driver::waiting_to_go(session, account);
+        session.driver.round.note_pushed(account, waiting, ctx.now_ms);
         return false;
     }
     true
+}
+
+/// Note what of `account` still waits as its run ends. What waited already when the run was planned
+/// (`had`) is what the server won't have, or can't take now: it doesn't start a run every few
+/// seconds. Anything else was done while it ran, and goes with one at the next look.
+fn note_left(session: &mut Session, ctx: &Context, account: Id, had: &HashSet<String>) {
+    let waiting = mailcraft_engine::sync_driver::waiting_to_go(session, account);
+    session.driver.round.note_pushed(account, waiting, ctx.now_ms);
+    if waiting > 0 && !mailcraft_engine::cmd::account::waiting_changes(session, account).is_subset(had) {
+        session.driver.round.push_again_soon(account, waiting, ctx.now_ms);
+    }
 }
 
 /// Whether the run under way is to be called off: something the owner did waits while it is still
