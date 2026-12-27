@@ -307,7 +307,7 @@ fn nothing_is_sent_when_the_mark_cant_be_written() {
     let (mut s, id) = session(&imap, &smtp);
     let store = Store::default();
     let persist = |_: &Session, _| Err("no room".to_string());
-    let c = Context { persist: Some(&persist), ..ctx(&store, 10_000.0) };
+    let c = Context { persist: Some(&persist), minutes: 0.0, ..ctx(&store, 10_000.0) };
     write(&mut s, id, "Waits");
     let mut sr = SendReceive::new();
     sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
@@ -315,6 +315,73 @@ fn nothing_is_sent_when_the_mark_cant_be_written() {
     assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::LeftOut { why: Left::NotSaved, .. }));
     assert_eq!((smtp.world().connections, imap.world().connections), (0, 0));
     assert_eq!(subjects(&s, FolderKind::Outbox), ["Waits"]);
+    // And the looks that follow don't write the mailbox again and again.
+    let later = Context { now_ms: 12_000.0, ..c };
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &later), Step::Idle), "not tried at the next look");
+}
+
+#[test]
+fn what_is_done_while_a_run_is_under_way_goes_with_one_right_after_it() {
+    let (imap, smtp) = servers();
+    let (mut s, id) = session(&imap, &smtp);
+    let store = Store::default();
+    let c = Context { minutes: 0.0, ..ctx(&store, 10_000.0) };
+    let mut sr = SendReceive::new();
+    sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
+    done(round(&mut sr, &mut s, &c, id));
+    let mut ids: Vec<Id> = s.mailbox.messages.keys().copied().collect();
+    ids.sort_unstable();
+    s.run("mail.flag", &json!({"ids": [ids[0]]})).unwrap();
+    let first = Context { now_ms: 20_000.0, minutes: 0.0, ..ctx(&store, 0.0) };
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &first), Step::Waiting), "put in line");
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &first), Step::Started { .. }));
+    // The run was planned without this one.
+    s.run("mail.flag", &json!({"ids": [ids[1]]})).unwrap();
+    done(until_over(&mut sr, &mut s, &first));
+    let next = Context { now_ms: 22_000.0, minutes: 0.0, ..ctx(&store, 0.0) };
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &next), Step::Waiting), "not left for five minutes");
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &next), Step::Started { .. }));
+    done(until_over(&mut sr, &mut s, &next));
+    // All of it went: nothing asks for another run.
+    let last = Context { now_ms: 24_000.0, minutes: 0.0, ..ctx(&store, 0.0) };
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &last), Step::Idle));
+}
+
+#[test]
+fn what_is_done_while_a_run_only_brings_mail_goes_right_after_it() {
+    let (imap, smtp) = servers();
+    let (mut s, id) = session(&imap, &smtp);
+    let store = Store::default();
+    let c = Context { minutes: 0.0, ..ctx(&store, 10_000.0) };
+    let mut sr = SendReceive::new();
+    sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
+    done(round(&mut sr, &mut s, &c, id));
+    assert!(sr.start_round(&mut s, &c, &[id], false));
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &c), Step::Started { .. }));
+    let first = s.mailbox.messages.keys().copied().min().unwrap();
+    s.run("mail.flag", &json!({"ids": [first]})).unwrap();
+    done(until_over(&mut sr, &mut s, &c));
+    let next = Context { now_ms: 12_000.0, minutes: 0.0, ..ctx(&store, 0.0) };
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &next), Step::Waiting), "not left for five minutes");
+}
+
+#[test]
+fn a_sent_copy_the_server_cant_take_now_is_not_tried_again_at_the_next_look() {
+    let (imap, smtp) = servers();
+    let (mut s, id) = session(&imap, &smtp);
+    let store = Store::default();
+    let c = Context { minutes: 0.0, ..ctx(&store, 10_000.0) };
+    let mut sr = SendReceive::new();
+    sr.adopt_password(&mut s, &c, id, PASSWORD.into(), None);
+    done(round(&mut sr, &mut s, &c, id));
+    imap.world().hang_up_on = Some("APPEND".into());
+    write(&mut s, id, "Report");
+    let _ = round(&mut sr, &mut s, &c, id);
+    assert_eq!(smtp.world().delivered.len(), 1);
+    assert!(mailcraft_engine::sync_driver::waiting_to_go(&s, id) > 0, "its copy waits");
+    // It has a few tries in all: they are not used up in seconds.
+    let next = Context { now_ms: 12_000.0, minutes: 0.0, ..ctx(&store, 0.0) };
+    assert!(matches!(sr.what_to_run(&host(), &mut s, &next), Step::Idle));
 }
 
 #[test]
