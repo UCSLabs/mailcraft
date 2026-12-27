@@ -15502,8 +15502,8 @@ msgstr "Alleen primaire e-mail"
 msgid "Primary, Social, Promotions, Updates and Forums, as Gmail sorts your Inbox. Your mail stays in the Inbox."
 msgstr "Primair, Social, Promoties, Updates en Forums, zoals Gmail uw Postvak IN sorteert. Uw e-mail blijft in het Postvak IN."
 
-#. command label, interface, ribbon location
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs
+#. command label, interface, ribbon, ribbon location
+#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Print"
 msgstr "Afdrukken"
@@ -27284,12 +27284,6 @@ msgstr "een aanmelding bij uw identiteitsprovider wordt alleen gebruikt met de e
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "een aanmelding bij uw eigen identiteitsprovider is alleen voor e-mail, niet voor Microsoft Graph"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "een aanmelding bij {provider} komt alleen terug via een loopbackpoort"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -31241,6 +31235,11 @@ msgid "this message is in the Snoozed folder already"
 msgstr "dit bericht staat al in de map Uitgesteld"
 
 #. what a command says
+#: crates/engine/src/cmd/calendar/invitation.rs
+msgid "this message isn't downloaded yet: open it once you're online, then answer its invitation"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this message isn't downloaded yet: open it once you're online, then reply to it or forward it"
@@ -33953,6 +33952,10 @@ msgstr "−Regels"
 #, fuzzy
 #~ msgid "Marked as read"
 #~ msgstr "Gemarkeerd als gelezen"
+
+#, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "een aanmelding bij {provider} komt alleen terug via een loopbackpoort"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

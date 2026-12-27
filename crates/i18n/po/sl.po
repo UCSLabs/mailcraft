@@ -15993,8 +15993,8 @@ msgstr "Samo primarna pošta"
 msgid "Primary, Social, Promotions, Updates and Forums, as Gmail sorts your Inbox. Your mail stays in the Inbox."
 msgstr "Primarno, Družabno, Promocije, Posodobitve in Forumi, kot Gmail razvršča Prejeto. Vaša pošta ostane v mapi Prejeto."
 
-#. command label, interface, ribbon location
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs
+#. command label, interface, ribbon, ribbon location
+#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Print"
 msgstr "Natisni"
@@ -28064,12 +28064,6 @@ msgstr "prijava s ponudnikom identitete se uporablja samo z lastnimi poštnimi s
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "prijava z lastnim ponudnikom identitete je samo za pošto, ne za Microsoft Graph"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "prijava s ponudnikom {provider} se vrne samo prek povratnih vrat (loopback)"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -32038,6 +32032,11 @@ msgid "this message is in the Snoozed folder already"
 msgstr "to sporočilo je že v mapi Odloženo"
 
 #. what a command says
+#: crates/engine/src/cmd/calendar/invitation.rs
+msgid "this message isn't downloaded yet: open it once you're online, then answer its invitation"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this message isn't downloaded yet: open it once you're online, then reply to it or forward it"
@@ -35058,6 +35057,10 @@ msgstr "−Vrstice"
 #, fuzzy
 #~ msgid "Marked as read"
 #~ msgstr "Označeno kot prebrano"
+
+#, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "prijava s ponudnikom {provider} se vrne samo prek povratnih vrat (loopback)"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

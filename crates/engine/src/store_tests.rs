@@ -1497,9 +1497,9 @@ fn content_beyond_the_budget_stays_on_disk_and_comes_when_wanted() {
     assert!(cached_bytes() >= 40_000);
     // The whole of a message, in the mailbox itself.
     let with_file = first_with(&mb, |m| m.attachments.iter().any(|a| a.data.len() > INLINE_MAX) && !order[..6].contains(&m.id));
-    assert_eq!(s.load_message(with_file), Ok(true));
+    assert_eq!(s.load_where(with_file, |_| true), Ok(true));
     assert!(s.mailbox.message(with_file).unwrap() == mb.message(with_file).unwrap());
-    assert_eq!(s.load_message(with_file), Ok(false));
+    assert_eq!(s.load_where(with_file, |_| true), Ok(false));
 
     // A file whose bytes aren't what its name says is refused, however right its length.
     let victim = first_with(&mb, |m| m.attachments.iter().any(|a| a.name.starts_with("file-")) && m.id != with_file);
@@ -1828,7 +1828,7 @@ fn what_a_session_brings_in_stays_within_its_budget_and_comes_back_when_wanted()
     // A body changed since the last save is never let go of; the rest saves as it was.
     let changed = kept[1];
     s.sel.messages.clear();
-    s.load_message(changed).unwrap();
+    s.load_where(changed, |_| true).unwrap();
     s.mailbox.message_mut(changed).unwrap().body.text.push_str("A line added here.\n");
     let added = s.mailbox.message(changed).unwrap().body.text.clone();
     for id in &kept[2..] {

@@ -2418,48 +2418,6 @@ mod scheme;
 use scheme::Landing;
 pub use scheme::{CustomScheme, DEFAULT_REDIRECT_HOST, DEFAULT_REDIRECT_PATH, Handback, RedirectStrategy};
 
-/// [`sign_in_at`], coming back the way `via` says: through a loopback port (what a desktop does)
-/// or through a custom scheme the platform hands back ([`RedirectStrategy::CustomScheme`]).
-/// Everything else (PKCE, the state, the consent, the trade of the code) is the same. Google's
-/// registration comes back through loopback only.
-pub fn sign_in_via(
-    endpoints: &Endpoints,
-    oauth: &OAuth,
-    login_hint: &str,
-    open: &dyn Fn(&str),
-    cancel: &AtomicBool,
-    via: &RedirectStrategy,
-) -> Result<Tokens, NetError> {
-    if matches!(via, RedirectStrategy::Loopback) {
-        return sign_in_at(endpoints, oauth, login_hint, open, cancel);
-    }
-    if oauth.provider != OAuthProvider::Microsoft {
-        return Err(NetError::Config(said!("a sign-in with {provider} comes back through a loopback port only", provider = oauth.provider.label())));
-    }
-    sign_in_refused_via(endpoints, oauth, login_hint, open, cancel, SIGN_IN_TIMEOUT, via).map_err(|refused| refused.error)
-}
-
-/// [`sign_in_via`], saying how a sign-in that brought no tokens ended ([`SignInEnd`]).
-pub fn sign_in_explained_via(
-    endpoints: &Endpoints,
-    oauth: &OAuth,
-    login_hint: &str,
-    open: &dyn Fn(&str),
-    cancel: &AtomicBool,
-    via: &RedirectStrategy,
-) -> Result<Tokens, SignInEnd> {
-    if matches!(via, RedirectStrategy::Loopback) {
-        return sign_in_explained(endpoints, oauth, login_hint, open, cancel);
-    }
-    if oauth.provider != OAuthProvider::Microsoft {
-        return Err(SignInEnd::Other(NetError::Config(said!(
-            "a sign-in with {provider} comes back through a loopback port only",
-            provider = oauth.provider.label()
-        ))));
-    }
-    sign_in_refused_via(endpoints, oauth, login_hint, open, cancel, SIGN_IN_TIMEOUT, via).map_err(SignInEnd::from)
-}
-
 mod google;
 pub use google::{refresh_google_at, revoke_google, sign_in_google_at};
 mod custom;
