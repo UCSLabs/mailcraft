@@ -10233,7 +10233,7 @@ msgid "Move All…"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 msgid "Move Down"
 msgstr ""
 
@@ -10283,7 +10283,7 @@ msgid "Move These Appointments?"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 msgid "Move Up"
 msgstr ""
 
@@ -13353,7 +13353,7 @@ msgid "Properties"
 msgstr ""
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 msgid "Properties…"
 msgstr ""
 
@@ -28714,7 +28714,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 msgid "{n} unread"
 msgid_plural "{n} unread"
 msgstr[0] ""

@@ -12352,7 +12352,7 @@ msgid "Move All…"
 msgstr "Mută tot…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "Mutare în jos"
@@ -12412,7 +12412,7 @@ msgid "Move These Appointments?"
 msgstr "Mutați aceste programări?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "Mutare în sus"
@@ -16117,7 +16117,7 @@ msgid "Properties"
 msgstr "Proprietăți"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Properties…"
 msgstr "Proprietăți…"
@@ -34707,7 +34707,7 @@ msgstr[1] "{n} elemente din ea nu se potriveau cu restul și au fost corectate."
 msgstr[2] "{n} de elemente din ea nu se potriveau cu restul și au fost corectate."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "{n} unread"
 msgid_plural "{n} unread"

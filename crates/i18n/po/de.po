@@ -11732,7 +11732,7 @@ msgid "Move All…"
 msgstr "Alle verschieben…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "Nach unten"
@@ -11792,7 +11792,7 @@ msgid "Move These Appointments?"
 msgstr "Diese Termine verschieben?"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "Nach oben"
@@ -15290,7 +15290,7 @@ msgid "Properties"
 msgstr "Eigenschaften"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 msgid "Properties…"
 msgstr "Eigenschaften…"
 
@@ -32936,7 +32936,7 @@ msgstr[0] "{n} Element darin passte nicht zum Rest und wurde korrigiert."
 msgstr[1] "{n} Elemente darin passten nicht zum Rest und wurden korrigiert."
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "{n} unread"
 msgid_plural "{n} unread"

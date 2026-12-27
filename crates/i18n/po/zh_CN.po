@@ -12303,7 +12303,7 @@ msgid "Move All…"
 msgstr "全部移动…"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Move Down"
 msgstr "下移"
@@ -12363,7 +12363,7 @@ msgid "Move These Appointments?"
 msgstr "移动这些约会？"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Move Up"
 msgstr "上移"
@@ -16058,7 +16058,7 @@ msgid "Properties"
 msgstr "属性"
 
 #. interface
-#: crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "Properties…"
 msgstr "属性..."
@@ -34284,7 +34284,7 @@ msgid_plural "{n} things in it didn't fit with the rest and were put right."
 msgstr[0] "其中 {n} 项与其他内容不一致，已修正。"
 
 #. interface
-#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs
+#: crates/ui-egui/src/backstage.rs crates/ui-egui/src/folder_properties.rs crates/ui-egui/src/gmail_tabs.rs crates/ui-egui/src/nav.rs crates/ui-egui/src/shared_trees.rs
 #, fuzzy
 msgid "{n} unread"
 msgid_plural "{n} unread"

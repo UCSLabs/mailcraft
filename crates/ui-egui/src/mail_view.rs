@@ -122,6 +122,8 @@ fn drag_ghost(ui: &Ui) {
 
 pub fn show(app: &mut MailApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
+    // (Known before anything is drawn in their colours, with the folder pane hidden too.)
+    app.shared_trees();
     drag_ghost(ui);
     // (The Folders view, #2727, is the pane: it shows even where the pane was hidden.)
     if app.session.view.folder_pane || app.session.view.folder_list {
@@ -406,11 +408,20 @@ fn direction_label(sort: SortBy, descending: bool) -> &'static str {
     }
 }
 
+/// The colours of what stands above the list: its shared mailbox's (#1496), but in a list of several
+/// accounts' mail the window's own.
+fn list_tokens(app: &MailApp, ui: &Ui) -> Tokens {
+    if mixes_accounts(&app.session) || mailcraft_engine::unified::of(&app.session).is_some() {
+        return Tokens::get(ui.ctx());
+    }
+    app.folder_tokens(ui.ctx(), app.session.view.folder)
+}
+
 /// The header above the list: All and Unread as tabs on the left (the filter in use in the
 /// accent colour, with a line under it), and on the right how the list is arranged, with the
 /// arrow that turns it over. The folder's name is in the window's title and in the folder pane.
 fn list_header(app: &mut MailApp, ui: &mut Ui) {
-    let t = Tokens::get(ui.ctx());
+    let t = list_tokens(app, ui);
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER_H), Sense::hover());
     let rows_end = r.max.x - lane_width(app);
 
@@ -628,7 +639,7 @@ fn search_bar(app: &mut MailApp, ui: &mut Ui, found: usize) {
     if !on {
         return;
     }
-    let t = Tokens::get(ui.ctx());
+    let t = list_tokens(app, ui);
     let mb = &app.session.mailbox;
     let folder = mb.folder(app.session.view.folder);
     let unified = mailcraft_engine::unified::of(&app.session);
@@ -769,6 +780,7 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
     let below = if searching { server_rows::height(app, &local, server_h) } else { 0.0 };
     let overlay = app.overlay_scroll_bars;
     let lane_w = lane_width(app);
+    let heading_colors = list_tokens(app, ui);
     let swipe_scope = crate::swipe::Scope { opening: app.session.openings(), folder: app.session.view.folder, list: ui.scope_id() };
     if rows.is_empty() {
         crate::swipe::reconcile(ui, swipe_scope, |_, _| false);
@@ -893,7 +905,7 @@ fn list_body(app: &mut MailApp, ui: &mut Ui, in_columns: bool) {
             if let Some(group) = &row.group {
                 // Text on the list itself: no bar, no box.
                 let gr = Rect::from_min_max(pos2(origin.x + ROW_INSET, origin.y + top - GROUP_H), pos2(origin.x + width, origin.y + top));
-                group_heading(app, ui, row, group, gr, &drawn, focus, &t);
+                group_heading(app, ui, row, group, gr, &drawn, focus, &heading_colors);
             }
             if row.folded.is_none() {
                 let rect = Rect::from_min_size(pos2(origin.x, origin.y + top), vec2(width, row_h));
@@ -1210,9 +1222,10 @@ impl MailApp {
 
 fn message_row_content(app: &mut MailApp, ui: &mut Ui, row: &Row, rect: Rect, look: Look<'_>) {
     let Look { drawn, focus, shade, in_columns } = look;
-    let t = Tokens::get(ui.ctx());
     // The shared pointer, not a copy of the message.
     let Some(m) = app.session.mailbox.messages.get(&row.id).cloned() else { return };
+    // In its shared mailbox's colour (#1496).
+    let t = app.folder_tokens(ui.ctx(), m.folder);
     // A message listed under two categories is two rows, each with ids of its own.
     let key = (row.id, row.copy);
     let resp = ui.interact(rect, ui.scope_id().with(("msg", key)), Sense::click_and_drag());
@@ -1613,7 +1626,7 @@ fn row_lines(app: &mut MailApp, ui: &mut Ui, m: Arc<Message>, row: &Row, rect: R
         (*unread, *overdue, *one, *line1, *line2, *flagged, *flag_target, *delete_rect, *preview_lines, *nothing_said, *row_bottom, *under);
     // A completed message keeps its check mark under the pointer (#2001).
     let complete = m.flag == FlagStatus::Complete;
-    let t = Tokens::get(ui.ctx());
+    let t = app.folder_tokens(ui.ctx(), m.folder);
     let ink = |c: Color32| t.text_ink_on(c, under);
     let p = ui.painter();
     let who = who(&app.session, &m, row.under.is_some());

@@ -68,6 +68,7 @@ pub mod senders;
 #[cfg(test)]
 mod senders_tests;
 mod shared_folders;
+mod shared_trees;
 pub mod shown;
 mod sign_in_wait;
 pub mod signature;
@@ -109,13 +110,13 @@ pub use jmap_server::{JmapServer, MAX_JMAP_ID, is_jmap_id};
 pub use junk::{Added, JunkList, JunkLists, MAX_JUNK_ENTRIES, junk_entry, junk_key};
 pub use load_limit::{MIN_ITEM_BYTES, from_json};
 pub use mailbox::{
-    Account, AccountKind, AsWritten, BETWEEN_MAILBOXES, COPY_INTO_ARCHIVE, COPY_INTO_OUTBOX, COPY_OUT_OF_ARCHIVE, Category, DRAFT_MOVED_INTO_OUTBOX,
-    Directory, DownloadInFull, FOLDERS_NOT_DELETED_YET, FOLDERS_STAY_YET, Folder, FolderCounts, FolderKind, FollowUp, FollowUpsSettled,
-    GREY_CATEGORY, GoaAccount, GraphSwitch, HOLDS_ONLY, IMPORTED, INTO_ARCHIVE, INTO_OUTBOX, ImapStatus, MAX_CATEGORIES, MAX_FOLDER_DEPTH,
-    MAX_FOLDERS, MAX_FOLLOW_UP_AHEAD, MAX_MADE_CATEGORIES, MAX_RULES, MAX_SEARCH_FAVORITES, MAX_SEARCH_QUERY, MAX_SENT_COPIES_UNWANTED, MAX_SHARED,
-    MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, MOVED_INTO_OUTBOX, MailIdentity, Mailbox, OAuth, OAuthProvider, ONLY_SERVER_FOLDERS, PALETTE, Pending,
-    PendingFollowUp, Queued, SENT_COPY_UNWANTED_KEPT, SearchFavorite, Security, Server, ServerFavorites, ServerFolder, Settled, Snooze,
-    categories_read_only_text, category_key, lead_rank, leads, sort_as_listed,
+    ACCOUNT_COLORS, Account, AccountKind, AsWritten, BETWEEN_MAILBOXES, COPY_INTO_ARCHIVE, COPY_INTO_OUTBOX, COPY_OUT_OF_ARCHIVE, Category,
+    DRAFT_MOVED_INTO_OUTBOX, Directory, DownloadInFull, FOLDERS_NOT_DELETED_YET, FOLDERS_STAY_YET, Folder, FolderCounts, FolderKind, FollowUp,
+    FollowUpsSettled, GREY_CATEGORY, GoaAccount, GraphSwitch, HOLDS_ONLY, IMPORTED, INTO_ARCHIVE, INTO_OUTBOX, ImapStatus, MAX_CATEGORIES,
+    MAX_FOLDER_DEPTH, MAX_FOLDERS, MAX_FOLLOW_UP_AHEAD, MAX_MADE_CATEGORIES, MAX_RULES, MAX_SEARCH_FAVORITES, MAX_SEARCH_QUERY,
+    MAX_SENT_COPIES_UNWANTED, MAX_SHARED, MAX_SNOOZE_AHEAD, MAX_SNOOZE_REFUSALS, MOVED_INTO_OUTBOX, MailIdentity, Mailbox, OAuth, OAuthProvider,
+    ONLY_SERVER_FOLDERS, PALETTE, Pending, PendingFollowUp, Queued, SENT_COPY_UNWANTED_KEPT, SearchFavorite, Security, Server, ServerFavorites,
+    ServerFolder, Settled, Snooze, categories_read_only_text, category_key, lead_rank, leads, sort_as_listed,
 };
 pub use mailcraft_time as time;
 pub use message::{
@@ -137,6 +138,7 @@ pub use rule::{
 };
 pub use senders::{MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem, clean_sender_addresses, sender_state};
 pub use shared_folders::{NO_SHARED_DELETED_ITEMS, SharedPlace, WHOSE_FOLDER_UNKNOWN};
+pub use shared_trees::{SharedTree, SharedTrees, shared_name};
 pub use sign_in_wait::{MOST_WAIT, SignInWait, wait_after as sign_in_wait_after};
 pub use signature::Signature;
 pub use task::{LocalTasks, MAX_TASK_GONE, SharedTaskList, SharedTaskLists, Task, TaskFields, TaskGone, TaskPatch};

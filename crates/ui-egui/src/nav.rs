@@ -23,18 +23,18 @@ const RAIL_PITCH: f32 = 48.0;
 /// A folder's row.
 const ROW_H: f32 = 24.0;
 /// Folder names and counts are 9 pt, the Favorites and account headings 11 pt.
-const NAME_SIZE: f32 = 12.0;
-const HEADING_SIZE: f32 = 14.667;
+pub(crate) const NAME_SIZE: f32 = 12.0;
+pub(crate) const HEADING_SIZE: f32 = 14.667;
 /// Where a top-level name starts, and how much further in each level under it starts. This and
 /// the distances below are from the pane's edges, the line down its left edge included.
-const NAME_LEFT: f32 = 26.0;
-const INDENT: f32 = 9.0;
+pub(crate) const NAME_LEFT: f32 = 26.0;
+pub(crate) const INDENT: f32 = 9.0;
 /// The deepest level that still moves further in (deeper folders line up with it).
 const MAX_INDENT_DEPTH: usize = 16;
 /// Where a row's or a heading's chevron is centred.
-const CHEVRON_X: f32 = 15.0;
+pub(crate) const CHEVRON_X: f32 = 15.0;
 /// Half the width of a heading's chevron, and of a row's.
-const HEADING_CHEVRON: f32 = 4.75;
+pub(crate) const HEADING_CHEVRON: f32 = 4.75;
 const ROW_CHEVRON: f32 = 4.25;
 /// Counts end this far from the pane's right edge.
 const COUNT_RIGHT: f32 = 16.0;
@@ -319,7 +319,7 @@ fn visible(mailbox: &Mailbox, folded: &[Id], account: Id) -> Vec<(Folder, usize,
 
 /// The folders of each account that `wanted` names, by account and parent, in one pass over all the
 /// folders however many accounts there are, each list in the order the pane shows it.
-fn trees(mailbox: &Mailbox, wanted: impl Fn(Id) -> bool) -> HashMap<Id, Tree<'_>> {
+pub(crate) fn trees(mailbox: &Mailbox, wanted: impl Fn(Id) -> bool) -> HashMap<Id, Tree<'_>> {
     let mut trees: HashMap<Id, Tree> = HashMap::new();
     for f in mailbox.folders.iter().filter(|f| wanted(f.account)) {
         trees.entry(f.account).or_default().entry(f.parent).or_default().push(f);
@@ -332,7 +332,7 @@ fn trees(mailbox: &Mailbox, wanted: impl Fn(Id) -> bool) -> HashMap<Id, Tree<'_>
     trees
 }
 
-type Tree<'a> = HashMap<Option<Id>, Vec<&'a Folder>>;
+pub(crate) type Tree<'a> = HashMap<Option<Id>, Vec<&'a Folder>>;
 
 /// The unread mail of each account that `wanted` names, as its folded heading shows it (#1950):
 /// the unread counts its folders' rows would show, added up. Junk Email's total, sent and deleted
@@ -351,8 +351,14 @@ fn unread_by_account(mailbox: &Mailbox, counts: &mailcraft_engine::counts::Folde
 
 /// The unread mail each folded folder hides: the unread counts the rows of every folder under it
 /// would show, added up (#2935). A folder under one of another account, which only a damaged file
-/// has, is listed nowhere under it, and isn't counted there.
-fn unread_under_folded(mailbox: &Mailbox, counts: &mailcraft_engine::counts::FolderCounts, folded: &[Id]) -> HashMap<Id, usize> {
+/// has, is listed nowhere under it, and isn't counted there; nor is what is in one of the mailboxes
+/// `shared` with the account, above that mailbox (#1496).
+fn unread_under_folded(
+    mailbox: &Mailbox,
+    counts: &mailcraft_engine::counts::FolderCounts,
+    folded: &[Id],
+    shared: &mailcraft_model::SharedTrees,
+) -> HashMap<Id, usize> {
     let mut out: HashMap<Id, usize> = HashMap::new();
     if folded.is_empty() {
         return out;
@@ -367,7 +373,7 @@ fn unread_under_folded(mailbox: &Mailbox, counts: &mailcraft_engine::counts::Fol
         for _ in 0..MAX_DEPTH {
             let Some(id) = above else { break };
             let Some((account, parent)) = places.get(&id) else { break };
-            if *account != f.account {
+            if *account != f.account || shared.index_of(id) != shared.index_of(f.id) {
                 break;
             }
             if folded.contains(&id) {
@@ -381,17 +387,17 @@ fn unread_under_folded(mailbox: &Mailbox, counts: &mailcraft_engine::counts::Fol
 }
 
 /// What a folded heading shows for `unread` messages: nothing at none.
-fn folded_count(unread: usize) -> Count {
+pub(crate) fn folded_count(unread: usize) -> Count {
     if unread > 0 { Count::Unread(unread) } else { Count::Nothing }
 }
 
 fn visible_in(tree: Tree<'_>, folded: &[Id]) -> Vec<(Folder, usize, bool)> {
     let mut out = Vec::new();
-    list_under(&tree, folded, None, 0, &mut out);
+    list_under(&tree, &|id| folded.contains(&id), None, 0, &mut out);
     out
 }
 
-fn list_under(tree: &HashMap<Option<Id>, Vec<&Folder>>, folded: &[Id], parent: Option<Id>, depth: usize, out: &mut Vec<(Folder, usize, bool)>) {
+pub(crate) fn list_under(tree: &Tree<'_>, folded: &dyn Fn(Id) -> bool, parent: Option<Id>, depth: usize, out: &mut Vec<(Folder, usize, bool)>) {
     if depth > MAX_DEPTH {
         return;
     }
@@ -401,7 +407,7 @@ fn list_under(tree: &HashMap<Option<Id>, Vec<&Folder>>, folded: &[Id], parent: O
         }
         let has_children = tree.get(&Some(f.id)).is_some_and(|under| !under.is_empty());
         out.push(((*f).clone(), depth, has_children));
-        if has_children && !folded.contains(&f.id) {
+        if has_children && !folded(f.id) {
             list_under(tree, folded, Some(f.id), depth + 1, out);
         }
     }
@@ -623,7 +629,7 @@ fn owners(mb: &Mailbox) -> Vec<Id> {
 /// What `account.move` is told to put `account` one place up (`up`) or down among the owner's
 /// own accounts `own`: the account it goes before, `None` inside for the end. `None` at the top
 /// for Move Up, at the bottom for Move Down, and for an account that isn't among them.
-fn move_before(own: &[Id], account: Id, up: bool) -> Option<Option<Id>> {
+pub(crate) fn move_before(own: &[Id], account: Id, up: bool) -> Option<Option<Id>> {
     let at = own.iter().position(|a| *a == account)?;
     if up {
         own.get(at.checked_sub(1)?).map(|a| Some(*a))
@@ -644,12 +650,14 @@ pub(crate) struct FolderDrag {
 /// What a folder's row moves among (#1514), top to bottom, it among them: under Favorites
 /// (`favorite`) the favourites kept in MailCraft, in its account's list the folders beside it
 /// but Inbox, Drafts, Sent Items and Deleted Items, which lead. Empty where it doesn't move.
-fn reorder_peers(app: &MailApp, id: Id, favorite: bool) -> Vec<Id> {
+pub(crate) fn reorder_peers(app: &MailApp, id: Id, favorite: bool) -> Vec<Id> {
     if favorite {
         let own = mailcraft_engine::cmd::folder::own_favorites(&app.session);
         if own.contains(&id) { own } else { Vec::new() }
     } else {
-        app.session.mailbox.reorder_siblings(id)
+        // (Nor the ones that lead a shared mailbox, #1496.)
+        let leads = |id: &Id| app.shared_leads(*id);
+        if leads(&id) { Vec::new() } else { app.session.mailbox.reorder_siblings(id).into_iter().filter(|id| !leads(id)).collect() }
     }
 }
 
@@ -846,13 +854,13 @@ fn row_on(favorite_row: bool, favorite_selected: bool, id: Id, current: Id) -> b
 fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_children: bool, key: &str, count: Count, selected: bool) {
     // Under Favorites a shared mailbox's folder says whose it is (#70), and so does one whose name
     // another account's folder has too (two Inboxes); in its tree, its name.
-    let name = if key == "fav" { result_folder_label(&app.session.mailbox, f) } else { folder_name(f).to_string() };
-    let t = Tokens::get(ui.ctx());
+    let name = if key == "fav" { result_folder_label(&app.session.mailbox, f) } else { row_name(f).to_string() };
+    let t = app.folder_tokens(ui.ctx(), f.id);
     // An account whose Favorites are Outlook's has them changed in Outlook: nothing to do here.
     let from_outlook = mailcraft_engine::cmd::folder::favorites_from_server(&app.session, f.account);
     // Dragged up or down among the folders beside it, or among the Favorites kept here (#1514).
     let favorite_row = key == "fav";
-    let movable = if favorite_row { f.favorite && !from_outlook } else { !mailcraft_model::leads(f) };
+    let movable = if favorite_row { f.favorite && !from_outlook } else { !mailcraft_model::leads(f) && !app.shared_leads(f.id) };
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
     let resp = ui.interact(r, ui.scope_id().with((key, f.id)), if movable { Sense::click_and_drag() } else { Sense::click() });
     app.hit.add("folder", f.id, r);
@@ -872,7 +880,7 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     if has_children {
         let tr = Rect::from_min_max(pos2(x + HIGHLIGHT_LEFT, r.min.y), pos2(x + NAME_LEFT, r.max.y));
         let tresp = ui.interact(tr, ui.scope_id().with((key, "twisty", f.id)), Sense::click());
-        let open = !app.ui.collapsed_folders.contains(&f.id);
+        let open = !app.folded(f.id);
         chevron(ui.painter(), pos2(x + CHEVRON_X, r.center().y), ROW_CHEVRON, open, if tresp.hovered() { t.accent_text } else { t.text });
         if tresp.clicked() {
             let _ = app.execute("ui.toggleFolder", json!({"id": f.id}));
@@ -916,7 +924,7 @@ fn folder_row(app: &mut MailApp, ui: &mut Ui, f: &Folder, depth: usize, has_chil
     // A folder dragged over another beside it: a line where it would go, and the move on letting go.
     // (Not on the lower half of one whose subfolders show: the drop would land after them all, a
     // line at this row's edge would lie, so it is no place to drop.)
-    let subtree_shows = !favorite_row && has_children && !app.ui.collapsed_folders.contains(&f.id);
+    let subtree_shows = !favorite_row && has_children && !app.folded(f.id);
     if let Some(drag) = resp.dnd_hover_payload::<FolderDrag>()
         && drag.favorite == favorite_row
         && let Some(pos) = ui.ctx().pointer_interact_pos()
@@ -1640,19 +1648,29 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let note = app.favorites_note();
             // (A shared mailbox right after the account it is opened through, #70.)
             // (The folders are grouped by account once, not once for each account.)
-            let mut trees = trees(&app.session.mailbox, |a| !folded.contains(&a));
+            // (A mailbox shared over IMAP on a line of its own after them, whether they are folded
+            // or not, #1496: its folders aren't among the account's.)
+            let shared = crate::shared_trees::Pane::new(app, &counts);
+            let mut trees = trees(&app.session.mailbox, |a| !folded.contains(&a) || shared.all.with(a).next().is_some());
             // And for each folded account, the unread mail its rows would show (#1950).
             let folded_unread = unread_by_account(&app.session.mailbox, &counts, |a| folded.contains(&a));
             // And for each folded folder, what the rows under it would show (#2935).
-            let hidden_unread = unread_under_folded(&app.session.mailbox, &counts, &folded);
-            let lists: Vec<(Id, String, Vec<(Folder, usize, bool)>)> = app
+            let all_folded: Vec<Id> = folded.iter().copied().chain(shared.folded(&app.session.mailbox.folders)).collect();
+            let hidden_unread = unread_under_folded(&app.session.mailbox, &counts, &all_folded, &shared.all);
+            let lists: Vec<List> = app
                 .session
                 .mailbox
                 .pane_order()
                 .into_iter()
                 .map(|a| {
-                    let rows = visible_in(trees.remove(&a.id).unwrap_or_default(), &folded);
-                    (a.id, heading_name(app, a), rows)
+                    let mut tree = trees.remove(&a.id).unwrap_or_default();
+                    let others = shared.rows(&app.session.mailbox, &tree, a.id);
+                    if folded.contains(&a.id) {
+                        tree.clear();
+                    } else {
+                        shared.leave_out(&mut tree);
+                    }
+                    List { account: a.id, name: heading_name(app, a), rows: visible_in(tree, &folded), shared: others }
                 })
                 .collect();
             // The folder in view is highlighted in its account's list, and under Favorites too when
@@ -1727,55 +1745,63 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
             let mut blocks: Vec<Block> = Vec::new();
             // The Folders view (#2727) needs it for every account: worked out once a frame.
             let listed = if app.session.view.folder_list { listed_calendars(app) } else { HashSet::new() };
-            for (account, name, rows) in &lists {
+            // A folder's row, in its account's tree or in a shared mailbox's.
+            let row = |app: &mut MailApp, ui: &mut Ui, (f, depth, has_children): &(Folder, usize, bool)| {
+                // A Gmail account's Inbox has Gmail's categories under it, folded with it,
+                // unless they are tabs above its list.
+                let gmail = !gmail_tabs && f.kind == FolderKind::Inbox && mailcraft_engine::gmail::listed_under(&mut app.session, f.id);
+                // A row out of sight takes its place and is not drawn (#991: thousands of
+                // folders), but is still known where it is.
+                let top = ui.cursor().min.y;
+                let clip = ui.clip_rect();
+                if !gmail && (top > clip.max.y || top + ROW_H < clip.min.y) {
+                    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+                    app.hit.add("folder", f.id, r);
+                    return;
+                }
+                let count = count(f).with_hidden(f.kind, hidden_unread.get(&f.id).copied().unwrap_or(0));
+                folder_row(app, ui, f, *depth, *has_children || gmail, "tree", count, row_on(false, favorite_selected, f.id, current));
+                if gmail && !app.ui.collapsed_folders.contains(&f.id) {
+                    for category in GmailCategory::ALL {
+                        let unread = counts.gmail(f.id, category).unread;
+                        let selected = f.id == gmail_current && gmail_now == Some(category);
+                        gmail_row(app, ui, f.id, depth + 1, category, unread, selected);
+                    }
+                }
+            };
+            for List { account, name, rows, shared: others } in &lists {
                 if movable.contains(account) {
                     let top = ui.cursor().min.y;
                     // (On the rule above a heading; at the top of the pane, just under it.)
                     let line = if top <= pane_top { top + 1.0 } else { top + 9.5 };
                     blocks.push(Block { account: *account, top, line });
                 }
-                let unread = folded_unread.get(account).copied().unwrap_or(0);
-                if !head(app, ui, *account, if name.is_empty() { tl!("Mailbox") } else { name }, folded_count(unread)) {
-                    continue;
-                }
+                let unread = folded_unread.get(account).copied().unwrap_or(0).saturating_sub(shared.unread_with(*account));
+                let open = head(app, ui, *account, if name.is_empty() { tl!("Mailbox") } else { name }, folded_count(unread));
                 // An online archive is read when it is opened (#1818): until its folders come, a
                 // line says so, or that it needs a connection; a folder of it opened is read then.
                 // A read that failed, or that has no password to go with, says so whether or not
                 // its folders are here (#1834 review). (A folder of it on screen with its heading
                 // folded, or opened from Favorites, is read by [`MailApp::archive_tick`].)
-                if app.session.mailbox.account(*account).is_some_and(mailcraft_model::Account::is_archive) {
+                if open && app.session.mailbox.account(*account).is_some_and(mailcraft_model::Account::is_archive) {
                     if rows.is_empty() || (!app.offline() && app.archive_not_read(*account).is_some()) {
                         archive_note(app, ui, *account);
                     } else if !app.offline() {
                         app.read_archive(*account);
                     }
                 }
-                for (f, depth, has_children) in rows {
-                    // A Gmail account's Inbox has Gmail's categories under it, folded with it,
-                    // unless they are tabs above its list.
-                    let gmail = !gmail_tabs && f.kind == FolderKind::Inbox && mailcraft_engine::gmail::listed_under(&mut app.session, f.id);
-                    // A row out of sight takes its place and is not drawn (#991: thousands of
-                    // folders), but is still known where it is.
-                    let top = ui.cursor().min.y;
-                    let clip = ui.clip_rect();
-                    if !gmail && (top > clip.max.y || top + ROW_H < clip.min.y) {
-                        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
-                        app.hit.add("folder", f.id, r);
-                        continue;
-                    }
-                    let count = count(f).with_hidden(f.kind, hidden_unread.get(&f.id).copied().unwrap_or(0));
-                    folder_row(app, ui, f, *depth, *has_children || gmail, "tree", count, row_on(false, favorite_selected, f.id, current));
-                    if gmail && !app.ui.collapsed_folders.contains(&f.id) {
-                        for category in GmailCategory::ALL {
-                            let unread = counts.gmail(f.id, category).unread;
-                            let selected = f.id == gmail_current && gmail_now == Some(category);
-                            gmail_row(app, ui, f.id, depth + 1, category, unread, selected);
-                        }
-                    }
+                for listed in rows {
+                    row(app, ui, listed);
                 }
                 // The Folders view (#2727): the account's calendars, contacts and tasks too.
-                if app.session.view.folder_list {
+                if open && app.session.view.folder_list {
                     place_rows(app, ui, *account, &listed);
+                }
+                for (number, rows) in others {
+                    crate::shared_trees::line(app, ui, &shared, *number);
+                    for listed in rows {
+                        row(app, ui, listed);
+                    }
                 }
             }
             let end = ui.cursor().min.y;
@@ -1791,6 +1817,22 @@ pub fn folder_pane(app: &mut MailApp, ui: &mut Ui) {
         drag_ghost(app, ui);
     });
     keep_side_width(app, ui, shown.response.rect);
+}
+
+/// What the pane lists of an account: its heading's name, its folders (none while it is folded),
+/// and each mailbox shared with it over IMAP by its number, with the folders in it (none while it
+/// is shut, #1496).
+struct List {
+    account: Id,
+    name: String,
+    rows: Vec<(Folder, usize, bool)>,
+    shared: Vec<(usize, Vec<(Folder, usize, bool)>)>,
+}
+
+/// What a folder's row in the pane says: [`folder_name`], and Inbox for that of a mailbox shared
+/// over IMAP, which its server calls INBOX (#1496).
+pub(crate) fn row_name(f: &Folder) -> &str {
+    if f.is_shared_inbox() { crate::i18n::current().folder(FolderKind::Inbox.default_name()) } else { folder_name(f) }
 }
 
 /// What the window calls a folder: in English always its own name; in another interface language,
@@ -1880,6 +1922,10 @@ pub(crate) fn account_name(a: &Account) -> String {
 /// in the bar over a search's results): its name, and for a folder of a shared mailbox the
 /// mailbox it is in, so that its Inbox is never taken for the owner's (#70).
 pub(crate) fn folder_label(mb: &Mailbox, f: &Folder) -> String {
+    // (One shared over IMAP is a folder of the account's own to the server, #1496.)
+    if let Some(mailbox) = mb.shared_mailbox_label(f) {
+        return crate::i18n::fmt(tl!("{folder} - {mailbox}"), &[("folder", row_name(f)), ("mailbox", &mailbox)]);
+    }
     let Some(a) = mb.account(f.account).filter(|a| a.is_shared()) else { return folder_name(f).to_string() };
     // (The mailbox as names are shown, #454.)
     let mailbox = a.shown_name(ACCOUNT_NAME);
@@ -1891,7 +1937,7 @@ pub(crate) fn folder_label(mb: &Mailbox, f: &Folder) -> String {
 /// account's name after it, so the row says which one. Short otherwise: the name alone. A shared
 /// mailbox's folders are named with their mailbox already, so they make no twin.
 pub(crate) fn result_folder_label(mb: &Mailbox, f: &Folder) -> String {
-    let shared = mb.account(f.account).is_some_and(|a| a.is_shared());
+    let shared = f.owner().is_some() || mb.account(f.account).is_some_and(|a| a.is_shared());
     let own = |id: Id| mb.account(id).is_some_and(|a| !a.is_shared());
     let twin = || mb.folders.iter().any(|o| o.account != f.account && own(o.account) && o.name.eq_ignore_ascii_case(&f.name));
     match mb.account(f.account) {
@@ -1967,7 +2013,7 @@ fn row_backdrop(ui: &Ui, t: &Tokens, row: Rect, selected: bool, resp: &egui::Res
 
 /// The count, flush right, in a pill: an unread count in the accent's soft colour, a total
 /// (Drafts, Junk) in a quiet grey one. Answers where the name must end.
-fn count_pill(ui: &Ui, t: &Tokens, r: Rect, count: Count, selected: bool) -> f32 {
+pub(crate) fn count_pill(ui: &Ui, t: &Tokens, r: Rect, count: Count, selected: bool) -> f32 {
     if count == Count::Nothing {
         return r.max.x - COUNT_RIGHT;
     }

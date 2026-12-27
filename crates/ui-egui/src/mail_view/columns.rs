@@ -162,7 +162,7 @@ pub(super) fn paint(
     server: bool,
     background: Color32,
 ) {
-    let t = Tokens::get(ui.ctx());
+    let t = app.folder_tokens(ui.ctx(), m.folder);
     let font = if unread { semibold(12.0) } else { regular(12.0) };
     let overdue = super::FollowUp::of(m, &app.session) == super::FollowUp::Overdue;
     let ink = if overdue { t.overdue } else { t.text };

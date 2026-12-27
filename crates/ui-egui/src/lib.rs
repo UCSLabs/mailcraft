@@ -399,6 +399,7 @@ mod shared_mailboxes;
 mod shared_permission;
 #[cfg(test)]
 mod shared_permission_tests;
+mod shared_trees;
 #[cfg(test)]
 mod signature_close_tests;
 #[cfg(test)]
@@ -1460,6 +1461,12 @@ pub struct UiState {
     pub sync_panel_height: f32,
     /// Folders shown collapsed in the folder pane.
     pub collapsed_folders: Vec<Id>,
+    /// The mailboxes shared with an IMAP account, and the folders in them, that the owner opened in
+    /// the folder pane: they are shut until then (#1496).
+    pub open_folders: Vec<Id>,
+    /// The colour each of those mailboxes was given.
+    #[serde(deserialize_with = "shared_trees::read_colors")]
+    pub shared_colors: Vec<shared_trees::SharedColor>,
     /// Mailbox files opened lately, most recent first.
     pub recent: Vec<String>,
     /// The application (client) id Microsoft knows this installation by, for accounts that sign
@@ -1617,6 +1624,8 @@ impl Default for UiState {
             sync_panel_width: sync_panel::WIDTH,
             sync_panel_height: 0.0,
             collapsed_folders: Vec::new(),
+            open_folders: Vec::new(),
+            shared_colors: Vec::new(),
             recent: Vec::new(),
             microsoft_client_id: String::new(),
             google_client_id: String::new(),
@@ -2569,6 +2578,8 @@ pub struct MailApp {
     /// mailbox…): shown as No access, and not read again by a Send/Receive that started by
     /// itself, only by one the owner asks for (#70).
     shared_refused: std::collections::HashMap<Id, mailcraft_model::sync::SharedRefusal>,
+    /// The mailboxes shared with an IMAP account, as the folder pane shows them (#1496).
+    shared: shared_trees::Kept,
     /// The online archives read this session, each with the folder of its that was on screen at
     /// the last read (0: none): an archive is read when it is first opened, and again each time
     /// one of its folders comes on screen (#1818).
@@ -3049,6 +3060,7 @@ impl MailApp {
             dav: Default::default(),
             shared_calendar_tokens: Default::default(),
             shared_refused: Default::default(),
+            shared: Default::default(),
             archive_reads: Default::default(),
             archive_failed: Default::default(),
             shared_checking: Default::default(),
@@ -3258,6 +3270,7 @@ impl MailApp {
         spelling::sanitize_saved(&mut self.ui);
         spelling::bump(self);
         self.ui.collapsed_folders.truncate(10_000);
+        shared_trees::sanitize(&mut self.ui);
         self.bound_kept_lists();
         updates::sanitize(&mut self.ui);
         self.ui.options.columns.sanitize();
@@ -4628,13 +4641,7 @@ impl MailApp {
             }
             "ui.toggleFolder" => {
                 let Some(id) = p.get("id").and_then(Value::as_u64) else { return Some(Err("missing `id`".into())) };
-                match self.ui.collapsed_folders.iter().position(|x| *x == id) {
-                    Some(i) => {
-                        self.ui.collapsed_folders.remove(i);
-                    }
-                    None => self.ui.collapsed_folders.push(id),
-                }
-                Ok(json!({"collapsed": self.ui.collapsed_folders.contains(&id)}))
+                Ok(json!({"collapsed": self.toggle_folder(id)}))
             }
             _ => {
                 return windows::ui_command(self, id, p)
@@ -7369,9 +7376,11 @@ impl MailApp {
             .session
             .mailbox
             .folder(self.session.view.folder)
-            .and_then(|f| self.session.mailbox.account(f.account))
-            .filter(|_| !self.ui.private_titles)
-            .map(crate::nav::account_title);
+            .and_then(|f| {
+                // A shared mailbox's folder is that mailbox's, not the account's it is opened through.
+                self.session.mailbox.shared_mailbox_label(f).or_else(|| self.session.mailbox.account(f.account).map(crate::nav::account_title))
+            })
+            .filter(|_| !self.ui.private_titles);
         match self.session.view.module {
             // (A folder of the owner's own has a name of the owner's own.)
             Module::Mail if self.ui.private_titles => tl!("Mail").to_string(),
@@ -7380,7 +7389,7 @@ impl MailApp {
                 if let Some(kind) = mailcraft_engine::unified::of(&self.session) {
                     return crate::nav::unified_name(kind).to_string();
                 }
-                let folder = self.session.mailbox.folder(self.session.view.folder).map_or(tl!("Mail"), crate::nav::folder_name);
+                let folder = self.session.mailbox.folder(self.session.view.folder).map_or(tl!("Mail"), crate::nav::row_name);
                 match account.filter(|a| !a.is_empty()) {
                     Some(a) => i18n::fmt(tl!("{folder} - {mailbox}"), &[("folder", folder), ("mailbox", &a)]),
                     None => folder.to_string(),
