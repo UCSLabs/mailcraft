@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! An account's other sender addresses (#797): the aliases and role addresses its outgoing
-//! server lets it send from. The model is `mailcraft_model::senders`; a message's From is
-//! `compose.set`'s `from`, and a reply or forward is from the address the original was sent to.
+//! An account's other sender addresses (#797): the addresses its outgoing server lets it send
+//! from, each an alias (the owner's own) or a send-as address (others', #1313). The model is
+//! `mailcraft_model::senders`; a message's From is `compose.set`'s `from`, and a reply or forward
+//! is from the alias the original was sent to.
 
-use mailcraft_model::{Account, AccountKind, MAX_SENDER_ADDRESSES, SenderAddress, SenderProblem, clean_sender_addresses};
+use mailcraft_model::{Account, AccountKind, MAX_SENDER_ADDRESSES, SenderAddress, SenderKind, SenderProblem, clean_sender_addresses};
 use serde_json::{Value, json};
 
 use super::bad;
@@ -17,9 +18,9 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("account.senderAddresses", "Sender Addresses", "File › Account Settings", list)
             .pure()
-            .params(r#"{"id": number} — the account's own address and its other sender addresses: {"email", "displayName", "addresses": [{"email", "displayName"?, "signature"?}], "takes": bool (whether it sends from them: an IMAP account; not a Microsoft, Exchange or JMAP account, nor a shared mailbox)}"#),
+            .params(r#"{"id": number} — the account's own address and its other sender addresses: {"email", "displayName", "addresses": [{"email", "displayName"?, "signature"?, "kind": "alias" | "sendAs"}], "takes": bool (whether it sends from them: an IMAP account; not a Microsoft, Exchange or JMAP account, nor a shared mailbox)}"#),
         CommandSpec::new("account.setSenderAddresses", "Set Sender Addresses", "File › Account Settings", set).params(
-            r#"{"id": number, "addresses": [{"email": string, "displayName"?: string (default: the account's), "signature"?: string (a signature's name, for its new messages, replies and forwards; default: the account's)}]} — the other addresses an IMAP account sends from over the same sign-in (aliases its server lets it use), in place of those it had; at most 50, each an address once, never the account's own. A new message is from the account's own address unless From says otherwise; a reply or forward is from the one the original was sent to (its To, then Cc, then its X-Original-To and Delivered-To headers). Answers as account.senderAddresses"#,
+            r#"{"id": number, "addresses": [{"email": string, "displayName"?: string (default: the account's), "signature"?: string (a signature's name, for its new messages, replies and forwards; default: the account's), "kind"?: "alias" | "sendAs" (default: "alias")}]} — the other addresses an IMAP account sends from over the same sign-in, in place of those it had; at most 50, each an address once, never the account's own. An alias is another address of the owner's own mailbox and counts as the owner's own (left out of a Reply All, as the account's own address is); a send-as address belongs to others (a distribution list, a group, another person's mailbox) and is only offered in From. A new message is from the account's own address unless From says otherwise; a reply or forward is from the alias the original was sent to (its To, then Cc, then its X-Original-To and Delivered-To headers), and from the account's own address when it was sent to a send-as address. Answers as account.senderAddresses"#,
         ),
     ]
 }
@@ -45,7 +46,11 @@ fn list(s: &mut Session, v: &Value) -> CmdResult {
 
 /// One entry of `addresses`: an object with a string `email`, and strings for the rest.
 fn entry(v: &Value) -> Result<SenderAddress, CmdError> {
-    let Value::Object(o) = v else { return Err(bad("each of `addresses` is {\"email\": string, \"displayName\"?: string, \"signature\"?: string}")) };
+    let Value::Object(o) = v else {
+        return Err(bad(
+            "each of `addresses` is {\"email\": string, \"displayName\"?: string, \"signature\"?: string, \"kind\"?: \"alias\" | \"sendAs\"}",
+        ));
+    };
     let text = |key: &str| -> Result<String, CmdError> {
         match o.get(key) {
             None | Some(Value::Null) => Ok(String::new()),
@@ -53,7 +58,14 @@ fn entry(v: &Value) -> Result<SenderAddress, CmdError> {
             Some(_) => Err(bad(format!("`{key}` of a sender address is a string"))),
         }
     };
-    Ok(SenderAddress { email: text("email")?, display_name: text("displayName")?, signature: text("signature")? })
+    // (Named exactly: an unknown kind is refused, never read as either.)
+    let kind = match o.get("kind") {
+        None | Some(Value::Null) => SenderKind::Alias,
+        Some(Value::String(k)) if k == "alias" => SenderKind::Alias,
+        Some(Value::String(k)) if k == "sendAs" => SenderKind::SendAs,
+        Some(_) => return Err(bad("`kind` of a sender address is \"alias\" or \"sendAs\"")),
+    };
+    Ok(SenderAddress { email: text("email")?, display_name: text("displayName")?, signature: text("signature")?, kind })
 }
 
 fn set(s: &mut Session, v: &Value) -> CmdResult {

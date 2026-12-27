@@ -6,7 +6,7 @@
 //! one holding mail only this computer has is kept on this computer; anything still owed to the
 //! server keeps it all as it is.
 
-use mailcraft_model::sync::{ListedFolder, MovingOut, RemoteFlags, SyncResult};
+use mailcraft_model::sync::{ListedFolder, MovingOut, RemoteFlags, RemoteOp, SyncResult};
 use mailcraft_model::{Attachment, FlagStatus, FolderKind, FollowUp, Id, Importance, Mailbox, Message, Pending, Queued, Snooze, Task};
 use serde_json::{Value, json};
 
@@ -173,6 +173,71 @@ fn mail_changed_here_that_the_server_wasnt_told_of_is_kept() {
         r.gone_twice();
         assert!(r.kept_here(), "change {change}");
         assert!(r.s.mailbox.message(changed).is_some_and(|m| m.folder == r.old), "change {change}");
+    }
+}
+
+/// #2911: a flag changed here and not sent, in a folder a complete listing has left out, isn't
+/// asked of the server once leaving it out again would settle it: the server could only answer
+/// that the mailbox isn't there, and that answer would keep every gone folder of the account
+/// from being settled. The change still waits to go up. In a folder never settled (another
+/// user's or a shared one, one nobody has said whose it is, a standard folder) it is asked for
+/// as before, and the owner is told it couldn't go.
+#[test]
+fn a_flag_change_in_a_folder_about_to_be_settled_isnt_asked_of_the_server() {
+    for other in 0..3 {
+        let mut r = rig();
+        let elsewhere = r.s.mailbox.add_folder(r.account, None, "Elsewhere").unwrap();
+        for (id, remote) in [(r.old, "Old"), (elsewhere, "Elsewhere")] {
+            let f = r.s.mailbox.folder_mut(id).unwrap();
+            (f.remote, f.whole, f.theirs, f.uid_validity) = (remote.into(), Some(true), Some(false), 7);
+        }
+        let f = r.s.mailbox.folder_mut(elsewhere).unwrap();
+        match other {
+            0 => f.theirs = Some(true),
+            1 => f.theirs = None,
+            _ => f.kind = FolderKind::Archive,
+        }
+        for id in [r.server_mail(r.old, 1, "a"), r.server_mail(elsewhere, 1, "b")] {
+            r.s.mailbox.message_mut(id).unwrap().read = true;
+        }
+        let asked = |r: &Rig| {
+            let ops = super::account::sync_request(&r.s, r.account).unwrap().ops;
+            let mut asked: Vec<String> =
+                ops.into_iter().filter_map(|op| if let RemoteOp::Flags { folder, .. } = op { Some(folder) } else { None }).collect();
+            asked.sort();
+            asked
+        };
+        // The first run after the folder went still asks: no listing has left it out yet.
+        assert_eq!(asked(&r), ["Elsewhere", "Old"], "other {other}");
+        r.listing(&[], true);
+        assert!(r.s.mailbox.folder(r.old).is_some_and(|f| f.unlisted), "other {other}");
+        assert_eq!(asked(&r), ["Elsewhere"], "other {other}");
+        assert_eq!(super::account::unpushed(&r.s, r.account), 2, "other {other}");
+    }
+}
+
+/// #2911: only the folder is looked at, not its tree. A gone folder that settling leaves as it
+/// is for a folder under it (still listed, or made here) isn't asked for either: its flag change
+/// waits on the message, still counted, with nothing said, for as long as that folder stays.
+#[test]
+fn a_flag_change_in_a_gone_folder_whose_tree_stays_waits_on_the_message() {
+    for listed in [true, false] {
+        let mut r = rig();
+        let sub = r.s.mailbox.add_folder(r.account, Some(r.old), "Sub").unwrap();
+        r.s.mailbox.folder_mut(sub).unwrap().whole = Some(true);
+        r.s.mailbox.folder_mut(sub).unwrap().remote = if listed { "Old/Sub".into() } else { String::new() };
+        r.s.mailbox.folder_mut(r.old).unwrap().uid_validity = 7;
+        let read = r.server_mail(r.old, 1, "a");
+        r.s.mailbox.message_mut(read).unwrap().read = true;
+        let subs: &[&str] = if listed { &["Old/Sub"] } else { &[] };
+        for _ in 0..3 {
+            r.listing(subs, true);
+        }
+        assert!(r.untouched() && r.s.mailbox.folder(r.old).is_some_and(|f| f.unlisted), "listed {listed}");
+        assert!(r.s.mailbox.message(read).is_some_and(|m| m.read && m.folder == r.old), "listed {listed}");
+        let ops = super::account::sync_request(&r.s, r.account).unwrap().ops;
+        assert!(!ops.iter().any(|op| matches!(op, RemoteOp::Flags { .. })), "listed {listed}: {ops:?}");
+        assert_eq!(super::account::unpushed(&r.s, r.account), 1, "listed {listed}");
     }
 }
 

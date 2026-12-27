@@ -3,7 +3,7 @@
 //! The message list in columns (#344): one geometry for the heading row, local messages and
 //! results found on the server.
 
-use egui::{Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 use mailcraft_engine::columns::{Column, Columns};
 use mailcraft_model::{FlagStatus, Importance, Message};
 use serde_json::json;
@@ -150,18 +150,36 @@ fn sort_mark_x(cell: Rect, written: f32) -> Option<f32> {
 
 /// Metadata only: no body or attachment is loaded to paint a column, but for the seal, whose check
 /// reads the bytes a signed message came as, one row a frame ([`crate::reading::signature_seal`]).
-pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread: bool, members: usize, under: bool, server: bool) {
+/// `background` is what the row's layers make under its text ([`crate::theme::RowLayers::under`]).
+pub(super) fn paint(
+    app: &mut MailApp,
+    ui: &Ui,
+    m: &Message,
+    rect: Rect,
+    unread: bool,
+    members: usize,
+    under: bool,
+    server: bool,
+    background: Color32,
+) {
     let t = Tokens::get(ui.ctx());
     let font = if unread { semibold(12.0) } else { regular(12.0) };
     let overdue = super::FollowUp::of(m, &app.session) == super::FollowUp::Overdue;
     let ink = if overdue { t.overdue } else { t.text };
+    // With View › Highlight Unread Messages an unread message's subject and time are in the
+    // accent's text colour, fitted to the row's background, as in the list without columns (#2817).
+    let highlight = unread && !overdue && app.session.prefs.highlight_unread;
     // A message under its open conversation starts its first text a step further in (#503);
     // a conversation's own row starts past its arrow in the first cell (#2475).
     let mut indent = if under { super::UNDER_INDENT } else { 0.0 };
+    // The words of the search in view, tinted in the subject (#2086).
+    let found = crate::search_marks::Found::in_view(app, ui.ctx(), mailcraft_model::words::SUBJECT);
     for (i, (column, cell)) in cells(&app.session.prefs.columns, rect).into_iter().enumerate() {
         let p = ui.painter().with_clip_rect(cell.intersect(ui.clip_rect()));
         let arrow_end = if i == 0 && members > 1 { rect.min.x + super::TEXT_LEFT } else { cell.min.x };
         let mut left = (cell.min.x + 7.0).max(arrow_end);
+        // Where the message's own subject is in the cell's text, for its tint; none for "(no subject)".
+        let mut subject_at = None;
         let text = match column {
             Column::From => {
                 left += std::mem::take(&mut indent);
@@ -169,18 +187,17 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
             }
             Column::Subject => {
                 left += std::mem::take(&mut indent);
-                let subject = if m.subject.trim().is_empty() { tl!("(no subject)") } else { &m.subject };
+                let own = !m.subject.trim().is_empty();
+                let subject = if own { &m.subject } else { tl!("(no subject)") };
                 let subject = crate::people_view::one_line(subject, 512);
                 let draft = if m.draft { tl!("[Draft]") } else { "" };
                 let count = if members > 1 { format!(" ({members})") } else { String::new() };
-                format!("{draft} {subject}{count}").trim_start().to_string()
+                let text = format!("{draft} {subject}{count}").trim_start().to_string();
+                let start = text.len().saturating_sub(subject.len().saturating_add(count.len()));
+                subject_at = own.then(|| start..start.saturating_add(subject.len()));
+                text
             }
-            Column::Date => crate::dates::list_label(
-                mailcraft_engine::list::when(m),
-                app.session.now(),
-                app.session.offset_at(mailcraft_engine::list::when(m)),
-                app.session.prefs.twelve_hour,
-            ),
+            Column::Date => crate::dates::mail_label(&app.session, m.account, mailcraft_engine::list::when(m)),
             // As the row says it (#273): the server's size for what isn't here, nothing when not known.
             Column::Size => m.list_size().map(|bytes| mailcraft_model::size_label_in(crate::i18n::current(), bytes.max(1024))).unwrap_or_default(),
             // Each category's colour, then the names.
@@ -255,7 +272,22 @@ pub(super) fn paint(app: &mut MailApp, ui: &Ui, m: &Message, rect: Rect, unread:
                 left += 16.0;
             }
         }
-        paint_clipped(&p, pos2(left, cell.center().y), (cell.max.x - left - 7.0).max(0.0), &text, font.clone(), ink);
+        let ink = if highlight && matches!(column, Column::Subject | Column::Date) { t.text_ink_on(t.accent_text, background) } else { ink };
+        let marks = match (&found, subject_at) {
+            (Some(found), Some(part)) => found.in_part(&text, part),
+            _ => Vec::new(),
+        };
+        crate::theme::paint_clipped_marked(
+            &p,
+            pos2(left, cell.center().y),
+            (cell.max.x - left - 7.0).max(0.0),
+            &text,
+            font.clone(),
+            ink,
+            false,
+            &marks,
+            t.find_highlight,
+        );
         // Cell bounds for deterministic UI tests; row interactions retain (id, copy).
         if !server {
             app.hit.add("messageColumn", (m.id.saturating_mul(16)).saturating_add(column as u64), cell);

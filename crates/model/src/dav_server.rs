@@ -50,6 +50,10 @@ pub struct DavCollectionState {
     /// The collection's change tag (`getctag`), opaque, for a server without sync tokens.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub ctag: String,
+    /// Of an address book: a card that had changed was passed over, as its contact's deletion
+    /// waited. It is read from the start once none waits any more.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub afresh: bool,
 }
 
 /// Nothing is known of the owner's rights until the server has said, so a collection starts, and a
@@ -65,6 +69,7 @@ impl Default for DavCollectionState {
             components: Vec::new(),
             sync_token: String::new(),
             ctag: String::new(),
+            afresh: false,
         }
     }
 }
@@ -109,6 +114,10 @@ pub struct DavServer {
     /// What is known of each collection, at most [`DavServer::MAX_COLLECTIONS`]. Not a setting.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::sync::lenient_list")]
     pub collections: Vec<DavCollectionState>,
+    /// The documents kept beside the mailbox say which ETag each came with (those an earlier version
+    /// kept don't). Not a setting.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub documents_by_etag: bool,
     /// What a later version wrote here that this one doesn't know, kept as it was so that saving
     /// here doesn't lose it.
     #[serde(flatten, skip_serializing_if = "serde_json::Map::is_empty")]
@@ -373,7 +382,8 @@ impl DavServer {
 
 /// `path` (after the first `/`) as the reader of a server's answers writes one, without a `/` at its
 /// end: escapes that aren't needed undone and the others in capitals, what needs one escaped, and
-/// dot segments gone. One that can't be written so (an escape cut short, `..` past the root) is as
+/// dot segments gone. What may stand bare is escaped too, as a server may list as `%40` what was
+/// typed as `@` (#2956). One that can't be written so (an escape cut short, `..` past the root) is as
 /// it was: it is no other than itself.
 fn plain_path(path: &str) -> String {
     let plain = || {
@@ -383,7 +393,7 @@ fn plain_path(path: &str) -> String {
             match segment.as_str() {
                 "." => {}
                 ".." => drop(out.pop()?),
-                _ => out.push(segment),
+                _ => out.push("!$&'()*+,;=:@".chars().fold(segment, |s, c| s.replace(c, &format!("%{:02X}", u32::from(c))))),
             }
         }
         Some(out.join("/"))

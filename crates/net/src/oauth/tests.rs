@@ -594,7 +594,11 @@ fn a_sign_in_can_be_called_off() {
 fn a_sign_in_nobody_finishes_times_out() {
     let server = FakeHttp::answering(ok(TOKENS));
     let opened = Mutex::new(String::new());
-    let open = |url: &str| *opened.lock().unwrap() = url.to_string();
+    let held = std::cell::Cell::new(0);
+    let open = |url: &str| {
+        *opened.lock().unwrap() = url.to_string();
+        held.set(redirects_held());
+    };
     let started = Instant::now();
     let result = sign_in_within(&endpoints_of(&server), &oauth(), "", &open, &AtomicBool::new(false), Duration::from_millis(300));
     assert_eq!(result, Err(NetError::SignInTimedOut));
@@ -602,9 +606,10 @@ fn a_sign_in_nobody_finishes_times_out() {
     // Told apart from a sign-in that was called off, in words too.
     assert_ne!(NetError::SignInTimedOut.to_string(), NetError::SignInCancelled.to_string());
     assert!(NetError::SignInTimedOut.to_string().contains("in time") && NetError::SignInCancelled.to_string().contains("cancelled"));
-    // The port is closed again: a browser that comes back late finds nobody.
-    let port = port_of(&fields(opened.lock().unwrap().split_once('?').unwrap().1)["redirect_uri"]);
-    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+    // The port is let go of again: a browser that comes back late finds nobody. Counted rather
+    // than knocked on, because by now the port may be another test's server.
+    assert!(!opened.lock().unwrap().is_empty());
+    assert_eq!((held.get(), redirects_held()), (1, 0));
     assert_eq!(server.asked(), 0);
 }
 
@@ -1193,8 +1198,8 @@ fn answers_in_chunks_too_long_or_not_http() {
 
 #[test]
 fn a_server_that_is_not_there_is_a_connection_error() {
-    // A port that was just free: nothing listens there.
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    // A port nothing listens on.
+    let (port, _held) = crate::fake::refusing_port();
     let endpoints = Endpoints {
         authorize: format!("http://127.0.0.1:{port}/a"),
         token: format!("http://127.0.0.1:{port}/t"),
@@ -1760,11 +1765,11 @@ fn the_name_of_a_sign_in_is_kept_as_names_are() {
 
 /// What an administrator is asked to approve: everything the program asks an owner for, and what
 /// later shared-mailbox slices will ask for.
-const ADMIN_SCOPES: &str = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Contacts.Read https://graph.microsoft.com/MailboxSettings.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/MailboxConfigItem.Read https://graph.microsoft.com/Mail.ReadBasic https://graph.microsoft.com/Mail.ReadWrite.Shared https://graph.microsoft.com/Mail.Send.Shared https://graph.microsoft.com/Calendars.ReadWrite.Shared https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/MailboxSettings.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite.Shared https://graph.microsoft.com/Group.Read.All offline_access openid profile email";
+const ADMIN_SCOPES: &str = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Contacts.Read https://graph.microsoft.com/MailboxSettings.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/MailboxConfigItem.Read https://graph.microsoft.com/Mail.ReadBasic https://graph.microsoft.com/Mail.ReadWrite.Shared https://graph.microsoft.com/Mail.Send.Shared https://graph.microsoft.com/Calendars.ReadWrite.Shared https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/MailboxSettings.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite.Shared https://graph.microsoft.com/Group.Read.All https://graph.microsoft.com/User.RevokeSessions.All offline_access openid profile email";
 /// The same, service by service.
 const ADMIN_SCOPES_MAIL: &str =
     "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid profile email";
-const ADMIN_SCOPES_GRAPH: &str = "https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Contacts.Read https://graph.microsoft.com/MailboxSettings.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/MailboxConfigItem.Read https://graph.microsoft.com/Mail.ReadBasic https://graph.microsoft.com/Mail.ReadWrite.Shared https://graph.microsoft.com/Mail.Send.Shared https://graph.microsoft.com/Calendars.ReadWrite.Shared https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/MailboxSettings.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite.Shared https://graph.microsoft.com/Group.Read.All offline_access openid profile email";
+const ADMIN_SCOPES_GRAPH: &str = "https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Contacts.Read https://graph.microsoft.com/MailboxSettings.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/MailboxConfigItem.Read https://graph.microsoft.com/Mail.ReadBasic https://graph.microsoft.com/Mail.ReadWrite.Shared https://graph.microsoft.com/Mail.Send.Shared https://graph.microsoft.com/Calendars.ReadWrite.Shared https://graph.microsoft.com/Tasks.ReadWrite https://graph.microsoft.com/MailboxSettings.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/Contacts.ReadWrite.Shared https://graph.microsoft.com/Group.Read.All https://graph.microsoft.com/User.RevokeSessions.All offline_access openid profile email";
 /// A directory's id and an application's, both invented.
 const DIRECTORY: &str = "3a1c5e7b-9d2f-4a6c-8e0b-1d3f5a7c9e2b";
 const APPLICATION: &str = "0f6c8d2a-1b3e-4c5d-9e7f-a1b2c3d4e5f6";
@@ -1793,6 +1798,8 @@ fn one_approval_covers_everything_the_program_asks_an_owner_for() {
     {
         assert!(approved.iter().any(|scope| scope == asked), "{asked}");
     }
+    // And what signing out everywhere takes, which only an administrator can allow.
+    assert!(end_sessions_endpoints(&oauth()).scope.split(' ').all(|asked| approved.iter().any(|scope| scope == asked)));
     // No permission twice.
     let mut seen: Vec<&str> = approved.iter().map(String::as_str).collect();
     seen.sort_unstable();
@@ -1921,7 +1928,11 @@ fn an_approval_nobody_gives_times_out_or_is_called_off() {
     let settings = OAuth { client_id: APPLICATION.into(), ..oauth() };
     // Called off before it starts: nobody is sent anywhere.
     let opened = Mutex::new(Vec::<String>::new());
-    let open = |url: &str| opened.lock().unwrap().push(url.to_string());
+    let held = std::cell::Cell::new(0);
+    let open = |url: &str| {
+        opened.lock().unwrap().push(url.to_string());
+        held.set(redirects_held());
+    };
     assert_eq!(admin_consent(&settings, "", &open, &AtomicBool::new(true)), Err(AdminRefusal::Cancelled));
     assert!(opened.lock().unwrap().is_empty());
     // Nobody comes back: said as that, and the port is closed again.
@@ -1929,8 +1940,8 @@ fn an_approval_nobody_gives_times_out_or_is_called_off() {
     let late = admin_consent_within(&settings, "", &open, &AtomicBool::new(false), Duration::from_millis(300));
     assert_eq!(late, Err(AdminRefusal::TimedOut));
     assert!((Duration::from_millis(300)..Duration::from_secs(10)).contains(&started.elapsed()), "{:?}", started.elapsed());
-    let port = port_of(&fields(opened.lock().unwrap()[0].split_once('?').unwrap().1)["redirect_uri"]);
-    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+    assert_eq!(opened.lock().unwrap().len(), 1);
+    assert_eq!((held.get(), redirects_held()), (1, 0));
     // Called off while the page is open.
     let cancel = Arc::new(AtomicBool::new(false));
     let flag = cancel.clone();
@@ -2563,4 +2574,33 @@ fn a_shared_run_whose_answer_names_a_lesser_scope_is_a_consent_needed() {
     let full = body("https://graph.microsoft.com/Mail.ReadWrite.Shared https://graph.microsoft.com/Mail.Send.Shared");
     let server = FakeHttp::answering(ok(&full));
     assert!(refresh_graph_shared_send_at(&endpoints_of(&server), &oauth(), "re").is_ok());
+}
+
+/// Signing out of Microsoft everywhere (G1): the page asks for that one permission and no refresh
+/// token, an ordinary sign-in never does, and another account's tokens are never handed over.
+#[test]
+fn ending_every_sign_in_asks_for_that_alone_and_for_the_same_account() {
+    for resource in [Resource::Mail, Resource::Graph] {
+        let e = Endpoints::for_resource(&oauth(), resource);
+        assert!(!format!("{} {} {}", e.scope, e.consent, e.lesser).contains("RevokeSessions"));
+    }
+    let wanted = "https://graph.microsoft.com/User.RevokeSessions.All openid profile email";
+    assert_eq!(end_sessions_endpoints(&oauth()).scope, wanted);
+
+    let tid = "72f988bf-86f1-41af-91ab-2d7cd011db47";
+    let id = |email: &str| {
+        let claims = format!(
+            r#"{{"aud":"client-1","iss":"https://login.microsoftonline.com/{tid}/v2.0","tid":"{tid}","iat":1000,"exp":4102444800,"email":"{email}","sub":"1"}}"#
+        );
+        format!(r#"{{"token_type":"Bearer","expires_in":3600,"access_token":"one-use","id_token":"{}"}}"#, id_token(&claims))
+    };
+    for (signed_in, ours) in [("Ada@Example.org", true), ("bob@example.org", false)] {
+        let server = FakeHttp::answering(ok(&id(signed_in)));
+        let endpoints = Endpoints { scope: wanted.into(), ..endpoints_of(&server) };
+        let (open, visits) = browser_answering(&["GET /?code=the-code&state={state}"]);
+        let got = sign_in_to_end_sessions_at(&endpoints, &oauth(), &["ada@example.org", ""], &open, &AtomicBool::new(false), PATIENCE);
+        assert_eq!(got.is_ok(), ours, "{signed_in}: {got:?}");
+        assert_eq!(visit_asked(&visits, 0)["login_hint"], "ada@example.org");
+        assert_eq!(visit_asked(&visits, 0)["scope"], wanted);
+    }
 }

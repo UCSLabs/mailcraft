@@ -6,12 +6,12 @@
 //! indented one inside a 40-pixel left margin a level, a centred or right one with `text-align`
 //! on it, inline, as Outlook writes it), `<ul>` and `<ol>` lists, `<b>`, `<i>`, `<u>`,
 //! `<span style="…">` with a font size, a colour and a font from the model's list, `<a href>`,
-//! and pictures as `<img src="cid:…">` when the text's holder says which ([`to_html_with`]), and
-//! bounded tables. Every character of text and of an address is escaped, and a link is written
-//! only when its address is one the model accepts (`rich::safe_link`: any scheme but
-//! `javascript`, `vbscript`, `data`, `file` and `cid`). [`signature_html`] lays a signature out,
-//! its first picture beside or above the text when it asks for that, in a two-cell table, as
-//! Outlook writes it.
+//! and pictures as `<img src="cid:…">` when the text's holder says which ([`to_html_with`]), one
+//! with a link inside its `<a href>` as text with one is, and bounded tables. Every character of
+//! text and of an address is escaped, and a link is written only when its address is one the
+//! model accepts (`rich::safe_link`: any scheme but `javascript`, `vbscript`, `data`, `file` and
+//! `cid`). [`signature_html`] lays a signature out, its first picture beside or above the text
+//! when it asks for that, in a two-cell table, as Outlook writes it.
 //!
 //! HTML is read by
 //! `mailcraft_html` (which never runs or fetches anything) and what it gives is reduced to the
@@ -251,9 +251,23 @@ fn img(out: &mut String, img: &Img) {
     out.push_str("\" style=\"border:0\">");
 }
 
+/// A picture as [`img`] writes it, inside `<a href>` when it has a link (one [`Style::clean`]
+/// kept), its address escaped as a text link's is.
+fn linked_img(out: &mut String, found: &Img, link: Option<&str>) {
+    let Some(url) = link else {
+        img(out, found);
+        return;
+    };
+    out.push_str("<a href=\"");
+    out.push_str(&mailcraft_html::escape(url));
+    out.push_str("\">");
+    img(out, found);
+    out.push_str("</a>");
+}
+
 /// A signature as HTML, its pictures written as `content_id` names them. Laid out with its first
 /// picture on the left of the text or above it when it asks for that: a two-cell table, or the
-/// picture in a paragraph of its own, aligned as the one it stood in.
+/// picture in a paragraph of its own, aligned as the one it stood in. That picture keeps its link.
 pub fn signature_html(sig: &Signature, content_id: &dyn Fn(&Picture) -> String) -> String {
     let pictures = |id: u32| sig.picture(id).map(|p| Img::of(p, content_id(p)));
     let first = sig.body().pictures().first().copied().filter(|_| sig.layout != Layout::Inline);
@@ -261,7 +275,7 @@ pub fn signature_html(sig: &Signature, content_id: &dyn Fn(&Picture) -> String) 
         return to_html_with(sig.body(), &pictures);
     };
     // The text without that picture where it first stands (the paragraph it stood in kept as it
-    // was), and how that paragraph is aligned.
+    // was), how that paragraph is aligned, and the picture's link.
     let mut found = None;
     let rest = RichText::from_paragraphs(
         sig.body()
@@ -272,24 +286,24 @@ pub fn signature_html(sig: &Signature, content_id: &dyn Fn(&Picture) -> String) 
                 if found.is_none()
                     && let Some(i) = runs.iter().position(|r| r.picture == Some(first))
                 {
-                    runs.remove(i);
-                    found = Some(p.align);
+                    found = Some((p.align, runs.remove(i).style.clean().link));
                 }
                 p.with_runs(runs)
             })
             .collect(),
     );
+    let (align, link) = found.unwrap_or_default();
     let text = to_html_with(&rest, &pictures);
     let mut out = String::new();
     if sig.layout == Layout::PictureLeft {
         out.push_str("<table cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"vertical-align:top;padding-right:12px\">");
-        img(&mut out, &lead);
+        linked_img(&mut out, &lead, link.as_deref());
         out.push_str("</td><td style=\"vertical-align:top\">\r\n");
         out.push_str(&text);
         out.push_str("</td></tr></table>\r\n");
     } else {
-        out.push_str(div(found.unwrap_or_default()));
-        img(&mut out, &lead);
+        out.push_str(div(align));
+        linked_img(&mut out, &lead, link.as_deref());
         out.push_str("</div>\r\n");
         out.push_str(&text);
     }
@@ -332,7 +346,7 @@ fn runs(out: &mut String, p: &Paragraph, pictures: &dyn Fn(u32) -> Option<Img>) 
             index += 1;
             after_space = false;
             if let Some(found) = pictures(id) {
-                img(out, &found);
+                linked_img(out, &found, style.link.as_deref());
             }
             continue;
         }
@@ -1094,5 +1108,7 @@ fn cut(text: &str, max: usize) -> &str {
 
 #[cfg(test)]
 mod line_break_tests;
+#[cfg(test)]
+mod picture_link_tests;
 #[cfg(test)]
 mod tests;

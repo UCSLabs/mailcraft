@@ -6,7 +6,7 @@
 use proptest::prelude::*;
 
 use crate::Attachment;
-use crate::shown::{MAX_SHOWN_IDS, ShownBudget, is_picture, is_picture_part, remembered, shown_ids, shown_in_place};
+use crate::shown::{MAX_SHOWN_IDS, MAX_TOKENS, ShownBudget, is_picture, is_picture_part, remembered, shown_ids, shown_in_place};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
@@ -46,6 +46,38 @@ fn only_an_img_asks_for_a_part() {
 }
 
 #[test]
+fn a_comment_ends_where_the_reading_pane_ends_it() {
+    // Each kind of end the HTML Living Standard's tokenizer gives a comment (`-->`, `--!>`, the
+    // empty `<!-->` and `<!--->`, the end of the input), and some that look like one but aren't:
+    // a picture after the comment is shown in place exactly when the pane draws it.
+    let img = "<img src=\"cid:logo@a.example\">";
+    for (html, shown) in [
+        (format!("<!-- a -->{img}"), true),
+        (format!("<!---->{img}"), true),
+        (format!("<!-- a --!>{img}"), true),
+        (format!("<!----!>{img}"), true),
+        (format!("<!-- a ---!>{img}"), true),
+        (format!("<!-- a --!-->{img}"), true),
+        (format!("<!-->{img}"), true),
+        (format!("<!--->{img}"), true),
+        (format!("<!-- <!-- a --!>{img}"), true),
+        (format!("<!-- a -- > {img} -->"), false),
+        (format!("<!-- a --! > {img} -->"), false),
+        (format!("<!--!> {img} -->"), false),
+        (format!("<!---!> {img} -->"), false),
+        // Never ended: it runs to the end.
+        (format!("<!-- a --!{img}"), false),
+        (format!("<!-- a {img}"), false),
+    ] {
+        let drawn = mailcraft_html::images(&mailcraft_html::parse(&html))
+            .iter()
+            .any(|b| matches!(&b.kind, mailcraft_html::BlockKind::Image { src, .. } if src == "cid:logo@a.example"));
+        assert_eq!(drawn, shown, "the pane: {html:?}");
+        assert_eq!(shown_ids(&html).shows("logo@a.example"), shown, "{html:?}");
+    }
+}
+
+#[test]
 fn a_picture_is_told_by_its_bytes() {
     assert!(is_picture(PNG) && is_picture(&[0xFF, 0xD8, 0xFF, 0xE0]) && is_picture(b"GIF89a..") && is_picture(b"RIFF\0\0\0\0WEBPVP8 "));
     assert!(!is_picture(b"PK\x03\x04") && !is_picture(b"<svg") && !is_picture(b"") && !is_picture(b"\x89PNG"));
@@ -67,6 +99,20 @@ fn the_ids_kept_are_capped() {
     let many: String = (0..MAX_SHOWN_IDS * 2).map(|i| format!("<img src=\"cid:{i}\">")).collect();
     let ids = shown_ids(&many);
     assert!(ids.shows("0") && !ids.shows(&format!("{}", MAX_SHOWN_IDS * 2 - 1)));
+}
+
+/// Past the most tokens read, the ids are not all of them ([`crate::shown::ShownIds::is_whole`]),
+/// and a picture named there isn't taken to be shown.
+#[test]
+fn past_the_most_tokens_the_ids_are_not_whole() {
+    let within = format!("{}<img src=\"cid:logo@a.example\">", "<b>".repeat(MAX_TOKENS - 1));
+    let ids = shown_ids(&within);
+    assert!(ids.shows("logo@a.example") && ids.is_whole());
+    let past = format!("{}<img src=\"cid:logo@a.example\">", "<b>".repeat(MAX_TOKENS));
+    let ids = shown_ids(&past);
+    assert!(!ids.shows("logo@a.example") && !ids.is_whole());
+    // However long a body without an `<img>` is, it is read whole.
+    assert!(shown_ids(&"<b>".repeat(MAX_TOKENS + 1)).is_whole());
 }
 
 /// A body that names more parts than are kept may show any picture: none is left out of what its

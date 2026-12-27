@@ -149,6 +149,16 @@ impl Touched {
     pub(crate) fn told_event(&self, id: Id) -> bool {
         self.told_events.contains(&id)
     }
+
+    /// What the change did, with none of the events of the calendars subscribed in `now` among the
+    /// events it made, changed or took away: an undo or redo puts every one back as `now` has it
+    /// ([`subscribed_stay`], [`subscribed_as_now`]). Where the settle after a move of the clock
+    /// can't bring both sides to one, they are copies by another and would otherwise count (#1709).
+    pub(crate) fn without_subscribed(mut self, now: &Mailbox) -> Self {
+        let subscribed = |id: &Id| now.event(*id).is_some_and(|e| now.calendar(e.calendar).is_some_and(Calendar::is_subscribed));
+        self.changed_events.retain(|id| !subscribed(id));
+        self
+    }
 }
 
 /// The accounts of `mb` whose mail is known to its server by the ids the server hands out, and
@@ -523,7 +533,8 @@ fn sent_copies_in_step(out: &mut Mailbox, now: &Mailbox) {
     let used_up: Vec<Id> = out
         .messages
         .values()
-        .filter(|m| m.sent_clear && m.server.is_none() && !now.messages.contains_key(&m.id))
+        // (Deleted for good, or moved to another account: #2952 review.)
+        .filter(|m| m.sent_clear && m.server.is_none() && now.message(m.id).is_none_or(|n| n.account != m.account))
         .filter(|m| out.folder(m.folder).is_none_or(|f| f.kind != FolderKind::Outbox))
         .filter(|m| !waiting.contains(&(m.account, m.message_id.as_str())))
         .map(|m| m.id)
@@ -579,6 +590,10 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         }
     }
     out.gone_with_folders = parked;
+    // What a send left on the server (#2634) is the server's too: kept as it is now.
+    let mut left = now.sent_drafts_left.clone();
+    left.retain(|(account, ..)| out.account(*account).is_some());
+    out.sent_drafts_left = left;
     returned(&mut out, now);
     dav_books_stay(&mut out, now);
     dav_stay(&mut out, touched, now);
@@ -789,7 +804,11 @@ fn waiting_as_now(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
 
 /// Subscribed calendars and their events are the web's and the refresh's, never the change's to
 /// undo: undoing a subscribe must not drop the calendar and orphan its address in the credential
-/// store, and undoing an unsubscribe must not bring one back without its address.
+/// store, and undoing an unsubscribe must not bring one back without its address. When the times
+/// have been moved to another clock since the change ([`Mailbox::rebase`]), the events are put
+/// back by `out`'s clock, as everything else `out` has (#1709): the settle after the undo
+/// (`Session::settle_zone`) moves them all to `now`'s, and these would otherwise be moved twice.
+/// After that settle they are as `now` has them again ([`subscribed_as_now`]).
 fn subscribed_stay(out: &mut Mailbox, now: &Mailbox) {
     let theirs: BTreeSet<Id> = out.calendars.iter().filter(|c| c.is_subscribed()).map(|c| c.id).collect();
     out.events.retain(|_, e| !theirs.contains(&e.calendar));
@@ -804,9 +823,29 @@ fn subscribed_stay(out: &mut Mailbox, now: &Mailbox) {
         }
         out.calendars.push(c);
     }
-    for (id, e) in &now.events {
-        if now.calendar(e.calendar).is_some_and(|c| c.is_subscribed()) {
-            out.events.insert(*id, e.clone());
+    let events: BTreeMap<Id, Arc<Event>> =
+        now.events.iter().filter(|(_, e)| now.calendar(e.calendar).is_some_and(|c| c.is_subscribed())).map(|(id, e)| (*id, Arc::clone(e))).collect();
+    match out.written_in() {
+        // From `now`'s clock to `out`'s, as the settle moves a mailbox.
+        Some(then) if out.zone != now.zone => {
+            let mut moved = Mailbox::default();
+            (moved.zone, moved.events) = (now.zone.clone(), events);
+            moved.rebase(then);
+            out.events.append(&mut moved.events);
+        }
+        _ => out.events.extend(events),
+    }
+}
+
+/// The subscribed calendars' events that [`subscribed_stay`] put back, as `now` has them, once
+/// the settle after the undo has moved `out` to `now`'s clock (#1709). By `out`'s clock they were
+/// only to come through that move, and one at a time that clock can't show (within its offset
+/// from `now`'s of the first or the last day a date can name) came through it at the first or
+/// the last second that clock shows, its length lost.
+pub(crate) fn subscribed_as_now(out: &mut Mailbox, now: &Mailbox) {
+    for (id, e) in now.events.iter().filter(|(_, e)| now.calendar(e.calendar).is_some_and(Calendar::is_subscribed)) {
+        if let Some(kept) = out.events.get_mut(id) {
+            *kept = Arc::clone(e);
         }
     }
 }
@@ -895,7 +934,10 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
 /// brought into the others. Not one the change itself made or took away, nor one of an account that
 /// `out` has not or has under other settings, nor one `out` has no room for.
 fn dav_staying<'a>(out: &Mailbox, touched: &Touched, now: &'a Mailbox) -> Vec<&'a Calendar> {
-    let server = |mb: &Mailbox, id: Id| mb.account(id).and_then(|a| a.dav.as_ref().map(|d| d.identity(&a.email)));
+    let same = |id: Id| {
+        let (Some(was), Some(is)) = (out.account(id), now.account(id)) else { return false };
+        was.dav.as_ref().zip(is.dav.as_ref()).is_some_and(|(a, b)| !a.is_another_place(&was.email, b, &is.email))
+    };
     let of = |c: &Calendar| (c.origin.account, c.origin.id.clone());
     let have: HashSet<(Id, String)> = out.calendars.iter().map(of).collect();
     let since = |c: &&Calendar| {
@@ -903,7 +945,7 @@ fn dav_staying<'a>(out: &Mailbox, touched: &Touched, now: &'a Mailbox) -> Vec<&'
             && !touched.changed_calendars.contains(&c.id)
             && out.calendar(c.id).is_none()
             && !have.contains(&of(c))
-            && server(out, c.origin.account) == server(now, c.origin.account)
+            && same(c.origin.account)
     };
     let room = crate::cmd::dav_sync::MAX_CALENDARS.saturating_sub(out.calendars.len());
     now.calendars.iter().filter(since).take(room).collect()
@@ -922,7 +964,7 @@ fn dav_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
             state.ctag.clear();
         }
         let Some(server) = out.account_mut(calendar.origin.account).ok().and_then(|a| a.dav.as_mut()) else { continue };
-        if let Some(have) = server.collections.iter_mut().find(|c| c.href == state.href) {
+        if let Some(have) = server.collections.iter_mut().find(|c| !c.contacts && c.href == state.href) {
             *have = state;
         } else {
             if server.collections.len() >= DavServer::MAX_COLLECTIONS {
@@ -965,11 +1007,11 @@ pub(crate) fn dav_back<'a>(out: &'a Mailbox, now: &'a Mailbox) -> impl Iterator<
 /// [`events_stay`] and [`subscribed_stay`] do with it. An event of a calendar subscribed in `now`
 /// is never taken away nor put back as another, whatever else (its calendar subscribed since the
 /// change, the clock moved since): [`subscribed_stay`] runs after [`events_stay`] and puts every
-/// one back from `now`. This says nothing of its times: after a move of the clock, the settle that
-/// follows the undo moves them again (#1709). Of the others, an event a download brought, changed
-/// or took away since the change is as now; one the change touched, or one in a calendar that
-/// `then` has not (or had subscribed), or any when the clock moved since, as `then` has it. For
-/// the question asked of an agent's undo (#494): what it would take away.
+/// one back from `now`, at the same instants (after a move of the clock, by `then`'s clock, which
+/// the settle that follows the undo moves them from, #1709). Of the others, an event a download
+/// brought, changed or took away since the change is as now; one the change touched, or one in a
+/// calendar that `then` has not (or had subscribed), or any when the clock moved since, as `then`
+/// has it. For the question asked of an agent's undo (#494): what it would take away.
 pub(crate) fn event_as_then(then: &Mailbox, touched: &Touched, now: &Mailbox, id: Id) -> bool {
     let Some(e) = now.event(id) else { return true };
     let subscribed = |m: &Mailbox| m.calendar(e.calendar).map(Calendar::is_subscribed);
@@ -1389,6 +1431,7 @@ fn leave_alone(out: &mut Mailbox, touched: &Touched, now: &Mailbox, g: &BTreeSet
                 (f.whole, f.server, f.awaiting_listing, f.unlisted, f.unlisted_runs) =
                     (c.whole, c.server.clone(), c.awaiting_listing, c.unlisted, c.unlisted_runs);
                 (f.imap_status, f.theirs) = (c.imap_status, c.theirs);
+                (f.not_here, f.older_there, f.not_opened) = (c.not_here, c.older_there, c.not_opened);
                 kept.push(f);
             }
             (true, None) => kept.push(t),
@@ -1967,3 +2010,7 @@ mod tests;
 #[cfg(test)]
 #[path = "undo_later_mail_tests.rs"]
 mod later_mail_tests;
+
+#[cfg(test)]
+#[path = "undo_subscribed_zone_tests.rs"]
+mod subscribed_zone_tests;

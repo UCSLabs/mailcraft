@@ -7,11 +7,13 @@
 //!
 //! A part is shown in place only when an `<img>` of the HTML asks for it by its `Content-ID`
 //! (`src="cid:…"`, [`shown_ids`]) and it is a picture the reading pane draws, a PNG, JPEG, GIF or
-//! WebP by its own bytes ([`is_picture`]). A `cid:` written anywhere else (in text, a comment, a
-//! link) shows nothing, and a file of any other kind is listed whatever the HTML says of it.
+//! WebP by its own bytes ([`is_picture`]). A `cid:` written anywhere else shows nothing in place:
+//! in text, a comment, a link, a script, an `<img>` written inside another tag's attribute value,
+//! and behind a box (#601) too, a picture the pane draws there but that stays listed. A file of
+//! any other kind is listed whatever the HTML says of it.
 //!
-//! The HTML is the sender's: it is read once, to its end, with caps on the tags looked at and
-//! the ids kept.
+//! The HTML is the sender's: it is read once, as far as the reading pane reads it and as its
+//! tokenizer reads it, with caps on the tokens read and the ids kept.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -22,14 +24,14 @@ use crate::{Attachment, Message};
 pub const MAX_PICTURE_BYTES: usize = 24 * 1024 * 1024;
 /// Most content ids kept from one body.
 pub const MAX_SHOWN_IDS: usize = 4_096;
-/// Most tags looked at in one body.
-const MAX_TAGS: usize = 500_000;
+/// Most tokens (start tags, end tags and runs of text) read of one body.
+pub(crate) const MAX_TOKENS: usize = 500_000;
 /// Longest content id read.
 const MAX_ID_BYTES: usize = 998;
 
-/// The content ids the `<img>` elements of an HTML body ask for, each as written (without `cid:`
-/// and any angle brackets) and with `%xx` decoded, in lower case; and whether a cap was met, so
-/// that it may ask for others too.
+/// The content ids the `<img>` elements of an HTML body ask for, each as the reading pane reads
+/// its address (without `cid:` and any angle brackets) and with `%xx` decoded, in lower case; and
+/// whether a cap was met, so that it may ask for others too.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ShownIds(HashSet<String>, bool);
 
@@ -138,37 +140,27 @@ impl<'a> PartIndex<'a> {
 }
 
 /// The content ids the `<img>` elements of `html` ask for (`src="cid:…"`), at most
-/// [`MAX_SHOWN_IDS`]. Comments are passed over; only the first `src` of an element counts.
+/// [`MAX_SHOWN_IDS`], read as the reading pane reads them ([`mailcraft_html::cid_sources`]):
+/// an `<img>` counts exactly where the pane reads one, by the address it takes for its picture
+/// (the element's first `src`), and only as far as the pane reads the HTML. A `cid:` the pane
+/// reads as text or passes over (in a comment, a doctype, another tag's attribute value, or the
+/// content of `<script>`, `<style>`, `<title>`, `<textarea>` and the like) asks for nothing.
+///
+/// An `<img>` the pane leaves out by its layout of the whole message still counts. Which ones
+/// those are can differ from one look of the message to another (a style under `@media` hides a
+/// picture in the wide pane that the narrow one draws), and these ids also choose the parts
+/// brought in for the pane to draw, in any look; a picture of two pixels or less is a spacer, no
+/// file to list. This reading doesn't tell apart the pictures left out the same way in every look
+/// either (in a `<template>`, hidden by the `hidden` attribute or a style, past the most blocks
+/// the pane lays out): they count too.
 pub fn shown_ids(html: &str) -> ShownIds {
     let mut out = HashSet::new();
-    let bytes = html.as_bytes();
-    let mut at = 0usize;
-    let mut tags = 0usize;
-    while let Some(found) = bytes.get(at..).and_then(|rest| rest.iter().position(|b| *b == b'<')) {
-        let start = at.saturating_add(found);
-        tags = tags.saturating_add(1);
-        if tags > MAX_TAGS || out.len() >= MAX_SHOWN_IDS {
+    let mut sources = mailcraft_html::cid_sources(html, MAX_TOKENS);
+    for src in sources.by_ref() {
+        if out.len() >= MAX_SHOWN_IDS {
             break;
         }
-        let rest = bytes.get(start..).unwrap_or_default();
-        if rest.starts_with(b"<!--") {
-            match rest.get(4..).and_then(|r| r.windows(3).position(|w| w == b"-->")) {
-                Some(end) => at = start.saturating_add(4).saturating_add(end).saturating_add(3),
-                None => break,
-            }
-            continue;
-        }
-        let name_len = rest.get(1..).unwrap_or_default().iter().take_while(|b| b.is_ascii_alphanumeric()).count();
-        let name = rest.get(1..1usize.saturating_add(name_len)).unwrap_or_default();
-        if !name.eq_ignore_ascii_case(b"img") {
-            at = start.saturating_add(1);
-            continue;
-        }
-        let (src, end) = first_src(rest.get(1usize.saturating_add(name_len)..).unwrap_or_default());
-        at = start.saturating_add(1).saturating_add(name_len).saturating_add(end);
-        // (Its character references decoded, as the pane reads it.)
-        let src = src.and_then(|src| std::str::from_utf8(src).ok()).map(mailcraft_html::unescape);
-        let Some(id) = src.and_then(|src| content_id(src.as_bytes())) else { continue };
+        let Some(id) = content_id(src.as_bytes()) else { continue };
         let decoded = percent_decode(&id);
         if decoded != id && out.len() < MAX_SHOWN_IDS {
             out.insert(decoded.to_ascii_lowercase());
@@ -177,62 +169,8 @@ pub fn shown_ids(html: &str) -> ShownIds {
             out.insert(id.to_ascii_lowercase());
         }
     }
-    let capped = tags > MAX_TAGS || out.len() >= MAX_SHOWN_IDS;
+    let capped = sources.cut() || out.len() >= MAX_SHOWN_IDS;
     ShownIds(out, capped)
-}
-
-/// The value of the first `src` attribute in the attributes `rest` of a tag, and how far the tag
-/// went (past its `>`, or to the end).
-fn first_src(rest: &[u8]) -> (Option<&[u8]>, usize) {
-    let mut i = 0usize;
-    let mut src = None;
-    loop {
-        while rest.get(i).is_some_and(|b| b.is_ascii_whitespace() || *b == b'/') {
-            i += 1;
-        }
-        match rest.get(i) {
-            None => return (src, i),
-            Some(b'>') => return (src, i + 1),
-            Some(_) => {}
-        }
-        let name_start = i;
-        while rest.get(i).is_some_and(|b| !b.is_ascii_whitespace() && !matches!(b, b'=' | b'>' | b'/')) {
-            i += 1;
-        }
-        let name = rest.get(name_start..i).unwrap_or_default();
-        while rest.get(i).is_some_and(u8::is_ascii_whitespace) {
-            i += 1;
-        }
-        let mut value: &[u8] = &[];
-        if rest.get(i) == Some(&b'=') {
-            i += 1;
-            while rest.get(i).is_some_and(u8::is_ascii_whitespace) {
-                i += 1;
-            }
-            match rest.get(i) {
-                Some(&quote @ (b'"' | b'\'')) => {
-                    let begin = i + 1;
-                    let len = rest.get(begin..).unwrap_or_default().iter().position(|b| *b == quote);
-                    let end = len.map_or(rest.len(), |len| begin + len);
-                    value = rest.get(begin..end).unwrap_or_default();
-                    i = end.saturating_add(1).min(rest.len());
-                }
-                _ => {
-                    let begin = i;
-                    while rest.get(i).is_some_and(|b| !b.is_ascii_whitespace() && *b != b'>') {
-                        i += 1;
-                    }
-                    value = rest.get(begin..i).unwrap_or_default();
-                }
-            }
-        } else if name.is_empty() {
-            // Nothing that makes a name: step over it.
-            i += 1;
-        }
-        if src.is_none() && name.eq_ignore_ascii_case(b"src") {
-            src = Some(value);
-        }
-    }
 }
 
 /// The content id a `src` value names, when it is a `cid:` address.
@@ -333,6 +271,16 @@ impl Message {
         match self.body.html.as_deref() {
             Some(html) => self.shown_html(html, &self.body.text, Some(budget)),
             None => Some(mailcraft_html::Shown { text: Cow::Borrowed(&self.body.text), withheld: None }),
+        }
+    }
+
+    /// [`Message::shown_text_of`], when the body is remembered, has no HTML, or working it out
+    /// fits in `budget` (which it then spends, as [`Message::shown_within`] does); `None`
+    /// otherwise: for the HTML of a body read from where it is kept.
+    pub fn shown_text_of_within<'a>(&self, html: Option<&str>, text: &'a str, budget: &mut ShownBudget<'_>) -> Option<Cow<'a, str>> {
+        match html {
+            Some(html) => self.shown_html(html, text, Some(budget)).map(|shown| shown.text),
+            None => Some(Cow::Borrowed(text)),
         }
     }
 

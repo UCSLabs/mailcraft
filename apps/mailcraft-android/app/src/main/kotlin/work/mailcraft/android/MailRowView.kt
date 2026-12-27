@@ -75,6 +75,7 @@ internal fun SwipeableRow(
     actions: RowActions,
     modifier: Modifier = Modifier,
     avatar: AvatarState? = null,
+    account: RowAccount? = null,
 ) {
     val current by rememberUpdatedState(row)
     val config by rememberUpdatedState(swipe)
@@ -100,7 +101,7 @@ internal fun SwipeableRow(
             }
         },
     ) {
-        MailRowContent(texts, row, swipe, actions, avatar)
+        MailRowContent(texts, row, swipe, actions, avatar, account)
     }
 }
 
@@ -164,13 +165,14 @@ internal fun MailRowContent(
     swipe: SwipeConfig,
     actions: RowActions,
     avatar: AvatarState? = null,
+    account: RowAccount? = null,
 ) {
     val weight = if (row.unread) FontWeight.Bold else FontWeight.Normal
-    val description = rowDescription(texts, row)
+    val description = accountDescription(rowDescription(texts, row), account)
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = Modifier.fillMaxWidth()
             .background(rowFill(row))
+            .accountStripe(account?.color)
             .combinedClickable(onClick = actions.onOpen, onLongClick = actions.onMenu)
             .semantics(mergeDescendants = true) {
                 stateDescription = description

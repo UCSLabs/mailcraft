@@ -31,6 +31,10 @@ pub const MAILBOX_EXT: &str = "mailcraft";
 /// records beside a folder of content (`crate::store`). One self-contained file is JSON.
 pub const INDEX_MAGIC: &[u8; 16] = b"MailCraft index\n";
 
+/// How the file of a mailbox its owner chose to have encrypted begins (`crate::store::seal`): with
+/// [`FAMILY`], so that a MailCraft from before it says a newer one wrote it and leaves it alone.
+pub const SEALED_MAGIC: &[u8; 16] = b"MailCraft sealed";
+
 /// How every mailbox file that isn't JSON begins, whatever its form: format 3's
 /// [`INDEX_MAGIC`], and whatever a newer MailCraft writes. A file that begins so but isn't a form
 /// this program reads was written by a newer one, and is said to be.
@@ -38,6 +42,10 @@ pub const FAMILY: &[u8] = b"MailCraft ";
 
 /// What the owner is told about a mailbox file of a form a newer MailCraft writes.
 pub const NEWER: &str = "this mailbox was written by a newer MailCraft";
+
+/// The message for an encrypted mailbox file where there is no key to open it with (the browser,
+/// a phone, the bytes of the file alone).
+const SEALED: &str = "this mailbox is encrypted, and opens only in MailCraft on the computer that has its key, or with its recovery key there";
 
 /// The message for a mailbox file that keeps its content in a folder beside it, read without it.
 const KEPT_BESIDE: &str = "this mailbox file keeps its messages' content in a folder beside it; open it where it is kept, or save it as one file first (File › Open & Export › Save Mailbox As)";
@@ -72,7 +80,7 @@ impl Format {
     /// The format by name, else by what the bytes start with. A mailbox file in format 3 is a
     /// mailbox whatever it is called (none of the other formats starts like one).
     pub fn detect(name: &str, bytes: &[u8]) -> Option<Format> {
-        if bytes.starts_with(INDEX_MAGIC) {
+        if bytes.starts_with(INDEX_MAGIC) || bytes.starts_with(SEALED_MAGIC) {
             return Some(Format::Mailbox);
         }
         if let Some(f) = Format::from_extension(name) {
@@ -111,6 +119,9 @@ impl Format {
 pub fn read_mailbox(bytes: &[u8]) -> Result<Mailbox, String> {
     if bytes.starts_with(INDEX_MAGIC) {
         return Err(KEPT_BESIDE.into());
+    }
+    if bytes.starts_with(SEALED_MAGIC) {
+        return Err(SEALED.into());
     }
     if bytes.starts_with(FAMILY) {
         return Err(NEWER.into());
@@ -368,7 +379,7 @@ pub fn read_regular_file(path: &std::path::Path) -> Result<Vec<u8>, ReadError> {
 pub const OPENED_FROM: &str = mailcraft_mime::OPENED_FILE_HEADER;
 
 /// The SHA-256 of a file, in hex (none in the browser, which opens no files from the system).
-fn file_sha256(bytes: &[u8]) -> Option<String> {
+pub(crate) fn file_sha256(bytes: &[u8]) -> Option<String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
@@ -396,6 +407,7 @@ pub fn import_opened(s: &mut Session, name: &str, bytes: &[u8]) -> Result<Value,
     // No server of the owner's read it: its hops may all be the file's giver's (#2059).
     m.hops_kept = false;
     m.results_ends_kept = false;
+    m.results_asides_kept = false;
     let hash = file_sha256(bytes);
     // The same Message-ID (none for both, too), and, when the copy there keeps the SHA-256 of the
     // file it came from, the same file; a copy without one (imported before) by its Message-ID
@@ -439,6 +451,7 @@ pub fn parse_unfiled(name: &str, bytes: &[u8]) -> Result<mailcraft_model::Messag
     // No server of the owner's read it: its hops may all be the file's giver's (#2059).
     m.hops_kept = false;
     m.results_ends_kept = false;
+    m.results_asides_kept = false;
     (m.id, m.uid, m.folder, m.draft, m.read) = (0, 0, 0, false, true);
     (m.server, m.synced) = (None, None);
     if m.received == 0 {
@@ -608,6 +621,7 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
                 // No server of the owner's read it: its hops may all be the file's giver's (#2059).
                 m.hops_kept = false;
                 m.results_ends_kept = false;
+                m.results_asides_kept = false;
                 // Only a message opened from a file keeps that file's SHA-256 (`import_opened`).
                 m.remove_header(OPENED_FROM);
                 if m.received == 0 {
@@ -640,7 +654,9 @@ pub fn import(s: &mut Session, name: &str, bytes: &[u8], folder: Option<Id>) -> 
             }))
         }
         Format::Ics => {
-            let text = String::from_utf8_lossy(bytes);
+            // (A character a fold cut in two is put back together first: RFC 5545 §3.1.)
+            let whole = mailcraft_charset::fold::mended(bytes);
+            let text = String::from_utf8_lossy(&whole);
             // (Times in a zone become the times of the zone the calendar is shown in.)
             let file = mailcraft_ical::parse(&text, &crate::cmd::remote::offset_of(s));
             if file.events.is_empty() && file.tasks.is_empty() {

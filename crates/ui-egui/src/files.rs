@@ -195,7 +195,9 @@ fn download_all(app: &mut MailApp, params: Value) -> Result<Value, String> {
         save(name, &bytes)?;
         n += 1;
     }
-    app.status(tln!(n, "Downloaded {n} attachment", "Downloaded {n} attachments"));
+    let said = tln!(n, "Downloaded {n} attachment", "Downloaded {n} attachments");
+    let cut = r.get("partsCut").and_then(Value::as_bool).unwrap_or(false);
+    app.status(if cut { format!("{said} {}", tl!("The message has more parts than MailCraft reads: some files may be missing.")) } else { said });
     Ok(json!({"saved": n, "downloaded": true}))
 }
 
@@ -311,7 +313,14 @@ pub(crate) fn poll(app: &mut MailApp) -> Option<Result<Value, String>> {
                 }
             } else if let (Ok(v), "mail.saveAllAttachments") = (&r, command.as_str()) {
                 let n = v.get("saved").and_then(Value::as_u64).unwrap_or(0) as usize;
-                app.status(tln!(n, "Saved {n} attachment", "Saved {n} attachments"));
+                let said = tln!(n, "Saved {n} attachment", "Saved {n} attachments");
+                // What was read of a message past the reader's limits is not all of its files (#3139).
+                let cut = v.get("partsCut").and_then(Value::as_bool).unwrap_or(false);
+                app.status(if cut {
+                    format!("{said} {}", tl!("The message has more parts than MailCraft reads: some files may be missing."))
+                } else {
+                    said
+                });
             } else if let Ok(v) = &r {
                 // The file's name, never the whole path (#1401).
                 let name = file_name(&path);
@@ -684,6 +693,9 @@ pub(crate) fn from_system(app: &mut MailApp, what: &str) {
     if is_mailto_link(what) {
         return dropped_path(app, what);
     }
+    if is_calendar_link(what) {
+        return subscribe_from_link(app, what);
+    }
     let path = local_path(what);
     match Format::from_extension(&path) {
         Some(Format::Eml) => {
@@ -721,6 +733,31 @@ pub(crate) fn save_opened(app: &mut MailApp, window: u64, m: &mailcraft_model::M
 /// Whether `text` is a `mailto:` link, by its scheme.
 fn is_mailto_link(text: &str) -> bool {
     text.trim().get(..7).is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto:"))
+}
+
+/// Whether `text` is a link to a calendar on the web as a browser hands one over: `webcal://` or
+/// `webcals://`. (An `https://` address is no such link: it could be anything.)
+pub fn is_calendar_link(text: &str) -> bool {
+    text.trim().split_once("://").is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("webcal") || scheme.eq_ignore_ascii_case("webcals"))
+}
+
+/// A `webcal://` link the system handed over: Subscribe to Internet Calendar opens with the
+/// address in it, and nothing is read or kept until the owner presses Subscribe (a link is
+/// somebody else's: it never subscribes by itself). The address is checked as text first, and
+/// only its host is said (the rest may be a secret). A dialog that is open stays: the link is
+/// left alone, and the status bar says so.
+fn subscribe_from_link(app: &mut MailApp, link: &str) {
+    let host = match mailcraft_model::subscription::check_address(link) {
+        Ok(checked) => checked.host,
+        Err(problem) => return app.status(problem.message()),
+    };
+    if app.dialog.is_some() {
+        return app.status(tl!("A calendar link was left alone: close the open dialog, then open the link again"));
+    }
+    let Some(dialog) = crate::dialogs::open_dialog(app, "subscribe", &json!({"address": link.trim()})) else { return };
+    app.ui.backstage = false;
+    app.set_dialog(Some(dialog));
+    app.status(crate::i18n::fmt(tl!("A link to the calendar at {host}: nothing is read until you press Subscribe"), &[("host", &host)]));
 }
 
 /// The next calendar or contact file the system asked MailCraft to open, asked about once

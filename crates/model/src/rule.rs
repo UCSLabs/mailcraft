@@ -139,7 +139,9 @@ impl Default for Matching<'_> {
 /// ([`RulesWaiting::deferred`]).
 pub const RULE_WORK: u64 = 16 << 20;
 
-/// How often [`RULE_WORK`] is given again.
+/// How long after a period began [`RULE_WORK`] is given again. A period begins as its work is
+/// given, and again as the turn of the rules that read its first body (whatever it costs) ends:
+/// the next period's work comes no sooner than a whole period after that read (#2139).
 pub const RULE_PERIOD: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// What is left of [`RULE_WORK`] ([`Mailbox::rule_work`](crate::Mailbox::rule_work)).

@@ -9,7 +9,7 @@ use std::{collections::HashMap, sync::Arc};
 mod capitals;
 
 use super::find::{Place, moved};
-use super::{Align, Format, ListKind, MAX_CHARS, MAX_FIND, RichText, Style, clean_line};
+use super::{Align, Format, ListKind, MAX_CHARS, MAX_FIND, MAX_LINK, OBJECT, RichText, Style, clean_line};
 use crate::ModelError;
 
 /// Most undo steps one message keeps.
@@ -92,6 +92,10 @@ pub struct RichBody {
     /// How many times a new undo step was stored. A step put back by redo is not one of these.
     #[serde(skip)]
     undo_pushes: u64,
+    /// The table cell the last undo step changed (place, row, cell), and the pushes it left:
+    /// more typing in that cell joins the step while nothing else was done.
+    #[serde(skip)]
+    cell_step: Option<((usize, usize, usize), u64)>,
     /// The look Format Painter copied, to be put on the next selection.
     #[serde(skip)]
     painter: Option<Style>,
@@ -389,6 +393,33 @@ impl RichBody {
         Ok(true)
     }
 
+    /// After a space or a line end typed at the caret: the word before it, when it is a web
+    /// address (`http://`, `https://`, or `www.` which gets `https://`), becomes a link to itself,
+    /// as an undo step of its own (Undo leaves the address as text). Punctuation that closes the
+    /// sentence around it stays outside the link. Nothing for a word with a link in it already or an
+    /// address [`safe_link`](super::safe_link) refuses. Whether it changed.
+    pub fn auto_link(&mut self) -> Result<bool, ModelError> {
+        let sel = self.selection;
+        if !sel.is_empty() || sel.head == 0 {
+            return Ok(false);
+        }
+        let end = sel.head - 1;
+        let Some((start, _)) = self.text.paragraph_span(end) else { return Ok(false) };
+        let before = self.text.slice(start, end)?.text();
+        let word = before.rsplit(|c: char| c.is_whitespace() || c == OBJECT).next().unwrap_or("");
+        let Some((skip, url)) = web_address(word) else { return Ok(false) };
+        let to = end - (word.chars().count() - skip - url.chars().count());
+        let from = to - url.chars().count();
+        if self.text.slice(from, to)?.paragraphs().iter().flat_map(|p| &p.runs).any(|run| run.style.link.is_some()) {
+            return Ok(false);
+        }
+        let www = url.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("www."));
+        let Some(address) = super::safe_link(&if www { format!("https://{url}") } else { url.to_string() }) else { return Ok(false) };
+        self.edit(false, |t, _| t.format(from, to, &Format::Link(Some(address))))?;
+        self.typing = None;
+        Ok(true)
+    }
+
     /// Put a pasted document over the selection.
     pub fn paste(&mut self, fragment: &RichText) -> Result<(), ModelError> {
         let sel = self.selection;
@@ -530,6 +561,38 @@ impl RichBody {
             Ok(())
         })?;
         self.typing = None;
+        Ok(())
+    }
+
+    /// Make the text of one cell of the table at `at` be `text`, and select the table. With
+    /// `more`, part of the step the last change of that cell made, when nothing was done since.
+    pub fn set_table_cell(&mut self, at: usize, row: usize, cell: usize, text: &str, more: bool) -> Result<(), ModelError> {
+        let key = (at, row, cell);
+        let join = more && self.redo.is_empty() && self.cell_step == Some((key, self.undo_pushes));
+        let pushes = self.undo_pushes;
+        self.edit(join, |t, s| {
+            t.set_table_cell(at, row, cell, text)?;
+            *s = Selection { anchor: at, head: at.saturating_add(1) };
+            Ok(())
+        })?;
+        (self.typing, self.pending) = (None, None);
+        // Only a step this cell's change made is this cell's: an edit that changed nothing leaves
+        // the step before it (a paste, say) to itself.
+        if self.undo_pushes != pushes {
+            self.cell_step = Some((key, self.undo_pushes));
+        }
+        Ok(())
+    }
+
+    /// Put an empty row after the last one of the table at `at` (`column`: an empty column after
+    /// its last one), as one undo step, and select the table.
+    pub fn grow_table(&mut self, at: usize, column: bool) -> Result<(), ModelError> {
+        self.edit(false, |t, s| {
+            if column { t.add_table_column(at) } else { t.add_table_row(at) }?;
+            *s = Selection { anchor: at, head: at.saturating_add(1) };
+            Ok(())
+        })?;
+        (self.typing, self.pending) = (None, None);
         Ok(())
     }
 
@@ -755,11 +818,59 @@ impl RichBody {
         let mark = step.mark.map(swap);
         self.pending = None;
         self.typing = None;
+        // (A cell's next change after an undo or a redo is a step of its own.)
+        self.cell_step = None;
         Step { text: std::mem::replace(&mut self.text, step.text), selection: std::mem::replace(&mut self.selection, step.selection), mark }
     }
 }
 
 /// Whether typing `text` ends a line: a new paragraph or a manual line break (Shift+Enter).
+/// The web address a typed word holds, and how many characters of the word come before it: the
+/// word without an opening bracket or quote, and without what closes the sentence after it (a
+/// closing bracket goes only when the address did not open it, so `…/Rust_(language)` stays
+/// whole). `None` when what is left does not start as a web address or is only its start, and
+/// for a word too long to hold one.
+fn web_address(word: &str) -> Option<(usize, &str)> {
+    // No address is longer, and the trimming below is not for a page of brackets.
+    if word.len() > 2 * MAX_LINK {
+        return None;
+    }
+    let inner = word.trim_start_matches(['(', '[', '<', '"', '\'']);
+    let skip = word.chars().count() - inner.chars().count();
+    let count = |s: &str, c: char| s.chars().filter(|x| *x == c).count();
+    let mut url = inner;
+    loop {
+        let cut = url.trim_end_matches(['.', ',', ';', ':', '!', '?', '"', '\'', '>']);
+        // A closing bracket is the sentence's when the address did not open it.
+        let cut = match cut.chars().next_back() {
+            Some(')') if count(cut, ')') > count(cut, '(') => cut.strip_suffix(')').unwrap_or(cut),
+            Some(']') if count(cut, ']') > count(cut, '[') => cut.strip_suffix(']').unwrap_or(cut),
+            _ => cut,
+        };
+        if cut.len() == url.len() {
+            break;
+        }
+        url = cut;
+    }
+    let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
+    let rest = if lower.starts_with("https://") {
+        url.get(8..)?
+    } else if lower.starts_with("http://") {
+        url.get(7..)?
+    } else if lower.starts_with("www.") {
+        // `www.` alone, or with one more label only (`www.example`), is not an address yet.
+        let rest = url.get(4..)?;
+        let (name, tld) = rest.split(['/', '?', '#']).next()?.rsplit_once('.')?;
+        if name.is_empty() || tld.is_empty() {
+            return None;
+        }
+        rest
+    } else {
+        return None;
+    };
+    (!rest.is_empty()).then_some((skip, url))
+}
+
 fn ends_line(text: &str) -> bool {
     text.contains(['\n', '\r', super::LINE_BREAK])
 }

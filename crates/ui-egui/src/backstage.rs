@@ -528,6 +528,7 @@ fn info(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         };
         ui.label(egui::RichText::new(place).color(t.text_dim));
     }
+    crate::mailbox_encryption::section(app, ui, t);
     if app.enabled("ui.downloadStoredMailbox")
         && tile(ui, "export", tl!("Download the Stored Mailbox"), tl!("What is kept in this browser now, as it is"), t)
         && let Err(e) = app.run("ui.downloadStoredMailbox", json!({}))
@@ -1014,6 +1015,18 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         ui.label(tl!("On Wayland, restart MailCraft after enabling this option. A reachable X11/XWayland server and a system tray are required."));
     }
+    // The number on the Dock icon (#2859): the unread mail in the Inboxes of the owner's accounts.
+    #[cfg(target_os = "macos")]
+    {
+        let mut on = app.ui.dock_badge;
+        let switch = ui.checkbox(&mut on, tl!("Show the unread count on the Dock icon")).on_hover_text(tl!(
+            "The number of unread messages in the Inboxes of your own accounts, on MailCraft's icon in the Dock. Shared mailboxes, mail on this computer, Junk and other folders aren't counted. macOS's notification settings for MailCraft can hide it too."
+        ));
+        app.hit.add("optionDockBadge", 0, switch.rect);
+        if switch.changed() {
+            let _ = app.run("ui.dockBadge", json!({"value": on}));
+        }
+    }
     // Mail, or what was open when MailCraft was closed (#1400).
     let pick = Choice {
         id: "opt_start_view",
@@ -1079,6 +1092,14 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     {
         let _ = app.run("ui.lightMessages", json!({"value": light}));
     }
+    let mut light = app.ui.light_compose;
+    if ui
+        .checkbox(&mut light, tl!("Write messages on a light background in the dark theme"))
+        .on_hover_text(tl!("The message you write, its signature and the original under a reply are shown on a white page, while the rest of the window stays dark. What is sent doesn't change."))
+        .changed()
+    {
+        let _ = app.run("ui.lightCompose", json!({"value": light}));
+    }
     row(ui, tl!("Language"), |ui| {
         // Each language by its own name, so the owner finds theirs whatever the window speaks.
         let name = |l: crate::i18n::Lang| l.picker_name();
@@ -1139,11 +1160,16 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
         let label = |w: AfterRemoval| match w {
             AfterRemoval::Below => tl!("Go to the message below"),
             AfterRemoval::Above => tl!("Go to the message above"),
+            AfterRemoval::Heading => tl!("Go on the way I was going"),
         };
         let current = prefs.after_removal;
         let combo = egui::ComboBox::from_id_salt("opt_after_removal").selected_text(label(current)).show_ui(ui, |ui| {
-            for (w, code) in [(AfterRemoval::Below, "below"), (AfterRemoval::Above, "above")] {
-                if ui.selectable_label(w == current, label(w)).clicked() {
+            for (w, code) in [(AfterRemoval::Heading, "heading"), (AfterRemoval::Below, "below"), (AfterRemoval::Above, "above")] {
+                let mut choice = ui.selectable_label(w == current, label(w));
+                if w == AfterRemoval::Heading {
+                    choice = choice.on_hover_text(tl!("The message above after Up, below after Down; below after a click"));
+                }
+                if choice.clicked() {
                     set(app, json!({"afterRemoval": code}));
                 }
             }
@@ -1278,6 +1304,17 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     // Said in the status bar once; kept in sight here for as long as the session lasts.
     if remember && let Some(trouble) = app.secrets_trouble {
         ui.label(egui::RichText::new(crate::store_trouble_notice(trouble)).color(t.text_dim));
+    } else if let Some(said) = app.kept_notice() {
+        ui.label(egui::RichText::new(said).color(t.text_dim));
+        ui.horizontal(|ui| {
+            if ui.button(tl!("Remove Sign-ins")).clicked() {
+                let _ = app.run("ui.rememberSignIn", json!({"value": false}));
+            }
+            // (For entries that aren't there any more, or in a store that is gone.)
+            if ui.button(tl!("Stop Tracking")).on_hover_text(crate::names_forgotten()).clicked() {
+                let _ = app.run("ui.rememberSignIn", json!({"forgetNames": true}));
+            }
+        });
     }
     row(ui, tl!("Microsoft application ID"), |ui| {
         // What Microsoft knows this installation by when an account signs in on its page; an
@@ -1320,7 +1357,7 @@ fn options(app: &mut MailApp, ui: &mut Ui, t: &Tokens) {
     section(ui, tl!("Calendar"), t);
     row(ui, tl!("Week starts on"), |ui| {
         egui::ComboBox::from_id_salt("opt_week").selected_text(tl!(prefs.week_start.name())).show_ui(ui, |ui| {
-            for d in [Weekday::Sun, Weekday::Mon, Weekday::Sat] {
+            for d in Weekday::ALL {
                 if ui.selectable_label(d == prefs.week_start, tl!(d.name())).clicked() {
                     set(app, json!({"weekStart": d.name()}));
                 }

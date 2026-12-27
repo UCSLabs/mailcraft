@@ -786,6 +786,34 @@ fn an_html_signature_chosen_as_text_goes_out_as_text_and_back_leaves_the_caret_i
     assert!(s.run("compose.signatureAsText", &json!({"value": true})).is_err());
 }
 
+#[test]
+fn a_drafts_stylesheet_keeps_hidden_signature_text_out_of_the_editor_and_send() {
+    let mut s = session();
+    run(&mut s, "signature.set", json!({"name": "Styled", "text": "", "default": true}));
+    run(&mut s, "signature.html", json!({"name": "Styled", "html": "<p>Visible sign-off</p><blockquote>Template note</blockquote>"}));
+    run(&mut s, "mail.new", json!({"to": "kit@example.org", "subject": "Draft", "body": "Hello Kit"}));
+    let draft = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    run(&mut s, "compose.close", json!({}));
+    let message = s.mailbox.message_mut(draft).unwrap();
+    let html = message.body.html.as_mut().unwrap();
+    assert!(html.contains("Template note"));
+    *html = html.replacen("</head>", "<style>blockquote { display: none; }</style></head>", 1);
+
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    let compose = s.compose.as_ref().unwrap();
+    let shown = compose.body.plain();
+    assert!(shown.contains("Hello Kit") && shown.contains("Visible sign-off"), "{shown}");
+    assert!(!shown.contains("Template note"), "{shown}");
+    assert!(compose.signature_html_shown().is_none_or(|html| !html.contains("Template note")));
+
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let sent = s.mailbox.message(sent).unwrap();
+    let body = &sent.body.text;
+    let html = sent.body.html.as_deref().unwrap();
+    assert!(body.contains("Visible sign-off") && html.contains("Visible sign-off"));
+    assert!(!body.contains("Template note") && !html.contains("Template note"));
+}
+
 /// The caret never stays in an HTML signature shown as it goes out, however it got there: the
 /// next key typed would edit the signature, and its simpler copy would go out in its place.
 #[test]
@@ -913,4 +941,178 @@ fn a_signature_an_earlier_version_named_is_found_by_that_name() {
     run(&mut s, "signature.set", json!({"name": "\u{200b}", "text": "Again"}));
     assert_eq!(s.mailbox.signature("\u{200b}").map(|x| x.plain()), Some("Again".to_string()));
     assert!(s.run("signature.set", &json!({"name": "\u{200c}", "text": "New"})).is_err());
+}
+
+#[test]
+fn reopening_a_signed_reply_draft_keeps_the_quote_separate_when_signature_recovery_fails() {
+    use super::compose::QUOTE_MARK;
+
+    for case in ["valid", "cross-boundary styles", "limit after quote", "limit before quote", "too many media environments"] {
+        let mut s = session();
+        let account = account(&s);
+        run(&mut s, "signature.set", json!({"name": "Styled", "text": ""}));
+        run(&mut s, "signature.html", json!({"name": "Styled", "html": "<p>Visible sign-off</p><blockquote>Hidden template text</blockquote>"}));
+        run(&mut s, "signature.defaults", json!({"account": account, "reply": "Styled"}));
+        let inbox = s.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Inbox).unwrap();
+        let original = s
+            .mailbox
+            .add_message(mailcraft_model::Message {
+                account,
+                folder: inbox,
+                from: mailcraft_model::Address::new("Kit", "kit@example.org"),
+                subject: "Original".into(),
+                body: mailcraft_model::Body { text: "Original words".into(), html: Some("<p>Original words</p>".into()) },
+                ..Default::default()
+            })
+            .unwrap();
+        run(&mut s, "mail.reply", json!({"id": original}));
+        run(&mut s, "compose.type", json!({"text": "My reply"}));
+        let draft = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+        run(&mut s, "compose.close", json!({}));
+        let html = s.mailbox.message_mut(draft).unwrap().body.html.as_mut().unwrap();
+        assert!(html.contains(QUOTE_MARK) && html.contains("mailcraft-signature"), "{html}");
+        if matches!(case, "cross-boundary styles" | "limit after quote") {
+            *html = html.replacen(
+                "My reply",
+                r#"<span class="authored" style="font-weight:normal;font-style:italic"><a href="sms:+12025550123">My reply</a></span> <a href="ftp://files.example.org/report">Report</a>"#,
+                1,
+            );
+            *html = html.replacen("</head>", "<style>.authored {font-weight:bold!important}</style></head>", 1);
+            *html = html.replacen("Original words", r#"<a href="sms:+12025550123">Original words</a>"#, 1);
+        }
+        if case == "cross-boundary styles" {
+            *html = html.replacen(
+                "<!--mailcraft-signature-->",
+                r#"<table data-mailcraft-grid="1"><tr><td>Draft cell</td></tr></table><!--mailcraft-signature-->"#,
+                1,
+            );
+            *html = html.replacen(QUOTE_MARK, &format!("{QUOTE_MARK}<style>blockquote {{display:none}}</style>"), 1);
+            *html = html.replacen("</head>", "<style>.not-carried {display:none}</style></head>", 1);
+            *html = html.replacen("Original words", "<span class='not-carried'>Hidden quote text</span>Original words", 1);
+        } else if case == "limit after quote" {
+            let padding = " ".repeat(mailcraft_html::MAX_INPUT + 1);
+            *html = html.replacen("</body>", &format!("{padding}</body>"), 1);
+            assert!(html.len() > mailcraft_html::MAX_INPUT);
+        } else if case == "limit before quote" {
+            // Escaped characters can exceed the parser's byte limit before the quote.
+            let body = "&amp;".repeat(mailcraft_html::MAX_INPUT / "&amp;".len() + 32);
+            *html = html.replacen("My reply", &body, 1);
+            assert!(html.find(QUOTE_MARK).unwrap() > mailcraft_html::MAX_INPUT);
+        } else if case == "too many media environments" {
+            let widths: String = (1..=8).map(|step| format!("@media (min-width:{}px) {{ .example {{ color: red }} }}", step * 100)).collect();
+            let style = format!("<style>{widths}@media (prefers-color-scheme:dark) {{ .example {{ color: white }} }}</style>");
+            *html = html.replacen("</head>", &format!("{style}</head>"), 1);
+            assert!(!mailcraft_html::media_envs(&mailcraft_html::media_lists(html)).1);
+        }
+
+        if matches!(case, "limit before quote" | "too many media environments") {
+            let saved = s.mailbox.message(draft).unwrap().body.clone();
+            let error = s.run("mail.editDraft", &json!({"id": draft})).unwrap_err().to_string();
+            assert!(error.contains("this draft's HTML can't be read safely enough to edit it"), "{case}: {error}");
+            assert!(s.compose.is_none(), "{case}");
+            assert!(s.run("compose.saveDraft", &json!({})).is_err(), "{case}");
+            assert_eq!(s.mailbox.message(draft).unwrap().body, saved, "{case}");
+            continue;
+        }
+
+        run(&mut s, "mail.editDraft", json!({"id": draft}));
+        let c = s.compose.as_ref().unwrap();
+        let shown = c.body.plain();
+        assert!(shown.contains("My reply") && shown.contains("Visible sign-off"), "{case}: {shown}");
+        assert!(!shown.contains("Original words"), "{case}: {shown}");
+        assert_eq!(c.signature_html_shown().is_some(), case == "valid", "{case}");
+        let quote = c.quote.as_ref().expect("the original is still a separate quote");
+        assert!(quote.text.contains("Original words"), "{case}: {:?}", quote.text);
+        let runs = || c.body.text().paragraphs().iter().flat_map(|p| &p.runs);
+        if matches!(case, "cross-boundary styles" | "limit after quote") {
+            assert!(
+                runs().any(|r| r.text == "My reply" && r.style.bold && r.style.italic && r.style.link.as_deref() == Some("sms:+12025550123")),
+                "{case}: the stylesheet's important font weight and the inline italic should both survive"
+            );
+            assert!(runs().any(|r| r.text == "Report" && r.style.link.as_deref() == Some("ftp://files.example.org/report")), "{case}");
+            assert!(!quote.html.contains("sms:"), "{case}: {}", quote.html);
+        }
+        if case == "cross-boundary styles" {
+            assert!(runs().any(|r| r.table.is_some()), "the draft's grid remains editable");
+            assert!(!shown.contains("Hidden template text"));
+            assert!(!quote.text.contains("Hidden quote text"));
+            let id = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+            let sent = &s.mailbox.message(id).unwrap().body;
+            for hidden in ["Hidden template text", "Hidden quote text"] {
+                assert!(!sent.text.contains(hidden) && !sent.html.as_ref().unwrap().contains(hidden));
+            }
+        }
+    }
+}
+
+#[test]
+fn reopening_keeps_the_description_of_an_authored_picture_when_signature_recovery_fails() {
+    let cid = format!("pic-{}.draft@mailcraft.invalid", mailcraft_model::pictures::FIRST_ID);
+    let picture = format!(r#"<p>My reply <img src="cid:{cid}" alt="Status diagram"></p>"#);
+    let (mut s, draft) = marked_signature_draft(
+        &picture,
+        "<p>Visible sign-off</p><blockquote>Hidden template text</blockquote>",
+        vec![signature_part(&cid, b"diagram")],
+    );
+    let html = s.mailbox.message_mut(draft).unwrap().body.html.as_mut().unwrap();
+    *html = html
+        .replace("</body>", &format!("{}<style>blockquote {{display:none}}</style><p>Original words</p></div></body>", super::compose::QUOTE_MARK));
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    let c = s.compose.as_ref().unwrap();
+    assert!(c.signature_html_shown().is_none(), "the reply opened through the fallback");
+    assert!(!c.body.plain().contains("Hidden template text"));
+    assert_eq!(c.pictures.len(), 1);
+    assert_eq!(c.pictures[0].alt, "Status diagram");
+    let saved = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    let saved_html = s.mailbox.message(saved).unwrap().body.html.as_deref().unwrap();
+    assert!(saved_html.contains(r#"alt="Status diagram""#), "{saved_html}");
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let message = s.mailbox.message(sent).unwrap();
+    assert!(message.body.text.contains("Status diagram"), "{:?}", message.body.text);
+}
+
+#[test]
+fn reopening_does_not_restore_signature_text_hidden_in_the_default_environment() {
+    let (mut s, draft) = marked_signature_draft(
+        "<p>My reply</p>",
+        "<style>@media (prefers-color-scheme: dark) { .internal { display:none } }</style>\
+         <p>Visible sign-off</p><p class=internal>Internal template text</p>",
+        Vec::new(),
+    );
+    let html = s.mailbox.message_mut(draft).unwrap().body.html.as_mut().unwrap();
+    *html = html
+        .replace("<html>", "<html><head><style>.internal { display:none }</style></head>")
+        .replace("</body>", &format!("{}<p>Original words</p></div></body>", super::compose::QUOTE_MARK));
+
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    let c = s.compose.as_ref().unwrap();
+    assert!(c.signature_html_shown().is_none(), "the isolated signature is unsafe to restore");
+    assert!(c.body.plain().contains("Visible sign-off"));
+    assert!(!c.body.plain().contains("Internal template text"));
+    assert!(c.quote.as_ref().unwrap().text.contains("Original words"));
+
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let body = &s.mailbox.message(sent).unwrap().body;
+    assert!(body.text.contains("Visible sign-off"));
+    assert!(!body.text.contains("Internal template text"));
+    assert!(!body.html.as_deref().unwrap().contains("Internal template text"));
+}
+
+#[test]
+fn an_expanded_draft_prefix_that_would_be_truncated_leaves_the_saved_draft_intact() {
+    let own = format!("<p>{}Last words of the draft</p>", "<span class=authored>word </span>".repeat(12_000));
+    let (mut s, draft) = marked_signature_draft(&own, "<p>Visible sign-off</p><blockquote>Internal template text</blockquote>", Vec::new());
+    let html = s.mailbox.message_mut(draft).unwrap().body.html.as_mut().unwrap();
+    let style = format!("<style>.authored {{font-family: \"{}\"}}</style>", "x".repeat(200));
+    *html = html
+        .replace("<html>", &format!("<html><head>{style}</head>"))
+        .replace("</body>", &format!("{}<style>blockquote {{display:none}}</style><p>Original words</p></div></body>", super::compose::QUOTE_MARK));
+    assert!(html.len() < mailcraft_html::MAX_INPUT, "the stored HTML fits the read limit");
+    let saved = s.mailbox.message(draft).unwrap().body.clone();
+
+    let error = s.run("mail.editDraft", &json!({"id": draft})).unwrap_err().to_string();
+    assert!(error.contains("this draft's HTML can't be read safely enough to edit it"), "{error}");
+    assert!(s.compose.is_none());
+    assert!(s.run("compose.saveDraft", &json!({})).is_err());
+    assert_eq!(s.mailbox.message(draft).unwrap().body, saved);
 }

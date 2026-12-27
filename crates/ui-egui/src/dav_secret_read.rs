@@ -46,12 +46,12 @@ pub(crate) struct DavSecretRead {
 }
 
 impl DavSecretRead {
-    /// Whether a read of the store is under way.
     /// These names may be asked again (the servers were given a password of their own again).
     pub(crate) fn ask_again(&mut self, keys: &[String]) {
         self.asked.retain(|key| !keys.contains(key));
     }
 
+    /// Whether a read of the store is under way.
     pub(crate) fn is_reading(&self) -> bool {
         self.reading.is_some()
     }
@@ -156,7 +156,7 @@ impl MailApp {
             if let Some(secret) = secret {
                 // Noted, as one the opening read brings is, so that Remove all data finds it.
                 self.index_secret_key(key.clone());
-                self.secret_cache.insert(key, secret);
+                self.secret_cache.insert(key, secret.into());
             }
         }
     }
@@ -174,7 +174,7 @@ impl MailApp {
         let Some(store) = self.services.secrets.clone() else { return };
         match store.set(&key, password) {
             Ok(()) => {
-                self.secret_cache.insert(key.clone(), password.to_string());
+                self.secret_cache.insert(key.clone(), password.into());
                 self.index_secret_key(key);
             }
             Err(_) => {

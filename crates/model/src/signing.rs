@@ -7,9 +7,10 @@
 //! and whether every message from it is Digitally signed ([`AccountSigning::always`]). A message
 //! being written follows that setting until the owner turns Sign on or off for it
 //! ([`crate::Message::sign`]); what it will be is decided at Send, and the message waiting in the
-//! Outbox carries the key it is to be signed with ([`crate::Message::sign_with`]). The host signs
-//! it on its way out and nothing sends it unsigned: a message that couldn't be signed is held in
-//! the Outbox with why ([`Unsigned`]).
+//! Outbox carries the key it is to be signed with ([`crate::Message::sign_with`]; one Send left
+//! unsigned says so, [`crate::Message::unsigned_at_send`]). The host signs it on its way out and
+//! nothing sends it unsigned: a message that couldn't be signed is held in the Outbox with why
+//! ([`Unsigned`]).
 
 use serde::{Deserialize, Serialize};
 

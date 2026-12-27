@@ -3,12 +3,12 @@
 //! Move to Folder and Copy to Folder list every mailbox's folders: the account in view's first,
 //! another's under its name, and a search finds it by its mailbox too (#451).
 
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use mailcraft_engine::Session;
-use mailcraft_model::Id;
+use mailcraft_model::{FolderKind, Id, Message};
 use serde_json::json;
 
-use super::{FolderScope, folder_menu_all, folder_rows};
+use super::{FolderScope, folder_menu_all, folder_menu_copy, folder_rows};
 use crate::{MailApp, Services};
 
 /// Wednesday 2026-10-14 16:00 UTC.
@@ -24,11 +24,15 @@ fn app() -> MailApp {
 }
 
 /// The menu every account's folders are drawn in, as Move to Folder and Copy to Folder draw it.
-fn picker_all(app: MailApp) -> Picker {
+fn picker(app: MailApp, copy: bool) -> Picker {
     let mut h =
         egui_kittest::Harness::builder().with_accessibility_check(false).allow_missing_glyphs().with_size(egui::vec2(400.0, 500.0)).build_ui_state(
-            |ui, (app, picked): &mut (MailApp, Option<Id>)| {
-                folder_menu_all(ui, app, |_, id| *picked = Some(id));
+            move |ui, (app, picked): &mut (MailApp, Option<Id>)| {
+                if copy {
+                    folder_menu_copy(ui, app, |_, id| *picked = Some(id));
+                } else {
+                    folder_menu_all(ui, app, |_, id| *picked = Some(id));
+                }
             },
             (app, None),
         );
@@ -60,7 +64,7 @@ fn every_mailboxs_folders_are_in_the_move_menu() {
     assert_eq!(a.session.mailbox.folder(first.id).map(|f| f.account), Some(local), "the mailbox in view's folders come first");
 
     // Typing the mailbox's address finds a folder in it, and Enter chooses that folder.
-    let mut h = picker_all(a);
+    let mut h = picker(a, false);
     type_into(&mut h, "owner@example.org");
     press(&mut h, egui::Key::Enter);
     let chosen = h.state().1.expect("a folder of that mailbox is chosen");
@@ -95,4 +99,36 @@ fn the_menu_keeps_its_rows_while_it_stays_open_and_reads_them_again_when_reopene
     h.get_by_label("Folders").click_accesskit();
     h.run_steps(3);
     assert!(h.query_by_label_contains("Zebra").is_some(), "a menu opened again reads the folders again");
+}
+
+#[test]
+fn search_result_pickers_disable_only_a_folder_shared_by_the_targets() {
+    for copy in [false, true] {
+        let mut a = app();
+        let account = a.session.mailbox.default_account().unwrap().id;
+        let inbox = a.session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+        let archive = a.session.mailbox.folder_of_kind(account, FolderKind::Archive).unwrap();
+        let subject = "Peregrine folder test";
+        let inbox_mail = a.session.mailbox.add_message(Message { account, folder: inbox, subject: subject.into(), ..Default::default() }).unwrap();
+        let archived_mail =
+            a.session.mailbox.add_message(Message { account, folder: archive, subject: subject.into(), ..Default::default() }).unwrap();
+        a.execute("folder.select", json!({"id": inbox})).unwrap();
+        let result = a.execute("view.search", json!({"query": subject, "scope": "everywhere"})).unwrap();
+        assert_eq!(result["found"], 2);
+        a.execute("mail.select", json!({"id": archived_mail})).unwrap();
+        assert_eq!(a.session.view.folder, inbox);
+
+        let mut h = picker(a, copy);
+        assert!(!h.get_by_label("Inbox").accesskit_node().is_disabled(), "Inbox is available for an archived result");
+        type_into(&mut h, "Archive");
+        assert!(h.get_by_label("Archive").accesskit_node().is_disabled(), "the result's own folder is unavailable");
+        press(&mut h, egui::Key::Enter);
+        assert_eq!(h.state().1, None, "Enter cannot choose the disabled folder");
+
+        h.state_mut().0.execute("mail.select", json!({"ids": [inbox_mail, archived_mail]})).unwrap();
+        h.run_steps(3);
+        assert!(!h.get_by_label("Archive").accesskit_node().is_disabled(), "the targets now span two folders");
+        press(&mut h, egui::Key::Enter);
+        assert_eq!(h.state().1, Some(archive));
+    }
 }

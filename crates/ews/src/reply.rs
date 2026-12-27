@@ -176,7 +176,8 @@ fn value_of<'a>(message_xml: &'a Node, name: &str) -> Option<&'a str> {
 /// `BackOffMilliseconds` of its own or a `Value` of that name.
 fn busy_of(code: &ResponseCode, message_xml: Option<&Node>, direct: Option<&str>) -> (bool, Option<u32>) {
     let inner = message_xml.and_then(|xml| value_of(xml, "InnerErrorResponseCode")).map(ResponseCode::from_name);
-    let busy = *code == ResponseCode::ServerBusy || (*code == ResponseCode::InternalServerError && inner == Some(ResponseCode::ServerBusy));
+    let busy =
+        *code == ResponseCode::ServerBusy || (matches!(code, ResponseCode::InternalServerError { .. }) && inner == Some(ResponseCode::ServerBusy));
     let wait = direct.or_else(|| message_xml.and_then(|xml| value_of(xml, "BackOffMilliseconds"))).map(back_off_ms);
     (busy, wait)
 }

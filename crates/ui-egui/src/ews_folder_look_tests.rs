@@ -68,7 +68,7 @@ fn count(jobs: &Jobs) -> usize {
 fn finish(app: &mut MailApp, jobs: &Jobs, account: Id) {
     let last = EwsMailResult { account, email: EMAIL.into(), url: URL.into(), ..Default::default() };
     jobs.lock().unwrap().last().unwrap().tx.send(last).unwrap();
-    app.poll_ews();
+    app.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(app.sync_rx.is_none(), "the run is over");
 }
 
@@ -173,7 +173,7 @@ fn while_another_run_is_under_way_the_folder_waits_and_is_read_after() {
         ..Default::default()
     };
     jobs.lock().unwrap()[0].tx.send(last).unwrap();
-    app.poll_ews();
+    app.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(app.sync_rx.is_none());
     // Still on screen: read now.
     assert_eq!(app.folder_look_tick_at(T0 + 11_000.0), Some(account));
@@ -292,7 +292,7 @@ fn a_light_run_whose_piece_is_refused_says_nothing() {
     // A piece for another address than the account's: the engine refuses it.
     let wrong = EwsMailResult { account, email: "someone@else.example".into(), url: URL.into(), ..Default::default() };
     jobs.lock().unwrap()[0].tx.send(wrong).unwrap();
-    app.poll_ews();
+    app.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(app.sync_rx.is_none(), "the run is over");
     assert!(app.status_msg.is_none(), "{:?}", app.status_msg);
     assert!(app.session.sync_status.is_empty(), "{}", app.session.sync_status);
@@ -306,7 +306,7 @@ fn a_light_run_that_stops_without_its_last_piece_says_nothing() {
     let (mut app, account, projects, _, jobs) = window();
     assert_eq!(show(&mut app, projects, T0), Some(account));
     jobs.lock().unwrap().clear();
-    app.poll_ews();
+    app.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(app.sync_rx.is_none(), "the run is let go of");
     assert!(app.folder_look.running.is_none());
     assert!(app.status_msg.is_none(), "{:?}", app.status_msg);
@@ -314,7 +314,7 @@ fn a_light_run_that_stops_without_its_last_piece_says_nothing() {
     // An ordinary Send/Receive keeps its word.
     app.start_ews_mail(account, false, &json!({})).unwrap();
     jobs.lock().unwrap().clear();
-    app.poll_ews();
+    app.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(!app.session.sync_status.is_empty(), "Send/Receive says it stopped");
 }
 
@@ -384,7 +384,7 @@ fn send_receive_during_the_look_starts_once_it_has_stopped() {
     assert!(app.execute("ui.sync", json!({})).is_err());
     let last = EwsMailResult { account, email: EMAIL.into(), url: URL.into(), ..Default::default() };
     jobs.lock().unwrap()[0].tx.send(last).unwrap();
-    app.poll_ews();
+    app.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert_eq!(count(&jobs), 2, "the Send/Receive starts");
     assert_eq!(jobs.lock().unwrap()[1].request.scope, EwsScope::All);
     assert!(!app.services.sync_cancel.load(std::sync::atomic::Ordering::Relaxed));
@@ -470,7 +470,7 @@ fn a_folder_left_to_a_run_beside_the_first_is_read_after_another_run_was_called_
     app.services.sync_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
     let last = EwsMailResult { account, email: EMAIL.into(), url: URL.into(), ..Default::default() };
     jobs.lock().unwrap()[1].tx.send(last).unwrap();
-    app.poll_ews_extras();
+    app.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(!app.ews_extra_for(account), "the run beside the first is over");
     assert_eq!(app.folder_look_tick_at(T0 + 4_000.0), None, "the first run is still under way");
     let home = EwsMailResult {
@@ -480,7 +480,7 @@ fn a_folder_left_to_a_run_beside_the_first_is_read_after_another_run_was_called_
         ..Default::default()
     };
     jobs.lock().unwrap()[0].tx.send(home).unwrap();
-    app.poll_ews();
+    app.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(app.sync_rx.is_none());
     assert_eq!(app.folder_look_tick_at(T0 + 5_000.0), Some(account), "it didn't read it: read now");
     assert_eq!(jobs.lock().unwrap()[2].request.scope, EwsScope::Light { also: vec!["PROJECTS-ID".into()] });
@@ -530,7 +530,7 @@ fn a_look_the_owner_stopped_leaves_no_stopping_word() {
     assert_eq!(show(&mut app, projects, T0), Some(account));
     app.execute("ui.cancelSync", json!({})).unwrap();
     jobs.lock().unwrap().clear();
-    app.poll_ews();
+    app.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(app.sync_rx.is_none());
     assert!(app.session.sync_status.is_empty(), "{}", app.session.sync_status);
 }
@@ -614,13 +614,13 @@ fn another_accounts_run_reading_the_same_folder_id_does_not_count() {
         ..Default::default()
     };
     jobs.lock().unwrap()[0].tx.send(home(true, vec![page])).unwrap();
-    app.poll_ews();
+    app.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     // The run it was left to ends without reading it.
     let last = EwsMailResult { account, email: EMAIL.into(), url: URL.into(), ..Default::default() };
     jobs.lock().unwrap()[1].tx.send(last).unwrap();
-    app.poll_ews_extras();
+    app.poll_ews_extras(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     jobs.lock().unwrap()[0].tx.send(home(false, Vec::new())).unwrap();
-    app.poll_ews();
+    app.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     assert!(app.sync_rx.is_none());
     assert_eq!(app.folder_look_tick_at(T0 + 5_000.0), Some(account), "it wasn't read: read now");
 }
@@ -637,7 +637,7 @@ fn a_refused_piece_does_not_count_as_reading_the_folder() {
     let wrong =
         EwsMailResult { account, email: "someone@else.example".into(), url: URL.into(), partial: true, pages: vec![page], ..Default::default() };
     jobs.lock().unwrap()[0].tx.send(wrong).unwrap();
-    app.poll_ews();
+    app.poll_ews(&mut crate::ews_mail::EwsFrame::new(std::time::Duration::from_secs(3_600)));
     if app.sync_rx.is_some() {
         finish(&mut app, &jobs, account);
     }
