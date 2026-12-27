@@ -690,7 +690,27 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     let mut contacts = 0usize;
     let mut read_through = std::collections::HashMap::new();
     let mut stepped = false;
-    for download in &result.contacts {
+    // A read that began before one already taken in is of what the server had earlier (two asked
+    // for apart, answered the other way round): it knows nothing of a contact the newer one
+    // brought, so it neither removes one, nor settles its deletion, nor puts older fields over
+    // newer ones, nor says which books are gone (CodeRabbit on #3093). (By this computer's clock:
+    // one put back since doesn't hold reads up until it has caught up.)
+    let began = if result.contacts.is_empty() && result.contact_listed.is_empty() { 0 } else { result.read_at };
+    let outdated = began != 0 && s.ews_books_read.get(&account).is_some_and(|newest| began < *newest && *newest <= s.now());
+    if outdated {
+        refused = refused.saturating_add(result.contacts.len());
+        // (A contact this run made may be here twice, brought by the newer read as well: only a
+        // whole read puts that right, so the folders aren't found unchanged until one has.)
+        if contacts_sent {
+            for folder in s.mailbox.contact_folders.iter_mut().filter(|f| f.account == account && f.owner == FolderOwner::Own) {
+                folder.read_as = 0;
+            }
+        }
+    } else if began != 0 {
+        s.ews_books_read.insert(account, began);
+    }
+    let books = if outdated { &[][..] } else { result.contacts.as_slice() };
+    for download in books {
         // (A public book closed meanwhile is passed over, like its calendar. The pick has to be one
         // of an address book: the same folder id picked as a calendar after a refreshed listing
         // changed its kind is no word that its contacts are wanted (#1270 review).)
@@ -754,7 +774,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     // The address books gone from the server: their folders go with them, and a change that
     // waited to go up stays here unfiled rather than being lost (as a Microsoft account's).
     let mut books_gone = false;
-    if !result.contact_listed.is_empty() {
+    if !outdated && !result.contact_listed.is_empty() {
         let (dropped, kept) = super::contacts_remote::drop_gone_folders(&mut s.mailbox, account, &result.contact_listed);
         books_gone = dropped;
         said.extend(kept);
@@ -769,7 +789,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     let news_of_book = |download: &mailcraft_model::remote::ContactsDownload| {
         !found_unchanged(download) && download.folder.as_ref().is_none_or(|f| f.owner != FolderOwner::Public)
     };
-    let read = result.events.iter().any(news) || result.contacts.iter().any(news_of_book);
+    let read = result.events.iter().any(news) || books.iter().any(news_of_book);
     if uploaded || contacts_sent || books_gone || released || stepped || read {
         s.mailbox_changed();
     }

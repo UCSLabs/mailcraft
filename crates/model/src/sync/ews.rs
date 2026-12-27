@@ -295,6 +295,10 @@ pub struct EwsDirectoryResult {
     /// The user name the run signed in as (empty: not said).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub username: String,
+    /// When the run was asked for ([`EwsDirectoryRequest::read_at`]); 0 when not said. Of its
+    /// address books nothing is taken in after those of a run asked for later (CodeRabbit on #3093).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub read_at: i64,
     /// The account's calendars, when they were listed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub calendars: Option<CalendarsDownload>,

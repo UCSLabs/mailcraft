@@ -848,3 +848,57 @@ fn an_address_that_waits_for_room_in_the_queue_goes_up_though_nothing_more_chang
     assert!(waits(&s), "the address goes up");
     assert_eq!(states(&asks(&s, account).contact_states), ["S2"]);
 }
+
+/// Two reads asked for one after the other and answered the other way round: the older one says
+/// nothing of the address book any more. The contact only the newer one knows stays, and so do
+/// its deletion made here meanwhile, the newer fields of another, and the newer list of books
+/// (CodeRabbit on #3093). A clock put back since holds nothing up.
+#[test]
+fn an_older_read_taken_in_after_a_newer_one_leaves_the_address_books_alone() {
+    let named = |id: &str, name: &str| RemoteContact { id: id.into(), display_name: name.into(), ..Default::default() };
+    let (mut s, account, _) = read_once();
+    let older = asks(&s, account);
+    s.clock.now = Some(NOW + 60);
+    let newer = asks(&s, account);
+    let at = |mut r: EwsDirectoryResult, read_at: i64| {
+        r.read_at = read_at;
+        r.contacts.iter_mut().for_each(|c| c.read_at = read_at);
+        r
+    };
+    let both = vec![named("contact-1", "Kit Lee-Moss"), named("contact-2", "Bo Ek"), named("contact-3", "Cy Dahl")];
+    let mut now = answer(&newer, "S3", both);
+    let second = RemoteContactFolder { id: "ab-2".into(), name: "Second".into(), writable: true, ..Default::default() };
+    let theirs = vec![named("contact-9", "Di Fox")];
+    now.contacts.push(ContactsDownload { folder: Some(second), contacts: theirs, delta: String::new(), ..now.contacts[0].clone() });
+    apply_ews_directory(&mut s, &at(now, newer.read_at)).unwrap();
+    let id = |s: &Session, remote: &str| s.mailbox.contacts.values().find(|c| c.origin.id == remote).map(|c| c.id);
+    let bo = id(&s, "contact-2").unwrap();
+    s.run("people.delete", &json!({"id": bo})).unwrap();
+    let before = (s.mailbox.contacts.clone(), s.mailbox.contact_changes.clone(), s.mailbox.contact_folders.clone());
+
+    let mut late = at(answer(&older, "S2", vec![named("contact-1", "Kit Lee")]), older.read_at);
+    late.contact_listed = vec![mailcraft_model::sync::JmapContactPlace { owner: FolderOwner::Own, state: String::new(), books: Vec::new() }];
+    let applied = apply_ews_directory(&mut s, &late).unwrap();
+    assert_eq!(applied["refused"].as_u64(), Some(1));
+    assert!((s.mailbox.contacts.clone(), s.mailbox.contact_changes.clone(), s.mailbox.contact_folders.clone()) == before);
+    assert!(id(&s, "contact-3").is_some());
+    // (Nor when it read none of the books and only says which there are: these.)
+    let mut listed = EwsDirectoryResult { events: Vec::new(), contacts: Vec::new(), calendars: None, ..late };
+    listed.calendar_states.clear();
+    apply_ews_directory(&mut s, &listed).unwrap();
+    assert!((s.mailbox.contacts.clone(), s.mailbox.contact_changes.clone(), s.mailbox.contact_folders.clone()) == before);
+
+    // One that made a contact, which the newer may have brought as well: read whole next.
+    assert_eq!(states(&asks(&s, account).contact_states), ["S3"]);
+    let made = mailcraft_model::contact_sync::ContactOutcome::default();
+    listed.contacts_uploaded =
+        Some(mailcraft_model::contact_sync::ContactsUploaded { account, email: ME.into(), outcomes: vec![made], ..Default::default() });
+    apply_ews_directory(&mut s, &listed).unwrap();
+    assert!(asks(&s, account).contact_states.is_empty());
+
+    // (The clock is put back: a read asked for now is no older one.)
+    s.clock.now = Some(NOW + 30);
+    let asked = asks(&s, account);
+    apply_ews_directory(&mut s, &at(answer(&asked, "S4", vec![named("contact-1", "Kit Lee")]), asked.read_at)).unwrap();
+    assert!(id(&s, "contact-3").is_none(), "taken in, and the whole list has it no more");
+}
