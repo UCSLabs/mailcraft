@@ -21,7 +21,8 @@
 //!   longer has is taken out.
 //! - **The file** is a header and a log of records, each with its length and a checksum, written
 //!   as the index changes (appended; [`Index::flush`]): the words not yet in it, the messages
-//!   read (each a list of word numbers and the parts they are in), and the messages taken out.
+//!   read (each a list of word numbers and the parts they are in), the messages taken out, and
+//!   the slots failed inserts used up (as `SLOTS` records).
 //!   When what was taken out outweighs what is left, an account is removed, or mail is found
 //!   gone that went while the file was closed (removed where no index is kept, as by
 //!   `mailcraft-cli`), the file is written again whole without it ([`Index::compact`]), to a
@@ -514,6 +515,9 @@ pub struct Index {
     /// Forces word arena allocation failure in unit tests.
     #[cfg(test)]
     fail_word_alloc: bool,
+    /// Forces a posting to fail in unit tests, once this many more have gone in.
+    #[cfg(test)]
+    fail_posting_after: Option<usize>,
 }
 
 impl Index {
@@ -641,6 +645,11 @@ impl Index {
     }
 
     fn push_posting(&mut self, word_id: u32, slot: u32, mask: u8) -> bool {
+        #[cfg(test)]
+        if let Some(left) = &mut self.fail_posting_after {
+            let Some(fewer) = left.checked_sub(1) else { return false };
+            *left = fewer;
+        }
         let Some(range) = self.slab_ranges.get(word_id as usize) else { return false };
         match self.overflow.entry(word_id) {
             std::collections::hash_map::Entry::Occupied(mut o) => {
@@ -1005,9 +1014,22 @@ impl Index {
         let _ = self.try_insert(doc, seen);
     }
 
-    /// Put `doc` in, returning `false` if the slot limit or an arena allocation failure prevented
-    /// indexing it. On failure, any prior slot for `doc.id` is invalidated so searches fall back to
-    /// the message text instead of trusting a stale entry.
+    /// Use up the next slot as one already taken out, here and in the file: the postings that
+    /// went in for it before one failed must not become a later message's.
+    fn add_dead_slot(&mut self, id: Id, fp: u64) {
+        let mut p = Vec::with_capacity(18);
+        put_varint(&mut p, 1);
+        p.extend_from_slice(&id.to_le_bytes());
+        p.extend_from_slice(&fp.to_le_bytes());
+        p.push(0);
+        record(&mut self.pending, SLOTS, &p);
+        let slot = self.add_slot(id, fp);
+        self.kill(slot, false);
+    }
+
+    /// Put `doc` in, returning `false` if the slot limit, an arena allocation or a posting that
+    /// couldn't be added prevented indexing it. On failure, any prior slot for `doc.id` is
+    /// invalidated so searches fall back to the message text instead of trusting a stale entry.
     fn try_insert(&mut self, doc: Doc, seen: Option<&Arc<Message>>) -> bool {
         if self.slots.len() >= MAX_SLOTS {
             if let Some(old) = self.by_id.get(&doc.id).copied() {
@@ -1045,7 +1067,11 @@ impl Index {
         p.extend_from_slice(&doc.fp.to_le_bytes());
         put_varint(&mut p, entries.len() as u64);
         for (id, mask) in entries {
-            self.push_posting(id, slot, mask);
+            if !self.push_posting(id, slot, mask) {
+                self.add_dead_slot(doc.id, doc.fp);
+                log::warn!("search: a word's posting can't be added; leaving document for later retry");
+                return false;
+            }
             put_varint(&mut p, u64::from(id));
             p.push(mask);
         }
