@@ -13797,6 +13797,11 @@ msgid "Not every layout checked."
 msgstr "Non tutti i layout sono stati verificati."
 
 #. interface
+#: crates/ui-egui/src/public_folders.rs
+msgid "Not every public folder could be looked through, so this list may be incomplete. Listing again may leave the same folders out."
+msgstr ""
+
+#. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
 msgid "Not every server was found: the rest is only a guess made from the domain. Check it with your provider or administrator before you connect."
@@ -22789,11 +22794,6 @@ msgstr ""
 #. interface
 #: crates/ui-egui/src/public_folders.rs
 msgid "The public folders have no calendar or address book that you can see."
-msgstr ""
-
-#. interface
-#: crates/ui-egui/src/public_folders.rs
-msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
 msgstr ""
 
 #. interface

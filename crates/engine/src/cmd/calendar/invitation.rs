@@ -862,6 +862,12 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
         }
         _ => std::collections::HashMap::new(),
     };
+    let detached = |other: &Event| match (&invitation.instance, other.origin.original) {
+        (Some((written, day)), Some(at)) => {
+            recurrence_instant(written, event, &remote::offset_of(s)) == Some(at) || (other.all_day && DateTime::from_timestamp(at, 0).date == *day)
+        }
+        _ => true,
+    };
     let in_public = |o: &Occurrence, other: &Event| {
         let Some((_, day)) = &invitation.instance else { return has_uid(other) && holds_on_mirror(&s.mailbox, other) };
         let repeats = other.recurrence.is_some();
@@ -870,7 +876,8 @@ fn invitation(s: &mut Session, v: &Value) -> CmdResult {
         let of_day = if repeats { Some(o.day) } else { other.origin.occurrence.or_else(|| (!series.is_empty()).then_some(o.day)) };
         let same = match public_days.get(&(other.origin.account, series.as_str())) {
             Some(named) if !series.is_empty() => of_day == Some(*named),
-            _ => has_uid(other) && of_day.is_none_or(|of_day| of_day == *day),
+            // (One that names no series says by the instant it had there which day of it it is.)
+            _ => has_uid(other) && of_day.map_or_else(|| detached(other), |of_day| of_day == *day),
         };
         same && holds_on_mirror(&s.mailbox, other)
     };

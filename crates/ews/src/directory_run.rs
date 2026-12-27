@@ -3128,11 +3128,17 @@ fn took(
                 // doesn't fit, the older body stands and the read says it isn't whole. Leaving
                 // both would hand the engine the older version first, and it skips the later
                 // duplicate (#1270 review round 40).)
+                // (A copy refused before this for want of room stays refused, as above: only a room
+                // that says it was full has the calendar read again in this run (CodeRabbit on
+                // #3243).)
                 let older = out.take(id);
+                let full = room.full && older.is_some();
                 if let Some(older) = &older {
                     room.give_back(std::slice::from_ref(older));
                 }
-                if !room.spend(&event) {
+                let fits = room.spend(&event);
+                room.full |= full;
+                if !fits {
                     // (The run has read enough: this and the rest are not kept. The copy this
                     // one was to replace comes back to its place, charged again: the older
                     // body stands (#1270 review round 40).)

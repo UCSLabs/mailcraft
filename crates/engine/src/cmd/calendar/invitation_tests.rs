@@ -716,6 +716,70 @@ fn a_public_folders_series_is_no_conflict_on_the_day_the_mail_is_about() {
     }
 }
 
+/// A day of a series that names no series says by the instant it had there which day it is: the one
+/// the mail moved is no conflict, and the day it was moved onto is (CodeRabbit on #3243).
+#[test]
+fn a_day_that_names_no_series_is_told_by_the_instant_it_had() {
+    for (had, beside) in [(15, 0), (16, 1)] {
+        let (mut s, a) = session();
+        let ex = exchange(&mut s, "ada@example.net");
+        mirror_row(&mut s, ex, 9_001);
+        s.mailbox.calendars[0].visible = true;
+        let public = in_public(&mut s, ex, 9_001, "uid-1");
+        let day = s.mailbox.event_mut(public).unwrap();
+        (day.start, day.end) = (clock(16, 14), clock(16, 15));
+        day.origin.original = Some(clock(had, 14).to_timestamp(0));
+        let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
+        let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1\r\nSUMMARY:Design review\r\n\
+             RECURRENCE-ID:20261015T140000Z\r\nDTSTART:20261016T140000Z\r\nDTEND:20261016T150000Z\r\nORGANIZER;CN=Org:mailto:bo@example.org\r\n\
+             ATTENDEE;CN=Ada:mailto:ada@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        s.mailbox.message_mut(request).unwrap().attachments = vec![Attachment::new("invite.ics", "text/calendar", ics.as_bytes().to_vec())];
+        let info = run(&mut s, "calendar.invitation", json!({"message": request}));
+        let conflicts = info["conflicts"].as_array().unwrap().iter().filter(|o| o["id"] == public).count();
+        assert_eq!(conflicts, beside, "the day of the {had}th: {info}");
+    }
+}
+
+/// The same of a whole day, whose instant a server names by the midnight of the event's own zone, the
+/// evening before in UTC (#3184 review). A day of a series with hours keeps the instant it had.
+#[test]
+fn a_whole_day_that_names_no_series_is_told_by_its_day() {
+    use mailcraft_model::remote::{RemoteEvent, RemoteEventKind};
+    let at = |day: u8, hour: u8| clock(day, hour).to_timestamp(0);
+    for (had, beside) in [(14, 0), (15, 1)] {
+        let (mut s, a) = session();
+        let ex = exchange(&mut s, "ada@example.net");
+        mirror_row(&mut s, ex, 9_001);
+        s.mailbox.calendars[0].visible = true;
+        let remote = RemoteEvent {
+            id: "pf-ev".into(),
+            uid: "uid-1".into(),
+            title: "Fair".into(),
+            kind: RemoteEventKind::Single,
+            all_day: true,
+            start: at(15, 22),
+            end: at(16, 22),
+            start_zone: "Europe/Berlin".into(),
+            original: Some(at(had, 22)),
+            ..Default::default()
+        };
+        let mut day = crate::cmd::remote::event_from_remote(&remote, "ada@example.net", &|_| 0);
+        assert_eq!((day.start.date, day.origin.original), (clock(16, 0).date, Some(at(had + 1, 0))));
+        (day.calendar, day.origin.account) = (9_001, ex);
+        let public = s.mailbox.add_event(day).unwrap();
+        let hours = RemoteEvent { original: Some(at(15, 14)), ..remote };
+        assert_eq!(crate::cmd::remote::event_from_remote(&hours, "", &|_| 0).origin.original, Some(at(15, 14)));
+        let request = mail(&mut s, a, "bo@example.org", "REQUEST", "uid-1", "bo@example.org");
+        let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1\r\nSUMMARY:Fair\r\n\
+             RECURRENCE-ID;VALUE=DATE:20261015\r\nDTSTART;VALUE=DATE:20261016\r\nDTEND;VALUE=DATE:20261017\r\n\
+             ORGANIZER;CN=Org:mailto:bo@example.org\r\nATTENDEE;CN=Ada:mailto:ada@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        s.mailbox.message_mut(request).unwrap().attachments = vec![Attachment::new("invite.ics", "text/calendar", ics.as_bytes().to_vec())];
+        let info = run(&mut s, "calendar.invitation", json!({"message": request}));
+        let conflicts = info["conflicts"].as_array().unwrap().iter().filter(|o| o["id"] == public).count();
+        assert_eq!(conflicts, beside, "named by the evening of the {had}th: {info}");
+    }
+}
+
 /// A damaged file can leave a copy of a calendar on the web first under the number of the owner's: the
 /// owner's own meeting is found, and called off, all the same (CodeRabbit on #3184).
 #[test]
