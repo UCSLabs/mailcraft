@@ -533,3 +533,24 @@ fn a_link_that_claims_to_be_teams_and_is_not_joins_nothing() {
     }
     assert_eq!(join_link_in(&block("https://gov.teams.microsoft.us/l/meetup-join/1")), None, "only the two hosts are joined from a description");
 }
+
+/// However many real links stand before it, the one a join line hides among them is found: links
+/// that go to Teams don't use up how many are looked at (#3038 review).
+#[test]
+fn a_false_link_among_many_real_ones_is_found() {
+    let evil = "https://login.evil.example/join";
+    let (plain, wrapped) = (format!("{JOIN} "), format!("{} ", safe(&[JOIN])));
+    for real in [plain.repeat(300), wrapped.repeat(300)] {
+        let old = format!("Microsoft Teams meeting\r\nClick here to join the meeting {real}{evil}\r\n");
+        let new = format!("Microsoft Teams meeting\r\nJoin: {real}{evil}\r\n");
+        for text in [old, new] {
+            assert_eq!(false_join(&text).as_deref(), Some("login.evil.example"));
+            assert_eq!(false_join(&text.replace(evil, JOIN)), None);
+        }
+    }
+    let mut links = vec![("Our news", "https://www.example.org/news"); 300];
+    links.extend(vec![("Join the meeting", JOIN); 300]);
+    assert_eq!(false_join_link(true, links.clone()), None);
+    links.push(("Join the meeting", evil));
+    assert_eq!(false_join_link(true, links).as_deref(), Some("login.evil.example"));
+}

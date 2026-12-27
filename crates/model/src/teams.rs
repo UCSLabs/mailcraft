@@ -39,8 +39,10 @@ const PATHS: [&str; 2] = [LONG, "/meet/"];
 /// How much of a text is looked through for a link to join by.
 const MAX_SCAN: usize = 256 * 1024;
 
-/// How many web addresses of a text are looked at: of those that may join a meeting
-/// ([`may_join`]), where only they matter.
+/// How many web addresses of a text are looked at for the link to join by, of those that may join
+/// a meeting ([`may_join`]): with more, none is picked ([`JoinedBy::Unread`]). The look for a line
+/// that joins somewhere else has no such number, as nothing would say that it was met: it goes
+/// through all of what is [`scanned`].
 const MAX_ADDRESSES: usize = 200;
 
 /// How many lines of a text are looked at for the line that joins the meeting.
@@ -157,41 +159,34 @@ fn ends_address(c: char) -> bool {
 
 /// The web addresses written in `text`, as written: from `http://` or `https://` (in any letter
 /// case) to the first space, quote or angle bracket, without the punctuation that ends a
-/// sentence. At most [`MAX_ADDRESSES`].
-fn addresses(text: &str) -> impl Iterator<Item = &str> {
-    addresses_that(text, |_| true).0.into_iter().map(|(_, address)| address)
-}
-
-/// The [`addresses`] of `text` that `keep` keeps, each with where it starts, at most
-/// [`MAX_ADDRESSES`] of them, and whether those are all: not when there is one more. The others
-/// are passed over and don't count; each character of `text` is still gone through once, however
+/// sentence; each with where it starts. Each character of `text` is gone through once, however
 /// many there are.
-fn addresses_that(text: &str, keep: impl Fn(&str) -> bool) -> (Vec<(usize, &str)>, bool) {
+fn addresses(text: &str) -> impl Iterator<Item = (usize, &str)> {
     // (Found by their `://`, which has no letter case: nothing of `text` is copied, which a
     // meeting's description, looked at for each meeting each time the calendar is drawn, would
     // cost (#3038 review).)
-    let (mut out, mut from, mut look) = (Vec::new(), 0, 0);
-    loop {
-        let Some(at) = text.get(look..).and_then(|rest| rest.find(':')).map(|at| look + at) else { return (out, true) };
-        look = at + 1;
-        if at < from || !text.get(at..).is_some_and(|rest| rest.starts_with("://")) {
-            continue;
-        }
-        let named = |scheme: &str| at.checked_sub(scheme.len()).filter(|start| text.get(*start..at).is_some_and(|s| s.eq_ignore_ascii_case(scheme)));
-        let Some(start) = named("https").or_else(|| named("http")) else { continue };
-        let scheme = at - start + "://".len();
-        let written = text.get(start..).unwrap_or("");
-        let end = written.find(ends_address).unwrap_or(written.len());
-        let address = written.get(..end).unwrap_or("").trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}']);
-        if address.len() > scheme && keep(address) {
-            if out.len() >= MAX_ADDRESSES {
-                return (out, false);
+    let (mut from, mut look) = (0, 0);
+    std::iter::from_fn(move || {
+        loop {
+            let at = text.get(look..).and_then(|rest| rest.find(':')).map(|at| look + at)?;
+            look = at + 1;
+            if at < from || !text.get(at..).is_some_and(|rest| rest.starts_with("://")) {
+                continue;
             }
-            out.push((start, address));
+            let named =
+                |scheme: &str| at.checked_sub(scheme.len()).filter(|start| text.get(*start..at).is_some_and(|s| s.eq_ignore_ascii_case(scheme)));
+            let Some(start) = named("https").or_else(|| named("http")) else { continue };
+            let scheme = at - start + "://".len();
+            let written = text.get(start..).unwrap_or("");
+            let end = written.find(ends_address).unwrap_or(written.len());
+            let address = written.get(..end).unwrap_or("").trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}']);
+            from = start.saturating_add(end.max(scheme));
+            look = look.max(from);
+            if address.len() > scheme {
+                return Some((start, address));
+            }
         }
-        from = start.saturating_add(end.max(scheme));
-        look = look.max(from);
-    }
+    })
 }
 
 /// Whether `address` may stand for a link to join a Teams meeting by: its host names a Teams host
@@ -241,8 +236,8 @@ fn by_its_links(text: &str) -> JoinedBy {
     let mut link = None;
     let read = scanned(text);
     // (Most addresses name no Teams host or link rewriter at all, and are passed over at once.)
-    let (found, all) = addresses_that(read, may_join);
-    for (at, address) in found {
+    let mut found = addresses(read).filter(|(_, address)| may_join(address));
+    for (at, address) in found.by_ref().take(MAX_ADDRESSES) {
         for target in meetings_of(address) {
             let goes_to = meeting_of(&target);
             let is_long = goes_to.find('/').and_then(|path| goes_to.get(path..)).is_some_and(|path| path.starts_with(LONG));
@@ -260,7 +255,7 @@ fn by_its_links(text: &str) -> JoinedBy {
             return JoinedBy::Unclear;
         }
     }
-    if !all || read.len() < text.len() {
+    if found.next().is_some() || read.len() < text.len() {
         return JoinedBy::Unread;
     }
     link.map_or(JoinedBy::None, JoinedBy::Link)
@@ -366,12 +361,13 @@ pub fn false_join(text: &str) -> Option<String> {
         return None;
     }
     let join_lines = text.lines().take(MAX_LINES).filter(|line| says(line, JOIN_LINE));
-    join_lines.flat_map(addresses).find_map(goes_elsewhere).or_else(|| {
+    let elsewhere = |line: &str| addresses(line).find_map(|(_, address)| goes_elsewhere(address));
+    join_lines.map(elsewhere).find_map(|host| host).or_else(|| {
         let blocks = blocks(text, names_a_meeting);
         let lines = blocks.into_iter().filter_map(|block| text.get(block)).flat_map(str::lines);
         lines.filter_map(after_join).find_map(|said| {
             let bare = bare_address(said).and_then(|address| goes_elsewhere(&address));
-            bare.or_else(|| addresses(said).find_map(goes_elsewhere))
+            bare.or_else(|| elsewhere(said))
         })
     })
 }
@@ -383,7 +379,8 @@ pub fn false_join_link<'a>(names_teams: bool, links: impl IntoIterator<Item = (&
     if !names_teams {
         return None;
     }
-    let joining = links.into_iter().take(MAX_ADDRESSES).filter(|(text, _)| says(text, JOIN_LINE));
+    // (As many as there are: the message's links are counted when they are gathered.)
+    let joining = links.into_iter().filter(|(text, _)| says(text, JOIN_LINE));
     joining.map(|(_, href)| href).find_map(goes_elsewhere)
 }
 
