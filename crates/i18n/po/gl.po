@@ -11738,8 +11738,8 @@ msgstr "Menú da mensaxe"
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
 #, fuzzy
-msgid "Message queued. Sending from this phone is not available yet."
-msgstr "Mensaxe en cola. Aínda non se pode enviar desde este teléfono."
+msgid "Message queued. It will be sent at the next Send/Receive."
+msgstr "Mensaxe na cola. Enviarase no próximo Enviar/Recibir."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
@@ -34612,6 +34612,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Liñas"
+
+#, fuzzy
+#~ msgid "Message queued. Sending from this phone is not available yet."
+#~ msgstr "Mensaxe en cola. Aínda non se pode enviar desde este teléfono."
 
 #, fuzzy
 #~ msgid "Add a Microsoft account to read your mail here."
