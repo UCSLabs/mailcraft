@@ -19,8 +19,15 @@ use crate::{MailApp, UI_COMMANDS};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum FolderMode {
-    New { parent: Option<Id> },
-    Rename { id: Id },
+    /// `account`: whose top level, when `parent` is `None` and an account's heading asked
+    /// (#3173); otherwise the folder in view's account's.
+    New {
+        parent: Option<Id>,
+        account: Option<Id>,
+    },
+    Rename {
+        id: Id,
+    },
 }
 
 pub enum Dialog {
@@ -435,7 +442,9 @@ impl Dialog {
                         Some(Value::Null) => None,
                         _ => id("parent").or(Some(app.session.view.folder)).filter(|p| app.session.mailbox.folder(*p).is_some()),
                     };
-                    Dialog::Folder { mode: FolderMode::New { parent }, name: String::new(), error: String::new() }
+                    // An account's heading names whose top level (#3173).
+                    let account = id("account").filter(|a| parent.is_none() && app.session.mailbox.account(*a).is_some());
+                    Dialog::Folder { mode: FolderMode::New { parent, account }, name: String::new(), error: String::new() }
                 }
             }
             "goToDate" => Dialog::GoToDate { text: app.session.view.date.iso(), error: String::new() },
@@ -725,12 +734,12 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             if mailcraft_engine::cmd::contacts_remote::read_only(mb, c) {
                 return None;
             }
-            let name = c.name();
-            let name = name.trim();
+            // (Its name as names are shown, #454.)
+            let name = c.shown_name(80);
             let what = if name.is_empty() {
                 tl!("This contact will be permanently deleted.").to_string()
             } else {
-                crate::i18n::fmt(tl!("\"{name}\" will be permanently deleted."), &[("name", name)])
+                crate::i18n::fmt(tl!("\"{name}\" will be permanently deleted."), &[("name", &name)])
             };
             question(tl!("Delete Contact"), format!("{what} {}", tl!("Contacts don't go to Deleted Items.")), tl!("Delete"))
         }
@@ -902,12 +911,12 @@ pub fn confirmation(app: &MailApp, id: &str, params: &Value) -> Option<Question>
             let named = params.get("account").and_then(Value::as_u64).and_then(|id| mb.account(id));
             let account = named
                 .or_else(|| mb.accounts.iter().find(|a| a.oauth.as_ref().is_some_and(|o| o.provider == mailcraft_model::OAuthProvider::Microsoft)))?;
-            let whose = if account.email.trim().is_empty() { account.name.as_str() } else { account.email.as_str() };
+            let whose = if account.email.trim().is_empty() { account.shown_name(200) } else { account.email.clone() };
             let text = crate::i18n::fmt(
                 tl!(
                     "MailCraft will make one appointment called \"MailCraft connection check\" in the calendar of {account}, a year from today. It reads it back, changes its time twice (the second time said in this computer's time zone), reads it back each time, and deletes it again. Nothing else in your calendar is read or changed, nobody is invited or written to, and no reminder is set. Afterwards you see what the server answered at each step, and whether what was sent is what the server has."
                 ),
-                &[("account", whose)],
+                &[("account", &whose)],
             );
             question(tl!("Check Calendar Connection"), text, tl!("Check Now"))
         }
@@ -2125,7 +2134,7 @@ fn calendar_question(app: &MailApp, id: &str, params: &Value) -> Option<Question
     if !e.origin.guest {
         return None;
     }
-    let organizer = e.organizer.as_ref().map(|who| who.display().trim().chars().take(80).collect::<String>()).filter(|who| !who.is_empty());
+    let organizer = e.organizer.as_ref().map(|who| who.shown_name(80)).filter(|who| !who.is_empty());
     let who = organizer.unwrap_or_else(|| tl!("Somebody else").to_string());
     let lead = crate::i18n::fmt(tl!("{name} organizes this meeting; you are invited to it."), &[("name", &who)]);
     match id {
@@ -2651,8 +2660,12 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             let title = if matches!(mode, FolderMode::New { .. }) { tl!("New Folder") } else { tl!("Rename Folder") };
             let mut submit = false;
             let open = window(ctx, title, 380.0, |ui| {
-                if let FolderMode::New { parent } = mode {
-                    let place = parent.map(|p| crate::nav::folder_path(&app.session.mailbox, p)).unwrap_or_else(|| tl!("the top level").to_string());
+                if let FolderMode::New { parent, account } = mode {
+                    let top = || match account.and_then(|a| app.session.mailbox.account(a)) {
+                        Some(a) => a.name.clone(),
+                        None => tl!("the top level").to_string(),
+                    };
+                    let place = parent.map(|p| crate::nav::folder_path(&app.session.mailbox, p)).unwrap_or_else(top);
                     ui.label(egui::RichText::new(crate::i18n::fmt(tl!("In {place}"), &[("place", &place)])).color(t.text_dim));
                 }
                 let (ok, cancel) = name_box(ui, name, error, tl!("Folder name"), tl!("OK"), enter);
@@ -2662,7 +2675,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             close |= !open;
             if submit {
                 let r = match mode {
-                    FolderMode::New { parent } => app.execute("folder.new", json!({"name": name, "parent": parent})),
+                    FolderMode::New { parent, account: Some(a) } => app.execute("folder.new", json!({"name": name, "parent": parent, "account": a})),
+                    FolderMode::New { parent, account: None } => app.execute("folder.new", json!({"name": name, "parent": parent})),
                     FolderMode::Rename { id } => app.execute("folder.rename", json!({"id": id, "name": name})),
                 };
                 match r {

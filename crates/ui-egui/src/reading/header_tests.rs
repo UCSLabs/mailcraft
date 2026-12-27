@@ -326,17 +326,18 @@ fn a_line_too_long_to_measure_is_cut_without_being_measured() {
 }
 
 #[test]
-fn a_name_with_a_line_break_in_it_has_the_control_though_each_row_fits() {
+fn a_name_with_a_line_break_in_it_is_on_the_line_whole_and_needs_no_control() {
     let mut m = web_message(0, "sender@example.org", "Planning", &[]);
     m.cc = vec![Address::new("Alice\nBob", "a@example.org")];
     let (app, ids) = app_with(vec![m]);
     let mut h = window(app, (1280.0, 800.0));
     select(&mut h, ids[0]);
     h.run_steps(3);
-    let folded = cc_line(&h).height();
-    assert!(toggle(&h, ids[0]).is_some(), "a line of one row can't show it, so it has the control");
-    press(&mut h, ids[0]);
-    assert!(cc_line(&h).height() > 1.5 * folded, "opened, both rows are shown");
+    // A name is shown on one line (#454), so the line of one row shows all of it.
+    assert!(toggle(&h, ids[0]).is_none(), "nothing is cut, so there is no control");
+    let cc = cc_line(&h);
+    let text = drag_and_copy(&mut h, cc);
+    assert!(text.contains("Alice Bob"), "{text}");
 }
 
 #[test]

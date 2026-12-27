@@ -470,8 +470,9 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
 - **An Offline Address Book is a server's file, read as hostile** (#1393). People's Address Book
   downloads an Exchange server account's whole address list when it is first shown in a run (and
   a day later, when its table of contents names another generation than the one held): Autodiscover at the host of the account's own Exchange Web Services address
-  for `OABUrl`, which is taken only when it names that same host (so the sign-in goes nowhere
-  else), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
+  for `OABUrl`, taken when it names that same host, else for its path alone, asked for on that same
+  host (#3216; either way the sign-in goes nowhere else, and a 401 after Autodiscover took it is
+  about the address book: the password is kept), `oab.xml` there (at most 2 MB, read by the hostile XML reader, a file name of letters,
   digits, `.`, `-` and `_` alone), and the full file of version 4, at most 16 MB, unpacked to at most 256 MB with at most 128 MB of its values kept while it is read
   (each value counting 48 bytes more for what it costs in memory, so that millions of empty ones
   are held too; at most 6.4 million values, 32 for each person of the 200,000 kept; a schema that
@@ -557,9 +558,19 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   Outbox in view it goes to the account's Drafts (as drafts, not queued), else its Inbox; naming an
   Outbox is refused (`crates/engine/src/io.rs`).
 - Autocomplete (`compose.suggest`) skips Junk E-mail and Drafts, counts a date after now as now,
-  and ranks by how often each address was sent to from Sent Items or the Outbox, without trusting
+  and ranks by how much each address was sent to lately from Sent Items or the Outbox (a send
+  counts half for every 90 days since it, #3178), without trusting
   an incoming `From:` (a sender writes that line). When nobody was written to, contacts come ahead
-  of people only seen in mail that arrived. A new message's suggestions include the owner's own
+  of people only seen in mail that arrived. An address that a delivery report says doesn't exist
+  comes last. A report can be forged, so one counts only when it answers a message in Sent Items
+  that was addressed to that recipient and went out within a week of it, and never from Junk
+  E-mail: somebody who was sent a message can, that week, so put another of its recipients last,
+  and nothing more (nobody is hidden, and the next mail from the address or to it puts it back).
+  Whether the report passed a sender check isn't asked: that person's own address passes, and real
+  reports are often unsigned. What is in Sent Items is taken as sent by the
+  owner, a file imported there too; and the mail that puts an address back is taken by its `From:`,
+  which can be forged, as that only restores what would be suggested without the report. The status part is read in memory, at most
+  1 KB (`crates/engine/src/cmd/undeliverable.rs`). A new message's suggestions include the owner's own
   addresses; the people the search box offers after `from:`, `to:` and `cc:` (#308) come from the
   same ranking and then offer those addresses last. Nothing is asked of a server for them.
 - A reply, forward or reopened draft quotes an HTML original as its HTML reads

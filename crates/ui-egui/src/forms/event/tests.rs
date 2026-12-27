@@ -835,6 +835,16 @@ fn names_on_the_attendee_lines_are_checked_as_the_composer_checks_them() {
     let colors: Vec<egui::Color32> = job.sections.iter().map(|section| section.format.color).collect();
     assert_eq!(colors.last(), Some(&t.red));
     assert!(colors.iter().filter(|c| **c == t.red).count() == 1);
+    // A contact whose display name shows nothing is named as the contact is shown elsewhere
+    // (#454): by the first name here.
+    let mut s = s;
+    s.mailbox.add_contact(mailcraft_model::Contact {
+        display_name: "\u{200b}".into(),
+        first: "Ann".into(),
+        emails: vec![mailcraft_model::Labeled::new("", "ann@lumen.example")],
+        ..Default::default()
+    });
+    assert_eq!(names_job(&s, "ann@lumen.example", egui::FontId::default(), &t).text, "Ann");
     // Hostile lines are cut to size.
     let junk = "\u{0}\u{202e}é<b>;".repeat(20_000);
     let (line, unresolved) = check_names(&s, &junk);

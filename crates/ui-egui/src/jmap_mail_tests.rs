@@ -160,6 +160,21 @@ fn a_password_turned_down_is_forgotten_and_a_round_by_itself_leaves_the_account_
     assert_eq!(app.execute("ui.sync", json!({"account": ada})).unwrap()["pending"], "password");
 }
 
+/// A watch's note that the sign-in was turned down names the account as names are shown (#454):
+/// by the address when it has no name, on one line and without what shows nothing when it has.
+#[test]
+fn a_turned_down_sign_in_names_the_account_as_names_are_shown() {
+    let (mut app, accounts, _) = window(&["ada@example.org"]);
+    let ada = accounts[0];
+    let said = |app: &MailApp| app.status_msg.as_ref().map(|(text, _)| text.clone()).unwrap_or_default();
+    app.session.mailbox.account_mut(ada).unwrap().name = String::new();
+    app.say_turned_down(ada);
+    assert!(said(&app).starts_with("The server turned down the sign-in for ada@example.org:"), "{}", said(&app));
+    app.session.mailbox.account_mut(ada).unwrap().name = "Home\n\u{200b}Mail".into();
+    app.say_turned_down(ada);
+    assert!(said(&app).starts_with("The server turned down the sign-in for Home Mail:"), "{}", said(&app));
+}
+
 #[test]
 fn a_host_that_holds_an_account_s_credential_runs_it_by_itself_with_no_secret() {
     let (mut app, accounts, jobs) = window(&["ada@example.org", "bo@example.org"]);
