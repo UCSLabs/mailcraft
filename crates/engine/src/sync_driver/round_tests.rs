@@ -122,7 +122,7 @@ fn a_new_mailbox_keeps_the_clock_and_drops_the_rest() {
     r.begin_auto_round(&[1], 9.0);
     r.push_checked = 4.0;
     r.note_pushed(1, 1, 1.0);
-    r.reset();
+    let r = r.emptied();
     assert_eq!((r.last_auto, r.push_checked), (9.0, 4.0));
     assert!(r.queue.is_empty() && r.push_seen.is_empty());
 }

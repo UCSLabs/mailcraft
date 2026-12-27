@@ -111,7 +111,7 @@ impl Note {
 }
 
 /// What the driver remembers of keeping the Favorites current.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct FavoritesDriver {
     /// When each account's Favorites were last asked for (milliseconds).
     asked: HashMap<Id, f64>,

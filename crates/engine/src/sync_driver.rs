@@ -169,7 +169,7 @@ pub const SETTLING_TRIES: u32 = 3;
 
 /// The bookkeeping of one kind of job, per account: when it was last asked for, the failures
 /// since the last answer, and how many changes were waiting and since when.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct JobBook {
     checked: HashMap<Id, f64>,
     failures: HashMap<Id, (u32, f64)>,
@@ -328,7 +328,7 @@ fn to_ask(perm: &HashMap<Id, Permission>) -> Option<Id> {
 
 /// How many changes wait per account, worked out for the mailbox as of one revision (every look
 /// asks; the work is done again only when the mailbox changed).
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct WaitingCache(Option<(u64, HashMap<Id, usize>)>);
 
 impl WaitingCache {
@@ -414,7 +414,7 @@ pub fn fingerprint(refresh: &str) -> u64 {
 /// The sync driver's state, in the session: what the front end's jobs have to remember between
 /// looks. In memory only, never saved, and with no I/O; a front end reads and writes it through
 /// the functions here and on [`Session`](crate::Session).
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Driver {
     /// Mail to keep offline: when it was last taken back.
     pub thinning: Thinning,
@@ -447,12 +447,11 @@ pub struct Driver {
 impl Driver {
     /// Another mailbox took the place of the open one: everything the driver remembered is the
     /// old mailbox's (its accounts' ids may name other accounts here), so none of it is kept.
-    /// What the host set is not the mailbox's, and stays.
-    pub fn reset(&mut self) {
-        let auto_sync_off = self.auto_sync_off;
-        let mut round = std::mem::take(&mut self.round);
-        round.reset();
-        *self = Driver { auto_sync_off, round, ..Driver::default() };
+    /// What the host set is not the mailbox's, and stays. Answers what it was, for a swap that is
+    /// taken back.
+    pub fn reset(&mut self) -> Driver {
+        let round = self.round.emptied();
+        std::mem::replace(self, Driver { auto_sync_off: self.auto_sync_off, round, ..Driver::default() })
     }
 
     /// Accounts were removed: nothing of theirs is kept, whatever job it was for (an account
