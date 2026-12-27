@@ -388,7 +388,7 @@ impl MailApp {
             lose(&mut self.session);
             return Err(tl!("This build can't connect to mail servers").to_string());
         }
-        self.services.sync_cancel.store(false, Ordering::Relaxed);
+        let cancel = self.services.sync_cancel.begin();
         self.sync_stopped = false;
         // A read of the calendar alone may have been asked for before what this run sends: it is
         // called off, and the run reads the calendar itself (#1274).
@@ -402,7 +402,7 @@ impl MailApp {
         let picks = self.ews_calendar_picks(account);
         let caches = self.ews_calendar_caches(account);
         // What it sends is marked so, on disk, before it leaves (AU3-26).
-        let job = EwsJob { request, secret: secret.into(), cancel: self.services.sync_cancel.clone(), on_screen: self.ews_on_screen.clone() };
+        let job = EwsJob { request, secret: secret.into(), cancel, on_screen: self.ews_on_screen.clone() };
         let pieces = match self.hand_ews(account, job) {
             Ok(pieces) => pieces,
             Err(why) => {
@@ -470,7 +470,7 @@ impl MailApp {
             said[key].as_array().map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default()
         };
         if said["noArchive"] == true {
-            let name = self.session.mailbox.account(account).map(|a| a.name.clone()).unwrap_or_default();
+            let name = self.session.mailbox.account(account).map(|a| a.shown_name(200)).unwrap_or_default();
             self.status(crate::i18n::fmt(tl!("The server has no online archive for this mailbox ({account})"), &[("account", &name)]));
         }
         // (A light look at the folder on screen read two folders: what File › Info says of the

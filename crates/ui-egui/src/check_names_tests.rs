@@ -357,3 +357,12 @@ fn a_person_only_a_public_book_has_is_asked_about() {
     h.run_steps(3);
     assert_eq!(to_line(h.state()), "Zelda Outside <zelda@outside.example>");
 }
+
+/// #454: a choice names the person as names are shown, beside the address; the address alone when
+/// the name shows nothing.
+#[test]
+fn a_choice_names_the_person_as_names_are_shown() {
+    let first = |name: &str| crate::check_names::first_line(&json!({"name": name, "email": "ada@example.org"}));
+    assert_eq!(first("Ada\n\u{200b}Byron"), "Ada Byron <ada@example.org>");
+    assert_eq!(first("\u{200b}\u{202e}"), "ada@example.org");
+}

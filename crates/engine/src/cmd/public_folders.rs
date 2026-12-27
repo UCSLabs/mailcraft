@@ -285,6 +285,14 @@ fn forget_unshown(mb: &mut Mailbox, account: Id, id: &str) {
     let _ = forget(mb, account, id);
 }
 
+/// Whether an appointment is another account's of the mailbox than `account`, and on that one's
+/// server: a damaged file can leave it on a public folder's calendar of `account`. It isn't the
+/// folder's, and goes neither with it nor with what waits to be sent of it (CodeRabbit on #3184).
+pub(crate) fn of_another_account(mb: &Mailbox, account: Id) -> impl Fn(&mailcraft_model::Event) -> bool + use<> {
+    let others: std::collections::HashSet<Id> = mb.accounts.iter().map(|a| a.id).filter(|a| *a != account && *a != 0).collect();
+    move |e| others.contains(&e.origin.account) && !(e.origin.id.is_empty() && e.origin.series.is_empty())
+}
+
 /// Take the public folder `id` off `account`'s list and remove what there is of it here: its
 /// calendar and events, or its address book and contacts. How many events and contacts, and its name.
 pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, usize, String), CmdError> {
@@ -311,7 +319,14 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
     let closed: Vec<Id> = mb.calendars.iter().filter(|c| closes(c)).map(|c| c.id).collect();
     let closed_rows: std::collections::HashSet<Id> = closed.iter().copied().collect();
     let unsent = made_here(mb, account);
-    let local_needs_home = mb.events.values().any(|e| closed_rows.contains(&e.calendar) && unsent(e));
+    // (Another account's appointments left under a number that closes have no calendar there any
+    // more: they go to one of the mailbox's own too, and stay their account's. A copy of a calendar
+    // on the web is none for them: its next read takes what isn't in it.)
+    let others = of_another_account(mb, account);
+    let staying: std::collections::HashSet<Id> = mb.calendars.iter().filter(|c| !closes(c) && !c.is_subscribed()).map(|c| c.id).collect();
+    let stranded: Vec<Id> =
+        mb.events.values().filter(|e| closed_rows.contains(&e.calendar) && !staying.contains(&e.calendar) && others(e)).map(|e| e.id).collect();
+    let local_needs_home = !stranded.is_empty() || mb.events.values().any(|e| closed_rows.contains(&e.calendar) && unsent(e));
     if local_needs_home
         && super::remote::own_alone_without(mb, closes).is_none()
         && mb.calendars.len().saturating_sub(closed.len()) >= super::remote::MAX_CALENDARS
@@ -409,6 +424,15 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
             }
             None => Vec::new(),
         };
+        if !stranded.is_empty()
+            && let Some(home) = super::remote::own_home(mb)
+        {
+            for id in &stranded {
+                if let Ok(event) = mb.event_mut(*id) {
+                    event.calendar = home;
+                }
+            }
+        }
         let doomed: Vec<Id> = mb
             .events
             .values()

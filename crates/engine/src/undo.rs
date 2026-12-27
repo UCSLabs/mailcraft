@@ -240,7 +240,7 @@ fn key(p: &Pending) -> String {
 fn loose_key(p: &Pending) -> Option<String> {
     match p {
         Pending::Move { account, message, from, uid: 0, to, .. } => Some(format!("move {account} {message} {from:?} {to}")),
-        Pending::Delete { account, from, uid: 0, message_id, seen: Some(seen) } if !message_id.is_empty() => {
+        Pending::Delete { account, from, uid: 0, message_id, seen: Some(seen), .. } if !message_id.is_empty() => {
             Some(format!("delete {account} {from:?} {message_id:?} {seen:?}"))
         }
         _ => None,
@@ -741,13 +741,27 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         let made_here: Vec<Id> = out.events.values().filter(|e| here(e)).map(|e| e.id).collect();
         // (Only one with a number of its own: under a subscription's, the next undo or refresh would
         // take it along, so the mirror stays instead, CodeRabbit on #3184.)
-        let homeless = !made_here.is_empty() && crate::cmd::remote::own_alone(&out).is_none();
+        // (Another account's, whose number goes with the mirror, stays that account's there.)
+        let others = crate::cmd::public_folders::of_another_account(&out, account);
+        // (Beside a subscription's too, whose next read takes what isn't in it.)
+        let alone = out.calendars.iter().filter(|c| c.id == id && !c.is_subscribed()).count() == 1;
+        let stranded: Vec<Id> = out.events.values().filter(|e| alone && e.calendar == id && others(e)).map(|e| e.id).collect();
+        let homeless = !(made_here.is_empty() && stranded.is_empty()) && crate::cmd::remote::own_alone(&out).is_none();
         if homeless || !made_here.iter().all(|event| crate::cmd::remote::keep_on_this_computer(&mut out, *event)) {
             holding.insert((account, origin));
             continue;
         }
         out.event_changes.retain(|c| c.kind != mailcraft_model::remote::EventChangeKind::Create || !made_here.contains(&c.event));
         waiting.push(name);
+        if !stranded.is_empty()
+            && let Some(home) = crate::cmd::remote::own_home(&mut out)
+        {
+            for event in stranded {
+                if let Ok(event) = out.event_mut(event) {
+                    event.calendar = home;
+                }
+            }
+        }
         if exclusive {
             crate::cmd::remote::forget_calendars(&mut out, &[id]);
         } else {
@@ -1052,8 +1066,9 @@ fn events_stay(out: &mut Mailbox, touched: &Touched, now: &Mailbox) {
     // shown public folder brought in the run between comes over with the clock it was stamped
     // in — the one way of keeping it without times by two clocks (#1270 review). Anything else
     // keeps the clock rule of #1674 and stays behind, as a calendar server's read does.)
+    // (Without a time in `now` there are no two clocks: what a download took away stays away.)
     let mine = |id: &Id| touched.changed_events.contains(id);
-    let clock_open = out.zone != now.zone;
+    let clock_open = out.zone != now.zone && now.has_times();
     if clock_open {
         if !(out.zone.is_empty() && out.events.is_empty())
             || !now.events.values().any(|e| !mine(&e.id) && crate::cmd::public_folders::holds_on_mirror(now, e))
