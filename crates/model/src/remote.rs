@@ -521,6 +521,10 @@ pub struct ContactsDownload {
     /// ([`ContactsDownload::confirm_walked`]).
     #[serde(skip_serializing_if = "is_zero_u64")]
     pub confirm_from: u64,
+    /// An Exchange server's book was read to the end of what a run reads of it: neither stopped
+    /// part way nor left out. That may still not be the whole of it ([`ContactsDownload::complete`]).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub through: bool,
 }
 
 impl ContactsDownload {

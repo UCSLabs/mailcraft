@@ -489,6 +489,7 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
     let calendars_refused = refused;
     // The contacts merge through the same code a Microsoft account's do, folder by folder.
     let mut contacts = 0usize;
+    let mut read_through = std::collections::HashSet::new();
     for download in &result.contacts {
         // (A public book closed meanwhile is passed over, like its calendar. The pick has to be one
         // of an address book: the same folder id picked as a calendar after a refreshed listing
@@ -512,21 +513,24 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
             folder.confirm_cursor = download.confirm_from.saturating_add(u64::from(download.confirm_walked));
         }
         contacts = contacts.saturating_add(download.contacts.len());
-        if let Err(e) = super::remote::apply_contacts(s, download) {
-            refused = refused.saturating_add(1);
-            said.push(e.to_string());
+        match super::remote::apply_contacts(s, download) {
+            Ok(_) if download.through => {
+                read_through.extend(super::contacts_remote::folder_of(&s.mailbox, download.account, download.folder.as_ref()));
+            }
+            Ok(_) => {}
+            Err(e) => {
+                refused = refused.saturating_add(1);
+                said.push(e.to_string());
+            }
         }
     }
     counts["contacts"] = json!(contacts);
     // (A new contact whose answer was lost and that no whole read of its book has ruled in or out
     // for a day goes up again, as a JMAP account's does: a book whose listing leaves out more
-    // held contacts than a refresh confirms never reads whole (CodeRabbit on #3093). Only a run
-    // the server answered about contacts counts: a stop before the first answer still leaves an
-    // empty, incomplete entry, and it checked nothing.)
-    let own = |list: &&mailcraft_model::remote::ContactsDownload| list.folder.as_ref().is_none_or(|f| f.owner != FolderOwner::Public);
-    let answered =
-        result.contacts.iter().filter(own).any(|list| list.complete || !list.contacts.is_empty() || !list.gone.is_empty() || list.confirm_walked > 0);
-    let released = answered && super::contacts_remote::release_unconfirmed(s, account);
+    // held contacts than a refresh confirms never reads whole (CodeRabbit on #3093). Only once
+    // this run read its own book through: in one that was stopped, left out or never reached, the
+    // contact may be there and nobody saw it, whatever the other books said (benandez on #3093).)
+    let released = super::contacts_remote::release_unconfirmed(s, account, Some(&read_through));
     // The address books gone from the server: their folders go with them, and a change that
     // waited to go up stays here unfiled rather than being lost (as a Microsoft account's).
     let mut books_gone = false;

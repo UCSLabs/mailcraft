@@ -982,7 +982,6 @@ fn directory_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, se
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
-        waits: 0,
         sends: 0,
         send_cap: usize::MAX,
         route: None,
@@ -991,6 +990,7 @@ fn directory_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, se
         page_said: false,
         store: crate::folder::Store::Primary,
         on_screen: &crate::run::no_folder,
+        waits: 0,
     }
 }
 
@@ -1369,6 +1369,7 @@ fn more_candidates_than_the_share_can_ask_leave_the_book_incomplete() {
     // (Two lookups: one candidate. `c-5` and `c-8` both stand on the server.)
     let book = read_the_book(&server, Some(&held), 2);
     assert_not_taken_for_whole(&book, "a share of one candidate");
+    assert!(book.through, "though it was read to the end of what a run reads of it");
     assert_eq!(book.confirm_walked, 1, "the one candidate asked was walked");
     let all = read_the_book(&server, Some(&held), 200);
     assert!(all.complete, "with the lookups for both, every held id was answered");
@@ -1406,6 +1407,7 @@ fn a_listing_of_several_pages_without_held_ids_is_not_complete() {
     // (The control: the same book on one page is whole whatever the caller says.)
     let whole = read_the_book(&SlippedBetweenPages { single: true, gone: "", deny: "" }, None, 200);
     assert!(whole.complete, "a listing of one page needs no confirmation");
+    assert!(book.through && whole.through, "both were read through");
 }
 
 /// Two books, each a listing of several pages that steps over `c-5`, and held ids the pages leave
@@ -1464,6 +1466,7 @@ fn a_stop_in_one_books_confirmation_leaves_every_waiting_book_incomplete() {
         out.contacts.iter().filter(|d| d.folder.as_ref().is_some_and(|f| f.id.is_empty() || f.id == "ab-2")).collect();
     assert_eq!(waiting.len(), 2, "both books are published with the stop");
     for book in waiting {
+        assert!(!book.through, "nor was either read through");
         assert_not_taken_for_whole(book, "a book that has its confirmation to come or stopped in it");
     }
 }
@@ -1557,6 +1560,101 @@ fn a_stop_partway_through_the_confirmations_carries_what_the_run_had() {
     assert_eq!(kept, ["c-1", "c-2", "c-3"], "what the main read brought is carried across the stop: {kept:?}");
     assert_eq!(book.confirm_walked, 1, "the one position answered before the stop stays walked");
     assert!(!out.contact_listed.is_empty(), "the inventory of books the listing settled is published with the stop");
+}
+
+/// Two books of three contacts more than one request asks for: the main one, and `ab-2`, whose
+/// second request for contacts finds the server gone when it `Stops`, whose every contact the
+/// server refuses when it `Refuses`, and whose list is empty: `Empty`, or `Unsaid`, against the
+/// count that comes with it.
+struct TwoLongBooks {
+    folders: TwoHeldBooks,
+    second: SecondBook,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum SecondBook {
+    Answers,
+    Stops,
+    Refuses,
+    Empty,
+    Unsaid,
+}
+
+impl crate::http::HttpExchange for TwoLongBooks {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        let body = String::from_utf8_lossy(request.body()).into_owned();
+        let ok = |xml: String| Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
+        if body.contains("<m:FindItem") {
+            let book = if body.contains(r#"Id="ab-2""#) { "b" } else { "a" };
+            match self.second {
+                SecondBook::Empty if book == "b" => return ok(find_ok_total("", true, 0)),
+                SecondBook::Unsaid if book == "b" => return ok(find_ok_total("", true, 5)),
+                _ => {}
+            }
+            let count = directory::GET_BATCH + 3;
+            let rows: String = (0..count).map(|n| format!(r#"<t:Contact><t:ItemId Id="{book}-{n}" ChangeKey="k"/></t:Contact>"#)).collect();
+            return ok(find_ok_total(&rows, true, u32::try_from(count).unwrap()));
+        }
+        if body.contains("<m:GetItem") {
+            if self.second == SecondBook::Stops && body.contains(&format!(r#"Id="b-{}""#, directory::GET_BATCH)) {
+                return Err(crate::http::TransportError::Unreachable);
+            }
+            let ids = body.split(r#"ItemId Id=""#).skip(1).filter_map(|rest| rest.split('"').next());
+            let rows: String = ids
+                .map(|id| {
+                    if self.second == SecondBook::Refuses && id.starts_with("b-") {
+                        return r#"<m:GetItemResponseMessage ResponseClass="Error"><m:ResponseCode>ErrorAccessDenied</m:ResponseCode><m:Items/></m:GetItemResponseMessage>"#.to_owned();
+                    }
+                    format!(
+                        r#"<m:GetItemResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:Items><t:Contact><t:ItemId Id="{id}" ChangeKey="k"/><t:DisplayName>{id}</t:DisplayName></t:Contact></m:Items></m:GetItemResponseMessage>"#
+                    )
+                })
+                .collect();
+            return ok(crate::standin::response("GetItem", &rows));
+        }
+        self.folders.exchange(request).await
+    }
+}
+
+/// Each book says for itself whether it was read through: not one whose read was stopped after its
+/// first contacts, though the one before it was; not one of which the server refused every contact,
+/// or whose list contradicts itself; and not one left out because the run had no room left by then.
+/// One the room ran out in was read all the same: no later run need read more of it (benandez on
+/// #3093).
+#[test]
+fn each_book_says_whether_it_was_read_through() {
+    let (batch, long) = (directory::GET_BATCH, directory::GET_BATCH + 3);
+    // (What becomes of the second book, the room, and what is said of the two.)
+    let cases = [
+        (SecondBook::Answers, usize::MAX, [(true, long), (true, long)]),
+        (SecondBook::Stops, usize::MAX, [(true, long), (false, batch)]),
+        (SecondBook::Answers, long, [(true, long), (false, 0)]),
+        (SecondBook::Answers, long + 1, [(true, long), (true, 1)]),
+        (SecondBook::Refuses, usize::MAX, [(true, long), (false, 0)]),
+        (SecondBook::Empty, usize::MAX, [(true, long), (true, 0)]),
+        (SecondBook::Unsaid, usize::MAX, [(true, long), (false, 0)]),
+    ];
+    for (second, contacts, said) in cases {
+        let client = calendar_client();
+        let server = TwoLongBooks { folders: TwoHeldBooks { stand_in: crate::standin::StandIn::new() }, second };
+        let mut run = directory_run(&client, &server);
+        let request = mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            contacts: true,
+            read_at: 1,
+            ..Default::default()
+        };
+        let mut out = mailcraft_model::sync::EwsDirectoryResult::default();
+        let mut room = ContactsRoom { contacts, bytes: usize::MAX };
+        let ended = crate::standin::block_on(run.read_contacts(&request, None, &mut out, &mut room)).expect("it ends");
+        assert_eq!(ended.is_err(), second == SecondBook::Stops);
+        let of = |book: &str| {
+            let download = out.contacts.iter().find(|d| d.folder.as_ref().is_some_and(|f| f.id == book)).expect("the book is told");
+            (download.through, download.contacts.len())
+        };
+        assert_eq!([of(""), of("ab-2")], said, "the second {second:?}, room for {contacts}");
+    }
 }
 
 /// A stand-in server that answers everything as the stand-in does, except that an address book's

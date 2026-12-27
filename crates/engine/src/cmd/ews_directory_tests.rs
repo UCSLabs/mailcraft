@@ -706,6 +706,7 @@ fn an_unconfirmed_create_goes_up_again_after_a_day_without_a_whole_read() {
             complete: false,
             contacts: vec![row.clone()],
             read_at: s.now(),
+            through: true,
             ..Default::default()
         }],
         ..Default::default()
@@ -742,6 +743,54 @@ fn an_unconfirmed_create_goes_up_again_after_a_day_without_a_whole_read() {
     let read = not_whole(&s);
     apply_ews_directory(&mut s, &read).unwrap();
     assert!(!waits(&s), "after a day of reads that never stood whole, it goes up again");
+}
+
+/// Only its own book's read lets a new contact whose answer was lost go up again after a day: not
+/// one that was stopped after some of its contacts, and not another book's, read through or whole.
+/// Else it would be made a second time, unseen in the book it is in already (benandez on #3093).
+#[test]
+fn an_unconfirmed_create_waits_until_its_own_book_was_read_through() {
+    for into_main in [true, false] {
+        let (mut s, account) = session();
+        s.clock.now = Some(NOW);
+        let second = || RemoteContactFolder { id: "ab-2".into(), name: "Second".into(), writable: true, ..Default::default() };
+        // (Named as a run names it: the main book by no id.)
+        let main = || RemoteContactFolder { name: "Contacts".into(), writable: true, ..Default::default() };
+        let list = |folder: Option<RemoteContactFolder>, contacts: &[&str], read_at: i64| ContactsDownload {
+            account,
+            email: ME.into(),
+            contacts: contacts.iter().map(|id| RemoteContact { id: (*id).into(), display_name: (*id).into(), ..Default::default() }).collect(),
+            folder,
+            read_at,
+            ..Default::default()
+        };
+        let take = |s: &mut Session, contacts: Vec<ContactsDownload>| {
+            apply_ews_directory(s, &EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts, ..Default::default() }).unwrap();
+        };
+        let whole = |folder, at| ContactsDownload { complete: true, through: true, ..list(folder, &[], at) };
+        take(&mut s, vec![whole(Some(main()), 0), whole(Some(second()), 0)]);
+        let remote = if into_main { "" } else { "ab-2" };
+        let to = s.mailbox.contact_folders.iter().find(|f| f.account == account && f.remote == remote).unwrap().id;
+        s.run("people.new", &json!({"displayName": "Ada", "folder": to})).unwrap();
+        let op = ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap().contact_changes.unwrap().ops.swap_remove(0);
+        assert_eq!(op.folder.is_empty(), into_main, "it goes into the book asked for");
+        let outcome = ContactOutcome { op, result: ContactResult::Done, ..Default::default() };
+        let uploaded = ContactsUploaded { account, email: ME.into(), outcomes: vec![outcome], ..Default::default() };
+        let sent = EwsDirectoryResult { account, email: ME.into(), url: URL.into(), contacts_uploaded: Some(uploaded), ..Default::default() };
+        apply_ews_directory(&mut s, &sent).unwrap();
+        let waits = |s: &Session| ews_directory_request(s, account, None, None, Part::Whole, false).unwrap().contact_changes.is_none();
+        let now = NOW + DAY + 1;
+        s.clock.now = Some(now);
+        let (own, other) = if into_main { (Some(main()), Some(second())) } else { (Some(second()), Some(main())) };
+        take(&mut s, vec![list(own.clone(), &["c-1"], now)]);
+        assert!(waits(&s), "its book's read was stopped after the first of its contacts");
+        take(&mut s, vec![ContactsDownload { through: true, ..list(other.clone(), &["c-2"], now) }]);
+        assert!(waits(&s), "only the other book answered");
+        take(&mut s, vec![whole(other, now), list(own.clone(), &[], now)]);
+        assert!(waits(&s), "the other book is whole, and its own was left out");
+        take(&mut s, vec![ContactsDownload { through: true, ..list(own, &["c-1"], now) }]);
+        assert!(!waits(&s), "its own book was read through, without it");
+    }
 }
 
 /// A contacts list for another account is refused whole.

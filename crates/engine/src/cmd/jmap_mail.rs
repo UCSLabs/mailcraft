@@ -379,7 +379,7 @@ fn apply_jmap_news(s: &mut Session, result: JmapMailResult) -> CmdResult {
             Err(e) => refused.push(e.to_string()),
         }
     }
-    contacts_changed |= super::contacts_remote::release_unconfirmed(s, account);
+    contacts_changed |= super::contacts_remote::release_unconfirmed(s, account, None);
     // The address books gone from the server: their folders go, what waited to go up stays here.
     let (dropped, kept) = super::contacts_remote::drop_gone_folders(&mut s.mailbox, account, &result.contact_listed);
     contacts_changed |= dropped;

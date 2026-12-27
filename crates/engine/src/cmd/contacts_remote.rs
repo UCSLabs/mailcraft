@@ -593,6 +593,14 @@ fn take_folder(mailbox: &mut Mailbox, account: Id, listed: Option<&RemoteContact
     }
 }
 
+/// The folder `listed` is here ([`take_folder`]), if it is; `None` for the account's main one.
+pub(super) fn folder_of(mailbox: &Mailbox, account: Id, listed: Option<&RemoteContactFolder>) -> Option<Id> {
+    match listed {
+        Some(listed) => mailbox.contact_folder_named(account, &listed.owner, &clean_key(&listed.id)),
+        None => mailbox.main_contact_folder(account),
+    }
+}
+
 /// Two contacts are the same person for taking in one made here whose answer was lost.
 fn same_person(a: &Contact, b: &Contact) -> bool {
     a.name() == b.name() && a.primary_email() == b.primary_email()
@@ -961,11 +969,13 @@ const UNCONFIRMED_FOR: i64 = 86_400;
 /// whether it was made; a book too big to be read whole ([`MAX_CONTACTS`]), or one whose
 /// listing leaves out more held contacts than a refresh can ask about one by one, never says.
 /// After a day it goes up again. Answers whether one did.
+/// `books`: only those going into one of these folders, for a server whose read says which of its
+/// books were read through; one whose book was not may well be there, unseen (benandez on #3093).
 /// lean: it may then be made twice; a stable uid per contact, looked up first, is the upgrade.
-pub(super) fn release_unconfirmed(s: &mut Session, account: Id) -> bool {
+pub(super) fn release_unconfirmed(s: &mut Session, account: Id, books: Option<&HashSet<Id>>) -> bool {
     let now = s.now();
     let mut released = false;
-    for c in s.mailbox.contact_changes.iter_mut() {
+    for c in s.mailbox.contact_changes.iter_mut().filter(|c| books.is_none_or(|books| books.contains(&c.folder))) {
         if c.account == account && c.kind == ContactChangeKind::Create && c.unconfirmed != 0 && now.saturating_sub(c.unconfirmed) > UNCONFIRMED_FOR {
             c.unconfirmed = 0;
             released = true;
