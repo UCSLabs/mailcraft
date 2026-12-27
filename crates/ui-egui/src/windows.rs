@@ -2933,7 +2933,7 @@ mod tests {
         // (A script's save or send isn't answered `ok` then: the window would never do it.)
         for told in ["save", "saveAndClose", "send"] {
             let said = harness.state_mut().execute("ui.eventWindow", json!({"window": w, "do": told}));
-            assert!(said.as_ref().is_err_and(|e| e.to_string().contains("which the owner was asked about")), "{told}: {said:?}");
+            assert!(said.as_ref().is_err_and(|e| e.to_string().contains("which the owner was asked about")), "{told}");
         }
         let state = |harness: &mut Harness| run(harness, "ui.eventWindow", json!({"window": w}))["pending"].clone();
         assert_eq!(state(&mut harness), "confirm", "it isn't done with it until the owner answers");
