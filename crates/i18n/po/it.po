@@ -15939,8 +15939,8 @@ msgstr "Solo posta principale"
 msgid "Primary, Social, Promotions, Updates and Forums, as Gmail sorts your Inbox. Your mail stays in the Inbox."
 msgstr "Principale, Social, Promozioni, Aggiornamenti e Forum, come Gmail suddivide la Posta in arrivo. La posta resta nella Posta in arrivo."
 
-#. command label, interface, ribbon location
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs
+#. command label, interface, ribbon, ribbon location
+#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Print"
 msgstr "Stampa"
@@ -27961,12 +27961,6 @@ msgstr "un accesso con il tuo provider di identità viene usato solo con i serve
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "un accesso con il tuo provider di identità è solo per la posta, non per Microsoft Graph"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "un accesso con {provider} ritorna solo tramite una porta di loopback"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -31926,6 +31920,11 @@ msgid "this message is in the Snoozed folder already"
 msgstr "questo messaggio è già nella cartella Posticipati"
 
 #. what a command says
+#: crates/engine/src/cmd/calendar/invitation.rs
+msgid "this message isn't downloaded yet: open it once you're online, then answer its invitation"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this message isn't downloaded yet: open it once you're online, then reply to it or forward it"
@@ -34644,6 +34643,10 @@ msgstr "−Righe"
 #, fuzzy
 #~ msgid "Marked as read"
 #~ msgstr "Segnato come letto"
+
+#, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "un accesso con {provider} ritorna solo tramite una porta di loopback"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

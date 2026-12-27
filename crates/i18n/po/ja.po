@@ -15942,8 +15942,8 @@ msgstr "メイン メールのみ"
 msgid "Primary, Social, Promotions, Updates and Forums, as Gmail sorts your Inbox. Your mail stays in the Inbox."
 msgstr "Gmail が受信トレイを分類する「メイン」「ソーシャル」「プロモーション」「更新」「フォーラム」です。メールは受信トレイに残ります。"
 
-#. command label, interface, ribbon location
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs
+#. command label, interface, ribbon, ribbon location
+#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Print"
 msgstr "印刷"
@@ -27953,12 +27953,6 @@ msgstr "ID プロバイダーによるサインインは、このアカウント
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "独自の ID プロバイダーによるサインインはメール専用で、Microsoft Graph には使用できません"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "{provider} によるサインインは、ループバック ポート経由でのみ戻ります"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -31915,6 +31909,11 @@ msgid "this message is in the Snoozed folder already"
 msgstr "このメッセージはすでに再通知フォルダーにあります"
 
 #. what a command says
+#: crates/engine/src/cmd/calendar/invitation.rs
+msgid "this message isn't downloaded yet: open it once you're online, then answer its invitation"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this message isn't downloaded yet: open it once you're online, then reply to it or forward it"
@@ -34485,6 +34484,10 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "Marked as read"
 #~ msgstr "開封済みにしました"
+
+#, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "{provider} によるサインインは、ループバック ポート経由でのみ戻ります"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."

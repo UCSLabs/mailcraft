@@ -578,18 +578,21 @@ pub enum AccountKind {
     Unknown,
 }
 
+// (Each question names every kind, so that a new one has to say.)
 impl AccountKind {
     /// Whether the account is kept in step with a server (by IMAP, by Microsoft Graph or by JMAP).
     /// Not an account of a kind this version doesn't know: whatever server it has, this version
     /// can't use it.
     pub fn has_server(self) -> bool {
-        matches!(self, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra)
+        match self {
+            AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra => true,
+            AccountKind::Local | AccountKind::Unknown => false,
+        }
     }
 
     /// Whether an account of this kind may sign in with an identity provider of the owner's own
     /// ([`OAuthProvider::Custom`]): one with IMAP and SMTP servers alone. A mailbox file may give
-    /// such a sign-in to an account of any kind; it is nothing the account can use. (Each kind is
-    /// named, so that a new one has to say.)
+    /// such a sign-in to an account of any kind; it is nothing the account can use.
     pub fn may_sign_in_with_own_provider(self) -> bool {
         match self {
             AccountKind::Imap => true,
@@ -604,7 +607,10 @@ impl AccountKind {
     /// (#966) and a Zimbra account, which all bring every message's headers and fetch the whole
     /// messages afterwards.
     pub fn has_offline_window(self) -> bool {
-        matches!(self, AccountKind::Microsoft | AccountKind::Exchange | AccountKind::Zimbra)
+        match self {
+            AccountKind::Microsoft | AccountKind::Exchange | AccountKind::Zimbra => true,
+            AccountKind::Local | AccountKind::Imap | AccountKind::Jmap | AccountKind::Unknown => false,
+        }
     }
 
     /// Whether the account keeps a window of its mail in full ([`AccountKind::has_offline_window`]),
@@ -612,7 +618,10 @@ impl AccountKind {
     /// by its UID: the setting and the thinning are for these. (Fetching whole in the background,
     /// "Download messages in full", is for the first only.)
     pub fn keeps_offline_window(self) -> bool {
-        self.has_offline_window() || self == AccountKind::Imap
+        match self {
+            AccountKind::Imap | AccountKind::Microsoft | AccountKind::Exchange | AccountKind::Zimbra => true,
+            AccountKind::Local | AccountKind::Jmap | AccountKind::Unknown => false,
+        }
     }
 
     /// Whether a Send/Receive sends the mail that waits in the account's Outbox (through SMTP,
@@ -620,21 +629,42 @@ impl AccountKind {
     /// account: its sending comes after its reading, and until then no mail is put in its Outbox,
     /// where it would wait for ever.
     pub fn sends_mail(self) -> bool {
-        matches!(self, AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange)
+        match self {
+            AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange => true,
+            AccountKind::Local | AccountKind::Zimbra | AccountKind::Unknown => false,
+        }
     }
 
     /// Whether the kind is kept in step only while its feature switch is on (`MAILCRAFT_ZIMBRA=1`:
     /// `Session::zimbra` in the engine). Switched off, an account of the kind opens and shows its
     /// mail, and nothing is synchronised or sent for it.
     pub fn needs_switch(self) -> bool {
-        matches!(self, AccountKind::Zimbra)
+        match self {
+            AccountKind::Zimbra => true,
+            AccountKind::Local | AccountKind::Imap | AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Unknown => {
+                false
+            }
+        }
     }
 
     /// Whether the account's folders and messages are known to its server by the ids the server
     /// hands out (Microsoft Graph, JMAP, Exchange Web Services, Zimbra), rather than by IMAP's
     /// paths and UIDs.
     pub fn server_ids(self) -> bool {
-        matches!(self, AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra)
+        match self {
+            AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange | AccountKind::Zimbra => true,
+            AccountKind::Local | AccountKind::Imap | AccountKind::Unknown => false,
+        }
+    }
+
+    /// Whether what is changed here of the account's mail goes up as the difference to what its
+    /// server last said of it (Microsoft Graph, JMAP, Exchange Web Services). Not yet for a Zimbra
+    /// account, whose mail is only read.
+    pub fn sends_differences(self) -> bool {
+        match self {
+            AccountKind::Microsoft | AccountKind::Jmap | AccountKind::Exchange => true,
+            AccountKind::Local | AccountKind::Imap | AccountKind::Zimbra | AccountKind::Unknown => false,
+        }
     }
 }
 
@@ -3593,15 +3623,9 @@ impl Mailbox {
         self.placed_into(from, to) || (from != to && self.account(to).is_some_and(|a| a.kind == AccountKind::Local))
     }
 
-    /// Whether the original of `id` is on a server it is being moved out of, to go from there
-    /// once `id` is safe where it is now: out of a Microsoft account ([`Message::moving_out`]),
-    /// or out of an IMAP account ([`Pending::Move`] of another account's).
-    pub fn moving_out_of_a_server(&self, id: Id) -> bool {
-        let Some(m) = self.message(id) else { return false };
-        m.moving_out.is_some() || self.waiting_move(id).and_then(|at| self.pending.get(at)).is_some_and(|p| p.account() != m.account)
-    }
-
-    /// Every message [`Mailbox::moving_out_of_a_server`] is true of, found in one pass over the
+    /// Every message whose original is on a server it is being moved out of, to go from there once
+    /// the message is safe where it is now: out of a Microsoft account ([`Message::moving_out`]), or
+    /// out of an IMAP account ([`Pending::Move`] of another account's). Found in one pass over the
     /// waiting moves (a save asks this of each, and thousands may wait).
     pub fn moving_out_of_servers(&self) -> HashSet<Id> {
         let mut first: HashMap<Id, Id> = HashMap::new();
@@ -4025,7 +4049,7 @@ impl Mailbox {
             copy.left_gmail_inbox();
             crate::auth_results::forget_stamps(&mut copy);
             // (A copy is not the message sent, whose server's copy is to come.)
-            (copy.sent_clear, copy.sent_kept, copy.sent_moved_from) = (false, false, None);
+            (copy.sent_clear, copy.sent_kept, copy.sent_kept_by, copy.sent_moved_from) = (false, false, None, None);
             hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
             let new = self.add_message(copy)?;
             let marker = self.place_marker(new, &source);
@@ -4070,7 +4094,7 @@ impl Mailbox {
         copy.vanished = false;
         copy.left_gmail_inbox();
         // (A copy is not the message sent, whose server's copy is to come.)
-        (copy.sent_clear, copy.sent_kept, copy.sent_moved_from) = (false, false, None);
+        (copy.sent_clear, copy.sent_kept, copy.sent_kept_by, copy.sent_moved_from) = (false, false, None, None);
         hold_if_put_in_outbox(&mut copy, self.is_imap_outbox(folder));
         let new = self.add_message(copy)?;
         if let Some(server) = server {
