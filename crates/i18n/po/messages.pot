@@ -9737,7 +9737,7 @@ msgstr ""
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
-msgid "Message queued. Sending from this phone is not available yet."
+msgid "Message queued. It will be sent at the next Send/Receive."
 msgstr ""
 
 #. android

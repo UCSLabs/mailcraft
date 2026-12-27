@@ -11715,8 +11715,8 @@ msgstr "メッセージ メニュー"
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
 #, fuzzy
-msgid "Message queued. Sending from this phone is not available yet."
-msgstr "メッセージをキューに追加しました。このスマートフォンからの送信はまだ利用できません。"
+msgid "Message queued. It will be sent at the next Send/Receive."
+msgstr "メッセージをキューに追加しました。次回の送受信時に送信されます。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt

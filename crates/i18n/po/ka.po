@@ -11739,8 +11739,8 @@ msgstr "წერილის მენიუ"
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
 #, fuzzy
-msgid "Message queued. Sending from this phone is not available yet."
-msgstr "წერილი რიგშია. ამ ტელეფონიდან გაგზავნა ჯერ ხელმისაწვდომი არ არის."
+msgid "Message queued. It will be sent at the next Send/Receive."
+msgstr "წერილი რიგშია. ის მომდევნო „გაგზავნა/მიღებისას“ გაიგზავნება."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt

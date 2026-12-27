@@ -11153,8 +11153,8 @@ msgstr "Nachrichtenmenü"
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
 #, fuzzy
-msgid "Message queued. Sending from this phone is not available yet."
-msgstr "Nachricht in der Warteschlange. Senden von diesem Telefon ist noch nicht verfügbar."
+msgid "Message queued. It will be sent at the next Send/Receive."
+msgstr "Nachricht in der Warteschlange. Sie wird beim nächsten Senden/Empfangen gesendet."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
