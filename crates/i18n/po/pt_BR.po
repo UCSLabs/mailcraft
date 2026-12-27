@@ -15980,8 +15980,8 @@ msgstr "Somente email principal"
 msgid "Primary, Social, Promotions, Updates and Forums, as Gmail sorts your Inbox. Your mail stays in the Inbox."
 msgstr "Principal, Social, Promoções, Atualizações e Fóruns, como o Gmail organiza sua Caixa de Entrada. Seu email fica na Caixa de Entrada."
 
-#. command label, interface, ribbon location
-#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs
+#. command label, interface, ribbon, ribbon location
+#: crates/engine/src/cmd/file.rs crates/ui-egui/src/backstage.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/printing.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
 msgid "Print"
 msgstr "Imprimir"
@@ -32048,6 +32048,11 @@ msgstr "esta mensagem não tem assunto para procurar"
 #, fuzzy
 msgid "this message is in the Snoozed folder already"
 msgstr "esta mensagem já está na pasta Adiados"
+
+#. what a command says
+#: crates/engine/src/cmd/calendar/invitation.rs
+msgid "this message isn't downloaded yet: open it once you're online, then answer its invitation"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs

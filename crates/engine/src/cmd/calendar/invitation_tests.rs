@@ -913,3 +913,27 @@ fn whose_an_appointment_is_does_not_depend_on_the_order_of_the_calendars() {
         }
     }
 }
+
+/// Of a message of which only the headers and the server's preview are here, nobody knows yet
+/// whether it carries an invitation: it isn't said to carry none.
+#[test]
+fn a_message_that_isnt_downloaded_yet_is_not_said_to_carry_no_invitation() {
+    let (mut s, a) = session();
+    let invited = mail(&mut s, a, "bob@example.org", "REQUEST", "review-1", "bob@example.org");
+    let message = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&invited).unwrap());
+    let whole = std::mem::take(&mut message.attachments);
+    message.unfetched = true;
+    for (command, params) in
+        [("calendar.invitation", json!({"message": invited})), ("calendar.respond", json!({"message": invited, "response": "accept", "send": true}))]
+    {
+        let said = s.run(command, &params).unwrap_err().to_string();
+        assert!(said.contains("isn't downloaded yet"), "{command}: {said}");
+    }
+    let message = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&invited).unwrap());
+    (message.attachments, message.unfetched) = (whole, false);
+    assert_eq!(run(&mut s, "calendar.invitation", json!({"message": invited}))["title"], "Design review");
+    let message = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&invited).unwrap());
+    message.attachments.clear();
+    let said = s.run("calendar.invitation", &json!({"message": invited})).unwrap_err().to_string();
+    assert_eq!(said, "This message carries no invitation.");
+}
