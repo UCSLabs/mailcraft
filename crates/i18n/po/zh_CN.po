@@ -27875,12 +27875,6 @@ msgstr "使用身份提供程序的登录信息仅用于此账户自己的邮件
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "使用你自己的身份提供程序的登录仅用于邮件，不用于 Microsoft Graph"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "使用 {provider} 的登录只通过环回端口返回"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -31838,6 +31832,11 @@ msgid "this message is in the Snoozed folder already"
 msgstr "此邮件已在“已暂缓”文件夹中"
 
 #. what a command says
+#: crates/engine/src/cmd/calendar/invitation.rs
+msgid "this message isn't downloaded yet: open it once you're online, then answer its invitation"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this message isn't downloaded yet: open it once you're online, then reply to it or forward it"
@@ -34404,6 +34403,10 @@ msgstr "−行"
 #~ msgstr "已标记为已读"
 
 #, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "使用 {provider} 的登录只通过环回端口返回"
+
+#, fuzzy
 #~ msgid "Say which: `newMail`, `reminders` (true or false)"
 #~ msgstr "请指定项目：`newMail`、`reminders`（true 或 false）"
 
@@ -35003,4 +35006,3 @@ msgstr "−行"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "有些邮件无法拖出窗口：尚未完整下载的邮件，以及前 20 封之后的所有邮件。请用“邮件另存为”保存这些邮件。"
-

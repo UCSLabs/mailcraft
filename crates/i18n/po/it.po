@@ -27889,12 +27889,6 @@ msgstr "un accesso con il tuo provider di identità viene usato solo con i serve
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "un accesso con il tuo provider di identità è solo per la posta, non per Microsoft Graph"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "un accesso con {provider} ritorna solo tramite una porta di loopback"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -31854,6 +31848,11 @@ msgid "this message is in the Snoozed folder already"
 msgstr "questo messaggio è già nella cartella Posticipati"
 
 #. what a command says
+#: crates/engine/src/cmd/calendar/invitation.rs
+msgid "this message isn't downloaded yet: open it once you're online, then answer its invitation"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this message isn't downloaded yet: open it once you're online, then reply to it or forward it"
@@ -34568,6 +34567,10 @@ msgstr "−Righe"
 #~ msgstr "Segnato come letto"
 
 #, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "un accesso con {provider} ritorna solo tramite una porta di loopback"
+
+#, fuzzy
 #~ msgid "Say which: `newMail`, `reminders` (true or false)"
 #~ msgstr "Indicare quale: `newMail`, `reminders` (true o false)"
 
@@ -35334,4 +35337,3 @@ msgstr "−Righe"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Alcuni messaggi non si sono potuti trascinare fuori dalla finestra: quelli non scaricati per intero e tutti oltre i primi 20. Salvali con Salva messaggio con nome."
-

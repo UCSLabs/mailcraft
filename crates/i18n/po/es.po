@@ -27914,12 +27914,6 @@ msgstr "un inicio de sesión con su proveedor de identidad solo se usa con los s
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "un inicio de sesión con su propio proveedor de identidad es solo para el correo, no para Microsoft Graph"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "un inicio de sesión con {provider} solo vuelve por un puerto de bucle invertido"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -31879,6 +31873,11 @@ msgid "this message is in the Snoozed folder already"
 msgstr "este mensaje ya está en la carpeta de pospuestos"
 
 #. what a command says
+#: crates/engine/src/cmd/calendar/invitation.rs
+msgid "this message isn't downloaded yet: open it once you're online, then answer its invitation"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this message isn't downloaded yet: open it once you're online, then reply to it or forward it"
@@ -34593,6 +34592,10 @@ msgstr "−Líneas"
 #~ msgstr "Marcado como leído"
 
 #, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "un inicio de sesión con {provider} solo vuelve por un puerto de bucle invertido"
+
+#, fuzzy
 #~ msgid "Say which: `newMail`, `reminders` (true or false)"
 #~ msgstr "Indique cuál: `newMail`, `reminders` (true o false)"
 
@@ -35349,4 +35352,3 @@ msgstr "−Líneas"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "No se pudieron arrastrar fuera de la ventana algunos mensajes: los que no están descargados por completo y los que pasan de los primeros 20. Guárdelos con Guardar mensaje como."
-

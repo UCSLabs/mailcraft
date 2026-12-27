@@ -28076,12 +28076,6 @@ msgstr "prijava s ponudnikom identitete se uporablja samo z lastnimi poštnimi s
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "prijava z lastnim ponudnikom identitete je samo za pošto, ne za Microsoft Graph"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "prijava s ponudnikom {provider} se vrne samo prek povratnih vrat (loopback)"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -32050,6 +32044,11 @@ msgid "this message is in the Snoozed folder already"
 msgstr "to sporočilo je že v mapi Odloženo"
 
 #. what a command says
+#: crates/engine/src/cmd/calendar/invitation.rs
+msgid "this message isn't downloaded yet: open it once you're online, then answer its invitation"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this message isn't downloaded yet: open it once you're online, then reply to it or forward it"
@@ -35072,6 +35071,10 @@ msgstr "−Vrstice"
 #~ msgstr "Označeno kot prebrano"
 
 #, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "prijava s ponudnikom {provider} se vrne samo prek povratnih vrat (loopback)"
+
+#, fuzzy
 #~ msgid "Say which: `newMail`, `reminders` (true or false)"
 #~ msgstr "Povejte, katero: `newMail`, `reminders` (true ali false)"
 
@@ -35633,4 +35636,3 @@ msgstr "−Vrstice"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "Nekaterih sporočil ni bilo mogoče povleči iz okna: tistih, ki niso v celoti prenesena, in vseh po prvih 20. Shranite jih z ukazom Shrani sporočilo kot."
-

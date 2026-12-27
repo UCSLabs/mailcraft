@@ -27950,12 +27950,6 @@ msgstr "כניסה באמצעות ספק הזהויות משמשת רק עם ש�
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "כניסה באמצעות ספק זהויות עצמאי מיועדת לדואר בלבד, לא ל-Microsoft Graph"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "כניסה באמצעות {provider} חוזרת דרך יציאת loopback בלבד"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -31917,6 +31911,11 @@ msgid "this message is in the Snoozed folder already"
 msgstr "הודעה זו כבר נמצאת בתיקייה \"נדחה\""
 
 #. what a command says
+#: crates/engine/src/cmd/calendar/invitation.rs
+msgid "this message isn't downloaded yet: open it once you're online, then answer its invitation"
+msgstr ""
+
+#. what a command says
 #: crates/engine/src/cmd/compose.rs
 #, fuzzy
 msgid "this message isn't downloaded yet: open it once you're online, then reply to it or forward it"
@@ -34635,6 +34634,10 @@ msgstr "−שורות"
 #~ msgstr "סומנה כנקראה"
 
 #, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "כניסה באמצעות {provider} חוזרת דרך יציאת loopback בלבד"
+
+#, fuzzy
 #~ msgid "Say which: `newMail`, `reminders` (true or false)"
 #~ msgstr "יש לציין איזה מהם: `newMail`, `reminders` (true או false)"
 
@@ -34962,4 +34965,3 @@ msgstr "−שורות"
 #, fuzzy
 #~ msgid "Some messages couldn't be dragged out: those not downloaded whole, and any beyond the first 20. Save Message As takes those."
 #~ msgstr "לא ניתן היה לגרור חלק מההודעות אל מחוץ לחלון: אלה שלא הורדו במלואן וכל מה שמעבר ל-20 הראשונות. שמרו אותן באמצעות שמירת הודעה בשם."
-
