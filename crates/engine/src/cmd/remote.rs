@@ -1562,10 +1562,16 @@ pub(crate) fn give_up_calendar(mailbox: &mut Mailbox, calendar: Id) {
 /// The first calendar that is this computer's alone: no server keeps it, it is no copy of one on
 /// the web, and none that is has its number too, as a damaged file can leave it. In such a one an
 /// event would be held for the server's, or go when the copy is next read (#3184 review).
-fn own_alone(mailbox: &Mailbox) -> Option<Id> {
+pub(crate) fn own_alone(mailbox: &Mailbox) -> Option<Id> {
+    own_alone_without(mailbox, |_| false)
+}
+
+/// [`own_alone`] once the rows `going` have gone.
+pub(crate) fn own_alone_without(mailbox: &Mailbox, going: impl Fn(&Calendar) -> bool) -> Option<Id> {
     let own = |c: &Calendar| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed();
-    let others: HashSet<Id> = mailbox.calendars.iter().filter(|c| !own(c)).map(|c| c.id).collect();
-    mailbox.calendars.iter().find(|c| own(c) && !others.contains(&c.id)).map(|c| c.id)
+    let rows = || mailbox.calendars.iter().filter(|c| !going(c));
+    let others: HashSet<Id> = rows().filter(|c| !own(c)).map(|c| c.id).collect();
+    rows().find(|c| own(c) && !others.contains(&c.id)).map(|c| c.id)
 }
 
 /// Take an event that can't be on a server out of the server's calendar and keep it in one of

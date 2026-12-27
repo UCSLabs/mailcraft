@@ -739,7 +739,10 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         let unsent = crate::cmd::public_folders::made_here(&out, account);
         let here = |e: &Event| e.calendar == id && unsent(e) && (exclusive || e.origin.account == account);
         let made_here: Vec<Id> = out.events.values().filter(|e| here(e)).map(|e| e.id).collect();
-        if !made_here.iter().all(|event| crate::cmd::remote::keep_on_this_computer(&mut out, *event)) {
+        // (Only one with a number of its own: under a subscription's, the next undo or refresh would
+        // take it along, so the mirror stays instead, CodeRabbit on #3184.)
+        let homeless = !made_here.is_empty() && crate::cmd::remote::own_alone(&out).is_none();
+        if homeless || !made_here.iter().all(|event| crate::cmd::remote::keep_on_this_computer(&mut out, *event)) {
             holding.insert((account, origin));
             continue;
         }
@@ -770,12 +773,13 @@ pub(crate) fn keep_in_step(mut out: Mailbox, touched: &Touched, now: &Mailbox, l
         }
         // (The evicted mirror's saved deletions go with it, as a direct close does: a deletion
         // whose saved copy names this mirror's number, where no surviving row of the change's own
-        // account could own it, is the mirror's — kept, it would ride the next upload under a
+        // account could own it, is the mirror's when it is that account's — kept, it would ride the next upload under a
         // number-sharer's editable rights once the read-only row that held it back is gone.
         // Deletions of other events, and ones a surviving row could own, stay (#1270 review).)
         let survivors: HashSet<(Id, Id)> = out.calendars.iter().map(|c| (c.id, c.origin.account)).collect();
         out.event_changes.retain(|c| {
             !(c.kind == mailcraft_model::remote::EventChangeKind::Delete
+                && c.account == account
                 && c.base.as_deref().is_some_and(|b| {
                     b.calendar == id && (b.origin.account == 0 || b.origin.account == c.account) && !survivors.contains(&(b.calendar, c.account))
                 }))

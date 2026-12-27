@@ -5029,6 +5029,48 @@ fn closing_one_of_two_picks_sharing_a_number_clears_the_ambiguous_cache() {
     );
 }
 
+/// With an ordinary calendar of the account under that number as well, a copy may be that
+/// calendar's: it stays when one of the two picks closes, and so does one naming no account beside
+/// a calendar of the mailbox's own. Another account's waiting deletion stays too (CodeRabbit on
+/// #3184).
+#[test]
+fn closing_one_of_two_picks_keeps_what_an_ordinary_calendar_may_own() {
+    use mailcraft_model::Event;
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    // (Whether the ordinary calendar is the picks' account's or the mailbox's, and whether the other
+    // pick is there.)
+    for (theirs, both) in [(true, true), (false, true), (false, false)] {
+        let (mut s, account) = session();
+        let ews = json!({"url": "https://exchange.example.org/EWS/Exchange.asmx"});
+        let other = s.run("account.add", &json!({"email": "bo@example.org", "kind": "exchange", "ews": ews})).unwrap()["id"].as_u64().unwrap();
+        let named = |account: u64, id: &str| Origin { account, id: id.into(), ..Default::default() };
+        for id in ["pf-a", "pf-b"] {
+            let folder = PublicFolder { id: id.into(), name: id.into(), kind: PublicFolderKind::Calendar };
+            s.mailbox.account_mut(account).unwrap().opened_public.push(folder);
+            let group = mailcraft_model::PUBLIC_GROUP.into();
+            s.mailbox.calendars.push(Calendar { id: 46, group, rights: Rights::Read, origin: named(account, id), ..Default::default() });
+        }
+        let origin = if theirs { named(account, "own-work") } else { Origin::default() };
+        s.mailbox.calendars.push(Calendar { id: 46, name: "Work".into(), origin, ..Default::default() });
+        let mut add = |origin: Origin| s.mailbox.add_event(Event { calendar: 46, origin, ..Default::default() }).unwrap();
+        let (copy, nobodys) = (add(named(account, "ev")), add(named(0, "ev-0")));
+        for (event, owner) in [(998, other), (999, account)] {
+            let base = Event { id: event, calendar: 46, origin: named(owner, "ev-gone"), ..Default::default() };
+            let base = Some(Box::new(base));
+            s.mailbox.event_changes.push(EventChange { account: owner, kind: EventChangeKind::Delete, event, base, ..Default::default() });
+        }
+        s.mailbox.calendars.retain(|c| both || c.origin.id != "pf-b");
+        if !both {
+            s.mailbox.account_mut(account).unwrap().opened_public.retain(|o| o.id != "pf-b");
+        }
+        s.run("publicFolders.close", &json!({"account": account, "id": "pf-a"})).unwrap();
+        assert_eq!(s.mailbox.event(copy).is_some(), theirs, "theirs: {theirs}, both: {both}");
+        assert!(s.mailbox.event(nobodys).is_some(), "theirs: {theirs}, both: {both}");
+        let left: Vec<u64> = s.mailbox.event_changes.iter().map(|c| c.event).collect();
+        assert_eq!(left, if both { vec![998, 999] } else { vec![998] }, "theirs: {theirs}, both: {both}");
+    }
+}
+
 /// A repaired file can hold a picked mirror and an ordinary row under one number, account and
 /// remote id. A complete inventory that leaves the ordinary calendar out removes that row alone:
 /// the mirror and its cached appointments stand (#1270 review).
@@ -6714,16 +6756,21 @@ fn an_appointment_kept_from_a_closing_folder_keeps_off_another_folders_number() 
 
 /// An undo that puts an appointment made here back on a mirror, and then has no room for the
 /// mirror, keeps the appointment in a calendar of the mailbox's own; with no such calendar and no
-/// room for one, the mirror stays (CodeRabbit on #3243).
+/// room for one, the mirror stays (CodeRabbit on #3243). So it does when the only such calendar has
+/// a subscription's number, and another undo leaves the appointment there; another account's
+/// waiting deletion stays in any case (CodeRabbit on #3184).
 #[test]
 fn the_trim_keeps_an_appointment_made_here() {
     use mailcraft_model::Event;
-    for own in [true, false] {
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    for (own, subscribed) in [(true, 6_000), (false, 6_000), (false, 900)] {
         let (mut s, account) = session();
         s.mailbox.account_mut(account).unwrap().opened_public = listing();
+        let ews = json!({"url": "https://exchange.example.org/EWS/Exchange.asmx"});
+        let other = s.run("account.add", &json!({"email": "bo@example.org", "kind": "exchange", "ews": ews})).unwrap()["id"].as_u64().unwrap();
         let mut then = s.mailbox.clone();
         then.calendars.clear();
-        if own {
+        if own || subscribed == 900 {
             then.calendars.push(Calendar { id: 900, name: "Mine".into(), ..Default::default() });
         }
         then.calendars.push(Calendar {
@@ -6741,10 +6788,14 @@ fn the_trim_keeps_an_appointment_made_here() {
             let id = 10_000 + then.calendars.len() as u64;
             then.calendars.push(Calendar { id, origin: Origin { account, id: format!("fill-{id}"), ..Default::default() }, ..Default::default() });
         }
+        let gone =
+            Event { id: 998, calendar: 5_010, origin: Origin { account: other, id: "ev-gone".into(), ..Default::default() }, ..Default::default() };
+        let base = Some(Box::new(gone));
+        then.event_changes.push(EventChange { account: other, kind: EventChangeKind::Delete, event: 998, base, ..Default::default() });
         let mut now = then.clone();
         now.calendars.retain(|c| c.origin.id != "own-other");
         now.calendars.push(Calendar {
-            id: 6_000,
+            id: subscribed,
             subscription: Some(mailcraft_model::subscription::Subscription { host: "cal.example.org".into(), ..Default::default() }),
             ..Default::default()
         });
@@ -6754,6 +6805,16 @@ fn the_trim_keeps_an_appointment_made_here() {
         assert_eq!(kept.calendar, if own { 900 } else { 5_010 }, "own: {own}");
         assert_eq!(back.calendars.iter().any(|c| c.id == 5_010), !own, "own: {own}");
         assert_eq!(back.event(theirs).is_some(), !own, "the folder's own copy goes with the mirror, own: {own}");
+        assert_eq!(back.event_changes.iter().map(|c| c.event).collect::<Vec<_>>(), [998], "own: {own}");
+        let (again, _) = crate::undo::keep_in_step(back.clone(), &crate::undo::Touched::default(), &back, mailcraft_i18n::Lang::English);
+        assert!(again.event(mine).is_some(), "after another undo, own: {own}, subscribed: {subscribed}");
+        if !own {
+            // (Nor does closing it: there is still no place for the appointment.)
+            s.mailbox = again;
+            let refused = s.run("publicFolders.close", &json!({"account": account, "id": "pf-holidays"}));
+            assert!(refused.is_err(), "subscribed: {subscribed}");
+            assert_eq!(s.mailbox.event(mine).map(|e| e.calendar), Some(5_010), "subscribed: {subscribed}");
+        }
     }
 }
 
