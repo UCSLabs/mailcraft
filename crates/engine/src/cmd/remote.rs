@@ -1541,8 +1541,7 @@ fn unsent_in(mailbox: &Mailbox, calendar: Id) -> impl Iterator<Item = Id> + '_ {
 /// calendar of the mailbox's own is here to take it ([`give_up_calendar`]), so that none is made and
 /// the place is really free.
 pub(crate) fn can_give_up(mailbox: &Mailbox, calendar: Id) -> bool {
-    let own = |c: &Calendar| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed() && !super::public_folders::is_mirror(mailbox, c.id);
-    unsent_in(mailbox, calendar).next().is_none() || mailbox.calendars.iter().any(own)
+    unsent_in(mailbox, calendar).next().is_none() || own_alone(mailbox).is_some()
 }
 
 /// Remove `calendar`, one the server no longer lists, for the place it takes. What was made or
@@ -1560,22 +1559,25 @@ pub(crate) fn give_up_calendar(mailbox: &mut Mailbox, calendar: Id) {
     forget_calendars(mailbox, &[calendar]);
 }
 
+/// The first calendar that is this computer's alone: no server keeps it, it is no copy of one on
+/// the web, and none that is has its number too, as a damaged file can leave it. In such a one an
+/// event would be held for the server's, or go when the copy is next read (#3184 review).
+fn own_alone(mailbox: &Mailbox) -> Option<Id> {
+    let own = |c: &Calendar| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed();
+    let others: HashSet<Id> = mailbox.calendars.iter().filter(|c| !own(c)).map(|c| c.id).collect();
+    mailbox.calendars.iter().find(|c| own(c) && !others.contains(&c.id)).map(|c| c.id)
+}
+
 /// Take an event that can't be on a server out of the server's calendar and keep it in one of
 /// the mailbox's own (made when there is none): what the owner wrote is never thrown away.
-/// Whether it is kept so. One whose number a public folder's calendar has too (a damaged file) is
-/// taken only when no other can be made: the event would be held for the public folder's (#3184
-/// review).
+/// Whether it is kept so. One whose number another calendar has too ([`own_alone`]) is taken only
+/// when no other can be made.
 pub(crate) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
     if mailbox.event(id).is_none() {
         return false;
     }
-    let locals = || {
-        let local = |calendar: &&Calendar| keeper(mailbox, &calendar.origin).is_none() && !calendar.is_subscribed();
-        mailbox.calendars.iter().filter(local).map(|calendar| calendar.id)
-    };
-    let own = locals().find(|id| !super::public_folders::is_mirror(mailbox, *id));
-    let any = locals().next();
-    let own = match own {
+    let any = mailbox.calendars.iter().find(|c| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed()).map(|c| c.id);
+    let own = match own_alone(mailbox) {
         Some(own) => own,
         None if mailbox.calendars.len() < MAX_CALENDARS => {
             let (calendar, color) = (mailbox.alloc_id(), super::calendar::next_color(mailbox));
