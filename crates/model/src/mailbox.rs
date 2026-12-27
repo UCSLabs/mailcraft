@@ -7928,7 +7928,9 @@ impl Mailbox {
                 .filter(|e| {
                     alone.get(&e.calendar).is_some_and(|mirror| match split_meant(e) {
                         Some(0) => e.origin.id.is_empty(),
-                        Some(owner) => owner != *mirror,
+                        // (Of the mirror's own account, one that no server has and nothing waits
+                        // to send was made here too (CodeRabbit on #3243).)
+                        Some(owner) => owner != *mirror || (e.origin.id.is_empty() && e.origin.series.is_empty() && !sent.contains(&e.id)),
                         None => true,
                     })
                 })

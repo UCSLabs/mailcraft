@@ -247,15 +247,14 @@ fn close(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 /// Whether an appointment on a mirror of `account` was made here and is on no server: it names no
-/// account, or this one with no name of the server's (it waited to go up, #3184 review), where no
-/// ordinary calendar of the account under the same number could be the one it is in.
+/// account, or one with no name of the server's (it waited to go up, #3184 review), where no
+/// ordinary calendar of that account under the same number could be the one it is in. The account
+/// may be another one: closing the folder would throw its appointment away as well (CodeRabbit on
+/// #3243).
 pub(crate) fn made_here(mb: &Mailbox, account: Id) -> impl Fn(&mailcraft_model::Event) -> bool + use<> {
-    let ordinary: std::collections::HashSet<Id> =
-        mb.calendars.iter().filter(|c| c.origin.account == account && c.group != mailcraft_model::PUBLIC_GROUP).map(|c| c.id).collect();
-    move |e| {
-        e.origin.id.is_empty()
-            && (e.origin.account == 0 || (e.origin.account == account && e.origin.series.is_empty() && !ordinary.contains(&e.calendar)))
-    }
+    let mirror = |c: &Calendar| is_mirror_row(mb, c) || (c.origin.account == account && c.group == mailcraft_model::PUBLIC_GROUP);
+    let ordinary: std::collections::HashSet<(Id, Id)> = mb.calendars.iter().filter(|c| !mirror(c)).map(|c| (c.id, c.origin.account)).collect();
+    move |e| e.origin.id.is_empty() && (e.origin.account == 0 || (e.origin.series.is_empty() && !ordinary.contains(&(e.calendar, e.origin.account))))
 }
 
 /// Take the public folder `id` off `account`'s list and remove what there is of it here: its

@@ -1209,6 +1209,31 @@ fn a_series_dropped_after_a_refused_copy_leaves_the_read_cut_by_the_room() {
     assert!(room.spent(), "the second series was refused for want of room");
 }
 
+/// A series a later answer brings anew takes its older copy's place, also in a room that refused
+/// another one before; the room still says it was full, so the run reads the calendar again
+/// (CodeRabbit on #3243).
+#[test]
+fn a_copy_replaced_after_a_refused_one_leaves_the_read_cut_by_the_room() {
+    let master = |id: &str, key: &str| {
+        let event = RemoteEvent { id: id.into(), change_key: key.into(), kind: RemoteEventKind::SeriesMaster, ..Default::default() };
+        directory::Got::Item(Box::new(event))
+    };
+    let mut room = EventsRoom { events: 1, ..EventsRoom::new() };
+    let (mut out, mut gone, mut changed) = (Kept::default(), Vec::new(), Vec::new());
+    let mut answered = BTreeSet::new();
+    let mut batch = |ids: &[&str], items: Vec<directory::Got>, room: &mut EventsRoom| {
+        let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
+        let expected = BTreeSet::new();
+        took(&ids, items, &mut out, &mut gone, &mut answered, &mut BTreeSet::new(), &mut changed, room, &[], &expected, &|_| true)
+    };
+    assert!(!batch(&["s-1", "s-2"], vec![master("s-1", "k1"), master("s-2", "k1")], &mut room), "the second has no room");
+    assert!(room.spent());
+    batch(&["s-1"], vec![master("s-1", "k2")], &mut room);
+    assert!(room.full, "the second series was refused for want of room");
+    let kept: Vec<(&str, &str)> = out.events.iter().map(|e| (e.id.as_str(), e.change_key.as_str())).collect();
+    assert_eq!(kept, [("s-1", "k2")], "the newer copy stands");
+}
+
 /// A picked public calendar is scanned by id first: the id of a known series stands in that
 /// listing even after the server turned the series into an out-of-window single, and the read
 /// then didn't ask by name. The kind change must still be reported: the merge can't see it, and

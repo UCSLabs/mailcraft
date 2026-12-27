@@ -3471,6 +3471,36 @@ fn another_accounts_appointment_leaves_a_mirror_that_stands_alone() {
     assert!(mb.calendar(kept.calendar).is_some_and(|c| c.group != PUBLIC_GROUP), "for a calendar no pick closes");
 }
 
+/// An appointment on a lone mirror that names the mirror's own account, but nothing of the server's,
+/// and that nothing waits to send, was made here: it leaves for a calendar of the mailbox's own. One
+/// with a server's name stays (CodeRabbit on #3243).
+#[test]
+fn an_appointment_no_server_named_leaves_its_accounts_own_mirror() {
+    use crate::{PublicFolder, PublicFolderKind};
+    let mut mb = Mailbox::default();
+    let mut ada = Account { id: 7, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    ada.opened_public.push(PublicFolder { id: "pf-holidays".into(), name: "Holidays".into(), kind: PublicFolderKind::Calendar });
+    mb.accounts.push(ada);
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: 7, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let mut add = |id: &str, series: &str| {
+        let origin = Origin { account: 7, id: id.into(), series: series.into(), ..Default::default() };
+        mb.add_event(Event { calendar: 46, title: "Fair".into(), origin, ..Default::default() }).unwrap()
+    };
+    let (made, copy, day) = (add("", ""), add("pf-ev", ""), add("", "pf-series"));
+    mb.repair();
+    let kept = mb.event(made).expect("the appointment stands");
+    assert!(mb.calendar(kept.calendar).is_some_and(|c| c.id != 46 && c.origin.is_local()), "in calendar {}", kept.calendar);
+    for theirs in [copy, day] {
+        assert_eq!(mb.event(theirs).map(|e| e.calendar), Some(46), "the folder's own stays on it");
+    }
+}
+
 /// An appointment that waited to go up, on a mirror whose pick is gone: the server never had it
 /// and can't bring it back, so it stays, on this computer. The mirror's cached copies go, and
 /// another account's appointment keeps its account (#3184 review).

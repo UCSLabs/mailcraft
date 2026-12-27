@@ -339,6 +339,19 @@ fn whole_day(instant: Timestamp, zone: &str, offset_at: &dyn Fn(Timestamp) -> i3
     local_times(instant, instant, true, offset_at).0.date
 }
 
+/// What [`Origin::original`] says of an occurrence its series has at `at`: for a whole day named by a
+/// midnight, UTC's, its zone's or the one here, midnight UTC of the day (CodeRabbit on #3243).
+fn original_instant(remote: &RemoteEvent, at: Timestamp, offset_at: &dyn Fn(Timestamp) -> i32) -> Timestamp {
+    let there = Zone::named(&remote.start_zone).map(|zone| zone.wall(at));
+    let here = || local_times(at, at, false, offset_at).0;
+    let midnight = |named: &DateTime| named.seconds_of_day() == 0;
+    if !remote.all_day || midnight(&DateTime::from_timestamp(at, 0)) {
+        return at;
+    }
+    // (A day of a series with hours that is a whole day only now keeps the instant it had.)
+    there.filter(midnight).or_else(|| Some(here()).filter(midnight)).map_or(at, |day| DateTime::at_midnight(day.date).to_timestamp(0))
+}
+
 /// The wall-clock times here of an event as a server has it: [`local_times`], with the days of a
 /// whole-day event read by the zone it was made in ([`whole_day`]).
 fn remote_times(remote: &RemoteEvent, offset_at: &dyn Fn(Timestamp) -> i32) -> (DateTime, DateTime) {
@@ -599,7 +612,10 @@ pub fn event_from_remote(remote: &RemoteEvent, owner: &str, offset_at: &dyn Fn(T
             guest,
             occurrence: None,
             // (An occurrence with no series to name: what a `RECURRENCE-ID` names it by.)
-            original: remote.original.filter(|_| remote.kind == RemoteEventKind::Single && remote.series.is_empty()),
+            original: remote
+                .original
+                .filter(|_| remote.kind == RemoteEventKind::Single && remote.series.is_empty())
+                .map(|at| original_instant(remote, at, offset_at)),
         },
         importance: remote.importance,
         response_options: remote.options,
@@ -4599,15 +4615,32 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         // calendar with its queued change would hand the survivor an edit it never made
         // (#1270 review).)
         let survivors: std::collections::HashSet<Id> = mailbox.calendars.iter().map(|calendar| calendar.id).collect();
-        let movable: Vec<Id> = gone.iter().copied().filter(|id| !survivors.contains(id)).collect();
+        // (Another account's public folder is no such row for what is this account's: it could never
+        // be changed or sent from there (CodeRabbit on #3243).)
+        let another = |c: &Calendar| c.origin.account != account && super::public_folders::is_mirror_row(mailbox, c);
+        let claimed: HashSet<Id> = mailbox.calendars.iter().filter(|c| !another(c)).map(|c| c.id).collect();
+        let movable: Vec<Id> = gone.iter().copied().filter(|id| !claimed.contains(id)).collect();
         dropped = keep_unsent(mailbox, account, &movable);
+        // (One made here that nothing waits to send is on no server either, so nothing would bring
+        // it back (#3184 review).)
+        let made_here = |e: &Event| {
+            (e.origin.account == account || e.origin.account == 0)
+                && e.origin.id.is_empty()
+                && e.origin.series.is_empty()
+                && movable.contains(&e.calendar)
+        };
+        let made: Vec<Id> = mailbox.events.values().filter(|e| made_here(e)).map(|e| e.id).collect();
+        for id in made {
+            keep_on_this_computer(mailbox, id);
+        }
         // (Events leave only where no surviving row still claims the number the removal took: a
         // sharer's events naming it may be its own, and an ambiguous owner is no licence to
         // delete (#1270 review).)
         let events: Vec<Id> = mailbox
             .events
             .values()
-            .filter(|event| gone.contains(&event.calendar) && !survivors.contains(&event.calendar))
+            .filter(|event| gone.contains(&event.calendar))
+            .filter(|event| !survivors.contains(&event.calendar) || (event.origin.account == account && !claimed.contains(&event.calendar)))
             .map(|event| event.id)
             .collect();
         for id in events {

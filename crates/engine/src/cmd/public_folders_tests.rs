@@ -6575,6 +6575,82 @@ fn a_folder_closed_meanwhile_does_not_keep_a_deleted_own_calendar() {
     }
 }
 
+/// Another account's appointment that waited to go up, on a closing folder's calendar, is kept on
+/// this computer too: no server has it (CodeRabbit on #3243).
+#[test]
+fn closing_a_mirror_keeps_another_accounts_unsent_appointment() {
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    let (mut s, account) = session();
+    let other = json!({"email": "ben@example.net", "kind": "exchange", "ews": {"url": "https://exchange.example.net/EWS/Exchange.asmx"}});
+    let other = s.run("account.add", &other).unwrap()["id"].as_u64().unwrap();
+    let folder = PublicFolder { id: "pf-cal".into(), name: "Team days".into(), kind: PublicFolderKind::Calendar };
+    s.mailbox.account_mut(account).unwrap().opened_public.push(folder);
+    s.mailbox.calendars.push(Calendar {
+        id: 46,
+        name: "Team days".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-cal".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let origin = Origin { account: other, ..Default::default() };
+    let unsent = s.mailbox.add_event(mailcraft_model::Event { calendar: 46, title: "Dentist".into(), origin, ..Default::default() }).unwrap();
+    s.mailbox.event_changes.push(EventChange {
+        account: other,
+        kind: EventChangeKind::Create,
+        event: unsent,
+        token: "t".into(),
+        ..Default::default()
+    });
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-cal"})).unwrap();
+    let kept = s.mailbox.event(unsent).expect("the appointment no server has stands");
+    assert!(s.mailbox.calendar(kept.calendar).is_some_and(|c| c.origin.is_local()), "in a calendar no server keeps");
+    assert!(s.mailbox.event_changes.is_empty(), "and nothing waits for a calendar that is gone: {:?}", s.mailbox.event_changes);
+}
+
+/// A calendar the server no longer lists, whose number only another account's public folder still
+/// has: what was changed there and not sent is kept on this computer, the server's other copies go,
+/// and the public folder's own stay (CodeRabbit on #3243).
+#[test]
+fn a_gone_calendars_unsent_edit_is_kept_beside_another_accounts_mirror() {
+    use mailcraft_model::Event;
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    let (mut s, account) = session();
+    let other = json!({"email": "ben@example.net", "kind": "exchange", "ews": {"url": "https://exchange.example.net/EWS/Exchange.asmx"}});
+    let other = s.run("account.add", &other).unwrap()["id"].as_u64().unwrap();
+    let folder = PublicFolder { id: "pf-h".into(), name: "Team".into(), kind: PublicFolderKind::Calendar };
+    s.mailbox.account_mut(other).unwrap().opened_public.push(folder);
+    for (owner, id, group) in [(other, "pf-h", mailcraft_model::PUBLIC_GROUP), (account, "own-gone", "")] {
+        let origin = Origin { account: owner, id: id.into(), ..Default::default() };
+        s.mailbox.calendars.push(Calendar { id: 40, name: id.into(), group: group.into(), origin, ..Default::default() });
+    }
+    let event = |owner: u64, id: &str| Event {
+        calendar: 40,
+        title: id.into(),
+        origin: Origin { account: owner, id: id.into(), ..Default::default() },
+        ..Default::default()
+    };
+    let [edited, made, copy, theirs] = [event(account, "ev-edited"), event(account, ""), event(account, "ev-copy"), event(other, "pf-ev")]
+        .map(|event| s.mailbox.add_event(event).unwrap());
+    s.mailbox.event_changes.push(EventChange {
+        account,
+        kind: EventChangeKind::Update,
+        event: edited,
+        remote: "ev-edited".into(),
+        base: Some(Box::new(Event { title: "As the server has it".into(), ..event(account, "ev-edited") })),
+        ..Default::default()
+    });
+    let main = RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() };
+    crate::cmd::remote::apply_calendars(&mut s, &CalendarsDownload { account, complete: true, calendars: vec![main], ..Default::default() }).unwrap();
+    for unsent in [edited, made] {
+        let kept = s.mailbox.event(unsent).expect("what no server has stands");
+        assert!(s.mailbox.calendar(kept.calendar).is_some_and(|c| c.id != 40 && c.origin.is_local()), "on this computer");
+    }
+    assert!(s.mailbox.event_changes.is_empty(), "{:?}", s.mailbox.event_changes);
+    assert!(s.mailbox.event(copy).is_none(), "the gone calendar's copy goes");
+    assert_eq!(s.mailbox.event(theirs).map(|e| e.calendar), Some(40), "the public folder's stays");
+}
+
 /// An appointment kept from a closing folder doesn't go into a calendar whose number another
 /// public folder's calendar has too, as a damaged file can have it: it would be held for that
 /// folder's and only be read (#3184 review).
