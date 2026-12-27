@@ -11729,8 +11729,8 @@ msgstr "邮件菜单"
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
 #, fuzzy
-msgid "Message queued. Sending from this phone is not available yet."
-msgstr "邮件已排队。尚不支持从此手机发送。"
+msgid "Message queued. It will be sent at the next Send/Receive."
+msgstr "邮件已排队。它会在下次发送/接收时发出。"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt

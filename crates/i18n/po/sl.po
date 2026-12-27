@@ -11808,8 +11808,8 @@ msgstr "Meni sporočila"
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
 #, fuzzy
-msgid "Message queued. Sending from this phone is not available yet."
-msgstr "Sporočilo je v vrsti. Pošiljanje s tega telefona še ni na voljo."
+msgid "Message queued. It will be sent at the next Send/Receive."
+msgstr "Sporočilo je v vrsti. Odposlano bo ob naslednjem Pošlji/prejmi."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt

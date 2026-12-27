@@ -11778,8 +11778,8 @@ msgstr "Meniul mesajului"
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
 #, fuzzy
-msgid "Message queued. Sending from this phone is not available yet."
-msgstr "Mesaj pus în coadă. Trimiterea de pe acest telefon nu este încă disponibilă."
+msgid "Message queued. It will be sent at the next Send/Receive."
+msgstr "Mesaj pus în coadă. Va fi trimis la următoarea Trimitere/primire."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt

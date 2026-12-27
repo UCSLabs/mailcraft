@@ -11757,8 +11757,8 @@ msgstr "תפריט הודעה"
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
 #, fuzzy
-msgid "Message queued. Sending from this phone is not available yet."
-msgstr "ההודעה נוספה לתור. שליחה מטלפון זה עדיין אינה זמינה."
+msgid "Message queued. It will be sent at the next Send/Receive."
+msgstr "ההודעה נוספה לתור. היא תישלח בפעולת השליחה/קבלה הבאה."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt

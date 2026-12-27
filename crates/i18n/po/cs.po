@@ -11780,8 +11780,8 @@ msgstr "Nabídka zprávy"
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
 #, fuzzy
-msgid "Message queued. Sending from this phone is not available yet."
-msgstr "Zpráva zařazena k odeslání. Odesílání z tohoto telefonu zatím není k dispozici."
+msgid "Message queued. It will be sent at the next Send/Receive."
+msgstr "Zpráva zařazena k odeslání. Odejde při dalším Odeslat/přijmout."
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposeHost.kt
