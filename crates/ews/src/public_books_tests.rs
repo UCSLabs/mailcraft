@@ -334,9 +334,18 @@ fn an_answer_with_a_contact_nobody_asked_for_is_said() {
 #[test]
 fn a_listing_that_was_not_whole_is_said_when_the_run_stops_at_its_next_page() {
     let (steady, nameless): (&[&str], &[&str]) = (&["a-0", "a-1", "a-2", "a-3", "a-4"], &["a-0", "", "a-2", "a-3", "a-4"]);
-    // (Its pages of three; one with a contact nobody can name; one contact a page; its count changes.)
-    for (lists, page, grows, from, said) in [(steady, 3, false, 1, 0), (nameless, 3, false, 1, 1), (steady, 1, false, 1, 1), (steady, 2, true, 2, 1)]
-    {
+    let moved: &[&str] = &["a-0", "a-1", "a-2", "a-1", "a-3", "a-4", "a-5"];
+    // (Its pages of three, and two of two; one with a contact nobody can name; one contact a page; its
+    // count changes; its second page names one of the first again.)
+    let cases = [
+        (steady, 3, false, 1, 0),
+        (steady, 2, false, 2, 0),
+        (nameless, 3, false, 1, 1),
+        (steady, 1, false, 1, 1),
+        (steady, 2, true, 2, 1),
+        (moved, 3, false, 2, 1),
+    ];
+    for (lists, page, grows, from, said) in cases {
         let books = vec![("pf-a", lists.iter().map(|id| (*id).to_owned()).collect())];
         let server = Books { stops_list: Some(from), grows, ..Books::new(books, &[], page) };
         let request = EwsDirectoryRequest { public: vec![book("pf-a")], contact_held: Some(vec![held("pf-a", true, &["a-0"])]), ..request() };

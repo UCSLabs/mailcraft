@@ -788,6 +788,8 @@ fn an_unconfirmed_create_waits_until_its_own_book_was_read_through() {
         assert!(waits(&s), "only the other book answered");
         take(&mut s, vec![whole(other, now), list(own.clone(), &[], now)]);
         assert!(waits(&s), "the other book is whole, and its own was left out");
+        take(&mut s, vec![ContactsDownload { through: true, ..list(own.clone(), &["c-1"], NOW) }]);
+        assert!(waits(&s), "its own book was read through, but not after the contact was sent");
         take(&mut s, vec![ContactsDownload { through: true, ..list(own, &["c-1"], now) }]);
         assert!(!waits(&s), "its own book was read through, without it");
     }

@@ -124,10 +124,11 @@ meanwhile can make the next window pass over as many, which a later turn of the 
 A new contact whose answer was lost waits for a whole read of its book to say whether the server
 made it; when no read of the book stands whole for a day (a book whose listing leaves out more
 contacts than a refresh can ask about), it is sent again, as for a JMAP account, and may then be
-made twice. That takes a run that read this very book: after one that was stopped in it, could read
-none of its contacts, or never got to it, the contact goes on waiting, for as long as every run ends
-that way (a book that can never be listed, or that the run never has room left for). A book of
-which the server refused only some contacts counts as read.
+made twice. That takes a run that has read this very book since: after one that was stopped in it,
+could read none of its contacts, got a list that broke off or moved, or never got to it, the contact
+goes on waiting, for as long as every run ends that way (a book that can never be listed, or that
+the run never has room left for). A book of which the server refused only some contacts counts as
+read.
 
 **Not tried:** all of this ran only against made-up answers of an in-process stand-in server,
 never against an Exchange Server; a run against the owner's Exchange Server 2019 is still to

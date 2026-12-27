@@ -969,13 +969,15 @@ const UNCONFIRMED_FOR: i64 = 86_400;
 /// whether it was made; a book too big to be read whole ([`MAX_CONTACTS`]), or one whose
 /// listing leaves out more held contacts than a refresh can ask about one by one, never says.
 /// After a day it goes up again. Answers whether one did.
-/// `books`: only those going into one of these folders, for a server whose read says which of its
-/// books were read through; one whose book was not may well be there, unseen (benandez on #3093).
+/// `books`: only those going into one of these folders, and sent before the moment it was read, for
+/// a server whose read says which of its books were read through; one whose book was not may well be
+/// there, unseen (benandez on #3093).
 /// lean: it may then be made twice; a stable uid per contact, looked up first, is the upgrade.
-pub(super) fn release_unconfirmed(s: &mut Session, account: Id, books: Option<&HashSet<Id>>) -> bool {
+pub(super) fn release_unconfirmed(s: &mut Session, account: Id, books: Option<&HashMap<Id, i64>>) -> bool {
     let now = s.now();
     let mut released = false;
-    for c in s.mailbox.contact_changes.iter_mut().filter(|c| books.is_none_or(|books| books.contains(&c.folder))) {
+    for c in s.mailbox.contact_changes.iter_mut().filter(|c| books.is_none_or(|books| books.get(&c.folder).is_some_and(|read| *read > c.unconfirmed)))
+    {
         if c.account == account && c.kind == ContactChangeKind::Create && c.unconfirmed != 0 && now.saturating_sub(c.unconfirmed) > UNCONFIRMED_FOR {
             c.unconfirmed = 0;
             released = true;

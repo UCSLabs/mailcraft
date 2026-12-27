@@ -1564,8 +1564,8 @@ fn a_stop_partway_through_the_confirmations_carries_what_the_run_had() {
 
 /// Two books of three contacts more than one request asks for: the main one, and `ab-2`, whose
 /// second request for contacts finds the server gone when it `Stops`, whose every contact the
-/// server refuses when it `Refuses`, and whose list is empty: `Empty`, or `Unsaid`, against the
-/// count that comes with it.
+/// server refuses when it `Refuses`, or whose list is just the `Lists` given: the first one, then
+/// the second.
 struct TwoLongBooks {
     folders: TwoHeldBooks,
     second: SecondBook,
@@ -1576,9 +1576,11 @@ enum SecondBook {
     Answers,
     Stops,
     Refuses,
-    Empty,
-    Unsaid,
+    Lists([List; 2]),
 }
+
+/// One page of a list: the contacts it names, whether it says it is the last, and the count.
+type List = (&'static [&'static str], bool, Option<u32>);
 
 impl crate::http::HttpExchange for TwoLongBooks {
     async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
@@ -1586,10 +1588,10 @@ impl crate::http::HttpExchange for TwoLongBooks {
         let ok = |xml: String| Ok(crate::http::HttpResponse::new(200, xml.into_bytes()));
         if body.contains("<m:FindItem") {
             let book = if body.contains(r#"Id="ab-2""#) { "b" } else { "a" };
-            match self.second {
-                SecondBook::Empty if book == "b" => return ok(find_ok_total("", true, 0)),
-                SecondBook::Unsaid if book == "b" => return ok(find_ok_total("", true, 5)),
-                _ => {}
+            if let (SecondBook::Lists([first, second]), "b") = (self.second, book) {
+                let (ids, last, total) = if body.contains(r#"Offset="0""#) { first } else { second };
+                let rows: String = ids.iter().map(|id| format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/></t:Contact>"#)).collect();
+                return ok(total.map_or_else(|| find_ok(&rows, last), |total| find_ok_total(&rows, last, total)));
             }
             let count = directory::GET_BATCH + 3;
             let rows: String = (0..count).map(|n| format!(r#"<t:Contact><t:ItemId Id="{book}-{n}" ChangeKey="k"/></t:Contact>"#)).collect();
@@ -1618,11 +1620,12 @@ impl crate::http::HttpExchange for TwoLongBooks {
 
 /// Each book says for itself whether it was read through: not one whose read was stopped after its
 /// first contacts, though the one before it was; not one of which the server refused every contact,
-/// or whose list contradicts itself; and not one left out because the run had no room left by then.
-/// One the room ran out in was read all the same: no later run need read more of it (benandez on
-/// #3093).
+/// or whose list broke off, moved or contradicts itself; and not one left out because the run had
+/// no room left by then. One the room ran out in was read all the same: no later run need read more
+/// of it (benandez and CodeRabbit on #3093).
 #[test]
 fn each_book_says_whether_it_was_read_through() {
+    const NONE: List = (&[], true, None);
     let (batch, long) = (directory::GET_BATCH, directory::GET_BATCH + 3);
     // (What becomes of the second book, the room, and what is said of the two.)
     let cases = [
@@ -1631,8 +1634,21 @@ fn each_book_says_whether_it_was_read_through() {
         (SecondBook::Answers, long, [(true, long), (false, 0)]),
         (SecondBook::Answers, long + 1, [(true, long), (true, 1)]),
         (SecondBook::Refuses, usize::MAX, [(true, long), (false, 0)]),
-        (SecondBook::Empty, usize::MAX, [(true, long), (true, 0)]),
-        (SecondBook::Unsaid, usize::MAX, [(true, long), (false, 0)]),
+        // (Empty; and empty, but with more counted, or not said to be all.)
+        (SecondBook::Lists([(&[], true, Some(0)), NONE]), usize::MAX, [(true, long), (true, 0)]),
+        (SecondBook::Lists([(&[], true, Some(5)), NONE]), usize::MAX, [(true, long), (false, 0)]),
+        (SecondBook::Lists([(&[], false, None), NONE]), usize::MAX, [(true, long), (false, 0)]),
+        // (Two pages that meet, and a list never said to end that is as long as counted.)
+        (SecondBook::Lists([(&["b-1", "b-2"], false, Some(3)), (&["b-2", "b-3"], true, Some(3))]), usize::MAX, [(true, long), (true, 3)]),
+        (SecondBook::Lists([(&["b-1"], false, Some(1)), (&[], false, Some(1))]), usize::MAX, [(true, long), (true, 1)]),
+        // (One that breaks off, counts more or fewer than it brings, counts anew, has pages that
+        // don't meet, and names one again.)
+        (SecondBook::Lists([(&["b-1"], false, None), (&[], false, None)]), usize::MAX, [(true, long), (false, 1)]),
+        (SecondBook::Lists([(&["b-1", "b-2"], true, Some(3)), NONE]), usize::MAX, [(true, long), (false, 2)]),
+        (SecondBook::Lists([(&["b-1", "b-2"], true, Some(1)), NONE]), usize::MAX, [(true, long), (false, 2)]),
+        (SecondBook::Lists([(&["b-1", "b-2"], false, Some(3)), (&["b-2", "b-3"], true, Some(4))]), usize::MAX, [(true, long), (false, 3)]),
+        (SecondBook::Lists([(&["b-1", "b-2"], false, None), (&["b-3", "b-4"], true, None)]), usize::MAX, [(true, long), (false, 4)]),
+        (SecondBook::Lists([(&["b-1", "b-2"], false, None), (&["b-2", "b-1", "b-3"], true, None)]), usize::MAX, [(true, long), (false, 3)]),
     ];
     for (second, contacts, said) in cases {
         let client = calendar_client();
@@ -1900,7 +1916,7 @@ fn rows_past_the_raw_budget_leave_the_own_listing_incomplete() {
         rights: mailcraft_model::Rights::Edit,
     };
     let mut run = directory_run(&client, &RowsPastTheBudget);
-    let Some(Ok((ids, listed, _, unchecked))) = crate::standin::block_on(run.list_book_paged(&folder, None)) else {
+    let Some(Ok((ids, listed, _, unchecked, _))) = crate::standin::block_on(run.list_book_paged(&folder, None)) else {
         panic!("the book wasn't listed")
     };
     assert!(unchecked, "and that is all there is to say against it: the owner isn't told of missing contacts");
