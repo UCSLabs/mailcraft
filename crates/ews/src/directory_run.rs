@@ -1257,6 +1257,8 @@ impl<E: HttpExchange> Run<'_, E> {
         // the rest of the read came out - the server's word about these ids (#1270 review
         // round 21).)
         let gone: Vec<String> = missing;
+        // (Though some of those listed weren't read: a server that always refuses one, or answers
+        // with others, would else hold back a lost new contact for good.)
         let read = (ids.is_empty() && (listed || unchecked)) || (!gap && !(contacts.is_empty() && gone.is_empty()));
         let mut pending = None;
         if pages > 1 {
@@ -1384,9 +1386,9 @@ impl<E: HttpExchange> Run<'_, E> {
     /// requests, one of several only agrees with itself at the page seams (#1270 review). Then
     /// whether it is not whole only because it was too long to check all of it for a shift. Last,
     /// whether contacts the server has may have gone unnamed though the walk wasn't at its limit:
-    /// the listing broke off before its end, or moved between two pages (CodeRabbit on #3093). A
-    /// row that couldn't be read is no such gap, nor is a book longer than a run lists: every read
-    /// of it says the same.
+    /// the listing broke off before its end, moved between two pages or contradicts itself, on any
+    /// page (CodeRabbit on #3093). A row that couldn't be read is no such gap, nor is a book longer
+    /// than a run lists, in pages or in contacts: every read of it says the same.
     pub(crate) async fn list_book_paged(
         &mut self,
         folder: &FolderInfo,
@@ -1414,6 +1416,9 @@ impl<E: HttpExchange> Run<'_, E> {
         // (Whether the page before ended with an item nobody could name while the step back
         // overlapped it: the page after it can't be checked against anything (#1365 review).)
         let mut blind = false;
+        // (Whether any page was such a one: only the count can still say that nothing was passed
+        // over there.)
+        let mut unmet = false;
         // (Every row id the pages named, distribution lists included: its reappearance away from
         // the step back shows the listing moved even though a distribution list stands in no
         // contact list the walk keeps (#1270 review round 28).)
@@ -1427,7 +1432,6 @@ impl<E: HttpExchange> Run<'_, E> {
         // unreadable or different - the first page's word stands, and a clash says the listing
         // itself moved (#1270 review round 28).)
         let mut reported = Option::<u32>::None;
-        let mut totals_clash = false;
         for _ in 0..MAX_PAGES {
             let find = directory::FindContacts::new(folder.id.as_str(), offset, directory::MAX_PAGE);
             let find = match mailbox {
@@ -1439,7 +1443,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 Err(e) => {
                     // (The pages before a stop had said by then that the list isn't whole, or left the
                     // next one nothing to be checked against: still to be said (CodeRabbit on #3243).)
-                    self.stopped_with_hole = matches!(e, Asked::Stop(_)) && (capped || gap || blind || totals_clash);
+                    self.stopped_with_hole = matches!(e, Asked::Stop(_)) && (capped || gap || blind);
                     return Err(e);
                 }
             };
@@ -1455,7 +1459,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // that split its payload into two containers says so just as surely, and the parser
             // only marks the page it saw it on (#1270 review round 32, on every page
             // round 34).)
-            capped |= page.payload_missing;
+            gap |= page.payload_missing;
             // (The count the first page that said one reported is the one the end is held to:
             // a final page that says no total must not erase it, and two pages that say
             // different totals about one listing contradict each other as much as a page that
@@ -1463,7 +1467,7 @@ impl<E: HttpExchange> Run<'_, E> {
             if let Some(total) = page.total {
                 match reported {
                     None => reported = Some(total),
-                    Some(first) if first != total => totals_clash = true,
+                    Some(first) if first != total => gap = true,
                     _ => {}
                 }
             }
@@ -1471,6 +1475,7 @@ impl<E: HttpExchange> Run<'_, E> {
             // then, and the step back re-lists it - the page after leads with it, not with a
             // contact, and only the raw ids tell a steady listing from a shifted one.)
             capped |= blind;
+            unmet |= blind;
             gap |= back_to.as_ref().is_some_and(|last| page.first_listed.as_deref().is_none_or(|first| first != last));
             // (The id the page before ended with, kept for the row-by-row check below - `back_to`
             // goes on to carry this page's end for the next seam.)
@@ -1531,16 +1536,13 @@ impl<E: HttpExchange> Run<'_, E> {
                 // that says no total must not erase the one an earlier page gave (#1270 review,
                 // round 28). The count is of every item, distribution lists too (CodeRabbit on
                 // #3243).)
-                // (An empty page that isn't said to be the last broke the listing off, unless the
-                // walk had come as far as the count: a server that never says which is the last.)
-                let named = ids.len().max(raw_named.len());
-                gap |= (!page.last && reported != Some(offset))
-                    || page.payload_missing
-                    || totals_clash
-                    || reported.is_some_and(|total| {
-                        total > offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX))
-                            || total < u32::try_from(named).unwrap_or(u32::MAX)
-                    });
+                // (A page that couldn't be checked against the one before, as an empty one after a
+                // page of one can't, is made good only by a count of just as many as were walked. So
+                // a server that never says which page is the last still has its lists read through,
+                // and one that breaks off doesn't (CodeRabbit on #3093).)
+                let walked = offset.saturating_add(u32::try_from(page.listed).unwrap_or(u32::MAX));
+                gap |= unmet && reported != Some(walked);
+                gap |= reported.is_some_and(|total| total > walked || total < u32::try_from(ids.len().max(raw_named.len())).unwrap_or(u32::MAX));
                 listed = page.last && !capped && !gap && !page.total_invalid;
                 break;
             }

@@ -336,14 +336,14 @@ fn a_listing_that_was_not_whole_is_said_when_the_run_stops_at_its_next_page() {
     let (steady, nameless): (&[&str], &[&str]) = (&["a-0", "a-1", "a-2", "a-3", "a-4"], &["a-0", "", "a-2", "a-3", "a-4"]);
     let moved: &[&str] = &["a-0", "a-1", "a-2", "a-1", "a-3", "a-4", "a-5"];
     // (Its pages of three, and two of two; one with a contact nobody can name; one contact a page; its
-    // count changes; its second page names one of the first again.)
+    // count changes; its second page names one of the first again. "From" is the place a page starts at.)
     let cases = [
         (steady, 3, false, 1, 0),
         (steady, 2, false, 2, 0),
         (nameless, 3, false, 1, 1),
         (steady, 1, false, 1, 1),
         (steady, 2, true, 2, 1),
-        (moved, 3, false, 2, 1),
+        (moved, 3, false, 3, 1),
     ];
     for (lists, page, grows, from, said) in cases {
         let books = vec![("pf-a", lists.iter().map(|id| (*id).to_owned()).collect())];
