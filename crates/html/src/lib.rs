@@ -301,21 +301,6 @@ impl Span {
     pub fn linked(text: impl Into<String>, url: impl Into<Arc<str>>) -> Span {
         Span { text: text.into(), link: Some(url.into()), ..Span::default() }
     }
-
-    /// Whether two spans look the same, whatever their text.
-    pub fn same_format(&self, other: &Span) -> bool {
-        self.bold == other.bold
-            && self.weight == other.weight
-            && self.italic == other.italic
-            && self.underline == other.underline
-            && self.strike == other.strike
-            && self.code == other.code
-            && self.link == other.link
-            && self.bare == other.bare
-            && self.color == other.color
-            && self.background == other.background
-            && self.size == other.size
-    }
 }
 
 /// What stands in front of a list item.
@@ -898,10 +883,6 @@ mod tests {
             ..Block::new(BlockKind::ListItem { marker: Marker::Number(2), depth: 1 }, vec![Span::linked("x", "https://example.org")])
         };
         assert_eq!(b.text(), "x");
-        assert!(Span::plain("a").same_format(&Span::plain("b")));
-        assert!(!Span::plain("a").same_format(&Span::linked("a", "cid:x")));
-        assert!(!Span::plain("a").same_format(&Span { color: Some(Rgb(1, 2, 3)), ..Span::plain("a") }));
-        assert!(!Span::plain("a").same_format(&Span { size: Some(16), ..Span::plain("a") }));
     }
 
     #[test]

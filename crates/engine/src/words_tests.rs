@@ -64,7 +64,7 @@ fn filled(file: Option<PathBuf>) -> Index {
 }
 
 /// The message ids `index` finds for `query` (its words) in `fields`.
-fn found(index: &Index, query: &str, fields: u8) -> Vec<Id> {
+pub(super) fn found(index: &Index, query: &str, fields: u8) -> Vec<Id> {
     let bits = index.matching(&words::words(query), fields);
     let mut ids: Vec<Id> = index.ids().filter(|id| index.slot_of(*id).is_some_and(|s| bits.has(s))).collect();
     ids.sort_unstable();
@@ -119,7 +119,7 @@ fn a_body_kept_on_disk_has_the_fingerprint_it_has_in_memory() {
     lean.body.text.clear();
     lean.kept = Some(Box::new(mailcraft_model::KeptBody { text: Some(r), ..Default::default() }));
     assert_eq!(fingerprint(&lean), fingerprint(&m));
-    assert!(body_in_memory(&lean).is_none() && body_in_memory(&m).is_some());
+    assert!(body_on_disk(&lean) && !body_on_disk(&m));
     // Its reading failed and its text says so: still the file it is kept in.
     lean.kept.as_mut().unwrap().failed = true;
     lean.body.text = crate::store_placeholder().into();
@@ -1147,7 +1147,8 @@ fn the_index_reads_what_the_pane_shows_its_html_kept_on_disk_or_not() {
     let html = "<p>Lunch on Friday?</p>";
     m.body.html = Some(html.into());
     let doc = |text: &str| Doc::of(&m, text).words.into_iter().map(|(w, _)| w).collect::<Vec<_>>();
-    let shown = body_in_memory(&m).unwrap().into_owned();
+    assert!(!body_on_disk(&m));
+    let shown = body_text(&m, &|_| None);
     assert_eq!(shown, "Lunch on Friday?");
     let words = doc(&shown);
     assert!(words.contains(&"lunch".to_string()) && !words.contains(&"money".to_string()), "{words:?}");
@@ -1157,7 +1158,7 @@ fn the_index_reads_what_the_pane_shows_its_html_kept_on_disk_or_not() {
     lean.body.html = None;
     lean.kept = Some(Box::new(mailcraft_model::KeptBody { html: Some(r), ..Default::default() }));
     assert_eq!(fingerprint(&lean), fingerprint(&m));
-    assert!(body_in_memory(&lean).is_none() && body_on_disk(&lean));
+    assert!(body_on_disk(&lean));
     assert_eq!(body_text(&lean, &|asked| (*asked == r).then(|| html.as_bytes().to_vec())), "Lunch on Friday?");
     // HTML that can't be read leaves nothing to read, never the text part beside it.
     assert_eq!(body_text(&lean, &|_| None), "");
