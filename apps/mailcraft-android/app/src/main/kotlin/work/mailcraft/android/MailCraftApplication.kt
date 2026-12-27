@@ -120,19 +120,18 @@ class MailCraftApplication : Application() {
     }
 
     /**
-     * A new-mail notification's [button] ([NoticeActionReceiver]): [triage] made to [message] with the
+     * A new-mail notification's button ([NoticeActionReceiver]): [triage] made to [message] with the
      * one core, opened when no window has (waited for no longer than [NOTICE_CORE_WAIT_MS]), in turn
      * with the list's commands, and only while the message is still in the [folder] it was told of
      * in (the core looks and acts in one step: one deleted twice would be gone for good). The mailbox
      * is saved before the notification says it is done, so that the change outlives the process; the
      * next Send/Receive takes it to the server, as a change made in the list. The notification is
-     * not taken away (the shade would close with its last one): a short word takes its place, what
-     * was done or that nothing could be ([confirmMailNotice]). [finished] is called when it is over,
-     * or after [NOTICE_BUDGET_MS] at the latest (the system gives a receiver little time; what is
-     * under way then goes on while the process lasts).
+     * then taken away; when nothing could be done, a short word says so in its place
+     * ([confirmMailNotice]). [finished] is called when it is over, or after [NOTICE_BUDGET_MS] at the
+     * latest (the system gives a receiver little time; what is under way then goes on while the
+     * process lasts).
      */
     internal fun runNoticeButton(
-        button: NoticeButton,
         triage: Triage,
         message: ULong,
         folder: ULong,
@@ -155,8 +154,12 @@ class MailCraftApplication : Application() {
                 }
                 if (opened.hub.saveNow()) outcome = if (acted) NoticeOutcome.Done else NoticeOutcome.Moved
             } finally {
-                val said = noticeConfirmation(button, outcome, texts ?: EnglishTexts)
-                confirmMailNotice(applicationContext, message, said)
+                val said = noticeConfirmation(outcome, texts ?: EnglishTexts)
+                if (said == null) {
+                    cancelMailNotice(applicationContext, message)
+                } else {
+                    confirmMailNotice(applicationContext, message, said)
+                }
                 finish()
             }
         }
