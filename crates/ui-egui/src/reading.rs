@@ -351,9 +351,14 @@ fn keyed_scroll(app: &mut MailApp, ui: &mut Ui, place: Place) {
 pub(crate) fn unfetched_said(app: &MailApp, m: &Message) -> &'static str {
     if app.fetching.fetching(m.id) {
         tl!("Downloading the whole message…")
-    } else if app.jmap_refused.contains(&m.account) {
+    } else if app.jmap_refused.contains(&m.account)
+        || (app.shown_waits_for_sign_in(m.account) && app.session.sign_in_trouble(m.account, false).is_some())
+    {
         // Its server turned the account's sign-in down: nothing downloads until it is given again.
         tl!("The server turned down the sign-in for this account. Use Send/Receive to sign in again.")
+    } else if app.shown_waits_for_sign_in(m.account) {
+        // A password was just typed: the Send/Receive that tries it goes first (#2804).
+        tl!("Only the beginning of this message is here. The rest downloads with the next Send/Receive.")
     } else if app.session.driver.fetch.offline && !app.session.mailbox.within_window(m, app.session.now()) {
         // Older than its mail to keep offline (#143): only its headers and preview are kept here.
         tl!("Not connected: the rest of this message is on the server")

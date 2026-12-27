@@ -220,7 +220,7 @@ impl Core {
                     return Err(fail(lang, words("That account is gone.")));
                 };
                 if a.kind != AccountKind::Microsoft || a.is_shared() {
-                    return Err(fail(lang, words("Only a Microsoft account signs in on the phone for now.")));
+                    return Err(fail(lang, words("This account doesn't sign in on a page of its provider.")));
                 }
                 Ok(a.email.clone())
             })

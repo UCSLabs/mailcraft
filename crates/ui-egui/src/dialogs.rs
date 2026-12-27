@@ -3053,6 +3053,8 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
             };
             // Asked again because the Exchange server turned the last one down (#971).
             let turned_down = app.ews_turned_down(*account);
+            // Asked because a mail server turned the sign-in away without saying why (#2804).
+            let unclear = app.session.password_question(*account).map(|(_, no)| no.said.clone());
             let mut submit = false;
             let open = window(ctx, tl!("Sign In"), 380.0, |ui| {
                 if turned_down {
@@ -3062,6 +3064,12 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                         ))
                         .color(t.orange),
                     );
+                }
+                if let Some(said) = &unclear {
+                    ui.add(egui::Label::new(egui::RichText::new(said).color(t.orange)).wrap());
+                    ui.label(tl!(
+                        "The server didn't say that the password is wrong, so MailCraft keeps it. If you changed it, type the new one. If not, try again."
+                    ));
                 }
                 ui.label(crate::i18n::fmt(asked, &[("account", &who)]));
                 // (The room round its text that a field has by default.)
@@ -3073,13 +3081,18 @@ pub fn show(app: &mut MailApp, ctx: &egui::Context) {
                         .color(t.text_dim)
                         .size(11.0),
                 );
-                let (ok, cancel) = buttons(ui, tl!("Send/Receive"), !password.is_empty());
-                submit = ok || (enter && !password.is_empty());
+                let again = unclear.is_some() && password.is_empty();
+                let label = if again { tl!("Try Again") } else { tl!("Send/Receive") };
+                let ready = again || !password.is_empty();
+                let (ok, cancel) = buttons(ui, label, ready);
+                submit = ok || (enter && ready);
                 close |= cancel;
             });
             close |= !open;
             if submit {
-                let params = if *outgoing {
+                let params = if password.is_empty() {
+                    json!({"account": account})
+                } else if *outgoing {
                     json!({"account": account, "smtpPassword": password.as_str()})
                 } else {
                     json!({"account": account, "password": password.as_str()})

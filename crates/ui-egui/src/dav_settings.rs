@@ -551,6 +551,9 @@ pub(crate) fn status(app: &MailApp, a: &Account) -> Option<String> {
     });
     let contacts_missing = contacts == Some(&DavProblem::NotCalendarServer);
     let said = match trouble {
+        _ if app.dav_sign_in_waits().contains(&a.id) => {
+            tl!("Calendars and contacts wait until the mail server accepts the password they share with it.")
+        }
         None if contacts_missing => {
             tl!("No contacts were found at the contacts address: it may not be the address books' folder. Check it in Change….")
         }
