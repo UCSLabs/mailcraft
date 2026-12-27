@@ -6620,6 +6620,12 @@ msgid "Edit task"
 msgstr "Editar tarefa"
 
 #. interface
+#: crates/ui-egui/src/backstage.rs
+#, fuzzy
+msgid "Edit the original message in replies and forwards as part of my text"
+msgstr "Editar a mensaxe orixinal nas respostas e reenvíos como parte do meu texto"
+
+#. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
 msgid "Edit this rule"
@@ -7304,6 +7310,12 @@ msgstr "Aínda hai ao seu carón ficheiros dun cambio do seu cifrado:"
 #, fuzzy
 msgid "Files from a change of the mailbox's encryption are still beside it: see File › Info."
 msgstr "Aínda hai ao seu carón ficheiros dun cambio do cifrado da caixa de correo: vexa Ficheiro › Información."
+
+#. interface
+#: crates/ui-egui/src/attached_files.rs
+#, fuzzy
+msgid "Files in This Message"
+msgstr "Ficheiros nesta mensaxe"
 
 #. interface
 #: crates/ui-egui/src/reading.rs
@@ -10064,6 +10076,12 @@ msgstr "Mantenga MailCraft en ejecución para o correo e os lembretes ao pechar 
 #, fuzzy
 msgid "Keep Rule on Server"
 msgstr "Gardar a regra non servidor"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Keep Style"
+msgstr "Manter o estilo"
 
 #. interface
 #: crates/ui-egui/src/graph_switch.rs
@@ -14678,7 +14696,7 @@ msgid "Only you choose how this account signs, in the window"
 msgstr "Só vostede escolle como asina esta conta, na xanela"
 
 #. android, interface, ribbon
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt crates/ui-egui/src/attached_files.rs crates/ui-egui/src/attachment_open.rs crates/ui-egui/src/calendar_view.rs crates/ui-egui/src/compose.rs crates/ui-egui/src/dialogs.rs crates/ui-egui/src/mailbox_encryption.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/encrypted.rs crates/ui-egui/src/reading/select.rs crates/ui-egui/src/ribbon.rs crates/ui-egui/src/tasks_view.rs
 #, fuzzy
 msgid "Open"
 msgstr "Abrir"
@@ -14814,7 +14832,7 @@ msgid "Open Shared Calendar…"
 msgstr "Abrir calendario compartido…"
 
 #. interface
-#: crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
+#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reading/select.rs
 #, fuzzy
 msgid "Open With…"
 msgstr "Abrir con…"
@@ -15508,6 +15526,18 @@ msgstr "Pegue ou escriba o HTML da sinatura"
 #, fuzzy
 msgid "Paste takes no parameters: it puts what was copied or cut where a time is picked"
 msgstr "Pegar non admite parámetros: coloca o que se copiou ou cortou onde se escolla unha hora"
+
+#. command label
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "Pasted Look"
+msgstr "Aspecto do pegado"
+
+#. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Pasted text has a look of its own."
+msgstr "O texto pegado ten un aspecto propio."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -16698,6 +16728,12 @@ msgid "Remove Sign-ins"
 msgstr "Retirar inicios de sesión"
 
 #. interface
+#: crates/ui-egui/src/compose.rs
+#, fuzzy
+msgid "Remove Style"
+msgstr "Retirar estilo"
+
+#. interface
 #: crates/ui-egui/src/mailbox_encryption.rs
 #, fuzzy
 msgid "Remove Them"
@@ -17563,6 +17599,12 @@ msgstr "Gardar todos os ficheiros anexos"
 msgid "Save All Attachments…"
 msgstr "Gardar todos os ficheiros anexos…"
 
+#. interface
+#: crates/ui-egui/src/attached_files.rs
+#, fuzzy
+msgid "Save All Files in This Message…"
+msgstr "Gardar todos os ficheiros desta mensaxe…"
+
 #. ribbon, ribbon location
 #: crates/engine/src/cmd/file.rs crates/ui-egui/src/ribbon.rs
 #, fuzzy
@@ -17570,7 +17612,7 @@ msgid "Save As"
 msgstr "Gardar como"
 
 #. interface
-#: crates/ui-egui/src/opened_message.rs crates/ui-egui/src/reading.rs
+#: crates/ui-egui/src/attached_files.rs crates/ui-egui/src/opened_message.rs crates/ui-egui/src/reading.rs
 #, fuzzy
 msgid "Save As…"
 msgstr "Gardar como…"
@@ -21304,6 +21346,12 @@ msgid "The approval didn't go through."
 msgstr "A aprobación non se completó."
 
 #. interface
+#: crates/ui-egui/src/attached_files.rs
+#, fuzzy
+msgid "The attached message has no files"
+msgstr "A mensaxe anexa non ten ficheiros"
+
+#. interface
 #: crates/ui-egui/src/attachment_preview.rs
 #, fuzzy
 msgid "The attachment preview could not be opened."
@@ -22384,7 +22432,7 @@ msgid "The message for your administrator could not be made."
 msgstr "Non se puido crear a mensaxe para seu administrador."
 
 #. interface, what a command says
-#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/files.rs
+#: crates/engine/src/cmd/save_all.rs crates/ui-egui/src/attached_files.rs crates/ui-egui/src/files.rs
 #, fuzzy
 msgid "The message has more parts than MailCraft reads: some files may be missing."
 msgstr "A mensaxe ten máis partes das que MailCraft le: poden faltar algúns ficheiros."
@@ -27781,6 +27829,12 @@ msgid "a picture is at most {mb} MB"
 msgstr "unha imaxe ten como máximo {mb} MB"
 
 #. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "a picture of the original would be left out"
+msgstr "deixaríase fóra unha imaxe do orixinal"
+
+#. what a command says
 #: crates/engine/src/cmd/react.rs
 #, fuzzy
 msgid "a reaction can't be sent to a draft or to mail you wrote"
@@ -27923,12 +27977,6 @@ msgstr "un inicio de sesión co seu provedor de identidade só se usa cos propio
 #, fuzzy
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "un inicio de sesión co seu propio provedor de identidade é só para o correo, non para Microsoft Graph"
-
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "un inicio de sesión con {provider} só volve a través dun porto loopback"
 
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
@@ -28124,6 +28172,12 @@ msgstr "chegou o {date}"
 msgid "at most 200 messages can be forwarded together"
 msgstr "se poden reenviar como máximo 200 mensaxes xuntos"
 
+#. what a command says
+#: crates/engine/src/cmd/attached.rs
+#, fuzzy
+msgid "attachment {index} isn't an attached message"
+msgstr "o anexo {index} non é unha mensaxe anexa"
+
 #. interface
 #: crates/ui-egui/src/dialogs.rs
 #, fuzzy
@@ -28292,6 +28346,14 @@ msgstr "día"
 #, fuzzy
 msgid "delete it"
 msgstr "eliminalo"
+
+#. what a command says
+#: crates/engine/src/agent.rs
+#, fuzzy
+msgid "delete the folder {folder} and the {n} message in it and request a recoverable deletion on Exchange"
+msgid_plural "delete the folder {folder} and the {n} messages in it and request a recoverable deletion on Exchange"
+msgstr[0] "eliminar o cartafol {folder} e a {n} mensaxe que contén e solicitar unha eliminación recuperable en Exchange"
+msgstr[1] "eliminar o cartafol {folder} e as {n} mensaxes que contén e solicitar unha eliminación recuperable en Exchange"
 
 #. interface
 #: crates/ui-egui/src/compose_window.rs
@@ -28925,6 +28987,14 @@ msgstr "movelo a {folder}"
 msgid "move it to {folder} - {who}"
 msgstr "movelo a {folder} - {who}"
 
+#. what a command says
+#: crates/engine/src/agent.rs
+#, fuzzy
+msgid "move the folder {folder} and the {n} message in it to Deleted Items"
+msgid_plural "move the folder {folder} and the {n} messages in it to Deleted Items"
+msgstr[0] "mover o cartafol {folder} e a {n} mensaxe que contén a Elementos eliminados"
+msgstr[1] "mover o cartafol {folder} e as {n} mensaxes que contén a Elementos eliminados"
+
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
@@ -29184,7 +29254,7 @@ msgid "no message is being written"
 msgstr "non se está escribiendo ningunha mensaxe"
 
 #. what a command says
-#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/attached.rs crates/engine/src/cmd/calendar.rs crates/engine/src/cmd/calendar/invitation.rs crates/engine/src/cmd/check_again.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/file.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/item_from_message.rs crates/engine/src/cmd/mail.rs crates/engine/src/cmd/mail_source.rs crates/engine/src/cmd/mod.rs crates/engine/src/cmd/people.rs crates/engine/src/cmd/react.rs crates/engine/src/cmd/rules.rs crates/engine/src/cmd/save_all.rs crates/engine/src/cmd/save_picture.rs crates/engine/src/cmd/send_later.rs crates/engine/src/cmd/tasks.rs crates/engine/src/print.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "no message with id {id}"
 msgstr "non hai ningunha mensaxe co id. {id}"
@@ -29405,6 +29475,12 @@ msgstr "non hai nada que desfacer"
 msgid "nothing to undo in the message"
 msgstr "non hai nada que desfacer na mensaxe"
 
+#. why a command can't run
+#: crates/engine/src/cmd/format.rs
+#, fuzzy
+msgid "nothing was pasted with a look of its own"
+msgstr "non se pegou nada cun aspecto propio"
+
 #. interface
 #: crates/ui-egui/src/reminders.rs
 #, fuzzy
@@ -29524,6 +29600,14 @@ msgstr "owner"
 #, fuzzy
 msgid "past"
 msgstr "past"
+
+#. what a command says
+#: crates/engine/src/agent.rs
+#, fuzzy
+msgid "permanently delete the folder {folder} and the {n} message in it"
+msgid_plural "permanently delete the folder {folder} and the {n} messages in it"
+msgstr[0] "eliminar definitivamente o cartafol {folder} e a {n} mensaxe que contén"
+msgstr[1] "eliminar definitivamente o cartafol {folder} e as {n} mensaxes que contén"
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -30142,6 +30226,24 @@ msgid "the app's own code failed"
 msgstr "falló o código propio da aplicación"
 
 #. what a command says
+#: crates/engine/src/cmd/attached.rs crates/engine/src/cmd/save_all.rs
+#, fuzzy
+msgid "the attached message has no file {inner}"
+msgstr "a mensaxe anexa non ten o ficheiro {inner}"
+
+#. what a command says
+#: crates/engine/src/cmd/save_all.rs
+#, fuzzy
+msgid "the attached message has no files to save"
+msgstr "a mensaxe anexa non ten ficheiros que gardar"
+
+#. what a command says
+#: crates/engine/src/cmd/attached.rs
+#, fuzzy
+msgid "the attached message is larger than {mb} MB"
+msgstr "a mensaxe anexa ocupa máis de {mb} MB"
+
+#. what a command says
 #: crates/mobile/src/attachments.rs
 #, fuzzy
 msgid "the attachment could not be read"
@@ -30718,7 +30820,7 @@ msgid "the message has no HTML signature"
 msgstr "a mensaxe non ten sinatura HTML"
 
 #. what a command says
-#: crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/engine/src/session.rs
+#: crates/engine/src/cmd/attached.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/mail.rs crates/engine/src/session.rs
 #, fuzzy
 msgid "the message has no attachment {index}"
 msgstr "a mensaxe non ten o dato anexo {index}"
@@ -30747,8 +30849,8 @@ msgstr "a mensaxe non ten esa imaxe"
 msgid "the message has too many recipients"
 msgstr "a mensaxe ten demasiados destinatarios"
 
-#. why a command can't run
-#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs
+#. what a command says, why a command can't run
+#: crates/engine/src/cmd/format.rs crates/engine/src/cmd/picture.rs crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
 msgid "the message is plain text; switch it to HTML first"
 msgstr "a mensaxe é de texto sen formato; cámbielo primeiro a HTML"
@@ -30764,6 +30866,12 @@ msgstr "a mensaxe non está cifrada"
 #, fuzzy
 msgid "the message waits to be downloaded again from its server; an attachment can be removed once it has come"
 msgstr "a mensaxe agarda para ser descargada de novo do seu servidor; poderase eliminar un anexo cando chegue"
+
+#. what a command says
+#: crates/engine/src/cmd/quote_edit.rs
+#, fuzzy
+msgid "the message was already edited"
+msgstr "a mensaxe xa foi editada"
 
 #. what a command says
 #: crates/engine/src/cmd/compose.rs
@@ -31226,6 +31334,12 @@ msgstr "o servidor ofrece só cifrado máis antiguo (suites CBC) que MailCraft n
 #, fuzzy
 msgid "the server refused the connection"
 msgstr "o servidor rechazó a conexión"
+
+#. why a mail server couldn't be used
+#: crates/net/src/lib.rs
+#, fuzzy
+msgid "the server refused the {protocol} command {command}: {reason}"
+msgstr "o servidor rexeitou a orde {protocol} {command}: {reason}"
 
 #. why a mail server couldn't be used
 #: crates/proto/src/imap/mod.rs
@@ -34612,6 +34726,10 @@ msgstr "−Bin"
 #, fuzzy
 msgid "−Lines"
 msgstr "−Liñas"
+
+#, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "un inicio de sesión con {provider} só volve a través dun porto loopback"
 
 #, fuzzy
 #~ msgid "Marked as read"
