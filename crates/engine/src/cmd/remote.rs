@@ -936,8 +936,17 @@ pub(crate) fn writable(mailbox: &Mailbox, calendar: Id) -> Result<(), CmdError> 
 /// The row of `calendar` that something of `account` in it belongs to: a damaged file can leave
 /// two rows under one number, and then the account tells them apart. With no row of that account
 /// (and for a number asked for on its own, account 0, no row of the mailbox's own) it is the first.
+/// Where that account has a public folder's there as well, their order says nothing: its one
+/// ordinary row is meant, and the public folder's, which is only read, where it has several
+/// ([`super::public_folders::holds_on_mirror`], CodeRabbit on #3184).
 pub(crate) fn row_of(mailbox: &Mailbox, calendar: Id, account: Id) -> Option<&mailcraft_model::Calendar> {
-    mailbox.calendars.iter().find(|c| c.id == calendar && c.origin.account == account).or_else(|| mailbox.calendar(calendar))
+    let rows = || mailbox.calendars.iter().filter(|c| c.id == calendar && c.origin.account == account);
+    let mirror = rows().find(|c| super::public_folders::is_mirror_row(mailbox, c));
+    let mut ordinary = rows().filter(|c| !super::public_folders::is_mirror_row(mailbox, c));
+    match (ordinary.next(), mirror) {
+        (Some(_), Some(mirror)) if ordinary.next().is_some() => Some(mirror),
+        (ordinary, mirror) => ordinary.or(mirror).or_else(|| mailbox.calendar(calendar)),
+    }
 }
 
 /// The same, asked of a change to something in `calendar` that belongs to `account`: when an
@@ -1582,19 +1591,7 @@ pub(crate) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
     if mailbox.event(id).is_none() {
         return false;
     }
-    let any = mailbox.calendars.iter().find(|c| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed()).map(|c| c.id);
-    let own = match own_alone(mailbox) {
-        Some(own) => own,
-        None if mailbox.calendars.len() < MAX_CALENDARS => {
-            let (calendar, color) = (mailbox.alloc_id(), super::calendar::next_color(mailbox));
-            mailbox.calendars.push(Calendar { id: calendar, name: LOCAL_CALENDAR.into(), color, visible: true, ..Default::default() });
-            calendar
-        }
-        None => match any {
-            Some(any) => any,
-            None => return false,
-        },
-    };
+    let Some(own) = own_home(mailbox) else { return false };
     match mailbox.event_mut(id) {
         Ok(event) => {
             event.calendar = own;
@@ -1602,6 +1599,21 @@ pub(crate) fn keep_on_this_computer(mailbox: &mut Mailbox, id: Id) -> bool {
             true
         }
         Err(_) => false,
+    }
+}
+
+/// The calendar [`keep_on_this_computer`] keeps an event in, made when there is none; `None` when
+/// there is no room for one either.
+pub(crate) fn own_home(mailbox: &mut Mailbox) -> Option<Id> {
+    let any = mailbox.calendars.iter().find(|c| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed()).map(|c| c.id);
+    match own_alone(mailbox) {
+        Some(own) => Some(own),
+        None if mailbox.calendars.len() < MAX_CALENDARS => {
+            let (calendar, color) = (mailbox.alloc_id(), super::calendar::next_color(mailbox));
+            mailbox.calendars.push(Calendar { id: calendar, name: LOCAL_CALENDAR.into(), color, visible: true, ..Default::default() });
+            Some(calendar)
+        }
+        None => any,
     }
 }
 

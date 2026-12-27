@@ -1468,6 +1468,18 @@ fn move_to_account(s: &mut Session, v: &Value) -> CmdResult {
     };
     for id in ids {
         let Some(before) = s.mailbox.event(id).cloned() else { continue };
+        // (A server named it: an account's of the mailbox has it already, and made on another it would
+        // be there twice. Of no account that is known, it may well be the organisation's, beside a
+        // public folder's calendar that was closed since (CodeRabbit on #3184).)
+        if !(before.origin.id.is_empty() && before.origin.series.is_empty()) {
+            let why = if remote::keeper(&s.mailbox, &before.origin).is_some() {
+                "Its account's server has it already."
+            } else {
+                "It came from a server, and whose it is can't be told."
+            };
+            kept.push(json!({"id": id, "title": before.title, "why": why}));
+            continue;
+        }
         if twin(s, &before) {
             s.mailbox.remove_event(id)?;
             already += 1;

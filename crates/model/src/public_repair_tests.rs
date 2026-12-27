@@ -3688,3 +3688,41 @@ fn an_appointment_nobody_can_be_told_for_leaves_a_mirror_that_stands_alone() {
     assert!(kept.origin.is_local(), "it isn't taken for the renumbered account's: {:?}", kept.origin);
     assert!(mb.calendar(kept.calendar).is_some_and(|c| c.origin.is_local() && c.group != PUBLIC_GROUP), "in a calendar no pick closes");
 }
+
+/// The same swap with Ada's folder shown: a deletion of its copy, left at the number that is Bob's by
+/// now, would go up to his server once the folder is closed. It goes with the repair; his own
+/// deletion under that calendar number stays (CodeRabbit on #3184).
+#[test]
+fn a_shown_mirrors_deletion_is_not_left_to_the_account_that_took_its_number() {
+    use crate::Id;
+    use crate::remote::{EventChange, EventChangeKind};
+    const TOP: Id = 1 << 53;
+    let mut mb = Mailbox::default();
+    mb.folders.push(Folder { id: TOP, ..Default::default() });
+    let folder = PublicFolder { id: "pf-holidays".into(), name: "Public Holidays".into(), kind: PublicFolderKind::Calendar };
+    let ada = Account { id: TOP + 2, email: "ada@example.org".into(), kind: AccountKind::Exchange, ..Default::default() };
+    mb.accounts.push(Account { opened_public: vec![folder], ..ada });
+    mb.accounts.push(Account { id: TOP + 1, email: "bob@example.org".into(), kind: AccountKind::Exchange, ..Default::default() });
+    mb.calendars.push(Calendar {
+        id: 46,
+        name: "Public Holidays".into(),
+        group: PUBLIC_GROUP.into(),
+        origin: Origin { account: TOP + 2, id: "pf-holidays".into(), ..Default::default() },
+        ..Default::default()
+    });
+    let deletion = |account: Id, event: Id, remote: &str| EventChange {
+        account,
+        kind: EventChangeKind::Delete,
+        event,
+        remote: remote.into(),
+        base: Some(Box::new(Event { calendar: 46, origin: Origin { account, id: remote.into(), ..Default::default() }, ..Default::default() })),
+        ..Default::default()
+    };
+    mb.event_changes.push(deletion(TOP + 2, 800, "ev-ada"));
+    mb.event_changes.push(deletion(TOP + 1, 801, "ev-bob"));
+    mb.repair();
+    assert_eq!(mb.accounts.iter().map(|a| a.id).collect::<Vec<_>>(), [TOP + 1, TOP + 2], "the accounts swapped numbers");
+    assert!(mb.calendars.iter().any(|c| c.origin.id == "pf-holidays"), "the folder is shown");
+    let left: Vec<(Id, &str)> = mb.event_changes.iter().map(|c| (c.account, c.remote.as_str())).collect();
+    assert_eq!(left, [(TOP + 2, "ev-bob")]);
+}

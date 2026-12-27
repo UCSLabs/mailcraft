@@ -861,9 +861,26 @@ fn uploaded(_: &mut Session, _: &Value) -> CmdResult {
 
 /// Whether `e` belongs to another account's calendar than `account`'s of the same number: a damaged
 /// file can leave two under one, a public folder's mirror among them. What is in that one doesn't
-/// count when `account`'s goes, and it stays as it is.
+/// count when `account`'s goes, and it stays as it is. (A copy of a calendar on the web names no
+/// account, as what is made here names none: it is no calendar that could keep that, CodeRabbit on
+/// #3184.)
 fn in_another(mailbox: &mailcraft_model::Mailbox, e: &Event, account: Id) -> bool {
-    e.origin.account != account && mailbox.calendars.iter().any(|c| c.id == e.calendar && c.origin.account == e.origin.account)
+    e.origin.account != account
+        && mailbox
+            .calendars
+            .iter()
+            .any(|c| c.id == e.calendar && c.origin.account == e.origin.account && (c.origin.account != 0 || !c.is_subscribed()))
+}
+
+/// Take `events`, made here and on no server, out of a calendar whose number a copy of a calendar on
+/// the web has too: its next read would take them along (CodeRabbit on #3184).
+fn off_subscriptions(mailbox: &mut mailcraft_model::Mailbox, events: &[Id]) {
+    let copies: HashSet<Id> = mailbox.calendars.iter().filter(|c| c.is_subscribed()).map(|c| c.id).collect();
+    for id in events {
+        if mailbox.event(*id).is_some_and(|e| copies.contains(&e.calendar)) {
+            super::remote::keep_on_this_computer(mailbox, *id);
+        }
+    }
 }
 
 /// The account has no calendar server any more, or another one, or fewer homes: what it gave in
@@ -920,6 +937,7 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
         }
     }
     s.mailbox.event_changes.retain(|c| !(c.account == account && unsent.contains(&c.event)));
+    off_subscriptions(&mut s.mailbox, &unsent);
     // A calendar with something of the owner's left in it becomes the mailbox's own. And one
     // calendar of the mailbox's own always stays, for new events to go in (as `calendar.remove`
     // keeps one): a subscribed copy of a calendar on the web is not one.
@@ -1679,6 +1697,9 @@ fn take_listing(
                 let _ = s.mailbox.remove_event(event);
                 took.removed += 1;
             }
+            let unsent = |e: &&std::sync::Arc<Event>| ids.contains(&e.calendar) && e.origin.account == account && e.origin.id.is_empty();
+            let unsent: Vec<Id> = s.mailbox.events.values().filter(unsent).map(|e| e.id).collect();
+            off_subscriptions(&mut s.mailbox, &unsent);
             let here = |e: &&std::sync::Arc<Event>| ids.contains(&e.calendar) && !in_another(&s.mailbox, e, account);
             let in_use: HashSet<Id> = s.mailbox.events.values().filter(here).map(|e| e.calendar).collect();
             let the_one = |c: &mailcraft_model::Calendar| c.origin.account == account && c.origin.id == href;

@@ -7795,7 +7795,15 @@ impl Mailbox {
             // mirrors share under two owners stays undecided, and the change then follows its
             // own account (#1270 review).)
             let public_numbers: HashSet<Id> = public_cals.iter().map(|(id, _)| *id).collect();
-            for c in &mut self.event_changes {
+            // (A change of a public folder's own copy never goes up, as the folder is only read. Left
+            // at a number that is another account's by now, a deletion would be taken for that one's
+            // once the folder is closed, and asked of its server: such changes go here, where it can
+            // still be told whose they are (CodeRabbit on #3184). By their places in the list.)
+            let held: HashSet<Id> = self.accounts.iter().map(|a| a.id).collect();
+            let mut taken_over: HashSet<usize> = HashSet::new();
+            let ordinary_cals: HashSet<(Id, Id)> =
+                self.calendars.iter().filter(|c| c.group != crate::PUBLIC_GROUP).map(|c| (c.id, c.origin.account)).collect();
+            for (at, c) in self.event_changes.iter_mut().enumerate() {
                 // (A live event is evidence only for the change that names it: a repair that keyed
                 // events anew can leave an unrelated event under the id of an absent one a
                 // deletion still waits for, and the server's name for the event tells the two
@@ -7837,6 +7845,13 @@ impl Mailbox {
                     (None, None) => continue,
                 };
                 if public_cals.contains(&mirror) {
+                    // (An edit that may be of an ordinary calendar beside it isn't dropped without a
+                    // word: it is given up with one when it can't go.)
+                    let told = c.kind == crate::remote::EventChangeKind::Delete || !ordinary_cals.contains(&mirror);
+                    if told && owner_now(c.account) != c.account && held.contains(&c.account) {
+                        taken_over.insert(at);
+                        continue;
+                    }
                     left_at_old.insert((c.event, c.account, c.remote.clone()));
                     continue;
                 }
@@ -7854,6 +7869,8 @@ impl Mailbox {
                     c.copy_account = new;
                 }
             }
+            let mut places = 0usize..;
+            self.event_changes.retain(|_| places.next().is_none_or(|at| !taken_over.contains(&at)));
             // (The record that a sent appointment was seen names its account too: a queued move
             // waits for its copy's confirmation under that number, and a record left at the
             // abandoned one would let the original's deletion go before the wait is over

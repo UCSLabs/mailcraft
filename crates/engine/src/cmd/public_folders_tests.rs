@@ -6850,6 +6850,9 @@ fn the_trim_keeps_an_appointment_made_here() {
         let origin = Origin { account, id: "pf-ev".into(), ..Default::default() };
         let mine = then.add_event(Event { calendar: 5_010, title: "Dentist".into(), ..Default::default() }).unwrap();
         let theirs = then.add_event(Event { calendar: 5_010, title: "Fair".into(), origin, ..Default::default() }).unwrap();
+        // (Another account's, which that one's server has: it stays that account's.)
+        let origin = Origin { account: other, id: "ev-bo".into(), ..Default::default() };
+        let bos = then.add_event(Event { calendar: 5_010, title: "Review".into(), origin, ..Default::default() }).unwrap();
         while then.calendars.len() < crate::cmd::remote::MAX_CALENDARS {
             let id = 10_000 + then.calendars.len() as u64;
             then.calendars.push(Calendar { id, origin: Origin { account, id: format!("fill-{id}"), ..Default::default() }, ..Default::default() });
@@ -6871,6 +6874,8 @@ fn the_trim_keeps_an_appointment_made_here() {
         assert_eq!(kept.calendar, if own { 900 } else { 5_010 }, "own: {own}");
         assert_eq!(back.calendars.iter().any(|c| c.id == 5_010), !own, "own: {own}");
         assert_eq!(back.event(theirs).is_some(), !own, "the folder's own copy goes with the mirror, own: {own}");
+        let kept = back.event(bos).expect("another account's appointment stands");
+        assert_eq!((kept.calendar, kept.origin.account), (if own { 900 } else { 5_010 }, other), "own: {own}");
         assert_eq!(back.event_changes.iter().map(|c| c.event).collect::<Vec<_>>(), [998], "own: {own}");
         let (again, _) = crate::undo::keep_in_step(back.clone(), &crate::undo::Touched::default(), &back, mailcraft_i18n::Lang::English);
         assert!(again.event(mine).is_some(), "after another undo, own: {own}, subscribed: {subscribed}");
@@ -6918,4 +6923,118 @@ fn a_mirrors_copy_answers_for_no_deletion_under_a_number_shared_with_another_acc
         crate::cmd::remote::settle_changes(&mut s);
         assert_eq!(!s.mailbox.event_changes.is_empty(), stays, "{ordinary} calendar under the number");
     }
+}
+
+/// A mailbox whose one public calendar, number 46, is shown for the first of two Exchange server
+/// accounts: the session, that account and the other.
+fn one_mirror_two_accounts() -> (Session, u64, u64) {
+    let (mut s, account) = session();
+    let other = json!({"email": "ben@example.net", "kind": "exchange", "ews": {"url": "https://exchange.example.net/EWS/Exchange.asmx"}});
+    let other = s.run("account.add", &other).unwrap()["id"].as_u64().unwrap();
+    let folder = PublicFolder { id: "pf-cal".into(), name: "Team days".into(), kind: PublicFolderKind::Calendar };
+    s.mailbox.account_mut(account).unwrap().opened_public.push(folder);
+    s.mailbox.calendars.push(Calendar {
+        id: 46,
+        name: "Team days".into(),
+        group: mailcraft_model::PUBLIC_GROUP.into(),
+        rights: Rights::Read,
+        origin: Origin { account, id: "pf-cal".into(), ..Default::default() },
+        ..Default::default()
+    });
+    (s, account, other)
+}
+
+/// Another account's appointment its server has, left on a closing folder's calendar by a damaged
+/// file: it and the change that waits for it are that account's still, and the change goes up. One
+/// of an account that is gone goes with the folder (CodeRabbit on #3184).
+#[test]
+fn closing_a_mirror_keeps_another_accounts_edited_appointment() {
+    for (beside_a_copy, main_of_other) in [(false, true), (false, false), (true, true)] {
+        kept_as_another_accounts(beside_a_copy, main_of_other);
+    }
+}
+
+/// `beside_a_copy`: a copy of a calendar on the web has the number too. `main_of_other`: the calendar
+/// things here can be moved to is that account's, or the closed folder's account's.
+fn kept_as_another_accounts(beside_a_copy: bool, main_of_other: bool) {
+    use mailcraft_model::Event;
+    use mailcraft_model::remote::{EventChange, EventChangeKind};
+    let (mut s, account, other) = one_mirror_two_accounts();
+    let main = Origin { account: if main_of_other { other } else { account }, ..Default::default() };
+    s.mailbox.calendars.push(Calendar { id: 47, name: "Calendar".into(), origin: main, rights: Rights::Edit, ..Default::default() });
+    let of = |owner: u64, title: &str| Event {
+        calendar: 46,
+        title: title.into(),
+        origin: Origin { account: owner, id: "ev-1".into(), change_key: "CK1".into(), ..Default::default() },
+        ..Default::default()
+    };
+    let edited = s.mailbox.add_event(of(other, "Review, moved")).unwrap();
+    let nobodys = s.mailbox.add_event(of(77, "Fair")).unwrap();
+    let base = Some(Box::new(Event { id: edited, ..of(other, "Review") }));
+    let kind = EventChangeKind::Update;
+    s.mailbox.event_changes.push(EventChange { account: other, kind, event: edited, remote: "ev-1".into(), base, ..Default::default() });
+    if beside_a_copy {
+        s.mailbox.calendars.push(Calendar { id: 46, name: "Web".into(), subscription: Some(Default::default()), ..Default::default() });
+    }
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-cal"})).unwrap();
+    let kept = s.mailbox.event(edited).expect("it is the other account's");
+    assert_eq!((kept.origin.account, kept.origin.id.as_str()), (other, "ev-1"));
+    let there = s.mailbox.calendar(kept.calendar).unwrap();
+    assert!(there.origin.is_local() && !there.is_subscribed(), "in a calendar that is there");
+    let up = |s: &Session| {
+        let up = crate::cmd::remote::event_upload(s, other).unwrap();
+        up.ops.iter().map(|op| (op.kind, op.remote.clone())).collect::<Vec<_>>()
+    };
+    assert_eq!(up(&s), [(kind, "ev-1".to_owned())], "its edit goes up");
+    // (And it isn't moved to an account's calendar: that one's server has it.)
+    let said = s.run("calendar.moveToAccount", &json!({})).unwrap();
+    assert_eq!((said["moved"].as_u64(), said["already"].as_u64()), (Some(0), Some(0)), "{said}");
+    assert!(s.mailbox.event(edited).is_some_and(|e| e.origin.account == other));
+    assert_eq!(up(&s), [(kind, "ev-1".to_owned())], "nor does its edit go");
+    assert!(s.mailbox.event(nobodys).is_none_or(|e| e.calendar != 46));
+}
+
+/// An appointment a server named with no account said, beside a public folder's calendar and one of
+/// the mailbox's own under one number: closing the folder leaves it, as it may be either's, and it
+/// is not sent up as the owner's afterwards (CodeRabbit on #3184).
+#[test]
+fn what_may_have_been_a_closed_folders_is_not_moved_to_the_accounts_calendar() {
+    use mailcraft_model::Event;
+    let (mut s, account, _) = one_mirror_two_accounts();
+    s.mailbox.calendars.push(Calendar { id: 46, name: "Mine".into(), ..Default::default() });
+    let main = Origin { account, id: String::new(), ..Default::default() };
+    s.mailbox.calendars.push(Calendar { id: 47, name: "Calendar".into(), origin: main, rights: Rights::Edit, ..Default::default() });
+    let mut add = |title: &str, id: &str| {
+        let origin = Origin { id: id.into(), ..Default::default() };
+        s.mailbox.add_event(Event { calendar: 46, title: title.into(), start: 1_000, end: 2_000, origin, ..Default::default() }).unwrap()
+    };
+    let (unsure, mine) = (add("Fair", "pf-ev"), add("Dentist", ""));
+    s.run("publicFolders.close", &json!({"account": account, "id": "pf-cal"})).unwrap();
+    let said = s.run("calendar.moveToAccount", &json!({"calendar": 46})).unwrap();
+    assert_eq!((said["moved"].as_u64(), said["kept"][0]["id"].as_u64()), (Some(1), Some(unsure)), "{said}");
+    assert_eq!(s.mailbox.event(unsure).map(|e| e.calendar), Some(46));
+    assert_eq!(s.mailbox.event_changes.iter().map(|c| c.event).collect::<Vec<_>>(), [mine]);
+}
+
+/// An ordinary calendar and a public folder's of one account under one number: what is in it is
+/// judged by the ordinary one, whichever comes first. With two ordinary ones it can't be told, and
+/// a number only the folder has stays read only (CodeRabbit on #3184).
+#[test]
+fn an_ordinary_calendar_decides_beside_a_mirror_of_its_own_account_in_either_order() {
+    let (mut s, account, _) = one_mirror_two_accounts();
+    let writable = |s: &Session| crate::cmd::remote::writable_of(&s.mailbox, 46, account).is_ok();
+    assert!(!writable(&s), "the folder's alone");
+    let work = |id: &str| Calendar {
+        id: 46,
+        name: id.into(),
+        origin: Origin { account, id: id.into(), ..Default::default() },
+        rights: Rights::Edit,
+        ..Default::default()
+    };
+    s.mailbox.calendars.push(work("own-work"));
+    assert!(writable(&s), "the folder's first");
+    s.mailbox.calendars.reverse();
+    assert!(writable(&s), "the ordinary one first");
+    s.mailbox.calendars.push(work("own-other"));
+    assert!(!writable(&s), "two ordinary ones");
 }

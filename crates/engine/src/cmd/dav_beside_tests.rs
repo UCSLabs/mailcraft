@@ -644,3 +644,45 @@ fn no_other_server_is_told_of_a_contacts_servers_address_books() {
     assert!(s.mailbox.contact_folders.iter().all(|f| !f.remote.contains("://")));
     assert!(super::contacts_remote::contact_upload(&s, id).unwrap().ops.is_empty());
 }
+
+/// An appointment made here and not sent yet, in a calendar server's calendar whose number a copy of
+/// a calendar on the web has too (a damaged file): when the server goes, it stays in a calendar of the
+/// mailbox's own, not under the copy's number alone (CodeRabbit on #3184).
+#[test]
+fn an_unsent_appointment_is_not_left_to_a_subscription_when_the_calendar_server_goes() {
+    let (mut s, id) = session(AccountKind::Exchange);
+    let number = s.mailbox.calendars.iter().find(|c| c.origin.id.starts_with(COLLECTION)).unwrap().id;
+    s.mailbox.calendars.push(Calendar { id: number, name: "Web".into(), subscription: Some(Default::default()), ..Default::default() });
+    let origin = mailcraft_model::Origin { account: id, ..Default::default() };
+    let unsent = s.mailbox.add_event(Event { calendar: number, title: "Trip".into(), origin, ..Default::default() }).unwrap();
+    s.run("account.davOff", &json!({"id": id})).unwrap();
+    let kept = s.mailbox.event(unsent).expect("what was made here stays").calendar;
+    let own = |c: &Calendar| c.id == kept && c.origin.is_local();
+    assert!(s.mailbox.calendars.iter().any(own), "in one of the mailbox's own: {:?}", s.mailbox.calendars);
+    assert!(!s.mailbox.calendars.iter().any(|c| c.id == kept && c.is_subscribed()), "whose number is its alone");
+}
+
+/// So too when the server no longer lists the calendar, and with no room for another calendar it stays
+/// in that one, which is the mailbox's own then.
+#[test]
+fn an_unsent_appointment_of_a_calendar_gone_from_the_server_is_not_left_to_a_subscription() {
+    for full in [false, true] {
+        let (mut s, id) = session(AccountKind::Exchange);
+        let number = s.mailbox.calendars.iter().find(|c| c.origin.id.starts_with(COLLECTION)).unwrap().id;
+        s.mailbox.calendars.push(Calendar { id: number, name: "Web".into(), subscription: Some(Default::default()), ..Default::default() });
+        if full {
+            s.mailbox.calendars.retain(|c| c.id != 900);
+            while s.mailbox.calendars.len() < remote::MAX_CALENDARS {
+                let id = 10_000 + s.mailbox.calendars.len() as Id;
+                s.mailbox.calendars.push(Calendar { id, subscription: Some(Default::default()), ..Default::default() });
+            }
+        }
+        let origin = mailcraft_model::Origin { account: id, ..Default::default() };
+        let unsent = s.mailbox.add_event(Event { calendar: number, title: "Trip".into(), origin, ..Default::default() }).unwrap();
+        apply(&mut s, id, Some(mailcraft_model::DavListing { complete: true, ..Default::default() }), Vec::new());
+        assert_eq!(of_dav(&s).0, 0, "full: {full}: the calendar is the server's no longer");
+        let kept = s.mailbox.event(unsent).expect("what was made here stays").calendar;
+        assert!(s.mailbox.calendars.iter().any(|c| c.id == kept && c.origin.is_local() && !c.is_subscribed()), "full: {full}");
+        assert_eq!(s.mailbox.calendars.iter().any(|c| c.id == kept && c.is_subscribed()), full, "full: {full}");
+    }
+}
