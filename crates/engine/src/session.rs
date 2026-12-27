@@ -1017,6 +1017,10 @@ pub struct Compose {
     /// is closed. Never read from a file: only [`Session::run`] sets it.
     #[serde(skip)]
     pub owner_changed: bool,
+    /// An agent or a script started this message (#1584). Save Draft keeps that on the draft, so
+    /// opening it later still leaves the original. Never read from a file.
+    #[serde(skip)]
+    pub agent_started: bool,
     /// It is in Drafts only because it was saved in the background (`compose.saveDraft` with
     /// `background`) and wasn't a draft when it was opened (#286): closing it with `discard`
     /// (Don't Save) takes that copy out of Drafts again. A draft opened from Drafts never is.
@@ -1197,6 +1201,8 @@ pub struct Prefs {
     pub default_reminder: Option<u32>,
     /// Put the original message under a reply.
     pub quote_on_reply: bool,
+    /// Put a reply's or forward's HTML original straight into the body as editable text.
+    pub edit_original: bool,
     /// Typing `* `, `- `, `1. ` or `1) ` at the start of a paragraph of an HTML message starts a
     /// list (#973; `compose.type` with `autoList`, which only the keyboard sends).
     pub auto_lists: bool,
@@ -1327,6 +1333,7 @@ impl Default for Prefs {
             read_delay: 0,
             default_reminder: Some(15),
             quote_on_reply: true,
+            edit_original: false,
             auto_lists: true,
             auto_capitalize: true,
             preview_lines: 1,
@@ -1654,6 +1661,18 @@ pub struct Session {
     /// Who the owner sent mail to, as of the revision, opening and message count it was counted
     /// at (`cmd::compose::suggest`, #1803). In memory only.
     pub(crate) send_counts: std::sync::Mutex<Option<((u64, u64, usize), std::sync::Arc<crate::cmd::compose::SendCounts>)>>,
+    /// Where each Exchange server account's calendars were read up to, by the version of the
+    /// mailbox they were read into (its opening, and the undo or redo that put it in place:
+    /// [`Session::openings`], [`Session::restored`]) and the account's address
+    /// (`cmd::ews_directory`, #2594): a calendar the server says nothing changed in since isn't
+    /// read again. In memory only.
+    pub(crate) ews_calendar_states: HashMap<Id, ((u64, u64), String, Vec<mailcraft_model::sync::EwsCalendarState>)>,
+    /// Where each Exchange server was when last asked about an account's calendars and contacts
+    /// folders (`cmd::ews_directory`, #2594). In memory only.
+    pub(crate) ews_places: HashMap<Id, crate::cmd::ews_directory::Places>,
+    /// What the walks that count the changes waiting to go to each account's server found, chunk by
+    /// chunk of the messages (`cmd::graph_up::message_changes`, #2594). In memory only.
+    pub(crate) walk_memo: crate::cmd::graph_up::WalkMemo,
     /// The current message being written, if one is open: the one a command acts on when it names
     /// none (#286), shown in the reading pane.
     pub compose: Option<Compose>,
@@ -1755,6 +1774,10 @@ pub struct Session {
     /// Set while a command an agent asked for runs (with what the owner allowed it): what the
     /// command did is checked against that ([`crate::agent`]), and undone when it oversteps.
     pub agent: Option<Vec<crate::agent::Class>>,
+    /// A script is running commands (the CLI). A compose opened then is marked as started by an
+    /// agent or a script, so opening the draft later leaves the original (#1584). Never saved.
+    /// Not an agent: the CLI still runs as the owner, without an agent's allow list.
+    pub scripted: bool,
     /// The appointments, contacts and tasks the owner is changing in the window and hasn't saved,
     /// set by the window while an agent's command runs: a command that takes one away is undone,
     /// as the owner wasn't asked about it (#494). Never saved.
@@ -2166,6 +2189,9 @@ impl Session {
             dav_wanted: std::sync::Mutex::default(),
             told_held: std::sync::Mutex::default(),
             send_counts: std::sync::Mutex::default(),
+            ews_calendar_states: HashMap::new(),
+            ews_places: HashMap::new(),
+            walk_memo: Default::default(),
             compose: None,
             composing: Vec::new(),
             compose_seq: 0,
@@ -2200,6 +2226,7 @@ impl Session {
             jmap_read: Default::default(),
             jmap_calendars_read: Default::default(),
             agent: None,
+            scripted: false,
             owner_changing: Vec::new(),
             only_shown: None,
             saving: Saving::Asked,
@@ -4409,11 +4436,6 @@ impl Session {
         self.resident_bytes
     }
 
-    /// Bring everything of message `id` into memory ([`Session::load_where`]).
-    pub fn load_message(&mut self, id: Id) -> Result<bool, CmdError> {
-        self.load_where(id, |_| true)
-    }
-
     /// Bring in what showing message `id` needs: its body, the pictures its HTML shows in place
     /// (`cid:`), and any calendar part (an invitation's bar reads it). Other attachments wait
     /// until they are opened or saved. What fails is said once: the message isn't asked for again
@@ -4560,18 +4582,6 @@ impl Session {
             return self.sel.messages.clone();
         }
         let rows = self.rows();
-        self.acting_on_in(&rows)
-    }
-
-    /// [`Session::acting_on`] for a caller that can't fill the list's cache, such as the question
-    /// put to the owner about an agent's Delete or Move: what it would take now.
-    pub fn acting_on_now(&self) -> Vec<Id> {
-        if !self.rows_take_more() {
-            return self.sel.messages.clone();
-        }
-        // (The window's while they stand, with what its search found of bodies on disk; else built
-        // now, a search within its budget.)
-        let rows = self.rows_standing().map_or_else(|| Arc::new(crate::list::rows(self)), |(rows, _)| rows);
         self.acting_on_in(&rows)
     }
 
@@ -4761,7 +4771,8 @@ impl Session {
         self.reading().and_then(|id| self.mailbox.message(id))
     }
 
-    /// [`Session::acting_on`], with the list's `rows`.
+    /// [`Session::acting_on`], with the list's `rows`: also for a caller that can't fill the list's
+    /// cache, such as the question put to the owner about a Delete.
     pub fn acting_on_in(&self, rows: &[Row]) -> Vec<Id> {
         let whole: HashSet<Id> = self.sel.whole.iter().copied().collect();
         let hidden = self.hidden_in(rows);
@@ -5663,20 +5674,11 @@ impl Session {
             .collect()
     }
 
-    /// Whether undoing the last step (or redoing, `redo`) would take a message away: a copy or an
-    /// import undone, a permanent delete redone (#473), as `mail.delete` asks for the ones it
-    /// deletes for good. It runs the merge the undo itself runs, on a copy of the mailbox (O(n)),
-    /// and compares the message ids after: a key difference with the step's mailbox alone is not
-    /// enough, since the merge keeps mail that came down since and can drop one that both have.
-    /// A server account's copy goes to Deleted Items instead, which is not a removal; a copy
-    /// not yet made on the server is dropped, so that asks (fails closed).
-    pub fn undo_takes_mail(&self, redo: bool) -> bool {
-        !self.undo_taken(redo).is_empty()
-    }
-
-    /// The messages that undoing the last step (or redoing, `redo`) would take away, drafts
-    /// among them, as [`Session::undo_takes_mail`] finds them: for the owner's question, which
-    /// names them.
+    /// The messages that undoing the last step (or redoing, `redo`) would take away, drafts among
+    /// them: for the owner's question, which names them. A copy or an import undone, a permanent
+    /// delete redone (#473), as `mail.delete` asks for the ones it deletes for good. A server
+    /// account's copy goes to Deleted Items instead, which is not a removal; a copy not yet made on
+    /// the server is dropped, so that asks (fails closed).
     pub fn undo_taken(&self, redo: bool) -> Vec<Id> {
         self.undo_takes(redo).0
     }
@@ -5685,7 +5687,9 @@ impl Session {
     /// among them, and the contacts, events, tasks, calendars and categories, each of those
     /// named by its kind and id (a category by its name). Read off the mailbox the undo itself
     /// makes, by the merge it runs (on a copy, O(n), once for both), from the mailbox it runs on
-    /// (`Session::as_run_finds`: the zone settled, #1674).
+    /// (`Session::as_run_finds`: the zone settled, #1674). A key difference with the step's mailbox
+    /// alone is not enough, since the merge keeps mail that came down since and can drop one that
+    /// both have.
     pub fn undo_takes(&self, redo: bool) -> (Vec<Id>, Vec<String>) {
         let Some(step) = (if redo { self.redo.last() } else { self.history.last() }) else { return (Vec::new(), Vec::new()) };
         let ahead = self.as_run_finds();
@@ -5714,7 +5718,7 @@ impl Session {
     /// The categories that undoing (`redo`: redoing) would have a job delete on their account's
     /// server (#661), which nothing had to be deleted there before: known there, and off the list
     /// here, kept here alone or written in other letters after it. Worked out as the undo would, on a copy, as for
-    /// [`Session::undo_takes_mail`].
+    /// [`Session::undo_takes`].
     pub fn undo_deletes_categories(&self, redo: bool) -> Vec<String> {
         self.undo_category_deletes(redo).into_iter().map(|(_, name)| name).collect()
     }
@@ -5980,14 +5984,8 @@ impl Session {
         crate::agent::undo_rules_onto_named(self, &step.mailbox)
     }
 
-    /// Whether undoing the last step (or redoing, `redo`) would take away contacts, events, tasks,
-    /// calendars or categories made since: things that go for good (they don't go to Deleted
-    /// Items) and that the mailbox the undo makes lacks.
-    pub fn undo_removes_items(&self, redo: bool) -> bool {
-        !self.undo_removed_items(redo).is_empty()
-    }
-
-    /// The contacts and the like of [`Session::undo_takes`].
+    /// The contacts and the like of [`Session::undo_takes`]: things that go for good (they don't go
+    /// to Deleted Items) and that the mailbox the undo makes lacks.
     pub fn undo_removed_items(&self, redo: bool) -> Vec<String> {
         self.undo_takes(redo).1
     }

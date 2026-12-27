@@ -902,6 +902,8 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
     };
     let body = if quoting && quote.is_none() { quoted(s, &m, shown_by) } else { String::new() };
     let sig = chosen_signature(s, m.account, &from, None, true);
+    // Follow the original as read, except that replies keep the chosen HTML signature's formatting.
+    let html = shown.is_some() || (mode != ComposeMode::Forward && sig.as_ref().and_then(Signature::html).is_some());
     // A line to write on, a blank one, then the signature above the original.
     let body = if sig.is_some() { format!("\n{}", body.strip_prefix('\n').unwrap_or(&body)) } else { body };
     if mode == ComposeMode::Forward && quote.is_none() {
@@ -917,8 +919,7 @@ fn respond(s: &mut Session, v: &Value, mode: ComposeMode) -> CmdResult {
         cc: format_list(&cc),
         subject: prefixed(if mode == ComposeMode::Forward { "FW" } else { "RE" }, &m.subject),
         body: RichBody::from_plain(&body),
-        // A reply is written the way the original was read: HTML to HTML, plain text to plain text.
-        format: if shown.is_some() { BodyFormat::Html } else { BodyFormat::Plain },
+        format: if html { BodyFormat::Html } else { BodyFormat::Plain },
         quote,
         attachments,
         in_reply_to: if mode == ComposeMode::Forward { String::new() } else { m.message_id.clone() },
@@ -1631,6 +1632,7 @@ fn reopened(s: &Session, m: &Message) -> Result<Compose, CmdError> {
         send_at: m.send_at,
         in_reply_to: m.in_reply_to.clone(),
         references: m.references.clone(),
+        agent_started: m.agent_started,
         ..Default::default()
     })
 }
@@ -2690,6 +2692,8 @@ fn save_draft(s: &mut Session, _: &Value) -> CmdResult {
     let old = c.draft.and_then(|d| s.loaded_message(d).ok().map(|m| Message::clone(&m)).or_else(|| s.mailbox.message(d).cloned()));
     let mut m = build_as(s, &c, false, old.as_ref().map(|o| o.message_id.as_str()).filter(|id| !id.is_empty()))?;
     m.draft = true;
+    // An agent or a script started it: opening the draft later still leaves the original (#1584).
+    m.agent_started = c.agent_started || old.as_ref().is_some_and(|o| o.agent_started);
     // A draft is editable state, not the outgoing plain-text representation. Keep its pictures
     // and positions without changing the format chosen by the owner. Send always uses build_as
     // with the original Compose, so draft-only pictures never leak into a plain-text send.
