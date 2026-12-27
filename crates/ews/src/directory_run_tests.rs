@@ -1677,8 +1677,9 @@ fn each_book_says_whether_it_was_read_through() {
 }
 
 /// A book longer than a run's pages is read through as far as a run ever reads it, but not when
-/// one of its pages had contradicted another by then, or came in two parts of which only one is
-/// read: the next read may do better (CodeRabbit on #3093).
+/// one of its pages had contradicted another by then, they had brought more than are counted, or
+/// one came in two parts of which only one is read: the next read may do better (CodeRabbit on
+/// #3093).
 #[test]
 fn a_list_without_an_end_is_read_through_unless_it_contradicts_itself() {
     struct Endless(&'static str);
@@ -1692,7 +1693,11 @@ fn a_list_without_an_end_is_read_through_unless_it_contradicts_itself() {
             }
             let from: u32 = body.split(r#"Offset=""#).nth(1).and_then(|rest| rest.split('"').next()).and_then(|n| n.parse().ok()).unwrap_or(0);
             let rows: String = (from..from + 2).map(|n| format!(r#"<t:Contact><t:ItemId Id="a-{n}" ChangeKey="k"/></t:Contact>"#)).collect();
-            let total = if from == 3 && self.0 == "count" { 9_001 } else { 9_000 };
+            let total = match self.0 {
+                "count" if from == 3 => 9_001,
+                "fewer" => 100,
+                _ => 9_000,
+            };
             let mut page = find_ok_total(&rows, false, total);
             if from == 3 && self.0 == "split" {
                 page = page.replace("</t:Items>", r#"</t:Items><t:Items><t:Contact><t:ItemId Id="lost" ChangeKey="k"/></t:Contact></t:Items>"#);
@@ -1700,7 +1705,7 @@ fn a_list_without_an_end_is_read_through_unless_it_contradicts_itself() {
             Ok(crate::http::HttpResponse::new(200, page.into_bytes()))
         }
     }
-    for (fault, through) in [("", true), ("count", false), ("split", false)] {
+    for (fault, through) in [("", true), ("count", false), ("fewer", false), ("split", false)] {
         let book = read_the_book(&Endless(fault), None, 0);
         assert!(!book.complete && !book.contacts.is_empty());
         assert_eq!(book.through, through, "{fault}");
