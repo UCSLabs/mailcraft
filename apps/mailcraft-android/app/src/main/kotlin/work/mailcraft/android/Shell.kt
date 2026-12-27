@@ -109,14 +109,23 @@ internal class ShellData(
     val compose: ComposeUi = ComposeUi(),
     /** A line to say once (a message queued, a draft kept). */
     val snack: String? = null,
+    val unified: UnifiedFolder? = null,
 )
 
 /** Whether the mailbox's outline (its accounts and folders) has been read, and how that went. */
 internal enum class OutlineStatus { Loading, Failed, Ready }
 
 /** The list the Mail tab shows: an outline read with no folder to show has no list to wait for. */
-internal fun shownMail(outlineRead: Boolean, folder: FolderItem?, ui: MailListUi): MailListUi =
-    if (outlineRead && folder == null) ui.copy(load = LoadState.Failed) else ui
+internal fun shownMail(
+    outlineRead: Boolean,
+    folder: FolderItem?,
+    ui: MailListUi,
+    current: MailQuery? = null,
+): MailListUi = when {
+    outlineRead && folder == null && current?.unified == null -> ui.copy(load = LoadState.Failed)
+    current != null && !current.sameFolder(ui.query) -> ui.switchedTo(current, sameFolder = false)
+    else -> ui
+}
 
 internal fun outlineStatus(outlineRead: Boolean, outline: MailboxOutline?): OutlineStatus = when {
     !outlineRead -> OutlineStatus.Loading
@@ -146,6 +155,7 @@ internal class ShellActions(
     val writing: WritingActions = WritingActions(),
     val organiser: OrganiserActions = OrganiserActions(),
     val onNoticeButtons: (NoticeButtons) -> Unit = {},
+    val onUnified: (UnifiedFolder) -> Unit = {},
 )
 
 /** What the People and Tasks tabs (and Today's cards that open them) ask of the app. */
@@ -228,7 +238,11 @@ private fun AppFrame(
         actions.accounts.onLeaveAdd()
         nav = nav.leaveAddAccount()
     }
-    BackHandler(enabled = back != null) { if (nav.adding) leaveAdd() else back?.let { nav = it } }
+    // Back within Add Account goes a page back before it leaves.
+    val addBack = {
+        if (adding.hasPageBefore) actions.accounts.onAddBack() else leaveAdd()
+    }
+    BackHandler(enabled = back != null) { if (nav.adding) addBack() else back?.let { nav = it } }
     // An account is in: the screen closes.
     LaunchedEffect(adding) {
         if (adding is AddAccountState.Done) leaveAdd()
@@ -238,10 +252,17 @@ private fun AppFrame(
         drawerState = drawer,
         gesturesEnabled = drawer.isOpen || !(nav.settings || nav.adding),
         drawerContent = {
+            val showingMail = !nav.settings && !nav.adding && nav.tab == Tab.Mail
             AppDrawer(
                 texts = texts,
                 accounts = data.accounts,
-                selectedFolder = data.folderId.takeIf { !nav.settings && !nav.adding && nav.tab == Tab.Mail },
+                selectedFolder = data.folderId.takeIf { showingMail },
+                selectedUnified = data.unified.takeIf { showingMail },
+                onUnified = { kind ->
+                    actions.onUnified(kind)
+                    nav = nav.select(Tab.Mail)
+                    scope.launch { drawer.close() }
+                },
                 onFolder = { account, folder ->
                     actions.onFolder(account, folder)
                     nav = nav.select(Tab.Mail)
@@ -258,7 +279,13 @@ private fun AppFrame(
             )
         },
     ) {
-        WithAppNotices(texts, data.accountsUi, actions.accounts, onRestart = { nav = nav.openAddAccount() }) {
+        WithAppNotices(
+            texts,
+            data.accountsUi,
+            data.accounts,
+            actions.accounts,
+            onRestart = { nav = nav.openAddAccount() },
+        ) {
             ShellScreen(
                 texts = texts,
                 data = data,
@@ -266,7 +293,7 @@ private fun AppFrame(
                 calendar = calendar,
                 nav = nav,
                 onNav = { nav = it },
-                onLeaveAdd = leaveAdd,
+                onLeaveAdd = addBack,
                 onMenu = { scope.launch { drawer.open() } },
                 snackbar = snackbar,
             )
@@ -385,6 +412,7 @@ private fun AccountDialogs(texts: Texts, data: ShellData, actions: AccountAction
         val account = data.accounts.firstOrNull { it.id == question.ask.account }
         PermissionQuestionDialog(texts, question, account?.email.orEmpty(), actions)
     }
+    data.accountsUi.password?.let { PasswordDialog(texts, it, actions.mail) }
     data.accountsUi.removing?.let { RemoveAccountDialog(texts, it, actions, data.accountsUi.removeFailed) }
 }
 
@@ -410,10 +438,19 @@ private fun draftsOpener(
     onNav: (NavState) -> Unit,
     nav: NavState,
 ): (() -> Unit)? {
+    if (data.unified != null) {
+        val open = {
+            actions.onUnified(UnifiedFolder.Drafts)
+            onNav(nav.select(Tab.Mail))
+        }
+        return open.takeIf {
+            data.unified != UnifiedFolder.Drafts && UnifiedFolder.Drafts.unread(data.accounts) != null
+        }
+    }
     val account = data.accounts.firstOrNull { a -> a.folders.any { it.id == data.folderId } }
         ?: data.accounts.firstOrNull()
-    val drafts = account?.folders?.firstOrNull { it.kind == "drafts" } ?: return null
-    if (drafts.id == data.folderId) return null
+    val drafts = account?.folders?.firstOrNull { it.kind == "drafts" }
+        ?.takeUnless { it.id == data.folderId } ?: return null
     return {
         actions.onFolder(account, drafts)
         onNav(nav.select(Tab.Mail))

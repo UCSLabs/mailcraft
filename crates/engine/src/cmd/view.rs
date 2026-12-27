@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use super::people;
 use super::tasks_remote::keeps_tasks;
 use super::{bad, done, fail, mac_or};
-use crate::session::{enum_code, parse_enum};
-use crate::{CalView, CmdResult, CommandSpec, Filter, Module, Pane, Scope, Session, SortBy, TaskFilter, ViewState, p};
+use crate::session::{MAX_THEN_BY, clean_then_by, enum_code, parse_enum};
+use crate::{CalView, CmdResult, CommandSpec, Filter, Module, Pane, Scope, Session, SortBy, SortKey, TaskFilter, ViewState, p};
 
 pub mod display;
 #[cfg(test)]
@@ -28,6 +28,10 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.calendar", "Calendar", "Navigation", calendar).reads().key("Mod+2"),
         CommandSpec::new("view.people", "People", "Navigation", people).reads().key("Mod+3"),
         CommandSpec::new("view.tasks", "Tasks", "Navigation", tasks).reads().key("Mod+4"),
+        CommandSpec::new("view.folders", "Folders", "Navigation", folders)
+            .reads()
+            .key("Mod+6")
+            .params("{} — Mail with the folder pane as Outlook's Folders view (#2727): each folder with an icon of its kind, and under each account its calendars, contacts folders and tasks, which open in Calendar, People or Tasks; view.mail (or another module) leaves it"),
         CommandSpec::new("view.readingPane", "Reading Pane", "View › Layout", reading_pane).reads().params(r#"{"value": "right"|"bottom"|"off"}"#),
         CommandSpec::new("view.gmailCategories", "Gmail Categories", "View › Layout", gmail_categories)
             .reads()
@@ -44,7 +48,7 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("view.conversations", "Show as Conversations", "View › Messages", conversations).reads().params(TOGGLE),
         CommandSpec::new("view.sort", "Arrange By", "View › Arrangement", sort)
             .reads()
-            .params(r#"{"by": "date"|"from"|"subject"|"size"|"importance"|"categories"|"attachments"|"flag", "descending"?: bool}"#),
+            .params(r#"{"by": "date"|"from"|"subject"|"size"|"importance"|"categories"|"attachments"|"flag"|"read", "descending"?: bool, "then"?: [{"by": as above but not "categories", "descending"?: bool}]} — `then` (at most 3 further keys, none twice) orders what `by` ranks alike; without it the list is arranged by `by` alone (#2828)"#),
         CommandSpec::new("view.columns", "Columns", "View › Arrangement", crate::columns::command)
             .reads()
             .params(r#"{"enabled"?: bool, "items"?: [{"column": "from"|"subject"|"date"|"size"|"importance"|"attachments"|"flag"|"categories"|"folder", "width": 36-800}]} — omit fields to read; Subject stays visible; items sets order"#),
@@ -115,6 +119,8 @@ const GROUP: &str = r#"{"group"?: string (a heading as the list names it: "Last 
 
 fn module(s: &mut Session, m: Module) -> CmdResult {
     s.view.module = m;
+    // Mail, Calendar, People or Tasks leaves the Folders view (#2727).
+    s.view.folder_list = false;
     Ok(json!({"module": m}))
 }
 
@@ -132,6 +138,14 @@ fn people(s: &mut Session, _: &Value) -> CmdResult {
 
 fn tasks(s: &mut Session, _: &Value) -> CmdResult {
     module(s, Module::Tasks)
+}
+
+/// `view.folders` (#2727): Mail, with the folder pane as Outlook's Folders view. The pane shows
+/// even where the owner hid it, as the view is the pane; hiding it stays their choice for Mail.
+fn folders(s: &mut Session, _: &Value) -> CmdResult {
+    s.view.module = Module::Mail;
+    s.view.folder_list = true;
+    Ok(json!({"module": Module::Mail, "folders": true}))
 }
 
 fn reading_pane(s: &mut Session, v: &Value) -> CmdResult {
@@ -199,7 +213,13 @@ fn navigation_bar(s: &mut Session, v: &Value) -> CmdResult {
 }
 
 fn folder_pane(s: &mut Session, v: &Value) -> CmdResult {
-    s.view.folder_pane = p::bool(v, "value").unwrap_or(!s.view.folder_pane);
+    // In the Folders view the pane is the view, so it shows whatever Mail's choice is (#2727):
+    // hiding it there leaves the Folders view for Mail, with the pane hidden.
+    let shown = s.view.folder_pane || s.view.folder_list;
+    s.view.folder_pane = p::bool(v, "value").unwrap_or(!shown);
+    if !s.view.folder_pane {
+        s.view.folder_list = false;
+    }
     Ok(json!({"value": s.view.folder_pane}))
 }
 
@@ -210,12 +230,44 @@ fn conversations(s: &mut Session, v: &Value) -> CmdResult {
 
 fn sort(s: &mut Session, v: &Value) -> CmdResult {
     let by = parse_enum::<SortBy>(p::req_str(v, "by")?)
-        .ok_or_else(|| bad("`by` is date, from, subject, size, importance, categories, attachments or flag"))?;
+        .ok_or_else(|| bad("`by` is date, from, subject, size, importance, categories, attachments, flag or read"))?;
+    // Read before anything is changed: a refused key leaves the arrangement as it was.
+    let then = then_keys(v, by)?;
     // Names start at A; dates, sizes and importance start at the top.
     let natural = by.starts_high();
     s.view.sort_descending = p::bool(v, "descending").unwrap_or(if s.view.sort == by { s.view.sort_descending } else { natural });
     s.view.sort = by;
-    Ok(json!({"by": by, "descending": s.view.sort_descending}))
+    // An arrangement by one key (a column header, the menu) is by that key alone.
+    s.view.then_by = then;
+    Ok(json!({"by": by, "descending": s.view.sort_descending, "then": s.view.then_by}))
+}
+
+/// The `then` keys of `view.sort` (#2828): none when it isn't given. Refused, not trimmed, when it
+/// isn't a short list of keys: Categories only leads, and no key is used twice.
+fn then_keys(v: &Value, primary: SortBy) -> Result<Vec<SortKey>, crate::CmdError> {
+    let Some(list) = v.get("then").filter(|t| !t.is_null()) else { return Ok(Vec::new()) };
+    let list = list.as_array().ok_or_else(|| bad("`then` is a list of {by, descending}"))?;
+    if list.len() > MAX_THEN_BY {
+        return Err(bad("`then` takes at most 3 keys"));
+    }
+    let mut keys = Vec::new();
+    for item in list {
+        let by =
+            item.get("by").and_then(Value::as_str).and_then(parse_enum::<SortBy>).ok_or_else(|| bad("each `then` key has a `by`: a sort key"))?;
+        if by == SortBy::Categories {
+            return Err(bad("categories can only be the first key"));
+        }
+        let descending = match item.get("descending").filter(|d| !d.is_null()) {
+            None => by.starts_high(),
+            Some(d) => d.as_bool().ok_or_else(|| bad("`descending` is true or false"))?,
+        };
+        keys.push(SortKey { by, descending });
+    }
+    let cleaned = clean_then_by(primary, keys.iter().copied());
+    if cleaned.len() != keys.len() {
+        return Err(bad("a key can be used once"));
+    }
+    Ok(cleaned)
 }
 
 fn reverse_sort(s: &mut Session, _: &Value) -> CmdResult {
@@ -283,7 +335,7 @@ fn remove_favorite(s: &mut Session, v: &Value) -> CmdResult {
 /// and `cc:` the people a new message's recipients are suggested from, apart from the owner's own
 /// addresses ([`compose::suggest_excluding_own`](super::compose::suggest_excluding_own)): the
 /// contacts and the mail on this computer, nothing asked of a server. The owner's own addresses,
-/// and each account's sender addresses, come after everyone else, once each (`from:` one finds
+/// and each account's aliases (#1313: not its send-as addresses), come after everyone else, once each (`from:` one finds
 /// what was sent from it, `to:` what came to it). The window's list and `view.searchSuggestions`
 /// both ask this. With nothing typed, the searches run lately (`view.recentSearches`).
 pub fn search_suggestions(s: &Session, query: &str, cursor: usize) -> Vec<Suggestion> {
@@ -299,7 +351,7 @@ pub fn search_suggestions(s: &Session, query: &str, cursor: usize) -> Vec<Sugges
             let mut seen: HashSet<String> = people.iter().map(|p| p.email.to_lowercase()).collect();
             for account in &s.mailbox.accounts {
                 push_own(&mut people, &mut seen, &typed, &account.display_name, &account.email);
-                for sender in account.sender_addresses() {
+                for sender in account.aliases() {
                     push_own(&mut people, &mut seen, &typed, &sender.display_name, &sender.email);
                 }
             }

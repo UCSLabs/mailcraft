@@ -13,6 +13,10 @@
 //! [`crate::graph::GraphRequest::signer`]); [`crate::calendar_job::CalendarJobs::poll`] and
 //! [`crate::tasks_job::TasksJobs::poll`] apply it again before anything is handed on.
 //!
+//! The same file holds the rule for whether an account still signs in as it did when a job
+//! started ([`same_sign_in_identity`]): an answer that comes after the owner changed that is let
+//! go of by [`crate::tasks_job::TasksJobs::poll`] (#2525).
+//!
 //! The address the tokens name is for the screen alone: never logged, never in a `Debug` output.
 
 use mailcraft_model::Account;
@@ -44,4 +48,21 @@ pub fn foreign_sign_in(signer: &Account, tokens: Option<&Tokens>) -> Option<Fore
         return None;
     }
     Some(ForeignSignIn { signed_in_as: tokens.email.trim().chars().take(LONGEST_ADDRESS).collect() })
+}
+
+/// Whether `before`, an account as it was when a job started, still signs in as it did then, as
+/// `after`, the account as it is now: the rule an edit of the account goes by. A job that started
+/// before the owner changed its servers, its login or its OAuth registration ran on what was let go
+/// of: its answer and its tokens are not this account's any more (#2328, #2525). Names, signatures
+/// and download preferences are no part of the sign-in.
+pub fn same_sign_in_identity(before: &Account, after: &Account) -> bool {
+    before.id == after.id
+        && before.kind == after.kind
+        && before.shared_of == after.shared_of
+        && before.login() == after.login()
+        && crate::secrets::secret_key("refresh", before) == crate::secrets::secret_key("refresh", after)
+        && before.incoming.as_ref().map(|s| s.security) == after.incoming.as_ref().map(|s| s.security)
+        && before.outgoing.as_ref().map(|s| s.security) == after.outgoing.as_ref().map(|s| s.security)
+        && before.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str(), o.binding()))
+            == after.oauth.as_ref().map(|o| (o.provider, o.client_id.as_str(), o.tenant.as_str(), o.binding()))
 }

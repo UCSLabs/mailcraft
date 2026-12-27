@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-use mailcraft_model::{Action, Condition, FlagStatus, FolderKind, Id, Importance, Keep, Mailbox, Message};
+use mailcraft_model::{Action, Condition, FlagStatus, FolderKind, Id, Importance, Keep, Mailbox, Message, PostalAddress};
 use mailcraft_time::{Date, DateTime};
 use serde_json::{Value, json};
 
@@ -665,6 +665,62 @@ fn a_new_appointment_starts_at_the_next_half_hour() {
     run(&mut s, "view.goToDate", json!({"date": "2026-10-20"}));
     let id = run(&mut s, "calendar.new", json!({"title": "Later"}))["id"].as_u64().unwrap();
     assert_eq!(s.mailbox.event(id).unwrap().start.iso(), "2026-10-20T08:00:00");
+}
+
+/// `addresses` is all of a contact's postal addresses, `address` the first one alone.
+#[test]
+fn a_contacts_postal_addresses_are_set_together_or_the_first_alone() {
+    let mut s = session();
+    let streets = |s: &Session, id: Id| s.mailbox.contact(id).unwrap().addresses.iter().map(|a| a.street.clone()).collect::<Vec<_>>();
+    let two = json!([{"label": "home", "street": "1 Hill Street"}, 7, {"label": "other"}, {"label": "work", "street": "2 Dock Road"}]);
+    let id = run(&mut s, "people.new", json!({"first": "Noor", "addresses": two}))["id"].as_u64().unwrap();
+    // (What is no address, and one with nothing in it, is left out.)
+    assert_eq!(streets(&s, id), ["1 Hill Street", "2 Dock Road"]);
+    run(&mut s, "people.edit", json!({"id": id, "address": {"street": "3 Mill Lane"}}));
+    assert_eq!(streets(&s, id), ["3 Mill Lane", "2 Dock Road"]);
+    run(&mut s, "people.edit", json!({"id": id, "addresses": "x"}));
+    assert_eq!(streets(&s, id), ["3 Mill Lane", "2 Dock Road"]);
+    run(&mut s, "people.edit", json!({"id": id, "addresses": []}));
+    assert!(streets(&s, id).is_empty());
+    // At most a hundred, but a contact that has more already loses none.
+    let many = |n: usize| (0..n).map(|i| json!({"label": "work", "street": format!("{i} Dock Road")})).collect::<Vec<_>>();
+    run(&mut s, "people.edit", json!({"id": id, "addresses": many(150)}));
+    assert_eq!(streets(&s, id).len(), 100);
+    s.mailbox.contact_mut(id).unwrap().addresses = serde_json::from_value(json!(many(101))).unwrap();
+    let mut list = many(101);
+    list[0]["street"] = json!("1 Hill Street");
+    run(&mut s, "people.edit", json!({"id": id, "addresses": list}));
+    assert_eq!((streets(&s, id).len(), streets(&s, id)[0].as_str(), streets(&s, id)[100].as_str()), (101, "1 Hill Street", "100 Dock Road"));
+}
+
+/// #3036: an address sent with the key people.get lists keeps it, whatever its text becomes, so
+/// that its server's entry is edited rather than another; a key the contact doesn't have, or one
+/// two addresses claim, is kept by none, and an address sent as text alone has none.
+#[test]
+fn an_address_keeps_the_key_it_was_listed_with_and_no_other() {
+    let mut s = session();
+    let id = run(&mut s, "people.new", json!({"first": "Noor"}))["id"].as_u64().unwrap();
+    let at = |street: &str, key: &str| PostalAddress { label: "home".into(), street: street.into(), key: key.into(), ..Default::default() };
+    s.mailbox.contact_mut(id).unwrap().addresses = vec![at("1 Hill Street", "a1"), at("2 Dock Road", "a2")];
+    let keys = |s: &Session| s.mailbox.contact(id).unwrap().addresses.iter().map(|a| (a.street.clone(), a.key.clone())).collect::<Vec<_>>();
+    let pair = |street: &str, key: &str| (street.to_string(), key.to_string());
+    // As people.get lists them, edited, the first removed, one added.
+    let mut listed = run(&mut s, "people.get", json!({"id": id}))["addresses"].clone();
+    assert_eq!(listed[1]["key"], "a2");
+    listed[1]["street"] = json!("9 Quay");
+    listed[0] = json!({"label": "other", "street": "5 Station Lane"});
+    run(&mut s, "people.edit", json!({"id": id, "addresses": listed}));
+    assert_eq!(keys(&s), [pair("5 Station Lane", ""), pair("9 Quay", "a2")]);
+    // A key the contact has not, or one claimed twice: none keeps it.
+    let sent = json!([{"street": "1 Hill Street", "key": "a1"}, {"street": "7 Ropery Row", "key": "a2"}, {"street": "8 Quay", "key": "a2"}]);
+    run(&mut s, "people.edit", json!({"id": id, "addresses": sent}));
+    assert_eq!(keys(&s), [pair("1 Hill Street", ""), pair("7 Ropery Row", ""), pair("8 Quay", "")]);
+    // Text alone: none.
+    s.mailbox.contact_mut(id).unwrap().addresses = vec![at("1 Hill Street", "a1")];
+    run(&mut s, "people.edit", json!({"id": id, "address": {"street": "1 Hill Street"}}));
+    assert_eq!(keys(&s), [pair("1 Hill Street", "")]);
+    run(&mut s, "people.edit", json!({"id": id, "address": {"street": "2 Hill Street", "key": "zz"}, "addresses": [{"street": "x", "key": 7}]}));
+    assert_eq!(keys(&s), [pair("2 Hill Street", "")]);
 }
 
 #[test]
@@ -3485,6 +3541,8 @@ fn hostile_params_never_panic() {
         json!(-1),
         json!({"id": -1, "ids": [-1, 0, 1.5, "x", null, 18446744073709551615u64], "folder": 0, "index": 1e300, "value": {"deep": [[[]]]}}),
         json!({"id": 18446744073709551615u64, "folder": 18446744073709551615u64, "parent": "x", "account": 1e19, "calendar": -5}),
+        json!({"by": "date", "descending": 1, "then": [{"by": "categories"}, {"by": null}, 5, [], {"by": "read", "descending": "x"}]}),
+        json!({"by": "read", "then": {"by": "date"}}),
         json!({"id": 1, "name": "", "title": "", "category": "", "query": "\"\"\"", "by": "nothing", "value": "nothing", "response": "maybe"}),
         json!({"name": "\u{0}\r\n/\\..", "title": "x".repeat(100_000), "category": "\u{202e}", "to": "a@b,;;<<>>\"", "subject": "\r\nBcc: x@example.org", "body": "\u{0}"}),
         json!({"start": "9999-12-31T23:59", "end": "0001-01-01", "date": "9999-12-31", "due": "0000-00-00", "from": "9999-01-01", "to": "0001-01-01", "occurrence": "x", "minutes": 1e300, "reminder": -1}),
@@ -3586,6 +3644,8 @@ fn hostile_params_never_panic() {
             ],
             "contacts": [{"id": "c-1", "displayName": "\u{0}", "emails": [{"value": "a@b.example\r\nBcc: x@example.org"}], "birthday": {"year": 0, "month": 13, "day": 32}}, {"id": "c-1"}, {}],
         }}),
+        // Sender addresses' kinds (#1313): unknown, of the wrong type, none.
+        json!({"id": 1, "addresses": [{"email": "a@example.org", "kind": "boss"}, {"email": "b@example.org", "kind": 5}, {"email": "c@example.org", "kind": null}, {"email": "d@example.org", "kind": "sendAs", "displayName": "\u{0}"}]}),
     ];
     let mut s = session();
     // Shared mailboxes switched on, under a Microsoft account, so that their commands get past
@@ -3644,7 +3704,7 @@ fn hostile_params_never_panic() {
     // Calendar and contacts servers (#209), switched on so that their commands get past the door:
     // homes that are none, too many, or not lists; names and pins that are none; answers that make
     // no sense.
-    s.dav_enabled = true;
+    s.switch_dav(Some("1"));
     junk.push(
         json!({"id": ews, "calendarHomes": ["https://dav.example.org/cal/", "http://evil.example/", "https://u:p@x.example/", 5, null, "\u{0}"]}),
     );

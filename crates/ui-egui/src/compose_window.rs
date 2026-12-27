@@ -428,6 +428,9 @@ pub(super) fn follow_focus(app: &mut MailApp, ctx: &egui::Context) {
         && let Some(want) = self::target(app)
     {
         app.session.show_compose(want);
+        // The native menu was drawn this frame before the message became current, with its
+        // writing items greyed: draw it again (#2937).
+        ctx.request_repaint();
     }
 }
 

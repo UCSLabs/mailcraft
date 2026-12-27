@@ -307,3 +307,49 @@ fn a_removal_stops_the_pictures_from_writing_and_marks_the_data_as_removed() {
     pictures.flush();
     assert!(!scratch.join("config/mailcraft").exists());
 }
+
+#[test]
+fn the_progress_counts_what_goes_and_names_the_part_it_is_at() {
+    let scratch = Scratch::new("progress");
+    fill(&scratch);
+    let progress = WipeProgress::default();
+    assert_eq!((progress.removed(), progress.area()), (0, Area::Starting));
+    let report = erase_reporting(&roots(&scratch), None, &progress);
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert_eq!(progress.removed(), report.removed);
+    // The opened attachments are the last root.
+    assert_eq!(progress.area(), Area::Opened);
+}
+
+#[test]
+fn each_part_of_the_settings_folder_is_named() {
+    let root = Root { path: PathBuf::from("/s/mailcraft"), name: "mailcraft", itself: true };
+    let area = |tier, name: &str| area_of(&root, tier, &root.path.join(name));
+    assert_eq!(area(0, "mailbox.mailcraft"), Area::Mailbox);
+    assert_eq!(area(1, "mailbox.mailcraft.blobs"), Area::Content);
+    assert_eq!(area(1, "mailbox.mailcraft.words"), Area::WordIndex);
+    assert_eq!(area(2, "logs"), Area::Logs);
+    assert_eq!(area(2, crate::picture_cache::FOLDER), Area::Pictures);
+    assert_eq!(area(2, "updates"), Area::Updates);
+    assert_eq!(area(2, "ui.json"), Area::Settings);
+}
+
+/// The mailbox in the settings folder is a link to one kept elsewhere: that one stays, and is told.
+#[cfg(unix)]
+#[test]
+fn a_mailbox_a_link_led_to_is_left_and_told() {
+    let scratch = Scratch::new("mailbox-link");
+    fill(&scratch);
+    let real = scratch.file("Documents/post.mailcraft", "mail");
+    let content = scratch.file("Documents/post.mailcraft.sealed/3f/3f2a", "body");
+    let link = scratch.join("config/mailcraft/mailbox.mailcraft");
+    fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let report = erase(&roots(&scratch), Some(&link));
+    assert!(real.exists() && content.exists() && fs::symlink_metadata(&link).is_err());
+    let told: Vec<_> = report.left.iter().map(|(file, _)| file.clone()).collect();
+    // (Told by where it really is: macOS's temporary folder is itself reached through a link.)
+    let documents = fs::canonicalize(scratch.join("Documents")).unwrap();
+    let there = |name: &str| documents.join(name).display().to_string();
+    assert_eq!(told, [there("post.mailcraft"), there("post.mailcraft.sealed")]);
+}

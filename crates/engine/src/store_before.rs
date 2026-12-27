@@ -48,6 +48,11 @@ pub fn format_on_disk(path: &Path) -> Option<u32> {
         let number: [u8; 4] = head.get(INDEX_MAGIC.len()..INDEX_MAGIC.len() + 4)?.try_into().ok()?;
         return Some(u32::from_le_bytes(number));
     }
+    // (An encrypted mailbox's: the number of the log inside, `store::seal`.)
+    if head.starts_with(&crate::io::SEALED_MAGIC[..]) {
+        let number: [u8; 4] = head.get(20..24)?.try_into().ok()?;
+        return Some(u32::from_le_bytes(number));
+    }
     Some(SPLIT_VERSION)
 }
 

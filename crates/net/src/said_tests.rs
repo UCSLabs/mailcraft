@@ -28,7 +28,7 @@ fn a_server_that_takes_no_password_here_is_said_as_before() {
     assert_eq!(result.errors, ["Couldn't check for new mail: sign-in failed: the server doesn't take a password on this connection"]);
     let error = test_account(&account, PASSWORD).unwrap_err();
     assert_eq!(error.to_string(), "sign-in failed: the server doesn't take a password on this connection");
-    assert!(error.is_refused_sign_in());
+    assert_eq!(error.unclear_sign_in(), Some(false), "the password may be good, and typing it again changes nothing");
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn the_host_s_own_reasons_are_said_as_before() {
         "couldn't make a secure connection to 127.0.0.1: the server doesn't offer STARTTLS"
     );
     // Nobody listening: the system's own words follow.
-    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let (closed, _held) = crate::fake::refusing_port();
     let nobody = test_account(&account(Some(closed), None, Security::None), PASSWORD).unwrap_err();
     assert!(nobody.to_string().starts_with("couldn't reach 127.0.0.1: "), "{nobody}");
 }

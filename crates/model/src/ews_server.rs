@@ -84,6 +84,10 @@ pub struct EwsServer {
     /// the server has answered. Not a setting.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub archive_recheck: bool,
+    /// How often the owner asked to show the online archive: a run says it back with its answer, so
+    /// that one that started before the last time counts for nothing (#2683). Not a setting.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub archive_asked: u32,
 }
 
 fn is_zero<T: Default + PartialEq>(n: &T) -> bool {
@@ -107,6 +111,7 @@ impl std::fmt::Debug for EwsServer {
             .field("cloud_archive", &self.cloud_archive)
             .field("cloud_recheck", &self.cloud_recheck)
             .field("archive_recheck", &self.archive_recheck)
+            .field("archive_asked", &self.archive_asked)
             .finish()
     }
 }

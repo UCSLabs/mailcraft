@@ -451,6 +451,71 @@ pub struct ContactOp {
     pub fields: BTreeSet<ContactField>,
     /// The contact's values (its `change_key` the server's mark of the version changed).
     pub values: RemoteContact,
+    /// For a change of the addresses: those its server was last known to have
+    /// ([`with_addresses_that_came`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub known_addresses: Option<Vec<PostalAddress>>,
+}
+
+/// The owner's list `mine`, which waits to go up, with the addresses another device added to those
+/// of `theirs` (the server's, each under its key), or changed there, since the server was last
+/// known to have `known` (#3105): the list says nothing about them, so they stay.
+///
+/// - One changed there and as it was here takes the place of what it was.
+/// - One at the place of an address the owner added is that one, which arrived or was added there
+///   too: the owner's words stand, and it is given its key, so that what the entry hides stays.
+/// - Any other that is new there goes beside the owner's. One that says what its entry did when it
+///   was read isn't new, nor is one at the place of one of `mine` or `known` that has no entry of
+///   its own there.
+///
+/// One that arrived with its answer lost and was edited here since can't be told from another
+/// device's: both are kept, rather than one lost. One removed there goes up again with the list.
+pub fn with_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress], theirs: &[PostalAddress]) -> Vec<PostalAddress> {
+    let place = |a: &PostalAddress| [&a.street, &a.city, &a.region, &a.postal_code, &a.country].map(|part| part.trim().to_string());
+    // (A key alone tells nothing: its entry may say another address now. Its text here may have been
+    // tidied, what it was read as is as the server has it.)
+    let as_read = |b: &PostalAddress, a: &PostalAddress| b.key == a.key && b.read_as == a.read_as;
+    let as_known = |a: &PostalAddress| known.iter().any(|k| as_read(k, a) || (k.key == a.key && k.text() == a.text()));
+    // (Another entry there is `b`'s: under its key or, for one with none yet, that says just the same.)
+    let own_entry = |b: &PostalAddress, a: &PostalAddress| {
+        let is = |t: &PostalAddress| if b.key.is_empty() { t.text() == b.text() } else { t.key == b.key };
+        theirs.iter().any(|t| t.key != a.key && place(t) == place(a) && is(t))
+    };
+    let has = |list: &[PostalAddress], a: &PostalAddress| list.iter().any(|b| as_read(b, a) || (place(b) == place(a) && !own_entry(b, a)));
+    let mut out = mine.to_vec();
+    for came in theirs.iter().filter(|a| !a.key.is_empty() && !as_known(a)) {
+        let untouched = |m: &PostalAddress| known.iter().any(|k| k.key == m.key && k.text() == m.text());
+        // (There under a new key: the server gave its entries others, and this one's is another's.)
+        let moved = |m: &PostalAddress| theirs.iter().any(|t| t.key != m.key && place(t) == place(m) && !as_known(t));
+        // (One known under another key that no longer says it: given this one, not changed.)
+        let says = |list: &[PostalAddress], key: &str| list.iter().any(|a| a.key == key && a.text() == came.text());
+        let renumbered = known.iter().any(|k| !k.key.is_empty() && says(known, &k.key) && !says(theirs, &k.key));
+        if !renumbered && let Some(old) = out.iter_mut().find(|m| m.key == came.key && untouched(m) && !moved(m)) {
+            *old = came.clone();
+            // The owner added the same here: once is enough.
+            out.retain(|o| !o.key.is_empty() || o.text() != came.text());
+            continue;
+        }
+        // (Of two at one place, the one that says just what the owner's does.)
+        let added = |m: &PostalAddress| {
+            m.key.is_empty() && place(m) == place(came) && (m.text() == came.text() || !theirs.iter().any(|t| t.text() == m.text()))
+        };
+        let own = out.iter().position(added);
+        // (An address here that says just that and has no such entry there is this one.)
+        let here = |m: &PostalAddress| m.text() == came.text() && !theirs.iter().any(|t| t.key == m.key && t.text() == m.text());
+        if own.is_none() && (out.iter().any(here) || has(known, came) || has(&out, came)) {
+            continue;
+        }
+        // The key names this address now.
+        for m in out.iter_mut().filter(|m| m.key == came.key) {
+            *m = m.text();
+        }
+        match own.and_then(|i| out.get_mut(i)) {
+            Some(own) => (own.key, own.read_as) = (came.key.clone(), came.read_as.clone()),
+            None => out.push(came.clone()),
+        }
+    }
+    out
 }
 
 /// The changes to an account's contacts that its server is to be told now, oldest first.
@@ -844,7 +909,8 @@ pub fn graph_places(emails: &[Labeled], phones: &[Labeled], addresses: &[PostalA
 /// Returns the server's copy to compare it with: `fresh` as the server sent it, with those of the
 /// kept entries that still have no place. One that has a place now (the server let one go) is
 /// then a change to send, so that the server holds it from now on and it isn't taken for one the
-/// server deleted on the next read.
+/// server deleted on the next read. The merge takes it in only once that change is noted
+/// (#2857): until then it is held out of that place ([`hold_graph_overflow`]).
 fn keep_overflow(fresh: &mut Contact, old: &Contact, places: Places, of: impl Fn(&Contact) -> Places) -> Contact {
     let server = fresh.clone();
     let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
@@ -894,10 +960,114 @@ fn keep_overflow(fresh: &mut Contact, old: &Contact, places: Places, of: impl Fn
     base
 }
 
+/// How many entries of each list a server sent, before [`keep_graph_overflow`] or
+/// [`keep_ews_overflow`] put those kept here after them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sent {
+    emails: usize,
+    phones: usize,
+    addresses: usize,
+    websites: usize,
+}
+
+impl Sent {
+    /// What `fresh`, as the server sent it, has.
+    pub fn of(fresh: &Contact) -> Sent {
+        Sent { emails: fresh.emails.len(), phones: fresh.phones.len(), addresses: fresh.addresses.len(), websites: fresh.websites.len() }
+    }
+}
+
+/// While the change that gives entries kept here a place the server let go can't be noted
+/// (#2857): `fresh`, as [`keep_overflow`] left it after the `sent` entries, with those of `old`'s
+/// entries that had a place and that the server let go that hold the kept ones out of a place
+/// again, between the server's entries and the kept ones. Only those: the server's own entries
+/// stay as it sent them, changed and new ones too, so that an edit made meanwhile doesn't send its
+/// old ones back over them. The next read gives the kept ones back again, and once the change can
+/// be noted they take the place and those that held them out go.
+fn hold_overflow(fresh: &Contact, old: &Contact, sent: Sent, places: &Places, of: impl Fn(&Contact) -> Places) -> Contact {
+    let mut out = fresh.clone();
+    let emails = ListOf { list: |c| &c.emails, list_mut: |c| &mut c.emails, places: |p| &p.emails, same: |a, b| same_text(&a.value, &b.value) };
+    hold_list(&mut out, old, sent.emails, &places.emails, &of, &emails);
+    let phones = ListOf { list: |c| &c.phones, list_mut: |c| &mut c.phones, places: |p| &p.phones, same: |a, b| same_text(&a.value, &b.value) };
+    hold_list(&mut out, old, sent.phones, &places.phones, &of, &phones);
+    let addresses = ListOf { list: |c| &c.addresses, list_mut: |c| &mut c.addresses, places: |p| &p.addresses, same: |a, b| a == b };
+    hold_list(&mut out, old, sent.addresses, &places.addresses, &of, &addresses);
+    let websites = ListOf { list: |c| &c.websites, list_mut: |c| &mut c.websites, places: |p| &p.websites, same: |a, b| same_text(a, b) };
+    hold_list(&mut out, old, sent.websites, &places.websites, &of, &websites);
+    out
+}
+
+/// Whether two entries' text is the same, as [`keep_overflow`] compares them.
+fn same_text(a: &str, b: &str) -> bool {
+    a.trim().eq_ignore_ascii_case(b.trim())
+}
+
+/// One of a contact's lists, for [`hold_list`]: the list, where its entries fit, and when two of
+/// them are the same.
+struct ListOf<T> {
+    list: fn(&Contact) -> &Vec<T>,
+    list_mut: fn(&mut Contact) -> &mut Vec<T>,
+    places: fn(&Places) -> &Vec<usize>,
+    same: fn(&T, &T) -> bool,
+}
+
+/// [`hold_overflow`] for one list: `sent` of its entries are the server's, the rest are kept
+/// here; `placed` are those of `old`'s that had a place. Every one the server let go goes back
+/// between the server's entries and the kept ones, in `old`'s order; then each that the rest hold
+/// the kept ones out without goes again, the last first. Holding one out can take more than one:
+/// a read that lets two of three e-mail places go leaves a fourth address kept here with a place
+/// until both are back (CodeRabbit on #3077). One of another kind (a mobile number, for a business
+/// one kept here) never stays.
+fn hold_list<T: Clone>(out: &mut Contact, old: &Contact, sent: usize, placed: &[usize], of: &impl Fn(&Contact) -> Places, field: &ListOf<T>) {
+    let sent = sent.min((field.list)(out).len());
+    // How many of the kept ones (after the server's entries and `held` others) have a place.
+    let placed_kept = |c: &Contact, held: usize| (field.places)(&of(c)).iter().filter(|at| **at >= sent.saturating_add(held)).count();
+    let taking = placed_kept(out, 0);
+    if taking == 0 {
+        return;
+    }
+    let mut trial = out.clone();
+    let mut held = 0usize;
+    for (at, entry) in (field.list)(old).iter().enumerate() {
+        // One that had a place here and that the server let go (not one it has, nor one held already).
+        if !placed.contains(&at) || (field.list)(&trial).iter().any(|have| (field.same)(have, entry)) {
+            continue;
+        }
+        let to = sent.saturating_add(held).min((field.list)(&trial).len());
+        (field.list_mut)(&mut trial).insert(to, entry.clone());
+        held = held.saturating_add(1);
+    }
+    let least = placed_kept(&trial, held);
+    if least >= taking {
+        return;
+    }
+    // None that the others hold the kept ones out without.
+    for at in (0..held).rev() {
+        let mut fewer = trial.clone();
+        let list = (field.list_mut)(&mut fewer);
+        if sent.saturating_add(at) >= list.len() {
+            continue;
+        }
+        list.remove(sent.saturating_add(at));
+        if placed_kept(&fewer, held.saturating_sub(1)) <= least {
+            trial = fewer;
+            held = held.saturating_sub(1);
+        }
+    }
+    *out = trial;
+}
+
 /// Graph's [`keep_overflow`].
 pub fn keep_graph_overflow(fresh: &mut Contact, old: &Contact) -> Contact {
     let of = |c: &Contact| graph_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions();
     keep_overflow(fresh, old, of(old), of)
+}
+
+/// Graph's [`hold_overflow`]: `fresh` as [`keep_graph_overflow`] left it, of which `sent` came
+/// from the server.
+pub fn hold_graph_overflow(fresh: &Contact, old: &Contact, sent: Sent) -> Contact {
+    let of = |c: &Contact| graph_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions();
+    hold_overflow(fresh, old, sent, &of(old), of)
 }
 
 /// An Exchange server's [`keep_overflow`]. A number of `old` has a place only when MailCraft gave
@@ -907,11 +1077,26 @@ pub fn keep_graph_overflow(fresh: &mut Contact, old: &Contact) -> Contact {
 /// let go. The numbers a read brings come before those kept here and have their places either way,
 /// so one the server lets go goes here too.
 pub fn keep_ews_overflow(fresh: &mut Contact, old: &Contact) -> Contact {
-    let of = |c: &Contact| ews_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions();
-    let mut places = of(old);
+    keep_overflow(fresh, old, ews_held_places(old), ews_of)
+}
+
+/// An Exchange server's [`hold_overflow`]: `fresh` as [`keep_ews_overflow`] left it, of which
+/// `sent` came from the server.
+pub fn hold_ews_overflow(fresh: &Contact, old: &Contact, sent: Sent) -> Contact {
+    hold_overflow(fresh, old, sent, &ews_held_places(old), ews_of)
+}
+
+/// Where a contact's entries fit on an Exchange server.
+fn ews_of(c: &Contact) -> Places {
+    ews_places(&c.emails, &c.phones, &c.addresses, &c.websites).positions()
+}
+
+/// Those of `old`'s entries that have a place on an Exchange server ([`keep_ews_overflow`]).
+fn ews_held_places(old: &Contact) -> Places {
+    let mut places = ews_of(old);
     let before = ews_places_as(&[], &old.phones, &[], &[], true);
     places.phones.retain(|at| before.has_phone(*at));
-    keep_overflow(fresh, old, places, of)
+    places
 }
 
 /// The entries of a contact that its server has no place for, by their position in the

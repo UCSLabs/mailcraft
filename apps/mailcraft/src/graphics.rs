@@ -39,7 +39,7 @@ pub fn fit_limits(wanted: &Limits, adapter: &Limits) -> Limits {
 }
 
 /// Makes the device eframe creates ask for no more than its adapter offers ([`fit_limits`]).
-/// Applied after `configure` on Windows, whose probe judges adapters by what eframe wants.
+/// Applied after `choose` on Windows, whose probe judges adapters by what eframe wants.
 pub fn fit_limits_to_adapter(options: &mut NativeOptions) {
     if let WgpuSetup::CreateNew(create) = &mut options.wgpu_options.wgpu_setup {
         let wanted = Arc::clone(&create.device_descriptor);
@@ -59,7 +59,12 @@ pub struct Dx12Adapter {
     pub device_type: DeviceType,
     /// Whether the adapter offers the limits eframe will ask for when it creates the device.
     pub meets_limits: bool,
+    /// Whether it is an AMD GPU, whose OpenGL driver can end the program ([`choose_fallback`]).
+    pub amd: bool,
 }
+
+/// AMD's PCI vendor id, as DirectX 12 gives it for a GPU.
+const AMD: u32 = 0x1002;
 
 /// The backends to initialize on Windows.
 ///
@@ -68,7 +73,8 @@ pub struct Dx12Adapter {
 /// contains a usable hardware GPU. Without one, OpenGL is the way to the GPU: graphics chips whose
 /// driver has no DirectX 12 support (Intel 4th generation on Windows 11, #316) still have an
 /// OpenGL driver, and GL can't reach the AMD driver crash described in [`configure_backends`],
-/// because an AMD GPU with a driver shows up as a DirectX 12 adapter and keeps us on DirectX 12.
+/// because an AMD GPU with a driver shows up as a DirectX 12 adapter and keeps us on DirectX 12,
+/// also when it offers less than eframe wants (the device is asked for what it has, [`fit_limits`]).
 /// When DirectX 12 offers only WARP, it stays enabled next to GL as a last resort for machines
 /// without an OpenGL driver either (virtual machines): wgpu prefers any GPU over a software
 /// adapter, so it's only picked when GL has nothing better.
@@ -77,7 +83,7 @@ pub fn choose_backends(backend_override: Option<Backends>, dx12_adapters: &[Dx12
         return backends;
     }
     let hardware = |a: &&Dx12Adapter| a.device_type != DeviceType::Cpu;
-    if dx12_adapters.iter().filter(hardware).any(|a| a.meets_limits) {
+    if dx12_adapters.iter().filter(hardware).any(|a| a.meets_limits || a.amd) {
         Backends::DX12
     } else if !dx12_adapters.is_empty() && !dx12_adapters.iter().any(|a| hardware(&a)) {
         Backends::DX12 | Backends::GL
@@ -85,6 +91,21 @@ pub fn choose_backends(backend_override: Option<Backends>, dx12_adapters: &[Dx12
         // No DirectX 12 adapter at all, or only GPUs that can't run the app: GL alone, so a
         // DirectX 12 GPU that would fail device creation isn't picked over the OpenGL one.
         Backends::GL
+    }
+}
+
+/// The backends that may be tried when the chosen ones can't draw the window (`graphics_start`).
+///
+/// None besides an explicit `backend_override`. Not OpenGL with an AMD GPU in the computer: only
+/// loading AMD's OpenGL driver can end the program, before any error handling
+/// ([`configure_backends`]), and then the owner wouldn't even be told why there is no window.
+pub fn choose_fallback(backend_override: Option<Backends>, dx12_adapters: &[Dx12Adapter]) -> Backends {
+    if backend_override.is_some() {
+        Backends::empty()
+    } else if dx12_adapters.iter().any(|a| a.amd) {
+        Backends::DX12
+    } else {
+        Backends::DX12 | Backends::GL
     }
 }
 
@@ -147,28 +168,31 @@ pub fn configure_presentation(options: &mut NativeOptions, backends: Backends, p
 }
 
 /// Chooses the backends ([`choose_backends`]) and the DirectX 12 presentation
-/// ([`choose_presentation`]) and applies them to `options`. Without a `backend_override` this
-/// first probes DirectX 12 with a short-lived instance of its own, which is dropped before eframe
-/// creates the real one.
+/// ([`choose_presentation`]) of the window `options` describes; `graphics_start` applies them.
+/// Without a `backend_override` this first probes DirectX 12 with a short-lived instance of its
+/// own, which is dropped before the real one is created.
 #[cfg(target_os = "windows")]
-pub fn configure(options: &mut NativeOptions, backend_override: Option<Backends>, presentation_override: Option<Dx12SwapchainKind>) {
-    let backends = match backend_override {
+pub fn choose(
+    options: &NativeOptions,
+    backend_override: Option<Backends>,
+    presentation_override: Option<Dx12SwapchainKind>,
+) -> crate::graphics_start::Drawing {
+    let (backends, fallback) = match backend_override {
         Some(backends) => {
             log::info!("graphics: WGPU_BACKEND override, backends {backends:?}");
-            backends
+            (backends, choose_fallback(backend_override, &[]))
         }
         None => {
             let adapters = probe_dx12(options);
-            let backends = choose_backends(None, &adapters);
-            log::info!("graphics: {} DirectX 12 adapter(s) {adapters:?}, backends {backends:?}", adapters.len());
-            backends
+            let (backends, fallback) = (choose_backends(None, &adapters), choose_fallback(None, &adapters));
+            log::info!("graphics: {} DirectX 12 adapter(s) {adapters:?}, backends {backends:?}, may fall back to {fallback:?}", adapters.len());
+            (backends, fallback)
         }
     };
-    configure_backends(options, backends);
     let presentation = choose_presentation(presentation_override);
     let premultiplied = premultiplied_backbuffer(backends, presentation);
     log::info!("graphics: DirectX 12 presents through {presentation:?}, premultiplied alpha: {premultiplied}");
-    configure_presentation(options, backends, presentation);
+    crate::graphics_start::Drawing { backends, fallback, presentation }
 }
 
 /// Lists the DirectX 12 adapters, checking each against the limits eframe's device descriptor
@@ -191,7 +215,7 @@ fn probe_dx12(options: &NativeOptions) -> Vec<Dx12Adapter> {
             let required = (create.device_descriptor)(adapter).required_limits;
             let meets_limits = required.check_limits(&adapter.limits());
             log::info!("graphics: DirectX 12 adapter {:?} ({:?}, driver {:?}), limits ok: {meets_limits}", info.name, info.device_type, info.driver);
-            Dx12Adapter { device_type: info.device_type, meets_limits }
+            Dx12Adapter { device_type: info.device_type, meets_limits, amd: info.vendor == AMD }
         })
         .collect()
 }
