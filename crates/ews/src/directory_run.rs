@@ -2492,7 +2492,8 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut gone = Vec::new();
         let mut whole = true;
         // (None of a batch's failed rows was answered when asked for by itself: this read asks for
-        // no more so. What the run may ask stands for the calendars after it.)
+        // no more so, but for those asked about by name, which only such an answer says are gone.
+        // What the run may ask stands for the calendars after it.)
         let mut refused_alone = false;
         let mut batches = ids.chunks(directory::GET_BATCH);
         for batch in batches.by_ref().take(MAX_GET_BATCHES) {
@@ -2563,13 +2564,13 @@ impl<E: HttpExchange> Run<'_, E> {
                     let mut later: Vec<(String, directory::Got)> = Vec::new();
                     let mut settled: HashSet<usize> = HashSet::new();
                     let (mut asked_one, mut any) = (false, false);
-                    if get.ids().len() > 1 && !refused_alone {
+                    if get.ids().len() > 1 {
                         let mut failed: Vec<(usize, &String)> = get
                             .ids()
                             .iter()
                             .zip(items.iter())
                             .enumerate()
-                            .filter(|(_, (_, item))| matches!(item, directory::Got::Failed))
+                            .filter(|(_, (id, item))| matches!(item, directory::Got::Failed) && (!refused_alone || by_name.contains(id)))
                             .map(|(at, (id, _))| (at, id))
                             .collect();
                         // (Those asked about by name first: they have the first claim to what may

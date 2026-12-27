@@ -434,6 +434,39 @@ fn a_refused_appointment_leaves_the_others_their_reads_one_at_a_time() {
     assert_eq!(contacts.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2"]);
 }
 
+/// Nor does it keep a series asked about by name, in a later batch of the same calendar, from being
+/// asked for by itself: only that answer says that it is gone (#3093 review).
+#[test]
+fn a_refused_series_leaves_one_asked_about_by_name_its_own_read() {
+    let series = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Subject>{id}</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>RecurringMaster</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let listed: Vec<String> = (0..crate::directory::GET_BATCH).map(|n| series(&format!("s-{n}"))).collect();
+    let mut batch: Vec<Option<String>> = listed.iter().cloned().map(Some).collect();
+    batch[0] = None;
+    let refused = |items: &[Option<String>]| whole(items).replace("ErrorItemNotFound", "ErrorAccessDenied");
+    let server = Script::new(&[
+        view(&listed.concat()),
+        refused(&batch),
+        refused(&[None]),
+        // (The two asked about by name: one is there, and the other gone.)
+        whole(&[Some(series("kept")), None]),
+        whole(&[None]),
+        view(""),
+    ]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let (folder, known) = (calendar_folder(), ["kept".to_owned(), "gone".to_owned()]);
+    let mut events = crate::directory_run::EventsRoom::new();
+    let Some(Ok(read)) = crate::standin::block_on(run.read_events(&folder, "", 0, 2_000_000_000, false, &known, &mut events)) else {
+        panic!("not read")
+    };
+    assert_eq!(read.gone, ["gone"]);
+    assert_eq!((read.events.len(), read.complete), (crate::directory::GET_BATCH, false), "one series was refused");
+}
+
 /// Send `ops` up through `server`, in one run: their outcomes.
 fn push_all(server: &Script, ops: Vec<EventOp>) -> Vec<EventOutcome> {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
