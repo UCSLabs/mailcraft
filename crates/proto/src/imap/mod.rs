@@ -1206,7 +1206,26 @@ impl<S: Read + Write> Imap<S> {
         let [(set, uids)] = sets.as_slice() else {
             return if sets.is_empty() { Ok(BTreeMap::new()) } else { Err(ProtoError::Protocol(said!("not a set of messages"))) };
         };
-        let command = Self::fetch(set, "(UID FLAGS INTERNALDATE BODY.PEEK[])")?;
+        self.fetch_many(set, uids, "(UID FLAGS INTERNALDATE BODY.PEEK[])", Section::Whole, bytes)
+    }
+
+    /// The first `bytes` bytes of each of `uids`, as [`Imap::uid_fetch_start`] reads one, with one
+    /// UID FETCH. Answers and fails as [`Imap::uid_fetch_messages`] does; a server that sends
+    /// more than was asked for (whole messages) goes past the budget of the command.
+    pub fn uid_fetch_starts(&mut self, uids: &[u32], bytes: u32) -> Result<BTreeMap<u32, Fetched>, ProtoError> {
+        let sets = uid_sets(uids);
+        let [(set, uids)] = sets.as_slice() else {
+            return if sets.is_empty() { Ok(BTreeMap::new()) } else { Err(ProtoError::Protocol(said!("not a set of messages"))) };
+        };
+        let each = usize::try_from(bytes.max(1)).unwrap_or(usize::MAX);
+        let items = format!("(UID FLAGS INTERNALDATE BODY.PEEK[]<0.{each}>)");
+        self.fetch_many(set, uids, &items, Section::Start(each), each.saturating_mul(uids.len()))
+    }
+
+    /// One UID FETCH of `items` for `uids` (sorted; `set` names them), whose bodies together are
+    /// at most `bytes`.
+    fn fetch_many(&mut self, set: &str, uids: &[u32], items: &str, section: Section, bytes: usize) -> Result<BTreeMap<u32, Fetched>, ProtoError> {
+        let command = Self::fetch(set, items)?;
         let mut found = BTreeMap::new();
         let budget = bytes.min(MAX_LITERAL);
         let mut kept = 0usize;
@@ -1219,7 +1238,7 @@ impl<S: Read + Write> Imap<S> {
             {
                 let message = found.entry(item.uid).or_insert_with(|| Fetched { uid: item.uid, ..Default::default() });
                 // A server can quote a short body instead of sending it as a literal.
-                if let Some(body) = &item.body {
+                if let Some(body) = item.body.as_ref().or(item.start.as_ref()) {
                     // Every body that arrives counts, also one that replaces an earlier body.
                     let total = kept.saturating_add(body.len());
                     if total > budget {
@@ -1228,7 +1247,7 @@ impl<S: Read + Write> Imap<S> {
                     }
                     kept = total;
                 }
-                include_body(message, item, Section::Whole);
+                include_body(message, item, section);
             }
         });
         self.body_batch_left = None;
