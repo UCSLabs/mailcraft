@@ -1,18 +1,20 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Addresses a mail server said don't exist, which recipient suggestions leave out (#3178).
+//! Addresses a mail server said don't exist, which recipient suggestions put last (#3178).
 //!
 //! A delivery report (RFC 3464) comes as mail with a `message/delivery-status` part. One that says
-//! a recipient failed for good as unknown (status 5.1.1, or 5.1.10, Exchange's for the same) takes
-//! that address off the suggestions, until mail from it arrives after the report, or it is written
-//! to after the report without another. (A message sent before the report came is no sign that the
-//! address works: its own may still be on the way.)
+//! a recipient failed for good as unknown (status 5.1.1, or 5.1.10, Exchange's for the same) puts
+//! that address after every other suggestion, until mail from it arrives after the report, or it is
+//! written to after the report without another. (A message sent before the report came is no sign
+//! that the address works: its own may still be on the way.)
 //!
 //! **A report can be forged** (RFC 3464 section 4.1). One counts only when it answers a message
-//! that is in Sent Items and was addressed to the recipient it names; one in Junk E-mail never
-//! does. So only somebody who has seen a message the owner sent can say so of the people on it,
-//! and all it does is leave them off a list: they can still be typed, and mail from them, or to
-//! them, puts them back.
+//! that is in Sent Items, was addressed to the recipient it names and went out within a week of it
+//! ([`REPORT_WITHIN`]); one in Junk E-mail never does. That still leaves everybody who saw the
+//! message in that week, another of its recipients above all, free to say so of the people on it.
+//! So nobody is hidden by a report: they are only last, and mail from them, or to them, puts them
+//! back. Whether the report itself passed a sender check is not asked: such a forger writes from
+//! an address of their own, which passes, and a real report often fails, as few servers sign one.
 //!
 //! Two limits, for so small an effect: what is in Sent Items is taken as sent by the owner, a file
 //! they imported there too; and mail that puts an address back is taken by its From line, which can
@@ -24,7 +26,7 @@
 //! opened again. A report without `In-Reply-To` or `References`, or with a larger part, is not
 //! counted.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use mailcraft_model::{FolderKind, Id, Message, is_valid_email};
 
@@ -38,6 +40,12 @@ pub(crate) const MAX_STATUS_PART: usize = 1024;
 /// How far ahead of this computer's clock a report may have come, in seconds: one from later than
 /// that isn't believed, as no mail could be later still.
 const MAX_AHEAD: i64 = 24 * 3600;
+
+/// How long after a message was sent (or, by clocks that differ, before) a report about it may
+/// come and count, in seconds: a week. A server that can't reach the recipient's keeps trying for
+/// some 4 to 5 days before it says so (RFC 5321 section 4.5.4.1), and one on the way may do the
+/// same after it. A real report comes in that time; one about older mail is somebody's who kept it.
+const REPORT_WITHIN: u64 = 7 * 24 * 3600;
 
 /// The delivery reports of a mailbox: when each came and its status part, by the `Message-ID` of
 /// the message it answers.
@@ -65,56 +73,86 @@ impl<'a> Reports<'a> {
         self.about.entry(about).or_default().push((at, part.data.as_slice()));
     }
 
-    /// The addresses to leave out, in lower case. One pass over the messages when a report came,
-    /// and another when one answers a message in Sent Items; each report is read once at most.
-    pub(crate) fn unknown(mut self, s: &Session, junk: &HashSet<Id>, outgoing: &HashSet<Id>) -> HashSet<String> {
+    /// The addresses to put last, in lower case. One pass over the messages when a report came,
+    /// and another when one answers a message in Sent Items; each report is read once at most, and
+    /// each message looks only at the one report that could count for it, however many there are.
+    pub(crate) fn unknown(mut self, s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: &HashSet<Id>) -> HashSet<String> {
         if self.about.is_empty() {
             return HashSet::new();
         }
         let sent: HashSet<Id> = s.mailbox.folders.iter().filter(|f| f.kind == FolderKind::Sent).map(|f| f.id).collect();
-        // By the address reported as unknown, when the latest report about each message sent came.
-        let mut by_address: HashMap<String, HashMap<&str, i64>> = HashMap::new();
+        let mut by_address: HashMap<String, Reported> = HashMap::new();
         for m in s.mailbox.messages.values().filter(|m| !m.draft && sent.contains(&m.folder)) {
             let Some((about, reports)) = self.about.remove_entry(m.message_id.as_str()) else { continue };
             for (at, part) in reports {
                 for address in unknown_recipients(part) {
-                    raise(by_address.entry(address).or_default(), about, at);
+                    by_address.entry(address).or_default().about.entry(about).or_default().came.insert(at);
                 }
             }
         }
         if by_address.is_empty() {
             return HashSet::new();
         }
-        // By address: the latest report that counts, and the latest sign that it works after all.
-        let mut reported: HashMap<&str, i64> = HashMap::new();
-        let mut works: HashMap<&str, i64> = HashMap::new();
         for m in s.mailbox.messages.values() {
-            if m.draft || junk.contains(&m.folder) {
+            if m.draft || junk.contains(&m.folder) || drafts.contains(&m.folder) {
                 continue;
             }
             if sent.contains(&m.folder) {
                 for_each_sent_address(m, |lower| {
-                    let Some((address, about)) = by_address.get_key_value(lower) else { return };
-                    // The message that failed is no sign that the address works, whatever the
-                    // clocks of the two computers say.
-                    match about.get(m.message_id.as_str()) {
-                        Some(at) => raise(&mut reported, address, *at),
-                        None => raise(&mut works, address, m.date),
+                    let Some(reported) = by_address.get_mut(lower) else { return };
+                    match reported.about.get_mut(m.message_id.as_str()) {
+                        Some(about) => about.sent(m.date),
+                        None => reported.works = reported.works.max(Some(m.date)),
                     }
                 });
             } else if !outgoing.contains(&m.folder)
-                && let Some((address, _)) = by_address.get_key_value(&m.from.email.trim().to_lowercase())
+                && let Some(reported) = by_address.get_mut(&m.from.email.trim().to_lowercase())
             {
-                raise(&mut works, address, crate::list::when(m));
+                reported.works = reported.works.max(Some(crate::list::when(m)));
             }
         }
-        reported.into_iter().filter(|(address, at)| works.get(address).is_none_or(|w| w <= at)).map(|(address, _)| address.to_string()).collect()
+        by_address.into_iter().filter(|(_, reported)| reported.is_unknown()).map(|(address, _)| address).collect()
     }
 }
 
-fn raise<'k>(of: &mut HashMap<&'k str, i64>, address: &'k str, at: i64) {
-    let latest = of.entry(address).or_insert(at);
-    *latest = (*latest).max(at);
+/// What the mailbox says of an address that a report calls unknown.
+#[derive(Default)]
+struct Reported<'a> {
+    /// By the `Message-ID` of what was sent.
+    about: HashMap<&'a str, About>,
+    /// The latest sign that the address works after all.
+    works: Option<i64>,
+}
+
+impl Reported<'_> {
+    /// Whether the latest report that counts came after every sign that the address works.
+    fn is_unknown(&self) -> bool {
+        // A message whose reports don't count is such a sign. One that failed is not, whatever the
+        // clocks of the two computers say, nor is another copy of it.
+        let sent = self.about.values().filter(|about| about.counts.is_none()).filter_map(|about| about.sent).max();
+        let counts = self.about.values().filter_map(|about| about.counts).max();
+        counts.is_some() && counts >= self.works.max(sent)
+    }
+}
+
+/// The reports about one `Message-ID`, which several messages in Sent Items may carry.
+#[derive(Default)]
+struct About {
+    /// When each came.
+    came: BTreeSet<i64>,
+    /// The latest that came within [`REPORT_WITHIN`] of a message sent to the address.
+    counts: Option<i64>,
+    /// When the latest message was sent to the address.
+    sent: Option<i64>,
+}
+
+impl About {
+    /// Takes in a message sent to the address at `date`.
+    fn sent(&mut self, date: i64) {
+        self.sent = self.sent.max(Some(date));
+        let latest = self.came.range(..=date.saturating_add_unsigned(REPORT_WITHIN)).next_back().copied();
+        self.counts = self.counts.max(latest.filter(|at| at.abs_diff(date) <= REPORT_WITHIN));
+    }
 }
 
 /// The recipients, in lower case, that a `message/delivery-status` part says failed for good as

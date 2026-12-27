@@ -20,6 +20,8 @@ const MAX_COMMAND: usize = 510;
 const MAX_ADDRESS: usize = 320;
 /// Most recipients one message may have.
 const MAX_RECIPIENTS: usize = 10_000;
+/// The longest Message-ID taken from a server's reply ([`Smtp::queued_as`]): RFC 5322's line.
+const MAX_QUEUED_ID: usize = 998;
 
 /// An SMTP session on a stream.
 pub struct Smtp<S> {
@@ -34,6 +36,9 @@ pub struct Smtp<S> {
     /// The last [`send`](Smtp::send) got as far as writing the message after `DATA`: from then on
     /// the server may have it, whatever comes back (or doesn't).
     handed_over: bool,
+    /// The Message-ID the server said it gave the message the last [`send`](Smtp::send) handed it
+    /// ([`Smtp::queued_as`]).
+    queued_as: Option<String>,
 }
 
 /// What the server offered in its answer to EHLO.
@@ -94,6 +99,7 @@ impl<S: Read + Write> Smtp<S> {
             sasl_failure: None,
             refusal: None,
             handed_over: false,
+            queued_as: None,
         }
     }
 
@@ -270,6 +276,7 @@ impl<S: Read + Write> Smtp<S> {
     pub fn send_with(&mut self, from: &str, recipients: &[&str], message: &[u8], delivery_receipt: bool) -> Result<bool, ProtoError> {
         self.refusal = None;
         self.handed_over = false;
+        self.queued_as = None;
         // Nothing is sent unless every address is safe to put on a command line.
         if !from.is_empty() && !is_address(from) {
             return Err(bad_address(from));
@@ -340,6 +347,7 @@ impl<S: Read + Write> Smtp<S> {
             }
             return Err(self.refused(&reply));
         }
+        self.queued_as = queued_id(&reply);
         Ok(asked)
     }
 
@@ -356,6 +364,21 @@ impl<S: Read + Write> Smtp<S> {
     /// server took it. Before that, nothing of the message reached the server.
     pub fn may_have_gone(&self) -> bool {
         self.handed_over && self.refusal.is_none()
+    }
+
+    /// The Message-ID the server gave the message the last [`send`](Self::send) handed it, when its
+    /// reply named one: Microsoft's servers write one of their own in place of the message's
+    /// (keeping the first in `X-Microsoft-Original-Message-ID`) and say it as they take it
+    /// (`250 2.0.0 OK <id> [Hostname=…]`). Without the angle brackets; `None` when the reply named
+    /// none, or one that isn't plainly a Message-ID.
+    pub fn queued_as(&self) -> Option<&str> {
+        self.queued_as.as_deref()
+    }
+
+    /// Forget what [`queued_as`](Self::queued_as) answers, before what may send nothing: the
+    /// message before keeps its Message-ID to itself.
+    pub fn forget_queued_as(&mut self) {
+        self.queued_as = None;
     }
 
     /// QUIT. A server that hangs up without answering has quit all the same.
@@ -484,6 +507,18 @@ fn is_address(s: &str) -> bool {
 
 fn bad_address(address: &str) -> ProtoError {
     ProtoError::Protocol(said!("\"{address}\" can't be used as an address", address = tidy(address)))
+}
+
+/// The Message-ID a reply to the message names (`250 2.0.0 OK <id> [Hostname=…]`): the first word
+/// that is wholly `<…@…>`, of visible ASCII, at most [`MAX_QUEUED_ID`] long. A reply is the
+/// server's to write: anything else names none.
+fn queued_id(reply: &Reply) -> Option<String> {
+    reply.lines.iter().flat_map(|line| line.split_ascii_whitespace()).find_map(|word| {
+        let id = word.strip_prefix('<')?.strip_suffix('>')?;
+        let (local, domain) = id.split_once('@')?;
+        let plain = id.len() <= MAX_QUEUED_ID && id.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b'<' | b'>'));
+        (plain && !local.is_empty() && !domain.is_empty() && !domain.contains('@')).then(|| id.to_string())
+    })
 }
 
 /// The message as DATA wants it: every line ending CRLF, a leading dot doubled, the closing

@@ -91,6 +91,9 @@ pub mod http;
 pub mod items;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+pub mod mailtips;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod ntlm;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
@@ -158,6 +161,8 @@ mod items_tests;
 #[cfg(test)]
 mod mail_tests;
 #[cfg(test)]
+mod mailtips_tests;
+#[cfg(test)]
 mod on_screen_tests;
 #[cfg(test)]
 mod oof_tests;
@@ -193,6 +198,7 @@ pub use folder::{DistinguishedFolder, FolderId, FolderInfo, GetFolder, Store};
 pub use hierarchy::{HierarchyPage, SyncFolderHierarchy};
 pub use http::{EndpointError, HttpExchange, HttpRequest, HttpResponse, Method, Secret, TransportError};
 pub use items::{GetItemListed, GetItemMime, GetItemRecipients, ItemsPage, Listed, Recipients, Shape, SyncFolderItems};
+pub use mailtips::{GetMailTips, which_exist};
 pub use ntlm::{Credentials as NtlmCredentials, NtlmError};
 pub use oof::{Audience, GetUserOofSettings, OofRun, OofSettings, OofState, SetUserOofSettings, automatic_replies};
 pub use reply::{Message, Reply};

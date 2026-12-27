@@ -5,6 +5,7 @@
 //! Pure Rust (std + serde_json). `cargo` and `git` are invoked through `std::process::Command`.
 
 mod affected;
+mod alone;
 mod assets;
 mod baseline;
 mod docs_log;
@@ -65,7 +66,8 @@ commands:
                   of the crates taken from our forks, at the version each starts from (xtask/forks)
   ci              the cheap checks first (fmt --check, assets, baseline, spdx, test-files, text-part, workflows, layers, wasm-clock,
                   i18n --check, release-notes, docs-log), then clippy -D warnings, test, wasm, deny
-                  (stops at first failure; XTASK_CI_ONLY=a,b runs only those steps, XTASK_CI_SKIP=a,b skips them)
+                  (stops at first failure; XTASK_CI_ONLY=a,b runs only those steps, XTASK_CI_SKIP=a,b skips them,
+                  XTASK_CI_NO_WAIT=1 runs the tests without waiting for another checkout's)
   stats [--exact] count tests and lines per crate (--exact: ask the test harness via `-- --list`)
   i18n [--check] [--lenient]
                   gather the interface's English into crates/i18n/po/messages.pot and merge it into
@@ -297,7 +299,28 @@ fn cmd_deny() -> Result<(), String> {
 /// tests it selects, a nextest filter such as `rdeps(=mailcraft-model)`; empty or unset, all of
 /// them. nextest doesn't run doc-tests, and the workspace has none: `cargo test --doc` runs only
 /// when one appears (`doctests.rs`), so a new one is never silently skipped.
+///
+/// One checkout's tests at a time on a machine: two side by side use up its ports (`alone.rs`).
 fn cmd_test() -> Result<(), String> {
+    // `XTASK_CI_NO_WAIT=1`: several checkouts tested side by side on purpose. Such a
+    // run still takes the lock when it is free, for those that do wait.
+    let wait = !alone::no_wait(std::env::var("XTASK_CI_NO_WAIT").ok().as_deref());
+    let _alone = match alone::hold(&alone::path(), wait, |holder| {
+        let who = holder.map_or("it left no process id".to_string(), |id| format!("the last run to leave its process id: {id}"));
+        eprintln!(
+            "test: waiting for another checkout's tests on this machine to finish, as they would share its ports ({who}; XTASK_CI_NO_WAIT=1 doesn't wait)"
+        );
+    }) {
+        Ok(Some(lock)) => Some(lock),
+        Ok(None) => {
+            eprintln!("test: not waiting for another checkout's tests on this machine (XTASK_CI_NO_WAIT)");
+            None
+        }
+        Err(why) => {
+            eprintln!("test: running without the lock that keeps one checkout's tests at a time ({why})");
+            None
+        }
+    };
     let nextest = cargo().args(["nextest", "--version"]).output().map(|o| o.status.success()).unwrap_or(false);
     if !nextest {
         let mut c = cargo();

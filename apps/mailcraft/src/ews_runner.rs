@@ -52,7 +52,7 @@ use mailcraft_ews::{
 use mailcraft_model::auto_replies::EwsAutoRepliesRequest;
 use mailcraft_model::sync::{
     DirectoryKind, DirectoryPerson, EwsDirectoryRequest, EwsDirectoryResult, EwsFetchRequest, EwsMailRequest, EwsMailResult, EwsResolveRequest,
-    EwsResolveResult, EwsResolved, GraphFetchResult, MAX_RESOLVE_PEOPLE, MAX_RESOLVE_TEXTS, SyncPhase, Timings,
+    EwsResolveResult, EwsResolved, GraphFetchResult, MAX_ASKED_EXISTING, MAX_RESOLVE_PEOPLE, MAX_RESOLVE_TEXTS, SyncPhase, Timings,
 };
 use mailcraft_net::https::Connection;
 use mailcraft_net::{CertificateProblem, NetError};
@@ -835,6 +835,9 @@ pub(crate) fn run_resolve_with(request: &EwsResolveRequest, password: &str, canc
     if request.address_list {
         return run_address_list(request, password, cancel, out);
     }
+    if !request.exist.is_empty() {
+        return run_exist(request, password, cancel, out);
+    }
     let client = match client(&request.url, &request.username, &request.email, password) {
         Ok(client) => client,
         Err(why) => {
@@ -872,6 +875,28 @@ pub(crate) fn run_resolve_with(request: &EwsResolveRequest, password: &str, canc
                 return out;
             }
         }
+    }
+    out
+}
+
+/// Which of the addresses of `request.exist` somebody has (`mailcraft_ews::which_exist`: a few
+/// `GetMailTips`, to the account's own server alone, which read and change nothing). It ends at the
+/// first request that fails, a busy server's too.
+fn run_exist(request: &EwsResolveRequest, password: &str, cancel: &Arc<AtomicBool>, mut out: EwsResolveResult) -> EwsResolveResult {
+    let client = match client(&request.url, &request.username, &request.email, password) {
+        Ok(client) => client,
+        Err(why) => {
+            out.error = Some(why.to_owned());
+            return out;
+        }
+    };
+    let transport = Transport::new(&request.trusted).with_ntlm(ntlm_key(&request.username, &request.email, password));
+    let addresses = request.exist.get(..MAX_ASKED_EXISTING).unwrap_or(&request.exist);
+    let (exist, error) = crate::block_on::block_on(mailcraft_ews::which_exist(&client, &transport, &request.email, addresses, cancel));
+    out.exist = exist.into_iter().collect();
+    if let Some(error) = error {
+        out.auth_refused = matches!(error, mailcraft_ews::Error::Unauthorized) && transport.auth_problem().is_none();
+        out.error = Some(resolve_words(&error, transport.problem().as_ref(), transport.auth_problem()));
     }
     out
 }

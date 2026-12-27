@@ -8,7 +8,7 @@ use std::sync::Arc;
 use mailcraft_mime_model::rich::{Img, to_html_with};
 use mailcraft_model::auth_results;
 use mailcraft_model::rich::RichText;
-use mailcraft_model::sender_warnings::sender_domain;
+use mailcraft_model::sender_warnings::{Facts, sender_domain};
 use mailcraft_model::signature::Picture;
 use mailcraft_model::sync::{DirectoryKind, DirectoryPerson, DraftKind, DraftOf, DraftState, MAX_CHECK_NAMES, MAX_RESOLVE_PEOPLE, ServerDraft};
 use mailcraft_model::{
@@ -90,7 +90,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .when_writing(needs_compose),
         CommandSpec::new("compose.suggest", "Suggest Recipients", "Message › Names", suggest_command)
             .pure()
-            .params(r#"{"query": string, "limit"?: 1-20} — answers who the start of a name or address could be, those written to most lately first (each message in Sent Items and the Outbox counts 1, halved for every 90 days since it; an incoming From is not a send), then favourites and other contacts before anyone only seen in mail. The owner's own addresses are included. An address a delivery report says doesn't exist (status 5.1.1 or 5.1.10, for a message the owner sent there) is left out until, after the report, mail comes from it or it is written to without another. Junk E-mail and Drafts are left out, and a date after now counts as now. It goes by the mail and the contacts alone: an organisation's address list the window holds, which the window's own suggestions go by as well, is neither read nor told here. Answers `suggestions`: [{"name", "email", "contact" (from the contacts), "external" (outside the owner's organisation, as the External tag of a message has it; false for everybody when the owner has none)}]"#),
+            .params(r#"{"query": string, "limit"?: 1-20} — answers who the start of a name or address could be, those written to most lately first (each message in Sent Items and the Outbox counts 1, halved for every 90 days since it; an incoming From is not a send), then favourites and other contacts before anyone only seen in mail. The owner's own addresses are included. An address a delivery report says doesn't exist (status 5.1.1 or 5.1.10, for a message the owner sent there within a week of the report) comes last until, after the report, mail comes from it or it is written to without another. Junk E-mail and Drafts are left out, and a date after now counts as now. It goes by the mail and the contacts alone: an organisation's address list the window holds, which the window's own suggestions go by as well, is neither read nor told here. Answers `suggestions`: [{"name", "email", "contact" (from the contacts), "external" (outside the owner's organisation, as the External tag of a message has it; false for everybody when the owner has none)}]"#),
         CommandSpec::new("compose.replyTo", "Direct Replies To", "Options › More Options", reply_to)
             .pure()
             .params(r#"{"value": string} — the addresses replies to the message being written go to (its `Reply-To` line), separated by `;` or `,`, at most 20; "" sends replies to the sender again. Each must be an e-mail address"#)
@@ -456,13 +456,14 @@ fn quoted_list(list: &[Address]) -> String {
 /// are in the message's header block, which a big mailbox keeps outside memory: brought in here,
 /// and only for an account that has aliases.
 fn reply_from(s: &Session, m: &Message) -> String {
+    let to_oneself = wrote_to_oneself(s, m);
     let Some(a) = s.mailbox.account(m.account) else { return String::new() };
     if a.aliases().next().is_none() {
         return String::new();
     }
     match s.mailbox.messages.get(&m.id) {
-        Some(whole) if !m.header_block.is_loaded() => a.reply_from(&s.with_header_block(whole.clone())),
-        _ => a.reply_from(m),
+        Some(whole) if !m.header_block.is_loaded() => a.reply_from_of(&s.with_header_block(whole.clone()), to_oneself),
+        _ => a.reply_from_of(m, to_oneself),
     }
 }
 
@@ -754,6 +755,20 @@ fn to_itself(s: &Session, m: &Message) -> bool {
     (!m.to.is_empty() || !m.cc.is_empty()) && m.to.iter().chain(&m.cc).chain(&m.bcc).all(mine)
 }
 
+/// `m` is mail the owner wrote from one of this account's addresses to nobody but this account's
+/// own addresses (its own and its aliases, which a reply can be from; mail to a shared mailbox is
+/// still answered to it) and that is anywhere but in Sent Items or the Outbox: it arrived, so it is answered as mail
+/// received, to its sender, from the address it came to (#2888). In Sent Items it is the owner's
+/// own copy and goes to its recipients (#1727). Elsewhere (the Inbox, a folder it was moved to) it
+/// can't be told from the received one: both are the owner's, and a reply to the sender is the
+/// one that is never wrong about whom the mail came from. Mail to others too is still taken for the
+/// owner's own wherever it is (#797): its recipients are the ones to answer.
+fn wrote_to_oneself(s: &Session, m: &Message) -> bool {
+    let sent_side = s.mailbox.folder(m.folder).is_some_and(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Outbox));
+    let own = |a: &Address| s.mailbox.account(m.account).is_some_and(|acc| acc.is_own(&a.email));
+    !sent_side && sent_from(s, m.account, &m.from.email) && to_itself(s, m) && m.to.iter().chain(&m.cc).chain(&m.bcc).all(own)
+}
+
 /// The To line of a reply to `m`, sent from `from` (an address of the account `m` is answered
 /// from, `""` for its own); `sent_as`: `m` is the owner's own Sent copy from a sender address
 /// ([`own_sent_copy_from`], #1313), so `from` is that address and counts as the owner's here (only
@@ -766,7 +781,8 @@ fn to_itself(s: &Session, m: &Message) -> bool {
 ///   rest): a form writing to its own mailbox with another of the owner's accounts in Reply-To
 ///   (#2769). A Sent copy from a send-as address is no form's: this step passes it over;
 /// - when it was sent from this account's side to others, or is such a Sent copy, its To
-///   addresses, less the address the reply is from (#1727);
+///   addresses, less the address the reply is from (#1727); not mail the owner wrote to his own
+///   mailbox outside Sent Items ([`wrote_to_oneself`], #2888): that goes to its sender;
 /// - its sender.
 fn reply_line(s: &Session, m: &Message, from: &str, sent_as: bool) -> Vec<Address> {
     let acc = s.mailbox.account(m.account);
@@ -784,12 +800,13 @@ fn reply_line(s: &Session, m: &Message, from: &str, sent_as: bool) -> Vec<Addres
         return to;
     }
     let sent = sent_from(s, m.account, &m.from.email);
+    let to_oneself = wrote_to_oneself(s, m);
     if sent && to_itself(s, m) {
         for a in m.reply_to.iter().filter(|a| !is_from(a)) {
             add(&mut to, a);
         }
     }
-    if to.is_empty() && (sent || sent_as) {
+    if to.is_empty() && ((sent && !to_oneself) || sent_as) {
         for a in m.to.iter().filter(|a| !is_from(a)) {
             add(&mut to, a);
         }
@@ -2896,7 +2913,7 @@ impl Typed {
 /// sum comes first; then by the latest of those, then favourites and other contacts before anyone
 /// only seen in mail that arrived, then by the latest message, then by name. The owner's own
 /// addresses are included, on that same footing ([`suggest_excluding_own`] leaves them out before
-/// the list is cut). An address a delivery report says doesn't exist is left out
+/// the list is cut). An address a delivery report says doesn't exist comes after all of them
 /// ([`super::undeliverable`]). Junk E-mail and Drafts are not a source, a date after now counts as
 /// now, and an incoming `From` is never counted as a send. What is worked out from the messages is
 /// kept per mailbox revision, so it can run on every key press.
@@ -2915,7 +2932,10 @@ pub fn suggest(s: &Session, query: &str, limit: usize) -> Vec<Suggestion> {
 /// - An address is left out when it is the organisation's ([`Session::organisation`]), a list
 ///   speaks for its domain ([`Held::speaks_for`]) and no list has it as anybody's: they have
 ///   left. Not the owner's own, and not one that mail came from in the last 90 days
-///   ([`writes_still`]): a working mailbox can be hidden from the list.
+///   ([`writes_still`]): a working mailbox can be hidden from the list. Nor one the server says
+///   somebody has, or is still to be asked about ([`Held::may_exist`], [`missing_from`]).
+/// - An address a delivery report says doesn't exist doesn't come last when a list that is fresh
+///   has it.
 ///
 /// With no list it is [`suggest`].
 pub fn suggest_beside(s: &Session, query: &str, limit: usize, lists: &[Held]) -> Vec<Suggestion> {
@@ -2924,8 +2944,8 @@ pub fn suggest_beside(s: &Session, query: &str, limit: usize, lists: &[Held]) ->
 
 /// Who the search box offers: [`suggest`], without the owner's own addresses (each account's
 /// address and the sender addresses it sends from), which are dropped before the list is cut to
-/// `limit`, so they take none of its places; and with those a delivery report says don't exist,
-/// whose mail is still to be found.
+/// `limit`, so they take none of its places; and with those a delivery report says don't exist in
+/// the place their mail gives them, as it is still to be found.
 pub(crate) fn suggest_excluding_own(s: &Session, query: &str, limit: usize) -> Vec<Suggestion> {
     rank_suggestions(s, query, limit, false, &[])
 }
@@ -3060,12 +3080,13 @@ fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool, li
     let limit = limit.clamp(1, 20);
     let (facts, account_names, mut people) = seed_candidates(s, &typed);
     let counts = read_messages(s, &typed, &facts, &account_names, &mut people, lists);
-    add_colleagues(&typed, limit, &facts, &counts.unknown, &mut people, lists);
+    // (The server's own list that has the address stands over a report.)
+    let unknown = |key: &str| recipients && counts.unknown.contains(key) && !lists.iter().any(|l| l.fresh && l.list.whose(key).is_some());
+    add_colleagues(&typed, limit, &facts, &unknown, &mut people, lists);
     let own = if recipients && lists.is_empty() { HashSet::new() } else { own_keys(s) };
     let mut ranked: Vec<Ranked> = Vec::new();
     for (key, person) in people {
-        let hidden = if recipients { counts.unknown.contains(&key) } else { own.contains(&key) };
-        if hidden {
+        if !recipients && own.contains(&key) {
             continue;
         }
         let tier = match (person.contact, person.favorite) {
@@ -3075,6 +3096,7 @@ fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool, li
         };
         ranked.push(Ranked {
             suggestion: Suggestion { name: person.name.clone(), email: person.email.clone(), contact: person.contact, external: false },
+            unknown: unknown(&key),
             sent: person.sent,
             last_sent: person.last_sent,
             tier,
@@ -3084,8 +3106,9 @@ fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool, li
         });
     }
     ranked.sort_by(|a, b| {
-        b.sent
-            .cmp(&a.sent)
+        a.unknown
+            .cmp(&b.unknown)
+            .then(b.sent.cmp(&a.sent))
             .then(b.last_sent.cmp(&a.last_sent))
             .then(b.tier.cmp(&a.tier))
             .then(b.last_seen.cmp(&a.last_seen))
@@ -3093,17 +3116,37 @@ fn rank_suggestions(s: &Session, query: &str, limit: usize, recipients: bool, li
             .then_with(|| a.email_key.cmp(&b.email_key))
     });
     let organisation = s.organisation();
-    let has_left = |key: &str| {
-        lists.iter().any(|l| l.speaks_for(key))
-            && !lists.iter().any(|l| l.list.whose(key).is_some())
-            && sender_domain(key).is_some_and(|domain| organisation.is_inside(&domain))
-            && !own.contains(key)
-            && !writes_still(s, &counts, key)
-    };
+    let has_left =
+        |key: &str| is_missing(s, &counts, &organisation, &own, lists, key) && !lists.iter().any(|l| l.speaks_for(key) && l.may_exist(key));
     // (Looked at from the top, so that only those above the last one shown are; and who is outside
     // the organisation is worked out for those shown alone.)
     let shown = ranked.into_iter().filter(|r| !has_left(&r.email_key)).take(limit).map(|r| r.suggestion);
     shown.map(|x| Suggestion { external: organisation.outside(&x.email).is_some(), ..x }).collect()
+}
+
+/// Whether `key` is an address of the organisation that a list speaks for and none has, no mail
+/// came from lately ([`writes_still`]), and isn't the owner's own.
+fn is_missing(s: &Session, counts: &SendCounts, organisation: &Facts, own: &HashSet<String>, lists: &[Held], key: &str) -> bool {
+    lists.iter().any(|l| l.speaks_for(key))
+        && !lists.iter().any(|l| l.list.whose(key).is_some())
+        && sender_domain(key).is_some_and(|domain| organisation.is_inside(&domain))
+        && !own.contains(key)
+        && !writes_still(s, counts, key)
+}
+
+/// The addresses of the mail and the contacts that [`suggest_beside`] would leave out for not being
+/// in the list `of` (one of `lists`), if its server doesn't say that somebody has them: in lower
+/// case, those written to most first.
+pub fn missing_from(s: &Session, of: &Held, lists: &[Held]) -> Vec<String> {
+    let (junk, drafts, outgoing) = folder_sets(s);
+    let counts = send_counts(s, &junk, &drafts, &outgoing);
+    let (organisation, own) = (s.organisation(), own_keys(s));
+    let contacts = s.mailbox.contacts.values().flat_map(|c| &c.emails).map(|e| e.value.trim()).filter(|e| is_valid_email(e)).map(str::to_lowercase);
+    let all: BTreeSet<String> = counts.by_address.keys().chain(counts.seen.keys()).cloned().chain(contacts).collect();
+    let missing = all.into_iter().filter(|key| of.speaks_for(key) && is_missing(s, &counts, &organisation, &own, lists, key));
+    let mut missing: Vec<String> = missing.collect();
+    missing.sort_by_key(|key| std::cmp::Reverse(counts.by_address.get(key).copied()));
+    missing
 }
 
 /// How long mail from an address of the organisation that its address list doesn't have says the
@@ -3128,17 +3171,17 @@ fn writes_still(s: &Session, counts: &SendCounts, key: &str) -> bool {
 
 /// The people of the lists `typed` fits who are in neither the mail nor the contacts: the first
 /// `limit` by name of each list, and no more, for they come last. Somebody already there under any
-/// of their addresses isn't added under another, unless that one is `unknown` and so not offered.
+/// of their addresses isn't added under another, unless that one is `unknown` and so comes last.
 fn add_colleagues(
     typed: &Typed,
     limit: usize,
     facts: &HashMap<String, ContactFact>,
-    unknown: &HashSet<String>,
+    unknown: &dyn Fn(&str) -> bool,
     people: &mut HashMap<String, Candidate>,
     lists: &[Held],
 ) {
     for held in lists {
-        let there: HashSet<u32> = people.keys().filter(|key| !unknown.contains(*key)).filter_map(|key| held.list.whose(key)).collect();
+        let there: HashSet<u32> = people.keys().filter(|key| !unknown(key)).filter_map(|key| held.list.whose(key)).collect();
         // (By name is the order they are in.)
         let mut first: BTreeSet<u32> = BTreeSet::new();
         let mut before = u32::MAX;
@@ -3169,6 +3212,9 @@ fn add_colleagues(
 
 struct Ranked {
     suggestion: Suggestion,
+    /// A delivery report says the address doesn't exist, and no fresh list has it: after everybody
+    /// else.
+    unknown: bool,
     sent: u128,
     last_sent: Option<i64>,
     tier: u8,
@@ -3576,7 +3622,7 @@ fn send_counts(s: &Session, junk: &HashSet<Id>, drafts: &HashSet<Id>, outgoing: 
         counts.seen.insert(key, Seen { email: row.email, name, last: row.last });
     }
     counts.ahead |= reports.ahead;
-    counts.unknown = reports.unknown(s, junk, outgoing);
+    counts.unknown = reports.unknown(s, junk, drafts, outgoing);
     let counts = Arc::new(counts);
     if let Some(guard) = kept.as_mut() {
         **guard = Some((key, counts.clone()));

@@ -862,6 +862,10 @@ fn notes(app: &mut MailApp, ui: &mut Ui, m: &Arc<Message>, t: &Tokens, pictures:
     if m.forwarded {
         lines.push(("forward", tl!("You forwarded this message.").to_string()));
     }
+    // A message past what MailCraft reads of one: its list of files ends early, and says nothing (#3139).
+    if m.parts_cut {
+        lines.push(("warning", tl!("This message has more parts than MailCraft reads. Some of its files or text may be missing here.").to_string()));
+    }
     for (icon, text) in lines {
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());

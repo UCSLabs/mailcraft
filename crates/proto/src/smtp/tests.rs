@@ -544,3 +544,71 @@ proptest! {
         prop_assert_eq!(unstuffed, size);
     }
 }
+
+/// A session that sends one message whose last reply is `reply`: the Message-ID it names.
+fn queued_as_after(reply: &str) -> Option<String> {
+    let mut s = Script::new(format!("220 ready\r\n{EHLO}250 OK\r\n250 OK\r\n354 go ahead\r\n{reply}\r\n"));
+    let mut smtp = Smtp::connect(&mut s).unwrap();
+    smtp.hello("[127.0.0.1]").unwrap();
+    smtp.send("ada@example.org", &["bob@example.org"], b"Subject: Hi\r\n\r\nHello.\r\n").unwrap();
+    smtp.queued_as().map(str::to_string)
+}
+
+/// #2952 review: Microsoft's servers say the Message-ID they gave the message as they take it.
+#[test]
+fn the_message_id_the_server_gave_is_read_from_its_reply() {
+    assert_eq!(
+        queued_as_after(
+            "250 2.0.0 OK <AM0PR01MB1234ABCD@AM0PR01MB1234.eurprd01.prod.outlook.example> [Hostname=AM0PR01MB1234.eurprd01.prod.outlook.example]"
+        )
+        .as_deref(),
+        Some("AM0PR01MB1234ABCD@AM0PR01MB1234.eurprd01.prod.outlook.example")
+    );
+    assert_eq!(queued_as_after("250-2.0.0 OK\r\n250 <one@host.example>").as_deref(), Some("one@host.example"));
+}
+
+/// A reply that names none, or something that isn't plainly a Message-ID, names none.
+#[test]
+fn a_reply_that_names_no_message_id_names_none() {
+    for reply in [
+        "250 queued as 1",
+        "250 2.0.0 OK",
+        "250 OK <>",
+        "250 OK <no-at-sign>",
+        "250 OK <@host.example>",
+        "250 OK <local@>",
+        "250 OK <a@b@c.example>",
+        "250 OK <a<b@c.example>",
+        "250 OK <a\u{7f}b@c.example>",
+        "250 OK <café@c.example>",
+        "250 OK a@b.example",
+    ] {
+        assert_eq!(queued_as_after(reply), None, "{reply}");
+    }
+    let long = format!("250 OK <{}@c.example>", "a".repeat(1_000));
+    assert_eq!(queued_as_after(&long), None);
+}
+
+/// What one send was told is never another's.
+#[test]
+fn the_message_id_is_the_last_sends_alone() {
+    let mut s = Script::new(format!(
+        "220 ready\r\n{EHLO}250 OK\r\n250 OK\r\n354 go ahead\r\n250 OK <one@host.example>\r\n250 OK\r\n550 5.1.1 no such user\r\n"
+    ));
+    let mut smtp = Smtp::connect(&mut s).unwrap();
+    smtp.hello("[127.0.0.1]").unwrap();
+    smtp.send("ada@example.org", &["bob@example.org"], b"Subject: Hi\r\n\r\nHello.\r\n").unwrap();
+    assert_eq!(smtp.queued_as(), Some("one@host.example"));
+    assert!(smtp.send("ada@example.org", &["nobody@example.org"], b"Subject: Hi\r\n\r\nHello.\r\n").is_err());
+    assert_eq!(smtp.queued_as(), None);
+}
+
+proptest! {
+    #[test]
+    fn any_reply_to_the_message_never_panics(line in "[ -~\u{80}-\u{10ffff}]{0,300}") {
+        let reply = format!("250 {}", line.replace(['\r', '\n'], " "));
+        if let Some(id) = queued_as_after(&reply) {
+            prop_assert!(id.len() <= 998 && id.contains('@') && id.bytes().all(|b| b.is_ascii_graphic()));
+        }
+    }
+}

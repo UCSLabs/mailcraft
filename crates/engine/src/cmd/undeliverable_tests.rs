@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! An address a delivery report says doesn't exist is not suggested (#3178), and a report nobody
-//! could have been sent hides nobody.
+//! An address a delivery report says doesn't exist is suggested last (#3178), and a report hides
+//! nobody.
 
 use mailcraft_model::{Address, Contact, FolderKind, Id, Labeled, Message};
 use mailcraft_time::{Date, DateTime};
@@ -16,8 +16,19 @@ fn now() -> i64 {
     DateTime::new(Date::new(2026, 10, 14).unwrap(), 16, 0, 0).unwrap().to_timestamp(0)
 }
 
+/// A mailbox with one old message from somebody else of each name asked for here ([`offered`]).
 fn session() -> Session {
-    Session::at(mailcraft_model::Mailbox::with_local_account("Avery Quinn", "avery@lumen.example"), now(), 0)
+    let mut s = Session::at(mailcraft_model::Mailbox::with_local_account("Avery Quinn", "avery@lumen.example"), now(), 0);
+    for name in ["rex", "rey", "0"] {
+        put(&mut s, FolderKind::Inbox, from(&other(name), now() - 9_000 * HOUR));
+    }
+    s
+}
+
+/// Somebody whose address starts with `name`, never written to: after everybody who was, and
+/// before an address reported as unknown.
+fn other(name: &str) -> String {
+    format!("{name}.other@seen.example")
 }
 
 fn put(s: &mut Session, kind: FolderKind, mut m: Message) -> Id {
@@ -78,8 +89,16 @@ fn from(email: &str, at: i64) -> Message {
     Message { from: Address::new("", email), date: at, received: at, subject: "Hello".into(), ..Default::default() }
 }
 
+/// Whether `email` is suggested in the place its mail gives it, not last as one that doesn't exist.
+/// It is always suggested.
 fn offered(s: &Session, email: &str) -> bool {
-    super::compose::suggest(s, email.split('@').next().unwrap(), 20).iter().any(|x| x.email == email)
+    let name = email.split('@').next().unwrap();
+    let all = super::compose::suggest(s, name, 20);
+    let place = |email: &str| all.iter().position(|x| x.email == email).unwrap_or_else(|| panic!("{email} is hidden"));
+    let last = place(email) == all.len() - 1;
+    let before = place(email) < place(&other(name));
+    assert_ne!(before, last, "last, or before those only seen in mail");
+    before
 }
 
 /// A mailbox where a message to Rex, sent four hours ago, came back an hour later.
@@ -91,19 +110,23 @@ fn bounced() -> Session {
 }
 
 #[test]
-fn an_address_reported_as_unknown_is_not_suggested() {
+fn an_address_reported_as_unknown_is_suggested_last() {
     let mut s = bounced();
     assert!(!offered(&s, REX));
-    // Only the one that failed; the other person of the message is still there.
+    // Only the one that failed; the other person of the message keeps their place.
     assert!(offered(&s, "rey@example.org"));
     let said = s.run("compose.suggest", &json!({"query": "re"})).unwrap();
-    assert_eq!(said["suggestions"].as_array().unwrap().len(), 1, "{said}");
-    // A contact of that address is not offered either, and stays a contact.
+    let emails: Vec<&str> = said["suggestions"].as_array().unwrap().iter().map(|x| x["email"].as_str().unwrap()).collect();
+    assert_eq!((emails.first(), emails.last(), emails.len()), (Some(&"rey@example.org"), Some(&REX), 4), "{said}");
+    // Before it is cut to its length: the last place is not taken from somebody else.
+    assert!(!super::compose::suggest(&s, "re", 3).iter().any(|x| x.email == REX));
+    // A contact of that address is last too, a favorite or not, and stays a contact.
     s.mailbox.add_contact(Contact { display_name: "Rex Hale".into(), emails: vec![Labeled::new("work", REX)], favorite: true, ..Default::default() });
     s.mailbox_changed();
-    assert!(!offered(&s, REX) && super::compose::suggest(&s, "hale", 20).is_empty());
-    // The search box still finds their mail, and the address can still be written to.
-    assert!(crate::cmd::view::search_suggestions(&s, "to:rex", 6).iter().any(|p| p.address.as_deref() == Some(REX)));
+    assert!(!offered(&s, REX));
+    assert_eq!(super::compose::suggest(&s, "hale", 20).len(), 1);
+    // The search box has their mail in its place, and the address can still be written to.
+    assert_eq!(crate::cmd::view::search_suggestions(&s, "to:rex", 6)[0].address.as_deref(), Some(REX));
     s.run("mail.new", &json!({"to": REX, "subject": "Hi"})).unwrap();
     s.run("compose.send", &json!({})).unwrap();
 }
@@ -151,8 +174,78 @@ fn a_forged_report_hides_nobody() {
     // One said to have arrived years from now, which no later mail could ever answer.
     put(&mut s, FolderKind::Inbox, report("one@lumen.example", &unknown, now() + 3_650 * 24 * HOUR));
     assert!(offered(&s, REX));
-    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &unknown, now() - 3 * HOUR));
+    // Somebody else that message went to can write a report as good as a server's: that puts Rex
+    // last (`offered` finds him), and only while the message is new.
+    let mut s = session();
+    let forge = |s: &mut Session, about: &str, at: i64| {
+        put(s, FolderKind::Inbox, Message { from: Address::new("Mail Delivery", "mallory@example.net"), ..report(about, &unknown, at) });
+    };
+    sent(&mut s, "old@lumen.example", &[REX, "mallory@example.net"], now() - 30 * 24 * HOUR);
+    forge(&mut s, "old@lumen.example", now() - HOUR);
+    assert!(offered(&s, REX), "about a message of a month ago");
+    sent(&mut s, "new@lumen.example", &[REX, "mallory@example.net"], now() - 4 * HOUR);
+    forge(&mut s, "old@lumen.example", now() - HOUR);
+    assert!(offered(&s, REX));
+    forge(&mut s, "new@lumen.example", now() - HOUR);
     assert!(!offered(&s, REX));
+}
+
+/// A server that can't reach the recipient's keeps trying for days before it says so.
+#[test]
+fn a_report_counts_within_a_week_of_the_message() {
+    let week = 7 * 24 * HOUR;
+    for (after, counts) in [(5 * 24 * HOUR, true), (week, true), (week + 1, false)] {
+        let mut s = session();
+        sent(&mut s, "one@lumen.example", &[REX], now() - after);
+        put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, "5.1.1"), now()));
+        assert_eq!(!offered(&s, REX), counts, "{after}");
+    }
+}
+
+/// Whether Rex is last after messages with one `Message-ID`, each to somebody and sent that long
+/// from now, and two reports about it: one now, one eight hours on.
+fn last_after(copies: &[(&str, i64)]) -> bool {
+    let mut s = session();
+    for (to, date) in copies {
+        sent(&mut s, "one@lumen.example", &[*to], now() + date);
+    }
+    for at in [now(), now() + 8 * HOUR] {
+        put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, "5.1.1"), at));
+    }
+    !offered(&s, REX)
+}
+
+/// Several messages in Sent Items can carry one `Message-ID`: whichever comes first, an old one
+/// takes nothing from the one that failed.
+#[test]
+fn a_report_counts_for_any_message_of_its_id() {
+    let (old, new) = ((REX, -30 * 24 * HOUR), (REX, -HOUR));
+    assert!(last_after(&[old, new]) && last_after(&[new, old]));
+    // The later report is out of time for this one, the earlier is not.
+    assert!(last_after(&[(REX, 4 * HOUR - 7 * 24 * HOUR)]));
+}
+
+/// One message has to answer for both: not the date of one and the recipient of another.
+#[test]
+fn a_report_needs_the_date_and_the_recipient_of_one_message() {
+    let (old, mallory) = ((REX, -30 * 24 * HOUR), ("mallory@example.net", -HOUR));
+    assert!(!last_after(&[mallory, old]));
+    assert!(!last_after(&[old, mallory]));
+}
+
+/// A report that doesn't count takes nothing away either: a message it is about is still a sign that
+/// the address works; one with a report that does count isn't, nor is another copy of it.
+#[test]
+fn a_report_out_of_time_does_not_undo_a_later_message() {
+    let day = 24 * HOUR;
+    let mut s = session();
+    sent(&mut s, "one@lumen.example", &[REX], now() - 30 * day);
+    put(&mut s, FolderKind::Inbox, report("one@lumen.example", &failed(REX, "5.1.1"), now() - 29 * day));
+    sent(&mut s, "one@lumen.example", &[REX], now() - 15 * day);
+    assert!(!offered(&s, REX), "a copy of the message that failed");
+    sent(&mut s, "two@lumen.example", &[REX], now() - 20 * day);
+    put(&mut s, FolderKind::Inbox, report("two@lumen.example", &failed(REX, "5.1.1"), now() - HOUR));
+    assert!(offered(&s, REX));
 }
 
 /// A report dated further ahead than is believed counts once the clock has come near enough, with
@@ -217,6 +310,9 @@ fn mail_from_the_address_after_the_report_brings_it_back() {
     put(&mut s, FolderKind::Inbox, from(REX, now() - 5 * HOUR));
     put(&mut s, FolderKind::Junk, from(REX, now() - HOUR));
     assert!(!offered(&s, REX), "mail from before the report, or in Junk E-mail");
+    // Moved into Drafts by hand, which doesn't make a draft of it.
+    put(&mut s, FolderKind::Drafts, from(REX, now() - HOUR));
+    assert!(!offered(&s, REX), "mail in Drafts");
     // When it arrived counts, not the date its sender wrote.
     put(&mut s, FolderKind::Inbox, Message { date: now() - HOUR, ..from(REX, now() - 5 * HOUR) });
     assert!(!offered(&s, REX));

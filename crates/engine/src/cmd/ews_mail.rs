@@ -397,6 +397,7 @@ pub fn ews_resolve_request_for(s: &Session, account: Id, texts: &[String]) -> Re
         texts: asked,
         address_list: false,
         address_list_held: None,
+        exist: Vec::new(),
     })
 }
 
@@ -404,6 +405,12 @@ pub fn ews_resolve_request_for(s: &Session, account: Id, texts: &[String]) -> Re
 /// Address Book, from its own server.
 pub fn ews_address_list_request(s: &Session, account: Id) -> Result<EwsResolveRequest, CmdError> {
     Ok(EwsResolveRequest { address_list: true, ..ews_resolve_request_for(s, account, &[])? })
+}
+
+/// What the host is to ask the server of `account`'s address list about `addresses`, which the list
+/// doesn't have ([`super::compose::missing_from`]): whether anybody has them.
+pub fn ews_exist_request(s: &Session, account: Id, addresses: Vec<String>) -> Result<EwsResolveRequest, CmdError> {
+    Ok(EwsResolveRequest { exist: addresses, ..ews_resolve_request_for(s, account, &[])? })
 }
 
 fn fetch_request(s: &mut Session, v: &Value) -> CmdResult {

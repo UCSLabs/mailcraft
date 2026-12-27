@@ -58,6 +58,7 @@ fn read_mail(reply: &Reply) {
     if let Some(lookup) = ResolveNames::new("ada") {
         let _ = lookup.answer(reply);
     }
+    let _ = GetMailTips::new("ada@example.org", &["ada@example.org".to_owned()]).answer(reply);
     let _ = reply.busy();
 }
 

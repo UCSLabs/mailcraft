@@ -24,6 +24,8 @@ pub const MAX_RESOLVE_TEXTS: usize = 10;
 pub const MAX_CHECK_NAMES: usize = 50;
 /// The most people kept for one name.
 pub const MAX_RESOLVE_PEOPLE: usize = 100;
+/// The most addresses one job asks the server about ([`EwsResolveRequest::exist`]).
+pub const MAX_ASKED_EXISTING: usize = 500;
 /// The longest text looked up, in characters.
 pub const MAX_RESOLVE_TEXT: usize = 256;
 /// The most people of an Offline Address Book kept (#1393).
@@ -188,6 +190,10 @@ pub struct EwsResolveRequest {
     /// is downloaded only when the server publishes another.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub address_list_held: Option<u32>,
+    /// Addresses the whole list doesn't have, asked instead whether anybody has them, for the
+    /// recipient suggestions: at most [`MAX_ASKED_EXISTING`]. No name is looked up then.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub exist: Vec<String>,
 }
 
 /// Counts only: no address, and no name looked up.
@@ -199,6 +205,7 @@ impl std::fmt::Debug for EwsResolveRequest {
             .field("texts", &self.texts.len())
             .field("address_list", &self.address_list)
             .field("address_list_held", &self.address_list_held)
+            .field("exist", &self.exist.len())
             .finish()
     }
 }
@@ -246,6 +253,10 @@ pub struct EwsResolveResult {
     /// be read): it is tried again a day later, not a minute later.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub address_list_lasting: bool,
+    /// Those of the request's `exist` the server says somebody has, in lower case. (With an
+    /// `error`: those it had said so of by then.)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub exist: Vec<String>,
 }
 
 /// The whole address list of an Exchange server account, as its Offline Address Book has it
@@ -283,6 +294,7 @@ impl std::fmt::Debug for EwsResolveResult {
             .field("address_list", &self.address_list)
             .field("address_list_unchanged", &self.address_list_unchanged)
             .field("address_list_lasting", &self.address_list_lasting)
+            .field("exist", &self.exist.len())
             .finish()
     }
 }

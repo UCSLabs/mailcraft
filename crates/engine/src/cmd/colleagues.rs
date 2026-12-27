@@ -6,7 +6,8 @@
 //! The window holds the whole list of an Exchange server account in memory (its Offline Address
 //! Book, #1393) and hands it to [`super::compose::suggest_beside`] with each question. The session
 //! never holds it: nothing of it can reach the mailbox file, a log, or a command's answer. Nothing
-//! here asks a server anything.
+//! here asks a server anything; what the window asked one of the addresses its list doesn't have
+//! ([`Asked`]) is handed over too.
 //!
 //! A list may have 200,000 people and a question comes with every key press, so what people are
 //! found by is laid out once, as the list comes, and looked up by its start.
@@ -171,6 +172,28 @@ pub struct Held {
     /// The server said lately enough that this is its list. One that is older still says who is
     /// there, but no more who isn't: somebody may have joined since.
     pub fresh: bool,
+    /// What the server said of the addresses the list doesn't have.
+    pub asked: Arc<Asked>,
+    /// The server is still to be asked about those `asked` has nothing of. Not when it can't be:
+    /// the list alone counts for them then.
+    pub asks: bool,
+}
+
+/// What a server said of addresses its list doesn't have (a mailbox can be hidden from it): all in
+/// lower case.
+#[derive(Clone, Default)]
+pub struct Asked {
+    /// Somebody has them.
+    pub exist: HashSet<String>,
+    /// It was asked about them, whatever it said.
+    pub asked: HashSet<String>,
+}
+
+/// Counts only.
+impl std::fmt::Debug for Asked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Asked").field("exist", &self.exist.len()).field("asked", &self.asked.len()).finish()
+    }
 }
 
 impl Held {
@@ -178,5 +201,11 @@ impl Held {
     /// and covers the address's domain.
     pub(crate) fn speaks_for(&self, address: &str) -> bool {
         self.fresh && self.list.is_whole() && self.list.covers(address)
+    }
+
+    /// Whether `address` (in lower case), which the list doesn't have, may still be somebody's: the
+    /// server says so, or is yet to be asked.
+    pub(crate) fn may_exist(&self, address: &str) -> bool {
+        self.asked.exist.contains(address) || (self.asks && !self.asked.asked.contains(address))
     }
 }

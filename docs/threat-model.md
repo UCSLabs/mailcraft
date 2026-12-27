@@ -504,14 +504,23 @@ Answers IMAP, SMTP or Microsoft Graph with whatever it likes.
   as the main one is, at most 1,000 an entry), neither shown nor given to an agent.
 - **What a held address list does to the recipient suggestions** (#3181; `cmd/colleagues.rs`,
   `cmd/compose.rs`). The window hands the list over with each question; the session never holds
-  it, and nothing is asked of a server for it. Its people are offered after everybody the owner
+  it, and nothing that is typed is asked of a server. Its people are offered after everybody the owner
   wrote to. An address is left out as somebody who has left only when the organisation is the owner's
   (`sender_warnings::Facts::is_inside`), the list is whole, not empty and confirmed by the server
   within two days, it covers the address's domain, and no entry has the address as its main or
-  another one. A mailbox may be hidden from the list, so mail from the address in the last 90
+  another one. An address the list has while it is that fresh is not put last for a delivery
+  report's word (#3178): the server's own is worth more. A mailbox may be hidden from the list, so mail from the address in the last 90
   days keeps it offered, when the account's server vouches for the sender
   (`auth_results::vouched`) or the owner's own Exchange server stamped it as sent inside
-  (`auth_results::sent_inside`, which unlocks nothing else); never mail in Junk E-mail. A server
+  (`auth_results::sent_inside`, which unlocks nothing else); never mail in Junk E-mail. Before any
+  other is left out, the list's own server is asked whether anybody has it (`GetMailTips`, the tip
+  `InvalidRecipient`; `ews::mailtips`): by itself, each address once a day, at most 500 a time, and
+  not again for an hour after a failure. It stays until the answer has come, and when the server
+  says it exists; an address made up at the same domain is asked about beside it, and where that
+  one exists too the answer counts for nothing. An answer is taken only of an address that was
+  asked about. It isn't asked with `RCPT TO`, which servers count against the network address it
+  comes from. So a sender can have a made-up address of the organisation's asked about, by naming
+  it in a message, and nothing more. A server
   that lies in its list, or a sender who gets such a stamp, can so change who is offered, and
   nothing else: what is typed is never changed, and contacts and the search don't go by it.
   `compose.suggest` doesn't either, and what the control channel types in the window is offered
@@ -577,10 +586,12 @@ An `.eml`, `.mbox`, `.ics`, `.vcf` or `.mailcraft` file from somewhere else.
   counts half for every 90 days since it, #3178), without trusting
   an incoming `From:` (a sender writes that line). When nobody was written to, contacts come ahead
   of people only seen in mail that arrived. An address that a delivery report says doesn't exist
-  is left out. A report can be forged, so one counts only when it answers a message in Sent Items
-  that was addressed to that recipient, and never from Junk E-mail: somebody who was sent a message
-  can so keep another of its recipients off the list, and nothing more (the address can be typed,
-  and the next mail from it or to it puts it back). What is in Sent Items is taken as sent by the
+  comes last. A report can be forged, so one counts only when it answers a message in Sent Items
+  that was addressed to that recipient and went out within a week of it, and never from Junk
+  E-mail: somebody who was sent a message can, that week, so put another of its recipients last,
+  and nothing more (nobody is hidden, and the next mail from the address or to it puts it back).
+  Whether the report passed a sender check isn't asked: that person's own address passes, and real
+  reports are often unsigned. What is in Sent Items is taken as sent by the
   owner, a file imported there too; and the mail that puts an address back is taken by its `From:`,
   which can be forged, as that only restores what would be suggested without the report. The status part is read in memory, at most
   1 KB (`crates/engine/src/cmd/undeliverable.rs`). A new message's suggestions include the owner's own
