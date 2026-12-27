@@ -88,7 +88,7 @@ pub mod zoned;
 use serde::{Deserialize, Serialize};
 
 pub use accounts::AccountRow;
-pub use address::{Address, MAX_ADDRESS, format_list, format_list_capped, is_valid_email, mailbox_address};
+pub use address::{Address, MAX_ADDRESS, format_list, format_list_capped, is_valid_email, mailbox_address, shown_list_capped, shown_whole_address};
 pub use calendar::{
     Attendee, Calendar, CalendarOwner, Event, Freq, ListedTwice, MAX_JOIN_LINK, MAX_OPENED_CALENDARS, MAX_PUBLIC_FOLDERS, MAX_PUBLIC_LISTING,
     MAX_PUBLIC_NAME, MAX_PUBLIC_STRETCH_DAYS, Occurrence, OnlineMeeting, OnlineProvider, OpenedCalendar, PUBLIC_DAYS_AHEAD, PUBLIC_DAYS_BEHIND,
