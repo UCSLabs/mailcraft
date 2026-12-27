@@ -28046,12 +28046,6 @@ msgstr "az identitásszolgáltatóval történő bejelentkezés csak a fiók saj
 msgid "a sign-in with your own identity provider is for mail only, not Microsoft Graph"
 msgstr "a saját identitásszolgáltatóval történő bejelentkezés csak levelezésre szolgál, a Microsoft Graphhoz nem"
 
-#. why a mail server couldn't be used
-#: crates/net/src/oauth.rs
-#, fuzzy
-msgid "a sign-in with {provider} comes back through a loopback port only"
-msgstr "a(z) {provider} bejelentkezés csak visszacsatolási porton keresztül tér vissza"
-
 #. why a command can't run
 #: crates/engine/src/cmd/quote_edit.rs
 #, fuzzy
@@ -34756,6 +34750,10 @@ msgstr "−Sorok"
 #, fuzzy
 #~ msgid "Marked as read"
 #~ msgstr "Olvasottnak jelölve"
+
+#, fuzzy
+#~ msgid "a sign-in with {provider} comes back through a loopback port only"
+#~ msgstr "a(z) {provider} bejelentkezés csak visszacsatolási porton keresztül tér vissza"
 
 #, fuzzy
 #~ msgid "Its mail server didn't accept the password. Nothing is sent or received until you type it again."
