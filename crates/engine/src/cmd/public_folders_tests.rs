@@ -6608,6 +6608,30 @@ fn closing_a_mirror_keeps_another_accounts_unsent_appointment() {
     assert!(s.mailbox.event_changes.is_empty(), "and nothing waits for a calendar that is gone: {:?}", s.mailbox.event_changes);
 }
 
+/// Nor does it go into one whose number a copy of a calendar on the web, or another server's
+/// calendar, has too: it would go when that is next read (CodeRabbit on #3184).
+#[test]
+fn an_appointment_kept_from_a_closing_folder_keeps_off_any_shared_number() {
+    for web in [true, false] {
+        let (mut s, account) = session();
+        let folder = PublicFolder { id: "pf-a".into(), name: "Team".into(), kind: PublicFolderKind::Calendar };
+        s.mailbox.account_mut(account).unwrap().opened_public.push(folder);
+        let origin = |id: &str| Origin { account, id: id.into(), ..Default::default() };
+        let other = match web {
+            true => Calendar { id: 47, subscription: Some(Default::default()), ..Default::default() },
+            false => Calendar { id: 47, origin: origin("own-work"), ..Default::default() },
+        };
+        let mirror =
+            Calendar { id: 46, group: mailcraft_model::PUBLIC_GROUP.into(), rights: Rights::Read, origin: origin("pf-a"), ..Default::default() };
+        s.mailbox.calendars = vec![Calendar { id: 47, name: "Mine".into(), ..Default::default() }, other, mirror];
+        let kept = s.mailbox.add_event(mailcraft_model::Event { calendar: 46, title: "Dentist".into(), ..Default::default() }).unwrap();
+        s.run("publicFolders.close", &json!({"account": account, "id": "pf-a"})).unwrap();
+        let kept = s.mailbox.event(kept).expect("the appointment stands").calendar;
+        assert_ne!(kept, 47, "web: {web}");
+        assert!(s.mailbox.calendar(kept).is_some_and(|c| c.origin.is_local() && !c.is_subscribed()), "web: {web}");
+    }
+}
+
 /// A calendar the server no longer lists, whose number only another account's public folder still
 /// has: what was changed there and not sent is kept on this computer, the server's other copies go,
 /// and the public folder's own stay (CodeRabbit on #3243).
