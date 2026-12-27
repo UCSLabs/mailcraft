@@ -174,8 +174,13 @@ pub(crate) fn input(ui: &egui::Ui, scope: Scope, key: (u64, u16), members: &[u64
     }
     let mut end = false;
     let mut cancel = false;
+    let gain = crate::touchpad::published(ui.ctx());
+    let applied = crate::touchpad::applied(ui.ctx(), ui.ctx().viewport_id());
+    let mut wheel = 0;
     for event in events {
         let Event::MouseWheel { unit, mut delta, phase, source, modifiers } = event else { continue };
+        let factor = applied.get(wheel).copied().filter(|f| f.is_finite() && *f > 0.0).unwrap_or(gain);
+        wheel += 1;
         if state.discarded && !state.active {
             match phase {
                 TouchPhase::Start if hovered && modifiers == egui::Modifiers::NONE && scale(unit, source, cfg!(target_os = "windows")).is_some() => {
@@ -200,6 +205,9 @@ pub(crate) fn input(ui: &egui::Ui, scope: Scope, key: (u64, u16), members: &[u64
         }
         let Some(scale) = scale(unit, source, cfg!(target_os = "windows")) else { continue };
         delta *= scale;
+        if unit == MouseWheelUnit::Point {
+            delta /= factor;
+        }
         // If its row vanished, a later gesture can start elsewhere without acting on it.
         if state.active && hovered && now - state.last > 1.0 && (state.row != row || state.copy != copy) {
             state = state.discard();

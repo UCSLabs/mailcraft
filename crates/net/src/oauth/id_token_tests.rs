@@ -18,11 +18,11 @@ const PERSONAL: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
 const MARK: &str = "zq-secret-mark";
 
 fn microsoft() -> Expected<'static> {
-    Expected { provider: OAuthProvider::Microsoft, client_id: CLIENT }
+    Expected { provider: OAuthProvider::Microsoft, client_id: CLIENT, issuer: "" }
 }
 
 fn google() -> Expected<'static> {
-    Expected { provider: OAuthProvider::Google, client_id: CLIENT }
+    Expected { provider: OAuthProvider::Google, client_id: CLIENT, issuer: "" }
 }
 
 fn token(claims: &Value) -> String {
@@ -130,14 +130,14 @@ fn a_microsoft_client_id_entered_in_another_case_is_still_ours() {
     // #2426: a Microsoft client id is a GUID, which is the same in either case; the directory
     // writes it in lower case whatever case the owner gave it in. Nothing else is taken so.
     const GUID: &str = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
-    let ours = Expected { provider: OAuthProvider::Microsoft, client_id: "0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0" };
+    let ours = Expected { provider: OAuthProvider::Microsoft, client_id: "0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0", issuer: "" };
     assert!(taken(&with(from_microsoft(WORK), "aud", json!(GUID)), ours).is_ok());
     assert!(taken(&with(with(from_microsoft(WORK), "aud", json!(["other-api", GUID])), "azp", json!(GUID)), ours).is_ok());
     refused(&with(from_microsoft(WORK), "aud", json!("0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f1")), ours);
     // Not a GUID: as it is written.
     refused(&with(from_microsoft(WORK), "aud", json!("CLIENT-1")), microsoft());
     // Nor hex of a GUID's length without its dashes where they go.
-    let shapeless = Expected { provider: OAuthProvider::Microsoft, client_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" };
+    let shapeless = Expected { provider: OAuthProvider::Microsoft, client_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", issuer: "" };
     assert!(taken(&with(from_microsoft(WORK), "aud", json!("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")), shapeless).is_ok());
     refused(&with(from_microsoft(WORK), "aud", json!("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")), shapeless);
 }
@@ -237,4 +237,28 @@ fn a_google_renewal_checks_the_identity_token() {
     assert_eq!(tokens.email, "ada@example.org");
     let why = refresh_google_at(&endpoints_of(&server), &oauth, "test-secret", "re-fresh").unwrap_err().to_string();
     assert!(why.contains("identity token") && !why.contains("test-secret") && !why.contains("evil"), "{why}");
+}
+
+/// The owner's own identity provider, as its settings name it.
+const OWN_ISSUER: &str = "https://id.example.org/realms/mail";
+
+fn own(issuer: &'static str) -> Expected<'static> {
+    Expected { provider: OAuthProvider::Custom, client_id: CLIENT, issuer }
+}
+
+fn from_own() -> Value {
+    json!({"iss": OWN_ISSUER, "aud": CLIENT, "iat": NOW - 60, "exp": NOW + 3_540, "email": "ada@example.org"})
+}
+
+#[test]
+fn an_own_providers_identity_token_is_held_to_the_issuer_its_settings_name() {
+    taken(&from_own(), own(OWN_ISSUER)).unwrap();
+    // Byte for byte: another server, a trailing slash, another scheme or none at all is refused.
+    for iss in [json!("https://evil.example/realms/mail"), json!(format!("{OWN_ISSUER}/")), json!("http://id.example.org/realms/mail"), Value::Null] {
+        refused(&with(from_own(), "iss", iss), own(OWN_ISSUER));
+    }
+    // Settings that name no issuer leave nothing to hold `iss` to; it is still for us and good.
+    taken(&with(from_own(), "iss", json!("https://anything.example")), own("")).unwrap();
+    refused(&with(from_own(), "aud", json!("eve-client")), own(""));
+    refused(&with(from_own(), "exp", json!(NOW - CLOCK_SKEW - 1)), own(OWN_ISSUER));
 }

@@ -106,6 +106,9 @@ pub mod reply;
 pub mod resolve;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
+mod response_codes;
+#[deny(missing_docs)]
+#[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
 pub mod run;
 #[deny(missing_docs)]
 #[cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::arithmetic_side_effects))]
@@ -147,6 +150,8 @@ mod delete_check_tests;
 #[cfg(test)]
 mod exchange2010_tests;
 #[cfg(test)]
+mod folder_exists_tests;
+#[cfg(test)]
 mod hostile_tests;
 #[cfg(test)]
 mod items_tests;
@@ -162,6 +167,8 @@ mod own_folders_tests;
 mod push_only_tests;
 #[cfg(test)]
 mod recipients_cut_tests;
+#[cfg(test)]
+mod refusal_code_tests;
 #[cfg(test)]
 mod resolve_tests;
 #[cfg(test)]

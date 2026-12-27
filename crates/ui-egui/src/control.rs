@@ -236,6 +236,7 @@ pub fn inspect(app: &mut MailApp, ctx: &egui::Context) -> Value {
         "saving": app.saving_inspect(),
         // A mailbox being read in the background (File › Open).
         "opening": crate::opening::ahead_inspect(app),
+        "mailboxEncryption": app.mailbox_encryption.inspect(),
         "status": app.status_msg.as_ref().map(|(m, _)| m.clone()),
         "textSelection": crate::reading::selection_inspect(app, ctx),
         "perf": {"frameMs": app.frame_ms},
@@ -338,7 +339,11 @@ pub fn handle(app: &mut MailApp, ctx: &egui::Context, req: &ControlRequest) -> O
     let was = std::mem::replace(&mut app.driven, true);
     app.touch_control();
     let driven = Driven { app, was };
-    dispatch(driven.app, ctx, req)
+    let since = driven.app.windows.newest();
+    let outcome = dispatch(driven.app, ctx, req);
+    // Whatever window a request opened is the control channel's, not the owner's (#2767).
+    driven.app.windows.opened_by_agent_after(since);
+    outcome
 }
 
 /// The window marked as driven while a request is handled; as it was again however the handling

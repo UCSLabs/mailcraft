@@ -450,8 +450,11 @@ fn own_clauses(account: Option<&Account>, m: &Message) -> Option<Vec<Vec<String>
 /// A provider may write one header per check instead of one for all: iCloud writes `bimi`,
 /// `arc`, `dmarc`, `dkim-verifier` and `spf` each under an id of its own, so the verdict that
 /// matters (its `dmarc`) is never in the topmost one, and only the block says what one header
-/// says elsewhere. The server's headers stand together, so the block ends at the first header
-/// that is not one of them.
+/// says elsewhere. The server's headers stand together, but for the lines it writes among them
+/// ([`crate::headers::RESULTS_ASIDE`]: iCloud's `X-DMARC-Policy` after its `dmarc`, its
+/// `Received-SPF` before its `spf`, #2706), which the block is read past until its last check, in
+/// mail split so that the line after them stays on the message ([`Message::results_asides_kept`]).
+/// The block ends at the first other header that is not one of them.
 ///
 /// A sender can write headers of its own, and one of them below the server's would extend the
 /// block if membership of an id were enough. So the block is read only when it is whole and in
@@ -481,7 +484,11 @@ fn own_block<'a>(account: Option<&Account>, m: &'a Message, for_failure: bool) -
     let mut last: Option<String> = None;
     for (name, value) in m.headers.iter().take(MAX_HEADERS_READ) {
         if !name.eq_ignore_ascii_case(RESULTS) {
-            if !block.is_empty() {
+            // A line the server writes among its results stands inside the run while a check is
+            // still to come, in mail split so that the line after it is on the message too
+            // (#2706); any other line ends the run.
+            let aside = m.results_asides_kept && next < ids.len() && crate::headers::is_results_aside(name);
+            if !block.is_empty() && !aside {
                 break;
             }
             continue;
@@ -605,13 +612,22 @@ pub fn vouched(account: Option<&Account>, m: &Message) -> bool {
     })
 }
 
-/// The DKIM signatures the account's own server says passed: each `dkim=pass` clause of its
-/// topmost own `Authentication-Results`, as its domain (`header.d`, or the domain of its
-/// `header.i`) and the start of the signature it is about (`header.b`, RFC 6008), when the
+/// The `Authentication-Results` headers the server of `account` gave its verdicts in: its topmost
+/// own one ([`own_results`]), or, at a provider that writes one header per check (iCloud), its
+/// whole block ([`own_block`], #2706). Elsewhere a header below the topmost is not read, as before.
+fn verdict_headers<'a>(account: Option<&Account>, m: &'a Message) -> Option<Vec<&'a str>> {
+    let block = own_block(account, m, false)?;
+    let several = account.and_then(incoming_host).is_some_and(|host| provider::authserv_ids(&host).len() > 1);
+    if several { Some(block) } else { block.first().map(|top| vec![*top]) }
+}
+
+/// The DKIM signatures the account's own server says passed: each `dkim=pass` clause of the
+/// headers it gave its verdicts in ([`verdict_headers`]), as its domain (`header.d`, or the domain
+/// of its `header.i`) and the start of the signature it is about (`header.b`, RFC 6008), when the
 /// server wrote it. Empty when the server said nothing, or wrote no such clause.
 pub(crate) fn dkim_passed(account: Option<&Account>, m: &Message) -> Vec<(String, Option<String>)> {
-    let Some(value) = own_results(account, m, false).and_then(|results| results.first().copied()) else { return Vec::new() };
-    let (parsed, _) = clauses(value);
+    let Some(headers) = verdict_headers(account, m) else { return Vec::new() };
+    let parsed: Vec<Vec<String>> = headers.iter().flat_map(|value| clauses(value).0).collect();
     parsed
         .iter()
         .filter(|words| words.first().is_some_and(|result| result.eq_ignore_ascii_case("dkim=pass")))
@@ -651,13 +667,14 @@ fn result_word(word: &str) -> Option<String> {
     ok.then(|| word.to_ascii_lowercase())
 }
 
-/// What the server of `account` says of `m`'s SPF, DKIM and DMARC checks: read from the one
-/// `Authentication-Results` header it wrote ([`own_results`]: the topmost, and only when it is the
-/// server's), never from a lower one, which the sender could have written. `None` when there is
-/// no such header or it says nothing of the three: nothing is guessed.
+/// What the server of `account` says of `m`'s SPF, DKIM and DMARC checks: read from the
+/// `Authentication-Results` it wrote ([`verdict_headers`]: the topmost, and only when it is the
+/// server's, with the rest of the block of a provider that writes one header per check, as iCloud
+/// does, #2706), never from a lower one, which the sender could have written. `None` when there
+/// is no such header or it says nothing of the three: nothing is guessed.
 pub fn summary(account: Option<&Account>, m: &Message) -> Option<Summary> {
-    let value = own_results(account, m, false)?.first().copied()?;
-    let (parsed, _) = clauses(value);
+    // iCloud gives each verdict in a header of its own (#2706).
+    let parsed: Vec<Vec<String>> = verdict_headers(account, m)?.iter().flat_map(|value| clauses(value).0).collect();
     let first_of =
         |wanted: &str| parsed.iter().filter_map(|words| result(words)).find(|(method, _)| method == wanted).and_then(|(_, word)| result_word(&word));
     // Whether a signature passed does not depend on how long its domain is: only the domain shown

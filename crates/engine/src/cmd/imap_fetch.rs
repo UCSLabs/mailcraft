@@ -56,19 +56,28 @@ pub fn imap_fetch_request(s: &Session, account: Id, message: Option<Id>, most: u
                 .ok_or_else(|| failed!("no message with id {id} in {name}", id, name = a.name))?;
             s.mailbox.imap_key(m).filter(|_| super::graph_down::still_to_fetch(&s.mailbox, m)).map(|key| vec![key.write()]).unwrap_or_default()
         }
-        None => fetch_queue(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable),
+        None => fetch_queue(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable, super::device_limits::whole_after(s, account)),
     };
-    Ok(ImapFetchRequest { account: a.clone(), ids, background: message.is_none() })
+    Ok(ImapFetchRequest { account: a.clone(), ids, background: message.is_none(), ..Default::default() })
 }
 
 /// The next `most` messages of `account` that are only their headers and preview here and within
-/// its mail to keep offline at `now`, newest first, but those `passed_over` this session.
-pub fn fetch_queue(mb: &Mailbox, account: Id, most: usize, now: Timestamp, passed_over: &HashSet<(Id, String)>) -> Vec<String> {
+/// its mail to keep offline at `now`, newest first, but those `passed_over` this session and those
+/// that came no later than `after` ([`super::device_limits::whole_after`]).
+pub fn fetch_queue(
+    mb: &Mailbox,
+    account: Id,
+    most: usize,
+    now: Timestamp,
+    passed_over: &HashSet<(Id, String)>,
+    after: Option<(Timestamp, Id)>,
+) -> Vec<String> {
     let window = OfflineWindow::of(mb, now);
     let mut waiting: Vec<(Timestamp, String)> = mb
         .messages
         .values()
         .filter(|m| m.account == account && super::graph_down::still_to_fetch(mb, m) && window.within(m))
+        .filter(|m| Some(super::device_limits::age(m)) > after)
         .filter_map(|m| mb.imap_key(m).map(|key| (m.received, key.write())))
         .filter(|(_, key)| !passed_over.contains(&(account, key.clone())))
         .collect();
@@ -149,6 +158,8 @@ pub fn apply_imap_fetch(s: &mut Session, mut result: GraphFetchResult) -> CmdRes
     // Refused although there, or numbered anew: not asked for again in the background this session.
     // Gone from the server: not asked for again either, until a Send/Receive takes it away here.
     result.failed.extend(another);
+    // Counted against the memory budget, as a Microsoft account's download is (#2616).
+    s.took_whole(&taken);
     s.graph_unfetchable.extend(result.failed.iter().chain(&result.missing).take(1_000).map(|id| (account, id.clone())));
     if !taken.is_empty() {
         s.mailbox_changed();

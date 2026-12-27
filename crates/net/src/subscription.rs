@@ -24,6 +24,7 @@
 
 use std::time::{Duration, Instant};
 
+use mailcraft_charset::fold::Reading;
 use mailcraft_model::subscription::{Failure, MAX_TEXT, SubscriptionOutcome, check_address, clean_validator};
 
 use crate::pictures::{self, Limits, MAX_RETRY_WAIT, PictureError, Reach, Sent};
@@ -87,7 +88,7 @@ fn failure(error: PictureError) -> Failure {
         PictureError::TooLarge => Failure::TooLarge,
         PictureError::TimedOut => Failure::TimedOut,
         PictureError::Packed => Failure::Packed,
-        PictureError::Net(_) | PictureError::Cancelled => Failure::Network,
+        PictureError::Net(_) | PictureError::NoHttps | PictureError::Cancelled => Failure::Network,
     }
 }
 
@@ -121,7 +122,7 @@ pub(crate) fn fetch_with(address: &str, etag: &str, last_modified: &str, reach: 
         // The marks are the first host's (and are only ever kept from it, above): nobody else is
         // told what it said about its file.
         let asking_back = !marks.is_empty() && at.host.eq_ignore_ascii_case(&first.host) && at.port == first.port;
-        let sent = Sent { accept: ACCEPT, extra: if asking_back { &marks } else { "" } };
+        let sent = Sent { accept: ACCEPT, extra: if asking_back { &marks } else { "" }, upgraded: false };
         let answer = pictures::ask_with(&at, reach, limits, left, deadline, None, &sent, &pictures::Cancel::new()).map_err(failure)?;
         match answer.status {
             200 => {
@@ -131,8 +132,15 @@ pub(crate) fn fetch_with(address: &str, etag: &str, last_modified: &str, reach: 
                 };
                 // The input was capped on its way in (`left`); the text is read in the set the server
                 // names, else as UTF-8 or, where that isn't, Windows-1252, never the lossy way that
-                // grows a byte into three.
-                let text = mailcraft_charset::decode(&body, answer.said.charset.as_deref().unwrap_or(""));
+                // grows a byte into three. Where it is read as UTF-8, or may be, a character a fold
+                // cut in two is put back together first (RFC 5545 §3.1): else one such character
+                // would make the whole file Windows-1252.
+                let set = answer.said.charset.as_deref().unwrap_or("");
+                let body = match mailcraft_charset::fold::reading(set) {
+                    Reading::Utf8 | Reading::Guessed => mailcraft_charset::fold::mended(&body),
+                    Reading::Other => std::borrow::Cow::Borrowed(&body[..]),
+                };
+                let text = mailcraft_charset::decode(&body, set);
                 let said = &answer.said;
                 // The marks are kept for the server that gave them: after a redirect to another
                 // host (or port) they are not kept, and so are never sent to the first.

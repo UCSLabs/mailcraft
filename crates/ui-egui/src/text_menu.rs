@@ -490,7 +490,7 @@ pub(crate) fn carry_out(app: &mut MailApp, ctx: &Context) {
 
 /// What Paste gives a text that takes `takes`, the clipboard read once, now: what Ctrl+V gives,
 /// and for a body the HTML beside the text ([`Captured`]).
-fn paste(app: &MailApp, takes: Takes) -> (Vec<Event>, Option<Captured>) {
+fn paste(app: &mut MailApp, takes: Takes) -> (Vec<Event>, Option<Captured>) {
     let Some(board) = app.services.clipboard.as_ref() else { return (Vec::new(), None) };
     // What the system's backend hands egui for Ctrl+V (egui-winit), from the same reads: the text
     // when there is some, line ends as `\n`; nothing for an empty one; the picture only when there
@@ -507,7 +507,11 @@ fn paste(app: &MailApp, takes: Takes) -> (Vec<Event>, Option<Captured>) {
         // (Only a signature or a message's body takes a picture: anywhere else egui's
         // `PasteImage` changes nothing.)
         Ok(None) if takes == Takes::Pictures => (board.image().and_then(|png| picture(&png)).into_iter().collect(), None),
-        Ok(None) | Err(_) => (Vec::new(), None),
+        Ok(None) => (Vec::new(), None),
+        Err(_) => {
+            crate::paste_keys::report_read_failure(app);
+            (Vec::new(), None)
+        }
     }
 }
 

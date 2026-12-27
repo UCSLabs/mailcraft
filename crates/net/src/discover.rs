@@ -16,6 +16,9 @@
 //!    domain, and then, when the exchangers are in another domain (a hosting company's), that
 //!    domain: the one step that tells a third party the domain, so the last.
 //!
+//! With the servers found by the SRV records, the domain's own document (step 3) is still read
+//! for the identity provider it may name (#1831), the database (step 4) never.
+//!
 //! Only the domain goes out, never a mailbox name, and nothing is sent to the servers found:
 //! what comes back is shown in Server settings for the owner to confirm, and a host outside
 //! the owner's domain is named to them before a password goes there. Implicit TLS is preferred
@@ -91,9 +94,17 @@ pub fn discover_at(places: &Places<'_>, domain: &str) -> Result<Discovered, NetE
             documents.push((format!("{ispdb}{hoster}"), Via::Ispdb));
         }
     }
+    // Whether one of the domain's own documents has answered: once it has, the servers being
+    // found, nothing more is fetched.
+    let mut heard_own = false;
     for (url, via) in documents {
         if found.incoming.is_some() && found.outgoing.is_some() {
-            break;
+            // The servers are all found, by the SRV records or a document. The domain's own
+            // document is still read for the identity provider it names (#1831), the database
+            // never: a third party isn't told the domain for that.
+            if via != Via::Autoconfig || heard_own || !found.oauth_issuer.is_empty() {
+                break;
+            }
         }
         // What is left of the search's time is all a fetch gets, for connecting, for the
         // handshake and for the answer.
@@ -103,7 +114,10 @@ pub fn discover_at(places: &Places<'_>, domain: &str) -> Result<Discovered, NetE
             break;
         }
         match autoconfig::fetch(&url, &domain, autoconfig::PATIENCE.min(left)) {
-            Ok(Some(config)) => take(&mut found, config, via),
+            Ok(Some(config)) => {
+                heard_own |= via == Via::Autoconfig;
+                take(&mut found, config, via);
+            }
             Ok(None) => {}
             // (Why not is not logged: the error names the host, and a found host is not for a log.)
             Err(_) => log::debug!("a settings document couldn't be fetched ({})", via.code()),
@@ -116,13 +130,19 @@ pub fn discover_at(places: &Places<'_>, domain: &str) -> Result<Discovered, NetE
 /// server's and goes along only when that server is the one taken: an account has one user
 /// name, the one it reads its mail with. With an incoming server from anywhere else (the SRV
 /// records name none, RFC 6186), or from a document that says none, the address stays the
-/// user name, whatever a document says of its outgoing server.
+/// user name, whatever a document says of its outgoing server. The identity provider goes with
+/// the incoming server too, and is also heard from the domain's own document when the SRV
+/// records named the servers (#1831): the domain saying how its mail signs in, offered to the
+/// owner, never followed by itself. A database's word on a server not taken is not heard.
 fn take(found: &mut Discovered, config: autoconfig::ClientConfig, via: Via) {
     if found.incoming.is_none()
         && let Some(server) = config.incoming
     {
         found.incoming = Some(FoundServer { server, via });
         found.username = config.username;
+        found.oauth_issuer = config.oauth_issuer;
+    } else if via == Via::Autoconfig && found.oauth_issuer.is_empty() && found.incoming.as_ref().is_some_and(|taken| taken.via == Via::Srv) {
+        found.oauth_issuer = config.oauth_issuer;
     }
     if found.outgoing.is_none()
         && let Some(server) = config.outgoing

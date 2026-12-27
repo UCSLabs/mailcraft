@@ -41,24 +41,13 @@ impl Others {
     }
 }
 
-/// Whether the mailbox named `raw` is in the namespace of `prefix`, or is its top. RFC 2342
-/// doesn't make a prefix end with its delimiter, so a name is in it only at a part's edge:
-/// under `shared` (or `shared/`) with `/` are `shared` and `shared/bob/x`, never `shared-notes`
-/// or `shared2/x`. A namespace with no delimiter (NIL) is flat: it has no parts to tell an edge
-/// by, only the prefix, so every name that begins with the prefix is in it. That errs on the
-/// safe side: an account's own mailbox taken for another's only loses a standard job, while
+/// Whether the mailbox named `raw` is in the namespace of `prefix`, or is its top
+/// ([`mailcraft_model::sync::in_namespace`]). A flat namespace (NIL delimiter) takes in every
+/// name that begins with its prefix. That errs on the safe side: an account's own mailbox taken for another's only loses a standard job, while
 /// another's taken for the account's own could be filled with its sent mail or emptied as its
 /// Deleted Items.
 fn within(raw: &str, prefix: &str, delimiter: Option<char>) -> bool {
-    let Some(d) = delimiter else {
-        return raw.starts_with(prefix);
-    };
-    match prefix.strip_suffix(d) {
-        // `shared/`: everything under it, and `shared` itself.
-        Some(top) => raw.starts_with(prefix) || (!top.is_empty() && raw == top),
-        // `shared`: itself, and everything under `shared/`.
-        None => raw == prefix || raw.strip_prefix(prefix).is_some_and(|rest| rest.starts_with(d)),
-    }
+    mailcraft_model::sync::in_namespace(raw, prefix, delimiter)
 }
 
 /// Whether the mailbox can be opened at all.
@@ -76,17 +65,19 @@ pub(crate) fn is_inbox(mailbox: &Mailbox) -> bool {
     mailbox.raw.eq_ignore_ascii_case("INBOX")
 }
 
-/// The flags a server marks the mailbox for a standard job with (RFC 6154), and that job.
-const JOBS: [(&str, FolderKind); 5] = [
+/// The flags a server marks the mailbox for a standard job with (RFC 6154), and that job;
+/// `\Spam` is what older servers wrote for junk before RFC 6154 named it `\Junk`.
+const JOBS: [(&str, FolderKind); 6] = [
     ("\\Sent", FolderKind::Sent),
     ("\\Drafts", FolderKind::Drafts),
     ("\\Trash", FolderKind::Deleted),
     ("\\Junk", FolderKind::Junk),
+    ("\\Spam", FolderKind::Junk),
     ("\\Archive", FolderKind::Archive),
 ];
 
 /// The kind the server says the mailbox is.
-fn kind_from_flags(mailbox: &Mailbox) -> Option<FolderKind> {
+pub(crate) fn kind_from_flags(mailbox: &Mailbox) -> Option<FolderKind> {
     JOBS.into_iter().find(|(flag, _)| mailbox.has_flag(flag)).map(|(_, kind)| kind)
 }
 

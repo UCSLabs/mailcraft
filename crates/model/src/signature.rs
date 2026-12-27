@@ -18,8 +18,9 @@
 //!
 //! An HTML signature also keeps the owner's own HTML ([`Signature::html`]), at most [`MAX_HTML`]
 //! bytes, as they wrote it: it is cleaned when a message goes out, never here. Its text is then a
-//! stand-in, what a message being written shows of it. It has no pictures of its own: those it
-//! shows are on the web, and the recipient's program decides whether to load them.
+//! stand-in, what a message being written shows of it. Pictures embedded in the HTML as `data:`
+//! are carried as inline message parts when it is cleaned; pictures on the web stay as links,
+//! and the recipient's program decides whether to load them.
 
 use std::sync::Arc;
 
@@ -411,7 +412,7 @@ impl Signature {
     }
 
     /// The words alone, as a plain-text message carries them: a picture as its description in
-    /// brackets, or nothing.
+    /// brackets (and its link's address after it), or nothing.
     pub fn plain(&self) -> String {
         self.body.to_plain_with(|id| self.picture(id).map(|p| p.alt.clone()))
     }

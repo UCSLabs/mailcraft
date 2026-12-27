@@ -76,6 +76,7 @@ enum Over {
     Stopped,
     NoIdle,
     Refused,
+    Busy,
     /// The connection is gone or the server misbehaved; `idled` says it had been idling for a
     /// while (so a wait of its own is not a sign of trouble).
     Dropped {
@@ -110,6 +111,7 @@ pub fn watch_with(request: &SyncRequest, stop: &AtomicBool, timing: Timing, note
             Over::Stopped => break IdleEnd::Stopped,
             Over::NoIdle => break IdleEnd::NoIdle,
             Over::Refused => break IdleEnd::Refused,
+            Over::Busy => break IdleEnd::Busy,
             Over::Dropped { idled } => {
                 connected_before |= idled;
                 if idled {
@@ -142,8 +144,11 @@ fn sleep(how_long: Duration, stop: &AtomicBool) -> bool {
 fn session(request: &SyncRequest, stop: &AtomicBool, timing: Timing, reconnected: bool, note: &mut dyn FnMut(IdleNote)) -> Over {
     let mut imap = match open_imap_with(&request.account, request.secret(), &Patience::default(), Some(stop)) {
         Ok(imap) => imap,
+        // Not about what it was shown (too many connections, say, or cut off once it was): the watch
+        // alone waits.
+        Err(NetError::Proto(ProtoError::SignInBusy(_))) => return Over::Busy,
         // Nothing to show the server, or the server said no to it: the same again says no again.
-        Err(NetError::Proto(ProtoError::Auth(_)) | NetError::Config(_)) => return Over::Refused,
+        Err(NetError::Proto(ProtoError::Auth(_) | ProtoError::NotSignedIn(_)) | NetError::Config(_)) => return Over::Refused,
         Err(_) => return Over::Dropped { idled: false },
     };
     let over = idle_on(&mut imap, stop, timing, reconnected, note);
@@ -192,13 +197,16 @@ fn idle_on(imap: &mut Imap<Stream<'_>>, stop: &AtomicBool, timing: Timing, recon
         if imap.get_mut().answer_normally().is_err() {
             return Over::Dropped { idled };
         }
-        match imap.idle_begin() {
-            Ok(()) => {}
+        let said = match imap.idle_begin() {
+            Ok(said) => said,
             // A server that offers IDLE and won't do it here.
             Err(ProtoError::Rejected(_)) => return Over::NoIdle,
             Err(_) => return Over::Dropped { idled },
-        }
+        };
         idled = true;
+        if !hear_all(said, &mut heard, timing.events, &mut exists, &mut due) {
+            return Over::Dropped { idled };
+        }
         if imap.get_mut().wait_for_news(timing.poll, timing.period.saturating_add(Duration::from_secs(600))).is_err() {
             return Over::Dropped { idled };
         }
@@ -234,17 +242,7 @@ fn idle_on(imap: &mut Imap<Stream<'_>>, stop: &AtomicBool, timing: Timing, recon
                         log::warn!("idle: the server said too much while idle; leaving it");
                         return Over::Dropped { idled };
                     }
-                    match event {
-                        IdleEvent::Exists(n) => {
-                            if n > exists && due.is_none() {
-                                // Passed on at once, or when the last was long enough ago.
-                                due = Some(Instant::now());
-                            }
-                            exists = n;
-                        }
-                        IdleEvent::Expunge(_) => exists = exists.saturating_sub(1),
-                        IdleEvent::Recent(_) | IdleEvent::Other | IdleEvent::Ended => {}
-                    }
+                    hear(event, &mut exists, &mut due);
                 }
                 Ok(None) => {
                     // A read that came back at once with nothing is never a reason to spin.
@@ -263,24 +261,45 @@ fn idle_on(imap: &mut Imap<Stream<'_>>, stop: &AtomicBool, timing: Timing, recon
         }
         if !ended_itself {
             match imap.idle_end() {
-                Ok(events) => {
-                    // What it said on the way counts against the connection too.
-                    heard = heard.saturating_add(events.len());
-                    if heard > timing.events {
-                        log::warn!("idle: the server said too much while idle; leaving it");
+                Ok(said) => {
+                    if !hear_all(said, &mut heard, timing.events, &mut exists, &mut due) {
                         return Over::Dropped { idled };
-                    }
-                    for event in events {
-                        if let IdleEvent::Exists(n) = event {
-                            if n > exists && due.is_none() {
-                                due = Some(Instant::now());
-                            }
-                            exists = n;
-                        }
                     }
                 }
                 Err(_) => return Over::Dropped { idled },
             }
         }
     }
+}
+
+/// What the server said of the Inbox, wherever it said it (while idle, before the go-ahead of an
+/// IDLE or after its DONE): `exists` follows it, and a count that goes up makes news due, passed
+/// on at once or when the last was long enough ago.
+fn hear(event: IdleEvent, exists: &mut u32, due: &mut Option<Instant>) {
+    match event {
+        IdleEvent::Exists(n) => {
+            if n > *exists && due.is_none() {
+                *due = Some(Instant::now());
+            }
+            *exists = n;
+        }
+        // An EXPUNGE lowers the count by itself, with no EXISTS (RFC 3501 §7.4.1).
+        IdleEvent::Expunge(_) => *exists = exists.saturating_sub(1),
+        IdleEvent::Recent(_) | IdleEvent::Other | IdleEvent::Ended => {}
+    }
+}
+
+/// What the server said on the way into an IDLE or out of one, heard as what it says while idle:
+/// it counts against the connection's allowance of `most` lines, and [`hear`] takes it in.
+/// `false` once the server has said too much.
+fn hear_all(said: Vec<IdleEvent>, heard: &mut usize, most: usize, exists: &mut u32, due: &mut Option<Instant>) -> bool {
+    *heard = heard.saturating_add(said.len());
+    if *heard > most {
+        log::warn!("idle: the server said too much while idle; leaving it");
+        return false;
+    }
+    for event in said {
+        hear(event, exists, due);
+    }
+    true
 }

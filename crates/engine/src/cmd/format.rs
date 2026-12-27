@@ -24,11 +24,23 @@ pub fn specs() -> Vec<CommandSpec> {
         CommandSpec::new("compose.select", "Select Text", "Message", select).pure().params(r#"{"from": number, "to"?: number} (to: the caret, default from)"#).when_writing(needs_doc),
         CommandSpec::new("compose.type", "Type", "Message", type_text)
             .pure()
-            .params(r#"{"text": string, "autoList"?: bool, "autoCapitalize"?: bool, "capitalLanguage"?: string} — over the selection, in the formatting at the caret; a line break starts a paragraph (of the same kind; a line break alone in an empty list item ends the list there). "autoList" (the keyboard's, with a space): when the paragraph so far is `* `, `- `, `1. ` or `1) ` in an HTML message and File › Options has Automatic bulleted and numbered lists on, it becomes a list item without the marker, an undo step of its own. "autoCapitalize" (the keyboard's, with a space or line break): capitalize the first word of a sentence when this option is on, as its own undo step. "capitalLanguage" is its language tag, or the interface's language when omitted"#)
+            .params(r#"{"text": string, "autoList"?: bool, "autoLink"?: bool, "autoCapitalize"?: bool, "capitalLanguage"?: string} — over the selection, in the formatting at the caret; a line break starts a paragraph (of the same kind; a line break alone in an empty list item ends the list there). "autoList" (the keyboard's, with a space): when the paragraph so far is `* `, `- `, `1. ` or `1) ` in an HTML message and File › Options has Automatic bulleted and numbered lists on, it becomes a list item without the marker, an undo step of its own. "autoLink" (the keyboard's, with a space or line break): a web address just before it (http://, https:// or www.) becomes a link to itself in an HTML message, an undo step of its own. "autoCapitalize" (the keyboard's, with a space or line break): capitalize the first word of a sentence when this option is on, as its own undo step. "capitalLanguage" is its language tag, or the interface's language when omitted"#)
             .when_writing(needs_doc),
         CommandSpec::new("compose.replaceText", "Replace Text at Position", "Message", replace_text)
             .pure()
             .params(r#"{"from": number, "to": number, "expected": string, "text": string} — replace the expected text at [from, to) as one undo step, preserving the first character's style. Each string is on one line and at most 255 characters. The caret moves to the end of the replacement, and a stale range or different text leaves the body alone"#)
+            .when_writing(needs_doc),
+        CommandSpec::new("compose.setTableCell", "Edit Table Cell", "Message", set_table_cell)
+            .pure()
+            .params(r#"{"at": number, "row": number, "cell": number, "text": string, "more"?: bool} — make the text of one cell of the table standing at position `at` be `text` (`\n` starts a new line). `row` and `cell` count from 0, `cell` over the cells that row has. What is unchanged keeps its look. With `more`, joins the undo step of the last change of that cell"#)
+            .when_writing(needs_doc),
+        CommandSpec::new("compose.addTableRow", "Add Table Row", "Message", add_table_row)
+            .pure()
+            .params(r#"{"at": number} — put an empty row after the last one of the table standing at position `at`; one undo step"#)
+            .when_writing(needs_doc),
+        CommandSpec::new("compose.addTableColumn", "Add Table Column", "Message", add_table_column)
+            .pure()
+            .params(r#"{"at": number} — put an empty column after the last one of the table standing at position `at`; one undo step"#)
             .when_writing(needs_doc),
         CommandSpec::new("compose.delete", "Delete Text", "Message", delete)
             .pure()
@@ -228,6 +240,7 @@ fn select(s: &mut Session, v: &Value) -> CmdResult {
 
 fn type_text(s: &mut Session, v: &Value) -> CmdResult {
     let text = p::req_str(v, "text")?.to_string();
+    let before = s.doc().map(|(b, _)| b.selection().start());
     if s.prefs.auto_capitalize && s.signature_edit.is_none() && p::bool(v, "autoCapitalize").unwrap_or(false) {
         let language = p::str(v, "capitalLanguage").filter(|tag| !tag.is_empty() && tag.len() <= 63).unwrap_or_else(|| s.interface_language.code());
         edit(s, &json!({}), |b| b.type_with_auto_capitalization(&text, language))?;
@@ -238,6 +251,13 @@ fn type_text(s: &mut Session, v: &Value) -> CmdResult {
     if text == " " && p::bool(v, "autoList").unwrap_or(false) && s.prefs.auto_lists && matches!(s.doc(), Some((_, false))) {
         edit(s, &json!({}), |b| b.auto_list())?;
     }
+    // Links as you type: a web address becomes a link when a space or a line end follows it, in HTML.
+    let ends_word = matches!(text.as_str(), " " | "\n" | "\r" | "\r\n" | "\u{2028}");
+    // (Enter in an empty list item only ends the list: nothing was typed after a word then.)
+    let typed = before.is_some_and(|at| s.doc().is_some_and(|(b, _)| b.selection().head == at + 1));
+    if ends_word && typed && p::bool(v, "autoLink").unwrap_or(false) && matches!(s.doc(), Some((_, false))) {
+        edit(s, &json!({}), |b| b.auto_link())?;
+    }
     Ok(state(s))
 }
 
@@ -247,6 +267,30 @@ fn replace_text(s: &mut Session, v: &Value) -> CmdResult {
     let expected = p::req_str(v, "expected")?;
     let text = p::req_str(v, "text")?;
     edit(s, &json!({}), |body| body.replace_exact((from, to), expected, text))?;
+    Ok(state(s))
+}
+
+fn set_table_cell(s: &mut Session, v: &Value) -> CmdResult {
+    let at = position(v, "at")?.ok_or_else(|| bad("`at` (number) is required"))?;
+    let row = position(v, "row")?.ok_or_else(|| bad("`row` (number) is required"))?;
+    let cell = position(v, "cell")?.ok_or_else(|| bad("`cell` (number) is required"))?;
+    let text = p::req_str(v, "text")?;
+    let more = p::bool(v, "more").unwrap_or(false);
+    edit(s, &json!({}), |body| body.set_table_cell(at, row, cell, text, more))?;
+    Ok(state(s))
+}
+
+fn add_table_row(s: &mut Session, v: &Value) -> CmdResult {
+    grow_table(s, v, false)
+}
+
+fn add_table_column(s: &mut Session, v: &Value) -> CmdResult {
+    grow_table(s, v, true)
+}
+
+fn grow_table(s: &mut Session, v: &Value, column: bool) -> CmdResult {
+    let at = position(v, "at")?.ok_or_else(|| bad("`at` (number) is required"))?;
+    edit(s, &json!({}), |body| body.grow_table(at, column))?;
     Ok(state(s))
 }
 

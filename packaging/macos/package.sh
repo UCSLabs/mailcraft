@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: MailCraft contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # Build, sign and (optionally) notarize the macOS release artifacts:
 #
 #   $DIST/mailcraft-<version>-macos-<arch>.dmg          MailCraft.app on a drag-to-Applications DMG
@@ -29,7 +31,7 @@ while [[ $# -gt 0 ]]; do
     --skip-build) SKIP_BUILD=1; shift ;;
     --build-only) BUILD_ONLY=1; shift ;;
     --no-run) NO_RUN=1; shift ;;
-    -h | --help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h | --help) sed -n '4,18p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -180,8 +182,12 @@ if [[ $made != 1 ]]; then
   echo "error: could not build $DMG" >&2
   exit 1
 fi
-sign "$DMG"
-codesign --verify --strict --verbose=2 "$DMG"
+if [[ $IDENTITY != "-" ]]; then
+  sign "$DMG"
+  codesign --verify --strict --verbose=2 "$DMG"
+else
+  warn "macOS: skipping DMG signing for ad-hoc build so Gatekeeper lets it mount"
+fi
 if [[ $NOTARIZE == 1 ]]; then
   notarize "$DMG"
   xcrun stapler staple "$DMG"

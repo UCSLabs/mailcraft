@@ -74,6 +74,8 @@ fn the_menu_does_not_retry_failed_or_oversized_transfers() {
             assert!(!requested(&h), "{error:?}");
             frame(&mut h, vec![]);
         }
+        let message = h.state().language().t("Could not read the clipboard.");
+        assert_eq!(h.state().status_msg.as_ref().map(|(text, _)| text.as_str()), Some(message));
         assert_eq!(h.state().session.compose.as_ref().unwrap().body.plain(), "Keep this");
     }
 }

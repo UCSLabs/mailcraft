@@ -22,6 +22,305 @@ fn png() -> String {
     mailcraft_charset::base64::STANDARD.encode(b"\x89PNG\r\n\x1a\nIHDR....")
 }
 
+#[test]
+fn embedded_html_signature_keeps_its_style_and_picture_in_drafts_and_sent_mail() {
+    let mut s = session();
+    let html = format!(
+        "<p style=\"line-height:1.2;margin-top:0pt\"><span style=\"font-family:Verdana;color:#35559A;font-size:11.333333px;font-weight:700\">Avery Quinn</span></p>\
+         <p><img src=\"data:image/png;base64,{}\" width=\"179\" height=\"38\"></p>\
+         <p><a href=\"https://lumen.example\">Lumen Studio</a></p>",
+        png()
+    );
+    run(&mut s, "signature.html", json!({"name": "Standard", "html": html}));
+    run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "body": "Hello"}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    run(&mut s, "compose.saveDraft", json!({}));
+    let draft = s.compose.as_ref().unwrap().draft.unwrap();
+    let m = s.mailbox.message(draft).unwrap();
+    let draft_html = m.body.html.as_ref().unwrap();
+    for kept in [
+        "font-family:Verdana",
+        "color:#35559A",
+        "font-size:11.333333px",
+        "font-weight:700",
+        "line-height:1.2",
+        "https://lumen.example",
+        "width=\"179\"",
+        "height=\"38\"",
+    ] {
+        assert!(draft_html.contains(kept), "{kept} missing from {draft_html}");
+    }
+    assert!(!draft_html.contains("data:"));
+    assert_eq!(m.attachments.len(), 1);
+    let picture = &m.attachments[0];
+    assert!(picture.inline && picture.mime == "image/png");
+    assert_eq!(picture.data.as_slice(), b"\x89PNG\r\n\x1a\nIHDR....");
+    assert!(draft_html.contains(&format!("src=\"cid:{}\"", picture.content_id)));
+    let draft_cid = picture.content_id.clone();
+    let id = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let m = s.mailbox.message(id).unwrap();
+    assert_eq!(m.attachments.len(), 1);
+    assert!(m.body.html.as_ref().unwrap().contains(&format!("src=\"cid:{}\"", m.attachments[0].content_id)));
+    assert_ne!(m.attachments[0].content_id, draft_cid);
+    assert!(m.body.text.contains("Avery Quinn"));
+    let wire = mailcraft_mime_model::write(m, &mailcraft_mime_model::WriteOptions::default());
+    assert!(String::from_utf8_lossy(&wire).contains("Content-Type: multipart/related;"));
+    let received = mailcraft_mime::parse(&wire);
+    assert_eq!(received.attachments.len(), 1);
+    assert_eq!(received.attachments[0].data, m.attachments[0].data);
+    assert!(received.attachments[0].inline);
+    assert!(received.body.html.as_ref().unwrap().contains(&format!("src=\"cid:{}\"", received.attachments[0].content_id)));
+}
+
+#[test]
+fn embedded_html_signature_adds_no_picture_to_plain_text_or_an_edited_copy() {
+    for plain in [true, false] {
+        let mut s = session();
+        run(
+            &mut s,
+            "signature.html",
+            json!({"name": "Standard", "html": format!("<p>Avery Quinn</p><img src=\"data:image/png;base64,{}\">", png())}),
+        );
+        run(&mut s, "mail.new", json!({"to": "maya@lumen.example", "body": "Hello"}));
+        run(&mut s, if plain { "compose.formatPlain" } else { "compose.formatHtml" }, json!({}));
+        if !plain {
+            run(&mut s, "compose.signatureAsText", json!({"value": true}));
+        }
+        let id = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+        let m = s.mailbox.message(id).unwrap();
+        assert!(m.attachments.is_empty());
+        assert!(m.body.text.contains("Avery Quinn"));
+    }
+}
+
+#[test]
+fn image_only_signature_alt_survives_plain_draft_reopening_and_sending() {
+    let mut s = session();
+    run(
+        &mut s,
+        "signature.html",
+        json!({"name": "Standard", "html": format!("<html><body><img src=\"data:image/png;base64,{}\" alt=\"Synthetic studio logo\"></body></html>", png())}),
+    );
+    let fallback = s.mailbox.signature("Standard").unwrap().plain();
+    assert_eq!(fallback, "[Synthetic studio logo]");
+    run(&mut s, "mail.new", json!({"to": "recipient@example.org", "body": "Hello"}));
+    run(&mut s, "compose.formatPlain", json!({}));
+    run(&mut s, "compose.saveDraft", json!({}));
+    let draft = s.compose.as_ref().unwrap().draft.unwrap();
+    for _ in 0..2 {
+        run(&mut s, "compose.close", json!({}));
+        run(&mut s, "mail.editDraft", json!({"id": draft}));
+        let c = s.compose.as_ref().unwrap();
+        assert_eq!(c.format, crate::BodyFormat::Plain);
+        assert_eq!(c.signature.as_ref().unwrap().text.to_plain(), fallback);
+        assert!(c.body.plain().contains(&fallback));
+        run(&mut s, "compose.saveDraft", json!({}));
+        let m = s.mailbox.message(draft).unwrap();
+        assert!(m.body.text.contains(&fallback));
+        assert_eq!(m.attachments.len(), 1);
+        assert!(m.body.html.as_ref().unwrap().contains("alt=\"Synthetic studio logo\""));
+    }
+    let id = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let m = s.mailbox.message(id).unwrap();
+    assert!(m.body.text.contains(&fallback));
+    assert!(m.body.html.is_none() && m.attachments.is_empty());
+}
+
+#[test]
+fn draft_signature_markers_cannot_expose_hidden_content() {
+    for (open, close) in [("<div hidden>", "</div>"), ("<template>", "</template>"), ("<script>", "</script>")] {
+        let mut s = session();
+        run(&mut s, "mail.new", json!({"to": "recipient@example.org", "body": "Visible message"}));
+        run(&mut s, "compose.saveDraft", json!({}));
+        let id = s.compose.as_ref().unwrap().draft.unwrap();
+        run(&mut s, "compose.close", json!({}));
+        s.mailbox.message_mut(id).unwrap().body.html = Some(format!(
+            "<html><body><p>Visible message</p>{open}<!--mailcraft-signature--><p>Hidden signature</p><!--/mailcraft-signature-->{close}</body></html>"
+        ));
+        run(&mut s, "mail.editDraft", json!({"id": id}));
+        assert!(s.compose.as_ref().unwrap().body.plain().contains("Visible message"));
+        assert!(!s.compose.as_ref().unwrap().body.plain().contains("Hidden signature"));
+        run(&mut s, "compose.saveDraft", json!({}));
+        assert!(!s.mailbox.message(id).unwrap().body.html.as_ref().unwrap().contains("Hidden signature"));
+    }
+}
+
+#[test]
+fn truncated_draft_signature_keeps_its_picture_as_a_file() {
+    for remaining in [1, 4] {
+        let part = signature_part("logo@draft.example", b"one");
+        let before = format!("<p>{}</p>", "x".repeat(mailcraft_model::rich::MAX_CHARS - remaining));
+        let (mut s, draft) = marked_signature_draft(&before, "<p>Bounded signature</p><img src=\"cid:logo@draft.example\">", vec![part.clone()]);
+        run(&mut s, "mail.editDraft", json!({"id": draft}));
+        let c = s.compose.as_ref().unwrap();
+        assert!(c.signature.is_none());
+        assert_eq!(c.attachments, vec![part.clone()]);
+        run(&mut s, "compose.saveDraft", json!({}));
+        assert_eq!(s.mailbox.message(draft).unwrap().attachments, vec![part]);
+    }
+}
+
+#[test]
+fn signature_cid_renaming_keeps_exact_and_encoded_matches_distinct() {
+    let first = signature_part("Logo@draft.example", b"one");
+    let second = signature_part("logo@draft.example", b"two");
+    let html = "<p>Signature</p><img src=\"cid:Logo@draft.example\"><img src=\"cid:logo@draft.example\">\
+                <img src=\"cid:%4Cogo@draft.example\"><img src=\"CID:LOGO@draft.example\">";
+    let (mut s, draft) = marked_signature_draft("<p>Message</p>", html, vec![first.clone(), second.clone()]);
+    for _ in 0..2 {
+        run(&mut s, "mail.editDraft", json!({"id": draft}));
+        run(&mut s, "compose.saveDraft", json!({}));
+        let m = s.mailbox.message(draft).unwrap();
+        assert_eq!(m.attachments.len(), 2);
+        assert_ne!(m.attachments[0].content_id.to_ascii_lowercase(), m.attachments[1].content_id.to_ascii_lowercase());
+        let blocks = mailcraft_html::parse_text(m.body.html.as_ref().unwrap());
+        let parts = mailcraft_model::shown::PartIndex::new(&m.attachments);
+        let drawn: Vec<_> = mailcraft_html::images(&blocks)
+            .into_iter()
+            .filter_map(|b| match &b.kind {
+                mailcraft_html::BlockKind::Image { src, .. } => Some(parts.find(src).unwrap().1.data.as_slice()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(drawn, vec![first.data.as_slice(), second.data.as_slice(), first.data.as_slice(), first.data.as_slice()]);
+        run(&mut s, "compose.close", json!({}));
+    }
+}
+
+#[test]
+fn repeated_signature_sources_are_remapped_together_on_a_collision() {
+    let part = signature_part("logo@draft.example", b"one");
+    // Separate storage with the same CID leaves a second file outside the restored snapshot.
+    let other = signature_part("logo@draft.example", b"two");
+    let count = 10_000;
+    let html = format!("<p>Signature</p>{}", "<img src=\"cid:logo@draft.example\">".repeat(count));
+    let (mut s, draft) = marked_signature_draft("<p>Message</p>", &html, vec![part.clone(), other.clone()]);
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    run(&mut s, "compose.saveDraft", json!({}));
+    let m = s.mailbox.message(draft).unwrap();
+    assert_eq!(m.attachments.len(), 2);
+    assert!(m.attachments.contains(&other));
+    let remapped = m.attachments.iter().find(|p| p.data == part.data).unwrap();
+    assert_ne!(remapped.content_id, part.content_id);
+    let html = m.body.html.as_ref().unwrap();
+    assert_eq!(html.matches(&format!("src=\"cid:{}\"", remapped.content_id)).count(), count);
+    assert!(!html.contains("src=\"cid:logo@draft.example\""));
+}
+
+#[test]
+fn many_signature_cid_spellings_are_remapped_in_one_save_and_send() {
+    let part = signature_part("picture@draft.example", b"one");
+    let other = signature_part("picture@draft.example", b"two");
+    let count = 10_000;
+    let mut html = String::from("<p>Signature</p>");
+    let mut spellings = std::collections::HashSet::new();
+    for n in 0..count {
+        let mut src = String::from("cid:");
+        for (i, c) in "picture".bytes().enumerate() {
+            let c = if n & (1 << (i * 2)) == 0 { c } else { c.to_ascii_uppercase() };
+            if n & (2 << (i * 2)) == 0 {
+                src.push(char::from(c));
+            } else {
+                src.push_str(&format!("%{c:02X}"));
+            }
+        }
+        src.push_str("@draft.example");
+        html.push_str(&format!("<img alt=\"Synthetic logo\" src=\"{src}\" width=\"16\">"));
+        spellings.insert(src);
+    }
+    assert_eq!(spellings.len(), count);
+    let (mut s, draft) = marked_signature_draft("<p>Message</p>", &html, vec![part.clone(), other.clone()]);
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    assert_eq!(s.compose.as_ref().unwrap().signature.as_ref().unwrap().parts.len(), 1);
+    for send in [false, true] {
+        let result = run(&mut s, if send { "compose.send" } else { "compose.saveDraft" }, json!({}));
+        let id = if send { result["id"].as_u64().unwrap() } else { draft };
+        let m = s.mailbox.message(id).unwrap();
+        assert_eq!(m.attachments.len(), 2);
+        assert!(m.attachments.contains(&other));
+        let remapped = m.attachments.iter().find(|p| p.data == part.data).unwrap();
+        assert_ne!(remapped.content_id, part.content_id);
+        let html = m.body.html.as_ref().unwrap();
+        assert_eq!(html.matches(&format!("src=\"cid:{}\"", remapped.content_id)).count(), count);
+        assert_eq!(html.matches("alt=\"Synthetic logo\"").count(), count);
+        assert_eq!(html.matches("width=\"16\"").count(), count);
+    }
+}
+
+#[test]
+fn signature_source_rewrite_preserves_other_attributes_and_text() {
+    let source = "cid:logo&amp;mark@draft.example";
+    let html = format!(
+        "<p>src=\"{source}\" &lt;img src=\"{source}\"&gt;</p>\
+         <a href=\"{source}\">Link</a><img alt=\"src=&quot;{source}&quot;\" src=\"{source}\" width=\"16\">\
+         <img src=\"cid:other@draft.example\" alt=\"Other\">"
+    );
+    let replacements = std::collections::HashMap::from([(source.to_string(), "cid:new@draft.example".to_string())]);
+    let result = super::compose::remap_signature_sources(&html, &replacements);
+    assert_eq!(result, html.replace(&format!(" src=\"{source}\" width"), " src=\"cid:new@draft.example\" width"));
+}
+
+fn signature_part(cid: &str, suffix: &[u8]) -> mailcraft_model::Attachment {
+    let mut bytes = b"\x89PNG\r\n\x1a\nIHDR....".to_vec();
+    bytes.extend_from_slice(suffix);
+    mailcraft_model::Attachment { content_id: cid.to_string(), inline: true, ..mailcraft_model::Attachment::new("synthetic.png", "image/png", bytes) }
+}
+
+fn marked_signature_draft(before: &str, signature: &str, parts: Vec<mailcraft_model::Attachment>) -> (Session, u64) {
+    let mut s = session();
+    run(&mut s, "mail.new", json!({"to": "recipient@example.org", "body": "Message"}));
+    run(&mut s, "compose.formatHtml", json!({}));
+    run(&mut s, "compose.saveDraft", json!({}));
+    let draft = s.compose.as_ref().unwrap().draft.unwrap();
+    run(&mut s, "compose.close", json!({}));
+    let m = s.mailbox.message_mut(draft).unwrap();
+    m.body.html = Some(format!("<html><body>{before}<!--mailcraft-signature-->{signature}<!--/mailcraft-signature--></body></html>"));
+    m.attachments = parts;
+    (s, draft)
+}
+
+#[test]
+fn reopened_draft_signature_parts_over_the_caps_fall_back_without_a_big_part() {
+    let small = b"\x89PNG\r\n\x1a\nIHDR....".to_vec();
+    let mut big = small.clone();
+    big.resize(mailcraft_html::MAX_DATA_PICTURE_BYTES.saturating_add(1), 0);
+    let too_many = mailcraft_html::MAX_DATA_PICTURES.saturating_add(1);
+    // (parts, whether they are restored as the signature's own): two small ones are, as a control.
+    for (parts, restored) in [(vec![small.clone(); 2], true), (vec![small; too_many], false), (vec![big], false)] {
+        let mut s = session();
+        run(&mut s, "mail.new", json!({"to": "recipient@example.org", "body": "Visible message"}));
+        run(&mut s, "compose.formatHtml", json!({}));
+        run(&mut s, "compose.saveDraft", json!({}));
+        let id = s.compose.as_ref().unwrap().draft.unwrap();
+        run(&mut s, "compose.close", json!({}));
+        let m = s.mailbox.message_mut(id).unwrap();
+        let mut imgs = String::new();
+        let count = parts.len();
+        for (n, data) in parts.into_iter().enumerate() {
+            let cid = format!("sig-{}@draft.example", n + 1);
+            imgs.push_str(&format!("<img src=\"cid:{cid}\">"));
+            m.attachments.push(mailcraft_model::Attachment {
+                content_id: cid,
+                inline: true,
+                ..mailcraft_model::Attachment::new(format!("signature-{n}.png"), "image/png", data)
+            });
+        }
+        m.body.html = Some(format!(
+            "<html><body><p>Visible message</p><!--mailcraft-signature--><p>Avery Quinn</p>{imgs}<!--/mailcraft-signature--></body></html>"
+        ));
+        run(&mut s, "mail.editDraft", json!({"id": id}));
+        let c = s.compose.as_ref().unwrap();
+        let kept = c.signature.as_ref().map_or(0, |sig| sig.parts.len());
+        assert_eq!(kept, if restored { count } else { 0 });
+        assert!(c.signature.iter().flat_map(|sig| &sig.parts).all(|p| p.data.len() <= mailcraft_html::MAX_DATA_PICTURE_BYTES));
+        assert!(c.pictures.iter().all(|p| p.data.len() <= mailcraft_model::pictures::MAX_PICTURE_BYTES));
+        // Refused as the signature's own, they stay the draft's files: nothing is lost.
+        assert_eq!(c.attachments.len(), if restored { 0 } else { count });
+        assert!(c.body.plain().contains("Visible message"));
+        run(&mut s, "compose.saveDraft", json!({}));
+    }
+}
+
 fn account(s: &Session) -> u64 {
     s.mailbox.default_account().unwrap().id
 }
@@ -487,6 +786,34 @@ fn an_html_signature_chosen_as_text_goes_out_as_text_and_back_leaves_the_caret_i
     assert!(s.run("compose.signatureAsText", &json!({"value": true})).is_err());
 }
 
+#[test]
+fn a_drafts_stylesheet_keeps_hidden_signature_text_out_of_the_editor_and_send() {
+    let mut s = session();
+    run(&mut s, "signature.set", json!({"name": "Styled", "text": "", "default": true}));
+    run(&mut s, "signature.html", json!({"name": "Styled", "html": "<p>Visible sign-off</p><blockquote>Template note</blockquote>"}));
+    run(&mut s, "mail.new", json!({"to": "kit@example.org", "subject": "Draft", "body": "Hello Kit"}));
+    let draft = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    run(&mut s, "compose.close", json!({}));
+    let message = s.mailbox.message_mut(draft).unwrap();
+    let html = message.body.html.as_mut().unwrap();
+    assert!(html.contains("Template note"));
+    *html = html.replacen("</head>", "<style>blockquote { display: none; }</style></head>", 1);
+
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    let compose = s.compose.as_ref().unwrap();
+    let shown = compose.body.plain();
+    assert!(shown.contains("Hello Kit") && shown.contains("Visible sign-off"), "{shown}");
+    assert!(!shown.contains("Template note"), "{shown}");
+    assert!(compose.signature_html_shown().is_none_or(|html| !html.contains("Template note")));
+
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let sent = s.mailbox.message(sent).unwrap();
+    let body = &sent.body.text;
+    let html = sent.body.html.as_deref().unwrap();
+    assert!(body.contains("Visible sign-off") && html.contains("Visible sign-off"));
+    assert!(!body.contains("Template note") && !html.contains("Template note"));
+}
+
 /// The caret never stays in an HTML signature shown as it goes out, however it got there: the
 /// next key typed would edit the signature, and its simpler copy would go out in its place.
 #[test]
@@ -614,4 +941,178 @@ fn a_signature_an_earlier_version_named_is_found_by_that_name() {
     run(&mut s, "signature.set", json!({"name": "\u{200b}", "text": "Again"}));
     assert_eq!(s.mailbox.signature("\u{200b}").map(|x| x.plain()), Some("Again".to_string()));
     assert!(s.run("signature.set", &json!({"name": "\u{200c}", "text": "New"})).is_err());
+}
+
+#[test]
+fn reopening_a_signed_reply_draft_keeps_the_quote_separate_when_signature_recovery_fails() {
+    use super::compose::QUOTE_MARK;
+
+    for case in ["valid", "cross-boundary styles", "limit after quote", "limit before quote", "too many media environments"] {
+        let mut s = session();
+        let account = account(&s);
+        run(&mut s, "signature.set", json!({"name": "Styled", "text": ""}));
+        run(&mut s, "signature.html", json!({"name": "Styled", "html": "<p>Visible sign-off</p><blockquote>Hidden template text</blockquote>"}));
+        run(&mut s, "signature.defaults", json!({"account": account, "reply": "Styled"}));
+        let inbox = s.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Inbox).unwrap();
+        let original = s
+            .mailbox
+            .add_message(mailcraft_model::Message {
+                account,
+                folder: inbox,
+                from: mailcraft_model::Address::new("Kit", "kit@example.org"),
+                subject: "Original".into(),
+                body: mailcraft_model::Body { text: "Original words".into(), html: Some("<p>Original words</p>".into()) },
+                ..Default::default()
+            })
+            .unwrap();
+        run(&mut s, "mail.reply", json!({"id": original}));
+        run(&mut s, "compose.type", json!({"text": "My reply"}));
+        let draft = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+        run(&mut s, "compose.close", json!({}));
+        let html = s.mailbox.message_mut(draft).unwrap().body.html.as_mut().unwrap();
+        assert!(html.contains(QUOTE_MARK) && html.contains("mailcraft-signature"), "{html}");
+        if matches!(case, "cross-boundary styles" | "limit after quote") {
+            *html = html.replacen(
+                "My reply",
+                r#"<span class="authored" style="font-weight:normal;font-style:italic"><a href="sms:+12025550123">My reply</a></span> <a href="ftp://files.example.org/report">Report</a>"#,
+                1,
+            );
+            *html = html.replacen("</head>", "<style>.authored {font-weight:bold!important}</style></head>", 1);
+            *html = html.replacen("Original words", r#"<a href="sms:+12025550123">Original words</a>"#, 1);
+        }
+        if case == "cross-boundary styles" {
+            *html = html.replacen(
+                "<!--mailcraft-signature-->",
+                r#"<table data-mailcraft-grid="1"><tr><td>Draft cell</td></tr></table><!--mailcraft-signature-->"#,
+                1,
+            );
+            *html = html.replacen(QUOTE_MARK, &format!("{QUOTE_MARK}<style>blockquote {{display:none}}</style>"), 1);
+            *html = html.replacen("</head>", "<style>.not-carried {display:none}</style></head>", 1);
+            *html = html.replacen("Original words", "<span class='not-carried'>Hidden quote text</span>Original words", 1);
+        } else if case == "limit after quote" {
+            let padding = " ".repeat(mailcraft_html::MAX_INPUT + 1);
+            *html = html.replacen("</body>", &format!("{padding}</body>"), 1);
+            assert!(html.len() > mailcraft_html::MAX_INPUT);
+        } else if case == "limit before quote" {
+            // Escaped characters can exceed the parser's byte limit before the quote.
+            let body = "&amp;".repeat(mailcraft_html::MAX_INPUT / "&amp;".len() + 32);
+            *html = html.replacen("My reply", &body, 1);
+            assert!(html.find(QUOTE_MARK).unwrap() > mailcraft_html::MAX_INPUT);
+        } else if case == "too many media environments" {
+            let widths: String = (1..=8).map(|step| format!("@media (min-width:{}px) {{ .example {{ color: red }} }}", step * 100)).collect();
+            let style = format!("<style>{widths}@media (prefers-color-scheme:dark) {{ .example {{ color: white }} }}</style>");
+            *html = html.replacen("</head>", &format!("{style}</head>"), 1);
+            assert!(!mailcraft_html::media_envs(&mailcraft_html::media_lists(html)).1);
+        }
+
+        if matches!(case, "limit before quote" | "too many media environments") {
+            let saved = s.mailbox.message(draft).unwrap().body.clone();
+            let error = s.run("mail.editDraft", &json!({"id": draft})).unwrap_err().to_string();
+            assert!(error.contains("this draft's HTML can't be read safely enough to edit it"), "{case}: {error}");
+            assert!(s.compose.is_none(), "{case}");
+            assert!(s.run("compose.saveDraft", &json!({})).is_err(), "{case}");
+            assert_eq!(s.mailbox.message(draft).unwrap().body, saved, "{case}");
+            continue;
+        }
+
+        run(&mut s, "mail.editDraft", json!({"id": draft}));
+        let c = s.compose.as_ref().unwrap();
+        let shown = c.body.plain();
+        assert!(shown.contains("My reply") && shown.contains("Visible sign-off"), "{case}: {shown}");
+        assert!(!shown.contains("Original words"), "{case}: {shown}");
+        assert_eq!(c.signature_html_shown().is_some(), case == "valid", "{case}");
+        let quote = c.quote.as_ref().expect("the original is still a separate quote");
+        assert!(quote.text.contains("Original words"), "{case}: {:?}", quote.text);
+        let runs = || c.body.text().paragraphs().iter().flat_map(|p| &p.runs);
+        if matches!(case, "cross-boundary styles" | "limit after quote") {
+            assert!(
+                runs().any(|r| r.text == "My reply" && r.style.bold && r.style.italic && r.style.link.as_deref() == Some("sms:+12025550123")),
+                "{case}: the stylesheet's important font weight and the inline italic should both survive"
+            );
+            assert!(runs().any(|r| r.text == "Report" && r.style.link.as_deref() == Some("ftp://files.example.org/report")), "{case}");
+            assert!(!quote.html.contains("sms:"), "{case}: {}", quote.html);
+        }
+        if case == "cross-boundary styles" {
+            assert!(runs().any(|r| r.table.is_some()), "the draft's grid remains editable");
+            assert!(!shown.contains("Hidden template text"));
+            assert!(!quote.text.contains("Hidden quote text"));
+            let id = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+            let sent = &s.mailbox.message(id).unwrap().body;
+            for hidden in ["Hidden template text", "Hidden quote text"] {
+                assert!(!sent.text.contains(hidden) && !sent.html.as_ref().unwrap().contains(hidden));
+            }
+        }
+    }
+}
+
+#[test]
+fn reopening_keeps_the_description_of_an_authored_picture_when_signature_recovery_fails() {
+    let cid = format!("pic-{}.draft@mailcraft.invalid", mailcraft_model::pictures::FIRST_ID);
+    let picture = format!(r#"<p>My reply <img src="cid:{cid}" alt="Status diagram"></p>"#);
+    let (mut s, draft) = marked_signature_draft(
+        &picture,
+        "<p>Visible sign-off</p><blockquote>Hidden template text</blockquote>",
+        vec![signature_part(&cid, b"diagram")],
+    );
+    let html = s.mailbox.message_mut(draft).unwrap().body.html.as_mut().unwrap();
+    *html = html
+        .replace("</body>", &format!("{}<style>blockquote {{display:none}}</style><p>Original words</p></div></body>", super::compose::QUOTE_MARK));
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    let c = s.compose.as_ref().unwrap();
+    assert!(c.signature_html_shown().is_none(), "the reply opened through the fallback");
+    assert!(!c.body.plain().contains("Hidden template text"));
+    assert_eq!(c.pictures.len(), 1);
+    assert_eq!(c.pictures[0].alt, "Status diagram");
+    let saved = run(&mut s, "compose.saveDraft", json!({}))["draft"].as_u64().unwrap();
+    let saved_html = s.mailbox.message(saved).unwrap().body.html.as_deref().unwrap();
+    assert!(saved_html.contains(r#"alt="Status diagram""#), "{saved_html}");
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let message = s.mailbox.message(sent).unwrap();
+    assert!(message.body.text.contains("Status diagram"), "{:?}", message.body.text);
+}
+
+#[test]
+fn reopening_does_not_restore_signature_text_hidden_in_the_default_environment() {
+    let (mut s, draft) = marked_signature_draft(
+        "<p>My reply</p>",
+        "<style>@media (prefers-color-scheme: dark) { .internal { display:none } }</style>\
+         <p>Visible sign-off</p><p class=internal>Internal template text</p>",
+        Vec::new(),
+    );
+    let html = s.mailbox.message_mut(draft).unwrap().body.html.as_mut().unwrap();
+    *html = html
+        .replace("<html>", "<html><head><style>.internal { display:none }</style></head>")
+        .replace("</body>", &format!("{}<p>Original words</p></div></body>", super::compose::QUOTE_MARK));
+
+    run(&mut s, "mail.editDraft", json!({"id": draft}));
+    let c = s.compose.as_ref().unwrap();
+    assert!(c.signature_html_shown().is_none(), "the isolated signature is unsafe to restore");
+    assert!(c.body.plain().contains("Visible sign-off"));
+    assert!(!c.body.plain().contains("Internal template text"));
+    assert!(c.quote.as_ref().unwrap().text.contains("Original words"));
+
+    let sent = run(&mut s, "compose.send", json!({}))["id"].as_u64().unwrap();
+    let body = &s.mailbox.message(sent).unwrap().body;
+    assert!(body.text.contains("Visible sign-off"));
+    assert!(!body.text.contains("Internal template text"));
+    assert!(!body.html.as_deref().unwrap().contains("Internal template text"));
+}
+
+#[test]
+fn an_expanded_draft_prefix_that_would_be_truncated_leaves_the_saved_draft_intact() {
+    let own = format!("<p>{}Last words of the draft</p>", "<span class=authored>word </span>".repeat(12_000));
+    let (mut s, draft) = marked_signature_draft(&own, "<p>Visible sign-off</p><blockquote>Internal template text</blockquote>", Vec::new());
+    let html = s.mailbox.message_mut(draft).unwrap().body.html.as_mut().unwrap();
+    let style = format!("<style>.authored {{font-family: \"{}\"}}</style>", "x".repeat(200));
+    *html = html
+        .replace("<html>", &format!("<html><head>{style}</head>"))
+        .replace("</body>", &format!("{}<style>blockquote {{display:none}}</style><p>Original words</p></div></body>", super::compose::QUOTE_MARK));
+    assert!(html.len() < mailcraft_html::MAX_INPUT, "the stored HTML fits the read limit");
+    let saved = s.mailbox.message(draft).unwrap().body.clone();
+
+    let error = s.run("mail.editDraft", &json!({"id": draft})).unwrap_err().to_string();
+    assert!(error.contains("this draft's HTML can't be read safely enough to edit it"), "{error}");
+    assert!(s.compose.is_none());
+    assert!(s.run("compose.saveDraft", &json!({})).is_err());
+    assert_eq!(s.mailbox.message(draft).unwrap().body, saved);
 }
