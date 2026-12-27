@@ -126,11 +126,11 @@ made it; when no read of the book stands whole for a day (a book whose listing l
 contacts than a refresh can ask about), it is sent again, as for a JMAP account, and may then be
 made twice. That takes a run that has read this very book since: after one that was stopped in it,
 could read none of its contacts, got a list that broke off or moved, or never got to it, the contact
-goes on waiting, for as long as every run ends that way (a book that can never be listed, or that
-the run never has room left for). A book counts as read though
-some of its contacts were not (the server refused them, answered with others, or the run had asked
-for as many one by one as it may), and so does one longer than a run lists: the contact may be among
-those, and is then made twice.
+goes on waiting, for as long as every run ends that way (a book that can never be listed, whose
+number of contacts the server never gives readably, or that the run never has room left for). A book
+counts as read though some of its contacts were not (the server refused them, answered with others,
+or the run had asked for as many one by one as it may), and so does one longer than a run lists: the
+contact may be among those, and is then made twice.
 
 **Not tried:** all of this ran only against made-up answers of an in-process stand-in server,
 never against an Exchange Server; a run against the owner's Exchange Server 2019 is still to

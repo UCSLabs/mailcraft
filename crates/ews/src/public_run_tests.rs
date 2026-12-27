@@ -1618,6 +1618,7 @@ fn public_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, serve
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,

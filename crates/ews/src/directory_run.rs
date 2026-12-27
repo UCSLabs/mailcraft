@@ -194,7 +194,7 @@ pub(crate) struct ContactsRoom {
 }
 
 impl ContactsRoom {
-    fn new() -> ContactsRoom {
+    pub(crate) fn new() -> ContactsRoom {
         ContactsRoom { contacts: MAX_CONTACTS_RUN, bytes: MAX_CONTACT_BYTES_RUN }
     }
 
@@ -455,6 +455,7 @@ pub(crate) async fn sync_directory_after<E: HttpExchange>(
         send_cap: usize::MAX,
         route: None,
         routes: Default::default(),
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         page: crate::run::PAGE,
@@ -1453,6 +1454,9 @@ impl<E: HttpExchange> Run<'_, E> {
             // (A total the server said but that isn't a count, on any page: a later page's good
             // count doesn't make the listing whole again (#1270 review).)
             capped |= page.total_invalid;
+            // (Nor can the walk be held against it: the book isn't read through (CodeRabbit on
+            // #3093).)
+            gap |= page.total_invalid;
             // (A page that carried neither an `Items` container nor a count lists nothing and
             // counts nothing: not the server's word that the book is empty, and no absence may
             // follow from its silence - told on every page, not only the last one: a middle page
@@ -2488,7 +2492,7 @@ impl<E: HttpExchange> Run<'_, E> {
         let mut gone = Vec::new();
         let mut whole = true;
         // (None of a batch's failed rows was answered when asked for by itself: this read asks for
-        // no more so.)
+        // no more so. What the run may ask stands for the calendars after it.)
         let mut refused_alone = false;
         let mut batches = ids.chunks(directory::GET_BATCH);
         for batch in batches.by_ref().take(MAX_GET_BATCHES) {
@@ -2580,8 +2584,8 @@ impl<E: HttpExchange> Run<'_, E> {
                                 asked_one = true;
                             }
                             // (Past what is asked so in a run: the row stays unread.)
-                            let Some(left) = self.one_at_a_time.checked_sub(1) else { break };
-                            self.one_at_a_time = left;
+                            let Some(left) = self.rows_at_a_time.checked_sub(1) else { break };
+                            self.rows_at_a_time = left;
                             let one = directory::GetCalendarItems::new(std::slice::from_ref(id));
                             match self.ask(&one.element(), &|reply| one.answer(reply)).await {
                                 Ok(single) => {

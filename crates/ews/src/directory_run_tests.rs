@@ -979,6 +979,7 @@ fn directory_run<'a, E: crate::http::HttpExchange>(client: &'a crate::Client, se
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -1703,13 +1704,16 @@ fn a_list_without_an_end_is_read_through_unless_it_contradicts_itself() {
                 _ => 9_000,
             };
             let mut page = find_ok_total(&rows, false, total);
+            if from == 3 && self.0 == "unreadable" {
+                page = find_ok_text_total(&rows, false, "many");
+            }
             if from == 3 && self.0 == "split" {
                 page = page.replace("</t:Items>", r#"</t:Items><t:Items><t:Contact><t:ItemId Id="lost" ChangeKey="k"/></t:Contact></t:Items>"#);
             }
             Ok(crate::http::HttpResponse::new(200, page.into_bytes()))
         }
     }
-    for (fault, through) in [("", true), ("count", false), ("fewer", false), ("fewer, of lists", false), ("split", false)] {
+    for (fault, through) in [("", true), ("count", false), ("fewer", false), ("fewer, of lists", false), ("unreadable", false), ("split", false)] {
         let book = read_the_book(&Endless(fault), None, 0);
         assert!(!book.complete && !book.contacts.is_empty());
         assert_eq!(book.through, through, "{fault}");

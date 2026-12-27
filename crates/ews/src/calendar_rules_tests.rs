@@ -385,6 +385,55 @@ fn a_batch_row_recovered_by_its_own_read_leaves_the_calendar_whole() {
     assert!(!complete, "an answer that carried a stranger leaves the read not whole");
 }
 
+/// An appointment the server always refuses takes nothing from what the calendars after its own and
+/// the address books have for reading one at a time: a row that failed there, and a batch of
+/// contacts that can't be used, are still read so (CodeRabbit on #3093).
+#[test]
+fn a_refused_appointment_leaves_the_others_their_reads_one_at_a_time() {
+    let single = |id: &str| {
+        format!(
+            r#"<t:CalendarItem><t:ItemId Id="{id}" ChangeKey="k"/><t:Subject>{id}</t:Subject><t:Start>2026-10-14T09:00:00Z</t:Start><t:End>2026-10-14T10:00:00Z</t:End><t:CalendarItemType>Single</t:CalendarItemType></t:CalendarItem>"#
+        )
+    };
+    let contact =
+        |id: &str| whole(&[Some(format!(r#"<t:Contact><t:ItemId Id="{id}" ChangeKey="k"/><t:DisplayName>{id}</t:DisplayName></t:Contact>"#))]);
+    // (Not "not found", which is an answer when it is said of one item alone.)
+    let refused = |items: &[Option<String>]| whole(items).replace("ErrorItemNotFound", "ErrorAccessDenied");
+    let listed = format!("{}{}", single("a-1"), single("a-2"));
+    let server = Script::new(&[
+        view(""),
+        view(&listed),
+        refused(&[Some(single("a-1")), None]),
+        refused(&[None]),
+        // (Another calendar, whose failed row is there when it is asked for by itself.)
+        view(""),
+        view(&listed),
+        whole(&[Some(single("a-1")), None]),
+        whole(&[Some(single("a-2"))]),
+        // (An answer to something else for the batch of contacts, and then each.)
+        view(""),
+        contact("c-1"),
+        contact("c-2"),
+    ]);
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+    let mut run = test_run(&client, &server);
+    let mut events = crate::directory_run::EventsRoom::new();
+    let folder = calendar_folder();
+    let mut calendar = || {
+        let read = run.read_events(&folder, "", 0, 2_000_000_000, false, &[], &mut events);
+        let Some(Ok(read)) = crate::standin::block_on(read) else { panic!("not read") };
+        (read.events.len(), read.complete)
+    };
+    assert_eq!(calendar(), (1, false), "the appointment was refused again");
+    assert_eq!(calendar(), (2, true), "the next calendar's was read by itself");
+    let ids = ["c-1", "c-2"].map(|id| (id.to_owned(), String::new()));
+    let mut room = crate::directory_run::ContactsRoom::new();
+    let (mut gone, mut stood, mut partial, mut walked) = (Vec::new(), Vec::new(), Vec::new(), 0);
+    let read = run.read_contacts_whole_reporting(&ids, &mut room, false, false, &mut gone, &mut stood, &mut partial, &mut walked);
+    let Some(Ok((contacts, ..))) = crate::standin::block_on(read) else { panic!("not read") };
+    assert_eq!(contacts.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["c-1", "c-2"]);
+}
+
 /// Send `ops` up through `server`, in one run: their outcomes.
 fn push_all(server: &Script, ops: Vec<EventOp>) -> Vec<EventOutcome> {
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
@@ -820,6 +869,7 @@ fn test_run<'a>(client: &'a crate::Client, server: &'a Script) -> crate::run::Ru
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -1959,6 +2009,7 @@ fn a_stopped_retry_clears_the_removal_its_probe_had_answered() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -2122,6 +2173,7 @@ fn a_stopped_retry_clears_the_removal_its_batch_had_listed() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -2195,6 +2247,7 @@ fn a_stopped_retry_clears_the_removal_of_a_series_listed_as_a_single_of_the_stre
             needs_change_key: false,
             recipients_unsaid: false,
             one_at_a_time: crate::run::ONE_AT_A_TIME,
+            rows_at_a_time: crate::run::ONE_AT_A_TIME,
             confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
             stopped_with_hole: false,
             answered: false,
@@ -2265,6 +2318,7 @@ fn a_stopped_confirmation_clears_the_removal_its_batch_had_answered() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -2343,6 +2397,7 @@ fn a_stopped_confirmation_clears_the_removal_its_own_answer_had_lived() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -2426,6 +2481,7 @@ fn a_stopped_retry_carries_the_removal_its_by_name_probe_had_confirmed() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -2505,6 +2561,7 @@ fn a_stopped_retry_drops_the_removal_a_later_view_answer_contradicts() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -2581,6 +2638,7 @@ fn a_stopped_retry_carries_the_removal_a_later_kind_change_confirmed() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -2658,6 +2716,7 @@ fn a_stopped_retry_drops_the_removal_the_views_own_row_contradicts() {
             needs_change_key: false,
             recipients_unsaid: false,
             one_at_a_time: crate::run::ONE_AT_A_TIME,
+            rows_at_a_time: crate::run::ONE_AT_A_TIME,
             confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
             stopped_with_hole: false,
             answered: false,
@@ -2724,6 +2783,7 @@ fn a_series_the_view_listed_and_no_read_finds_keeps_its_older_removal() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -2792,6 +2852,7 @@ fn a_stopped_retry_carries_the_kind_change_answered_before_the_view_listing_refu
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -2887,6 +2948,7 @@ fn a_stopped_retry_keeps_the_standing_word_a_later_batch_answer_gave_after_a_ret
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -2966,6 +3028,7 @@ fn the_views_answer_for_a_series_whose_own_read_was_refused_carries_its_kind_cha
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -3040,6 +3103,7 @@ fn a_stopped_by_name_confirmation_carries_the_kind_change_of_a_listed_series_in_
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -3161,6 +3225,7 @@ fn a_stopped_retry_with_no_download_before_it_publishes_the_removal_it_confirmed
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -3462,6 +3527,7 @@ fn a_stopped_retry_carries_its_word_on_series_the_request_did_not_know() {
             needs_change_key: false,
             recipients_unsaid: false,
             one_at_a_time: crate::run::ONE_AT_A_TIME,
+            rows_at_a_time: crate::run::ONE_AT_A_TIME,
             confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
             stopped_with_hole: false,
             answered: false,
@@ -3615,6 +3681,7 @@ fn a_listed_series_clears_its_removal_behind_thousands_of_others() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,
@@ -3783,6 +3850,7 @@ fn a_stopped_retry_keeps_the_removal_a_listed_series_own_ask_confirms() {
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        rows_at_a_time: crate::run::ONE_AT_A_TIME,
         confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
         stopped_with_hole: false,
         answered: false,

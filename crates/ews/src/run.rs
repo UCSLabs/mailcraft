@@ -207,6 +207,10 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     pub(crate) answered: bool,
     /// Where each picked public folder's items are, by folder id.
     pub(crate) routes: std::collections::HashMap<String, crate::routing::Route>,
+    /// The same allowance held apart for the rows of a calendar's batch that failed alone: one
+    /// appointment the server always refuses can't leave the address books, read after the
+    /// calendars, without theirs (CodeRabbit on #3093).
+    pub(crate) rows_at_a_time: u32,
     /// The same allowance held apart for confirming omissions from a contacts listing, so a
     /// spent run-wide budget can't leave a book's deletions unconfirmed ([`CONFIRM_ONE_AT_A_TIME`];
     /// #1270 review round 28).
@@ -258,6 +262,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             route: None,
             answered: false,
             routes: Default::default(),
+            rows_at_a_time: crate::run::ONE_AT_A_TIME,
             confirm_at_a_time: crate::run::CONFIRM_ONE_AT_A_TIME,
             stopped_with_hole: false,
             store: Store::Primary,
