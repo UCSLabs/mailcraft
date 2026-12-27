@@ -559,6 +559,23 @@ fn a_newer_version_of_a_deleted_contact_arrives_once_the_deletion_is_refused_or_
     }
 }
 
+/// So too when the newer version of a contact deleted here has no name to show: it is passed over
+/// as well, and the folder isn't at the position that has it (#3093 with #3027).
+#[test]
+fn a_nameless_newer_version_of_a_deleted_contact_leaves_the_folder_where_it_was() {
+    let there = |change_key: &str| vec![RemoteContact { id: "contact-1".into(), change_key: change_key.into(), ..Default::default() }];
+    let (mut s, account, _) = read_once();
+    let contact = s.mailbox.contacts.keys().copied().next().unwrap();
+    let version = s.mailbox.contact(contact).unwrap().origin.change_key.clone();
+    s.run("people.delete", &json!({"id": contact})).unwrap();
+    for (key, at) in [(version.as_str(), "S2"), ("CK9", "S3")] {
+        let asked = asks(&s, account);
+        apply_ews_directory(&mut s, &answer(&asked, at, there(key))).unwrap();
+        assert!(asks(&s, account).contact_changes.is_some(), "{at}: the deletion still waits");
+        assert_eq!(position(&s, account), "S2", "{at}: only the version deleted here moves it on");
+    }
+}
+
 /// A calendar read whole that comes with nothing of where it is at, asked with a kept one, is one
 /// the server wouldn't answer for (it no longer knows it, say): that one is dropped, even by a run
 /// that didn't go through, and not asked with again (#3027 review).
@@ -703,6 +720,34 @@ fn a_folder_another_reader_read_is_read_again_though_nothing_in_it_changed() {
         assert!(s.mailbox.contacts.values().any(|c| c.title == format!("Planner {reader}")));
         assert_eq!(states(&asks(&s, account).contact_states), ["S1"]);
     }
+}
+
+/// A read that didn't come to its end brings a contact, and says no position: gone again from the
+/// server before the next run, it is no change since the position kept, and the folder would be
+/// found unchanged with the contact still here. It is read again until a whole read stands (#3093
+/// with #3027).
+#[test]
+fn a_folder_a_partial_read_added_to_is_read_until_it_is_read_whole() {
+    let (mut s, account) = session();
+    apply_ews_directory(&mut s, &result(account, false, "S1", 1_000, 9_000)).unwrap();
+    assert_eq!(states(&asks(&s, account).contact_states), ["S1"]);
+    let mut part = result(account, false, "S1", 1_000, 9_000);
+    part.contacts[0].contacts = vec![RemoteContact { id: "contact-2".into(), display_name: "Ivo Hart".into(), ..Default::default() }];
+    (part.contacts[0].complete, part.contacts[0].delta) = (false, String::new());
+    // (One that brought nothing leaves it standing.)
+    let mut nothing = part.clone();
+    nothing.contacts[0].contacts.clear();
+    apply_ews_directory(&mut s, &nothing).unwrap();
+    assert_eq!(states(&asks(&s, account).contact_states), ["S1"]);
+    apply_ews_directory(&mut s, &part).unwrap();
+    assert_eq!(s.mailbox.contacts.len(), 2);
+    let asked = asks(&s, account);
+    assert!(asked.contact_states.is_empty(), "read again, though the server may say nothing changed since S1");
+    assert_eq!(states(&asked.contact_places), ["S1"], "and not listed from the start for it");
+    // Read whole: the contact gone meanwhile goes, and the folder stands from then on.
+    apply_ews_directory(&mut s, &result(account, false, "S1", 1_000, 9_000)).unwrap();
+    assert_eq!(s.mailbox.contacts.len(), 1);
+    assert_eq!(states(&asks(&s, account).contact_states), ["S1"]);
 }
 
 /// And once a day, whoever read it: a read found unchanged doesn't put that off (#3027 review).

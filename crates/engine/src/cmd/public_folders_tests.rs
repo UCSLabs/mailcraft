@@ -7202,6 +7202,35 @@ fn a_public_calendar_read_again_as_it_was_leaves_nothing_to_save() {
     assert!(s.dirty && s.mailbox.events.values().any(|e| e.title == "Winter break"), "a change is saved");
 }
 
+/// So with a public address book, read at every run too: only what it changed is saved, and a step
+/// of its confirmation cursor (#3243 with #3027).
+#[test]
+fn a_public_address_book_read_again_as_it_was_leaves_nothing_to_save() {
+    let (mut s, account) = session();
+    keep_book_pick(&mut s, account, "pf-phones");
+    let mut run = result(account, None, false);
+    run.contacts = vec![ContactsDownload {
+        account,
+        email: "ada@example.org".into(),
+        complete: true,
+        contacts: vec![mailcraft_model::remote::RemoteContact { id: "c-1".into(), display_name: "Kit Lee".into(), ..Default::default() }],
+        folder: Some(RemoteContactFolder { id: "pf-phones".into(), name: "Phone list".into(), owner: FolderOwner::Public, ..Default::default() }),
+        ..Default::default()
+    }];
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &run).unwrap();
+    assert!(s.dirty && s.mailbox.contacts.len() == 1, "the first read brought it");
+    let saves = |s: &mut Session, run: &EwsDirectoryResult| {
+        s.dirty = false;
+        crate::cmd::ews_directory::apply_ews_directory(s, run).unwrap();
+        s.dirty
+    };
+    assert!(!saves(&mut s, &run), "the second changed nothing");
+    run.contacts[0].confirm_walked = 2;
+    assert!(saves(&mut s, &run), "where the next refresh goes on asking is saved");
+    run.contacts[0].contacts[0].display_name = "Kit Lee-Hart".into();
+    assert!(saves(&mut s, &run), "and so is a change");
+}
+
 /// An own appointment that waits to be deleted says nothing of the public folder's copy of the
 /// same server name: a read of the public calendar brings that copy (#3184 review).
 #[test]

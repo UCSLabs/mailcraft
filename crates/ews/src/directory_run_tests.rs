@@ -1376,6 +1376,35 @@ fn more_candidates_than_the_share_can_ask_leave_the_book_incomplete() {
     assert!(all.complete, "with the lookups for both, every held id was answered");
 }
 
+/// A server that says where its folders are at (`S1`), before the book is read.
+struct SaysWhereItIs(SlippedBetweenPages);
+impl crate::http::HttpExchange for SaysWhereItIs {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        if String::from_utf8_lossy(request.body()).contains("<m:SyncFolderItems") {
+            let said = r#"<m:SyncFolderItemsResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode><m:SyncState>S1</m:SyncState><m:IncludesLastItemInRange>true</m:IncludesLastItemInRange><m:Changes></m:Changes></m:SyncFolderItemsResponseMessage>"#;
+            return Ok(crate::http::HttpResponse::new(200, crate::standin::response("SyncFolderItems", said).into_bytes()));
+        }
+        self.0.exchange(request).await
+    }
+}
+
+/// Where a book is at is kept only once it is whole, the confirmation of what its pages left out
+/// included: kept before that, the next run would find the book unchanged and never ask about the
+/// rest (#3093 with #3027).
+#[test]
+fn where_a_book_is_at_waits_for_its_confirmation() {
+    let held = ["c-1", "c-2", "c-3", "c-4", "c-5", "c-6", "c-7", "c-8"];
+    let server = |single| SaysWhereItIs(SlippedBetweenPages { single, gone: "", deny: "" });
+    let part = read_the_book(&server(false), Some(&held), 2);
+    assert!(!part.complete && part.delta.is_empty(), "one of two was asked about: {}", part.delta);
+    let unsaid = read_the_book(&server(false), None, 200);
+    assert!(!unsaid.complete && unsaid.delta.is_empty(), "nobody said what is held: {}", unsaid.delta);
+    let all = read_the_book(&server(false), Some(&held), 200);
+    assert!(all.complete && all.delta == "S1", "both were answered: {}", all.delta);
+    let single = read_the_book(&server(true), None, 200);
+    assert!(single.complete && single.delta == "S1", "one page needs no confirmation: {}", single.delta);
+}
+
 /// A server that answers the confirmation with something that can't be read — an error that isn't
 /// a stop: the run goes on, the book isn't complete, and nothing is named gone.
 struct UnreadableConfirm {
@@ -1758,6 +1787,39 @@ fn a_stop_in_the_address_books_leaves_the_calendar_inventory_whole() {
     assert!(result.errors.iter().any(|e| e.contains("reach the server")), "the run was stopped in the books: {:?}", result.errors);
     let list = result.calendars.expect("the calendars were read before the stop");
     assert!(list.complete, "a stop after the calendars leaves their inventory whole");
+}
+
+/// The server is gone when it is asked where a folder is at, the first thing asked of a calendar.
+struct GoneWhenAsked(crate::standin::StandIn);
+impl crate::http::HttpExchange for GoneWhenAsked {
+    async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+        if String::from_utf8_lossy(request.body()).contains("<m:SyncFolderItems") {
+            return Err(crate::http::TransportError::Unreachable);
+        }
+        self.0.exchange(request).await
+    }
+}
+
+/// A run that stops there has listed only some of the calendars: the list isn't whole, or those it
+/// didn't reach would be taken for gone (#3093 with #3027).
+#[test]
+fn a_stop_while_asking_where_a_calendar_is_at_leaves_their_list_incomplete() {
+    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+    let request = mailcraft_model::sync::EwsDirectoryRequest {
+        account: 1,
+        email: "ada@example.org".into(),
+        url: "http://127.0.0.1/EWS/Exchange.asmx".into(),
+        calendars: true,
+        from: 1,
+        to: 2_000_000_000,
+        ..Default::default()
+    };
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let server = GoneWhenAsked(crate::standin::StandIn::new());
+    let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+    assert!(result.errors.iter().any(|e| e.contains("reach the server")), "the run was stopped: {:?}", result.errors);
+    let list = result.calendars.expect("what was listed of the calendars is carried");
+    assert!(!list.complete, "a list stopped part way is not whole: {list:?}");
 }
 
 /// A batch whose rows say "not found" for one contact and refuse the other identifies neither

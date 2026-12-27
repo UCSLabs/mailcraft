@@ -733,7 +733,9 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
         // merge slot, so a later row that names the id is no duplicate of it (#1270 review
         // round 40).
         if fresh.name().is_empty() {
-            if deleting.contains_key(&remote.id) {
+            // (A newer version of it is passed over here too, below.)
+            if let Some(deleted) = deleting.get(&remote.id) {
+                newer_passed_over |= *deleted != remote.change_key;
                 seen.insert(remote.id.clone());
             }
             merged.skipped += 1;
@@ -956,6 +958,7 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
         }
     }
     let position = delta(&download.delta);
+    let position_unsaid = position.is_empty();
     // (A whole list with no position, a folder the server has nothing in, drops one it no longer
     // has: the next read is whole again, not from a position it forgot. While a newer version of a
     // contact deleted here was passed over, the position stays where it is: the server lists that
@@ -979,6 +982,19 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
             (f.read_as, f.read_at) = read;
             merged.checked = true;
         }
+    }
+    // (What an Exchange server's folder brought without a position, a read not to its end, is
+    // newer than the position kept: one taken in and gone again from the server since is no change
+    // since that, and the folder would be found unchanged with it still here. So it is read again
+    // until a whole read stands, #3093 with #3027.)
+    if ews
+        && !download.complete
+        && position_unsaid
+        && !download.contacts.is_empty()
+        && let Some(f) = mailbox.contact_folders.iter_mut().find(|f| f.id == folder && f.read_as != 0)
+    {
+        f.read_as = 0;
+        merged.checked = true;
     }
     merged.checked |= mailbox.contact_changes != queue;
     Ok(merged)
