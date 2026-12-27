@@ -18,7 +18,7 @@ use crate::Session;
 use crate::cmd::tasks_remote;
 
 /// What the driver remembers of the to-dos' jobs.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct TasksDriver {
     /// When each account's to-dos were last asked for, the failures since the last answer, and
     /// the changes waiting.

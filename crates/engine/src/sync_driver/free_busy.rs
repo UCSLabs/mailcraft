@@ -58,7 +58,7 @@ pub struct Known {
 }
 
 /// What the driver remembers of other people's times: what was found out, the newest last.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct FreeBusyDriver {
     pub known: Vec<Known>,
 }

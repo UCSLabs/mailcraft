@@ -37,3 +37,28 @@ fn a_refused_file_open_leaves_the_opening_generation_alone() {
     s.run("file.open", &json!({"name": "waiting.mailcraft", "data": data})).unwrap();
     assert_ne!(s.openings(), openings, "the mailbox that came in is a new opening");
 }
+
+/// What the sync driver remembered of the mailbox that stands comes back with it: a run under way
+/// that signed in with a password typed over since still says nothing of the newer one, and a turn
+/// in line keeps its mark (CodeRabbit on #1270). A swap that is taken leaves none of it.
+#[test]
+fn a_refused_file_open_leaves_what_the_driver_remembers() {
+    use crate::sync_driver::sign_in::SignInFor;
+    let data = outbox_mailbox();
+    let mut s = Session::empty();
+    let account =
+        s.run("account.add", &json!({"email": "ada@example.org", "incoming": {"host": "imap.example.org"}})).unwrap()["id"].as_u64().unwrap();
+    s.sign_in_begins(account, SignInFor::Round);
+    s.password_typed(account, false);
+    s.driver.round.queue.push_back((account, true));
+    s.driver.round.light_next.insert(account);
+    assert!(!s.still_so(account, SignInFor::Round, false), "typed over since");
+    s.agent = Some(vec![Class::Mailbox]);
+    s.run("file.open", &json!({"name": "waiting.mailcraft", "data": data.clone()})).unwrap_err();
+    assert!(!s.still_so(account, SignInFor::Round, false), "the older run's answer is still about the older password");
+    assert!(s.driver.round.is_queued(account) && s.driver.round.light_next.contains(&account));
+    s.agent = None;
+    s.run("file.open", &json!({"name": "waiting.mailcraft", "data": data})).unwrap();
+    assert!(!s.driver.round.is_queued(account) && s.driver.round.light_next.is_empty(), "another mailbox starts afresh");
+    assert!(s.still_so(account, SignInFor::Round, false));
+}
