@@ -95,8 +95,18 @@ fn refuse_under_composer(s: &Session, redo: bool) -> Result<(), CmdError> {
     if held { Err(fail("that step changes a message that is open for writing: close it first")) } else { Ok(()) }
 }
 
+/// An agent's step is not taken while it would bring back an address kept beside a contact
+/// (#2959): whose an address is, is the owner's word alone, as `people.addSenderAddress` is.
+fn refuse_vouching(s: &Session, redo: bool) -> Result<(), CmdError> {
+    if s.agent.is_some() && s.undo_vouches(redo) {
+        return Err(fail("only the owner says that an address is someone's, in the window"));
+    }
+    Ok(())
+}
+
 fn undo(s: &mut Session, _: &Value) -> CmdResult {
     refuse_under_composer(s, false)?;
+    refuse_vouching(s, false)?;
     refuse_taking(s, "edit.undo", false)?;
     let label = s.undo_label();
     s.undo();
@@ -106,6 +116,7 @@ fn undo(s: &mut Session, _: &Value) -> CmdResult {
 
 fn redo(s: &mut Session, _: &Value) -> CmdResult {
     refuse_under_composer(s, true)?;
+    refuse_vouching(s, true)?;
     refuse_taking(s, "edit.redo", true)?;
     let label = s.redo_label();
     s.redo();

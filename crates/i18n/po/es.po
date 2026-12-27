@@ -22906,6 +22906,11 @@ msgstr "Los mensajes seleccionados, en una impresora"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
+msgid "The sender couldn't be checked."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "The sender uses your name, but this message came from {real}, which isn't one of your addresses."
 msgstr "El remitente usa su nombre, pero este mensaje vino de {real}, que no es una de sus direcciones."
@@ -29472,7 +29477,7 @@ msgid "only the headers of “{subject}” are here, so it can't be saved as a m
 msgstr "solo están aquí los encabezados de «{subject}», así que no se puede guardar como mensaje"
 
 #. what a command says
-#: crates/engine/src/cmd/sender_address.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/sender_address.rs
 #, fuzzy
 msgid "only the owner says that an address is someone's, in the window"
 msgstr "solo el propietario dice que una dirección es de alguien, en la ventana"
@@ -30971,6 +30976,11 @@ msgstr "el remitente no tiene dirección que poner en la lista"
 #, fuzzy
 msgid "the sender has no usable e-mail address"
 msgstr "el remitente no tiene ninguna dirección de correo electrónico utilizable"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "the sender of this message couldn't be checked"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs

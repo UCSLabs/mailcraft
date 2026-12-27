@@ -14,6 +14,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Weak};
 
 use mailcraft_html::{Block, BlockKind};
+use mailcraft_model::auth_results;
 use mailcraft_model::messages::Chunk;
 use mailcraft_model::sender_warnings::{self, Facts, FactsBuilder, Warning};
 use mailcraft_model::{Account, Contact, FolderKind, Id, Message};
@@ -58,6 +59,12 @@ struct Known {
     /// The owner's accounts as they were last read (address, name, shared), each followed by
     /// its aliases under the owner's name on it (not its send-as addresses, #1313) ([`FactsBuilder::accounts`]).
     accounts: Vec<(String, String, bool)>,
+    /// The accounts with an incoming mail server, whose verdicts are looked for, and that server's
+    /// host, when the chunks were read; and those of them one of whose messages has, or had since
+    /// the mailbox was opened, a verdict of the server's own (#2959, [`auth_results::judged`]):
+    /// their server gives them.
+    servers: Vec<(Id, String)>,
+    judging: HashSet<Id>,
 }
 
 impl Known {
@@ -73,6 +80,7 @@ impl Known {
         }
         // Another mailbox, or another version of it, which may hold others below `next`.
         let fresh = self.at.is_none_or(|(openings, restored, _)| (openings, restored) != (at.0, at.1));
+        let other = self.at.is_none_or(|(openings, ..)| openings != at.0);
         self.at = Some(at);
         let mailbox = &session.mailbox;
         let accounts: Vec<(String, String, bool)> = mailbox
@@ -112,10 +120,18 @@ impl Known {
         }
         let outgoing: HashSet<Id> =
             mailbox.folders.iter().filter(|f| matches!(f.kind, FolderKind::Sent | FolderKind::Outbox)).map(|f| f.id).collect();
-        // Other folders the mail went out from: every chunk read again.
-        if outgoing != self.outgoing {
+        let servers: Vec<(Id, String)> =
+            mailbox.accounts.iter().filter_map(|a| a.incoming.as_ref().map(|server| (a.id, server.host.clone()))).collect();
+        // Other folders the mail went out from, other servers it came from, or another mailbox:
+        // every chunk read again.
+        if outgoing != self.outgoing || servers != self.servers || other {
             self.outgoing = outgoing;
+            self.servers = servers;
             self.chunks.clear();
+            if !self.judging.is_empty() {
+                self.judging.clear();
+                self.changed();
+            }
             if !self.written_to.is_empty() {
                 self.written_to.clear();
                 self.changed();
@@ -140,6 +156,16 @@ impl Known {
             // now went to the same people, and isn't read again.
             let mut was: HashMap<Id, Sent> = self.chunks.remove(k).map(|(_, sent)| sent.into_iter().map(|s| (s.id, s)).collect()).unwrap_or_default();
             let mut sent: Vec<Sent> = Vec::new();
+            for (id, _) in &self.servers {
+                // (No more is read of an account once one verdict of its server's was found.)
+                if !self.judging.contains(id) {
+                    let account = mailbox.account(*id);
+                    if chunk.values().any(|m| m.account == *id && auth_results::judged(account, m)) {
+                        self.judging.insert(*id);
+                        moved = true;
+                    }
+                }
+            }
             // A draft moved into the Outbox has gone to nobody: its recipients aren't known
             // for it, or Send would let a lookalike in it go unasked (#1747).
             for m in chunk.values().filter(|m| self.outgoing.contains(&m.folder) && !m.draft) {
@@ -211,6 +237,8 @@ fn fingerprint(m: &Message, account: Option<&Account>) -> u64 {
     account.map(|a| (a.kind, a.incoming.as_ref().map(|server| &server.host))).hash(&mut hasher);
     let results = m.header("Authentication-Results");
     results.map(|v| v.as_bytes().get(..MAX_RESULTS_HASHED).unwrap_or(v.as_bytes())).hash(&mut hasher);
+    // (What makes such a header the server's own word: a message split anew may have it now.)
+    (m.headers.len(), m.hops_kept, m.fresh_stamps).hash(&mut hasher);
     (m.body.html.as_ref().map(String::len), m.body_is_kept()).hash(&mut hasher);
     hasher.finish()
 }
@@ -263,6 +291,7 @@ impl SenderChecks {
         let known = &self.known;
         let mut b =
             FactsBuilder::default().accounts_by(known.accounts.iter().map(|(address, name, shared)| (address.as_str(), name.as_str(), *shared)));
+        b = b.judging(known.judging.iter().copied());
         for (address, name) in &known.contact_names {
             b.known(address, name);
         }

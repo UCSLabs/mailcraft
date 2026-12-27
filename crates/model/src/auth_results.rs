@@ -612,6 +612,23 @@ pub fn vouched(account: Option<&Account>, m: &Message) -> bool {
     })
 }
 
+/// Whether the server of `account` gives a verdict on every message it takes in, by which server
+/// it is: Exchange Online's, or a provider's that is known to (`provider::authserv_ids`). A message
+/// there that isn't [`vouched`] for has been given no pass.
+pub fn always_judges(account: &Account) -> bool {
+    on_exchange_online(account) || incoming_host(account).is_some_and(|host| !provider::authserv_ids(&host).is_empty())
+}
+
+/// Whether the server of `account` gave `m` a verdict of a check that could vouch for its sender
+/// ([`vouched`]: DMARC, or a signature), whatever the verdict, where only that server can have
+/// written it ([`own_results`]). One such message says that the server gives verdicts; SPF alone
+/// vouches for nobody.
+pub fn judged(account: Option<&Account>, m: &Message) -> bool {
+    let Some(block) = own_block(account, m, false) else { return false };
+    let vouches = |method: &str| ["dmarc", "compauth", "dkim"].contains(&method);
+    block.iter().any(|value| clauses(value).0.iter().any(|words| result(words).is_some_and(|(method, _)| vouches(&method))))
+}
+
 /// The `Authentication-Results` headers the server of `account` gave its verdicts in: its topmost
 /// own one ([`own_results`]), or, at a provider that writes one header per check (iCloud), its
 /// whole block ([`own_block`], #2706). Elsewhere a header below the topmost is not read, as before.

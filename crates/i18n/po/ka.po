@@ -22932,6 +22932,11 @@ msgstr "არჩეული შეტყობინებები, პრი
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
+msgid "The sender couldn't be checked."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "The sender uses your name, but this message came from {real}, which isn't one of your addresses."
 msgstr "გამგზავნი თქვენს სახელს იყენებს, მაგრამ ეს წერილი მოვიდა მისამართიდან {real}, რომელიც თქვენი მისამართი არ არის."
@@ -29507,7 +29512,7 @@ msgid "only the headers of “{subject}” are here, so it can't be saved as a m
 msgstr "წერილიდან „{subject}“ აქ მხოლოდ სათაურებია, ამიტომ მისი წერილის სახით შენახვა შეუძლებელია"
 
 #. what a command says
-#: crates/engine/src/cmd/sender_address.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/sender_address.rs
 #, fuzzy
 msgid "only the owner says that an address is someone's, in the window"
 msgstr "რომ მისამართი ვინმესია, მხოლოდ მფლობელი ამბობს, ფანჯარაში"
@@ -31007,6 +31012,11 @@ msgstr "გამგზავნს სიაში დასამატებ�
 #, fuzzy
 msgid "the sender has no usable e-mail address"
 msgstr "გამგზავნს გამოსადეგი ელფოსტის მისამართი არ აქვს"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "the sender of this message couldn't be checked"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs

@@ -579,6 +579,13 @@ fn alias_key(a: &mailcraft_model::KnownAlias) -> (Id, String) {
     (a.contact, a.address.trim().to_lowercase())
 }
 
+/// Whether undoing a step that did `touched` brings back an address kept beside a contact (#2959)
+/// that `now` keeps beside none: not one that only goes from one contact to another.
+pub(crate) fn vouches_again(touched: &Touched, now: &Mailbox) -> bool {
+    let kept = |address: &str| now.known_aliases.iter().any(|a| alias_key(a).1 == address);
+    touched.aliases_removed.iter().any(|(_, address)| !kept(address))
+}
+
 /// The addresses kept beside contacts (#2959) as `now` has them, but for those the step added,
 /// taken away, and those it took away, put back as `out` has them: one a server's refusal moved
 /// there since, outside any step, stays.

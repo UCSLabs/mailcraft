@@ -22,12 +22,20 @@
 //! like a known one, or that has any other warning or caution; nor in Junk E-mail or a folder under
 //! it, which the message is moved out of first.
 //!
+//! **A pass, where there could be one.** Where the account's server gives a verdict on the mail it
+//! takes in (Microsoft 365, a provider known to, or an IMAP server that has given one on any of
+//! the account's mail), only for a message it vouches for
+//! ([`Checked::Passed`](mailcraft_model::sender_warnings::Checked)). Where no verdict can ever be
+//! read (an Exchange server's account, a JMAP or Zimbra one, an IMAP server that writes none, mail
+//! kept on this computer alone) asking for a pass would leave no answer at all: it stays, and the
+//! warning says that the sender couldn't be checked.
+//!
 //! An address kept beside a contact is on its card, where the owner removes it
 //! (`people.removeKeptAddress`), as one on the contact itself goes by editing it: the warning is
 //! then back.
 
 use mailcraft_model::contact_sync::{ews_places, graph_places};
-use mailcraft_model::sender_warnings::{address_key, known_name_alone, name_key};
+use mailcraft_model::sender_warnings::{Checked, address_key, known_name_alone, name_key};
 use mailcraft_model::{Contact, Id, KnownAlias, Labeled, MAX_ADDRESS, Mailbox, Message};
 use serde_json::{Value, json};
 
@@ -41,7 +49,7 @@ const MAX_EMAILS: usize = 100;
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("people.addSenderAddress", "Add Sender's Address to Contact", "Reading Pane", add)
-            .params(r#"{"id"?: number (a message; default: the one being read), "contact"?: number (the contact whose name it carries, when more than one goes by that name)} — the owner's answer to a message warned of as carrying the name of someone they know on an address that isn't one of theirs (#2959): that it is them. The sender's address becomes that contact's, so that later mail from it is not warned of; undoable. It joins the contact's addresses (and goes to its server) when the contact can take it; when its server has no room for another address (an Exchange contact holds three) or its folder can only be read, it is kept on this computer beside the contact instead, never sent anywhere, and so too when the server refuses the change. Refused when that warning isn't all the message is warned of (a failed check, a lookalike domain, a link that goes somewhere else…), for the owner's own name, and for a message in Junk E-mail. Answers {"contact", "address", "kept"} (kept: true when it is kept on this computer beside the contact). Never for an agent"#)
+            .params(r#"{"id"?: number (a message; default: the one being read), "contact"?: number (the contact whose name it carries, when more than one goes by that name)} — the owner's answer to a message warned of as carrying the name of someone they know on an address that isn't one of theirs (#2959): that it is them. The sender's address becomes that contact's, so that later mail from it is not warned of; undoable. It joins the contact's addresses (and goes to its server) when the contact can take it; when its server has no room for another address (an Exchange contact holds three) or its folder can only be read, it is kept on this computer beside the contact instead, never sent anywhere, and so too when the server refuses the change. Refused when that warning isn't all the message is warned of (a failed check, a lookalike domain, a link that goes somewhere else…), for the owner's own name, for a message in Junk E-mail, and, where the account's server gives a verdict on the mail it takes in, for a message without a pass ("checked": false in its warning). Answers {"contact", "address", "kept"} (kept: true when it is kept on this computer beside the contact). Never for an agent"#)
             .selection(needs_message),
         CommandSpec::new("people.removeKeptAddress", "Remove Address Kept Beside Contact", "People", remove)
             .params(r#"{"id"?: number (a contact; default: the selected one), "address": string} — no longer count `address` as the contact's: one of those people.get gives as "keptAddresses", which people.addSenderAddress kept on this computer beside the contact (#2959). Mail from it under the contact's name is warned of again; undoable. An address on the contact itself is removed with people.edit. Answers {"contact", "address"}. Never for an agent"#)
@@ -51,7 +59,8 @@ pub fn specs() -> Vec<CommandSpec> {
 
 /// The contact the sender of `m` would be added to: the one whose name `m` carries, or of
 /// several, `contact`. Refused, with the reason, when the owner may not answer `m`'s warnings
-/// with "It's them" ([`known_name_alone`]), `m` is in Junk E-mail or not in the mailbox (a message file opened
+/// with "It's them" ([`known_name_alone`]), the account's server gives verdicts and `m` has no pass
+/// ([`Checked::NotPassed`]), `m` is in Junk E-mail or not in the mailbox (a message file opened
 /// without being filed, which the command can't be given), the address is no usable one, or no
 /// more can be kept beside contacts. A contact that can't take the address itself (its server
 /// has no room, its folder can only be read) is no refusal: it is kept beside it.
@@ -62,8 +71,10 @@ pub fn contact_for(s: &mut Session, m: &Message, contact: Option<Id>) -> Result<
     if s.mailbox.in_junk(m.folder) {
         return Err(fail("this message is in Junk E-mail: move it out of there first"));
     }
-    if !known_name_alone(&s.sender_warnings(m, true)) {
-        return Err(fail("this message isn't warned of only for carrying the name of someone you know on another address"));
+    match known_name_alone(&s.sender_warnings(m, true)) {
+        None => return Err(fail("this message isn't warned of only for carrying the name of someone you know on another address")),
+        Some(Checked::NotPassed) => return Err(fail("the sender of this message couldn't be checked")),
+        Some(Checked::Passed | Checked::Unknown) => {}
     }
     // An address a contact can be given, as an edit of the contact takes one: one line, nothing
     // that could carry it out of a header or a protocol line on its way to the server, no longer

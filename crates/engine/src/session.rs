@@ -5730,6 +5730,13 @@ impl Session {
             || step.touched.changed_keys()
     }
 
+    /// Whether undoing (`redo`: redoing) says again that an address is somebody's: it brings back
+    /// one kept beside a contact ("It's them", #2959), which only the owner says.
+    pub fn undo_vouches(&self, redo: bool) -> bool {
+        let step = if redo { self.redo.last() } else { self.history.last() };
+        step.is_some_and(|step| crate::undo::vouches_again(&step.touched, &self.mailbox))
+    }
+
     /// Whether undoing (`redo`: redoing) puts back a change that other people see or that goes to
     /// an account's To Do: a meeting's, a to-do's in a list shared with other people, a to-do put
     /// in an account's To Do, or the owner's answer about local to-dos.

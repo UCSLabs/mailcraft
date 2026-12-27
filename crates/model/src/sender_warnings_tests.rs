@@ -10,8 +10,8 @@ use crate::auth_results::{Failed, failed_check};
 use crate::brands::{BRANDS, named};
 use crate::confusables::{as_seen, skeleton};
 use crate::sender_warnings::{
-    Facts, FactsBuilder, Level, NameReason, Warning, banner_level, check, known_name_alone, link_mismatches, link_targets, machine_made, name_key,
-    registrable, sender_domain, within_one_edit,
+    Checked, Facts, FactsBuilder, Level, NameReason, Warning, banner_level, check, known_name_alone, link_mismatches, link_targets, machine_made,
+    name_key, registrable, sender_domain, within_one_edit,
 };
 use crate::{Account, AccountKind, Address, FolderKind, Message, Security, Server};
 
@@ -157,7 +157,7 @@ fn a_name_that_carries_another_address() {
 #[test]
 fn a_known_name_or_the_owners_on_another_address() {
     let m = from("Maya Okafor", "maya.okafor@freemail.example");
-    assert!(matches!(&warnings(&m)[..], [Warning::NameHidesAddress { reason: NameReason::KnownName, .. }, ..]));
+    assert!(matches!(&warnings(&m)[..], [Warning::NameHidesAddress { reason: NameReason::KnownName(_), .. }, ..]));
     // Case, quotes and spaces don't hide it.
     let m = from("  \"maya   OKAFOR\" ", "maya.okafor@freemail.example");
     assert!(kinds(&m).contains(&"nameHidesAddress"));
@@ -177,29 +177,29 @@ fn only_a_known_name_alone_may_be_answered_as_theirs() {
     // Maya's name from another address: the name is all, the External tag beside it is no warning.
     let m = from("Maya Okafor", "maya.okafor@freemail.example");
     assert_eq!(kinds(&m), ["nameHidesAddress", "external"]);
-    assert!(known_name_alone(&warnings(&m)));
+    assert_eq!(known_name_alone(&warnings(&m)), Some(Checked::Unknown));
     // The server says the sender failed its checks: never, whether its domain asks for something
     // to be done about it or not.
     for results in ["mx.lumen.example; dmarc=fail header.from=freemail.example", "mx.lumen.example; dmarc=fail (p=NONE) header.from=freemail.example"]
     {
         let failed = with_results(from("Maya Okafor", "maya.okafor@freemail.example"), results);
         assert!(kinds(&failed).contains(&"failedCheck"), "{results}");
-        assert!(!known_name_alone(&warnings(&failed)), "{results}");
+        assert_eq!(known_name_alone(&warnings(&failed)), None, "{results}");
     }
     // A domain one letter from a known one: never.
     let odd = from("Lin Zhao", "lin.zhao@harborwork.example");
     assert_eq!(kinds(&odd), ["nameHidesAddress", "lookalikeSender", "external"]);
-    assert!(!known_name_alone(&warnings(&odd)));
+    assert_eq!(known_name_alone(&warnings(&odd)), None);
     // A link that goes somewhere else beside it: never.
     let account = imap("avery@lumen.example", "Avery Quinn");
     let linked = check(&m, Some(&account), Some(FolderKind::Inbox), &facts(), Some([("harborworks.example/pay", "https://pay.evil.example/x")]));
     assert!(linked.iter().any(|w| w.kind() == "linkMismatch"));
-    assert!(!known_name_alone(&linked));
+    assert_eq!(known_name_alone(&linked), None);
     // The owner's own name, an address in the name, the person's own address: never.
-    assert!(!known_name_alone(&warnings(&from("Avery Quinn", "avery.quinn@freemail.example"))));
-    assert!(!known_name_alone(&warnings(&from("maya@lumen.example", "maya.okafor@freemail.example"))));
-    assert!(!known_name_alone(&warnings(&from("Maya Okafor", "maya@lumen.example"))));
-    assert!(!known_name_alone(&[]));
+    assert_eq!(known_name_alone(&warnings(&from("Avery Quinn", "avery.quinn@freemail.example"))), None);
+    assert_eq!(known_name_alone(&warnings(&from("maya@lumen.example", "maya.okafor@freemail.example"))), None);
+    assert_eq!(known_name_alone(&warnings(&from("Maya Okafor", "maya@lumen.example"))), None);
+    assert_eq!(known_name_alone(&[]), None);
 }
 
 #[test]
@@ -524,7 +524,7 @@ fn a_known_name_with_an_invisible_or_lookalike_letter_is_still_known() {
     // Maya Okafor is a contact at maya@lumen.example.
     for name in ["Maya\u{200b} Okafor", "Maya\u{200d} Okafor", "M\u{430}ya Okafor", "Maya Okafor."] {
         let m = from(name, "maya.okafor@freemail.example");
-        assert!(matches!(&warnings(&m)[..], [Warning::NameHidesAddress { reason: NameReason::KnownName, .. }, ..]), "{name:?}: {:?}", kinds(&m));
+        assert!(matches!(&warnings(&m)[..], [Warning::NameHidesAddress { reason: NameReason::KnownName(_), .. }, ..]), "{name:?}: {:?}", kinds(&m));
     }
 }
 
@@ -703,7 +703,7 @@ fn capitals_drawn_like_latin_ones_are_read_as_them() {
     for name in ["\u{41c}aya Okafor", "\u{39c}aya Okafor", "\u{39d}ick Hale", "\u{412}en Ito", "\u{1d40c}aya Okafor", "\u{1d5ac}aya \u{1d5ae}kafor"] {
         let m = from(name, "x@freemail.example");
         let found = check(&m, Some(&account), Some(FolderKind::Inbox), &facts, None::<Vec<(&str, &str)>>);
-        assert!(found.iter().any(|w| matches!(w, Warning::NameHidesAddress { reason: NameReason::KnownName, .. })), "{name:?}: {found:?}");
+        assert!(found.iter().any(|w| matches!(w, Warning::NameHidesAddress { reason: NameReason::KnownName(_), .. })), "{name:?}: {found:?}");
     }
 }
 
@@ -711,7 +711,7 @@ fn capitals_drawn_like_latin_ones_are_read_as_them() {
 fn a_blank_filler_is_a_gap_between_words() {
     for gap in ['\u{3164}', '\u{115f}', '\u{ffa0}', '\u{2800}'] {
         let m = from(&format!("Maya{gap}Okafor"), "maya.okafor@freemail.example");
-        assert!(matches!(&warnings(&m)[..], [Warning::NameHidesAddress { reason: NameReason::KnownName, .. }, ..]), "{gap:?}: {:?}", kinds(&m));
+        assert!(matches!(&warnings(&m)[..], [Warning::NameHidesAddress { reason: NameReason::KnownName(_), .. }, ..]), "{gap:?}: {:?}", kinds(&m));
     }
 }
 

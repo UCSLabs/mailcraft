@@ -26,7 +26,7 @@ use crate::auth_results::{self, Failed};
 use crate::brands;
 use crate::confusables::{as_seen, hides, skeleton};
 use crate::send_warnings::Local;
-use crate::{Account, FolderKind, Message, provider};
+use crate::{Account, FolderKind, Id, Message, provider};
 
 /// The most characters of a display name that are read.
 const MAX_NAME_CHARS: usize = 1_000;
@@ -67,12 +67,27 @@ impl Level {
 pub enum NameReason {
     /// The name carries an address that is not the sender's (`"bank@example.org" <x@evil.example>`).
     AddressInName(String),
-    /// It is the name of one of the owner's contacts, on an address that is none of theirs.
-    KnownName,
+    /// It is the name of one of the owner's contacts, on an address that is none of theirs; and
+    /// what is known of whether the message came from there.
+    KnownName(Checked),
     /// It is the owner's own name, on an address that is not theirs.
     OwnName,
     /// More of it is not shown than is ([`hides`]): padded to slip past what reads it.
     HiddenCharacters,
+}
+
+/// Whether the account's own server says a message came from the domain it says it did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Checked {
+    /// It does ([`auth_results::vouched`]).
+    Passed,
+    /// It doesn't of this message, and it is a server that says so of the mail it takes in
+    /// ([`auth_results::always_judges`], [`FactsBuilder::judging`]).
+    NotPassed,
+    /// It never does, that MailCraft could read: an Exchange server's account, or a JMAP or Zimbra
+    /// one; an IMAP server that writes no verdict, or none that is known for its own; mail kept on
+    /// this computer alone. A pass can't be asked for there.
+    Unknown,
 }
 
 /// One reason a message may not be what it seems.
@@ -148,7 +163,7 @@ impl Warning {
             Warning::FailedCheck(method) => json!({"method": method.as_str()}),
             Warning::NameHidesAddress { name, reason } => match reason {
                 NameReason::AddressInName(address) => json!({"name": name, "reason": "addressInName", "address": address}),
-                NameReason::KnownName => json!({"name": name, "reason": "knownName"}),
+                NameReason::KnownName(checked) => json!({"name": name, "reason": "knownName", "checked": *checked == Checked::Passed}),
                 NameReason::OwnName => json!({"name": name, "reason": "ownName"}),
                 NameReason::HiddenCharacters => json!({"name": name, "reason": "hiddenCharacters"}),
             },
@@ -192,10 +207,16 @@ pub fn dismissed(warnings: &[Warning], dismissed: &[String]) -> bool {
 /// to the contact whose name it carries: the name of someone they know, on an address none of
 /// theirs ([`NameReason::KnownName`]), is all the banner warns of. Never beside anything else
 /// (a failed check, of any policy; a lookalike domain; a brand; a link that goes somewhere else):
-/// those say the address itself may not be what it seems. The External tag is no warning.
-pub fn known_name_alone(warnings: &[Warning]) -> bool {
-    let known = |w: &Warning| matches!(w, Warning::NameHidesAddress { reason: NameReason::KnownName, .. });
-    warnings.iter().any(known) && warnings.iter().filter(|w| w.level() > Level::Tag).all(known)
+/// those say the address itself may not be what it seems. The External tag is no warning. With it
+/// comes whether the sender was checked: one [`Checked::NotPassed`] is not to be answered so.
+pub fn known_name_alone(warnings: &[Warning]) -> Option<Checked> {
+    let known = |w: &Warning| match w {
+        Warning::NameHidesAddress { reason: NameReason::KnownName(checked), .. } => Some(*checked),
+        _ => None,
+    };
+    let mut said = warnings.iter().filter(|w| w.level() > Level::Tag).map(known);
+    let first = said.next()??;
+    said.all(|other| other.is_some()).then_some(first)
 }
 
 /// What the warnings are measured against. Built by [`FactsBuilder`].
@@ -211,6 +232,8 @@ pub struct Facts {
     people: HashMap<String, (HashSet<String>, bool)>,
     /// The known correspondents' and the owner's own registrable domains ([`registrable`]).
     domains: HashSet<String>,
+    /// The accounts whose server is known to give verdicts, by one it gave ([`FactsBuilder::judging`]).
+    judging: HashSet<Id>,
     /// The known correspondents' own addresses, in lower case: a brand's name on one of them is
     /// somebody the owner knows ("Sam Friend (Microsoft MVP)"), even at a public mail provider.
     addresses: HashSet<String>,
@@ -306,6 +329,14 @@ impl FactsBuilder {
         }
         self.facts.addresses.insert(address);
         self.known_domains.insert(domain);
+    }
+
+    /// The accounts whose server gave some message of theirs a verdict ([`auth_results::judged`]):
+    /// a message there without a pass has none though it could have had one. (Those whose server
+    /// always gives one are known without this, [`auth_results::always_judges`].)
+    pub fn judging(mut self, accounts: impl IntoIterator<Item = Id>) -> Self {
+        self.facts.judging.extend(accounts);
+        self
     }
 
     /// `address` (in lower case), at `domain` ([`sender_domain`]), among those a recipient is
@@ -687,7 +718,7 @@ fn addresses_in(name: &str) -> Vec<String> {
 
 /// Whether the sender's name hides another address: it carries one that isn't the sender's, or
 /// it is the name of somebody the owner knows (or the owner's own) on an address none of theirs.
-fn name_hides(facts: &Facts, m: &Message) -> Option<Warning> {
+fn name_hides(facts: &Facts, m: &Message, account: Option<&Account>) -> Option<Warning> {
     let address = m.from.email.trim().to_lowercase();
     let name = detail(&m.from.name);
     if hides(&m.from.name) {
@@ -706,7 +737,19 @@ fn name_hides(facts: &Facts, m: &Message) -> Option<Warning> {
         return None;
     }
     let (theirs, own) = facts.people.get(&name_key(&m.from.name)?)?;
-    (!theirs.contains(&address)).then_some(Warning::NameHidesAddress { name, reason: if *own { NameReason::OwnName } else { NameReason::KnownName } })
+    let reason = || if *own { NameReason::OwnName } else { NameReason::KnownName(checked(facts, m, account)) };
+    (!theirs.contains(&address)).then(|| Warning::NameHidesAddress { name, reason: reason() })
+}
+
+/// What the server of `account` says of whether `m` came from its sender's domain ([`Checked`]).
+fn checked(facts: &Facts, m: &Message, account: Option<&Account>) -> Checked {
+    if auth_results::vouched(account, m) {
+        Checked::Passed
+    } else if account.is_some_and(|a| facts.judging.contains(&a.id) || auth_results::always_judges(a)) {
+        Checked::NotPassed
+    } else {
+        Checked::Unknown
+    }
 }
 
 /// Whether `m` came through a mailing list: it has a `List-Id` or `List-Post` header.
@@ -935,7 +978,7 @@ pub fn check<'a>(
     if facts.is_own(&m.from.email) {
         return out;
     }
-    out.extend(name_hides(facts, m));
+    out.extend(name_hides(facts, m, account));
     let domain = sender_domain(&m.from.email);
     if let Some(domain) = &domain {
         out.extend(brand_name(facts, m, account, domain));

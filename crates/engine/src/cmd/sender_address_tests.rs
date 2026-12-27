@@ -551,3 +551,173 @@ fn what_is_kept_beside_contacts_is_in_the_mailbox_file() {
     assert_eq!(back.known_aliases.len(), 1);
     assert_eq!(back.known_aliases[0].address, "ana.example@work.example");
 }
+
+// --- Where the sender could be checked, and where not (#2959 review) ---
+
+/// Mail from Ana's name at another address, taken in by Lumen's server, which put `results` above
+/// its own hop (nothing, for `None`).
+fn taken_in(subject: &str, results: Option<&str>) -> Message {
+    let mut headers: Vec<(String, String)> = results.map(|r| ("Authentication-Results".to_string(), r.to_string())).into_iter().collect();
+    headers.push(("Received".into(), "from mail.work.example by mx.lumen.example with ESMTPS; Wed, 14 Oct 2026 16:00:00 +0000".into()));
+    Message { headers, hops_kept: true, ..mail("Ana Example", "ana.example@work.example", subject) }
+}
+
+const PASS: &str = "mx.lumen.example; dmarc=pass header.from=work.example";
+
+/// `s`, its account made one of `kind` whose mail comes from `host` (an IMAP host, or none).
+fn of_kind(mut s: Session, kind: AccountKind, host: Option<&str>) -> Session {
+    let a = s.mailbox.accounts.iter().find(|a| a.email == OWNER).unwrap().id;
+    let account = s.mailbox.account_mut(a).unwrap();
+    account.kind = kind;
+    account.incoming = host.map(|host| mailcraft_model::Server { host: host.into(), ..account.incoming.clone().unwrap() });
+    s
+}
+
+/// What the known-name warning of the message says of whether its sender was checked.
+fn checked(s: &mut Session, subject: &str) -> serde_json::Value {
+    let id = id_of(s, subject);
+    let got = s.run("mail.get", &json!({"id": id})).unwrap();
+    got["warnings"].as_array().unwrap().iter().find(|w| w["kind"] == "nameHidesAddress").unwrap()["checked"].clone()
+}
+
+fn answered(s: &mut Session, subject: &str) -> Result<(), String> {
+    let id = id_of(s, subject);
+    s.run("people.addSenderAddress", &json!({"id": id})).map(|_| ()).map_err(|e| e.to_string())
+}
+
+const UNCHECKED: &str = "the sender of this message couldn't be checked";
+
+/// Where the account's server gives a verdict, It's them takes a message with a pass and no other:
+/// not one the server said nothing of, nor one it said something else of. That it gives them is
+/// known from its other mail.
+#[test]
+fn its_them_needs_a_pass_where_the_server_gives_a_verdict() {
+    let none = "mx.lumen.example; spf=none smtp.mailfrom=work.example; dmarc=none header.from=work.example";
+    let mut s = session(vec![taken_in("Silent", None), taken_in("None", Some(none)), taken_in("Passed", Some(PASS))]);
+    for subject in ["Silent", "None"] {
+        assert_eq!(kinds(&mut s, subject), ["nameHidesAddress", "external"], "{subject}");
+        assert_eq!(checked(&mut s, subject), json!(false), "{subject}");
+        assert_eq!(answered(&mut s, subject), Err(UNCHECKED.to_string()), "{subject}");
+    }
+    assert_eq!(addresses(&s, "Ana Example"), ["ana@example.org"]);
+    assert_eq!(checked(&mut s, "Passed"), json!(true));
+    assert_eq!(answered(&mut s, "Passed"), Ok(()));
+}
+
+/// A verdict of the server's that comes with later mail is learnt then.
+#[test]
+fn a_server_is_known_to_give_verdicts_from_the_first_it_gives() {
+    let mut s = session(vec![taken_in("Silent", None)]);
+    assert_eq!(checked(&mut s, "Silent"), json!(false));
+    let a = s.mailbox.accounts.iter().find(|a| a.email == OWNER).unwrap().id;
+    let id = id_of(&s, "Silent");
+    let folder = s.mailbox.message(id).unwrap().folder;
+    let m = s.mailbox.message(id).unwrap().clone();
+    assert!(super::sender_address::contact_for(&mut s, &m, None).is_ok());
+    let other = Message { from: Address::new("Robin Hale", "robin@work.example"), uid: 9, ..taken_in("Robin", Some(PASS)) };
+    s.run("sync.apply", &json!({"result": SyncResult {
+        account: a,
+        folders: vec![FolderDelta { id: Some(folder), remote: "INBOX".into(), kind: FolderKind::Inbox, uid_validity: 7, uid_seen: 60, new: vec![other], ..Default::default() }],
+        ..Default::default()
+    }}))
+    .unwrap();
+    assert!(super::sender_address::contact_for(&mut s, &m, None).is_err());
+    // Another mailbox, whose account has the same number: nothing is known of its server.
+    let another = session(vec![taken_in("Silent", None)]).mailbox;
+    s.replace_mailbox(another, None);
+    assert_eq!(answered(&mut s, "Silent"), Ok(()));
+}
+
+/// Microsoft 365, and a provider known to write its verdict on every message it takes in, give one
+/// whatever the mailbox holds: a message without a pass isn't answered.
+#[test]
+fn its_them_needs_a_pass_at_microsoft_365_and_at_a_provider_that_always_judges() {
+    let exchange = |results: &str| {
+        let mut m = taken_in("Monday", None);
+        m.headers = vec![
+            ("Received".into(), "from DB9PR08MB0001.eurprd08.prod.outlook.com by AS8PR08MB0002.eurprd08.prod.outlook.com with HTTPS".into()),
+            ("Authentication-Results".into(), results.into()),
+            ("Received".into(), "from mail.work.example by DB5EUR03FT001.mail.protection.outlook.com with Microsoft SMTP Server".into()),
+            ("X-MS-Exchange-Organization-MessageDirectionality".into(), "Incoming".into()),
+        ];
+        m
+    };
+    for (kind, host, message, passes) in [
+        (AccountKind::Microsoft, None, exchange("spf=pass smtp.mailfrom=work.example; dmarc=pass action=none header.from=work.example"), true),
+        (AccountKind::Microsoft, None, exchange("spf=none smtp.mailfrom=work.example; dmarc=none action=none header.from=work.example"), false),
+        (AccountKind::Microsoft, None, taken_in("Monday", None), false),
+        (AccountKind::Imap, Some("outlook.office365.com"), taken_in("Monday", None), false),
+        (AccountKind::Imap, Some("imap.gmail.com"), taken_in("Monday", Some("mx.google.com; dmarc=pass header.from=work.example")), true),
+        (AccountKind::Imap, Some("imap.gmail.com"), taken_in("Monday", None), false),
+        (AccountKind::Imap, Some("imap.mail.me.com"), taken_in("Monday", None), false),
+    ] {
+        let mut s = of_kind(session(vec![message]), kind, host);
+        assert_eq!(checked(&mut s, "Monday"), json!(passes), "{kind:?} {host:?}");
+        assert_eq!(answered(&mut s, "Monday"), if passes { Ok(()) } else { Err(UNCHECKED.to_string()) }, "{kind:?} {host:?}");
+    }
+}
+
+/// Where no pass could ever be shown, It's them stays, and the warning says that the sender wasn't
+/// checked: an Exchange server's account, one of the other kinds whose server's word isn't read, an
+/// IMAP server that writes no verdict (or none that is known for its own), and mail kept on this computer alone.
+#[test]
+fn its_them_stays_where_no_server_says_whether_the_sender_passed() {
+    let foreign = "filter.elsewhere.example; dmarc=pass header.from=work.example";
+    let below = {
+        let mut m = taken_in("Monday", Some(PASS));
+        m.headers.reverse();
+        m
+    };
+    for (kind, host, message) in [
+        (AccountKind::Exchange, None, taken_in("Monday", Some(PASS))),
+        (AccountKind::Jmap, None, taken_in("Monday", Some(PASS))),
+        (AccountKind::Zimbra, None, taken_in("Monday", Some(PASS))),
+        (AccountKind::Local, None, taken_in("Monday", Some(PASS))),
+        (AccountKind::Imap, Some("imap.lumen.example"), taken_in("Monday", None)),
+        (AccountKind::Imap, Some("imap.lumen.example"), taken_in("Monday", Some(foreign))),
+        // Written where a sender could have: nobody's word.
+        (AccountKind::Imap, Some("imap.lumen.example"), below),
+        // SPF alone vouches for nobody.
+        (AccountKind::Imap, Some("imap.lumen.example"), taken_in("Monday", Some("mx.lumen.example; spf=pass smtp.mailfrom=work.example"))),
+    ] {
+        let said = format!("{kind:?} {:?}", message.headers.first());
+        let mut s = of_kind(session(vec![message]), kind, host);
+        assert_eq!(checked(&mut s, "Monday"), json!(false), "{said}");
+        assert_eq!(answered(&mut s, "Monday"), Ok(()), "{said}");
+    }
+}
+
+/// An agent's undo or redo never brings back an address kept beside a contact: whose an address is
+/// stays the owner's word (#2959 review). The owner's own does.
+#[test]
+fn an_agents_undo_or_redo_brings_back_no_address_kept_beside_a_contact() {
+    let (mut s, _) = exchange(vec![mail("Ana Example", "ana.example@work.example", "Monday")], &THREE, true);
+    s.run("people.addSenderAddress", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    let kept = [("ana.example@work.example".to_string(), false)];
+    let agents = |s: &mut Session, command: &str| {
+        s.agent = Some(vec![Class::Send, Class::Delete, Class::Accounts, Class::Mailbox, Class::Settings, Class::Input]);
+        let r = s.run(command, &json!({}));
+        s.agent = None;
+        r.map_err(|e| e.to_string())
+    };
+    let refused = "only the owner says that an address is someone's, in the window";
+    // Taking it away is let be; bringing it back isn't, and the step waits for the owner.
+    agents(&mut s, "edit.undo").unwrap();
+    assert!(beside(&s).is_empty());
+    assert_eq!(agents(&mut s, "edit.redo").unwrap_err(), refused);
+    assert!(beside(&s).is_empty());
+    s.run("edit.redo", &json!({})).unwrap();
+    assert_eq!(beside(&s), kept);
+    // The same for an address the owner removed.
+    let ana = contact(&s, "Ana Example").id;
+    s.run("people.removeKeptAddress", &json!({"id": ana, "address": "ana.example@work.example"})).unwrap();
+    assert_eq!(agents(&mut s, "edit.undo").unwrap_err(), refused);
+    assert!(beside(&s).is_empty() && kinds(&mut s, "Monday").contains(&"nameHidesAddress".to_string()));
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(beside(&s), kept);
+    // An agent's own change of something else is undone and done again as before.
+    s.run("mail.flag", &json!({"id": id_of(&s, "Monday")})).unwrap();
+    agents(&mut s, "edit.undo").unwrap();
+    agents(&mut s, "edit.redo").unwrap();
+    assert_eq!(beside(&s), kept);
+}

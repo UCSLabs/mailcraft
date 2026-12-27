@@ -22895,6 +22895,11 @@ msgstr "選択したメッセージをプリンターで"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
+msgid "The sender couldn't be checked."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "The sender uses your name, but this message came from {real}, which isn't one of your addresses."
 msgstr "差出人は自分の名前を使っていますが、このメッセージの送信元は {real}で、自分のアドレスではありません。"
@@ -29435,7 +29440,7 @@ msgid "only the headers of “{subject}” are here, so it can't be saved as a m
 msgstr "「{subject}」はヘッダーしかないため、メッセージとして保存できません"
 
 #. what a command says
-#: crates/engine/src/cmd/sender_address.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/sender_address.rs
 #, fuzzy
 msgid "only the owner says that an address is someone's, in the window"
 msgstr "アドレスが誰かのものだと決められるのは、ウィンドウで操作する所有者だけです"
@@ -30935,6 +30940,11 @@ msgstr "差出人にリストへ追加できるアドレスがありません"
 #, fuzzy
 msgid "the sender has no usable e-mail address"
 msgstr "差出人に使えるメール アドレスがありません"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "the sender of this message couldn't be checked"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs

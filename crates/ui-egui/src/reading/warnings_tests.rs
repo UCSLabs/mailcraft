@@ -307,6 +307,74 @@ fn its_them_is_offered_only_for_a_known_name_alone_and_only_to_the_owners_hand()
     assert!(says(&harness, "The name of someone you know."));
 }
 
+/// Where the sender couldn't be checked, the warning says so (#2959 review): beside It's them where
+/// the account's server gives no verdict, and in its place where the server gives one and gave this
+/// message no pass. A sender with a pass has It's them and nothing said.
+#[test]
+fn the_warning_says_when_the_sender_could_not_be_checked() {
+    let unchecked = "The sender couldn't be checked.";
+    let hop = || ("Received".to_string(), "from relay.freemail.example by mx.lumen.example with ESMTPS".to_string());
+    let verdict = |of: &str| ("Authentication-Results".to_string(), format!("mx.lumen.example; dmarc={of} header.from=freemail.example"));
+    let given = |harness: &mut Window, subject: &str, headers: Vec<(String, String)>| {
+        let id = id(harness, subject);
+        let m = harness.state_mut().session.mailbox.message_mut(id).unwrap();
+        (m.headers, m.hops_kept) = (headers, true);
+        // (What the server does is read again when the mailbox changes, as a synchronisation does.)
+        harness.state_mut().execute("mail.flag", json!({ "id": id })).unwrap();
+    };
+    let mut harness = window();
+    open(&mut harness, "Hidden");
+    assert!(says(&harness, unchecked) && says(&harness, "It's them"), "no verdict to be had");
+    given(&mut harness, "Hidden", vec![verdict("pass"), hop()]);
+    harness.run_steps(4);
+    assert!(!says(&harness, unchecked) && says(&harness, "It's them"), "a pass");
+    given(&mut harness, "Hidden", vec![verdict("none"), hop()]);
+    harness.run_steps(4);
+    assert!(says(&harness, unchecked) && !says(&harness, "It's them"), "a verdict that is no pass");
+    given(&mut harness, "Hidden", vec![hop()]);
+    given(&mut harness, "Plain", vec![verdict("pass"), hop()]);
+    harness.run_steps(4);
+    assert!(says(&harness, unchecked) && !says(&harness, "It's them"), "no verdict, where other mail has one");
+    // One that failed was checked: the warning says that instead.
+    given(&mut harness, "Hidden", vec![verdict("fail"), hop()]);
+    harness.run_steps(4);
+    assert!(!says(&harness, unchecked) && !says(&harness, "It's them"), "a failed check");
+    if let Ok(dir) = std::env::var("MAILCRAFT_SHOTS_DIR") {
+        for theme in ["light", "dark"] {
+            for (offered, name) in [(true, "offered"), (false, "refused")] {
+                let mut harness = window();
+                harness.state_mut().execute("ui.theme", json!({ "value": theme })).unwrap();
+                if !offered {
+                    given(&mut harness, "Hidden", vec![verdict("none"), hop()]);
+                }
+                open(&mut harness, "Hidden");
+                harness.render().unwrap().save(std::path::Path::new(&dir).join(format!("unchecked-{name}-{theme}.png"))).unwrap();
+            }
+        }
+    }
+}
+
+/// The control channel's requests, marked as an agent's or not, don't bring back an address kept
+/// beside a contact by Undo either (#2959 review); the owner's own Undo does.
+#[test]
+fn a_request_to_undo_brings_back_no_address_kept_beside_a_contact() {
+    let mut harness = window();
+    let maya = harness.state().session.mailbox.contacts.values().find(|c| c.name() == "Maya Okafor").unwrap().id;
+    let address = "maya.okafor@freemail.example";
+    harness.state_mut().session.mailbox.known_aliases.push(mailcraft_model::KnownAlias { contact: maya, address: address.into(), sent: false });
+    harness.state_mut().execute("people.removeKeptAddress", json!({"id": maya, "address": address})).unwrap();
+    let kept = |harness: &Window| harness.state().session.mailbox.kept_aliases(maya).count();
+    assert_eq!(kept(&harness), 0);
+    let asked = request(&mut harness, "engine.execute", json!({"command": "edit.undo"}));
+    assert_eq!(asked["ok"], false, "{asked}");
+    assert_eq!(kept(&harness), 0);
+    let mut harness = window();
+    harness.state_mut().session.mailbox.known_aliases.push(mailcraft_model::KnownAlias { contact: maya, address: address.into(), sent: false });
+    harness.state_mut().execute("people.removeKeptAddress", json!({"id": maya, "address": address})).unwrap();
+    harness.state_mut().execute("edit.undo", json!({})).unwrap();
+    assert_eq!(kept(&harness), 1);
+}
+
 /// A request over the control channel, as a script sends it: not marked as an agent's.
 fn request(harness: &mut Window, method: &str, params: serde_json::Value) -> serde_json::Value {
     let (req, _reply) = crate::ControlRequest::new(method, params);

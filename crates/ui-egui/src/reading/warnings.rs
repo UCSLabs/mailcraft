@@ -13,7 +13,7 @@
 use egui::{Rect, Sense, Ui, vec2};
 use mailcraft_model::Message;
 use mailcraft_model::auth_results::Failed;
-use mailcraft_model::sender_warnings::{Level, NameReason, Warning, banner_level, known_name_alone};
+use mailcraft_model::sender_warnings::{Checked, Level, NameReason, Warning, banner_level, known_name_alone};
 use serde_json::json;
 
 use super::Place;
@@ -77,7 +77,7 @@ fn said(w: &Warning, m: &Message, links: usize) -> (String, String) {
             tl!("The name hides another address.").to_string(),
             fill(tl!("The sender's name shows {shown}, but the message came from {real}."), &[("shown", &short(other)), ("real", &real)]),
         ),
-        Warning::NameHidesAddress { reason: NameReason::KnownName, name } => (
+        Warning::NameHidesAddress { reason: NameReason::KnownName(_), name } => (
             tl!("The name of someone you know.").to_string(),
             fill(
                 tl!("{name} is the name of someone you know, but this message came from {real}, which isn't one of their addresses."),
@@ -171,12 +171,11 @@ fn close_button(ui: &mut Ui, label: &str, tip: &str, t: &Tokens) -> bool {
 
 /// The contact whose name `m` carries, and that name, when the owner may answer its warnings with
 /// "It's them" (#2959, `people.addSenderAddress`): the name of someone they know, on an address
-/// none of theirs, is all the banner warns of. The contacts are looked through once for each
-/// version of the mailbox, not at every frame.
+/// none of theirs, is all the banner warns of, and the sender has a pass where the account's server
+/// could give one. The contacts are looked through once for each version of the mailbox, not at
+/// every frame.
 fn its_them(app: &mut MailApp, ui: &Ui, m: &Message, warnings: &[Warning]) -> Option<(u64, String)> {
-    if !known_name_alone(warnings) {
-        return None;
-    }
+    known_name_alone(warnings).filter(|checked| *checked != Checked::NotPassed)?;
     let at = (app.session.openings(), app.session.restored(), app.session.rev());
     let key = egui::Id::unique(("itsThem", m.id));
     type Kept = ((u64, u64, u64), Option<(u64, String)>);
@@ -221,7 +220,8 @@ fn reopen(ui: &Ui, id: u64, open: bool) {
 ///
 /// Where the name of someone the owner knows is all it warns of, "It's them" at the end of that
 /// line adds the sender's address to that person's contact (#2959): the owner's own click only,
-/// never one the control channel put in.
+/// never one the control channel put in. A sender whose server didn't vouch for it, or can't, is
+/// said not to have been checked.
 pub(super) fn banner(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, t: &Tokens) {
     let warnings = app.session.sender_warnings(m, true);
     let Some(level) = banner_level(&warnings) else { return };
@@ -240,6 +240,8 @@ pub(super) fn banner(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, 
     }
     let links = warnings.iter().filter(|w| matches!(w, Warning::LinkMismatch { .. })).count();
     let theirs = its_them(app, ui, m, &warnings);
+    // (Beside a failed check there is another warning, which says so.)
+    let unchecked = known_name_alone(&warnings).is_some_and(|checked| checked != Checked::Passed);
     let mut link_said = false;
     let mut close = false;
     let mut claimed: Option<egui::Response> = None;
@@ -273,7 +275,15 @@ pub(super) fn banner(app: &mut MailApp, ui: &mut Ui, m: &Message, place: Place, 
                     ui.spacing_mut().item_spacing = vec2(6.0, 2.0);
                     ui.add(egui::Label::new(egui::RichText::new(title).font(semibold(11.5)).color(t.text)).wrap());
                     ui.add(egui::Label::new(egui::RichText::new(why).font(regular(11.5)).color(t.text_dim)).wrap());
-                    if let (Warning::NameHidesAddress { reason: NameReason::KnownName, .. }, Some((_, name))) = (w, &theirs) {
+                    if !matches!(w, Warning::NameHidesAddress { reason: NameReason::KnownName(_), .. }) {
+                        return;
+                    }
+                    if unchecked {
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(tl!("The sender couldn't be checked.")).font(regular(11.5)).color(t.text)).wrap(),
+                        );
+                    }
+                    if let Some((_, name)) = &theirs {
                         let tip = its_them_tip(&m.from.email, name);
                         // A few words that stay together, on the next line when this one is full.
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);

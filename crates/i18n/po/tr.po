@@ -22937,6 +22937,11 @@ msgstr "Seçili iletiler, bir yazıcıda"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
+msgid "The sender couldn't be checked."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "The sender uses your name, but this message came from {real}, which isn't one of your addresses."
 msgstr "Gönderen sizin adınızı kullanıyor ancak bu ileti adreslerinizden biri olmayan {real} adresinden geldi."
@@ -29508,7 +29513,7 @@ msgid "only the headers of “{subject}” are here, so it can't be saved as a m
 msgstr "“{subject}” iletisinin yalnızca üst bilgileri burada, bu nedenle ileti olarak kaydedilemez"
 
 #. what a command says
-#: crates/engine/src/cmd/sender_address.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/sender_address.rs
 #, fuzzy
 msgid "only the owner says that an address is someone's, in the window"
 msgstr "bir adresin birine ait olduğunu yalnızca sahibi, pencerede söyler"
@@ -31008,6 +31013,11 @@ msgstr "gönderenin listeye eklenecek bir adresi yok"
 #, fuzzy
 msgid "the sender has no usable e-mail address"
 msgstr "gönderenin kullanılabilir bir e-posta adresi yok"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "the sender of this message couldn't be checked"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs

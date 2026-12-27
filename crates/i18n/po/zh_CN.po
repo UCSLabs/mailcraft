@@ -22882,6 +22882,11 @@ msgstr "所选邮件，在打印机上打印"
 
 #. interface
 #: crates/ui-egui/src/reading/warnings.rs
+msgid "The sender couldn't be checked."
+msgstr ""
+
+#. interface
+#: crates/ui-egui/src/reading/warnings.rs
 #, fuzzy
 msgid "The sender uses your name, but this message came from {real}, which isn't one of your addresses."
 msgstr "发件人使用了您的姓名，但此邮件来自 {real}，该地址不属于您。"
@@ -29430,7 +29435,7 @@ msgid "only the headers of “{subject}” are here, so it can't be saved as a m
 msgstr "“{subject}”在此处只有邮件头，因此无法另存为邮件"
 
 #. what a command says
-#: crates/engine/src/cmd/sender_address.rs
+#: crates/engine/src/cmd/edit.rs crates/engine/src/cmd/sender_address.rs
 #, fuzzy
 msgid "only the owner says that an address is someone's, in the window"
 msgstr "只有所有者才能在窗口中指明某个地址属于某人"
@@ -30930,6 +30935,11 @@ msgstr "发件人没有可添加到列表中的地址"
 #, fuzzy
 msgid "the sender has no usable e-mail address"
 msgstr "发件人没有可用的电子邮件地址"
+
+#. what a command says
+#: crates/engine/src/cmd/sender_address.rs
+msgid "the sender of this message couldn't be checked"
+msgstr ""
 
 #. what a command says
 #: crates/engine/src/cmd/rules.rs
