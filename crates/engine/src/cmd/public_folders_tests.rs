@@ -7006,7 +7006,8 @@ fn what_may_have_been_a_closed_folders_is_not_moved_to_the_accounts_calendar() {
     s.mailbox.calendars.push(Calendar { id: 47, name: "Calendar".into(), origin: main, rights: Rights::Edit, ..Default::default() });
     let mut add = |title: &str, id: &str| {
         let origin = Origin { id: id.into(), ..Default::default() };
-        s.mailbox.add_event(Event { calendar: 46, title: title.into(), start: 1_000, end: 2_000, origin, ..Default::default() }).unwrap()
+        let (start, end) = (mailcraft_time::DateTime::from_timestamp(1_000, 0), mailcraft_time::DateTime::from_timestamp(4_600, 0));
+        s.mailbox.add_event(Event { calendar: 46, title: title.into(), start, end, origin, ..Default::default() }).unwrap()
     };
     let (unsure, mine) = (add("Fair", "pf-ev"), add("Dentist", ""));
     s.run("publicFolders.close", &json!({"account": account, "id": "pf-cal"})).unwrap();
