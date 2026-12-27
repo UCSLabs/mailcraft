@@ -504,6 +504,32 @@ pub(crate) fn take_page(mb: &mut Mailbox, index: &mut ServerIndex, account: Id, 
     true
 }
 
+/// Whether `page` can bring no more than a newer sync state for a folder that has been read to its
+/// end: it carries nothing, and nothing comes after it. An Exchange server gives a new state with
+/// every answer, also when nothing changed, and goes on answering for the older ones. So the new
+/// one is no reason to write the mailbox: it is kept here and saved with the next change there is,
+/// and going on from the older one after a restart reads again what was passed over, no more.
+/// Never for a page with more to come, nor the one that ends a read: how far a folder has been
+/// read is saved.
+pub(crate) fn only_moves_on(mb: &Mailbox, account: Id, page: &EwsMessagePage) -> bool {
+    let empty = page.messages.is_empty() && page.removed.is_empty() && page.read.is_empty();
+    empty
+        && page.last
+        && !page.afresh
+        && mb
+            .folder_by_server(account, &page.folder)
+            .and_then(|folder| mb.folder(folder))
+            .and_then(|f| f.server.as_ref())
+            .is_some_and(|s| s.caught_up && s.round_ended && s.counts.is_none())
+}
+
+/// Whether `deltas` brought no change of the folder list: neither all of it, nor a folder, but for
+/// the server's empty Outbox, which every run says is left out. What it goes on from is then as a
+/// folder's is ([`only_moves_on`]).
+pub(crate) fn same_folders(deltas: &EwsFolderDeltas) -> bool {
+    !deltas.afresh && deltas.changed.is_empty() && deltas.deleted.iter().all(|id| deltas.left_out.contains(id))
+}
+
 /// How many bytes of sync state the account would keep once `result` is taken in: the folders'
 /// states (a folder the result has pages for goes on from the last it gives) and the folder list's.
 /// Held to [`mailcraft_model::sync::MAX_EWS_STATE_BYTES`] for the account, where a result's own
