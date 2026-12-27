@@ -240,6 +240,8 @@ fn sample() -> Session {
 fn trusting(mut s: Session) -> Session {
     s.set_trust_anchors(mailcraft_net::system_trust_anchors());
     s.zimbra = zimbra_switch();
+    // The CLI is a script: a reply or forward it starts keeps that on the draft (#1584).
+    s.scripted = true;
     s.mailbox_keys = RECOVERY_KEY.get().map(|key| key.clone() as _);
     s
 }
@@ -978,6 +980,8 @@ fn main() -> ExitCode {
 mod client_secret_tests;
 #[cfg(test)]
 mod folder_kinds_tests;
+#[cfg(test)]
+mod own_provider_hosts_tests;
 #[cfg(test)]
 mod sync_hold_tests;
 

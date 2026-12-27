@@ -53,6 +53,8 @@ mod compose_subject_tests;
 #[cfg(test)]
 mod compose_suggest_names_tests;
 #[cfg(test)]
+mod compose_suggest_recent_tests;
+#[cfg(test)]
 mod compose_trust_tests;
 pub mod contacts_move;
 pub mod contacts_remote;
@@ -196,6 +198,8 @@ mod opened_file_tests;
 mod outgoing_own_sign_in_tests;
 #[cfg(test)]
 mod parts_cut_tests;
+#[cfg(test)]
+mod pasted_look_tests;
 mod pasted_pictures;
 #[cfg(test)]
 mod pasted_pictures_tests;
@@ -290,6 +294,9 @@ mod thread_ids;
 pub mod todo;
 #[cfg(test)]
 mod todo_tests;
+mod undeliverable;
+#[cfg(test)]
+mod undeliverable_tests;
 mod unmarked_drafts;
 #[cfg(test)]
 mod unmarked_drafts_tests;
