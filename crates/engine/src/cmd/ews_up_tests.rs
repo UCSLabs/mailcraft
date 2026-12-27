@@ -259,6 +259,7 @@ fn a_draft_saved_goes_up_is_taken_in_and_a_send_is_held_when_its_answer_was_lost
         draft: None,
         draft_left: String::new(),
         blind_sent: Vec::new(),
+        filed_as: String::new(),
     };
     let said = took(&mut s, account, mailcraft_model::sync::EwsMailResult { sent: vec![sent], partial: true, ..piece(account) });
     let held = &s.mailbox.message(lost).unwrap().held;
@@ -269,7 +270,14 @@ fn a_draft_saved_goes_up_is_taken_in_and_a_send_is_held_when_its_answer_was_lost
     // The other went: it leaves the Outbox for Sent Items here, where the server's copy is taken
     // for it when it comes down.
     let went = request.sends[0].message;
-    let sent = SendDone { message: went, outcome: SendOutcome::Sent, draft: None, draft_left: String::new(), blind_sent: Vec::new() };
+    let sent = SendDone {
+        message: went,
+        outcome: SendOutcome::Sent,
+        draft: None,
+        draft_left: String::new(),
+        blind_sent: Vec::new(),
+        filed_as: String::new(),
+    };
     let said = took(&mut s, account, mailcraft_model::sync::EwsMailResult { sent: vec![sent], ..piece(account) });
     let sent_items = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
     assert!(s.mailbox.message(went).is_some_and(|m| m.folder == sent_items) && said["errors"].as_array().is_some());
@@ -304,7 +312,14 @@ fn a_saved_draft_goes_as_its_mime_and_a_draft_left_after_the_send_is_deleted_by_
     assert_eq!(send.draft.as_ref().map(|d| d.id.as_str()), Some("D1"));
     // It went, and the draft could not be taken away: the send is not offered again, and the
     // takeaway is an ordinary delete of the next run.
-    let sent = SendDone { message: queued, outcome: SendOutcome::Sent, draft: None, draft_left: "D1".into(), blind_sent: Vec::new() };
+    let sent = SendDone {
+        message: queued,
+        outcome: SendOutcome::Sent,
+        draft: None,
+        draft_left: "D1".into(),
+        blind_sent: Vec::new(),
+        filed_as: String::new(),
+    };
     took(&mut s, account, mailcraft_model::sync::EwsMailResult { sent: vec![sent], partial: true, ..piece(account) });
     let sent_items = s.mailbox.folder_of_kind(account, FolderKind::Sent).unwrap();
     assert!(s.mailbox.message(queued).is_some_and(|m| m.folder == sent_items && m.server.is_none()), "kept in Sent Items, not the draft's server id");
@@ -389,7 +404,14 @@ fn draft_left_after_send_stays_gone(left: &str, refused: bool) {
     let message_id = s.mailbox.message(queued).unwrap().message_id.clone();
     // It went, the draft could not be taken away, and the read of Drafts that follows in the same
     // run still lists it.
-    let sent = SendDone { message: queued, outcome: SendOutcome::Sent, draft: None, draft_left: left.into(), blind_sent: Vec::new() };
+    let sent = SendDone {
+        message: queued,
+        outcome: SendOutcome::Sent,
+        draft: None,
+        draft_left: left.into(),
+        blind_sent: Vec::new(),
+        filed_as: String::new(),
+    };
     let mut said = None;
     let mut sent = Some(sent);
     if refused {
@@ -573,13 +595,13 @@ fn mail_only_here_in_the_servers_outbox_left_out_is_kept_on_this_computer_and_th
 
 /// The server's Outbox is listed (as a folder of its own) while mail is in it, and 0.10.0 listed it
 /// always: put into `s` as the folder `FO`, with its local copy returned.
-fn with_listed_outbox(s: &mut Session, account: Id) -> Id {
+pub(super) fn with_listed_outbox(s: &mut Session, account: Id) -> Id {
     let listed = EwsFolderDeltas { changed: vec![folder("FO", "Outbox", FolderKind::Custom)], ..Default::default() };
     took(s, account, mailcraft_model::sync::EwsMailResult { folders: Some(listed), partial: true, ..piece(account) });
     s.mailbox.folder_by_server(account, "FO").unwrap()
 }
 
-fn outbox_left_out() -> mailcraft_model::sync::EwsMailResult {
+pub(super) fn outbox_left_out() -> mailcraft_model::sync::EwsMailResult {
     let left_out = EwsFolderDeltas { deleted: vec!["FO".into()], left_out: vec!["FO".into()], ..Default::default() };
     mailcraft_model::sync::EwsMailResult { folders: Some(left_out), partial: true, ..Default::default() }
 }

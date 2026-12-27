@@ -276,3 +276,85 @@ fn a_slice_counts_what_it_could_not_let_go_of() {
     assert!(first.is_some(), "a slice of 3 stops after 3 looked at");
     assert!(kept.iter().all(|id| s.mailbox.message(*id).unwrap().body.text.ends_with("not saved.\n")), "a changed text stays");
 }
+
+/// The folder counts keep the map of messages they were counted over (#2594): what the budget
+/// lets go of goes from it too, and isn't held there in memory.
+#[test]
+fn what_is_let_go_of_isnt_kept_by_the_counts() {
+    let tmp = Temp::new("let-go-counts");
+    let path = tmp.file();
+    let mb = mailbox(40);
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    s.loaded_budget = u64::MAX;
+    let kept: Vec<Id> = newest_first(&mb).into_iter().filter(|id| s.mailbox.message(*id).unwrap().body_is_kept()).collect();
+    assert!(kept.len() > 2);
+    for id in &kept {
+        s.load_message(*id).unwrap();
+    }
+    let counted = s.folder_counts();
+    let whole: Vec<std::sync::Weak<Message>> = kept.iter().map(|id| Arc::downgrade(s.mailbox.messages.get(id).unwrap())).collect();
+    let mut from = None;
+    loop {
+        from = s.let_go_of_content(from, &HashSet::new(), 3);
+        if from.is_none() {
+            break;
+        }
+    }
+    assert!(kept.iter().all(|id| s.mailbox.message(*id).unwrap().body_is_kept()), "every body went back to the disk");
+    assert!(whole.iter().all(|m| m.upgrade().is_none()), "no message brought whole is held any more");
+    // The counts stand, and are still carried through what changes next.
+    assert_eq!(*s.folder_counts(), *counted);
+    s.mailbox.message_mut(kept[0]).unwrap().read = !s.mailbox.message(kept[0]).unwrap().read;
+    s.mailbox_changed();
+    assert_eq!(*s.folder_counts(), crate::counts::FolderCounts::of(&s.mailbox));
+}
+
+/// Content let go of while the mailbox changed under the same revision (a sync's mail, before it
+/// says so) leaves the counts to count that change once it says so (#3025 review): what is let go
+/// of is taken again for the counts only as the mailbox they count.
+#[test]
+fn a_change_not_yet_told_is_counted_after_content_is_let_go_of() {
+    let tmp = Temp::new("let-go-counts-untold");
+    let path = tmp.file();
+    let mb = mailbox(40);
+    save(&path, &mb).unwrap();
+    clear_cache();
+    let mut s = session_without_bodies(&path);
+    s.loaded_budget = u64::MAX;
+    let kept: Vec<Id> = newest_first(&mb).into_iter().filter(|id| s.mailbox.message(*id).unwrap().body_is_kept()).collect();
+    assert!(kept.len() > 8);
+    let inbox = s.mailbox.inbox().unwrap();
+    let other = s.mailbox.folders.iter().find(|f| f.id != inbox && f.account == s.mailbox.accounts[0].id).unwrap().id;
+    for id in &kept[..3] {
+        s.load_message(*id).unwrap();
+    }
+    s.folder_counts();
+    // Moved and marked by a sync, as many messages as before, and not told yet.
+    let moved = |s: &mut Session, id: Id| {
+        let m = s.mailbox.message_mut(id).unwrap();
+        m.folder = if m.folder == other { inbox } else { other };
+        m.read = !m.read;
+    };
+    // The budget's eviction, at the next message brought in.
+    moved(&mut s, kept[6]);
+    s.loaded_budget = 0;
+    s.load_message(kept[3]).unwrap();
+    s.mailbox_changed();
+    assert_eq!(*s.folder_counts(), crate::counts::FolderCounts::of(&s.mailbox), "after the budget's eviction");
+    // A window out of sight letting go of what it brought in.
+    s.loaded_budget = u64::MAX;
+    s.load_message(kept[4]).unwrap();
+    s.folder_counts();
+    moved(&mut s, kept[7]);
+    let mut from = None;
+    loop {
+        from = s.let_go_of_content(from, &HashSet::new(), 3);
+        if from.is_none() {
+            break;
+        }
+    }
+    s.mailbox_changed();
+    assert_eq!(*s.folder_counts(), crate::counts::FolderCounts::of(&s.mailbox), "after letting go of content");
+}

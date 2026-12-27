@@ -184,7 +184,8 @@ pub(crate) fn hint(app: &MailApp, id: &str) -> Option<Opens> {
 /// its own when there is no room for one is refused, unless the owner starts a new message or
 /// answers one (that one stays in the reading pane). An agent's are all refused: the reading pane is the owner's. Pop
 /// Out too, for a message that has no window yet.
-pub(crate) fn before_run(app: &MailApp, id: &str, params: &Value) -> Result<(), String> {
+pub(crate) fn before_run(app: &mut MailApp, id: &str, params: &Value) -> Result<(), String> {
+    super::let_go_of_gone(app);
     if !app.windows.full() {
         return Ok(());
     }
@@ -428,6 +429,9 @@ pub(super) fn follow_focus(app: &mut MailApp, ctx: &egui::Context) {
         && let Some(want) = self::target(app)
     {
         app.session.show_compose(want);
+        // The native menu was drawn this frame before the message became current, with its
+        // writing items greyed: draw it again (#2937).
+        ctx.request_repaint();
     }
 }
 

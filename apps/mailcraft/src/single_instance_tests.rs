@@ -105,7 +105,7 @@ fn a_first_that_cannot_be_reached_is_said_so_and_the_mailbox_is_not_opened_twice
     // No word of where it listens, then a port nobody answers on, then a wrong key.
     std::fs::remove_file(beside(&mailbox, "instance")).unwrap();
     assert!(matches!(start_within(&mailbox, &[], Duration::from_millis(300)), Start::Unreachable(_)));
-    let closed = TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port();
+    let (closed, _held) = crate::test_ports::refusing_port();
     std::fs::write(beside(&mailbox, "instance"), json!({"port": closed, "key": "k"}).to_string()).unwrap();
     assert!(matches!(start_within(&mailbox, &[], Duration::from_millis(300)), Start::Unreachable(_)));
     for junk in ["", "{", "[]", r#"{"port": 0, "key": "k"}"#, r#"{"port": 70000, "key": "k"}"#, r#"{"port": "x"}"#] {
@@ -365,5 +365,30 @@ fn a_start_through_a_link_is_handed_to_the_window_that_has_the_file() {
     let guard = first_of(start(&alias, &[]));
     assert!(matches!(start_within(&mailbox, &[], Duration::from_secs(5)), Start::Handed));
     assert!(guard.handed_over().is_some());
+    let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
+}
+
+/// #514: a GetURL Apple event's link opens only when it is a `mailto:` link that a later start's
+/// would pass; every other scheme, a file's address and a path among them, is dropped.
+#[test]
+fn a_link_from_the_system_is_a_mailto_link_or_nothing() {
+    assert_eq!(link_from_system("mailto:maya@lumen.example?subject=Hi").as_deref(), Some("mailto:maya@lumen.example?subject=Hi"));
+    assert_eq!(link_from_system("MailTo:maya@lumen.example").as_deref(), Some("MailTo:maya@lumen.example"));
+    let mailbox = temp_mailbox("from-system");
+    std::fs::create_dir_all(mailbox.parent().unwrap()).unwrap();
+    let eml = file_beside(&mailbox, "a.eml");
+    assert!(checked(&eml).is_some(), "a later start would open it");
+    for url in [
+        eml.clone(),
+        format!("file://{eml}"),
+        "webcal://lumen.example/club.ics".to_string(),
+        "https://lumen.example/".to_string(),
+        "mailto".to_string(),
+        "mailto:maya@lumen.example\nBcc: eve@lumen.example".to_string(),
+        format!("mailto:{}", "a".repeat(MAX_ARG)),
+        String::new(),
+    ] {
+        assert_eq!(link_from_system(&url), None, "{url:?}");
+    }
     let _ = std::fs::remove_dir_all(mailbox.parent().unwrap());
 }

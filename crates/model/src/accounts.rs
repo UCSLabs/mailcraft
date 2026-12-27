@@ -49,7 +49,7 @@
 use std::collections::HashSet;
 use std::ops::Deref;
 
-use crate::{Account, AccountKind, Id, Mailbox, OAuthProvider, SenderAddress, mailbox_address};
+use crate::{Account, AccountKind, Id, Mailbox, OAuthProvider, mailbox_address};
 
 /// One account of the list: the account itself (its fields read as the account's: `row.id`,
 /// `row.email`), and what the list of accounts says of it. It is worked out when the row is made
@@ -124,20 +124,6 @@ fn opens_others_calendars(account: &Account) -> bool {
 /// server, and other people's calendars can be opened under it.
 fn opens_shared_mailboxes(account: &Account) -> bool {
     has_mail_on_microsoft(account) && opens_others_calendars(account)
-}
-
-/// The other sender addresses of `account` that are used ([`Account::sender_addresses()`]):
-/// those that [`Account::sender_address`] finds. (One with spaces round it, as only a file may
-/// have it, isn't found.)
-fn senders(account: &Account) -> impl Iterator<Item = &SenderAddress> {
-    account.sender_addresses().filter(|s| s.email.trim() == s.email)
-}
-
-/// The addresses of `account`: its own, when it has one, then its other sender addresses that are
-/// used. [`Account::sends_as`] says yes to each.
-fn addresses(account: &Account) -> impl Iterator<Item = &str> {
-    let own = Some(account.email.trim()).filter(|own| !own.is_empty());
-    own.into_iter().chain(senders(account).map(|s| s.email.as_str()))
 }
 
 /// Whether `email` is the own address of `account`: the spaces round it and the letter case don't
@@ -251,7 +237,7 @@ impl<'a> AccountRow<'a> {
 
     /// Whether `email` is its own address: the spaces round it and the letter case don't count,
     /// and an empty one is nobody's. Its other sender addresses aren't its own
-    /// ([`Account::sends_as`] counts them). [`Mailbox::is_own_address`] asks it of every account.
+    /// ([`Account::is_own`] counts its aliases). [`Mailbox::is_own_address`] asks it of every account.
     pub fn is_own_address(&self, email: &str) -> bool {
         is_own_address_of(self.account, email)
     }
@@ -612,20 +598,20 @@ impl Mailbox {
     }
 
     /// Whether `email` is one of the owner's addresses: an account's own, a shared mailbox's too,
-    /// or one of the sender addresses an account uses ([`Account::sends_as`]). Mail to any of them
+    /// or one of the aliases an account uses ([`Account::is_own`]); never a send-as address. Mail to any of them
     /// is mail to the owner; which one a reply goes out from is not this function's to say.
     /// [`Mailbox::is_own_address`] leaves the sender addresses out. Each account is looked at: for
     /// many addresses, take [`Mailbox::owners_addresses`] once.
     pub fn is_owners(&self, email: &str) -> bool {
-        self.accounts.iter().any(|a| a.sends_as(email))
+        self.accounts.iter().any(|a| a.is_own(email))
     }
 
     /// The owner's addresses ([`Mailbox::is_owners`]), each once whatever its letter case: each
-    /// account's own and then its sender addresses, account by account down the folder pane, and
+    /// account's own and then its aliases, account by account down the folder pane, and
     /// last those of the accounts the pane's rows leave out.
     pub fn owners_addresses(&self) -> impl Iterator<Item = &str> {
         let mut seen = HashSet::new();
-        self.every_account().flat_map(addresses).filter(move |address| seen.insert(address.to_ascii_lowercase()))
+        self.every_account().flat_map(Account::own_addresses).filter(move |address| seen.insert(address.to_ascii_lowercase()))
     }
 
     /// The account to do something with when none is named: `preferred` (the account in view, say)

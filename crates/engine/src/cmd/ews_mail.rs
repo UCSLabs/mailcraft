@@ -75,7 +75,7 @@ pub fn specs() -> Vec<CommandSpec> {
             .params(r#"{"account": number (the online archive, or the Exchange server account it belongs to)} — takes the account's online archive off the folder pane, and the server isn't asked about it again until account.archive.show; nothing of it was kept on this computer, and nothing on the server changes. Answers {"hidden": owner id}"#)
             .when(available),
         CommandSpec::new("account.archive.show", "Show Online Archive", "Folder Pane", show_archive)
-            .params(r#"{"account": number (an Exchange server account)} — shows the account's online archive again: takes effect at the next Send/Receive of the account (this starts none), which asks the server and adds it when there is one. For an archive the setup found kept in Exchange Online, the account's own server is asked once: one there is shown; none, and it is taken to be in Exchange Online again (said once more). Answers {"shown": owner id, "askingAgain": bool}"#)
+            .params(r#"{"account": number (an Exchange server account)} — shows the account's online archive again: takes effect at the next Send/Receive of the account (this starts none), which asks the server and adds it when there is one, or says that there is none. For an archive the setup found kept in Exchange Online, the account's own server is asked once: one there is shown; none, and it is taken to be in Exchange Online again (said once more). Answers {"shown": owner id, "askingAgain": bool}"#)
             .when(available),
     ]
 }
@@ -115,8 +115,16 @@ fn hide_archive(s: &mut Session, v: &Value) -> CmdResult {
 fn show_archive(s: &mut Session, v: &Value) -> CmdResult {
     let owner = archive_holder(s, v)?;
     let mut checking = false;
+    let held = s.mailbox.archive_of(owner).is_some();
     if let Some(server) = s.mailbox.account_mut(owner).ok().and_then(|a| a.ews.as_mut()) {
-        (server.archive_hidden, server.archive_absent, server.archive_recheck) = (false, 0, true);
+        // (What the server said of one that wasn't hidden stands until it answers: one more "none"
+        // settles it, and the way to ask stays. Not for one still shown: asking for it brings it no
+        // nearer to going, with the changes that wait in it.)
+        if server.archive_hidden || held {
+            (server.archive_hidden, server.archive_absent) = (false, 0);
+        }
+        server.archive_recheck = true;
+        server.archive_asked = server.archive_asked.wrapping_add(1);
         // An archive the setup found in Exchange Online: the account's own server is asked once
         // whether it has it after all (nothing goes to Microsoft), [`take_archive`] (#1834 review).
         if server.cloud_archive {
@@ -232,6 +240,7 @@ pub fn ews_mail_request(s: &Session, account: Id, light: bool) -> Result<EwsMail
     let rests = own.archive_absent >= 2 && (0..ARCHIVE_ABSENT_REST).contains(&s.now().saturating_sub(own.archive_absent_at));
     request.probe_archive =
         ((request.list_folders && !rests) || own.archive_recheck) && !request.archive && !own.archive_hidden && !own.cloud_archive;
+    request.archive_asked = own.archive_asked;
     let wanted = |id: &str| match &request.scope {
         EwsScope::All => true,
         EwsScope::Light { also } => inbox.as_deref() == Some(id) || also.iter().any(|a| a == id),
@@ -337,7 +346,7 @@ pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: us
                 .map(|server| vec![server.id.clone()])
                 .unwrap_or_default()
         }
-        None => graph_down::fetch_queue_passing_over(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable)
+        None => graph_down::fetch_queue_passing_over(&s.mailbox, account, most.clamp(1, 100), s.now(), &s.graph_unfetchable, None)
             .into_iter()
             .filter(|id| ews_down::is_id(id))
             .collect(),
@@ -568,6 +577,9 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     }
     let mut taken = Taken::default();
     let mut down = Down::of_run(s, account);
+    // Whether there is something to save that `taken` and `down` don't count. What went up leaves
+    // the queue whatever became of it (a deletion the server refused, say).
+    let mut to_save = !(result.changes.is_empty() && result.messages.is_empty() && result.drafts.is_empty() && result.sent.is_empty());
     // What became of what went up, as for a Microsoft account: the folders, the messages (a
     // refusal is said once per kind and reason), the drafts, and what was sent.
     let mut errors = result.errors.clone();
@@ -639,8 +651,11 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     errors.extend(unsigned.iter().cloned());
     s.graph_said.extend(unsigned);
     if let Some(deltas) = &result.folders {
+        // (Which folders are the server's own, and a deletion of one that is dropped, aren't counted.)
+        let (folders, queued) = (s.mailbox.folders.clone(), s.mailbox.queued.len());
         let ews_down::FoldersTaken { removed, lost, kept, joined } = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
         down.removed = removed;
+        to_save |= lost || !ews_down::same_folders(deltas) || folders != s.mailbox.folders || queued != s.mailbox.queued.len();
         if let Some((old, new)) = joined {
             if s.view.folder == old {
                 s.view.folder = new;
@@ -674,6 +689,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     // lost before it is not skipped over, and a run that left a page out removes nothing.
     let mut left_out = 0usize;
     for page in &result.pages {
+        to_save |= !ews_down::only_moves_on(&s.mailbox, account, page);
         if !ews_down::take_page(&mut s.mailbox, &mut index, account, page, &mut down) {
             left_out = left_out.saturating_add(1);
         }
@@ -733,6 +749,10 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     let read = if result.partial { None } else { s.ews_run_read.remove(&account) };
     if !result.partial && !run_cut {
         if result.whole && !archive {
+            // (Of what is gone, a draft that waits to go up stays, as this computer's; and a message
+            // put back after a refused copy is one run nearer to being any other: not counted.)
+            let swept = |m: &mailcraft_model::Message| m.returned > 0 || m.server.as_ref().is_some_and(|s| s.gone);
+            to_save |= s.mailbox.messages.values().any(|m| m.account == account && swept(m));
             graph_down::sweep(&mut s.mailbox, account, None, &mut down);
         } else if archive_clean {
             // Only what the folders this run read said is gone goes: a mark left in a folder
@@ -749,8 +769,18 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         super::signature::follow_unedited(s, name);
     }
     // What the server said of an online archive (#1818).
-    let archived = result.archive.is_some_and(|seen| take_archive(s, account, seen));
-    if archived || taken != Taken::default() || down.took_anything() || !result.pages.is_empty() || threaded || signed.is_some() {
+    let (asked, times) = s.mailbox.account(account).and_then(|a| a.ews.as_ref()).map_or((false, 0), |e| (e.archive_recheck, e.archive_asked));
+    // (An answer to a run that started before the owner last asked to show it says nothing: the
+    // next run asks again, #2683.)
+    let seen = result.archive.filter(|_| result.archive_asked == times);
+    let archived = seen.is_some_and(|seen| take_archive(s, account, seen));
+    // The owner asked for it, and there is none: they are told. (One in Exchange Online is told of
+    // by the host, `cloud_archive_told`.)
+    let no_archive = asked
+        && seen == Some(ArchiveSeen::Absent)
+        && s.mailbox.archive_of(account).is_none()
+        && s.mailbox.account(account).and_then(|a| a.ews.as_ref()).is_some_and(|e| !e.cloud_archive);
+    if archived || taken != Taken::default() || down.took_anything() || to_save || threaded || signed.is_some() {
         s.mailbox_changed();
     }
     // The view stays on a folder that is there.
@@ -827,6 +857,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         "authRefused": result.auth_refused,
         "untrusted": result.untrusted,
         "unreadableFolders": blocked,
+        "noArchive": no_archive,
         "readFailed": read_failed,
         "calendarTaken": calendar_taken,
         "stopped": result.stopped,
@@ -858,6 +889,10 @@ pub fn apply_ews_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
 #[cfg(test)]
 #[path = "ews_mail_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ews_unchanged_mail_tests.rs"]
+mod unchanged_mail_tests;
 
 #[cfg(test)]
 #[path = "ews_up_tests.rs"]

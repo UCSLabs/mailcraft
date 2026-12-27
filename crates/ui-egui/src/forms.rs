@@ -822,8 +822,10 @@ pub(crate) mod kit {
     /// that the list doesn't have (no colour), each once whatever the case of its letters.
     pub fn chips_of(all: &[Category], chosen: &[String]) -> Vec<(String, Option<Color32>)> {
         let mut chips: Vec<(String, Option<Color32>)> = all.iter().map(|c| (c.name.clone(), Some(c32(c.color)))).collect();
+        // (By the key of each name, made once: comparing each pair of names spells both out again.)
+        let mut seen: std::collections::HashSet<String> = all.iter().map(|c| mailcraft_model::category_key(&c.name)).collect();
         for name in chosen {
-            if !chips.iter().any(|(n, _)| mailcraft_model::sync::same_category(n, name)) {
+            if seen.insert(mailcraft_model::category_key(name)) {
                 chips.push((name.clone(), None));
             }
         }
@@ -841,8 +843,10 @@ pub(crate) mod kit {
         }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+            // (What is chosen as the frame begins, by key, as in [`chips_of`].)
+            let on: std::collections::HashSet<String> = chosen.iter().map(|c| mailcraft_model::category_key(c)).collect();
             for (name, color) in chips {
-                let on = chosen.iter().any(|c| mailcraft_model::sync::same_category(c, &name));
+                let on = on.contains(&mailcraft_model::category_key(&name));
                 if chip(ui, &name, on, color) {
                     toggle_chip(chosen, &name);
                 }
@@ -3111,8 +3115,10 @@ mod event {
         /// grey what the event has off it, as its chips do.
         pub(crate) fn offered_categories(&self, s: &Session) -> Vec<(String, egui::Color32)> {
             let account = self.category_account(s);
-            let listed = s.mailbox.categories_of(account).iter().map(|c| (c.name.clone(), c32(c.color)));
-            let off_list = self.categories.iter().filter(|name| s.mailbox.category_of(account, name).is_none());
+            let list = s.mailbox.categories_of(account);
+            let known: std::collections::HashSet<String> = list.iter().map(|c| mailcraft_model::category_key(&c.name)).collect();
+            let listed = list.iter().map(|c| (c.name.clone(), c32(c.color)));
+            let off_list = self.categories.iter().filter(|name| !known.contains(&mailcraft_model::category_key(name.trim())));
             listed.chain(off_list.map(|name| (name.clone(), c32(mailcraft_model::GREY_CATEGORY)))).take(200).collect()
         }
 
@@ -3709,7 +3715,8 @@ mod contact {
     const EMAIL_LABELS: [&str; 3] = ["work", "home", "other"];
     const PHONE_LABELS: [&str; 5] = ["mobile", "work", "home", "fax", "other"];
     const ADDRESS_LABELS: [&str; 3] = ["work", "home", "other"];
-    /// How many e-mail rows, and phone rows, the form offers. A contact that has more keeps them.
+    /// How many e-mail rows, phone rows and postal addresses the form offers. A contact that has
+    /// more keeps them.
     const MAX_ROWS: usize = 3;
 
     /// A label (`work`, `mobile`) as its menu shows it.
@@ -3807,9 +3814,53 @@ mod contact {
             });
         }
         if add {
-            // The next label nobody has yet.
-            let label = labels.iter().find(|l| !rows.iter().any(|r| r.label.eq_ignore_ascii_case(l))).or(labels.last()).copied().unwrap_or_default();
+            let label = free_label(labels, rows.iter().map(|r| r.label.as_str()));
             rows.push(Labeled::new(label, ""));
+        }
+    }
+
+    /// The next label nobody has yet.
+    fn free_label<'a>(labels: &[&'a str], used: impl Iterator<Item = &'a str> + Clone) -> &'a str {
+        labels.iter().find(|l| !used.clone().any(|u| u.eq_ignore_ascii_case(l))).or(labels.last()).copied().unwrap_or_default()
+    }
+
+    /// A postal address with nothing in it yet.
+    fn no_address(label: &str) -> PostalAddress {
+        PostalAddress { label: label.into(), ..Default::default() }
+    }
+
+    /// The postal addresses, each with its label and its fields, with a button that adds one more.
+    fn address_rows(ui: &mut Ui, pass: &mut Pass, list: &mut Vec<PostalAddress>) {
+        let count = list.len();
+        let mut add = false;
+        for (i, a) in list.iter_mut().enumerate() {
+            row(ui, tl!("Address"), |ui| {
+                label_combo(ui, ("address", "label", i), &mut a.label, &ADDRESS_LABELS);
+                if i + 1 == count && count < MAX_ROWS {
+                    // Under the buttons of the rows above.
+                    ui.add_space(ui.available_width() - 30.0 + ui.spacing().item_spacing.x);
+                    add = icon_button(ui, "plus", tl!("Add another address"), 12.0, true).clicked();
+                }
+            });
+            tall_row(ui, tl!("Street"), |ui| {
+                multiline(ui, ("street", i), &mut a.street, 2);
+            });
+            row(ui, tl!("City"), |ui| {
+                pass.text(ui, ("city", i), &mut a.city, f32::INFINITY, "");
+            });
+            row(ui, tl!("State or region"), |ui| {
+                pass.text(ui, ("region", i), &mut a.region, f32::INFINITY, "");
+            });
+            row(ui, tl!("Postal code"), |ui| {
+                pass.text(ui, ("postal", i), &mut a.postal_code, 140.0, "");
+            });
+            row(ui, tl!("Country"), |ui| {
+                pass.text(ui, ("country", i), &mut a.country, f32::INFINITY, "");
+            });
+        }
+        if add {
+            let label = free_label(&ADDRESS_LABELS, list.iter().map(|a| a.label.as_str()));
+            list.push(no_address(label));
         }
     }
 
@@ -3846,8 +3897,7 @@ mod contact {
         department: String,
         emails: Vec<Labeled>,
         phones: Vec<Labeled>,
-        /// The first postal address.
-        address: PostalAddress,
+        addresses: Vec<PostalAddress>,
         /// The first website.
         website: String,
         birthday: String,
@@ -3894,7 +3944,7 @@ mod contact {
             let mut f = ContactForm {
                 emails: vec![Labeled::new("work", "")],
                 phones: vec![Labeled::new("mobile", "")],
-                address: PostalAddress { label: "work".into(), ..Default::default() },
+                addresses: vec![no_address("work")],
                 focus: true,
                 ..Default::default()
             };
@@ -3928,7 +3978,7 @@ mod contact {
                 department: c.department.clone(),
                 emails: rows(&c.emails, "work"),
                 phones: rows(&c.phones, "mobile"),
-                address: c.addresses.first().cloned().unwrap_or_else(|| PostalAddress { label: "work".into(), ..Default::default() }),
+                addresses: if c.addresses.is_empty() { vec![no_address("work")] } else { c.addresses.clone() },
                 website: c.websites.first().cloned().unwrap_or_default(),
                 birthday: c.birthday.map(Date::iso).unwrap_or_default(),
                 notes: c.notes.clone(),
@@ -3976,7 +4026,6 @@ mod contact {
             let list = |rows: &[Labeled]| {
                 rows.iter().filter(|r| !r.value.trim().is_empty()).map(|r| json!({"label": r.label, "value": r.value})).collect::<Vec<_>>()
             };
-            let a = &self.address;
             object(json!({
                 "first": self.first,
                 "last": self.last,
@@ -3986,7 +4035,7 @@ mod contact {
                 "department": self.department,
                 "emails": list(&self.emails),
                 "phones": list(&self.phones),
-                "address": {"label": a.label, "street": a.street, "city": a.city, "region": a.region, "postalCode": a.postal_code, "country": a.country},
+                "addresses": self.addresses.iter().filter(|a| !a.is_empty()).collect::<Vec<_>>(),
                 "website": self.website,
                 "birthday": date_value(&self.birthday),
                 "notes": self.notes,
@@ -3997,6 +4046,83 @@ mod contact {
                     CardKey::Added { data, .. } => json!({"data": data}),
                 }).collect::<Vec<_>>(),
             }))
+        }
+
+        /// Before changed addresses are saved, which sends all of them: one that came to the
+        /// contact since the form opened (a synchronisation brought it) joins them, and one that
+        /// went from it goes, unless it was changed here.
+        fn follow_addresses(&mut self, s: &Session) {
+            let Some(contact) = self.id.and_then(|id| s.mailbox.contact(id)) else { return };
+            let before = self.baseline.get("addresses").cloned().unwrap_or_default();
+            if self.fields().get("addresses") == Some(&before) {
+                return;
+            }
+            let opened: Vec<PostalAddress> = serde_json::from_value(before).unwrap_or_default();
+            let theirs: Vec<&PostalAddress> = contact.addresses.iter().filter(|a| !a.is_empty()).collect();
+            // Counted by what they say: a download that only told which entry each is (#3036)
+            // changed none of them, and each copy of one address is one.
+            let mut texts: Vec<PostalAddress> = Vec::new();
+            for t in opened.iter().chain(theirs.iter().copied()).map(PostalAddress::text) {
+                if !texts.contains(&t) {
+                    texts.push(t);
+                }
+            }
+            let counts = |rows: &[PostalAddress], t: &PostalAddress| {
+                let n = |list: &mut dyn Iterator<Item = &PostalAddress>| list.filter(|a| a.text() == *t).count();
+                (n(&mut opened.iter()), n(&mut theirs.iter().copied()), n(&mut rows.iter()))
+            };
+            // Went there: as many go here as weren't taken away here too, those whose entry went
+            // first.
+            for t in &texts {
+                let (o, c, f) = counts(&self.addresses, t);
+                let gone = |a: &PostalAddress| !a.key.is_empty() && !theirs.iter().any(|b| b.key == a.key && b.text() == *t);
+                for _ in 0..o.saturating_sub(c).min(f.saturating_sub(c)) {
+                    let rows = &self.addresses;
+                    let at = rows
+                        .iter()
+                        .rposition(|a| a.text() == *t && gone(a))
+                        .or_else(|| rows.iter().rposition(|a| a.text() == *t && a.key.is_empty()))
+                        .or_else(|| rows.iter().rposition(|a| a.text() == *t));
+                    if let Some(at) = at {
+                        self.addresses.remove(at);
+                    }
+                }
+            }
+            // A row says which of its server's entries it is only while that entry says what it
+            // said when the form opened (read anew as the same, it is the same); else which is
+            // which is no longer known, and the row goes as text alone.
+            let entry = |list: &[PostalAddress], key: &str| list.iter().find(|a| a.key == key).map(PostalAddress::text);
+            for a in self.addresses.iter_mut().filter(|a| !a.key.is_empty()) {
+                if entry(&opened, &a.key).is_none() || entry(&opened, &a.key) != entry(&contact.addresses, &a.key) {
+                    *a = a.text();
+                }
+            }
+            // Came there: as many join as weren't put here too, those whose entry no row is.
+            let mut came = Vec::new();
+            for t in &texts {
+                let (o, c, f) = counts(&self.addresses, t);
+                let held = |a: &PostalAddress| !a.key.is_empty() && self.addresses.iter().any(|r| r.key == a.key);
+                let new = theirs.iter().filter(|a| a.text() == *t && !held(a)).take(c.saturating_sub(o).min(c.saturating_sub(f)));
+                came.extend(new.map(|a| (*a).clone()));
+            }
+            self.addresses.extend(came);
+            // One that says just what one of the contact's does, the only one of its kind on both
+            // sides, is that one: it takes which entry it is.
+            let rows: Vec<PostalAddress> = self.addresses.iter().map(PostalAddress::text).collect();
+            let held: Vec<String> = self.addresses.iter().map(|a| a.key.clone()).filter(|k| !k.is_empty()).collect();
+            for a in self.addresses.iter_mut().filter(|a| a.key.is_empty()) {
+                let same: Vec<&PostalAddress> = contact.addresses.iter().filter(|c| c.text() == a.text()).collect();
+                if let [one] = same.as_slice()
+                    && !one.key.is_empty()
+                    && !held.contains(&one.key)
+                    && rows.iter().filter(|r| **r == a.text()).count() == 1
+                {
+                    *a = (*one).clone();
+                }
+            }
+            // (Followed once: should the save fail, one deleted here before the next stays deleted.)
+            let now: Vec<_> = contact.addresses.iter().filter(|a| !a.is_empty()).collect();
+            self.baseline.insert("addresses".into(), json!(now));
         }
 
         /// The command OK runs, with its params: the fields that were filled in for a new
@@ -4063,22 +4189,7 @@ mod contact {
                 });
                 labeled_rows(ui, &mut pass, tl!("E-mail"), "email", &mut self.emails, &EMAIL_LABELS, tl!("Add another e-mail address"));
                 labeled_rows(ui, &mut pass, tl!("Phone"), "phone", &mut self.phones, &PHONE_LABELS, tl!("Add another phone number"));
-                row(ui, tl!("Address"), |ui| label_combo(ui, "address_label", &mut self.address.label, &ADDRESS_LABELS));
-                tall_row(ui, tl!("Street"), |ui| {
-                    multiline(ui, "street", &mut self.address.street, 2);
-                });
-                row(ui, tl!("City"), |ui| {
-                    pass.text(ui, "city", &mut self.address.city, f32::INFINITY, "");
-                });
-                row(ui, tl!("State or region"), |ui| {
-                    pass.text(ui, "region", &mut self.address.region, f32::INFINITY, "");
-                });
-                row(ui, tl!("Postal code"), |ui| {
-                    pass.text(ui, "postal", &mut self.address.postal_code, 140.0, "");
-                });
-                row(ui, tl!("Country"), |ui| {
-                    pass.text(ui, "country", &mut self.address.country, f32::INFINITY, "");
-                });
+                address_rows(ui, &mut pass, &mut self.addresses);
                 row(ui, tl!("Website"), |ui| {
                     pass.text(ui, "website", &mut self.website, f32::INFINITY, "");
                 });
@@ -4134,6 +4245,7 @@ mod contact {
                     }
                 };
             } else if clicked.ok || (pass.submit && ready) {
+                self.follow_addresses(&app.session);
                 Some(self.command())
             } else {
                 None

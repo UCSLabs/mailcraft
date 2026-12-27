@@ -182,6 +182,52 @@ fn a_folder_with_unread_mail_has_its_name_in_bold() {
     assert_eq!(name_font(Count::of(FolderKind::Junk, 28, 5), true), strong);
 }
 
+/// The texts the folder pane paints, one frame of it.
+fn painted_texts(app: &mut MailApp) -> Vec<String> {
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| folder_pane(app, ui));
+    out.textures_delta.clear();
+    out.shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Text(t) => Some(t.galley.text().to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// #2932: Junk Email's pill is what it holds, drawn in square brackets, so it is never taken for
+/// unread mail: Mark All as Read leaves it as it was, while the Inbox's unread number is drawn
+/// alone and goes when its mail is read.
+#[test]
+fn junk_emails_total_is_drawn_in_brackets_and_stays_after_mark_all_as_read() {
+    let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
+    app.autosave = false;
+    let mb = &app.session.mailbox;
+    let account = mb.accounts.first().unwrap().id;
+    let junk = mb.folder_of_kind(account, FolderKind::Junk).unwrap();
+    let inbox = mb.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let held = mb.count(junk);
+    assert!(held > 0 && mb.unread_count(junk) > 0, "the sample's Junk Email holds unread mail");
+    let unread = mb.unread_count(inbox);
+    assert!(unread > 0);
+    let shown = |texts: &[String], text: &str| texts.iter().filter(|t| *t == text).count();
+    let texts = painted_texts(&mut app);
+    assert!(shown(&texts, &format!("[{held}]")) > 0, "{texts:?}");
+    let before = shown(&texts, &unread.to_string());
+    assert!(before > 0, "{texts:?}");
+
+    for folder in [junk, inbox] {
+        app.execute("mail.markAllRead", serde_json::json!({"folder": folder})).unwrap();
+    }
+    assert_eq!(app.session.mailbox.unread_count(junk), 0);
+    let texts = painted_texts(&mut app);
+    assert!(shown(&texts, &format!("[{held}]")) > 0, "Junk Email still holds {held}: {texts:?}");
+    // (The Inbox is a row under Favorites too: its number goes from both.)
+    assert!(shown(&texts, &unread.to_string()) < before, "the Inbox's unread number is gone: {texts:?}");
+}
+
 pub(crate) fn window() -> egui_kittest::Harness<'static, MailApp> {
     let mut app = MailApp::new(Session::at(mailcraft_engine::sample::mailbox(NOW, 0), NOW, 0), Services::default());
     app.autosave = false;
@@ -827,6 +873,10 @@ fn a_folded_folder_shows_the_unread_mail_under_it() {
     assert_eq!(shown(&[coding, git], coding), Count::Unread(4));
     assert_eq!((shown(&[git], coding), shown(&[git], git)), (Count::Unread(1), Count::Unread(3)));
     assert_eq!(shown(&[quiet], quiet), Count::Nothing, "nothing under it is unread");
+    // Under a folder of another account, as a damaged file may say, it is not counted.
+    let mut damaged = mb.clone();
+    damaged.folder_mut(git).unwrap().account = account + 1_000;
+    assert_eq!(unread_under_folded(&damaged, &counts, &[coding]).get(&coding), None);
     assert_eq!(Count::Nothing.with_hidden(FolderKind::Deleted, 7), Count::Unread(7));
     // Where a total is shown, no unread mail under it is, whether the folder is empty or not.
     assert_eq!(Count::of(FolderKind::Junk, 3, 0).with_hidden(FolderKind::Junk, 7), Count::Total(3));

@@ -327,3 +327,38 @@ fn a_forward_s_picture_the_text_can_t_take_goes_as_an_ordinary_file() {
     let sent_big = m.attachments.iter().find(|a| a.name == "big.png");
     assert!(sent_big.is_some_and(|a| !a.inline), "{:?}", names(&m.attachments));
 }
+
+/// Where the first table of the message being written stands, in characters.
+fn first_table(s: &Session) -> usize {
+    let text = compose(s).body.text();
+    let mut at = 0;
+    for (i, p) in text.paragraphs().iter().enumerate() {
+        if i > 0 {
+            at += 1;
+        }
+        for run in &p.runs {
+            if run.table.is_some() {
+                return at;
+            }
+            at += run.text.chars().count();
+        }
+    }
+    panic!("no table in {}", compose(s).body.plain());
+}
+
+#[test]
+fn a_cell_of_a_table_in_an_edited_original_takes_new_text() {
+    let mut s = session();
+    let html = "<html><body><p>Times</p><table border=\"1\"><tr><td>Mon</td><td>closed</td></tr>\
+<tr><td>Tue</td><td>9-17</td></tr></table></body></html>";
+    let id = thread(&mut s, html, Vec::new());
+    run(&mut s, "mail.reply", json!({"id": id}));
+    run(&mut s, "compose.editQuote", json!({}));
+    let at = first_table(&s);
+    run(&mut s, "compose.setTableCell", json!({"at": at, "row": 0, "cell": 1, "text": "open 9-12"}));
+    let table = compose(&s).body.text().table_at(at).cloned().unwrap();
+    assert_eq!(table.cell_text(0, 1).unwrap(), "open 9-12");
+    assert_eq!(table.cell_text(1, 1).unwrap(), "9-17", "the other cells are as they were");
+    run(&mut s, "compose.undo", json!({}));
+    assert_eq!(compose(&s).body.text().table_at(at).unwrap().cell_text(0, 1).unwrap(), "closed");
+}

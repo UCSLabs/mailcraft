@@ -186,6 +186,9 @@ pub struct State {
     /// Every sync state carries this: raising it makes the server not know any it gave before
     /// (`ErrorInvalidSyncStateData`).
     pub epoch: u32,
+    /// Every answer to a synchronisation gives a sync state that was never given before, also when
+    /// nothing changed, as Exchange 2019 does; the older ones are still answered.
+    pub fresh_states: bool,
     /// The server doesn't know the properties `item:Preview` and `item:Flag`
     /// (`ErrorInvalidPropertyRequest`).
     pub lacks_preview: bool,
@@ -342,6 +345,7 @@ impl Default for State {
             folder_log: Vec::new(),
             item_log: Vec::new(),
             epoch: 0,
+            fresh_states: false,
             lacks_preview: false,
             lacks_conversation: false,
             busy_get_item: false,
