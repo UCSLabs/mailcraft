@@ -3815,16 +3815,18 @@ fn a_stop_in_the_public_hierarchy_leaves_the_calendar_inventory_whole() {
     assert!(list.complete, "the stop after them leaves their inventory whole: {list:?}");
 }
 
-/// The stand-in's own mailbox, but the first read of a calendar's events turns the sign-in down:
-/// the run stops part way through the calendars.
+/// The stand-in's own mailbox, but the first read of a calendar's events turns the sign-in down,
+/// or already the question where the calendar is at: the run stops part way through the calendars.
 struct StopsInTheCalendars {
     standin: StandIn,
+    asking: bool,
 }
 
 impl HttpExchange for StopsInTheCalendars {
     async fn exchange(&self, request: &HttpRequest) -> Result<HttpResponse, TransportError> {
         let body = String::from_utf8_lossy(request.body()).into_owned();
-        if body.contains("<m:FindItem") && body.contains("CalendarView") {
+        let stops = if self.asking { body.contains("<m:SyncFolderItems") } else { body.contains("<m:FindItem") && body.contains("CalendarView") };
+        if stops {
             return Ok(HttpResponse::new(401, Vec::new()));
         }
         self.standin.exchange(request).await
@@ -3835,13 +3837,15 @@ impl HttpExchange for StopsInTheCalendars {
 /// so itself — none is taken for gone (CodeRabbit on #1270).
 #[test]
 fn a_stop_part_way_through_the_calendars_leaves_their_list_incomplete() {
-    let server = StopsInTheCalendars { standin: StandIn::new() };
-    let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
-    let cancel = std::sync::atomic::AtomicBool::new(false);
-    let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request(), &cancel, &mut |_| true)).unwrap();
-    assert!(result.auth_refused, "the calendars stopped the run: {:?}", result.errors);
-    let list = result.calendars.as_ref().expect("what was listed of the calendars is carried");
-    assert!(!list.complete, "a list stopped part way is not whole: {list:?}");
+    for asking in [false, true] {
+        let server = StopsInTheCalendars { standin: StandIn::new(), asking };
+        let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let result = crate::standin::block_on(crate::sync_directory(&client, &server, &request(), &cancel, &mut |_| true)).unwrap();
+        assert!(result.auth_refused, "the calendars stopped the run, asking: {asking}: {:?}", result.errors);
+        let list = result.calendars.as_ref().expect("what was listed of the calendars is carried");
+        assert!(!list.complete, "a list stopped part way is not whole, asking: {asking}: {list:?}");
+    }
 }
 
 /// The public folders' hierarchy turns down a sign-in that the account's own calendars took: the
