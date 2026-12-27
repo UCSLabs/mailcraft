@@ -238,6 +238,8 @@ mod rules_archive_tests;
 #[cfg(test)]
 mod rules_budget_tests;
 #[cfg(test)]
+mod rules_categories_tests;
+#[cfg(test)]
 mod rules_edit_agent_tests;
 #[cfg(test)]
 mod rules_edit_tests;
@@ -289,6 +291,9 @@ mod thread_ids;
 pub mod todo;
 #[cfg(test)]
 mod todo_tests;
+mod unmarked_drafts;
+#[cfg(test)]
+mod unmarked_drafts_tests;
 pub mod unsubscribe;
 #[cfg(test)]
 mod unsubscribe_tests;

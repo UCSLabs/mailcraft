@@ -386,7 +386,8 @@ impl Run<'_> {
     }
 
     /// Note that something went wrong: `what`, and why. A command cut short because the run was
-    /// called off is nothing to tell. Returns whether the connection is still good.
+    /// called off is nothing to tell. Returns whether the connection is still good for more: not
+    /// when it broke, nor when the server takes no more commands for now ([`over_limit`]).
     fn failed(&mut self, what: Text, error: &NetError) -> bool {
         if matches!(error, NetError::Proto(ProtoError::Io(why)) if why.to_string() == transport::STOPPED) {
             self.stopped = true;
@@ -402,7 +403,7 @@ impl Run<'_> {
             }
             self.out.problem(said);
         }
-        !error.is_fatal()
+        !ends_the_run(error)
     }
 }
 
@@ -1965,6 +1966,11 @@ fn header_end(raw: &[u8]) -> Option<usize> {
 /// alone, whose fields are all there.
 fn start_of(imap: &mut Imap<Stream<'_>>, uid: u32) -> Result<Option<Start>, ProtoError> {
     let start = imap.uid_fetch_start(uid, START_BYTES)?;
+    start_from(imap, uid, start)
+}
+
+/// [`start_of`], its first bytes (`start`) here already.
+fn start_from(imap: &mut Imap<Stream<'_>>, uid: u32, start: Option<Fetched>) -> Result<Option<Start>, ProtoError> {
     let cut = start.as_ref().and_then(|f| f.body.as_deref()).is_some_and(|b| b.len() >= START_BYTES as usize && header_end(b).is_none());
     if cut && let Some(header) = imap.uid_fetch_header(uid)? {
         return Ok(Some(Start { fetched: header, header_alone: true }));
@@ -2046,11 +2052,13 @@ impl FolderSync<'_> {
         let selected = match imap.select(&self.mailbox.raw, true) {
             Ok(selected) => selected,
             Err(e) => {
-                // (Refused by the server, not cut off by the network.)
-                if matches!(e, ProtoError::Rejected(_)) {
+                let refused = matches!(e, ProtoError::Rejected(_));
+                let e = NetError::from(e);
+                // (Refused by the server, not cut off by the network, nor for the commands before it.)
+                if refused && !over_limit(&e) {
                     run.out.not_opened.push(self.remote.clone());
                 }
-                return run.failed(said!("Couldn't open \"{name}\"", name), &e.into());
+                return run.failed(said!("Couldn't open \"{name}\"", name), &e);
             }
         };
         // New UIDVALIDITY: the UIDs we hold mean nothing any more, so everything starts over.
@@ -2279,10 +2287,20 @@ impl FolderSync<'_> {
                 let bytes = run.limits.batch_bytes.saturating_sub(waiting).min(run.limits.bytes).min(BATCH_BYTES);
                 let end = total.saturating_sub(at);
                 // Only what comes whole: the group stops above the newest message older than the
-                // mail to keep offline, whose start alone is fetched, on its own (#653).
+                // mail to keep offline, whose start alone is fetched (#653).
                 let start = olds.partition_point(|&i| i < end).checked_sub(1).and_then(|k| olds.get(k)).map_or(0, |i| i + 1);
                 let remainder = wanted.get(start..end).unwrap_or_default();
-                let batch = body_batch(remainder, &sizes, slots, bytes, run.limits.largest);
+                // When this one is such a message itself: the starts of it and of the ones below
+                // it that are too. A command for each was more than some servers answer in a
+                // minute.
+                let batch = if old {
+                    let held = |uid: u32| sizes.get(&uid).copied().unwrap_or(0) <= run.limits.largest && is_old(uid);
+                    // (No more than a device still has room for.)
+                    let slots = slots.min(bytes / START_BYTES as usize).min(usize::try_from(share).unwrap_or(usize::MAX));
+                    wanted.get(..end).unwrap_or_default().iter().rev().copied().take(slots).take_while(|uid| held(*uid)).collect()
+                } else {
+                    body_batch(remainder, &sizes, slots, bytes, run.limits.largest)
+                };
                 if batch.len() >= MIN_BODY_BATCH {
                     if !delta.new.is_empty() {
                         delivered_early += delta.new.len();
@@ -2293,7 +2311,7 @@ impl FolderSync<'_> {
                             break;
                         }
                     }
-                    match self.fetch_batch(imap, run, selected.uid_validity, &batch, bytes) {
+                    match self.fetch_batch(imap, run, selected.uid_validity, &batch, bytes, old) {
                         Ok(fetched) => {
                             if !fetched.is_empty() {
                                 blamed.append(&mut suspects);
@@ -2310,6 +2328,7 @@ impl FolderSync<'_> {
                 }
             }
             let fetched = match buffered.remove(&uid) {
+                Some(fetched) if old => start_from(imap, uid, Some(fetched)),
                 Some(fetched) => Ok(Some(Start { fetched, header_alone: false })),
                 None => {
                     let fetched = if old {
@@ -2356,6 +2375,10 @@ impl FolderSync<'_> {
                 Err(e) => {
                     let e = NetError::from(e);
                     alive = run.failed(said!("Couldn't download a message from \"{name}\"", name), &e);
+                    if over_limit(&e) {
+                        missed = wanted.first().copied();
+                        break;
+                    }
                     missed = Some(uid);
                     if run.cancelled() {
                         continue;
@@ -2568,9 +2591,11 @@ impl FolderSync<'_> {
         }
     }
 
-    /// If a group fetch fails, fall back to individual commands. Only an individual failure
-    /// identifies a message to hold back. On a broken connection the next command needs a fresh
-    /// selection with the same UIDVALIDITY first.
+    /// The messages of a group, whole, or their first [`START_BYTES`] alone (`starts`). If a group
+    /// fetch fails, fall back to individual commands. Only an individual failure identifies a
+    /// message to hold back. On a broken connection the next command needs a fresh selection with
+    /// the same UIDVALIDITY first. A server that has had too many commands ([`over_limit`]) is
+    /// asked nothing more.
     fn fetch_batch<'r>(
         &self,
         imap: &mut Imap<Stream<'r>>,
@@ -2578,8 +2603,10 @@ impl FolderSync<'_> {
         validity: u32,
         uids: &[u32],
         bytes: usize,
+        starts: bool,
     ) -> Result<BTreeMap<u32, Fetched>, NetError> {
-        match imap.uid_fetch_messages(uids, bytes) {
+        let fetched = if starts { imap.uid_fetch_starts(uids, START_BYTES) } else { imap.uid_fetch_messages(uids, bytes) };
+        match fetched {
             Ok(fetched) => {
                 if fetched.len() != uids.len() {
                     run.body_batches = false;
@@ -2589,6 +2616,9 @@ impl FolderSync<'_> {
             Err(error) => {
                 run.body_batches = false;
                 let error = NetError::from(error);
+                if over_limit(&error) {
+                    return Err(error);
+                }
                 if error.is_fatal() {
                     if run.cancelled() {
                         return Err(error);
@@ -2662,7 +2692,7 @@ impl FolderSync<'_> {
                 // connection settles nothing, and the next run tries again.
                 Err(e) => {
                     let e = NetError::from(e);
-                    let fatal = e.is_fatal();
+                    let fatal = ends_the_run(&e);
                     *alive = run.failed(said!("Couldn't download a message from \"{name}\" again", name = shown(&self.remote)), &e);
                     if !fatal && !run.cancelled() {
                         delta.refetch_done.push(uid);
@@ -2684,7 +2714,7 @@ impl FolderSync<'_> {
                 Ok(listed) => there.extend(listed.iter().filter(|m| !has(&m.flags, "\\Deleted") && uids.contains(&m.uid)).map(|m| m.uid)),
                 Err(e) => {
                     let e = NetError::from(e);
-                    if e.is_fatal() {
+                    if ends_the_run(&e) {
                         *alive = run.failed(said!("Couldn't read \"{name}\"", name = shown(&self.remote)), &e);
                     }
                     return silent.to_vec();
@@ -2718,7 +2748,7 @@ impl FolderSync<'_> {
             }
             Err(e) => {
                 let e = NetError::from(e);
-                if e.is_fatal() {
+                if ends_the_run(&e) {
                     *alive = run.failed(said!("Couldn't read \"{name}\"", name = shown(&self.remote)), &e);
                 }
                 (BTreeMap::new(), BTreeMap::new())
@@ -2757,7 +2787,7 @@ impl FolderSync<'_> {
                     }
                     Err(e) => {
                         let e = NetError::from(e);
-                        if e.is_fatal() {
+                        if ends_the_run(&e) {
                             *alive = run.failed(said!("Couldn't read Gmail's categories of \"{name}\"", name = shown(&self.remote)), &e);
                         } else {
                             log::debug!("Gmail's categories weren't read: {e}");
@@ -2781,7 +2811,7 @@ impl FolderSync<'_> {
             Ok(sizes) => sizes.into_iter().collect(),
             Err(e) => {
                 let e = NetError::from(e);
-                if e.is_fatal() {
+                if ends_the_run(&e) {
                     *alive = run.failed(said!("Couldn't read \"{name}\"", name = shown(&self.remote)), &e);
                 }
                 BTreeMap::new()
@@ -2805,6 +2835,18 @@ fn give_mail_piece(run: &mut Run<'_>, imap: &Imap<Stream<'_>>, delta: &mut Folde
     batch.new.sort_by_key(|m| m.uid);
     run.out.folders.push(batch);
     run.hand_over_in(imap, step);
+}
+
+/// Whether nothing more can be asked for in this run: the connection broke, or the server takes no
+/// more commands for now.
+fn ends_the_run(error: &NetError) -> bool {
+    error.is_fatal() || over_limit(error)
+}
+
+/// Whether the server refused a command because this user has sent too many (`LIMIT`, RFC 5530):
+/// it is no message's fault, more commands are refused too, and the next run goes on from there.
+fn over_limit(error: &NetError) -> bool {
+    matches!(error, NetError::Proto(e) if crate::push::refused_with(e, &["LIMIT"]))
 }
 
 /// A single request for such a small group saves little, and retrying an unsupported group would
@@ -2887,8 +2929,13 @@ mod size_tests;
 mod drawn_tests;
 
 #[cfg(test)]
+#[path = "sync_limit_tests.rs"]
+mod limit_tests;
+
+#[cfg(test)]
 #[path = "sync_room_tests.rs"]
 mod room_tests;
+
 #[cfg(test)]
 #[path = "sync_window_tests.rs"]
 mod window_tests;
