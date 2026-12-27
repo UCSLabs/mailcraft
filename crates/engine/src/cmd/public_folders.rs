@@ -361,6 +361,9 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
         // it (#1270 review round 40).)
         let unsent = made_here(mb, account);
         let local_only: Vec<Id> = mb.events.values().filter(|e| mirrors.contains(&e.calendar) && unsent(e)).map(|e| e.id).collect();
+        // (The rows go first: with as many calendars as there may be, that makes the room for one of
+        // the mailbox's own to keep these in (CodeRabbit on #3184).)
+        mb.calendars.retain(|c| !is_mirror(c));
         let home = match mb.default_calendar() {
             Some(home) => Some(home),
             None if !local_only.is_empty() => {
@@ -405,7 +408,6 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
         for event in &doomed {
             let _ = mb.remove_event(*event);
         }
-        mb.calendars.retain(|c| !is_mirror(c));
         // (The waiting changes go with their events, deletions excepted — as the plain forgetting
         // does: a deletion is of an event that went before, and a change naming an appointment of
         // the surviving row can't be told from its own and stays. One exception is told apart by

@@ -7208,10 +7208,11 @@ fn closing_a_mirror_keeps_another_accounts_unsent_appointment() {
 }
 
 /// Nor does it go into one whose number a copy of a calendar on the web, or another server's
-/// calendar, has too: it would go when that is next read (CodeRabbit on #3184).
+/// calendar, has too: it would go when that is next read. The closing one makes the room when there
+/// are as many calendars as there may be (CodeRabbit on #3184).
 #[test]
 fn an_appointment_kept_from_a_closing_folder_keeps_off_any_shared_number() {
-    for web in [true, false] {
+    for (web, full) in [(true, false), (false, false), (true, true), (false, true)] {
         let (mut s, account) = session();
         let folder = PublicFolder { id: "pf-a".into(), name: "Team".into(), kind: PublicFolderKind::Calendar };
         s.mailbox.account_mut(account).unwrap().opened_public.push(folder);
@@ -7223,11 +7224,20 @@ fn an_appointment_kept_from_a_closing_folder_keeps_off_any_shared_number() {
         let mirror =
             Calendar { id: 46, group: mailcraft_model::PUBLIC_GROUP.into(), rights: Rights::Read, origin: origin("pf-a"), ..Default::default() };
         s.mailbox.calendars = vec![Calendar { id: 47, name: "Mine".into(), ..Default::default() }, other, mirror];
+        if full {
+            let more = (3..crate::cmd::remote::MAX_CALENDARS).map(|n| Calendar {
+                id: 1_000 + n as u64,
+                origin: origin(&format!("own-{n}")),
+                ..Default::default()
+            });
+            s.mailbox.calendars.extend(more);
+        }
         let kept = s.mailbox.add_event(mailcraft_model::Event { calendar: 46, title: "Dentist".into(), ..Default::default() }).unwrap();
         s.run("publicFolders.close", &json!({"account": account, "id": "pf-a"})).unwrap();
         let kept = s.mailbox.event(kept).expect("the appointment stands").calendar;
-        assert_ne!(kept, 47, "web: {web}");
-        assert!(s.mailbox.calendar(kept).is_some_and(|c| c.origin.is_local() && !c.is_subscribed()), "web: {web}");
+        assert_ne!(kept, 47, "web: {web}, full: {full}");
+        assert!(s.mailbox.calendar(kept).is_some_and(|c| c.origin.is_local() && !c.is_subscribed()), "web: {web}, full: {full}");
+        assert!(s.mailbox.calendars.len() <= crate::cmd::remote::MAX_CALENDARS);
     }
 }
 
