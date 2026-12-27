@@ -305,16 +305,17 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
     // mirror that closes: the server never named them and can't bring them back. They go to a
     // calendar of the mailbox's own, and the close waits until one can hold them: an existing
     // one, or room to make one where the rows closing here free it (#1270 review round 40).)
-    let closed: Vec<Id> = mb
-        .calendars
-        .iter()
-        .filter(|c| c.origin.account == account && c.origin.id == id && mailcraft_model::is_public_group(&c.group))
-        .map(|c| c.id)
-        .collect();
+    // (One whose number a subscription has too is none that can: its next read would take them
+    // along, CodeRabbit on #3184.)
+    let closes = |c: &Calendar| c.origin.account == account && c.origin.id == id && mailcraft_model::is_public_group(&c.group);
+    let closed: Vec<Id> = mb.calendars.iter().filter(|c| closes(c)).map(|c| c.id).collect();
     let closed_rows: std::collections::HashSet<Id> = closed.iter().copied().collect();
     let unsent = made_here(mb, account);
     let local_needs_home = mb.events.values().any(|e| closed_rows.contains(&e.calendar) && unsent(e));
-    if local_needs_home && mb.default_calendar().is_none() && mb.calendars.len().saturating_sub(closed.len()) >= super::remote::MAX_CALENDARS {
+    if local_needs_home
+        && super::remote::own_alone_without(mb, closes).is_none()
+        && mb.calendars.len().saturating_sub(closed.len()) >= super::remote::MAX_CALENDARS
+    {
         return Err(fail(
             "This public folder holds appointments this mailbox made itself, and there is no room for a calendar of the mailbox's own to keep them: remove a calendar first.",
         ));
@@ -354,6 +355,21 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
             })
             .map(|c| c.id)
             .collect();
+        // (Where an ordinary calendar stays under that number too, a copy may be its own: one naming
+        // the account beside the account's, one naming none beside the mailbox's as well
+        // (CodeRabbit on #3184).)
+        let ordinary: std::collections::HashSet<(Id, Id)> = mb
+            .calendars
+            .iter()
+            .filter(|c| !is_mirror(c) && !(c.origin.account == account && c.group == mailcraft_model::PUBLIC_GROUP))
+            .map(|c| (c.id, c.origin.account))
+            .collect();
+        let of_books = |e: &mailcraft_model::Event| {
+            shared_book.contains(&e.calendar)
+                && (e.origin.account == 0 || e.origin.account == account)
+                && !ordinary.contains(&(e.calendar, account))
+                && !ordinary.contains(&(e.calendar, e.origin.account))
+        };
         // (The mailbox's own appointments leave every number the closed pick stands under, not
         // only the numbers an open pick shares: the server never named them and can't bring one
         // back. Where the mailbox has no calendar of its own, one is made here — the refusal
@@ -399,9 +415,7 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
             .filter(|e| {
                 mirrors.contains(&e.calendar)
                     && !rehomed.contains(&e.id)
-                    && (!surviving.contains(&e.calendar)
-                        || (!claimed_same.contains(&e.calendar) && e.origin.account == account)
-                        || (shared_book.contains(&e.calendar) && (e.origin.account == 0 || e.origin.account == account)))
+                    && (!surviving.contains(&e.calendar) || (!claimed_same.contains(&e.calendar) && e.origin.account == account) || of_books(e))
             })
             .map(|e| e.id)
             .collect();
@@ -418,7 +432,9 @@ pub(crate) fn forget(mb: &mut Mailbox, account: Id, id: &str) -> Result<(usize, 
         let gone: std::collections::HashSet<Id> = doomed.iter().copied().collect();
         let survivors: std::collections::HashSet<(Id, Id)> = mb.calendars.iter().map(|c| (c.id, c.origin.account)).collect();
         mb.event_changes.retain(|change| {
+            // (Another account's is that account's, CodeRabbit on #3184.)
             let mirror_own = change.kind == mailcraft_model::remote::EventChangeKind::Delete
+                && change.account == account
                 && change.base.as_deref().is_some_and(|b| {
                     mirrors.contains(&b.calendar)
                         && (b.origin.account == 0 || b.origin.account == change.account)
@@ -675,6 +691,7 @@ pub(crate) fn after_run(s: &mut Session, result: &mailcraft_model::sync::EwsDire
         }
     }
     let opened: Vec<String> = s.mailbox.account(account).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();
+    let mut shown = false;
     for calendar in &mut s.mailbox.calendars {
         // (The public folder's calendar only: one of the account's own that happens to go by the
         // same id is shown as it came.)
@@ -683,8 +700,13 @@ pub(crate) fn after_run(s: &mut Session, result: &mailcraft_model::sync::EwsDire
             && opened.contains(&calendar.origin.id)
             && !before.contains(&calendar.id)
         {
+            shown |= !calendar.visible;
             calendar.visible = true;
         }
+    }
+    // (The run says it changed the mailbox only for what it read, #3027.)
+    if shown {
+        s.mailbox_changed();
     }
 }
 

@@ -32,6 +32,15 @@ pub const MAX_CONTACT_CHANGES: usize = 5_000;
 pub const MAX_CONTACT_OPS: usize = 50;
 /// Longest delta position kept of a folder (a server's link or token).
 pub const MAX_DELTA: usize = 4_096;
+/// What reads an Exchange server's contacts, as a number kept with what it read
+/// ([`ContactFolder::read_as`]): one more whenever a contact read again could come out otherwise
+/// (another field asked for or read, a fault in reading or merging one put right), so that each
+/// folder is read again by the version that has it, though nothing in the folder changed.
+pub const EWS_CONTACT_READER: u32 = 1;
+/// How long a contacts folder of an Exchange server counts as read while its server says nothing
+/// in it changed (seconds): a day, as its calendars do. Whatever a position misses is put right
+/// by then, for one whole read a day.
+pub const EWS_CONTACTS_STAND: i64 = 86_400;
 /// The wait after the first failure in a row, and the longest (seconds).
 pub const FIRST_WAIT: i64 = 30;
 pub const LONGEST_WAIT: i64 = 900;
@@ -108,6 +117,13 @@ pub struct ContactFolder {
     /// (#1270 review round 37).
     #[serde(skip_serializing_if = "is_zero_u64")]
     pub confirm_cursor: u64,
+    /// What read the contacts up to `delta` ([`EWS_CONTACT_READER`]), and when it read them all
+    /// (Unix seconds): of an Exchange server account's folder alone, which isn't read again while
+    /// its server says nothing in it changed. 0 in a file from before they were kept.
+    #[serde(skip_serializing_if = "is_no_reader")]
+    pub read_as: u32,
+    #[serde(skip_serializing_if = "is_no_time")]
+    pub read_at: i64,
 }
 
 fn is_zero_u64(value: &u64) -> bool {
@@ -120,6 +136,14 @@ pub fn folder_cap(owner: &FolderOwner) -> usize {
     if *owner == FolderOwner::Public { crate::MAX_PUBLIC_FOLDERS } else { MAX_CONTACT_FOLDERS }
 }
 
+fn is_no_reader(reader: &u32) -> bool {
+    *reader == 0
+}
+
+fn is_no_time(at: &i64) -> bool {
+    *at == 0
+}
+
 /// The name a main contacts folder is given until its server says another.
 pub const MAIN_FOLDER_NAME: &str = "Contacts";
 
@@ -127,6 +151,13 @@ impl ContactFolder {
     /// The account's own main contacts folder, before a server has named it.
     pub fn main(account: Id) -> ContactFolder {
         ContactFolder { account, name: MAIN_FOLDER_NAME.into(), writable: true, ..Default::default() }
+    }
+
+    /// Whether what was read of it from an Exchange server still stands at `now`, should nothing
+    /// in it have changed since `delta`: read by this version's reader, less than
+    /// [`EWS_CONTACTS_STAND`] ago (and not later than now, by a clock put back).
+    pub fn read_stands(&self, now: i64) -> bool {
+        !self.delta.is_empty() && self.read_as == EWS_CONTACT_READER && (0..EWS_CONTACTS_STAND).contains(&now.saturating_sub(self.read_at))
     }
 
     /// It is the main contacts folder of its owner.

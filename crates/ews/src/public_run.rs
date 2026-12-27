@@ -354,6 +354,7 @@ impl<E: HttpExchange> Run<'_, E> {
     ) -> Result<(), Asked> {
         let noted = self.exchange.sign_in_noted();
         let own_well = out.errors.is_empty();
+        out.own_whole = own_well;
         let read = self.public_parts(request, out, events, contacts, unlisted_own).await;
         self.route = None;
         self.routes.clear();

@@ -1562,10 +1562,16 @@ pub(crate) fn give_up_calendar(mailbox: &mut Mailbox, calendar: Id) {
 /// The first calendar that is this computer's alone: no server keeps it, it is no copy of one on
 /// the web, and none that is has its number too, as a damaged file can leave it. In such a one an
 /// event would be held for the server's, or go when the copy is next read (#3184 review).
-fn own_alone(mailbox: &Mailbox) -> Option<Id> {
+pub(crate) fn own_alone(mailbox: &Mailbox) -> Option<Id> {
+    own_alone_without(mailbox, |_| false)
+}
+
+/// [`own_alone`] once the rows `going` have gone.
+pub(crate) fn own_alone_without(mailbox: &Mailbox, going: impl Fn(&Calendar) -> bool) -> Option<Id> {
     let own = |c: &Calendar| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed();
-    let others: HashSet<Id> = mailbox.calendars.iter().filter(|c| !own(c)).map(|c| c.id).collect();
-    mailbox.calendars.iter().find(|c| own(c) && !others.contains(&c.id)).map(|c| c.id)
+    let rows = || mailbox.calendars.iter().filter(|c| !going(c));
+    let others: HashSet<Id> = rows().filter(|c| !own(c)).map(|c| c.id).collect();
+    rows().find(|c| own(c) && !others.contains(&c.id)).map(|c| c.id)
 }
 
 /// Take an event that can't be on a server out of the server's calendar and keep it in one of
@@ -3202,8 +3208,8 @@ pub const LOCAL_CALENDAR: &str = "On this computer";
 /// that can't is given a calendar of its own when it is made); when it holds events it stays,
 /// under a name that says where it lives. A calendar the owner made, under a name of the
 /// owner's, is left alone. And a server's calendar that was named after its account, as it once
-/// was, is called what the server calls it.
-fn settle_calendars(mailbox: &mut Mailbox) {
+/// was, is called what the server calls it. Whether any of that changed the mailbox.
+fn settle_calendars(mailbox: &mut Mailbox) -> bool {
     let server_kept = |mailbox: &Mailbox, calendar: &Calendar| keeper(mailbox, &calendar.origin).is_some();
     // (A JMAP account's calendars, #1072, and those of a calendar server, #209, are only read: new
     // events still go to the mailbox's own, which stays as it is beside them.)
@@ -3211,9 +3217,10 @@ fn settle_calendars(mailbox: &mut Mailbox) {
         keeper(mailbox, &calendar.origin).is_some_and(|a| a.kind != mailcraft_model::AccountKind::Jmap) && !from_dav(mailbox, calendar)
     };
     if !mailbox.calendars.iter().any(|calendar| takes_events(mailbox, calendar)) {
-        return;
+        return false;
     }
-    rehome_strays(mailbox);
+    let rehomed = rehome_strays(mailbox);
+    let listed: Vec<(Id, String)> = mailbox.calendars.iter().map(|calendar| (calendar.id, calendar.name.clone())).collect();
     let renamed: Vec<Id> = mailbox
         .calendars
         .iter()
@@ -3237,12 +3244,14 @@ fn settle_calendars(mailbox: &mut Mailbox) {
         }
     }
     mailbox.calendars.retain(|calendar| !(own.contains(&calendar.id) && !in_use.contains(&calendar.id)));
+    rehomed || mailbox.calendars.len() != listed.len() || mailbox.calendars.iter().zip(&listed).any(|(now, was)| now.name != was.1)
 }
 
 /// An event of the owner's own in a calendar that a server keeps (an `.ics` file put one there
 /// before #1050) is on that server nowhere, and nothing would ever send it: it goes to a calendar
 /// on this computer, which says where it is and offers to move it to the account's calendar.
-fn rehome_strays(mailbox: &mut Mailbox) {
+/// Whether there were any to move.
+fn rehome_strays(mailbox: &mut Mailbox) -> bool {
     let served = |mailbox: &Mailbox, calendar: Id| row_of(mailbox, calendar, 0).is_some_and(|c| keeper(mailbox, &c.origin).is_some());
     // What is on its way to a server is never a stray: one made or moved into a server's
     // calendar has that account in its origin from then on ([`note_created`], [`note_moved`]),
@@ -3251,7 +3260,7 @@ fn rehome_strays(mailbox: &mut Mailbox) {
     let stray = |e: &Event| e.origin.is_local() && !waiting.contains(&e.id) && served(mailbox, e.calendar);
     let strays: Vec<Id> = mailbox.events.values().filter(|e| stray(e)).map(|e| e.id).take(MAX_STRAYS).collect();
     if strays.is_empty() {
-        return;
+        return false;
     }
     // (One that is shown, when there is one: what was in view stays in view.)
     let own = || mailbox.calendars.iter().filter(|c| keeper(mailbox, &c.origin).is_none() && !c.is_subscribed());
@@ -3262,13 +3271,14 @@ fn rehome_strays(mailbox: &mut Mailbox) {
             mailbox.calendars.push(Calendar { id, name: LOCAL_CALENDAR.into(), color, visible: true, ..Default::default() });
             id
         }
-        None => return,
+        None => return false,
     };
     for id in strays {
         if let Ok(event) = mailbox.event_mut(id) {
             event.calendar = home;
         }
     }
+    true
 }
 
 /// Most events [`rehome_strays`] moves in one go (the rest at the next download).
@@ -4096,13 +4106,9 @@ pub fn merge_events(mailbox: &mut Mailbox, download: &EventsDownload, offset_at:
     merged.unverified = mailbox.event_checks.iter().filter(|check| check.account == account).count();
     merged.checked = mailbox.event_checks != before_checks;
     // And beside the server's calendar, the mailbox's own says where it lives, or goes.
-    let listed: Vec<(Id, String)> = mailbox.calendars.iter().map(|calendar| (calendar.id, calendar.name.clone())).collect();
     // (A public folder's events say nothing of the mailbox's own calendars, whether or not the
     // download names the group.)
-    if !public_row {
-        settle_calendars(mailbox);
-    }
-    merged.settled |= mailbox.calendars.len() != listed.len() || mailbox.calendars.iter().zip(&listed).any(|(now, was)| now.name != was.1);
+    merged.settled |= !public_row && settle_calendars(mailbox);
     Ok(merged)
 }
 
@@ -4220,6 +4226,10 @@ pub fn take_in_events(s: &mut Session, download: &EventsDownload) -> Result<Merg
     let calendar = download.calendar.trim();
     let here = |id: &str| s.mailbox.calendars.iter().any(|c| c.origin.account == download.account && c.origin.id.eq_ignore_ascii_case(id));
     if calendar.starts_with(mailcraft_model::remote::OPENED_PREFIX) && !here(calendar) {
+        return Ok(Merged::default());
+    }
+    // Nothing in it changed since it was last read whole: nothing here changes either (#2594).
+    if download.unchanged {
         return Ok(Merged::default());
     }
     let (offset_at, now) = (offset_of(s), s.now());
@@ -4651,9 +4661,7 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
         dropped.extend(tidy_changes(mailbox));
     }
     // (A list of public calendars alone says nothing of the others: none of them is tidied away.)
-    if !no_main {
-        settle_calendars(mailbox);
-    }
+    let settled = !no_main && settle_calendars(mailbox);
     let before = s.mailbox.account(account).map(|a| a.opened_calendars.clone());
     // A Microsoft 365 group opened by its address (#2353): its id is kept with the address, and
     // its calendar is read at the group from now on, without asking at the address again.
@@ -4668,7 +4676,7 @@ pub fn apply_calendars(s: &mut Session, download: &CalendarsDownload) -> CmdResu
     }
     let about_opened = super::calendar_opened::after_list(s, account, &download.refused);
     let changed_list = s.mailbox.account(account).map(|a| a.opened_calendars.clone()) != before;
-    if added + updated + gone.len() + retired > 0 || changed_list {
+    if added + updated + gone.len() + retired > 0 || changed_list || settled {
         s.mailbox_changed();
     }
     Ok(json!({
@@ -4907,6 +4915,9 @@ fn apply_categories_command(s: &mut Session, v: &Value) -> CmdResult {
 fn forget_command(s: &mut Session, v: &Value) -> CmdResult {
     let account = p::req_id(v, "account")?;
     let gone = forget(s, account)?;
+    // Nor are an Exchange server's calendars read from where they were read up to: a server that
+    // says nothing changed would bring none of them back (#3027 review).
+    s.ews_calendar_states.remove(&account);
     // Its calendar server's calendars went too (#209): they are read from the start again, not from
     // where the last read stopped, which would bring only what changed since.
     if let Some(server) = s.mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()) {

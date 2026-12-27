@@ -29,6 +29,7 @@ use mailcraft_model::remote::{
     CalendarsDownload, ContactsDownload, EventChangeKind, EventOp, EventOutcome, EventResult, EventsDownload, EventsUploaded, RemoteCalendar,
     RemoteContact, RemoteEvent, RemoteEventKind,
 };
+use mailcraft_model::sync::EwsFolderState;
 
 use crate::client::Client;
 use crate::directory::{self, Answer};
@@ -150,6 +151,8 @@ pub(crate) struct Pending {
     whole: bool,
     /// [`BookRead::read`].
     read: bool,
+    /// Where the book was at on the server before it was read: its position once it is whole.
+    delta: String,
 }
 
 /// What a book's confirmation brought.
@@ -173,8 +176,9 @@ impl Confirmed {
 
     /// Take the confirmation into the book's download: its copies and removals ride in the book
     /// (an id already said gone is said once), its window's head moves on, and the book is whole
-    /// when the read was and every candidate was answered.
-    fn apply_to(self, download: &mut ContactsDownload, whole_before: bool) {
+    /// when the read was and every candidate was answered: only then it is at `delta`, where the
+    /// server had it before the read.
+    fn apply_to(self, download: &mut ContactsDownload, whole_before: bool, delta: String) {
         download.contacts.extend(self.contacts);
         for id in self.gone {
             if !download.gone.iter().any(|said| said == &id) {
@@ -183,7 +187,18 @@ impl Confirmed {
         }
         download.confirm_walked = self.walked;
         download.complete = whole_before && self.settled;
+        if download.complete {
+            download.delta = delta;
+        }
     }
+}
+
+/// What a folder's changes came to ([`Run::changes_since`]): the state gone through to, whether
+/// anything had changed, and whether that is where the folder is at now.
+struct Since {
+    state: String,
+    changed: bool,
+    reached: bool,
 }
 
 /// What a run still has room for, spent as contacts come in.
@@ -611,6 +626,53 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok(())
     }
 
+    /// Whether anything in `folder` changed since `state` (empty: from its start, when what it
+    /// says of changes means nothing), and the state it is at now: every page of its changes is
+    /// gone through, by their ids alone (#2594). An error when that can't be told.
+    async fn changes_since(&mut self, folder: &str, state: &str) -> Result<Since, Asked> {
+        let (mut state, mut changed) = (state.to_owned(), false);
+        for _ in 0..MAX_PAGES {
+            let op = directory::ChangesSince::new(folder, &state);
+            let page = self.ask(&op.element(), &|reply| op.answer(reply)).await?;
+            changed |= page.changes > 0;
+            if page.state.len() > mailcraft_model::sync::MAX_EWS_STATE {
+                break;
+            }
+            state = page.state;
+            if page.last {
+                return Ok(Since { state, changed, reached: true });
+            }
+        }
+        // (More pages than are gone through at once, or a state too long to keep: where it is at
+        // isn't known, only how far it was gone through.)
+        Ok(Since { state, changed, reached: false })
+    }
+
+    /// Where the calendar or contacts folder `folder`, which its download names `name`, is at on
+    /// the server, and whether anything in it changed: since `kept`, where it was read up to, when
+    /// it is given. Without that it is read whatever changed, and only where it is at is wanted:
+    /// asked from its place in `places`, where a run was told it was before, not by going through
+    /// everything in it from the start each time (#3027 review). Where it is now goes into `now`
+    /// for the next run. `None` when the server can't say.
+    async fn where_at(
+        &mut self,
+        folder: &str,
+        name: &str,
+        kept: Option<&str>,
+        places: &[EwsFolderState],
+        now: &mut Vec<EwsFolderState>,
+    ) -> Result<Option<(String, bool)>, Asked> {
+        let place = places.iter().find(|place| place.folder == name).map_or("", |place| place.state.as_str());
+        let (state, found) = match self.changes_since(folder, kept.unwrap_or(place)).await {
+            Ok(since) => (since.state.clone(), since.reached.then_some((since.state, since.changed))),
+            Err(Asked::Stop(stop)) => return Err(Asked::Stop(stop)),
+            // (One it no longer knows, say: it isn't asked from there again.)
+            Err(_) => (String::new(), None),
+        };
+        now.push(EwsFolderState { folder: name.to_owned(), state });
+        Ok(found)
+    }
+
     /// The folders of one class: the default one (`well_known`) first, then every other folder of
     /// `class` below the top of the mailbox, and whether that list is whole. One in Deleted Items
     /// (a calendar the owner deleted elsewhere goes there, and stays until it is emptied) is not
@@ -771,6 +833,41 @@ impl<E: HttpExchange> Run<'_, E> {
                 list.complete = false;
                 continue;
             }
+            // Where the calendar is at on the server, asked before it is read, so that a change made
+            // while it is read is found by the next run; and when nothing changed since the last
+            // run read it, for a stretch that still stands for this one, it isn't read again
+            // (#2594). A server that can't say reads it whole, as before, with nothing kept.
+            let kept = request.calendar_states.iter().find(|kept| kept.calendar == remote_id && !kept.state.is_empty());
+            let since = kept.map(|kept| kept.state.as_str());
+            let synced = match self.where_at(folder.id.as_str(), &remote_id, since, &request.calendar_places, &mut out.calendar_places).await {
+                Ok(synced) => synced,
+                Err(stop) => {
+                    list.complete = false;
+                    out.calendars = Some(list);
+                    return Err(stop);
+                }
+            };
+            if let (Some(kept), Some((state, false))) = (kept, &synced)
+                && kept.covers(from, to)
+            {
+                out.events.push(EventsDownload {
+                    account: request.account,
+                    email: request.email.clone(),
+                    calendar: remote_id.clone(),
+                    // (As one that is read says it, below.)
+                    group: "My Calendars".to_owned(),
+                    from,
+                    to,
+                    complete: true,
+                    unchanged: true,
+                    ..Default::default()
+                });
+                // (Read for the stretch it was read for: a day on, it is read again. With where it
+                // was asked from, which it stands on, #3027 review.)
+                out.calendar_states.push(mailcraft_model::sync::EwsCalendarState { state: state.clone(), ..kept.clone() });
+                out.calendars_unchanged_since.push(kept.clone());
+                continue;
+            }
             // (Only an ordinary row's ask: a public mirror answering to the same server id
             // keeps its own series, and this read must not ask them against its days (#1270
             // review). The mirror is recognized as the merge recognizes one - a padded label
@@ -790,6 +887,9 @@ impl<E: HttpExchange> Run<'_, E> {
                     *room = trial;
                     download.account = request.account;
                     download.email = request.email.clone();
+                    if let Some((state, _)) = synced.filter(|_| download.complete) {
+                        out.calendar_states.push(mailcraft_model::sync::EwsCalendarState { calendar: remote_id.clone(), state, from, to });
+                    }
                     // (The list above files these calendars' rows under the ordinary group, and
                     // the engine resolves a download by the group it names: an unlabelled one
                     // whose server id also stands under a picked public folder would join the
@@ -920,6 +1020,27 @@ impl<E: HttpExchange> Run<'_, E> {
             out.contacts.push(download);
             return Ok(BookLeft { pending: None, cut: true, short: false });
         }
+        // As a calendar is (#2594): where the folder is at, asked before it is read; and when
+        // nothing in it changed since it was last read, a list that changes nothing here (the
+        // folder's name and rights are still taken from it). It stays at the position it was
+        // asked from, though the server gives a new one with every answer: that is kept in the
+        // mailbox, which would be another, to be saved, after each run that found nothing (#3027
+        // review). (A public folder is read at every run.)
+        let mut position = String::new();
+        if let Some(book) = download.folder.as_ref().filter(|book| book.owner != FolderOwner::Public) {
+            let kept = request.contact_states.iter().find(|kept| kept.folder == book.id && !kept.state.is_empty());
+            let since = kept.map(|kept| kept.state.as_str());
+            let synced = self.where_at(folder.id.as_str(), &book.id, since, &request.contact_places, &mut out.contact_places).await?;
+            if let (Some(kept), Some((_, false))) = (kept, &synced) {
+                // (With the position it was asked from: taken in only while the folder is still
+                // there, #3027 review.)
+                out.contacts_unchanged_since.push(kept.clone());
+                download.delta = kept.state.clone();
+                out.contacts.push(download);
+                return Ok(BookLeft { pending: None, cut: false, short: false });
+            }
+            position = synced.map(|(state, _)| state).unwrap_or_default();
+        }
         download.confirm_from = cursor;
         // (What a stop mid-book leaves behind: the fetches and removal words of this book,
         // published as an incomplete read before the stop goes on (#1270 review round 34).)
@@ -928,7 +1049,12 @@ impl<E: HttpExchange> Run<'_, E> {
             Ok(read) => {
                 // (One with a confirmation to come isn't read through until that is through too.)
                 download.through = read.read && read.pending.is_none();
-                let pending = read.pending.map(|work| (out.contacts.len(), work));
+                // (Where the book is at is kept only with a whole list: one cut short is read
+                // again next time, and one still to be confirmed has it once that settles it.)
+                if read.whole {
+                    download.delta = position.clone();
+                }
+                let pending = read.pending.map(|work| (out.contacts.len(), Pending { delta: position, ..work }));
                 // (A book's own read says whether the book is whole, and the account's inventory
                 // of books says which books there are: a capped inventory withholds the removal of
                 // a book (`contact_listed`), not the deletions of a book that was read to its end
@@ -1001,7 +1127,7 @@ impl<E: HttpExchange> Run<'_, E> {
                 short.insert(at);
             }
             if let Some(download) = out.contacts.get_mut(download_at) {
-                confirmed.apply_to(download, work.whole);
+                confirmed.apply_to(download, work.whole, work.delta);
                 download.through = work.read && stopped.is_none();
             }
             if let Some(stop) = stopped {
@@ -1272,7 +1398,7 @@ impl<E: HttpExchange> Run<'_, E> {
                     // (Nothing left out: the listing settles it. Otherwise the book isn't whole
                     // until its confirmation says so.)
                     if !candidates.is_empty() {
-                        pending = Some(Pending { candidates, cursor, whole, read });
+                        pending = Some(Pending { candidates, cursor, whole, read, delta: String::new() });
                         whole = false;
                     }
                 }
@@ -1365,7 +1491,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let (confirmed, stopped) = self.confirm_part(&work, room, confirm_share).await;
             walked = confirmed.walked;
             let mut download = ContactsDownload { contacts: read.contacts, gone: read.gone, ..Default::default() };
-            confirmed.apply_to(&mut download, work.whole);
+            confirmed.apply_to(&mut download, work.whole, String::new());
             (read.contacts, read.gone, read.whole) = (download.contacts, download.gone, download.complete);
             if let Some(stop) = stopped {
                 *on_stop = Some((read.contacts, read.gone, walked));
@@ -3418,6 +3544,10 @@ mod rules_tests;
 #[cfg(test)]
 #[path = "contact_notes_tests.rs"]
 mod contact_notes_tests;
+
+#[cfg(test)]
+#[path = "directory_changes_tests.rs"]
+mod changes_tests;
 
 #[cfg(test)]
 #[path = "contact_address_tests.rs"]

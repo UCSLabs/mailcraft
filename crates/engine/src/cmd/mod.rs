@@ -196,6 +196,8 @@ mod opened_file_tests;
 mod outgoing_own_sign_in_tests;
 #[cfg(test)]
 mod parts_cut_tests;
+#[cfg(test)]
+mod pasted_look_tests;
 mod pasted_pictures;
 #[cfg(test)]
 mod pasted_pictures_tests;
@@ -817,7 +819,15 @@ pub fn message_json(s: &Session, m: &Message) -> Value {
             m.attachments
                 .iter()
                 .enumerate()
-                .map(|(i, a)| json!({"index": i, "name": a.name, "mime": a.mime, "size": a.size(), "inline": !listed.contains(&i)}))
+                .map(|(i, a)| {
+                    let mut v = json!({"index": i, "name": a.name, "mime": a.mime, "size": a.size(), "inline": !listed.contains(&i)});
+                    // An attached message (#3026) is marked, never opened here: `mail.get` with its
+                    // `index` lists its own files, so a read costs the same however many it carries.
+                    if let (Some(o), true) = (v.as_object_mut(), mail::attached::is_attached_message(a)) {
+                        o.insert("attachedMessage".into(), json!(true));
+                    }
+                    v
+                })
                 .collect(),
         );
         // Parts past what the reader takes of one message (1,000 parts, 20 levels) weren't read:

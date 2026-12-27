@@ -1480,7 +1480,7 @@ fn an_unsettled_confirmation_settles_no_book() {
     assert!(!confirmed.settled && confirmed.contacts.is_empty() && confirmed.gone.is_empty());
     assert_eq!(confirmed.walked, 3, "what it walked stays walked");
     let mut download = ContactsDownload { complete: true, ..Default::default() };
-    confirmed.apply_to(&mut download, true);
+    confirmed.apply_to(&mut download, true, "S1".into());
     assert!(!download.complete, "a read that was whole is not once its confirmation settled nothing");
 }
 
