@@ -16,7 +16,7 @@ pub const THIN_BATCH: u64 = 400;
 pub const DAY_MS: f64 = 86_400_000.0;
 
 /// When mail was last taken back, and for which opening of a mailbox.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Thinning {
     /// [`Session::openings`] when it was last done; `None` before the first.
     opening: Option<u64>,

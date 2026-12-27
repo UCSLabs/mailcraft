@@ -691,6 +691,11 @@ fn a_refused_account_remove_keeps_the_queued_turn() {
         s.mailbox.add_contact(Contact { origin: mailcraft_model::Origin { account, id: "c-1".into(), ..Default::default() }, ..Default::default() });
     s.owner_changing = vec![held];
     s.agent = Some(crate::agent::Class::ALL.to_vec());
+    // (And what a run under way signed in with, before another password was typed.)
+    let round = crate::sync_driver::sign_in::SignInFor::Round;
+    s.sign_in_begins(account, round);
+    s.password_typed(account, false);
     assert!(s.run("account.remove", &json!({"id": account})).is_err(), "the owner's held card refuses the removal");
+    assert!(!s.still_so(account, round, false), "that run's answer is still about the older password");
     assert!(s.driver.round.is_queued(account), "the refused removal leaves the waiting turn: {:?}", s.driver.round.queue);
 }
