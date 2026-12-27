@@ -6542,6 +6542,67 @@ fn a_public_calendar_left_unread_does_not_keep_a_deleted_own_calendar() {
     assert_eq!(said["calendarsTaken"], false, "and it is asked for again");
 }
 
+/// The account's own calendars are kept as read up to where they are though a picked public one
+/// can't be read, or isn't taken in: else one no longer shared would have them all read whole at
+/// every run. A problem of the account's own keeps nothing (#3184 with #3027).
+#[test]
+fn a_public_calendar_left_unread_does_not_have_the_own_ones_read_again() {
+    let state = || mailcraft_model::sync::EwsCalendarState { calendar: String::new(), state: "S1".into(), from: 1, to: 2_000_000_000 };
+    let own = |account| EventsDownload {
+        account,
+        email: "ada@example.org".into(),
+        group: "My Calendars".into(),
+        from: 1,
+        to: 2_000_000_000,
+        complete: true,
+        ..Default::default()
+    };
+    for (case, kept) in [("unread", 1), ("no row", 1), ("own", 0)] {
+        let (mut s, account) = session();
+        s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+            id: "pf-holidays".into(),
+            name: "Team / Holidays".into(),
+            kind: PublicFolderKind::Calendar,
+        });
+        let mut run = EwsDirectoryResult { calendar_states: vec![state()], own_whole: case != "own", ..result(account, None, true) };
+        match case {
+            // (Its events come without the calendar itself.)
+            "no row" => run.calendars.as_mut().unwrap().calendars.retain(|c| c.id != "pf-holidays"),
+            _ => {
+                run.events.clear();
+                run.errors.push("not read".into());
+            }
+        }
+        run.events.push(own(account));
+        crate::cmd::ews_directory::apply_ews_directory(&mut s, &run).unwrap();
+        let next = crate::cmd::ews_directory::ews_directory_request(&s, account, Some(1), Some(2_000_000_000), Part::Whole, false).unwrap();
+        assert_eq!(next.calendar_states.len(), kept, "{case}");
+    }
+}
+
+/// A public calendar is read at every run: one that brought what is here already leaves nothing
+/// to save (#3184 with #3027).
+#[test]
+fn a_public_calendar_read_again_as_it_was_leaves_nothing_to_save() {
+    let (mut s, account) = session();
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder {
+        id: "pf-holidays".into(),
+        name: "Team / Holidays".into(),
+        kind: PublicFolderKind::Calendar,
+    });
+    let mut run = result(account, None, true);
+    run.contacts.clear();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &run).unwrap();
+    assert!(s.dirty, "the first read brought it");
+    s.dirty = false;
+    let before = s.mailbox.clone();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &run).unwrap();
+    assert!(s.mailbox == before && !s.dirty, "the second changed nothing");
+    run.events[0].events[0].title = "Winter break".into();
+    crate::cmd::ews_directory::apply_ews_directory(&mut s, &run).unwrap();
+    assert!(s.dirty && s.mailbox.events.values().any(|e| e.title == "Winter break"), "a change is saved");
+}
+
 /// An own appointment that waits to be deleted says nothing of the public folder's copy of the
 /// same server name: a read of the public calendar brings that copy (#3184 review).
 #[test]

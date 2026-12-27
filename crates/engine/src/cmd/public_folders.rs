@@ -576,6 +576,7 @@ pub(crate) fn after_run(s: &mut Session, result: &mailcraft_model::sync::EwsDire
         }
     }
     let opened: Vec<String> = s.mailbox.account(account).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();
+    let mut shown = false;
     for calendar in &mut s.mailbox.calendars {
         // (The public folder's calendar only: one of the account's own that happens to go by the
         // same id is shown as it came.)
@@ -584,8 +585,13 @@ pub(crate) fn after_run(s: &mut Session, result: &mailcraft_model::sync::EwsDire
             && opened.contains(&calendar.origin.id)
             && !before.contains(&calendar.id)
         {
+            shown |= !calendar.visible;
             calendar.visible = true;
         }
+    }
+    // (The run says it changed the mailbox only for what it read, #3027.)
+    if shown {
+        s.mailbox_changed();
     }
 }
 

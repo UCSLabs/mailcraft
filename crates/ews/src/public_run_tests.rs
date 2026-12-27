@@ -4135,6 +4135,7 @@ fn a_public_calendar_that_refuses_the_sign_in_is_not_the_accounts_refusal() {
     assert!(list.complete, "that list is whole: one of them gone from the server goes here too");
     assert!(result.public_unread, "and the picked ones aren't said to be read");
     assert!(!result.public_only, "nor is a refused sign-in one to try again for other days");
+    assert!(result.own_whole, "the account's own were read all the same");
     assert_eq!(tried.load(std::sync::atomic::Ordering::SeqCst), 1);
     nothing_written(&server.inner);
 }
@@ -4155,7 +4156,7 @@ fn an_own_problem_beside_a_public_one_is_not_the_public_folders_alone() {
         };
         let (result, _) = holidays_run(&server, |_| {});
         assert!(result.public_unread && !result.errors.is_empty(), "{:?}", result.errors);
-        assert_eq!(result.public_only, only, "{:?}", result.errors);
+        assert_eq!((result.public_only, result.own_whole), (only, only), "{:?}", result.errors);
         let (result, _) = holidays_run(&server, |request| request.browse_public = true);
         assert!(!result.public_only && !result.errors.is_empty(), "nor is it said beside a listing");
     }
