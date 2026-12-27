@@ -46,6 +46,11 @@ pub fn message_changes(s: &Session, account: Id, limit: usize) -> (Vec<MessageCh
     // What waits in the Outbox is sent, not moved (R3.4.2).
     let outbox = mb.folder_of_kind(account, FolderKind::Outbox);
     let sent_items = mb.folder_of_kind(account, FolderKind::Sent);
+    // Where each folder's mail goes on the server, worked out once per folder: [`destination`]
+    // finds the folder by a walk over the folders and copies its server id, and this walk asks
+    // it of every message of the account, at each count of what waits to go (#2594).
+    let mut destinations: std::collections::HashMap<Id, Option<(String, Option<Id>)>> = std::collections::HashMap::new();
+    let mut last: Option<(Id, Option<(String, Option<Id>)>)> = None;
     for m in mb.messages.values().filter(|m| m.account == account && Some(m.folder) != outbox) {
         let Some(server) = m.server.as_ref().filter(|server| !server.gone && !server.id.is_empty()) else { continue };
         if let Some(update) = update_of(m, server, today, now) {
@@ -58,8 +63,16 @@ pub fn message_changes(s: &Session, account: Id, limit: usize) -> (Vec<MessageCh
         let filed_by_server = m.sent_here
             && Some(m.folder) == sent_items
             && mb.folder_by_server(account, &server.folder).and_then(|f| mb.folder(f)).is_some_and(|f| f.kind == FolderKind::Drafts);
-        if let Some((to, to_folder)) = destination(mb, account, m.folder).filter(|(to, _)| *to != server.folder && !filed_by_server) {
-            note(&|| Some(MessageChange::Move { message: m.id, id: server.id.clone(), to: to.clone(), to_folder }));
+        // A move refused that couldn't be put back isn't asked again while it lies there (#1928).
+        let refused = server.refused_move == Some(m.folder);
+        // (Mail of one folder mostly comes in a run of ids: the folder before is asked first.)
+        if last.as_ref().is_none_or(|(f, _)| *f != m.folder) {
+            let to = destinations.entry(m.folder).or_insert_with(|| destination(mb, account, m.folder)).clone();
+            last = Some((m.folder, to));
+        }
+        let to = last.as_ref().and_then(|(_, to)| to.as_ref());
+        if let Some((to, to_folder)) = to.filter(|(to, _)| *to != server.folder && !filed_by_server && !refused) {
+            note(&|| Some(MessageChange::Move { message: m.id, id: server.id.clone(), to: to.clone(), to_folder: *to_folder }));
         }
     }
     for queued in mb.queued.iter().filter(|q| q.account() == account) {
@@ -136,7 +149,7 @@ fn same_categories(a: &[String], b: &[String]) -> bool {
 pub(super) fn has_unsent(mb: &Mailbox, account: Id, m: &Message) -> bool {
     let Some(server) = m.server.as_ref().filter(|server| !server.id.is_empty()) else { return false };
     update_of(m, server, Timestamp::default(), Timestamp::default()).is_some()
-        || destination(mb, account, m.folder).is_some_and(|(to, _)| to != server.folder)
+        || (server.refused_move != Some(m.folder) && destination(mb, account, m.folder).is_some_and(|(to, _)| to != server.folder))
 }
 
 fn update_of(m: &Message, server: &ServerMessage, today: Timestamp, now: Timestamp) -> Option<MessageChange> {
@@ -370,6 +383,7 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
             match &done.outcome {
                 MessageOutcome::Done { folder, id: now, .. } => {
                     server.folder = if folder.is_empty() { to.clone() } else { folder.clone() };
+                    server.refused_move = None;
                     // An Exchange server gives a moved message an id of its own in its new folder
                     // (a Microsoft account's ids stay: it says none).
                     if !now.is_empty() {
@@ -391,10 +405,20 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
                 MessageOutcome::Refused { .. } => {
                     let was = server.folder.clone();
                     let subject = m.subject.clone();
-                    if let Some(back) = mb.folder_by_server(account, &was)
-                        && let Ok(m) = mb.message_mut(*message)
-                    {
-                        m.folder = back;
+                    // Back where the server has it. With nowhere here to go back to (a folder of
+                    // the online archive's, one not listed yet), it stays where it was put, and the
+                    // move isn't asked again while it lies there: said once, not at every run (#1928).
+                    let refused_in = to_folder.or_else(|| mb.folder_by_server(account, to));
+                    let back = mb.folder_by_server(account, &was);
+                    if let Ok(m) = mb.message_mut(*message) {
+                        match back {
+                            Some(back) => m.folder = back,
+                            None => {
+                                if let Some(server) = m.server.as_mut() {
+                                    server.refused_move = refused_in;
+                                }
+                            }
+                        }
                     }
                     if let Some(why) = why {
                         refusals.note(Kind::Move, why, &subject, to_name);
@@ -424,7 +448,8 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
                                 importance: m.importance,
                                 ..Default::default()
                             });
-                            m.server = Some(ServerMessage { id: made.clone(), folder, gone: false, ..base });
+                            // (A refusal was the source's move's, not the copy's: #1928 review.)
+                            m.server = Some(ServerMessage { id: made.clone(), folder, gone: false, refused_move: None, ..base });
                         }
                         // Gone here meanwhile (or moved out of the account): the server's copy goes too.
                         _ => mb.queued.push(Queued::DeleteMessage { account, id: made.clone(), kept: None }),
@@ -454,7 +479,11 @@ pub fn message_done(mb: &mut Mailbox, account: Id, done: &MessageChangeDone, ref
                 }
                 _ => true,
             });
-            if let (Some(why), MessageOutcome::Refused { .. }) = (why, &done.outcome) {
+            // (The draft of a message that went is not put back, nor said: the owner never
+            // asked for its delete.)
+            if let (Some(why), MessageOutcome::Refused { .. }) = (why, &done.outcome)
+                && !mb.sent_draft_left(account, "", id)
+            {
                 let subject = put_back(mb, account, id, kept, done.there.as_deref());
                 refusals.note(Kind::Delete, why, &subject, None);
             }
@@ -547,3 +576,7 @@ pub fn missing(mb: &mut Mailbox, account: Id, ids: &[String]) -> usize {
 #[cfg(test)]
 #[path = "graph_up_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "graph_up_walk_tests.rs"]
+mod walk_tests;

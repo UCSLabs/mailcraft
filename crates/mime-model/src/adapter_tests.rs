@@ -16,6 +16,7 @@ fn the_readers_limits_are_the_models() {
     assert_eq!(mailcraft_mime::AUTH_AS, auth_results::AUTH_AS);
     assert_eq!(mailcraft_mime::DIRECTIONALITY, auth_results::DIRECTIONALITY);
     assert_eq!(mailcraft_mime::MAX_AUTH_AS, auth_results::MAX_AUTH_AS);
+    assert_eq!(mailcraft_mime::RESULTS_ASIDE, mailcraft_model::headers::RESULTS_ASIDE);
     assert_eq!(mailcraft_mime::MAX_ORIGINAL, mailcraft_model::MAX_ORIGINAL);
     assert_eq!(mailcraft_mime::MAX_ARMOUR_SCAN, mailcraft_model::protected::MAX_ARMOUR_SCAN);
     assert_eq!(mailcraft_mime::MAX_READ_HEADER, mailcraft_model::MAX_READ_HEADER);
@@ -68,6 +69,7 @@ fn what_the_format_carries_goes_both_ways() {
         fresh_stamps: true,
         hops_kept: true,
         results_ends_kept: true,
+        results_asides_kept: true,
         original: Original::new(b"Content-Type: multipart/signed\r\n\r\n".to_vec()),
         ..Message::default()
     };
@@ -152,4 +154,18 @@ fn every_way_in_carries_the_cut_mark_and_the_lines_read() {
     let cut = parse(plain.as_bytes());
     let back = parse(&crate::write(&cut, &crate::WriteOptions::default()));
     assert!(!back.read_header.contains("keep-this") && back.read_header.contains("Subject: offer\n"));
+}
+
+/// #3139: the mark that parts were left unread goes into the model's message and back.
+#[test]
+fn the_parts_cut_mark_goes_both_ways() {
+    let mut text = String::from("Content-Type: multipart/mixed; boundary=w\r\n\r\n");
+    for i in 0..1100 {
+        text.push_str(&format!("--w\r\nContent-Type: text/plain; name=p{i}.txt\r\nContent-Disposition: attachment\r\n\r\nx\r\n"));
+    }
+    text.push_str("--w--\r\n");
+    let m = parse(text.as_bytes());
+    assert!(m.parts_cut && m.attachments.len() < 1100);
+    assert!(from_model(&m).parts_cut);
+    assert!(!parse(b"Subject: a\r\n\r\nbody").parts_cut);
 }

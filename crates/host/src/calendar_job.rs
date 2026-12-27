@@ -240,6 +240,7 @@ pub fn came(result: &GraphResult, job_errors: bool) -> CalendarCame<'_> {
         consent_needed: result.consent_needed,
         token_refused: result.token_refused,
         sign_in_refused: result.sign_in_refused,
+        let_go: false,
     }
 }
 

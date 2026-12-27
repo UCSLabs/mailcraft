@@ -23,3 +23,13 @@ fn only_the_inbox_and_a_flagged_mailbox_are_the_servers_word_for_a_job() {
     assert!(!designated(&mailbox("Spam", &["\\Junk"]), FolderKind::Archive));
     assert!(!designated(&mailbox("Spam", &["\\Junk"]), FolderKind::Custom));
 }
+
+/// #1700: the junk flag of servers older than RFC 6154 (`\Spam`) marks the junk folder too, and
+/// beats a folder merely named so.
+#[test]
+fn the_older_spam_flag_marks_the_junk_folder() {
+    let list = [mailbox("Junk E-mail", &[]), mailbox("Bulk", &["\\Spam"])];
+    let kinds: Vec<(&str, FolderKind)> = plan(&list, &[]).into_iter().map(|(m, kind)| (m.name.as_str(), kind)).collect();
+    assert_eq!(kinds, [("Bulk", FolderKind::Junk), ("Junk E-mail", FolderKind::Custom)]);
+    assert!(designated(&list[1], FolderKind::Junk));
+}

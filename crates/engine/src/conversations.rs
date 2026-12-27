@@ -494,6 +494,16 @@ impl Session {
         (self.rev(), self.mailbox.messages.len())
     }
 
+    /// Carry the current index through a revision that changed no conversation inputs.
+    pub(crate) fn keep_thread_index(&mut self, rev_before: u64) {
+        let key = self.threads_key();
+        if let Some(kept) = self.threads_cache.get_mut().unwrap_or_else(PoisonError::into_inner)
+            && kept.at == Some((rev_before, key.1))
+        {
+            kept.at = Some(key);
+        }
+    }
+
     /// The conversations of the mailbox as it is now: every account's, of every folder (a
     /// message deleted still links the rest of its thread, as its headers do). Kept for the next
     /// ask, so a caller that can only read the session keeps them too.

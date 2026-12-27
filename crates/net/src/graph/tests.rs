@@ -252,7 +252,7 @@ fn what_graph_says_to_a_message_it_does_not_take() {
     // What isn't Graph at all, or isn't there.
     assert!(matches!(sent_to(b"220 smtp.example.org ESMTP\r\n".to_vec()), Err(NetError::Proto(ProtoError::Protocol(_)))));
     assert!(matches!(sent_to(Vec::new()), Err(NetError::Proto(ProtoError::Io(_)))));
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let (port, _held) = crate::fake::refusing_port();
     let unreachable = send_at(&format!("http://127.0.0.1:{port}"), TOKEN, &message(), &SendOptions::default()).unwrap_err();
     assert!(matches!(unreachable, NetError::Connect { .. }) && !unreachable.is_refused_sign_in(), "{unreachable:?}");
 }
@@ -931,6 +931,7 @@ fn contacts_come_page_by_page() {
                     region: String::new(),
                     postal_code: "N1 9GU".into(),
                     country: "United Kingdom".into(),
+                    ..Default::default()
                 },
                 PostalAddress { label: "other".into(), city: "Lynton".into(), region: "Devon".into(), ..Default::default() },
             ],
@@ -1661,7 +1662,7 @@ fn what_graph_says_to_a_change_it_does_not_take() {
     assert_eq!(server.asked(), 2);
 
     // Graph can't be reached: the change waits, and the rest isn't tried against a dead line.
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let (port, _held) = crate::fake::refusing_port();
     let uploaded = push_events_at(&format!("http://127.0.0.1:{port}"), TOKEN, &upload(ops()), &EventOptions::default());
     assert_eq!((uploaded.outcomes.len(), uploaded.outcomes[0].result, uploaded.token_refused), (1, Failed, false));
     assert!(!uploaded.outcomes[0].error.is_empty());

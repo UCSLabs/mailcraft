@@ -4,7 +4,9 @@
 //! is in one of two states, and this module only moves it between them: a mailbox is selected
 //! (EXAMINE), [`Imap::idle_begin`] puts the server to waiting, [`Imap::idle_poll`] hears what it
 //! says (a line a second at most, so that the caller can look at the clock and at whether it was
-//! told to stop), and [`Imap::idle_end`] says DONE and reads on to the command's end.
+//! told to stop), and [`Imap::idle_end`] says DONE and reads on to the command's end. What the
+//! server says on the way in (before its go-ahead) and on the way out (after DONE) is given back
+//! by those two, so that the caller hears all of it.
 //!
 //! The server's word is bounded as everywhere: a line over [`crate::MAX_LINE`] and a line that
 //! announces a literal end the session, and the caller counts what it hears.
@@ -12,16 +14,18 @@
 use std::io::{Read, Write};
 
 use super::Imap;
-use super::parse;
+use super::parse::{self, Value};
 use crate::{ProtoError, for_trace};
 use mailcraft_i18n::{Arg, said};
 
-/// Most lines [`Imap::idle_end`] reads on the way to the command's end.
+/// Most lines [`Imap::idle_begin`] reads on the way to the go-ahead, and [`Imap::idle_end`] on the
+/// way to the command's end.
 const MAX_ENDING: usize = 256;
 /// Most quiet reads [`Imap::idle_end`] waits through for one line.
 const MAX_QUIET: usize = 30;
 
-/// What the server said while it was waiting.
+/// What the server said while it was waiting, or on the way into or out of the wait (before its
+/// go-ahead, after DONE).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IdleEvent {
     /// `* n EXISTS`: the mailbox now has `n` messages.
@@ -53,11 +57,24 @@ fn event_from(rest: &[u8]) -> Result<IdleEvent, ProtoError> {
     })
 }
 
+/// The same, from untagged data already read (what came before the go-ahead).
+fn event_of(values: &[Value]) -> IdleEvent {
+    let word = values.get(1).and_then(Value::atom).unwrap_or("");
+    match values.first().and_then(Value::number) {
+        Some(n) if word.eq_ignore_ascii_case("EXISTS") => IdleEvent::Exists(n),
+        Some(n) if word.eq_ignore_ascii_case("EXPUNGE") => IdleEvent::Expunge(n),
+        Some(n) if word.eq_ignore_ascii_case("RECENT") => IdleEvent::Recent(n),
+        _ => IdleEvent::Other,
+    }
+}
+
 impl<S: Read + Write> Imap<S> {
     /// Send IDLE and wait for the server's go-ahead. The session has to have a mailbox selected;
-    /// a server that refuses (NO, BAD) is an error. While idle, the only commands that may follow
-    /// are [`Imap::idle_poll`] and [`Imap::idle_end`].
-    pub fn idle_begin(&mut self) -> Result<(), ProtoError> {
+    /// a server that refuses (NO, BAD) is an error. What the server said before its go-ahead is
+    /// given back, as [`Imap::idle_end`] gives back what it said after DONE: news of the mailbox
+    /// (`* 1 EXPUNGE`, `* 3 EXISTS`) may come there too. While idle, the only commands that may
+    /// follow are [`Imap::idle_poll`] and [`Imap::idle_end`].
+    pub fn idle_begin(&mut self) -> Result<Vec<IdleEvent>, ProtoError> {
         let tag = self.tag();
         self.text_seen = 0;
         log::trace!("C: {tag} IDLE");
@@ -65,9 +82,10 @@ impl<S: Read + Write> Imap<S> {
         self.wire.flush()?;
         self.idle_tag = Some(tag.clone());
         // Untagged lines may come before the `+`; the tagged answer is a refusal.
+        let mut events = Vec::new();
         for _ in 0..MAX_ENDING {
             match self.read_response()? {
-                super::Response::GoAhead => return Ok(()),
+                super::Response::GoAhead => return Ok(events),
                 super::Response::Status { tag: Some(answered), line } => {
                     self.idle_tag = None;
                     if answered != tag {
@@ -81,8 +99,12 @@ impl<S: Read + Write> Imap<S> {
                         return Err(ProtoError::Io(said!("the server ended the session: {reason}", reason = Arg::said(self.refusal(&line)))));
                     }
                     self.note_status(&line);
+                    events.push(IdleEvent::Other);
                 }
-                super::Response::Data(values) => self.note_data(&values),
+                super::Response::Data(values) => {
+                    self.note_data(&values);
+                    events.push(event_of(&values));
+                }
             }
         }
         self.idle_tag = None;

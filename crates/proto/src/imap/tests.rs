@@ -96,14 +96,37 @@ fn a_wrong_password_is_an_auth_error_that_never_shows_it() {
     assert!(!imap.is_authenticated());
     assert!(!format!("{err} {err:?} {imap:?}").contains("hunter2"));
 
-    // BAD is not about the password.
+    // BAD doesn't say that it is wrong, but it was shown and not taken (#2804).
     let mut s = Script::new("A0001 BAD what\r\n");
-    assert_eq!(Imap::resume(&mut s).login("ada", "hunter2"), Err(ProtoError::Rejected("what".into())));
+    let mut imap = Imap::resume(&mut s);
+    assert_eq!(imap.login("ada", "hunter2"), Err(ProtoError::NotSignedIn("what".into())));
+    assert!(imap.password_was_sent() && !imap.password_was_refused());
 
     // Refused before the literal went out: the password is never sent.
     let mut s = Script::new("A0001 NO no literals here\r\n");
-    assert!(matches!(Imap::resume(&mut s).login("ada", "pässwörd"), Err(ProtoError::Auth(_))));
+    assert!(matches!(Imap::resume(&mut s).login("ada", "pässwörd"), Err(ProtoError::NotSignedIn(_))));
     assert_eq!(s.sent(), "A0001 LOGIN \"ada\" {10}\r\n");
+
+    // Whatever ends LOGIN before the password's turn, it wasn't shown (#2804), and a no can't be about it.
+    for (user, replies, sent) in [
+        ("ada", "", false),
+        ("ada", "A0001 NO [AUTHENTICATIONFAILED] no\r\n", false),
+        ("ädä", "", false),
+        ("ädä", "+ go on\r\n", false),
+        ("ada", "+ go on\r\n", true),
+        ("ädä", "+ go on\r\n+ go on\r\n", true),
+    ] {
+        let mut s = Script::new(replies);
+        let mut imap = Imap::resume(&mut s);
+        assert!(imap.login(user, "pässwörd").is_err());
+        assert_eq!((imap.password_was_sent(), imap.password_was_refused()), (sent, false), "{user} {replies}");
+        assert_eq!(s.sent().contains("pässwörd"), sent, "{user} {replies}");
+    }
+    for user in ["ada", "ädä"] {
+        let mut s = Script::new(if user == "ada" { "" } else { "+ go on\r\n" });
+        let mut imap = Imap::resume(&mut s);
+        assert!(imap.login(user, "hunter2").is_err() && imap.password_was_sent(), "{user}");
+    }
 
     // Nothing at all is sent when it can't be.
     let mut s = Script::new("A0001 OK welcome\r\n");
@@ -115,7 +138,7 @@ fn a_wrong_password_is_an_auth_error_that_never_shows_it() {
 fn no_password_for_a_server_that_disabled_login() {
     let mut s = Script::new("* OK [CAPABILITY IMAP4rev1 STARTTLS LOGINDISABLED] ready\r\nA0001 OK welcome\r\n");
     let mut imap = Imap::connect(&mut s).unwrap();
-    assert!(matches!(imap.login("ada", "hunter2"), Err(ProtoError::Auth(_))));
+    assert!(matches!(imap.login("ada", "hunter2"), Err(ProtoError::SignInBusy(_))));
     assert_eq!(s.sent(), "");
 }
 
@@ -1201,13 +1224,27 @@ fn namespaces_reads_every_group() {
         imap.capabilities = Some(vec!["IMAP4REV1".into(), "NAMESPACE".into()]);
         assert_eq!(imap.namespaces().unwrap().other_users.len(), other, "{answer}");
     }
+    // #2208: what was left out is said, so that no folder is taken for the account's own on a
+    // part of the answer; NIL groups leave nothing out.
+    for (answer, cut) in [
+        ("* NAMESPACE ((\"\" \"/\")) NIL NIL\r\nA0001 OK done\r\n", false),
+        ("* NAMESPACE ((\"\" \"/\")) NIL ((\"shared/\"))\r\nA0001 OK done\r\n", true),
+        ("* NAMESPACE ((\"\" \"/\")) \"x\" NIL\r\nA0001 OK done\r\n", true),
+        ("* NAMESPACE ((\"\" \"/\")) NIL\r\nA0001 OK done\r\n", true),
+    ] {
+        let mut s = Script::new(answer);
+        let mut imap = Imap::resume(&mut s);
+        imap.capabilities = Some(vec!["IMAP4REV1".into(), "NAMESPACE".into()]);
+        assert_eq!(imap.namespaces().unwrap().incomplete, cut, "{answer}");
+    }
 
     // Many namespaces: no more than are kept.
     let many: String = (0..100).map(|n| format!("(\"u{n}/\" \"/\")")).collect();
     let mut s = Script::new(format!("* NAMESPACE NIL ({many}) NIL\r\nA0001 OK done\r\n"));
     let mut imap = Imap::resume(&mut s);
     imap.capabilities = Some(vec!["IMAP4REV1".into(), "NAMESPACE".into()]);
-    assert_eq!(imap.namespaces().unwrap().other_users.len(), MAX_NAMESPACES);
+    let ns = imap.namespaces().unwrap();
+    assert_eq!((ns.other_users.len(), ns.incomplete), (MAX_NAMESPACES, true));
 }
 
 /// #1147: a token sign-in is followed by the `ID` command where the server offers it, as for a
@@ -1274,4 +1311,32 @@ fn a_mailbox_named_twice_has_the_flags_of_both() {
     merge_flags(&mut full, vec!["\\haschildren".into()]);
     assert_eq!(full.len(), MAX_FLAGS);
     assert!(full.iter().any(|f| f == "\\haschildren") && !full.iter().any(|f| f.eq_ignore_ascii_case("\\HasNoChildren")), "{full:?}");
+}
+
+/// #1700: a server that offers SPECIAL-USE is asked for its flags (RFC 6154 lets a plain LIST leave
+/// them out); one that refuses the question is listed plainly.
+#[test]
+fn a_special_use_server_is_asked_for_its_flags() {
+    let mut s = Script::new(
+        "* OK ready\r\n* CAPABILITY IMAP4rev1 SPECIAL-USE\r\nA0001 OK done\r\n* LIST (\\HasNoChildren \\Sent) \"/\" Gesendet\r\nA0002 OK done\r\n",
+    );
+    let mut imap = Imap::connect(&mut s).unwrap();
+    imap.capabilities().unwrap();
+    assert_eq!(imap.list().unwrap(), [mailbox("Gesendet", "Gesendet", Some('/'), &["\\HasNoChildren", "\\Sent"])]);
+    assert_eq!(s.sent(), "A0001 CAPABILITY\r\nA0002 LIST \"\" \"*\" RETURN (SPECIAL-USE)\r\n");
+
+    let mut s = Script::new(
+        "* OK ready\r\n* CAPABILITY IMAP4rev1 SPECIAL-USE\r\nA0001 OK done\r\nA0002 BAD what\r\n* LIST (\\HasNoChildren) \"/\" Sent\r\nA0003 OK done\r\n",
+    );
+    let mut imap = Imap::connect(&mut s).unwrap();
+    imap.capabilities().unwrap();
+    assert_eq!(imap.list().unwrap(), [mailbox("Sent", "Sent", Some('/'), &["\\HasNoChildren"])]);
+    assert_eq!(s.sent(), "A0001 CAPABILITY\r\nA0002 LIST \"\" \"*\" RETURN (SPECIAL-USE)\r\nA0003 LIST \"\" \"*\"\r\n");
+
+    // A server that doesn't offer it is listed as before.
+    let mut s = Script::new("* OK ready\r\n* CAPABILITY IMAP4rev1\r\nA0001 OK done\r\nA0002 OK done\r\n");
+    let mut imap = Imap::connect(&mut s).unwrap();
+    imap.capabilities().unwrap();
+    imap.list().unwrap();
+    assert_eq!(s.sent(), "A0001 CAPABILITY\r\nA0002 LIST \"\" \"*\"\r\n");
 }

@@ -115,6 +115,10 @@ const MAX_IDENTITY: usize = 254;
 /// is checked (seconds).
 const CLOCK_SKEW: i64 = 300;
 
+/// Ending every sign-in of a work or school account, asked for by itself and only when the owner
+/// chooses to ([`sign_in_to_end_sessions`]).
+const MICROSOFT_GRAPH_END_SESSIONS: &str = "https://graph.microsoft.com/User.RevokeSessions.All";
+
 // (The built-in values are the model's, so that what the settings show is what is used.)
 const MICROSOFT_LOGIN: &str = mailcraft_model::oauth::MICROSOFT_LOGIN;
 const GOOGLE_AUTHORIZE: &str = mailcraft_model::oauth::GOOGLE_AUTHORIZE;
@@ -138,6 +142,13 @@ const MICROSOFT_GRAPH: &str =
 /// which is where its list of categories and their colours is. Nothing that works without it
 /// depends on it: a sign-in that doesn't cover it keeps everything it had ([`refresh_graph`]).
 const MICROSOFT_GRAPH_EXTRAS: &str = "https://graph.microsoft.com/MailboxSettings.Read";
+/// What sending a personal Microsoft account's mail over SMTP takes (#2603): Microsoft bounces what
+/// such an account submits through Graph, so its mail goes to `smtp-mail.outlook.com` with a token
+/// for this, and nothing else. A permission of the mail servers' resource, not Graph's: put to the
+/// owner of a personal account on the page of a sign-in to Graph beside the rest
+/// ([`Endpoints::consent`]), and on the one page for an older sign-in ([`sign_in_for_sync`]); a
+/// run with mail to send asks for a token with it alone ([`refresh_smtp`]).
+pub const MICROSOFT_SMTP_SEND: &str = "https://outlook.office.com/SMTP.Send";
 /// What keeping a Microsoft account's folders and mail in step through Graph takes (R3): reading
 /// and changing them. Asked for only for an account that is kept in step that way
 /// ([`Resource::GraphMail`]).
@@ -272,6 +283,10 @@ pub enum Resource {
     /// Microsoft Graph with the folders and mail of a Microsoft account read and written through
     /// it (`Mail.ReadWrite`, R3): only for an account kept in step through Graph.
     GraphMail,
+    /// Sending over SMTP alone (`SMTP.Send`): a personal Microsoft account kept in step through
+    /// Graph sends its mail this way (#2603). A no that is about the permission is
+    /// [`NetError::ConsentNeeded`], as for Graph, never a sign-in that is over.
+    Smtp,
 }
 
 /// Where a provider signs people in, and what it is asked for.
@@ -328,6 +343,17 @@ impl Endpoints {
         Endpoints::asking(oauth, resource, false)
     }
 
+    /// These endpoints for a page whose sign-in hint is `login_hint`: an Outlook.com address is a
+    /// personal account whatever the settings know yet, so its page asks for no shared mailboxes
+    /// and, kept in step through Graph, for sending over SMTP (#2603).
+    #[must_use]
+    pub fn for_hint(mut self, oauth: &OAuth, login_hint: &str, resource: Resource) -> Endpoints {
+        if oauth.provider == OAuthProvider::Microsoft && resource != Resource::Mail && oauth.is_personal(login_hint) {
+            self.consent = with_smtp_send(without_shared(&self.consent), true, resource);
+        }
+        self
+    }
+
     fn asking(oauth: &OAuth, resource: Resource, sync: bool) -> Endpoints {
         match oauth.provider {
             OAuthProvider::Microsoft => {
@@ -339,6 +365,16 @@ impl Endpoints {
                     Resource::Mail => (MICROSOFT_SCOPE.to_string(), format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_EXTRAS}")),
                     Resource::Graph => (format!("{MICROSOFT_GRAPH} {SIGN_IN_SCOPE}"), MICROSOFT_GRAPH_EXTRAS.to_string()),
                     Resource::GraphMail => (format!("{MICROSOFT_GRAPH} {MICROSOFT_GRAPH_MAIL} {SIGN_IN_SCOPE}"), MICROSOFT_GRAPH_EXTRAS.to_string()),
+                    // (Its token alone: nothing more is put to the owner for it.)
+                    Resource::Smtp => {
+                        let (page, login) = microsoft_login();
+                        return Endpoints {
+                            authorize: format!("{page}/{tenant}/oauth2/v2.0/authorize"),
+                            token: format!("{login}/{tenant}/oauth2/v2.0/token"),
+                            scope: format!("{MICROSOFT_SMTP_SEND} {SIGN_IN_SCOPE}"),
+                            ..Endpoints::default()
+                        };
+                    }
                 };
                 // Every permission an owner can give, on the one page (2026-11-17): keeping the
                 // to-dos, the rules, the automatic replies and the categories in step with the
@@ -354,6 +390,9 @@ impl Endpoints {
                 // (Microsoft has no shared mailboxes nor calendars for a personal account: its
                 // page is not asked for them, so it is one page and not two.)
                 let consent = if oauth.is_personal("") { fewer.clone() } else { format!("{fewer} {shared}") };
+                // (A personal account kept in step through Graph sends over SMTP, #2603: its page
+                // asks for that too, an extra a page that won't have it is asked again without.)
+                let consent = with_smtp_send(consent, oauth.is_personal(""), resource);
                 // (With the Favorites' permissions on the same page, were that wanted.)
                 let consent = if FAVORITES_AT_SIGN_IN { format!("{consent} {MICROSOFT_GRAPH_FAVORITES}") } else { consent };
                 // (Nothing in between for a page whose only extras are the shared ones.)
@@ -430,12 +469,17 @@ pub fn sign_in_for(oauth: &OAuth, login_hint: &str, open: &dyn Fn(&str), cancel:
     if oauth.provider == OAuthProvider::Custom && resource != Resource::Mail {
         return Err(NetError::Config(said!("a sign-in with your own identity provider is for mail only, not Microsoft Graph")));
     }
-    let mut endpoints = Endpoints::for_resource(oauth, resource);
-    // (An Outlook.com address is a personal account whatever the settings know yet.)
-    if resource != Resource::Mail && oauth.is_personal(login_hint) {
-        endpoints.consent = without_shared(&endpoints.consent);
-    }
+    let endpoints = Endpoints::for_resource(oauth, resource).for_hint(oauth, login_hint, resource);
     sign_in_at(&endpoints, oauth, login_hint, open, cancel)
+}
+
+/// `consent` with [`MICROSOFT_SMTP_SEND`] on it, once, for the page of a `personal` account kept
+/// in step through Graph ([`Resource::GraphMail`]); as it is for any other.
+fn with_smtp_send(consent: String, personal: bool, resource: Resource) -> String {
+    if !personal || resource != Resource::GraphMail || consent.split(' ').any(|scope| scope == MICROSOFT_SMTP_SEND) {
+        return consent;
+    }
+    if consent.trim().is_empty() { MICROSOFT_SMTP_SEND.to_string() } else { format!("{consent} {MICROSOFT_SMTP_SEND}") }
 }
 
 /// `consent` without the shared mailboxes' and calendars' permissions.
@@ -605,8 +649,9 @@ pub enum FavoritesRefusal {
 /// Microsoft Graph's sending, calendar, contacts, mailbox settings and, for an account kept in step
 /// through Graph, its mail; keeping the to-dos, the rules, the automatic replies and the
 /// categories in step; reading and sending from shared mailboxes and reading the calendars shared
-/// with the owner), and what reading the Favorites of Outlook through Graph takes, which is the
-/// one thing still asked for by itself. Exactly that, and nothing more.
+/// with the owner), and what reading the Favorites of Outlook through Graph takes and what
+/// ending every sign-in does, which are the two things still asked for by themselves. Exactly that,
+/// and nothing more.
 ///
 /// A sign-in asks for no more than is here: a page that asked for one permission an
 /// administrator had not approved would send the owner to find one again.
@@ -626,6 +671,8 @@ fn admin_scope() -> String {
         MICROSOFT_GRAPH_CONTACTS,
         MICROSOFT_GRAPH_SHARED_CONTACTS,
         MICROSOFT_GRAPH_GROUPS,
+        // (Microsoft lets nobody but an administrator allow it, for any work account.)
+        MICROSOFT_GRAPH_END_SESSIONS,
         SIGN_IN_SCOPE,
     ]);
     all.collect::<Vec<_>>().join(" ")
@@ -825,6 +872,40 @@ fn sign_in_for_favorites_within(
         (Policy::Account, _) | (Policy::None, About::Scope) => FavoritesRefusal::Account,
         (Policy::None, _) => FavoritesRefusal::Other(refused.error),
     })
+}
+
+/// Ask the owner, on Microsoft's page, for the one permission that ending every sign-in of the
+/// account takes ([`crate::graph::end_sessions`]), and nothing else: no refresh token, so nothing of
+/// it outlasts the access token's hour. Asked only after the owner chose that, having removed the
+/// account (G1). An organisation may keep the permission to its administrators
+/// ([`FavoritesRefusal::Approval`]).
+///
+/// The tokens are handed over only when they are `who`'s (an address or sign-in name): the page
+/// lets another account be picked, and that one's sign-ins are not to be ended.
+pub fn sign_in_to_end_sessions(oauth: &OAuth, who: &[&str], open: &dyn Fn(&str), cancel: &AtomicBool) -> Result<Tokens, FavoritesRefusal> {
+    sign_in_to_end_sessions_at(&end_sessions_endpoints(oauth), oauth, who, open, cancel, SIGN_IN_TIMEOUT)
+}
+
+fn end_sessions_endpoints(oauth: &OAuth) -> Endpoints {
+    let scope = format!("{MICROSOFT_GRAPH_END_SESSIONS} openid profile email");
+    Endpoints { scope, consent: String::new(), fewer: String::new(), lesser: String::new(), ..Endpoints::for_resource(oauth, Resource::Graph) }
+}
+
+fn sign_in_to_end_sessions_at(
+    endpoints: &Endpoints,
+    oauth: &OAuth,
+    who: &[&str],
+    open: &dyn Fn(&str),
+    cancel: &AtomicBool,
+    patience: Duration,
+) -> Result<Tokens, FavoritesRefusal> {
+    let hint = who.iter().copied().find(|name| name.contains('@')).unwrap_or("");
+    let tokens = sign_in_for_favorites_within(endpoints, oauth, hint, open, cancel, patience)?;
+    let theirs = |name: &&str| !name.trim().is_empty() && name.trim().eq_ignore_ascii_case(tokens.email.trim());
+    if !who.iter().any(theirs) {
+        return Err(FavoritesRefusal::Other(NetError::Proto(ProtoError::Protocol("another account signed in on Microsoft's page".into()))));
+    }
+    granted(tokens, MICROSOFT_GRAPH_END_SESSIONS).map_err(FavoritesRefusal::Other)
 }
 
 /// What the tokens of an account's Graph run for a shared mailbox are asked for (#70): what its
@@ -1154,7 +1235,13 @@ pub fn sign_in_for_sync(
 /// is a personal one (Microsoft has no shared mailboxes for those).
 fn sync_endpoints(oauth: &OAuth, email: &str, mail_write: bool) -> Endpoints {
     let plain = Endpoints::for_resource(oauth, if mail_write { Resource::GraphMail } else { Resource::Graph });
-    let consent = if oauth.is_personal(email) { String::new() } else { format!("{MICROSOFT_GRAPH_SHARED_ALL} {MICROSOFT_GRAPH_SHARED_CONTACTS}") };
+    // (A personal account kept in step through Graph has sending over SMTP put to it instead, #2603:
+    // a page that won't have it is asked again without it, as for the shared ones.)
+    let consent = match oauth.is_personal(email) {
+        true if mail_write => MICROSOFT_SMTP_SEND.to_string(),
+        true => String::new(),
+        false => format!("{MICROSOFT_GRAPH_SHARED_ALL} {MICROSOFT_GRAPH_SHARED_CONTACTS}"),
+    };
     Endpoints { scope: sync_scope(mail_write), consent, fewer: String::new(), lesser: String::new(), ..plain }
 }
 
@@ -1346,12 +1433,61 @@ pub fn refresh_for_at(endpoints: &Endpoints, oauth: &OAuth, refresh_token: &str,
         // The sign-in is good and Graph is what it doesn't cover: because nobody agreed to it,
         // or because the provider won't hand it to this application. Asking the owner on the
         // provider's page is how either is put right, or shown for what it is.
-        (Resource::Graph | Resource::GraphMail, About::Consent | About::Scope, NetError::Proto(ProtoError::Auth(why))) => {
+        (Resource::Graph | Resource::GraphMail | Resource::Smtp, About::Consent | About::Scope, NetError::Proto(ProtoError::Auth(why))) => {
             // Said in a code alone, this reads like a sign-in that is over, which it isn't.
             NetError::ConsentNeeded(if why.to_string() == STALE { "the sign-in doesn't cover Microsoft Graph".to_string() } else { why.to_string() })
         }
         (_, _, error) => error,
     })
+}
+
+/// A token for sending a personal Microsoft account's mail over SMTP (#2603): asked for with
+/// `SMTP.Send` alone. A sign-in that doesn't cover it gets [`NetError::ConsentNeeded`]: nothing is
+/// sent, the Outbox waits, and the window asks the owner ([`sign_in_for_sync`]). Microsoft says no
+/// to a personal account that never agreed in the words of a sign-in that is over (#520), so such a
+/// no is put to the account's Graph mail with the same refresh token: if that still takes it, it is
+/// the permission; if not, the sign-in is over (`ProtoError::Auth`).
+pub fn refresh_smtp(oauth: &OAuth, refresh_token: &str) -> SmtpTokens {
+    refresh_smtp_at(&Endpoints::for_resource(oauth, Resource::Smtp), &Endpoints::for_resource(oauth, Resource::GraphMail), oauth, refresh_token)
+}
+
+/// What [`refresh_smtp`] came to: the token for sending over SMTP, or why there is none; and,
+/// when there is none, the tokens the provider gave on the way (a token that didn't cover sending,
+/// or the Graph mail's asked to tell a missing permission apart), whose refresh token may be a
+/// new one and is kept.
+#[derive(Debug)]
+pub struct SmtpTokens {
+    pub token: Result<Tokens, NetError>,
+    pub newest: Option<Tokens>,
+}
+
+/// [`refresh_smtp`] at endpoints other than the provider's usual ones: `smtp` asks for the token,
+/// `mail` for the account's Graph mail (to tell a missing permission from a sign-in that is over).
+pub fn refresh_smtp_at(smtp: &Endpoints, mail: &Endpoints, oauth: &OAuth, refresh_token: &str) -> SmtpTokens {
+    let only = |token| SmtpTokens { token, newest: None };
+    if oauth.provider != OAuthProvider::Microsoft {
+        return only(Err(NetError::Config(said!("only a Microsoft sign-in sends this way"))));
+    }
+    match refresh_for_at(smtp, oauth, refresh_token, Resource::Smtp) {
+        Ok(tokens) => match granted(tokens.clone(), MICROSOFT_SMTP_SEND) {
+            Ok(tokens) => only(Ok(tokens)),
+            Err(e) => SmtpTokens { token: Err(e), newest: Some(tokens) },
+        },
+        // "No longer good": for anything at all, or only for this?
+        Err(error) if error.is_refused_sign_in() => match refresh_for_at(mail, oauth, refresh_token, Resource::GraphMail) {
+            Ok(tokens) => {
+                SmtpTokens { token: Err(NetError::ConsentNeeded("the sign-in doesn't cover sending over SMTP".into())), newest: Some(tokens) }
+            }
+            Err(other) if other.is_refused_sign_in() || other.is_consent_needed() => only(Err(error)),
+            // The provider couldn't say this time: nothing is concluded from the first no, and the
+            // mail waits for the next run.
+            Err(other) => {
+                log::debug!("asking for the Graph mail came to nothing (the answer for sending over SMTP was: {error})");
+                only(Err(other))
+            }
+        },
+        Err(error) => only(Err(error)),
+    }
 }
 
 /// The tokens [`refresh_graph`] got for Microsoft Graph.
@@ -1743,8 +1879,8 @@ fn tokens_from(answer: &Answer, earlier_refresh: &str, expected: Expected, now: 
         Some(_) => return Err(nonsense("the sign-in server's identity token can't be read")),
     }
     Ok(Tokens {
-        access: access.to_string(),
-        refresh: refresh.to_string(),
+        access: access.into(),
+        refresh: refresh.into(),
         expires_at: now.saturating_add(lifetime),
         issued_at: now,
         granted_scope: text("scope").chars().take(4096).collect(),
@@ -2125,7 +2261,35 @@ struct Redirect {
     port: u16,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many [`Redirect`]s this thread holds, so a test can see that a sign-in let go of its
+    /// port without knocking on it: by then the port may be somebody else's, such as another
+    /// test's server, which the knock would also disturb.
+    static REDIRECTS_HELD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many [`Redirect`]s this thread holds.
+#[cfg(test)]
+fn redirects_held() -> usize {
+    REDIRECTS_HELD.with(std::cell::Cell::get)
+}
+
+#[cfg(test)]
+impl Drop for Redirect {
+    fn drop(&mut self) {
+        REDIRECTS_HELD.with(|held| held.set(held.get().saturating_sub(1)));
+    }
+}
+
 impl Redirect {
+    /// The redirect these listeners make, counted for the tests while it is held.
+    fn holding(listeners: Vec<TcpListener>, port: u16) -> Redirect {
+        #[cfg(test)]
+        REDIRECTS_HELD.with(|held| held.set(held.get().saturating_add(1)));
+        Redirect { listeners, port }
+    }
+
     /// Listen on a free port of 127.0.0.1 and, where there is IPv6, on the same port of `::1`:
     /// a browser may take `localhost` to be either.
     fn listen() -> Result<Redirect, NetError> {
@@ -2142,7 +2306,7 @@ impl Redirect {
         let v4 = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
             .map_err(|_| NetError::Config(said!("port {port} on this computer is in use: choose another redirect port, or automatic", port)))?;
         v4.set_nonblocking(true).map_err(|_| NetError::Config(said!("couldn't open a port on this computer for the sign-in to come back to")))?;
-        Ok(Redirect { listeners: vec![v4], port })
+        Ok(Redirect::holding(vec![v4], port))
     }
 
     /// [`listen`](Self::listen) with the test for a port a browser refuses given, so a test can drive it.
@@ -2167,7 +2331,7 @@ impl Redirect {
             if listeners.iter().any(|listener| listener.set_nonblocking(true).is_err()) {
                 return Err(failed());
             }
-            return Ok(Redirect { listeners, port });
+            return Ok(Redirect::holding(listeners, port));
         }
         Err(failed())
     }
@@ -2331,5 +2495,7 @@ mod permission_tests;
 mod revoke_tests;
 #[cfg(test)]
 mod scheme_tests;
+#[cfg(test)]
+mod smtp_send_tests;
 #[cfg(test)]
 mod tests;

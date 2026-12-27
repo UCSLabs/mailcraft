@@ -411,7 +411,7 @@ impl<H: HttpExchange> Run<'_, H> {
                 ContactChangeKind::Change => match cards.get(&op.remote) {
                     None => sent.outcomes.push(ContactOutcome { op: (*op).clone(), result: ContactResult::Gone, ..Default::default() }),
                     Some(server) => {
-                        let patch = card::patch(server, &op.values, &op.fields);
+                        let patch = card::patch(server, &card::with_those_that_came(server, op), &op.fields);
                         if patch.is_empty() {
                             // The server has it so already.
                             sent.outcomes.push(ContactOutcome {

@@ -591,11 +591,45 @@ fn click_at(harness: &mut egui_kittest::Harness<'static, MailApp>, pos: egui::Po
     harness.run_steps(2);
 }
 
-/// Ctrl+Q is Mark as Read: egui's own Mod+Q quit is off, so it doesn't also close the window.
+/// On macOS the native menu owns Command-Q. The command, its hint and the Message
+/// menu agree on Command-T for Mark as Read (#2720). Ctrl+Q still works elsewhere.
 #[test]
-fn ctrl_q_does_not_quit() {
-    let harness = window(app());
+fn mark_as_read_shortcut_leaves_the_macos_quit_chord_free() {
+    use egui::{Event, Key, Modifiers};
+
+    let mut app = app();
+    app.session.prefs.mark_read_on_open = false;
+    let id = app.session.rows().iter().find(|row| row.unread > 0).unwrap().id;
+    app.execute("mail.select", json!({"id": id})).unwrap();
+    let mut harness = window(app);
+    let macos = cfg!(target_os = "macos");
+    let modifiers = Modifiers { command: true, mac_cmd: macos, ctrl: !macos, ..Modifiers::NONE };
+    let is_read = |h: &egui_kittest::Harness<'static, MailApp>| h.state().session.mailbox.message(id).unwrap().read;
+    let press = |h: &mut egui_kittest::Harness<'static, MailApp>, key| {
+        for pressed in [true, false] {
+            h.event(Event::Key { key, physical_key: None, pressed, repeat: false, modifiers });
+            h.step();
+        }
+    };
+
     assert!(harness.ctx.options(|o| o.quit_shortcuts.is_empty()));
+    assert!(!is_read(&harness));
+    press(&mut harness, if macos { Key::Q } else { Key::T });
+    assert!(!is_read(&harness), "the other platform's Mark as Read shortcut leaves the message alone");
+    press(&mut harness, if macos { Key::T } else { Key::Q });
+    assert!(is_read(&harness));
+    assert!(!harness.state().quit_requested);
+    assert_eq!(crate::widgets::shortcut_text(harness.state(), "mail.markRead"), if macos { "⌘T" } else { "Ctrl+Q" });
+
+    if macos {
+        use crate::menubar::{Action, Chord, Entry};
+        let menus = crate::menubar::menus(harness.state());
+        let item = menus.iter().flat_map(|m| &m.entries).find_map(|entry| match entry {
+            Entry::Item(item) if matches!(item.action, Action::Command { id: "mail.markRead", .. }) => Some(item),
+            _ => None,
+        });
+        assert_eq!(item.unwrap().chord, Some(Chord { shift: false, alt: false, key: "T".into() }));
+    }
 }
 
 /// The strip down the left edge of a row switches read and unread, and leaves the selection alone.
@@ -682,7 +716,7 @@ fn send_receive_signs_in_first_for_an_account_without_a_password() {
     let mut a = app();
     let (synced2, refuse2, error2) = (synced.clone(), refuse.clone(), error.clone());
     a.services.sync = Some(Box::new(move |req: SyncRequest| {
-        synced2.lock().unwrap().push((req.access_token.clone(), req.password.clone()));
+        synced2.lock().unwrap().push((req.access_token.to_string(), req.password.to_string()));
         let mut errors = if refuse2.load(Ordering::Relaxed) { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
         errors.extend(error2.lock().unwrap().take());
         let (tx, rx) = mpsc::channel();
@@ -840,7 +874,7 @@ fn the_system_remembers_passwords_and_sign_ins_only_when_wanted() {
         a.autosave = false;
         let (synced, refuse) = (synced.clone(), refuse.clone());
         a.services.sync = Some(Box::new(move |req: SyncRequest| {
-            synced.lock().unwrap().push((req.password.clone(), req.access_token.clone()));
+            synced.lock().unwrap().push((req.password.to_string(), req.access_token.to_string()));
             let errors = if refuse.load(Ordering::Relaxed) { vec!["The server refused the sign-in".to_string()] } else { Vec::new() };
             let (tx, rx) = mpsc::channel();
             tx.send(SyncResult { account: req.account.id, errors, ..Default::default() }).unwrap();
@@ -957,7 +991,7 @@ fn a_sign_in_as_somebody_else_is_never_taken_for_an_account_that_exists() {
     a.session.driver.set_auto_sync(false);
     let log = synced.clone();
     a.services.sync = Some(Box::new(move |req: SyncRequest| {
-        log.lock().unwrap().push(req.access_token.clone());
+        log.lock().unwrap().push(req.access_token.to_string());
         let (tx, rx) = mpsc::channel();
         tx.send(SyncResult { account: req.account.id, ..Default::default() }).unwrap();
         rx
@@ -1068,7 +1102,7 @@ fn a_store_that_cant_be_used_is_said_once_and_the_next_start_asks() {
         a.autosave = false;
         let synced = synced.clone();
         a.services.sync = Some(Box::new(move |req: SyncRequest| {
-            synced.lock().unwrap().push(req.password.clone());
+            synced.lock().unwrap().push(req.password.to_string());
             let (tx, rx) = mpsc::channel();
             tx.send(SyncResult { account: req.account.id, ..Default::default() }).unwrap();
             rx

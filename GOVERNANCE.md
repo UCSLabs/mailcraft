@@ -36,6 +36,15 @@ Every change reaches `main` through a pull request. A reviewer checks, before ap
 - **The rules.** No panics or `unsafe` in production code, everything from outside treated as
   hostile, secrets never in our files or logs, nothing newly sent off the computer, no copied
   code or vendor assets ([`AGENTS.md`](AGENTS.md)).
+- **The CASA and DASA floor.** Whoever raised the pull request has gone through the security
+  baseline gate ([`AGENTS.md`](AGENTS.md#security-baseline-gate)) against
+  [`docs/casa-requirements.md`](docs/casa-requirements.md), and its report is in the pull request;
+  one without it is sent back, and one that says BLOCKED or INCOMPLETE doesn't merge. The reviewer checks again
+  (sign-in, secrets, connections, anything read from outside, the control port or MCP,
+  dependencies, logs), and the change doesn't merge if it leaves one unmet or erodes one (a
+  row's status lowered, its evidence removed, an N/A widened), whatever its
+  severity. What was wrong before the change is highlighted, and doesn't hold it up. Meeting both
+  is the minimum.
 - **Tests.** New behaviour has tests; a crash or data-loss fix has a regression test; nothing
   touches a real mailbox.
 - **Docs.** What a user or contributor would need to know is updated in the same pull request,
@@ -58,6 +67,9 @@ lost.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-22 | minor | The floor a pull request is held to is CASA and DASA, through the security baseline gate |
+| 2026-12-19 | minor | The CASA floor: the pull request says which controls it touches, checked by whoever raised it, and the reviewer checks again; erosion blocks the merge |
+| 2026-12-15 | minor | A change that touches security is checked against the CASA requirements it touches (`docs/casa-requirements.md`) and doesn't merge if it leaves one unmet |
 | 2026-11-04 | minor | A pull request's revision rows are fragments, `docs/log.d/`, joined in at release |
 | 2026-10-23 | minor | A bug fix comes with its report, no claim |
 | 2026-10-20 | minor | How changes are reviewed |

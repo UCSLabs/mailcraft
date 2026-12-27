@@ -12,13 +12,13 @@ use mailcraft_model::gmail::MAX_GMAIL_REFUSALS;
 use mailcraft_model::provider::Via;
 use mailcraft_model::sync::{
     Deleted, FlagsPushed, FolderDelta, FolderState, GmailMove, ImapPlace, MAX_FAILING, MAX_GMAIL_MOVES, MAX_PLACES, MAX_TRIES, Moved, PLACE_BYTES,
-    Placed, RemoteFlags, RemoteOp, SyncRequest, SyncResult, SyncStage, summary_line_in,
+    Placed, RemoteFlags, RemoteOp, SENT_COPY_MARKER, SyncRequest, SyncResult, SyncStage, summary_line_in,
 };
 use mailcraft_model::{
     Account, AccountKind, ClientAuth, Directory, EwsServer, FlagStatus, Folder, FolderKind, Id, JmapServer, MailIdentity, Mailbox, Message, OAuth,
     OAuthProvider, Pending, Queued, Rgb, SaslChoice, Security, Server, ZimbraServer, clean_name,
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::sync_progress::{self, Piece};
 use super::{bad, fail};
@@ -27,11 +27,11 @@ use crate::{CmdError, CmdResult, CommandSpec, Session, p};
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         CommandSpec::new("account.add", "Add Account", "File › Info", add).params(ACCOUNT),
-        CommandSpec::new("account.edit", "Account Settings", "File › Info", edit).params(r#"{"id": number, …the fields of account.add (a non-null goa is add-only, and auth: "goa" leaves a linked account’s sign-in as it is), "downloadInFull"?: "upTo1Mb"|"upTo10Mb"|"upTo25Mb"|"upTo50Mb"|"everything" (a Microsoft or Exchange server account: which messages are fetched whole in the background), "keepOffline"?: "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all" (a Microsoft, Exchange server or IMAP account's mail to keep offline: how far back, by received date, mail is kept in full on this computer; older mail keeps its headers and preview. A shared mailbox follows its owner's. Shortening it removes nothing by itself: account.thinOffline does), "askBeforeDeletingConversation"?: bool (Delete on a conversation's row that takes more than one message, in its folder or found by a search, asks first in the window; on unless turned off. A shared mailbox follows its owner's), "showGmailCategories"?: bool (a Gmail account: the folder pane shows Gmail's categories, Primary, Social, Promotions, Updates and Forums, under its Inbox; on unless turned off), "desktopMailAlerts"?: bool (whether this account may show desktop new-mail alerts, including rule-triggered alerts; on unless turned off), "alertPrimaryOnly"?: bool (a Gmail account: a desktop alert only for new mail in Gmail's Primary category; off unless turned on)}"#),
+        CommandSpec::new("account.edit", "Account Settings", "File › Info", edit).params(r#"{"id": number, …the fields of account.add (a non-null goa is add-only, and auth: "goa" leaves a linked account’s sign-in as it is), "downloadInFull"?: "upTo1Mb"|"upTo10Mb"|"upTo25Mb"|"upTo50Mb"|"everything" (a Microsoft or Exchange server account: which messages are fetched whole in the background), "keepOffline"?: "3d"|"1w"|"2w"|"1m"|"3m"|"6m"|"12m"|"2y"|"5y"|"10y"|"all" (a Microsoft, Exchange server or IMAP account's mail to keep offline: how far back, by received date, mail is kept in full on this computer; older mail keeps its headers and preview. A shared mailbox follows its owner's. Shortening it removes nothing by itself: account.thinOffline does), "askBeforeDeletingConversation"?: bool (Delete on a conversation's row that takes more than one message, in its folder or found by a search, asks first in the window; on unless turned off. A shared mailbox follows its owner's), "showGmailCategories"?: bool (a Gmail account: the folder pane shows Gmail's categories, Primary, Social, Promotions, Updates and Forums, under its Inbox; on unless turned off), "askToKeepInStep"?: bool (a Microsoft account: the window asks to keep its tasks, rules, automatic replies and categories in step with Outlook when its sign-in doesn't cover them; on unless the owner said no, which is kept; File › Info's Ask again asks whatever this says), "desktopMailAlerts"?: bool (whether this account may show desktop new-mail alerts, including rule-triggered alerts; on unless turned off), "alertPrimaryOnly"?: bool (a Gmail account: a desktop alert only for new mail in Gmail's Primary category; off unless turned on)}"#),
         CommandSpec::new("account.forgetEwsCertificate", "Forget Trusted Certificate", "File › Info", forget_ews_certificate)
             .params(r#"{"id": number} — an Exchange server account stops trusting the one certificate it was told to trust although the system doesn't: its fingerprint is forgotten, so the server's certificate is judged by the system alone and the owner is asked again if it isn't trusted. Answers {"id": id, "forgotten": bool}"#),
         CommandSpec::new("account.remove", "Remove Account", "File › Info", remove).params(r#"{"id": number} — removes the account, its mail and what is kept for it on this computer (bodies and attachments leave the content folder once a state without it is saved; no Undo step is kept), and what came from its server: its events, contacts, to-dos and calendars (what was made here and not sent yet stays, as this computer's own), Outlook's list of categories, its rules (those its server keeps stay there; those for every account stay here), and, where the window's settings are kept (the window, not mailcraft-cli), its mailbox's working hours; nothing on the server is touched. Mail moved into it from elsewhere that its server wasn't given yet goes back to where it came from, and so does mail moved into it whose original another server keeps until the copy is safe; once the copy is safe on its server, that original goes as it would have (mail moved onto this computer goes back to its original, as its copy goes with the account). The only account leaves an empty mailbox, as at a first start. Answers {"deleted": id, "leftToSweep": n (content files the sweep removes later)}"#),
-        CommandSpec::new("account.move", "Move Account", "Folder Pane", move_account).params(r#"{"id": number, "before"?: number | null} — puts the account in another place in the folder pane, as dragging its name there does (#702): right before the account `before` names, or last without one. The shared mailboxes opened through it move with it; a shared mailbox can't be moved by itself, nor named as `before`. The order is kept in the mailbox and followed by the folder pane, File › Info, the From list of a new message, the list of calendars, Junk E-mail Options, Signatures, Rules and Alerts, the accounts of Tasks, account.list, folder.list, file.account and file.info (Send/Receive keeps the order the accounts were added in); the default account, which new mail is written from, stays the one it was. Answers {"moved": bool, "order": [id] (the accounts as the folder pane lists them, shared mailboxes included)}"#),
+        CommandSpec::new("account.move", "Move Account", "Folder Pane", move_account).params(r#"{"id": number, "before"?: number | null} — puts the account in another place in the folder pane, as dragging its name there does (#702): right before the account `before` names, or last without one. The shared mailboxes opened through it move with it; a shared mailbox can't be moved by itself, nor named as `before`. The order is kept in the mailbox and followed by the folder pane, File › Info, the From list of a new message, the list of calendars, Junk E-mail Options, Signatures, Rules and Alerts, the accounts of Tasks, People's account choices and Address Book, account.list, folder.list, file.account and file.info (Send/Receive keeps the order the accounts were added in); the default account, which new mail is written from, stays the one it was. Answers {"moved": bool, "order": [id] (the accounts as the folder pane lists them, shared mailboxes included)}"#),
         CommandSpec::new("account.list", "List Accounts", "File › Info", list).pure(),
         CommandSpec::new("account.oauthDefaults", "OAuth Built-in Settings", "File › Info", oauth_defaults)
             .pure()
@@ -54,7 +54,7 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-const ACCOUNT: &str = r##"{"email": string, "displayName"?: string, "name"?: string (what the folder pane calls the account; empty: its address), "username"?: string, "incoming"?: {"host": string, "port"?: number, "security"?: "tls"|"starttls"|"none"} | null, "outgoing"?: same | null, "outgoingWithoutSignIn"?: bool (the outgoing server takes mail without a sign-in, a relay: it is never shown the password; not for an account that signs in on the provider's page), "outgoingOwnSignIn"?: bool (the outgoing server signs in with a user name and password of its own; not for an account that signs in on the provider's page or has no outgoing server), "outgoingUsername"?: string (the name it knows the owner by; empty: the account's user name), "skipSentAppend"?: bool (an IMAP account: leave saving copies of sent messages to the server; off unless turned on), "auth"?: "password"|"oauth2" (oauth2: sign in on the provider's page), "provider"?: "microsoft"|"google"|"custom" (custom: the owner's own identity provider, an OpenID Connect or OAuth 2.0 server in front of their own IMAP and SMTP servers; an IMAP account only; with `auth` password, microsoft and google are ignored, like `clientId` and `tenant`, and custom is refused), "clientId"?: string (required for custom: the client registered there for MailCraft), "tenant"?: string, "issuer"?: string|null (custom: the identity provider's https:// address, from which its sign-in addresses are found), "authorizeUrl"?: string|null, "tokenUrl"?: string|null, "revokeUrl"?: string|null (custom: its sign-in, token and revocation addresses, https:// ones, as found from the issuer or typed), "scopes"?: string|null (custom: what the tokens are asked for besides openid email offline_access, separated by spaces), "mechanism"?: "auto"|"oauthbearer"|"xoauth2" (custom: how the mail servers are given the token; auto: OAUTHBEARER when the server offers it, else XOAUTH2), "clientAuth"?: "basic"|"post" (custom: how a client secret goes to the token and revocation addresses: basic, the default, in the Authorization header as RFC 6749 §2.3.1 has every provider take it; post, in the form, for a provider that lists only that), "issuerInResponse"?: bool (custom: the provider says its page names itself, `iss`, when it sends the owner back, RFC 9207; then an answer without it is refused, and one naming another issuer always is), "baseScopes"?: string|null (custom: which of openid email offline_access the tokens are asked for, when the provider lists its scopes and lacks some of them, as Discover finds; null: all three), "redirectPort"?: number|null (custom: the port on this computer the provider's page sends the owner back to; null: any free one; refused for microsoft and google, whose sign-ins always take any free port), "hasSecret"?: bool (custom: whether a client secret for it is kept in the system's credential store; the window sets it with the secret), "asCustom"?: bool (with an address, scopes or a mechanism for a Microsoft or Google account: set it up for an own identity provider instead, starting from the values it had; without it such a change is refused), — a client secret is never a parameter, nor is any token: they are kept in the system's credential store, "directory"?: "organisation"|"personal" (which kind of Microsoft account signs in, when the sign-in said), "kind"?: "imap"|"local"|"microsoft"|"jmap"|"exchange"|"zimbra" (microsoft: kept in step through Microsoft Graph, no mail servers; jmap: kept in step over JMAP, no mail servers; exchange: an Exchange server account, kept in step through Exchange Web Services, no mail servers; zimbra: a Zimbra account, kept in step through the Zimbra server's web service, no mail servers, only while Zimbra accounts are being tested: MAILCRAFT_ZIMBRA=1), "zimbra"?: {"url": string (the https:// address of the server's web client), "username"?: string (default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's)} (a Zimbra account's server; the password is never a setting), "ews"?: {"url": string (the https:// address of the server's Exchange Web Services, `…/EWS/Exchange.asmx`), "username"?: string (DOMAIN\user or a UPN; default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's), "cloudArchive"?: bool (the automatic setup found the mailbox's online archive kept in Exchange Online, which isn't shown)} (an Exchange server account's server; the password is never a setting), "jmap"?: {"session": string (the https:// address of the server's JMAP session resource), "bearer"?: bool (the secret is a bearer token, not the account's password)} (a JMAP account's server; the secret is never a setting), "goa"?: {"id": string, "provider": string} (add only: explicit GNOME account selection by the user or an authorised caller, including MCP and the control channel), "color"?: "#RRGGBB" | null (the account's colour: a dot by its name in the folder pane and a stripe on its mail in a list of more than one account's; a new account is given one of the palette's that no other has unless this says, null for none)}"##;
+const ACCOUNT: &str = r##"{"email": string, "displayName"?: string, "name"?: string (what the folder pane calls the account; empty: its address), "username"?: string, "incoming"?: {"host": string, "port"?: number, "security"?: "tls"|"starttls"|"none"} | null, "outgoing"?: same | null, "outgoingWithoutSignIn"?: bool (the outgoing server takes mail without a sign-in, a relay: it is never shown the password; not for an account that signs in on the provider's page), "outgoingOwnSignIn"?: bool (the outgoing server signs in with a user name and password of its own; not for an account that signs in on the provider's page or has no outgoing server), "outgoingUsername"?: string (the name it knows the owner by; empty: the account's user name), "skipSentAppend"?: bool (an IMAP account: leave saving copies of sent messages to the server; off unless turned on), "auth"?: "password"|"oauth2" (oauth2: sign in on the provider's page), "provider"?: "microsoft"|"google"|"custom" (custom: the owner's own identity provider, an OpenID Connect or OAuth 2.0 server in front of their own IMAP and SMTP servers; an IMAP account only; with `auth` password, microsoft and google are ignored, like `clientId` and `tenant`, and custom is refused), "clientId"?: string (required for custom: the client registered there for MailCraft), "tenant"?: string, "issuer"?: string|null (custom: the identity provider's https:// address, from which its sign-in addresses are found), "authorizeUrl"?: string|null, "tokenUrl"?: string|null, "revokeUrl"?: string|null (custom: its sign-in, token and revocation addresses, https:// ones, as found from the issuer or typed), "scopes"?: string|null (custom: what the tokens are asked for besides openid email offline_access, separated by spaces), "mechanism"?: "auto"|"oauthbearer"|"xoauth2" (custom: how the mail servers are given the token; auto: OAUTHBEARER when the server offers it, else XOAUTH2), "clientAuth"?: "basic"|"post" (custom: how a client secret goes to the token and revocation addresses: basic, the default, in the Authorization header as RFC 6749 §2.3.1 has every provider take it; post, in the form, for a provider that lists only that), "issuerInResponse"?: bool (custom: the provider says its page names itself, `iss`, when it sends the owner back, RFC 9207; then an answer without it is refused, and one naming another issuer always is), "baseScopes"?: string|null (custom: which of openid email offline_access the tokens are asked for, when the provider lists its scopes and lacks some of them, as Discover finds; null: all three), "redirectPort"?: number|null (custom: the port on this computer the provider's page sends the owner back to; null: any free one; refused for microsoft and google, whose sign-ins always take any free port), "hasSecret"?: bool (custom: whether a client secret for it is kept in the system's credential store; the window sets it with the secret), "asCustom"?: bool (with an address, scopes or a mechanism for a Microsoft or Google account: set it up for an own identity provider instead, starting from the values it had; without it such a change is refused), — a client secret is never a parameter, nor is any token: they are kept in the system's credential store, "directory"?: "organisation"|"personal" (which kind of Microsoft account signs in, when the sign-in said), "kind"?: "imap"|"local"|"microsoft"|"jmap"|"exchange"|"zimbra" (microsoft: kept in step through Microsoft Graph, no mail servers; jmap: kept in step over JMAP, no mail servers; exchange: an Exchange server account, kept in step through Exchange Web Services, no mail servers; zimbra: a Zimbra account, kept in step through the Zimbra server's web service, no mail servers, only while Zimbra accounts are being tested: MAILCRAFT_ZIMBRA=1), "zimbra"?: {"url": string (the https:// address of the server's web client), "username"?: string (default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's)} (a Zimbra account's server; the password is never a setting), "ews"?: {"url": string (the https:// address of the server's Exchange Web Services, `…/EWS/Exchange.asmx`), "username"?: string (DOMAIN\user or a UPN; default the e-mail address), "trusted"?: string (the SHA-256 fingerprint of the one certificate trusted for this account besides the system's), "cloudArchive"?: bool (the automatic setup found the mailbox's online archive kept in Exchange Online, which isn't shown)} (an Exchange server account's server; the password is never a setting), "jmap"?: {"session": string (the https:// address of the server's JMAP session resource), "bearer"?: bool (the secret is a bearer token, not the account's password)} (a JMAP account's server; the secret is never a setting), "goa"?: {"id": string, "provider": string} (add only: explicit GNOME account selection by the user or an authorised caller, including MCP and the control channel), "color"?: "#RRGGBB" | null (the account's colour: a dot by its name in the folder pane and a stripe on its mail in a list of more than one account's; a new account is given one of the palette's that no other has unless this says, null for none), "timeZone"?: zone | null (the time zone the times of its mail are shown in, in the list and the reading pane, by a name `calendar.timeZones` lists, such as America/Halifax; null: the one in File › Options, this computer's unless another is chosen there, as for a new account)}"##;
 
 fn has_server(s: &Session) -> Option<&'static str> {
     if s.mailbox.accounts.iter().any(|a| a.kind.has_server()) {
@@ -381,6 +381,34 @@ fn directory_of(v: &Value) -> Result<Option<Directory>, CmdError> {
     }
 }
 
+/// What `account.preset` is asked for `email` with what a host found out about its domain (whose
+/// servers its mail exchangers are, and the servers in the domain's own records): the names cut to
+/// a length that can be one. The window's Add Account and the phone's ask the same.
+pub fn preset_request(email: &str, found: Option<&mailcraft_model::provider::Discovered>) -> Map<String, Value> {
+    let line = |text: &str, max: usize| text.chars().map(|c| if c.is_control() { ' ' } else { c }).take(max).collect::<String>().trim().to_string();
+    let mut m = Map::new();
+    m.insert("email".into(), json!(email));
+    let Some(found) = found else { return m };
+    m.insert("mx".into(), json!(found.exchangers.iter().take(20).map(|host| line(host, 255)).collect::<Vec<_>>()));
+    let server = |server: &mailcraft_model::provider::FoundServer| json!({"host": line(&server.server.host, 253), "port": server.server.port, "security": server.server.security.code(), "via": server.via.code()});
+    let mut records = Map::new();
+    if let Some(incoming) = &found.incoming {
+        records.insert("incoming".into(), server(incoming));
+    }
+    if let Some(outgoing) = &found.outgoing {
+        records.insert("outgoing".into(), server(outgoing));
+    }
+    if !records.is_empty() {
+        records.insert("username".into(), json!(line(&found.username, 254)));
+        if !found.oauth_issuer.is_empty() {
+            // (Whole, up to the longest address taken: a cut one would name another.)
+            records.insert("oauthIssuer".into(), json!(line(&found.oauth_issuer, mailcraft_model::oauth::MAX_ENDPOINT)));
+        }
+        m.insert("found".into(), Value::Object(records));
+    }
+    m
+}
+
 /// The servers and sign-in an address usually takes. Nothing is looked up here: the answer comes
 /// from the address's domain, or from the domain's mail exchangers when a host that could ask the
 /// DNS passes them in (`mx`), which is how a company's own domain is known to be, say, Microsoft's;
@@ -602,12 +630,32 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
         Some(Value::Bool(ask)) => a.skip_conversation_question = !ask,
         Some(_) => return Err(bad("`askBeforeDeletingConversation` is true or false")),
     }
+    // Whether the window asks to keep it in step with Outlook (#1129).
+    match v.get("askToKeepInStep") {
+        None => {}
+        Some(Value::Bool(ask)) => a.skip_sync_question = !ask,
+        Some(_) => return Err(bad("`askToKeepInStep` is true or false")),
+    }
     // The account's colour (#893), or none.
     match v.get("color") {
         None => {}
         Some(Value::Null) => a.color = None,
         Some(Value::String(hex)) => a.color = Some(Rgb::parse(hex).ok_or_else(|| bad("`color` looks like #2E8B57, or is null for none"))?),
         Some(_) => return Err(bad("`color` looks like #2E8B57, or is null for none")),
+    }
+    // The time zone the times of its mail are shown in (#1903), or none: the one in File › Options.
+    match v.get("timeZone") {
+        None => {}
+        Some(Value::Null) => a.time_zone.clear(),
+        Some(Value::String(name)) if name.trim().is_empty() => a.time_zone.clear(),
+        Some(Value::String(name)) => match mailcraft_time::Zone::named(name).filter(|zone| !zone.is_local()) {
+            Some(zone) => a.time_zone = zone.id(),
+            None => {
+                let shown: String = name.chars().filter(|c| !c.is_control()).take(60).collect();
+                return Err(bad(format!("`timeZone`: no time zone is called \"{shown}\" (calendar.timeZones lists them)")));
+            }
+        },
+        Some(_) => return Err(bad("`timeZone` is the name of a time zone, or null for the one in File › Options")),
     }
     // Gmail's categories under the Inbox, and alerts for Primary alone (#911).
     match v.get("showGmailCategories") {
@@ -679,13 +727,16 @@ fn apply_fields(a: &mut Account, v: &Value) -> Result<(), CmdError> {
             (a.jmap, a.ews, a.zimbra) = (None, None, None);
         }
     }
+    // (What a JMAP server said of itself is nothing of another's, #1524. `edit` lets no JMAP account become another
+    // kind; a mailbox file may say anything.)
+    a.encrypted_bodies &= a.jmap.is_some();
     // Microsoft's and Google's sign-ins take any free port: none is kept for them, not even one
     // an older version stored or one an account made Microsoft's keeps (#1844 review).
     if let Some(o) = a.oauth.as_mut().filter(|o| o.provider != OAuthProvider::Custom) {
         o.redirect_port = None;
     }
     // An own identity provider is for an IMAP account's servers alone.
-    if a.signs_in_with_own_provider() && a.kind != AccountKind::Imap {
+    if a.signs_in_with_own_provider() && !a.kind.may_sign_in_with_own_provider() {
         return Err(bad("only an account with IMAP and SMTP servers signs in with your own identity provider"));
     }
     // Never with Microsoft's or Google's mail servers: a token from an own provider is never sent
@@ -900,18 +951,20 @@ fn zimbra_server(v: &Value, before: Option<&ZimbraServer>) -> Result<ZimbraServe
 
 /// An account's address must be one, but for the account on this computer that has none and keeps
 /// it so (`before`: what an edited account was), which holds imported mail, when nothing else of it
-/// changes but its question before deleting a conversation (#503) or its colour (#893): it is no
-/// account to sign in with.
+/// changes but its question before deleting a conversation (#503), its colour (#893) or its time
+/// zone (#1903): it is no account to sign in with.
 fn check_address(a: &Account, before: Option<&Account>) -> Result<(), CmdError> {
     let none_kept = before.is_some_and(|b| {
         b.kind == AccountKind::Local
             && *a
                 == Account {
                     skip_conversation_question: a.skip_conversation_question,
+                    skip_sync_question: a.skip_sync_question,
                     hide_gmail_categories: a.hide_gmail_categories,
                     mute_desktop_mail: a.mute_desktop_mail,
                     alert_primary_only: a.alert_primary_only,
                     color: a.color,
+                    time_zone: a.time_zone.clone(),
                     ..b.clone()
                 }
     });
@@ -1208,6 +1261,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
             return Err(fail("a JMAP account's server and address can't be changed once its mail is here: remove it and add the other one"));
         }
     }
+    let had_books = before.contacts_in_dav();
     // A shared mailbox is its address, read with its owner's sign-in (#70): another address
     // would be another mailbox under the same folders' ids.
     if before.is_shared() {
@@ -1216,6 +1270,11 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         }
         if v.get("askBeforeDeletingConversation").is_some() {
             return Err(fail("a shared mailbox asks before deleting a conversation as the account it is opened through does: change that account's"));
+        }
+        if v.get("askToKeepInStep").is_some() {
+            return Err(fail(
+                "a shared mailbox is kept in step with Outlook as the account it is opened through is: change that account's \"Ask to keep tasks, rules and settings in step with Outlook\" setting instead",
+            ));
         }
         if !a.email.trim().eq_ignore_ascii_case(before.email.trim()) {
             return Err(fail("a shared mailbox's address can't be changed: remove it and add the other one"));
@@ -1252,6 +1311,15 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     }
     // (Whatever its kind now: it may be a Microsoft account again later.)
     let readdressed = !was_address.eq_ignore_ascii_case(a.email.trim());
+    let left_microsoft = was_microsoft && a.kind != AccountKind::Microsoft;
+    // Check ownership while the account still has its old kind. Once it leaves Microsoft,
+    // owner_of no longer recognises its shared mailboxes.
+    let stale_search = was_microsoft
+        && (readdressed || left_microsoft)
+        && s.server_search
+            .mailboxes
+            .iter()
+            .any(|searched| searched.account == id || s.mailbox.owner_of(searched.account).is_some_and(|a| a.id == id));
     // A shorter window: what is outside it now is thinned at the next tick, for any host.
     let shortened = a.keep_offline < before.keep_offline;
     // A longer one on a device that lists only its window's mail (a phone, MB3.16): its folders
@@ -1259,13 +1327,30 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     let lengthened = a.keep_offline > before.keep_offline && s.mailbox.device_limits.is_some();
     // Calendar and contacts settings an account of its new kind may not have went (`apply_fields`):
     // what their server gave is kept as the mailbox's own (#2280 review).
-    let dav_dropped: Option<Vec<String>> =
-        before.dav.as_ref().filter(|_| a.dav.is_none()).map(|was| was.collections.iter().map(|c| c.href.clone()).collect());
+    let dav_dropped: Option<Vec<String>> = before.dav.as_ref().filter(|_| a.dav.is_none()).map(|was| {
+        let calendars = super::dav_sync::calendars_here(&s.mailbox, id);
+        was.collections.iter().map(|c| c.href.clone()).chain(calendars).collect()
+    });
+    // (And its contacts, when its new kind's own server keeps them: those of all its address books
+    // that are here stay, on this computer, as no contacts server is asked for them now.)
+    let mut books_dropped: Vec<String> = Vec::new();
+    if had_books && !a.contacts_in_dav() {
+        books_dropped = super::dav_contacts::books_here(&s.mailbox, id);
+        if let Some(dav) = a.dav.as_mut() {
+            dav.collections.retain(|c| !c.contacts);
+        }
+    }
+    let unsent = super::dav_contacts::unsent(&s.mailbox, id, &books_dropped);
     *s.mailbox.account_mut(id)? = a;
+    if !books_dropped.is_empty() {
+        s.mailbox.keep_dav_as_own(id, &books_dropped);
+        super::dav_contacts::forget_cards(s, id);
+    }
     if let Some(collections) = dav_dropped {
         super::dav_sync::forget_server(s, id);
         s.mailbox.keep_dav_as_own(id, &collections);
     }
+    let messages = super::dav_contacts::unsent_lines(&s.mailbox, &unsent);
     // Its online archive goes by its address, name and colour (#1834 review).
     s.mailbox.refresh_archive_of(id);
     if let Some(archive) = archive_goes {
@@ -1287,9 +1372,13 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     // So is one that isn't a Microsoft account any more: nothing keeps its list in step with
     // Outlook, and it is the owner's to change here; should it be one again, its server's list is
     // read as a new address's is.
-    let left_microsoft = was_microsoft && s.mailbox.account(id).is_some_and(|x| x.kind != AccountKind::Microsoft);
     if readdressed || left_microsoft {
         s.mailbox.restart_category_sync(id);
+    }
+    // The old address's results, page cursors and in-flight answers belong to a different
+    // mailbox. Drop the search ticket so a late answer can't keep it waiting or add results.
+    if stale_search {
+        s.server_search.forget();
     }
     // Only a Microsoft, Exchange or JMAP account fetches again a message its server lists as
     // another version: on any other, one waiting for that would wait for ever, and no rule would
@@ -1301,7 +1390,11 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
             s.mailbox.message_mut(m)?.stale = false;
         }
     }
-    Ok(json!({"id": id}))
+    let mut done = json!({"id": id});
+    if !messages.is_empty() {
+        done["messages"] = json!(messages);
+    }
+    Ok(done)
 }
 
 /// Every folder the server has of `account`, and of the shared mailboxes opened through it, is
@@ -1339,12 +1432,13 @@ fn forget_ews_certificate(s: &mut Session, v: &Value) -> CmdResult {
 /// where the account's folder list went on from and where each of its folders did, so that the
 /// next run reads from the start (#252); and the signature the old one's server gave (#484), so
 /// that the other mailbox's is taken in as the first one is, beside the old one's, which stays as
-/// a signature of the owner's.
+/// a signature of the owner's; and that the old one has no online archive (#2683).
 fn forget_ews_states(mb: &mut mailcraft_model::Mailbox, account: Id) {
     if let Some(server) = mb.account_mut(account).ok().and_then(|a| a.ews.as_mut()) {
         server.hierarchy.clear();
         server.signature_seen = 0;
         server.signature_name.clear();
+        server.archive_absent = 0;
     }
     for f in mb.folders.iter_mut().filter(|f| f.account == account) {
         if let Some(server) = f.server.as_mut() {
@@ -1508,7 +1602,7 @@ fn list(s: &mut Session, _: &Value) -> CmdResult {
         .pane_order()
         .into_iter()
         .map(|a| {
-            json!({"id": a.id, "isDefault": default == Some(a.id), "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "outgoingUsername": a.outgoing_username, "outgoingOwnSignIn": a.outgoing_own_sign_in, "skipSentAppend": a.skip_sent_append, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
+            json!({"id": a.id, "isDefault": default == Some(a.id), "name": a.name, "email": a.email, "displayName": a.display_name, "kind": a.kind, "username": a.username, "incoming": a.incoming, "outgoing": a.outgoing, "outgoingWithoutSignIn": a.outgoing_without_sign_in, "outgoingUsername": a.outgoing_username, "outgoingOwnSignIn": a.outgoing_own_sign_in, "skipSentAppend": a.skip_sent_append, "signature": a.signature, "replySignature": a.reply_signature(), "auth": if a.goa.is_some() { "goa" } else if a.oauth.is_some() { "oauth2" } else { "password" }, "oauth": a.oauth, "goa": a.goa, "downloadInFull": a.download_in_full, "keepOffline": s.mailbox.keep_offline_of(a.id), "askBeforeDeletingConversation": s.mailbox.asks_before_deleting_conversation(a.id), "askToKeepInStep": !s.mailbox.owner_of(a.id).unwrap_or(a).skip_sync_question, "desktopMailAlerts": !a.mute_desktop_mail, "gmail": a.is_gmail(), "showGmailCategories": a.shows_gmail_categories(), "alertPrimaryOnly": a.is_gmail() && a.alert_primary_only, "color": a.color.map(Rgb::hex), "timeZone": (!a.time_zone.is_empty()).then_some(&a.time_zone), "sharedOf": a.shared_of, "archiveOf": a.archive_of, "jmap": jmap_shown(a), "ews": ews_shown(a), "zimbra": zimbra_shown(a)})
         })
         .collect();
     Ok(json!({"accounts": accounts, "signatures": s.mailbox.signatures}))
@@ -1587,6 +1681,8 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
             uid_seen: f.uid_seen,
             uid_from: f.uid_from,
             uid_gaps: f.uid_gaps.clone(),
+            older_there: f.older_there,
+            not_opened: f.not_opened,
             known_uids: known.remove(&f.id).unwrap_or_default(),
             again: again.remove(&f.id).unwrap_or_default(),
             failing: f.failing.iter().take(MAX_FAILING).map(|(uid, tries)| (*uid, *tries)).collect(),
@@ -1594,7 +1690,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
             status: f.imap_status.filter(|st| (0..super::graph_mail::FULL_SWEEP_EVERY).contains(&now.saturating_sub(st.at))),
         })
         .collect();
-    let (ops, _) = remote_ops(s, account, MAX_OPS);
+    let (ops, _) = remote_ops(s, account, MAX_OPS, true);
     let (places, _) = place_ops(s, account, MAX_PLACES);
     // What is sent goes whole: the files a message keeps on disk are read for it.
     // (Never one kept as Encrypted bytes: it holds a note where its text was, #30 part 7.)
@@ -1612,7 +1708,9 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
         })
         .collect();
     // Mail older than its mail to keep offline comes down as its headers and a preview (#653).
+    // (On a device that can't hold a whole mailbox all of it does, [`SyncRequest::device`].)
     let keep_since = s.mailbox.keep_offline_of(account).since(s.now());
+    let device = super::device_limits::room(s);
     let gmail_moves = gmail_moves(s, account);
     Ok(SyncRequest {
         account: a.clone(),
@@ -1622,6 +1720,7 @@ pub fn sync_request(s: &Session, account: Id) -> Result<SyncRequest, CmdError> {
         ops,
         places,
         keep_since,
+        device,
         gmail_moves,
         ..Default::default()
     })
@@ -1752,7 +1851,10 @@ fn gmail_refused(mb: &mut Mailbox, account: Id, (refused, unsent): (&[GmailMove]
 /// the next timed run. One pass over the messages, and nothing is built.
 ///
 /// A change the server refused stays counted until it goes through, so a host must not answer
-/// a count that doesn't fall by trying again at once.
+/// a count that doesn't fall by trying again at once. So does a flag change a run doesn't ask
+/// for in a folder that is [due to settle](super::gone_folders::due_to_settle) (#2911), until
+/// settling keeps its message on this computer (not while it leaves the folder as it is for its
+/// tree) or a listing names the folder again.
 pub fn unpushed(s: &Session, account: Id) -> usize {
     // An Exchange server account's changes are counted as a Microsoft account's (#252): folders,
     // messages, drafts.
@@ -1767,7 +1869,51 @@ pub fn unpushed(s: &Session, account: Id) -> usize {
     if s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Zimbra) {
         return 0;
     }
-    remote_ops(s, account, 0).1 + place_ops(s, account, 0).1
+    remote_ops(s, account, 0, false).1 + place_ops(s, account, 0).1
+}
+
+/// How many of [`unpushed`] are copies of sent messages for the server's mailbox for sent mail.
+/// Each run spends one of the few tries a copy has (#2657): none is to be made for them alone.
+pub fn sent_copies_waiting(s: &Session, account: Id) -> usize {
+    let others = [AccountKind::Microsoft, AccountKind::Exchange, AccountKind::Jmap, AccountKind::Zimbra];
+    if s.mailbox.account(account).is_some_and(|a| others.contains(&a.kind)) {
+        return 0;
+    }
+    s.mailbox.queued.iter().filter_map(|q| to_place(&s.mailbox, account, q)).filter(|(_, _, marker)| sent_copy(marker)).count()
+}
+
+/// What waits to go from `account`, each change by itself: one that is not among those of an
+/// earlier look was made since, which the number of them ([`unpushed`]) doesn't tell (a message
+/// marked read and then flagged is one change waiting both times). The copies of sent messages
+/// are left out: they are a run's own, tried a few times only (#2657).
+pub fn waiting_changes(s: &Session, account: Id) -> HashSet<String> {
+    // lean: the first of each kind; past them a change waits as one the server refused does.
+    const MOST: usize = 500;
+    let mb = &s.mailbox;
+    let mut out = HashSet::new();
+    if mb.account(account).is_some_and(|a| a.kind == AccountKind::Microsoft) {
+        out.extend(super::graph_mail::folder_changes(mb, account, MOST).0.iter().map(|c| format!("{c:?}")));
+        for mut change in super::graph_up::message_changes(s, account, MOST).0 {
+            // (The time a flag is completed is the time of asking: no change of its own.)
+            if let mailcraft_model::sync::MessageChange::Update { flag: Some(flag), .. } = &mut change {
+                flag.completed = None;
+            }
+            out.insert(format!("{change:?}"));
+        }
+        // (A draft saved again is another change: each save is counted.)
+        out.extend(super::graph_drafts::waiting(mb, account).map(|(m, d)| format!("draft {} {}", m.id, d.saves)));
+    } else {
+        out.extend(remote_ops(s, account, MOST, false).0.iter().map(|op| format!("{op:?}")));
+    }
+    out.extend(mb.queued.iter().filter_map(|q| match q {
+        Queued::PlaceMessage { account: a, message, marker, .. } if *a == account && !sent_copy(marker) => Some(format!("place {message}")),
+        _ => None,
+    }));
+    let now = s.now();
+    if let Some(outbox) = mb.folder_of_kind(account, FolderKind::Outbox) {
+        out.extend(mb.messages_in(outbox).filter(|m| m.held.is_empty() && !m.waits_until(now)).map(|m| format!("send {}", m.id)));
+    }
+    out
 }
 
 /// How many originals of messages moved out of `account` wait on its server for their message to
@@ -1789,7 +1935,7 @@ pub fn originals_waiting(s: &Session, account: Id) -> usize {
 
 /// The flags of `m` that are not as the server has them (`base`), with what they are here; `None`
 /// when all are.
-fn flag_changes(m: &Message, base: RemoteFlags) -> Option<[Option<bool>; 3]> {
+pub(super) fn flag_changes(m: &Message, base: RemoteFlags) -> Option<[Option<bool>; 3]> {
     let here = RemoteFlags::of(m, base.uid);
     let changed = |here: bool, there: bool| (here != there).then_some(here);
     let changes = [changed(here.read, base.read), changed(here.flagged, base.flagged), changed(here.answered, base.answered)];
@@ -1828,7 +1974,12 @@ fn destination(mb: &Mailbox, folder: &Folder) -> (String, Vec<String>) {
 ///
 /// A change is only asked for in a mailbox one of the account's folders follows with a
 /// `UIDVALIDITY` (the UIDs kept of it are good for that life of the mailbox only).
-fn remote_ops(s: &Session, account: Id, limit: usize) -> (Vec<RemoteOp>, usize) {
+///
+/// `asking`: for a run's request rather than a count. A flag change in a folder that is
+/// [due to settle](super::gone_folders::due_to_settle) is then left out (#2911): the server would
+/// only say the mailbox isn't there, and settling waits for a run without a problem. It is still
+/// counted: it hasn't gone up.
+fn remote_ops(s: &Session, account: Id, limit: usize, asking: bool) -> (Vec<RemoteOp>, usize) {
     let mb = &s.mailbox;
     let saved = s.file_is_current();
     let (mut ops, mut count) = (Vec::new(), 0usize);
@@ -1883,9 +2034,42 @@ fn remote_ops(s: &Session, account: Id, limit: usize) -> (Vec<RemoteOp>, usize) 
         let Some(base) = m.synced.filter(|base| m.uid != 0 && base.uid == m.uid && m.account == account) else { continue };
         let Some([read, flagged, answered]) = flag_changes(m, base) else { continue };
         let Some(folder) = folders.get(&m.folder).copied().filter(followed) else { continue };
+        if asking && super::gone_folders::due_to_settle(folder) {
+            continue;
+        }
         note(&|| Some(RemoteOp::Flags { folder: folder.remote.clone(), uid: m.uid, read, flagged, answered }));
     }
     (ops, count)
+}
+
+/// The message `queued` puts on `account`'s server, the folder it goes into and its marker; none
+/// when it is no such change, or one that can't go now.
+fn to_place<'a>(mb: &'a Mailbox, account: Id, queued: &'a Queued) -> Option<(&'a Message, &'a Folder, &'a str)> {
+    let Queued::PlaceMessage { account: a, message, marker, .. } = queued else { return None };
+    if *a != account {
+        return None;
+    }
+    // (Not one whose text couldn't be read here: the server's original is all there is of it.)
+    let whole = |m: &Message| !m.only_a_part_here() && !m.kept.as_deref().is_some_and(|k| k.failed);
+    let m = mb.message(*message).filter(|m| m.account == account && m.uid == 0 && whole(m))?;
+    let here = mb.folder(m.folder).filter(|f| f.account == account && f.kind != FolderKind::Outbox)?;
+    // The copy of a sent message goes into the server's mailbox for sent mail, wherever the
+    // message is here now: moved on meanwhile, it follows the copy there once the server
+    // says where the copy is (`places_finished`), so that a copy put there before whose
+    // answer was lost is found there and none is put anywhere else. Only into the mailbox
+    // Sent Items follows, never one made for it: until it follows one, it waits. One whose
+    // Encrypted bytes aren't here would go up as the note shown in their place: it never
+    // does (#2657).
+    let folder = if sent_copy(marker) {
+        let sent = mb.folder_of_kind(account, FolderKind::Sent).and_then(|f| mb.folder(f)).filter(|f| follows_a_mailbox(f));
+        match sent {
+            Some(sent) if !m.sealed_draft => sent,
+            _ => return None,
+        }
+    } else {
+        here
+    };
+    Some((m, folder, marker))
 }
 
 /// The messages waiting to be put on the account's server, moved or copied into its folders from
@@ -1896,14 +2080,7 @@ fn place_ops(s: &Session, account: Id, limit: usize) -> (Vec<ImapPlace>, usize) 
     let mb = &s.mailbox;
     let (mut out, mut count, mut spent) = (Vec::new(), 0usize, 0u64);
     for queued in &mb.queued {
-        let Queued::PlaceMessage { account: a, message, marker, .. } = queued else { continue };
-        if *a != account {
-            continue;
-        }
-        // (Not one whose text couldn't be read here: the server's original is all there is of it.)
-        let whole = |m: &Message| !m.only_a_part_here() && !m.kept.as_deref().is_some_and(|k| k.failed);
-        let Some(m) = mb.message(*message).filter(|m| m.account == account && m.uid == 0 && whole(m)) else { continue };
-        let Some(folder) = mb.folder(m.folder).filter(|f| f.account == account && f.kind != FolderKind::Outbox) else { continue };
+        let Some((m, folder, marker)) = to_place(mb, account, queued) else { continue };
         count += 1;
         if out.len() >= limit || (!out.is_empty() && spent.saturating_add(m.size()) > PLACE_BYTES) {
             continue;
@@ -1916,7 +2093,7 @@ fn place_ops(s: &Session, account: Id, limit: usize) -> (Vec<ImapPlace>, usize) 
             Ok(Some(whole)) => {
                 spent = spent.saturating_add(m.size());
                 let (to, create) = destination(mb, folder);
-                out.push(ImapPlace { message: whole.as_ref().clone(), to, to_folder: folder.id, create, marker: marker.clone() });
+                out.push(ImapPlace { message: whole.as_ref().clone(), to, to_folder: folder.id, create, marker: marker.to_string() });
             }
             Err(e) => log::warn!("message {} waits to go to the server: {e}", m.id),
         }
@@ -1932,7 +2109,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
     super::graph_send::hold_kept_encrypted(s, account);
     // One kept in step through Microsoft Graph has a request of its own (`sync.graphRequest`).
     if s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Microsoft) {
-        let mut req = serde_json::to_value(super::graph_mail::graph_mail_request(s, account)?).map_err(|e| fail(e.to_string()))?;
+        let mut req = serde_json::to_value(super::graph_mail::graph_mail_request_noted(s, account)?).map_err(|e| fail(e.to_string()))?;
         req["graph"] = json!(true);
         return Ok(req);
     }
@@ -2021,6 +2198,20 @@ pub struct SyncTotals {
     pub stopped: bool,
     /// The last piece is in: the run is over.
     pub finished: bool,
+    /// A piece listed every folder the server has (#2208): with a last piece that finds every
+    /// folder read whole, the folders it left out are settled ([`super::gone_folders::settle`]).
+    pub listed_all: bool,
+    /// A piece said a problem (#2208): not the lines a run adds of its own afterwards (a snooze
+    /// given up), which say what was done, not that something wasn't.
+    pub problems: bool,
+    /// The server mailboxes whose last reading in this run didn't get to its end, or left out
+    /// newer mail (#2208): the budget of a run ran out, or it failed.
+    pub unfinished: HashSet<String>,
+    /// A piece said it went through every folder it listed ([`SyncResult::read_through`]).
+    pub read_through: bool,
+    /// The lines among `errors` that say what settling the folders the server no longer has did
+    /// (#2208): told like the run's problems, but none.
+    pub notices: Vec<String>,
     /// A piece said the outgoing server refused its own sign-in (#1089): the window forgets that
     /// password, not the account's.
     pub smtp_auth_refused: Option<bool>,
@@ -2029,6 +2220,11 @@ pub struct SyncTotals {
 }
 
 impl SyncTotals {
+    /// Whether the run had a problem: a line among `errors` that isn't only a notice.
+    pub fn failed(&self) -> bool {
+        self.errors.iter().any(|e| !self.notices.contains(e))
+    }
+
     /// How the run went, in one line: its first problem, else what it brought (`3 new messages,
     /// 1 sent`, `Up to date`), or that it was stopped and what it had brought by then.
     pub fn summary(&self) -> String {
@@ -2107,9 +2303,53 @@ fn apply_sync_piece(s: &mut Session, run: &mut SyncTotals, mut result: SyncResul
         (Some(step), true) => step.line_in(s.interface_language),
         _ => result.progress.clone(),
     };
+    s.note_run_sign_ins(account, &result);
     let (partial, stopped) = (result.partial, result.stopped);
     let pushed = result.pushed_count();
+    run.listed_all |= result.listed_all && !result.listed.is_empty();
+    run.read_through |= result.read_through;
+    // (Newer mail the limit left out may be a copy.)
+    for delta in &result.folders {
+        if delta.complete && !delta.left_out {
+            run.unfinished.remove(&delta.remote);
+        } else if run.unfinished.len() < mailcraft_model::sync::MAX_LISTED_FOLDERS {
+            run.unfinished.insert(delta.remote.clone());
+        } else {
+            run.problems = true;
+        }
+    }
     let (counts, sent) = if result.has_news() { take_in_news(s, account, &mut result) } else { (Counts::default(), 0) };
+    // A reading that wasn't taken in (the folder it was worked out against is gone) read nothing.
+    for remote in &counts.unapplied {
+        if run.unfinished.len() < mailcraft_model::sync::MAX_LISTED_FOLDERS {
+            run.unfinished.insert(remote.clone());
+        } else {
+            run.problems = true;
+        }
+    }
+    // Folders the server no longer has are settled only at the end of a run that went through
+    // without a problem, listed every folder and found each read whole (#2208): before the mail
+    // of a folder renamed there has come down under its new name, its copies aren't here.
+    run.problems |= !result.errors.is_empty();
+    if !partial && !stopped && run.listed_all && run.read_through && !run.problems && run.unfinished.is_empty() {
+        let lang = s.interface_language;
+        let (said, moved) = super::gone_folders::settle(&mut s.mailbox, account, lang);
+        if let Some(moved) = moved {
+            // A reply or forward being written answers the copy of what went.
+            for c in s.compose.iter_mut().chain(s.composing.iter_mut()) {
+                for id in c.source.iter_mut().chain(c.also.iter_mut()) {
+                    if let Some(copy) = moved.get(id) {
+                        *id = *copy;
+                    }
+                }
+            }
+            // (An undo of a step before would tie what was kept here back to the server.)
+            s.forget_history();
+            s.mailbox_changed();
+        }
+        run.notices.extend(said.iter().cloned());
+        result.errors.extend(said);
+    }
     // Looking at a folder says which of how many it is.
     let folders = result.step.as_ref().filter(|step| step.stage == SyncStage::Checking).map(|step| (step.done, step.total));
     let piece = Piece {
@@ -2234,6 +2474,15 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
             f.remote = made.remote.clone();
         }
     }
+    // Left for the next run, and not in silence: the folder says that the server has mail of it.
+    for (remote, messages) in &result.not_read {
+        if let Some(f) = mb.folders.iter_mut().find(|f| f.account == account && f.remote == *remote) {
+            f.not_here = *messages;
+        }
+    }
+    for f in mb.folders.iter_mut().filter(|f| f.account == account && result.not_opened.contains(&f.remote)) {
+        f.not_opened = true;
+    }
     let mut on_server = OnServer::of(mb, account);
     on_server.had = had;
     flags_pushed(mb, account, &on_server, &result.flagged);
@@ -2247,14 +2496,31 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     let lang = s.interface_language;
     gmail_refused(mb, account, (&result.gmail_refused, result.gmail_unsent), lang, &mut result.errors);
     places_finished(mb, account, &mut on_server, &result.placed, &result.unplaced);
+    // A copy of a sent message waits a few runs at most (#2657; the rules: above
+    // `nowhere_for_sent_copies`); given up on, the owner is told at once.
+    sent_copies_maybe_placed(mb, account, &result.maybe_placed);
+    let tried: Vec<Id> = result.deferred.iter().take(MAX_PLACES).copied().filter(|id| sent_copy_tried(mb, account, *id)).collect();
+    give_up_sent_copies(mb, account, &tried, false, lang, &mut result.errors);
+    let cannot_go = sent_copies_that_cannot_go(mb, account);
+    give_up_sent_copies(mb, account, &cannot_go, false, lang, &mut result.errors);
     on_server.expect(mb, account);
     adopt_listed(mb, account, &mut on_server, &result.listed);
     if !result.listed.is_empty() {
         mark_unlisted(mb, account, result);
     }
-    for delta in std::mem::take(&mut result.folders) {
-        take_in(mb, account, &mut on_server, delta, (gmail_moves, &moved_now), &mut counts, &clock);
+    if result.listed_all {
+        nowhere_for_sent_copies(mb, account, lang, &mut result.errors);
     }
+    // What comes whole, and what the rules copy of it, is counted once the rules have had it
+    // (#2616): one they deleted for good counts as nothing.
+    let last = super::last_message(mb);
+    for delta in std::mem::take(&mut result.folders) {
+        let remote = delta.remote.clone();
+        if !take_in(mb, account, &mut on_server, delta, (gmail_moves, &moved_now), &mut counts, &clock) {
+            counts.unapplied.push(remote);
+        }
+    }
+    counts.took.extend(super::made_after(mb, last));
     // No mailbox for a copy to come down from.
     for moved in result.moved.iter().filter(|m| m.gone) {
         if mb.folder(moved.to_folder).is_some_and(|f| f.remote.is_empty()) {
@@ -2289,6 +2555,8 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     if told {
         s.forget_history();
     }
+    // Counted against the memory budget, as a background download is (#2616).
+    s.took_whole(&std::mem::take(&mut counts.took));
     // Not through `run` when the host calls this, so say it here: the lists are out of date.
     s.mailbox_changed();
     (counts, sent)
@@ -2309,6 +2577,10 @@ struct Counts {
     /// The rules that couldn't move a message where they say, each with how many and why (of the
     /// first): told once each in `notes` ([`MAX_RULES`](mailcraft_model::MAX_RULES) at most).
     refused: Vec<(String, usize, String)>,
+    /// The mailboxes whose reading wasn't taken in ([`take_in`]).
+    unapplied: Vec<String>,
+    /// Messages taken in whole (new, or read again), for the memory budget (#2616).
+    took: Vec<Id>,
 }
 
 impl Counts {
@@ -2362,6 +2634,17 @@ impl OnServer {
         for m in mb.messages.values().filter(|m| m.account == account && m.uid == 0 && m.synced.is_some()) {
             self.expected.entry(m.folder).or_default().push(m.id);
         }
+        // The copy of a sent message waiting to go up is looked for in Sent Items, wherever the
+        // message is here now: moved on meanwhile, it follows the copy ([`matched`], #2657).
+        if let Some(sent_items) = mb.folder_of_kind(account, FolderKind::Sent) {
+            let taken = mb.messages.values().filter(|m| m.account == account && m.uid == 0 && sent_copy(&m.placed)).map(|m| m.id);
+            for id in waiting_sent_copies(mb, account).into_iter().chain(taken.collect::<Vec<_>>()) {
+                let expected = self.expected.entry(sent_items).or_default();
+                if mb.message(id).is_some_and(|m| m.account == account && m.uid == 0) && !expected.contains(&id) {
+                    expected.push(id);
+                }
+            }
+        }
         for pending in mb.pending.iter().filter(|p| p.account() == account) {
             let (from, uid) = pending.source();
             if let Some(folder) = self.by_remote.get(from) {
@@ -2369,6 +2652,21 @@ impl OnServer {
             }
         }
     }
+}
+
+/// `body`, what the Digitally signed or Encrypted message `m` went as, under the header it went
+/// with: kept as a message received is, so that its signature is checked for its sender, and it
+/// is saved whole (#3106). One that has a header with it (a received one sent again) stays as it is,
+/// as does one whose header is so large that what it is would no longer be read after it.
+pub(super) fn under_its_header(m: &Message, body: mailcraft_model::Original) -> mailcraft_model::Original {
+    let whole = Message { original: Some(body.clone()), draft: false, ..m.clone() };
+    if mailcraft_mime::sender(&body.data) != mailcraft_mime::Sender::Missing || !mailcraft_mime_model::writes_original(&whole) {
+        return body;
+    }
+    let opts = mailcraft_mime_model::WriteOptions { include_bcc: false, offset_minutes: mailcraft_time::local_offset_minutes(m.date) };
+    let bytes = mailcraft_mime_model::write_to_send(&whole, &opts);
+    let still_told = mailcraft_mime::protection(&bytes) == mailcraft_mime::protection(&body.data);
+    mailcraft_model::Original::new(bytes).filter(|_| still_told).unwrap_or(body)
 }
 
 /// Sent messages leave the Outbox for Sent Items. One with a copy in the server's mailbox for
@@ -2411,7 +2709,7 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
                     // (Kept marked so, as its bytes aren't here to say it, so that Resend and Send
                     // Again never take the note for its text, CodeRabbit on #1116.)
                     m.sealed_draft = sealed.is_none();
-                    m.original = sealed;
+                    m.original = sealed.map(|body| under_its_header(m, body));
                     m.body = mailcraft_model::Body {
                         text: lang.t("This message was Encrypted when it was sent. It can't be opened here yet.").to_string(),
                         html: None,
@@ -2443,6 +2741,33 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             }
         }
     }
+    // The copy the run puts there itself waits to go up until the server says where it put it
+    // (`placed`): a run cut off before then leaves it waiting, and the next one looks for it by
+    // its marker before it puts it there again (#2657).
+    for (id, marker) in &result.filing {
+        let fresh = |m: &Message| m.account == account && m.folder == sent_items && m.uid == 0;
+        if sent_copy(marker)
+            && !mb.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { message, .. } if message == id))
+            && let Some(m) = mb.message_mut(*id).ok().filter(|m| fresh(m))
+        {
+            m.placed = marker.clone();
+            mb.queued.push(Queued::PlaceMessage { account, message: *id, marker: marker.clone(), copy: false, from: None, tries: 0, stored: false });
+        }
+    }
+    // A Digitally signed one keeps the signed bytes it went as, which its copy goes up as: unless
+    // a file was taken off it meanwhile, which they would bring back (#2657).
+    for signed in &result.signed_filing {
+        let waits =
+            mb.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { message, marker, .. } if *message == signed.message && sent_copy(marker)));
+        if let Ok(m) = mb.message_mut(signed.message)
+            && waits
+            && m.account == account
+            && m.uid == 0
+            && (!m.parts_removed || m.attachments.len() == signed.attachments)
+        {
+            m.original = Some(under_its_header(m, signed.original.clone()));
+        }
+    }
     // The server's copy is marked as read.
     let (there, not_there) = (Some(RemoteFlags { read: true, ..Default::default() }), None);
     for (ids, was, is) in [(&result.filed, not_there, there), (&result.unfiled, there, not_there)] {
@@ -2455,7 +2780,229 @@ pub(super) fn file_sent(mb: &mut Mailbox, account: Id, result: &SyncResult, now:
             }
         }
     }
+    for id in &result.unfiled {
+        sent_copy_kept_here(mb, account, *id);
+    }
     moved
+}
+
+// The copy of a sent message in Sent Items, on an IMAP account (#2657). The message is `m`; the
+// copy's wait is the `Queued::PlaceMessage` whose marker starts with `SENT_COPY_MARKER`.
+//
+// | State                          | wait                    | `m.placed` | `m.synced`  | `m.uid` |
+// |--------------------------------|-------------------------|------------|-------------|---------|
+// | waiting to go up               | yes (`tries`, `stored`) | marker*    | Some* / None| 0       |
+// | placed, the server said where  | none                    | empty      | Some(flags) | the UID |
+// | placed, the server didn't say**| yes, `stored`, until    | marker     | Some(flags) | 0       |
+// |                                | found or the last try   |            |             |         |
+// | given up, may be there         | none                    | marker     | Some        | 0       |
+// | given up, not there            | none                    | empty      | None        | 0       |
+//
+// *As the run that sent it filed it (`file_sent`); a message brought back into the account
+// (`Mailbox::sent_copy_marker`) waits with the marker in the wait only, `placed` empty, `synced`
+// None, and `stored` (it may be there from before it left).
+// **Where it was put from (`places_finished`). Moved on here meanwhile, before its last try the
+// message keeps `placed` and `synced` as they were (the wait carries the marker); on its last
+// try it is given up on as "may be there", marker and `synced` both.
+//
+// `stored`: a try may have put it there all the same: it ended during or after its APPEND
+// (`SyncResult::maybe_placed`), the server took it without saying where (`places_finished`), or
+// it came back into the account while its copy's deletion waited (`Mailbox::sent_copy_marker`).
+// It stays set across tries. A wait is given up on when its last try is deferred, when the
+// message can't go from here (`sent_copies_that_cannot_go`), or when Sent Items follows no
+// mailbox (`nowhere_for_sent_copies`), all through `give_up_sent_copies`, which tells the owner
+// at once, once, in the piece that gives it up:
+// - `stored`: "may be there": the marker and `synced` are kept (`sent_copy_given_up`), so that a
+//   copy that comes down later is the message's; told that the server may have kept a copy, which
+//   then shows in Sent Items, and that it won't be tried again. When Sent Items follows no mailbox
+//   (nothing will show there), told as "not there" is.
+// - not `stored`: "not there": both fields cleared (`sent_copy_kept_here`); told that it won't be
+//   tried again and that the message stays here.
+// Taken without a UID on its last try (`places_finished`, moved on here meanwhile or not), the
+// wait goes too: "may be there", not told, for the server said it took it. A final refusal
+// (`unplaced`) is told by the run itself ("won't be tried again"); its state is then "may be
+// there" when `stored`, else "not there".
+//
+// Who reads them:
+// - `matched`, `OnServer::expect`: the copy that comes down in Sent Items is the message's by the
+//   marker of its wait or of `placed`, or its Message-ID; moved on here, the message follows it
+//   (a `Pending::Move` with the copy's UID).
+// - `graph_switch::switch` (`on_imap`: `uid != 0 || synced`): drops what the server has, to come
+//   down through Graph; keeps one at UID 0 whose copy waits or carries a sent marker (it may not
+//   be there), and "not there", which has no `synced`.
+// - `Mailbox::move_anyway`, `imap_side`: "may be there" moved within the account (into any
+//   folder, Sent Items included) stays "may be there": no change waits, `placed` and `synced`
+//   are kept, and the copy, should it come down, is found by them as above.
+// - `remove_one`, `place_called_off` (`Mailbox::sent_copy_gone_after`; `move_each` looks for
+//   it): "may be there", or still waiting, and deleted for good or moved off the account: a
+//   `Pending::Delete` with UID 0 from the remote of Sent Items, found by its Message-ID
+//   (`waited_for`). The next reading of Sent Items in full (one is due every hour, `sync_request`)
+//   settles the change, or lets it go when no copy is there: quietly only when nothing more can
+//   come (the account puts its own copy there, and the limit left nothing out); else the owner
+//   is told it may show again (a server that files sent mail itself may still be filing it).
+//   Never for "not there", which leaves none.
+// - undo (`undo::keep_attached`): a message awaiting its copy is one with `placed` empty; none of
+//   these states is taken for one, so undo leaves their UID-0 changes as they are.
+
+/// The copies of sent messages waiting to go up when Sent Items follows none of the mailboxes the
+/// server has, now that all of them are known: there is nowhere for them, and the messages stay
+/// where they are, on this computer only, and the owner is told once for each (#2657).
+fn nowhere_for_sent_copies(mb: &mut Mailbox, account: Id, lang: mailcraft_i18n::Lang, said: &mut Vec<String>) {
+    if mb.folder_of_kind(account, FolderKind::Sent).and_then(|f| mb.folder(f)).is_some_and(follows_a_mailbox) {
+        return;
+    }
+    let waiting = waiting_sent_copies(mb, account);
+    give_up_sent_copies(mb, account, &waiting, true, lang, said);
+}
+
+/// The copies of the sent messages `ids` are no longer to go up, and the owner is told at once,
+/// once for each: one a try may have put there all the same is given up on still carrying its
+/// marker ([`sent_copy_given_up`]), so that it is known should it come down; any other is kept
+/// here only ([`sent_copies_kept_here`], #2657 review). With `nowhere` (Sent Items follows no
+/// mailbox), the owner isn't told that the copy may show there: it won't.
+fn give_up_sent_copies(mb: &mut Mailbox, account: Id, ids: &[Id], nowhere: bool, lang: mailcraft_i18n::Lang, said: &mut Vec<String>) {
+    let (maybe_there, not_there): (Vec<Id>, Vec<Id>) = ids.iter().partition(|id| sent_copy_maybe_there(mb, account, **id));
+    for id in maybe_there {
+        if !sent_copy_given_up(mb, account, id) {
+            continue;
+        }
+        // (With Sent Items following no mailbox, nothing will show there: the message stays here.)
+        if nowhere {
+            said_kept_here(mb, id, lang, said);
+            continue;
+        }
+        let line = lang
+            .t("Couldn't confirm that the server kept a copy of '{subject}' in Sent Items; if it did, it will show there. It won't be tried again.");
+        said.push(mailcraft_i18n::fmt(line, &[("subject", &subject_of(mb, id, lang))]));
+    }
+    sent_copies_kept_here(mb, account, &not_there, lang, said);
+}
+
+/// Whether `f` follows a mailbox the server has: one its last complete listing named (#2657 review).
+fn follows_a_mailbox(f: &Folder) -> bool {
+    !f.remote.is_empty() && !f.unlisted
+}
+
+/// The messages of `account` whose copy of what was sent waits to go up (#2657).
+fn waiting_sent_copies(mb: &Mailbox, account: Id) -> Vec<Id> {
+    mb.queued
+        .iter()
+        .filter_map(|q| match q {
+            Queued::PlaceMessage { account: a, message, marker, .. } if *a == account && sent_copy(marker) => Some(*message),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether `marker` is that of the copy of a sent message waiting to go up (#2657).
+fn sent_copy(marker: &str) -> bool {
+    marker.starts_with(SENT_COPY_MARKER)
+}
+
+/// The copy of the sent message `id` is no longer to go up (the server has no mailbox for sent
+/// mail, or wouldn't take it): the message stays where it is, on this computer only. Returns
+/// whether it waited.
+fn sent_copy_kept_here(mb: &mut Mailbox, account: Id, id: Id) -> bool {
+    let waited =
+        |q: &Queued| matches!(q, Queued::PlaceMessage { account: a, message, marker, .. } if *a == account && *message == id && sent_copy(marker));
+    if !mb.queued.iter().any(waited) {
+        return false;
+    }
+    mb.queued.retain(|q| !waited(q));
+    if let Ok(m) = mb.message_mut(id)
+        && m.account == account
+        && m.uid == 0
+    {
+        (m.synced, m.placed) = (None, String::new());
+    }
+    true
+}
+
+/// The copy of the sent message `id` is no longer to go up after its last try, which may have put
+/// it there all the same: it no longer waits, and the message keeps the copy's marker, as one the
+/// server took without saying where does, so that the copy is known when it comes down
+/// ([`matched`], [`Mailbox::sent_copy_given_up`]). Returns whether it waited (#2657 review).
+fn sent_copy_given_up(mb: &mut Mailbox, account: Id, id: Id) -> bool {
+    let marker = mb.queued.iter().find_map(|q| match q {
+        Queued::PlaceMessage { account: a, message, marker, .. } if *a == account && *message == id && sent_copy(marker) => Some(marker.clone()),
+        _ => None,
+    });
+    let Some(marker) = marker else { return false };
+    mb.queued
+        .retain(|q| !matches!(q, Queued::PlaceMessage { account: a, message, marker, .. } if *a == account && *message == id && sent_copy(marker)));
+    if let Ok(m) = mb.message_mut(id)
+        && m.account == account
+        && m.uid == 0
+    {
+        m.placed = marker;
+        m.synced.get_or_insert(RemoteFlags { read: true, ..Default::default() });
+    }
+    true
+}
+
+/// Copies of sent messages a try may have put there all the same (`maybe_placed`): their wait
+/// says so for good, so that giving up on them later keeps their marker (#2657 review).
+fn sent_copies_maybe_placed(mb: &mut Mailbox, account: Id, ids: &[Id]) {
+    for q in &mut mb.queued {
+        if let Queued::PlaceMessage { account: a, message, marker, stored, .. } = q
+            && *a == account
+            && sent_copy(marker)
+            && ids.contains(message)
+        {
+            *stored = true;
+        }
+    }
+}
+
+/// Whether a try of the waiting copy of the sent message `id` may have put it there.
+fn sent_copy_maybe_there(mb: &Mailbox, account: Id, id: Id) -> bool {
+    mb.queued.iter().any(|q| matches!(q, Queued::PlaceMessage { account: a, message, marker, stored: true, .. } if *a == account && *message == id && sent_copy(marker)))
+}
+
+/// The copy of the sent message `id` went with a run and waits still: counted. Returns whether
+/// it has waited through [`MAX_TRIES`] runs now, and is not to wait or go up again (#2657).
+fn sent_copy_tried(mb: &mut Mailbox, account: Id, id: Id) -> bool {
+    for q in &mut mb.queued {
+        if let Queued::PlaceMessage { account: a, message, marker, tries, .. } = q
+            && *a == account
+            && *message == id
+            && sent_copy(marker)
+        {
+            *tries = tries.saturating_add(1);
+            return *tries >= MAX_TRIES;
+        }
+    }
+    false
+}
+
+/// The copies of sent messages that can't go up from here: one whose Encrypted bytes aren't here
+/// would go up as the note shown in their place, and one whose text couldn't be read here as
+/// what was read of it (#2657).
+fn sent_copies_that_cannot_go(mb: &Mailbox, account: Id) -> Vec<Id> {
+    let cannot = |m: &Message| m.sealed_draft || m.only_a_part_here() || m.kept.as_deref().is_some_and(|k| k.failed);
+    waiting_sent_copies(mb, account).into_iter().filter(|id| mb.message(*id).is_some_and(cannot)).collect()
+}
+
+/// The copies of the sent messages `ids` aren't kept on the server after all ([`sent_copy_kept_here`]):
+/// the owner is told, once for each.
+fn sent_copies_kept_here(mb: &mut Mailbox, account: Id, ids: &[Id], lang: mailcraft_i18n::Lang, said: &mut Vec<String>) {
+    for id in ids {
+        if sent_copy_kept_here(mb, account, *id) {
+            said_kept_here(mb, *id, lang, said);
+        }
+    }
+}
+
+/// The owner is told that the copy of the sent message `id` isn't tried again.
+fn said_kept_here(mb: &Mailbox, id: Id, lang: mailcraft_i18n::Lang, said: &mut Vec<String>) {
+    let line = lang.t("Couldn't confirm that the server has a copy of '{subject}', and it won't be tried again: the message stays here.");
+    said.push(mailcraft_i18n::fmt(line, &[("subject", &subject_of(mb, id, lang))]));
+}
+
+/// The subject of `id` as a notice shows it: one line, 60 characters at most.
+fn subject_of(mb: &Mailbox, id: Id, lang: mailcraft_i18n::Lang) -> String {
+    let subject = mb.message(id).map(|m| m.subject.chars().filter(|c| !c.is_control()).take(60).collect::<String>()).unwrap_or_default();
+    if subject.trim().is_empty() { lang.t("(no subject)").to_string() } else { subject }
 }
 
 /// Flag changes the server took on: they are what the server has now, whatever was changed here
@@ -2635,9 +3182,28 @@ fn places_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, plac
             .map(|f| (f.remote.clone(), done.uid));
         let entry = waiting(mb, done.message);
         let here = mb.message(done.message).filter(|m| entry.is_some() && m.account == account && m.uid == 0).map(|m| m.folder);
+        // The copy of a sent message whose UID the server didn't say keeps waiting, until it comes
+        // down or the next run finds it by its marker: moved on here meanwhile, the message then
+        // follows it there (#2657).
+        let sent_unsaid = there.is_none()
+            && entry.and_then(|at| mb.queued.get(at)).is_some_and(|q| matches!(q, Queued::PlaceMessage { marker, .. } if sent_copy(marker)));
         match here {
             Some(folder) if folder == done.to_folder => {
-                let marker = match entry.filter(|at| *at < mb.queued.len()).map(|at| mb.queued.remove(at)) {
+                let taken = if sent_unsaid {
+                    // The server took it: given up on later, it is one that may be there (#2657 review).
+                    sent_copies_maybe_placed(mb, account, &[done.message]);
+                    let taken = entry.and_then(|at| mb.queued.get(at)).cloned();
+                    // The server took it: it isn't put there again for ever, should it never be
+                    // found there (a server that drops the marker and changes the Message-ID).
+                    if sent_copy_tried(mb, account, done.message) {
+                        mb.queued
+                            .retain(|q| !matches!(q, Queued::PlaceMessage { message, marker, .. } if *message == done.message && sent_copy(marker)));
+                    }
+                    taken
+                } else {
+                    entry.filter(|at| *at < mb.queued.len()).map(|at| mb.queued.remove(at))
+                };
+                let marker = match taken {
                     Some(Queued::PlaceMessage { marker, .. }) => marker,
                     _ => String::new(),
                 };
@@ -2666,7 +3232,28 @@ fn places_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, plac
             }
             // Moved on in the account meanwhile: the next run takes it from where the server has it.
             Some(to) => {
-                let Some((from, uid)) = there else { continue };
+                let Some((from, uid)) = there else {
+                    // (Nor is the copy of a sent message, which the message follows once it is found.
+                    // The server took it: given up on later, it may be there, #2657 review.)
+                    if sent_unsaid {
+                        sent_copies_maybe_placed(mb, account, &[done.message]);
+                    }
+                    if sent_unsaid && sent_copy_tried(mb, account, done.message) {
+                        let marker = entry.and_then(|at| mb.queued.get(at)).and_then(|q| match q {
+                            Queued::PlaceMessage { marker, .. } => Some(marker.clone()),
+                            _ => None,
+                        });
+                        mb.queued
+                            .retain(|q| !matches!(q, Queued::PlaceMessage { message, marker, .. } if *message == done.message && sent_copy(marker)));
+                        // Given up on, it is still known when it comes down ([`matched`]): "may be
+                        // there", marker and `synced` both (the rules: above `nowhere_for_sent_copies`).
+                        if let (Some(marker), Ok(m)) = (marker, mb.message_mut(done.message)) {
+                            m.placed = marker;
+                            m.synced.get_or_insert(RemoteFlags { read: true, ..Default::default() });
+                        }
+                    }
+                    continue;
+                };
                 if let Some(at) = entry.filter(|at| *at < mb.queued.len()) {
                     mb.queued.remove(at);
                 }
@@ -2687,6 +3274,16 @@ fn places_finished(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, plac
     }
     for id in unplaced {
         let Some(at) = waiting(mb, *id).filter(|at| *at < mb.queued.len()) else { continue };
+        // The copy of a sent message the server wouldn't take, or that couldn't go (said already,
+        // with why: not said again, #2657 review): the message stays where it is.
+        // One an earlier try may have put there all the same keeps the copy's marker, so that the
+        // copy is the message's should it come down (#2657 review).
+        if matches!(mb.queued.get(at), Some(Queued::PlaceMessage { marker, .. }) if sent_copy(marker)) {
+            if !(sent_copy_maybe_there(mb, account, *id) && sent_copy_given_up(mb, account, *id)) {
+                sent_copy_kept_here(mb, account, *id);
+            }
+            continue;
+        }
         let (copy, from) = match mb.queued.remove(at) {
             Queued::PlaceMessage { copy, from, .. } => (copy, from),
             _ => (false, None),
@@ -2805,17 +3402,53 @@ fn matched(mb: &mut Mailbox, on_server: &mut OnServer, folder: Id, theirs: &Mess
     if theirs.uid == 0 {
         return None;
     }
+    let (account, remote) = mb.folder(folder).map(|f| (f.account, f.remote.clone()))?;
+    let in_sent_items = mb.folder_of_kind(account, FolderKind::Sent) == Some(folder);
     let expected = on_server.expected.get_mut(&folder)?;
     let original = original_id(theirs);
     let same_id = |m: &Message| !m.message_id.is_empty() && (m.message_id == theirs.message_id || Some(m.message_id.as_str()) == original);
-    let waiting = |id: &Id| mb.message(*id).filter(|m| m.folder == folder && m.uid == 0 && m.synced.is_some());
+    // The marker of the copy of a sent message waiting to go up, which is looked for in Sent
+    // Items whatever folder the message is in here now (#2657); also of one taken by the server
+    // and no longer waiting, which it still carries until its copy comes down (#2657 review).
+    let sent_marker = |m: &'_ Message| -> Option<String> {
+        let waits = mb.queued.iter().find_map(|q| match q {
+            Queued::PlaceMessage { account: a, message, marker, .. } if *a == account && *message == m.id && sent_copy(marker) => {
+                Some(marker.clone())
+            }
+            _ => None,
+        });
+        waits.or_else(|| sent_copy(&m.placed).then(|| m.placed.clone())).filter(|_| in_sent_items)
+    };
+    let waiting = |id: &Id| {
+        mb.message(*id).filter(|m| m.account == account && m.uid == 0 && ((m.folder == folder && m.synced.is_some()) || sent_marker(m).is_some()))
+    };
     // A copy put there from elsewhere is known by its marker alone: mail that merely looks like
-    // it may be the server's own (#451).
-    let carries = |m: &Message| theirs.header_values(mailcraft_mime::PLACE_HEADER).any(|value| value == m.placed);
-    let by_id = expected.iter().position(|id| waiting(id).is_some_and(|m| if m.placed.is_empty() { same_id(m) } else { carries(m) }));
-    let at = by_id.or_else(|| expected.iter().position(|id| waiting(id).is_some_and(|m| m.placed.is_empty() && same_mail(m, theirs))))?;
+    // it may be the server's own (#451). The copy of a sent message is also known by the
+    // Message-ID it went with, should the server have dropped the marker: it is a copy of what
+    // was sent all the same (#2657).
+    let carries = |marker: &str| theirs.header_values(mailcraft_mime::PLACE_HEADER).any(|value| value == marker);
+    let known = |m: &Message| match sent_marker(m) {
+        Some(marker) => carries(&marker) || same_id(m),
+        None if m.placed.is_empty() => same_id(m),
+        None => carries(&m.placed),
+    };
+    let by_id = expected.iter().position(|id| waiting(id).is_some_and(known));
+    let loose = |m: &Message| m.placed.is_empty() && sent_marker(m).is_none() && same_mail(m, theirs);
+    let at = by_id.or_else(|| expected.iter().position(|id| waiting(id).is_some_and(loose)))?;
     let id = expected.swap_remove(at);
+    // The copy of a sent message that waited to go up is there (#2657): it no longer waits.
+    mb.queued
+        .retain(|q| !matches!(q, Queued::PlaceMessage { account: a, message, marker, .. } if *a == account && *message == id && sent_copy(marker)));
     let m = mb.message_mut(id).ok()?;
+    if m.folder != folder {
+        // Moved on here meanwhile: it follows its copy, from where the server has it.
+        let synced = Some(RemoteFlags::of(theirs, theirs.uid));
+        let to = m.folder;
+        m.placed.clear();
+        mb.pending.push(Pending::Move { account, message: id, from: remote, uid: theirs.uid, synced, to });
+        on_server.leaving.insert((folder, theirs.uid));
+        return Some(id);
+    }
     m.uid = theirs.uid;
     m.placed.clear();
     m.vanished = false;
@@ -2913,8 +3546,9 @@ fn awaited(mb: &Mailbox, account: Id, remote: &str) -> Vec<(String, MailIdentity
 /// sender's to choose, so the change goes only when exactly one message of the mailbox has that
 /// id, counted over all that came down, in whatever pieces and runs, and all on its way out of
 /// it, and that message is also the same mail (date, sender, subject and recipients). Otherwise
-/// the change is dropped, and the owner told: it must never reach another message.
-fn waited_for(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, folder: Id, remote: &str, counts: &mut Counts) {
+/// the change is dropped, and the owner told: it must never reach another message. `hidden`: the
+/// limit left some of the mailbox out of what was read.
+fn waited_for(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, (folder, hidden): (Id, bool), remote: &str, counts: &mut Counts) {
     if !mb.pending.iter().any(|p| p.account() == account && p.source() == (remote, 0)) {
         return;
     }
@@ -2933,6 +3567,11 @@ fn waited_for(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, folder: I
             copies.entry(id).or_default().push(None);
         }
     }
+    // A server that files what is sent itself (Microsoft's, Google's, or one the account puts no
+    // copy on) may file the copy a deletion waits for after this reading: letting go of that is said.
+    let incoming = mb.account(account).and_then(|a| a.incoming.as_ref()).map(|i| i.host.trim().trim_end_matches('.').to_ascii_lowercase());
+    let files_sent = mb.account(account).is_some_and(|a| a.skip_sent_append)
+        || incoming.is_some_and(|host| mailcraft_model::is_exchange_online(&host) || mailcraft_model::is_gmail_host(&host));
     let mut pending = std::mem::take(&mut mb.pending);
     let mut dropped = false;
     pending.retain_mut(|p| {
@@ -2950,7 +3589,11 @@ fn waited_for(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, folder: I
             _ => None,
         };
         let Some((id, uid)) = found else {
-            dropped = true;
+            // A deletion of a message the mailbox doesn't have at all has nothing left to do: the
+            // owner isn't told it will show again, for it won't (#2657); but for one a server
+            // that files sent mail itself may still file, and one whose copy may be among what
+            // the limit left out (`hidden`, #2657 review).
+            dropped |= !(matches!(p, Pending::Delete { .. }) && !copies.contains_key(&message_id) && !files_sent && !hidden);
             return false;
         };
         // Taken: another change waiting for the same id finds no copy left.
@@ -3031,10 +3674,10 @@ fn path_label(mb: &Mailbox, account: Id, remote: &str) -> Option<String> {
 }
 
 /// The most folders of one name [`numbered`] tells apart before a name is given up on.
-const MAX_NUMBERED: usize = 50;
+pub(super) const MAX_NUMBERED: usize = 50;
 
 /// `base` as the `n`th folder of that name beside others: `base` itself, then `base (2)` on.
-fn numbered(base: &str, n: usize) -> String {
+pub(super) fn numbered(base: &str, n: usize) -> String {
     if n <= 1 { base.to_string() } else { format!("{base} ({n})") }
 }
 
@@ -3179,14 +3822,18 @@ fn adopt_listed(mb: &mut Mailbox, account: Id, on_server: &mut OnServer, listed:
             .map(|(level, up)| (*level, Some(*up)))
             .collect()
     };
+    let has_mail: HashSet<Id> = if listed.iter().any(|f| f.holds_only) {
+        mb.messages.values().filter(|m| m.account == account).map(|m| m.folder).collect()
+    } else {
+        HashSet::new()
+    };
     for f in order {
         let parent = on_server.by_remote.get(&f.parent).copied().filter(|_| !f.parent.is_empty());
         match on_server.by_remote.get(&f.remote).copied() {
             Some(id) => {
-                // Whether it only holds others' folders is as the listing says now (a level
-                // that becomes a mailbox of its own takes mail from then on).
+                // A synthetic level alone doesn't replace a real mailbox's cached mail.
                 if let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get_mut(i)) {
-                    here.holds_only = f.holds_only;
+                    here.holds_only = f.holds_only && !has_mail.contains(&id);
                 }
                 let Some(here) = find(mb, &at, id).and_then(|i| mb.folders.get(i)) else { continue };
                 if here.kind != FolderKind::Custom {
@@ -3318,7 +3965,7 @@ fn made_level(name: &str, delimiter: Option<char>) -> String {
 
 /// The messages of `account` waiting to go up to its server: moved into one of its folders from
 /// another of its mailboxes ([`Pending::Move`]), or from elsewhere ([`Queued::PlaceMessage`]).
-fn waiting_messages(mb: &Mailbox, account: Id) -> HashSet<Id> {
+pub(super) fn waiting_messages(mb: &Mailbox, account: Id) -> HashSet<Id> {
     let moved = mb.pending.iter().filter_map(|p| match p {
         Pending::Move { message, .. } => Some(*message),
         Pending::Delete { .. } => None,
@@ -3425,13 +4072,26 @@ fn jobs_given_up(mb: &mut Mailbox, account: Id, listed: &[mailcraft_model::sync:
 /// program, and its mail is no longer taken for the server's. A listing cut short only says
 /// which are there. A mailbox made in the run is there, though it was made after the listing.
 fn mark_unlisted(mb: &mut Mailbox, account: Id, result: &SyncResult) {
-    let named: HashSet<&str> = result.listed.iter().map(|f| f.remote.as_str()).chain(result.created.iter().map(|c| c.remote.as_str())).collect();
+    // (A mailbox made in the run is the account's own.)
+    let named: HashMap<&str, bool> = result
+        .listed
+        .iter()
+        .filter(|f| !f.holds_only)
+        .map(|f| (f.remote.as_str(), f.theirs))
+        .chain(result.created.iter().map(|c| (c.remote.as_str(), false)))
+        .collect();
+    let groups: HashMap<&str, bool> = result.listed.iter().filter(|f| f.holds_only).map(|f| (f.remote.as_str(), f.theirs)).collect();
     for f in mb.folders.iter_mut().filter(|f| f.account == account && !f.remote.is_empty()) {
-        let there = named.contains(f.remote.as_str());
-        if there {
-            f.unlisted = false;
+        let there = named.get(f.remote.as_str()).or_else(|| groups.get(f.remote.as_str()).filter(|_| f.holds_only)).copied();
+        if let Some(theirs) = there {
+            (f.unlisted, f.unlisted_runs, f.theirs) = (false, 0, Some(theirs));
         } else if result.listed_all {
-            f.unlisted = true;
+            // Left out since before a listing said whose it was (#2208: a file from before): the
+            // server's namespaces may say it is the account's own. Else it stays unknown.
+            if f.theirs.is_none() && result.namespaces.as_ref().is_some_and(|ns| ns.own(&f.remote)) {
+                f.theirs = Some(false);
+            }
+            (f.unlisted, f.unlisted_runs) = (true, f.unlisted_runs.saturating_add(1));
         }
     }
 }
@@ -3448,9 +4108,9 @@ fn take_in(
     (gmail_moves, moved_now): (bool, &HashSet<u64>),
     counts: &mut Counts,
     clock: &mailcraft_model::RuleClock,
-) {
+) -> bool {
     if delta.remote.is_empty() {
-        return;
+        return false;
     }
     let follower = on_server.by_remote.get(&delta.remote).copied();
     // The folder the news was worked out against, when it is the one to follow this mailbox.
@@ -3460,15 +4120,17 @@ fn take_in(
         // would only be part of the story. The next run reads the mailbox from the start.
         Some(id) => match mb.folder(id).filter(fits) {
             Some(f) => f.id,
-            None => return,
+            None => return false,
         },
         None => match follower.or_else(|| folder_for(mb, account, &delta.remote, delta.kind)) {
             Some(id) => id,
-            None => return,
+            None => return false,
         },
     };
     let (old_validity, old_seen, was_whole) = mb.folder(folder).map_or((0, 0, false), |f| (f.uid_validity, f.uid_seen, f.read_whole()));
     let reset = old_validity != 0 && delta.uid_validity != 0 && old_validity != delta.uid_validity;
+    let old_gaps = mb.folder(folder).filter(|_| !reset).map(|f| f.uid_gaps.clone()).unwrap_or_default();
+    let on_device = mb.device_limits.is_some();
     // The folder follows the mailbox from here on: what a rule does with a new message below is
     // a change to a message the server has.
     on_server.by_remote.insert(delta.remote.clone(), folder);
@@ -3534,9 +4196,10 @@ fn take_in(
     } else {
         // (Or one moved out of the account, asked for from the copy it came from, #30.)
         let moved_out = super::imap_again::moved_out(mb, account);
-        super::imap_again::take_in(mb, &mut delta, clock.now, |uid| {
+        let again = super::imap_again::take_in(mb, &mut delta, clock.now, |uid| {
             on_server.by_uid.get(&(folder, uid)).or_else(|| moved_out.get(&(folder, uid))).copied()
         });
+        counts.took.extend(again);
     }
     let inbox = delta.kind == FolderKind::Inbox;
     let junk = delta.kind == FolderKind::Junk;
@@ -3580,7 +4243,11 @@ fn take_in(
         let waited = awaited.iter().any(|(id, seen)| *id == m.message_id && seen.fits(&m));
         // Mail the account had, moved into the Inbox on another device: the rules file it as
         // found (#566).
-        let moved_in = (inbox || junk) && sorting && uid > old_seen && on_server.had(mb, account, &m.message_id);
+        // (New is what came since the folder was read last: also what there was no room for then,
+        // or too much of, and comes now, #2384.)
+        let missed_then = old_gaps.iter().any(|(first, last)| (*first..=*last).contains(&uid));
+        let since_read = uid > old_seen || missed_then;
+        let moved_in = (inbox || junk) && sorting && since_read && on_server.had(mb, account, &m.message_id);
         // Older than its mail to keep offline (#653): of what came, its header and the start of
         // its text, a preview is kept, and the message comes whole when it is opened.
         if m.unfetched {
@@ -3599,8 +4266,9 @@ fn take_in(
             // isn't the rules' to file, and a safe sender's taken out of Junk E-mail goes through
             // them as any mail arriving in the Inbox does.
             // (They sort mail moved in on another device as any new mail, as they always did.)
-            let new = sorting && uid > old_seen;
-            let fresh = new && !moved_in;
+            let new = sorting && since_read;
+            // (On a computer a gap comes down when the limit grows, long after: no alert for that.)
+            let fresh = new && !moved_in && (!missed_then || on_device);
             let sorted = new && mb.sort_junk(id);
             // The rules file what was there before too (a first download, a mailbox numbered anew,
             // older mail, mail moved in on another device), but don't copy it or show an alert for
@@ -3661,7 +4329,9 @@ fn take_in(
         }
     }
     if delta.complete {
-        waited_for(mb, account, on_server, folder, &delta.remote, counts);
+        // (Not read whole when the limit left mail out of it: a copy may be among that, #2657 review.)
+        let hidden = delta.left_out || mb.folder(folder).is_some_and(|f| !f.uid_gaps.is_empty());
+        waited_for(mb, account, on_server, (folder, hidden), &delta.remote, counts);
         // (A copy may be among newer mail the limit left out: the message waits for a reading that has it.)
         if !delta.left_out {
             keep_vanished(mb, on_server, folder, counts);
@@ -3675,6 +4345,10 @@ fn take_in(
         }
         if reset {
             f.imap_status = None;
+        }
+        f.not_opened = false;
+        if reset || delta.not_here.is_some() {
+            (f.not_here, f.older_there) = delta.not_here.unwrap_or_default();
         }
         // Messages that failed to download are counted in the runs they failed in, up to the
         // number after which they are left out (#1581); numbered anew, the count means nothing.
@@ -3705,6 +4379,7 @@ fn take_in(
             f.uid_gaps.clone_from(gaps);
         }
     }
+    true
 }
 
 /// Most messages of one folder's piece whose Gmail labels are taken in (#1153): more than a

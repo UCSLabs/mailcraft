@@ -363,7 +363,8 @@ fn a_calendar_file_left_after_a_removal_is_still_a_file() {
 }
 
 /// Waiting to be fetched again (kept with characters that couldn't be read) with its parts still
-/// here: one removed meanwhile takes the paperclip with it too.
+/// here: a file isn't removed meanwhile, as the download would bring it back (#3100). Once it
+/// has come, it is, and takes the paperclip with it.
 #[test]
 fn a_file_removed_while_the_message_waits_to_be_fetched_again() {
     use serde_json::json;
@@ -378,9 +379,13 @@ fn a_file_removed_while_the_message_waits_to_be_fetched_again() {
     s.mailbox.redecoded = false;
     assert_eq!(refetch_unreadable(&mut s.mailbox), 1);
     assert!(s.mailbox.message(pdf).unwrap().unfetched);
-    s.run("mail.removeAttachment", &json!({"id": pdf, "index": 0})).unwrap();
+    let refused = s.run("mail.removeAttachment", &json!({"id": pdf, "index": 0})).unwrap_err();
+    assert!(refused.to_string().contains("waits to be downloaded again"), "{refused}");
     let m = s.mailbox.message(pdf).unwrap();
-    assert_eq!((sorts_with_files(m), has_files(m), m.has_attachments()), (false, false, false));
+    assert_eq!((m.attachments.len(), m.parts_removed, m.attachments_changed_here), (1, false, None));
+    assert_eq!((sorts_with_files(m), has_files(m), m.has_attachments()), (true, true, true));
+    assert!(take_fetched(&mut s.mailbox, &mut index, account, "AAkI3", PDF_ATTACHED));
+    s.run("mail.removeAttachment", &json!({"id": pdf, "index": 0})).unwrap();
     take_page(&mut s.mailbox, &mut index, account, &page(true), &mut Down::default());
     let m = s.mailbox.message(pdf).unwrap();
     assert_eq!((sorts_with_files(m), has_files(m), m.has_attachments()), (false, false, false));

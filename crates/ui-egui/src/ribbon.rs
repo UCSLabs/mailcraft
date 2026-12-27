@@ -229,12 +229,13 @@ impl Menu {
 pub(crate) fn usable(app: &MailApp, ctx: &egui::Context, item: &Item) -> bool {
     match (&item.command, item.menu) {
         (Some((command, params)), _) => {
-            let explicit_attachment =
-                matches!(*command, "mail.openAttachment" | "mail.removeAttachment" | "mail.saveAttachment" | "mail.saveAllAttachments")
-                    && params
-                        .get("id")
-                        .and_then(Value::as_u64)
-                        .is_some_and(|id| crate::attachment_preview::target(app, app.hit.window(), id).is_some());
+            let explicit_attachment = matches!(
+                *command,
+                "mail.openAttachment" | "mail.openAttachmentWith" | "mail.removeAttachment" | "mail.saveAttachment" | "mail.saveAllAttachments"
+            ) && params
+                .get("id")
+                .and_then(Value::as_u64)
+                .is_some_and(|id| crate::attachment_preview::target(app, app.hit.window(), id).is_some());
             explicit_attachment || crate::text_menu::compose_clipboard_enabled(app, ctx, command).unwrap_or_else(|| app.enabled(command))
         }
         (None, Some(menu)) => menu_usable(app, menu),
@@ -346,7 +347,7 @@ pub(crate) fn submenu(ui: &mut Ui, app: &mut MailApp, name: String, menu: Menu) 
 fn menu_tooltip(app: &MailApp, resp: egui::Response, item: &Item, on: bool) -> egui::Response {
     match item.menu.and_then(Menu::command) {
         Some(command) if !on => command_tooltip(app, resp, &item.tip_text(), item.key, command),
-        _ => resp.on_hover_text(item.tip_text()),
+        _ => crate::widgets::tip(resp, item.tip_text()),
     }
 }
 
@@ -645,6 +646,7 @@ fn home_mail(app: &MailApp) -> Tab {
                 Item::small("open", "View Source", "", "mail.viewSource", no()).under("mail.forward"),
                 Item::small("meeting", "Meeting", "Reply with Meeting", "calendar.fromMessage", no()).at(5, 6),
                 Item::small("newContact", "Add Sender", "Add to Contacts", "people.fromMessage", no()).at(5, 7),
+                Item::small("print", "Print", "Print", "file.print", no()).at(5, 6),
             ],
         ),
         g(
@@ -760,9 +762,13 @@ fn home_calendar(app: &MailApp) -> Tab {
                 respond("decline", "Decline", "calendar.decline", "declined"),
             ];
             // Another time can be proposed for a meeting that an account's server keeps, when
-            // its organizer takes proposals.
+            // its organizer takes proposals (never from a calendar that can only be read here).
             let kept = mailcraft_engine::cmd::remote::keeper(&app.session.mailbox, &event.origin).is_some();
-            if kept && event.origin.guest && event.response_options.allow_proposals {
+            if kept
+                && event.origin.guest
+                && event.response_options.allow_proposals
+                && mailcraft_engine::cmd::calendar::may_alter(&app.session, event).is_ok()
+            {
                 answers.push(Item::small("proposeTime", "Propose New Time", "Propose New Time", "calendar.propose", no()).at(4, 5));
             }
             answers.push(Item::small("reply", "Reply by Email", "Write to the organizer without answering", "calendar.respondEmail", no()).at(4, 6));
@@ -1415,8 +1421,9 @@ fn view(app: &MailApp) -> Tab {
 fn view_of_any(app: &MailApp) -> Tab {
     let v = &app.session.view;
     let (tight, shade) = (app.session.prefs.tight_spacing, app.session.prefs.shade_rows);
+    let highlight_unread = app.session.prefs.highlight_unread;
     let mut layout = vec![
-        Item::big("folderPane", "Folder\nPane", "view.folderPane", no()).checked(v.folder_pane).at(0, 1),
+        Item::big("folderPane", "Folder\nPane", "view.folderPane", no()).checked(v.folder_pane || v.folder_list).at(0, 1),
         Item::big_menu("readingPane", "readingPane", "Reading\nPane", "Reading Pane", Menu::ReadingPane).at(0, 2),
         Item::big_menu("navigationBar", "navigationBar", "Navigation\nBar", "Navigation Bar", Menu::NavigationBar).at(0, 3),
     ];
@@ -1435,6 +1442,7 @@ fn view_of_any(app: &MailApp) -> Tab {
                 Item::big_menu("preview", "previewLines", "Message\nPreview", "Message Preview", Menu::Preview).at(1, 3),
                 Item::big("density", "Tighter\nSpacing", "view.density", no()).checked(tight).at(1, 4),
                 Item::big("shadeRows", "Shade\nRows", "view.shadeRows", no()).checked(shade).at(1, 4),
+                Item::big("highlightUnread", "Highlight\nUnread", "view.highlightUnread", no()).checked(highlight_unread).at(1, 4),
             ],
         ),
         g(
@@ -1498,6 +1506,7 @@ struct FolderSearch {
 
 /// A folder as Move to Folder, Copy to Folder and the Move Items and Copy Items dialogs list it.
 /// Built in one pass over the mailbox when the list opens, not on every frame (#1176).
+#[derive(Clone)]
 pub(crate) struct FolderRow {
     pub(crate) id: Id,
     /// Its name, shown indented under its account's heading.
@@ -1509,7 +1518,8 @@ pub(crate) struct FolderRow {
     pub(crate) fold: String,
     /// The account it is in, as a search's match names it (`Name (address)`).
     pub(crate) account: String,
-    /// The account's name, on the first of its folders: the heading above its tree.
+    /// The account's name, and its address when that differs (`Name (address)`), on the first of
+    /// its folders: the heading above its tree.
     pub(crate) heading: Option<String>,
 }
 
@@ -1613,7 +1623,7 @@ pub(crate) fn folder_rows(app: &MailApp, scope: FolderScope) -> (Vec<FolderRow>,
 fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (Vec<FolderRow>, bool) {
     let mb = &app.session.mailbox;
     let in_view = message.and_then(|id| mb.message(id).map(|m| m.account)).or_else(|| account_in_view(app));
-    let mut accounts: Vec<&Account> = match scope {
+    let accounts: Vec<&Account> = match scope {
         FolderScope::ThisAccount => in_view.and_then(|id| mb.account(id)).into_iter().collect(),
         FolderScope::RulesOwner(message) => {
             let whose = message.and_then(|id| mb.message(id)).or_else(|| app.session.focused_message()).map(|m| m.account).or(in_view);
@@ -1637,6 +1647,13 @@ fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (V
             all
         }
     };
+    account_folder_rows(mb, accounts)
+}
+
+/// The folders of `accounts`, in that order, each account's as a tree: as [`folder_rows`] lists
+/// them, for a list of accounts of its own (the accounts a rule's move may go to, #566). `bool`
+/// is whether more than one mailbox is listed.
+pub(crate) fn account_folder_rows(mb: &mailcraft_model::Mailbox, mut accounts: Vec<&Account>) -> (Vec<FolderRow>, bool) {
     let many = accounts.len() > 1;
     // (Each account's folders under their parent, sorted as `Mailbox::children` sorts them.)
     let rank = |f: &Folder| FolderKind::STANDARD.iter().position(|k| *k == f.kind).unwrap_or(usize::MAX);
@@ -1654,9 +1671,10 @@ fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (V
     for a in accounts.drain(..) {
         let first = out.len();
         walk_folders(&under, a, None, "", 0, &mut out);
-        // (The account's name above the first of its folders, none for an account that has none.)
+        // (The account's name above the first of its folders, none for an account that has none;
+        // with its address when that differs, since two accounts may share a name, #2376 review.)
         if many && let Some(row) = out.get_mut(first) {
-            row.heading = Some(crate::nav::account_label(a));
+            row.heading = Some(crate::nav::account_name(a));
         }
     }
     (out, many)
@@ -1667,6 +1685,24 @@ fn folder_rows_for(app: &MailApp, scope: FolderScope, message: Option<Id>) -> (V
 struct FolderList {
     rows: Vec<FolderRow>,
     many: bool,
+}
+
+/// The source folder to disable, if every targeted message is already in that folder.
+fn folder_menu_source(app: &mut MailApp, scope: FolderScope, message: Option<Id>) -> Option<Id> {
+    let session = &mut app.session;
+    if let Some(id) = message {
+        return session.mailbox.message(id).map(|m| m.folder);
+    }
+    // Move can operate on a whole selected conversation. Copy uses only individually selected
+    // messages. A search can show either kind of selection outside the folder in view (#2590).
+    let targets = match scope {
+        FolderScope::EveryAccount => session.acting_on(),
+        FolderScope::CopyTargets => session.selected_alone(),
+        FolderScope::ThisAccount | FolderScope::RulesOwner(_) => return Some(session.view.folder),
+    };
+    let mut folders = targets.into_iter().filter_map(|id| session.mailbox.message(id).map(|m| m.folder));
+    let first = folders.next()?;
+    folders.all(|folder| folder == first).then_some(first)
 }
 
 /// A search box and then the folders of `scope` as menu items; `pick` runs with the chosen one.
@@ -1709,9 +1745,8 @@ fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, message
     }
     let searching = !mailcraft_model::words::fold(&st.text).is_empty();
     let shown = folder_matches(list, &st.text);
-    // A message window may show mail from a different folder than the main window's.
-    let current = message.and_then(|id| app.session.mailbox.message(id).map(|m| m.folder)).unwrap_or(app.session.view.folder);
-    let choosable: Vec<usize> = shown.iter().copied().filter(|i| list.get(*i).is_some_and(|row| row.id != current)).collect();
+    let source = folder_menu_source(app, scope, message);
+    let choosable: Vec<usize> = shown.iter().copied().filter(|i| list.get(*i).is_some_and(|row| Some(row.id) != source)).collect();
     st.at = st.at.min(choosable.len().saturating_sub(1));
     let (down, up, enter, escape) = ui.input_mut(|i| {
         (
@@ -1756,7 +1791,7 @@ fn folder_menu_scope(ui: &mut Ui, app: &mut MailApp, scope: FolderScope, message
                 format!("{}{name}", "    ".repeat(row.depth), name = row.name)
             };
             let button = egui::Button::new(label).selected(marked == Some(i)).min_size(vec2(200.0, 0.0));
-            let response = ui.add_enabled(row.id != current, button);
+            let response = ui.add_enabled(Some(row.id) != source, button);
             if marked == Some(i) && (down || up) {
                 response.scroll_to_me(None);
             }
@@ -2685,7 +2720,7 @@ fn simple_button(app: &mut MailApp, ui: &mut Ui, t: &Tokens, b: &Button<'_>, lab
     if compact {
         drop.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &tip));
     }
-    let drop = drop.on_hover_text(tip);
+    let drop = crate::widgets::tip(drop, tip);
     if item.menu != Some(Menu::RecentAttachments) || menu_usable(app, Menu::RecentAttachments) {
         ribbon_popup(app, menu_popup(&drop, button_menus(b)), |ui, app| drop_menu(ui, app, b));
     }
@@ -3044,7 +3079,7 @@ pub fn show(app: &mut MailApp, ui: &mut Ui) {
         return;
     }
     let tab = describe(app);
-    band(app, ui, &tab, egui::Id::unique("ribbon"), 0);
+    band(app, ui, &tab, egui::Id::unique("ribbon"));
 }
 
 pub(crate) fn show_attachment_window(app: &mut MailApp, ui: &mut Ui, window: u64, message: mailcraft_model::Id) -> bool {
@@ -3055,7 +3090,7 @@ pub(crate) fn show_attachment_window(app: &mut MailApp, ui: &mut Ui, window: u64
         let _ = app.run("ui.showAttachmentMessage", no());
         return true;
     }
-    band(app, ui, &attachments(message, index), egui::Id::unique(("attachment-ribbon", window)), 0);
+    band(app, ui, &attachments(message, index), egui::Id::unique(("attachment-ribbon", window)));
     true
 }
 
@@ -3081,7 +3116,7 @@ pub(crate) fn show_window(app: &mut MailApp, ui: &mut Ui, window: u64, tab: &mut
     }
     described.groups.retain(|group| !group.items.is_empty());
     // Leave the same gutter at both edges of the composer window.
-    band(app, ui, &described, egui::Id::unique(("ribbon", window)), 8);
+    band(app, ui, &described, egui::Id::unique(("ribbon", window)));
 }
 
 /// The row of tabs, `current` the one in view, with Search commands at its right end; `id` names
@@ -3166,7 +3201,7 @@ fn strip(app: &mut MailApp, ui: &mut Ui, tabs: &[&'static str], current: &str, i
 }
 
 /// The commands of `tab` under the row of tabs, in the layout chosen; `id` names its panel.
-fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8) {
+fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id) {
     let t = Tokens::get(ui.ctx());
     let mode = app.ui.ribbon_mode;
     let sizes = Sizes::of(&t);
@@ -3176,12 +3211,9 @@ fn band(app: &mut MailApp, ui: &mut Ui, tab: &Tab, id: egui::Id, left_inset: i8)
         Mode::Classic => (CONTENT_H + LABEL_H + 10.0, 4.0),
         _ => (sizes.band, (sizes.band - sizes.button) / 2.0),
     };
-    let margin = egui::Margin {
-        left: 8 + left_inset,
-        right: (16.0 + MODE_W) as i8,
-        top: (edge + sizes.top_gap) as i8,
-        bottom: (edge + sizes.sheet_gap) as i8,
-    };
+    // (The sheet keeps the same gap from the window's edge at the left as at the right: 8, in the
+    // main window as in a separate one.)
+    let margin = egui::Margin { left: 16, right: (16.0 + MODE_W) as i8, top: (edge + sizes.top_gap) as i8, bottom: (edge + sizes.sheet_gap) as i8 };
     egui::Panel::top(id)
         .exact_size(height + sizes.top_gap + sizes.sheet_gap)
         .show_separator_line(false)

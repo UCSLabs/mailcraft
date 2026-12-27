@@ -209,7 +209,7 @@ fn a_refused_refresh_says_sign_in_again_and_a_provider_that_cant_say_doesnt() {
     let busy = FakeHttp::answering(json_answer("400 Bad Request", r#"{"error":"temporarily_unavailable"}"#));
     assert!(!refresh_custom(&own(&busy), "", "old").unwrap_err().is_refused_sign_in());
     // A provider that can't be reached isn't a refusal either.
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let (port, _held) = crate::fake::refusing_port();
     let gone = OAuth { token: format!("http://127.0.0.1:{port}/token"), ..own(&down) };
     assert!(matches!(refresh_custom(&gone, "", "old"), Err(NetError::Connect { .. })));
     // No refresh token: nothing to renew, and nothing asked.

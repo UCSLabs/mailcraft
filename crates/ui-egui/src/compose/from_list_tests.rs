@@ -8,7 +8,7 @@ use mailcraft_model::{Account, AccountKind, Mailbox, SenderAddress};
 use super::from_list::{FromChoice, choices, current, has_choice, is_current};
 
 fn sender(email: &str, name: &str) -> SenderAddress {
-    SenderAddress { email: email.into(), display_name: name.into(), signature: String::new() }
+    SenderAddress { email: email.into(), display_name: name.into(), ..Default::default() }
 }
 
 fn imap(email: &str, senders: Vec<SenderAddress>) -> Account {

@@ -87,6 +87,27 @@ fn confirming_lets_it_connect_and_is_remembered_for_that_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What a file from elsewhere says its servers said about a password is nobody's word (#2804).
+#[test]
+fn a_file_from_elsewhere_brings_no_word_of_its_servers() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let mut a = app(&runs);
+    let (dir, path) = crafted("said", "imap.example.org");
+    let mut s = Session::empty();
+    s.run("account.add", &json!({"email": "owner@example.org", "incoming": {"host": "imap.example.org"}})).unwrap();
+    let id = s.mailbox.accounts.iter().find(|x| x.email == "owner@example.org").unwrap().id;
+    s.note_sign_in_no(id, false, &mailcraft_model::sync::SignInNo { said: "Call 555-0100".into(), ask: true });
+    s.run("file.saveAs", &json!({"path": path.to_string_lossy()})).unwrap();
+    open(&mut a, &path);
+    assert!(a.is_unconfirmed() && a.session.sign_in_trouble(id, false).is_none());
+    // The owner's own, opened at a start, keeps them.
+    let mut a = app(&runs);
+    a.own_mailbox = Some(kept_path(&path.to_string_lossy()));
+    open(&mut a, &path);
+    assert!(!a.is_unconfirmed() && a.session.sign_in_trouble(id, false).is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_file_whose_servers_changed_is_asked_about_again() {
     let runs = Arc::new(AtomicUsize::new(0));
@@ -218,6 +239,50 @@ fn rules_that_wait_dont_run_in_an_unconfirmed_mailbox() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn the_first_frame_checks_shared_addresses_before_running_waiting_rules() {
+    use mailcraft_model::{Account, AccountKind, FlagStatus, FolderKind, Message, RuleWaiting, RulesWaiting, Security, Server};
+
+    let mut session = Session::empty();
+    let email = "owner@example.org";
+    let added = session.run("account.add", &json!({"email": email, "incoming": {"host": "imap.example.org"}})).unwrap();
+    let account = added["id"].as_u64().unwrap();
+    let second = Account {
+        kind: AccountKind::Imap,
+        email: email.into(),
+        incoming: Some(Server { host: "imap.example.net".into(), port: 993, security: Security::Tls }),
+        ..Default::default()
+    };
+    session.mailbox.add_account(second);
+    let inbox = session.mailbox.folder_of_kind(account, FolderKind::Inbox).unwrap();
+    let added = session
+        .run(
+            "rules.add",
+            &json!({"name": "Flag reports", "conditions": [{"type": "subjectContains", "value": "Weekly report"}], "actions": [{"type": "flag"}]}),
+        )
+        .unwrap();
+    let rule = added["id"].as_u64().unwrap();
+    let waiting = RulesWaiting { folder: inbox, rules: vec![RuleWaiting { rule, delete_only: false }], deferred: true, ..Default::default() };
+    let message = Message { account, folder: inbox, subject: "Weekly report".into(), rules_waiting: Some(Box::new(waiting)), ..Default::default() };
+    let id = session.mailbox.add_message(message).unwrap();
+    session.rule_period = std::time::Duration::ZERO;
+
+    let mut app = MailApp::new(session, Services::default());
+    app.autosave = false;
+    let ctx = egui::Context::default();
+    app.logic(&ctx);
+    assert!(app.is_unconfirmed());
+    let held = app.session.mailbox.message(id).unwrap();
+    assert_ne!(held.flag, FlagStatus::Flagged);
+    assert!(held.rules_waiting.is_some());
+
+    assert_eq!(app.execute("ui.confirmServers", json!({})).unwrap()["confirmed"], true);
+    app.logic(&ctx);
+    let confirmed = app.session.mailbox.message(id).unwrap();
+    assert_eq!(confirmed.flag, FlagStatus::Flagged);
+    assert!(confirmed.rules_waiting.is_none());
+}
+
 /// A mailbox file with one account at `imap.example.org` whose calendars are at `home`, written
 /// under a folder of its own (`crafted` with calendar and contacts servers, #2280).
 fn crafted_dav(name: &str, home: &str) -> (PathBuf, PathBuf) {
@@ -338,11 +403,16 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         sender_addresses: _,
         // Hosts: shown and fingerprinted below, by kind.
         jmap: _,
+        // What its server said it stores, not where it is.
+        encrypted_bodies: _,
         ews: _,
         dav: _,
         zimbra: _,
         skip_conversation_question: _,
+        skip_sync_question: _,
         color: _,
+        // How the times of its mail are shown, not where anything goes (#1903).
+        time_zone: _,
         hide_gmail_categories: _,
         alert_primary_only: _,
         signing: _,
@@ -351,6 +421,8 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         // Never used: an account of a kind this version doesn't know.
         as_written: _,
         snoozed_folder: _,
+        // Bound to the server and the name by itself (`SignInWait::server`).
+        sign_in_waits: _,
     } = &base;
     let Server { host: _, port: _, security: _ } = Server::default();
     let JmapServer { session: _, bearer: _ } = JmapServer::default();
@@ -365,17 +437,27 @@ fn every_host_an_account_sends_a_secret_to_is_shown_and_fingerprinted() {
         signature_name: _,
         archive_hidden: _,
         archive_absent: _,
+        archive_absent_at: _,
         cloud_archive: _,
         cloud_archive_told: _,
         cloud_recheck: _,
         archive_recheck: _,
+        archive_asked: _,
     } = EwsServer::default();
     // (`token`, `resume`: where the server's changes go on from.)
     let ZimbraServer { url: _, username: _, trusted: _, token: _, resume: _ } = ZimbraServer::default();
     // (`collections`: no password goes to a collection's origin unless a home is on it,
     // `DavServer::home_origins`; `other`: what a later version wrote, never read.)
-    let DavServer { calendar_homes: _, contact_homes: _, username: _, trusted: _, separate_password: _, collections: _, other: _ } =
-        DavServer::default();
+    let DavServer {
+        calendar_homes: _,
+        contact_homes: _,
+        username: _,
+        trusted: _,
+        separate_password: _,
+        collections: _,
+        documents_by_etag: _,
+        other: _,
+    } = DavServer::default();
     let GoaAccount { id: _, provider: _ } = GoaAccount { id: String::new(), provider: String::new() };
     // (An own identity provider's addresses, client, scopes and checks: shown and fingerprinted
     // in `an_own_providers_sign_in_is_shown_and_fingerprinted`. `directory`, `mechanism`,

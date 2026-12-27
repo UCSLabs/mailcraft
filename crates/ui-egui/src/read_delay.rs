@@ -25,8 +25,9 @@ impl MailApp {
         };
         // Only while it is in sight: not with another module in view, nor with File open over the
         // mail, nor while a message being written has the reading pane. The seconds start again
-        // when it is back.
-        let writing = crate::windows::compose_window::pane_compose(self).is_some_and(|c| self.session.compose_id() == Some(c));
+        // when it is back. (Current or not: between frames the current one is the message of the
+        // window with the keyboard, and the main window shows the pane's all the same, #2004.)
+        let writing = crate::windows::compose_window::pane_compose(self).is_some();
         if self.session.view.module != mailcraft_engine::Module::Mail || self.ui.backstage || writing {
             self.read_wait = None;
             return;

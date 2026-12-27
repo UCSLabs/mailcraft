@@ -8,7 +8,9 @@
 //! agent, R23) turns Sign on or off for it (`compose.sign`); an open message follows a change of
 //! the setting meanwhile, because what it will be is worked out from both at Send and not before
 //! ([`will_sign`]). At Send the message waiting in the Outbox is given the key it goes signed
-//! with ([`mailcraft_model::Message::sign_with`]); the host signs it on its way out and nothing
+//! with ([`mailcraft_model::Message::sign_with`]), or, when it goes unsigned with Sign left to
+//! the account's setting, marked so ([`mailcraft_model::Message::unsigned_at_send`], #2168): a
+//! change of the setting after Send changes neither. The host signs it on its way out and nothing
 //! sends it unsigned. A message that couldn't be signed is held in the Outbox with why
 //! ([`hold_unsigned`]), never sent in the clear.
 //!
@@ -141,7 +143,7 @@ pub fn hold_unsigned(mb: &mut Mailbox, account: Id, unsigned: &[Unsigned], lang:
         // become since (turning Always off doesn't release it; reopening it and turning Sign off
         // does). A message with Sign off is never given one.
         // (One held for its encryption is given no signing requirement it didn't have: review of
-        // #1116.)
+        // #1116; nor by Always turned on after Send queued it unsigned, #2168.)
         let required = mb
             .message(u.message)
             .filter(|m| m.sign != Some(false))
@@ -180,10 +182,15 @@ pub fn hold_unsigned(mb: &mut Mailbox, account: Id, unsigned: &[Unsigned], lang:
 /// A message on its way out of `mb`'s Outbox, with the key it goes signed with when its
 /// account always signs and it wasn't sent with Sign off, or it was sent with Sign on: whatever
 /// queued it (Send, a meeting's answer, Send Again, #704), it isn't sent unsigned while it is to
-/// be signed. When the account has no key that can be used (none chosen, or one that can't be
-/// read from the mailbox's file), the message still carries one, [`NO_USABLE_KEY`]'s: no host can
-/// sign with that, so the run holds the message in the Outbox with why ([`hold_unsigned`]), and
-/// every path that sends refuses it as long as it has no signature (`signature_missing`).
+/// be signed. What Send decided stays (#2168): one it gave a key stays to be signed, and one it
+/// queued unsigned ([`mailcraft_model::Message::unsigned_at_send`]) isn't signed because the
+/// account's Always was turned on since; only a message with no such record (a meeting's answer,
+/// one moved into the Outbox, one queued by a build before #2168) follows the account's setting
+/// as it is when it goes. When the account has no key that can be used (none chosen, or one that
+/// can't be read from the mailbox's file), the message still carries one, [`NO_USABLE_KEY`]'s: no
+/// host can sign with that, so the run holds the message in the Outbox with why
+/// ([`hold_unsigned`]), and every path that sends refuses it as long as it has no signature
+/// (`signature_missing`).
 ///
 /// A message with Sign on from an account that can't sign (a JMAP account's, moved into its
 /// Outbox from another account) carries [`no_usable_key`]'s too: its run refuses it, held with
@@ -195,8 +202,12 @@ pub fn decided(mb: &Mailbox, m: mailcraft_model::Message, now: i64) -> mailcraft
 
 /// [`decided`]'s signing half alone: the key `m` goes signed with.
 fn signing_decided(mb: &Mailbox, mut m: mailcraft_model::Message) -> mailcraft_model::Message {
+    // Sign as the owner set it, else as Send decided it (#2168), else the account's Always as it
+    // is now. (Sign on in a file that also says unsigned at Send stays on: never unsigned in
+    // doubt.)
+    let sign = m.sign.or(m.unsigned_at_send.then_some(false));
     if m.sign_with.is_none()
-        && let Some(account) = mb.account(m.account).filter(|a| a.signing.signs(m.sign))
+        && let Some(account) = mb.account(m.account).filter(|a| a.signing.signs(sign))
     {
         let key = if can_sign(account) { account.signing.key.as_ref().and_then(SigningKey::checked) } else { None };
         m.sign_with = Some(key.unwrap_or_else(no_usable_key));

@@ -243,6 +243,9 @@ fn the_contact_forms_delete_asks_first() {
 fn clicks_and_keys_work_the_list() {
     use egui::{Key, PointerButton};
     let mut w = testing::window("view.people");
+    // (The reminders due in the sample would lie over the first rows.)
+    w.state_mut().execute("ui.dismissReminder", serde_json::json!({"all": true})).unwrap();
+    w.run_steps(2);
     let ids = people::sorted(&w.state().session, "");
     let at = |w: &egui_kittest::Harness<'_, MailApp>, id: Id| w.state().hit.rect("contact", id).unwrap().center();
     let selected = |w: &egui_kittest::Harness<'_, MailApp>| w.state().session.sel.contact;
@@ -441,4 +444,12 @@ fn the_card_says_when_a_contact_is_the_agents() {
         w.run();
         assert_eq!(w.query_by_label_contains("Until you edit it").is_some(), shown, "{id}");
     }
+}
+
+#[test]
+fn a_home_number_reads_as_home_not_as_the_ribbon_tab() {
+    let _restore = crate::i18n::RestoreLanguage::hold();
+    crate::i18n::set_current(crate::i18n::Lang::German);
+    assert_eq!(label_text("home"), "Privat");
+    assert_eq!(tl!("Home"), "Start");
 }
