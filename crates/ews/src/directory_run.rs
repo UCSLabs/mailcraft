@@ -551,6 +551,7 @@ impl<E: HttpExchange> Run<'_, E> {
             let synced = match self.where_at(folder.id.as_str(), &remote_id, since, &request.calendar_places, &mut out.calendar_places).await {
                 Ok(synced) => synced,
                 Err(stop) => {
+                    list.complete = false;
                     out.calendars = Some(list);
                     return Err(stop);
                 }
