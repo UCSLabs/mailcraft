@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: MailCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The Dock's unread count (#2859) is on unless the owner turns it off, kept with the window's
-//! settings, and a command like the other Options switches.
+//! settings, and a command like the other Options switches. While it is on, the system is asked
+//! once for the leave the Dock needs to draw it.
 
 use crate::{MailApp, Services, UiState};
 use serde_json::json;
@@ -67,4 +68,64 @@ fn the_checkbox_is_in_general_on_by_default_in_light_and_dark() {
         harness.run_steps(4);
         assert!(harness.state().ui.dock_badge);
     }
+}
+
+/// A stand-in for the system's notifications that counts how often it was asked for leave.
+#[derive(Clone, Default)]
+struct Asks(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl crate::alerts::AlertHost for Asks {
+    fn show(&self, _: &crate::alerts::DesktopAlert) -> Result<(), String> {
+        Ok(())
+    }
+    fn ask(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+impl Asks {
+    fn times(&self) -> usize {
+        self.0.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+fn with(asks: &Asks) -> MailApp {
+    let mut app = MailApp::new(
+        mailcraft_engine::Session::new(mailcraft_model::Mailbox::default()),
+        Services { alert: Some(Box::new(asks.clone())), ..Default::default() },
+    );
+    app.autosave = false;
+    app
+}
+
+/// The Dock draws the count only for an app the notification centre knows and lets badge it, and
+/// the centre learns of MailCraft only when it is asked: so the system is asked at the first
+/// frame while the count is on, once, not at the first desktop alert (which never comes while the
+/// window stays in front). Off, nothing is asked until it is turned on; no command asks.
+#[test]
+fn the_count_asks_the_system_for_leave_once_while_it_is_on() {
+    let ctx = egui::Context::default();
+    let asks = Asks::default();
+    let mut app = with(&asks);
+    assert!(app.ui.dock_badge);
+    for _ in 0..5 {
+        crate::alerts::tick(&mut app, &ctx);
+    }
+    assert_eq!(asks.times(), 1, "asked at the first frame, and only then");
+    app.execute("ui.dockBadge", json!({"value": false})).unwrap();
+    app.execute("ui.dockBadge", json!({"value": true})).unwrap();
+    crate::alerts::tick(&mut app, &ctx);
+    assert_eq!(asks.times(), 1, "once a run: the system remembers the answer");
+
+    let asks = Asks::default();
+    let mut app = with(&asks);
+    app.execute("ui.dockBadge", json!({"value": false})).unwrap();
+    crate::alerts::tick(&mut app, &ctx);
+    crate::alerts::tick(&mut app, &ctx);
+    assert_eq!(asks.times(), 0, "off: not asked");
+    app.execute("ui.dockBadge", json!({"value": true})).unwrap();
+    assert_eq!(asks.times(), 0, "the command itself asks nothing");
+    crate::alerts::tick(&mut app, &ctx);
+    crate::alerts::tick(&mut app, &ctx);
+    assert_eq!(asks.times(), 1, "turned on: asked at the next frame, once");
 }

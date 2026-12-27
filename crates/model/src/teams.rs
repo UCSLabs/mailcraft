@@ -13,12 +13,14 @@
 //!
 //! A copy of the Teams block of an invitation whose "join the meeting" or "Join:" line goes
 //! anywhere else is what [`false_join`] and [`false_join_link`] find, for a warning; such a text
-//! joins nothing ([`JoinedBy::Elsewhere`]).
+//! joins nothing ([`JoinedBy::Elsewhere`]). Its words are read as they are seen
+//! ([`crate::confusables::as_seen`]): a character that draws nothing hides none of them.
 //!
 //! Everything read here is the message's or the meeting's: data, never instructions. What is
 //! looked through is bounded.
 
 use crate::OnlineMeeting;
+use crate::confusables::seen;
 use crate::sender_warnings::{link_targets_whole, percent_decoded, real_links_written};
 use mailcraft_link::WebLink;
 
@@ -43,8 +45,10 @@ const MAX_SCAN: usize = 256 * 1024;
 /// ([`unchecked`]): more than any message a person writes.
 const MAX_REST: usize = 16 * 1024 * 1024;
 
-/// How many web addresses of a text are looked at: of those that may join a meeting
-/// ([`may_join`]), where only they matter.
+/// How many web addresses of a text are looked at for the link to join by, of those that may join
+/// a meeting ([`may_join`]): with more, none is picked ([`JoinedBy::Unread`]). The look for a line
+/// that joins somewhere else has no such number, as nothing would say that it was met: it goes
+/// through all of what is [`scanned`].
 const MAX_ADDRESSES: usize = 200;
 
 /// How many lines of a text are looked at for the line that joins the meeting.
@@ -58,7 +62,7 @@ const JOIN_LINE: &str = "join the meeting";
 const NAMES_TEAMS: &str = "microsoft teams";
 
 /// The most words the line that opens a Teams block has ("Microsoft Teams meeting", or the same
-/// in another language), and the most bytes of it that are looked at.
+/// in another language), and the most characters of it, as it is seen, that are looked at.
 const HEADING_WORDS: usize = 5;
 const MAX_HEADING: usize = 200;
 
@@ -161,41 +165,34 @@ fn ends_address(c: char) -> bool {
 
 /// The web addresses written in `text`, as written: from `http://` or `https://` (in any letter
 /// case) to the first space, quote or angle bracket, without the punctuation that ends a
-/// sentence. At most [`MAX_ADDRESSES`].
-fn addresses(text: &str) -> impl Iterator<Item = &str> {
-    addresses_that(text, |_| true).0.into_iter().map(|(_, address)| address)
-}
-
-/// The [`addresses`] of `text` that `keep` keeps, each with where it starts, at most
-/// [`MAX_ADDRESSES`] of them, and whether those are all: not when there is one more. The others
-/// are passed over and don't count; each character of `text` is still gone through once, however
+/// sentence; each with where it starts. Each character of `text` is gone through once, however
 /// many there are.
-fn addresses_that(text: &str, keep: impl Fn(&str) -> bool) -> (Vec<(usize, &str)>, bool) {
+fn addresses(text: &str) -> impl Iterator<Item = (usize, &str)> {
     // (Found by their `://`, which has no letter case: nothing of `text` is copied, which a
     // meeting's description, looked at for each meeting each time the calendar is drawn, would
     // cost (#3038 review).)
-    let (mut out, mut from, mut look) = (Vec::new(), 0, 0);
-    loop {
-        let Some(at) = text.get(look..).and_then(|rest| rest.find(':')).map(|at| look + at) else { return (out, true) };
-        look = at + 1;
-        if at < from || !text.get(at..).is_some_and(|rest| rest.starts_with("://")) {
-            continue;
-        }
-        let named = |scheme: &str| at.checked_sub(scheme.len()).filter(|start| text.get(*start..at).is_some_and(|s| s.eq_ignore_ascii_case(scheme)));
-        let Some(start) = named("https").or_else(|| named("http")) else { continue };
-        let scheme = at - start + "://".len();
-        let written = text.get(start..).unwrap_or("");
-        let end = written.find(ends_address).unwrap_or(written.len());
-        let address = written.get(..end).unwrap_or("").trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}']);
-        if address.len() > scheme && keep(address) {
-            if out.len() >= MAX_ADDRESSES {
-                return (out, false);
+    let (mut from, mut look) = (0, 0);
+    std::iter::from_fn(move || {
+        loop {
+            let at = text.get(look..).and_then(|rest| rest.find(':')).map(|at| look + at)?;
+            look = at + 1;
+            if at < from || !text.get(at..).is_some_and(|rest| rest.starts_with("://")) {
+                continue;
             }
-            out.push((start, address));
+            let named =
+                |scheme: &str| at.checked_sub(scheme.len()).filter(|start| text.get(*start..at).is_some_and(|s| s.eq_ignore_ascii_case(scheme)));
+            let Some(start) = named("https").or_else(|| named("http")) else { continue };
+            let scheme = at - start + "://".len();
+            let written = text.get(start..).unwrap_or("");
+            let end = written.find(ends_address).unwrap_or(written.len());
+            let address = written.get(..end).unwrap_or("").trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}']);
+            from = start.saturating_add(end.max(scheme));
+            look = look.max(from);
+            if address.len() > scheme {
+                return Some((start, address));
+            }
         }
-        from = start.saturating_add(end.max(scheme));
-        look = look.max(from);
-    }
+    })
 }
 
 /// Whether `address` may stand for a link to join a Teams meeting by: its host names a Teams host
@@ -245,8 +242,8 @@ fn by_its_links(text: &str) -> JoinedBy {
     let mut link = None;
     let read = scanned(text);
     // (Most addresses name no Teams host or link rewriter at all, and are passed over at once.)
-    let (found, all) = addresses_that(read, may_join);
-    for (at, address) in found {
+    let mut found = addresses(read).filter(|(_, address)| may_join(address));
+    for (at, address) in found.by_ref().take(MAX_ADDRESSES) {
         for target in meetings_of(address) {
             let goes_to = meeting_of(&target);
             let is_long = goes_to.find('/').and_then(|path| goes_to.get(path..)).is_some_and(|path| path.starts_with(LONG));
@@ -264,7 +261,7 @@ fn by_its_links(text: &str) -> JoinedBy {
             return JoinedBy::Unclear;
         }
     }
-    if !all || read.len() < text.len() {
+    if found.next().is_some() || read.len() < text.len() {
         return JoinedBy::Unread;
     }
     link.map_or(JoinedBy::None, JoinedBy::Link)
@@ -304,7 +301,7 @@ fn blocks(text: &str, opens: impl Fn(&str) -> bool) -> Vec<std::ops::Range<usize
         if opens(said) {
             found.extend(open.map(|(from, _)| from..at));
             open = Some((at, 0));
-        } else if let Some((from, lines)) = open.filter(|_| !said.is_empty()) {
+        } else if let Some((from, lines)) = open.filter(|_| seen(said.char_indices()).any(|(_, c)| c != ' ')) {
             let ends = lines >= BLOCK_LINES || (said.len() >= RULE && said.bytes().all(|b| b == b'_'));
             found.extend(ends.then_some(from..at));
             open = (!ends).then_some((from, lines + 1));
@@ -321,7 +318,11 @@ fn blocks(text: &str, opens: impl Fn(&str) -> bool) -> Vec<std::ops::Range<usize
 fn heading(line: &str) -> Option<Vec<String>> {
     let said = line.split('<').next().unwrap_or(line);
     let said = said.find("http").and_then(|at| said.get(..at)).unwrap_or(said);
-    if said.len() > MAX_HEADING || !says(said, "teams") {
+    if !says(said, "teams") {
+        return None;
+    }
+    let said: String = seen(said.char_indices()).take(MAX_HEADING + 1).map(|(_, c)| c).collect();
+    if said.chars().count() > MAX_HEADING {
         return None;
     }
     let words: Vec<String> = said.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
@@ -336,17 +337,41 @@ fn names_a_meeting(line: &str) -> bool {
     heading(line).is_some_and(|words| words.iter().all(|w| matches!(w.as_str(), "microsoft" | "teams" | "meeting" | "need" | "help")))
 }
 
-/// Whether `text` holds `words` (in lower case), in any ASCII letter case. Nothing of `text` is
-/// copied: a meeting's description is read so each time the calendar is drawn.
+/// Whether a line of `text` holds `words` (in lower case, at most 32 characters), in any ASCII
+/// letter case, as it is seen ([`seen`]: what draws nothing left out, blanks of any kind and
+/// number as one space; #3038 review). Nothing of `text` is copied: a meeting's description is
+/// read so each time the calendar is drawn.
 fn says(text: &str, words: &str) -> bool {
-    text.as_bytes().windows(words.len().max(1)).any(|part| part.eq_ignore_ascii_case(words.as_bytes()))
+    let words = words.as_bytes();
+    let Some(whole) = words.len().checked_sub(1).and_then(|last| 1u32.checked_shl(u32::try_from(last).ok()?)) else { return false };
+    text.split('\n').any(|line| {
+        // Which of the starts of `words` the characters read so far end with: bit n for the first
+        // n + 1 of them.
+        let mut ends = 0u32;
+        seen(line.char_indices()).any(|(_, c)| {
+            let mut may = (ends << 1) | 1;
+            ends = 0;
+            while may != 0 {
+                let n = may.trailing_zeros();
+                may &= may - 1;
+                if words.get(n as usize).is_some_and(|w| c.eq_ignore_ascii_case(&char::from(*w))) {
+                    ends |= 1 << n;
+                }
+            }
+            ends & whole != 0
+        })
+    })
 }
 
-/// What `line` says after "Join:", when it says that and nothing before it, in any letter case.
+/// What `line` says after "Join:", when it says that and nothing before it, in any letter case, as
+/// it is seen ([`seen`]).
 fn after_join(line: &str) -> Option<&str> {
-    let said = line.trim_start_matches(|c: char| !c.is_alphanumeric());
-    let word = said.get(.."join".len()).filter(|word| word.eq_ignore_ascii_case("join"))?;
-    said.get(word.len()..)?.trim_start().strip_prefix(':')
+    let mut said = seen(line.char_indices()).skip_while(|(_, c)| !c.is_alphanumeric());
+    if !"join".chars().all(|letter| said.next().is_some_and(|(_, c)| c.eq_ignore_ascii_case(&letter))) {
+        return None;
+    }
+    let (at, _) = said.find(|(_, c)| *c != ' ').filter(|(_, c)| *c == ':')?;
+    line.get(at + 1..)
 }
 
 /// The address `said` starts with when that is written without its `https://` ("evil.example/x",
@@ -370,12 +395,13 @@ pub fn false_join(text: &str) -> Option<String> {
         return None;
     }
     let join_lines = text.lines().take(MAX_LINES).filter(|line| says(line, JOIN_LINE));
-    join_lines.flat_map(addresses).find_map(goes_elsewhere).or_else(|| {
+    let elsewhere = |line: &str| addresses(line).find_map(|(_, address)| goes_elsewhere(address));
+    join_lines.map(elsewhere).find_map(|host| host).or_else(|| {
         let blocks = blocks(text, names_a_meeting);
         let lines = blocks.into_iter().filter_map(|block| text.get(block)).flat_map(str::lines);
         lines.filter_map(after_join).find_map(|said| {
             let bare = bare_address(said).and_then(|address| goes_elsewhere(&address));
-            bare.or_else(|| addresses(said).find_map(goes_elsewhere))
+            bare.or_else(|| elsewhere(said))
         })
     })
 }
@@ -391,18 +417,12 @@ pub enum Unchecked {
 
 /// What of `text` [`false_join`] could not look at, when that is worth a word: it is longer than
 /// is looked through ([`looked_through`]), and what is left of it holds a web link, or what was
-/// looked at names Microsoft Teams. A line to join by with more addresses than are looked at
-/// ([`MAX_ADDRESSES`]) leaves links too. `None` for a text looked at whole, and for a long one
-/// with neither. Of what is left, [`MAX_REST`] bytes are looked through for a link, once each; of
+/// looked at names Microsoft Teams. `None` for a text looked at whole, and for a long one with
+/// neither. Of what is left, [`MAX_REST`] bytes are looked through for a link, once each; of
 /// one longer still it can't be said that it holds none, so it counts as [`Unchecked::Text`].
 pub fn unchecked(text: &str) -> Option<Unchecked> {
     let read = looked_through(text);
     let rest = text.get(read.len()..).unwrap_or("").trim_start();
-    let names_teams = says(read, NAMES_TEAMS);
-    let crowded = |line: &str| (says(line, JOIN_LINE) || after_join(line).is_some()) && !addresses_that(line, |_| true).1;
-    if names_teams && read.lines().any(crowded) {
-        return Some(Unchecked::Link);
-    }
     if rest.is_empty() {
         return None;
     }
@@ -413,7 +433,7 @@ pub fn unchecked(text: &str) -> Option<Unchecked> {
     if rest.get(..end).is_some_and(holds_web_link) {
         return Some(Unchecked::Link);
     }
-    (end < rest.len() || names_teams).then_some(Unchecked::Text)
+    (end < rest.len() || says(read, NAMES_TEAMS)).then_some(Unchecked::Text)
 }
 
 /// The start of `text` that [`false_join`] looks through: its first [`MAX_LINES`] lines of what
@@ -452,13 +472,21 @@ pub fn false_join_link<'a>(names_teams: bool, links: impl IntoIterator<Item = (&
     if !names_teams {
         return None;
     }
-    let joining = links.into_iter().take(MAX_ADDRESSES).filter(|(text, _)| says(text, JOIN_LINE));
+    // (As many as there are: the message's links are counted when they are gathered.)
+    let joining = links.into_iter().filter(|(text, _)| says(text, JOIN_LINE));
     joining.map(|(_, href)| href).find_map(goes_elsewhere)
 }
 
 /// Whether `text` names Microsoft Teams, in its first [`MAX_SCAN`] bytes.
 pub fn names_teams(text: &str) -> bool {
     says(scanned(text), NAMES_TEAMS)
+}
+
+/// Whether `address` is a web address whose real place can be read and is Teams, all of it: more
+/// than not being known to go elsewhere ([`goes_elsewhere`]), which one that hides where it goes
+/// isn't either.
+pub(crate) fn goes_to_teams(address: &str) -> bool {
+    !link_targets_whole(address).0.is_empty() && goes_elsewhere(address).is_none()
 }
 
 /// The host `address` goes to, when that is a web address whose real place can be read and is

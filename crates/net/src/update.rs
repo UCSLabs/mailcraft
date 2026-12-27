@@ -378,9 +378,11 @@ mod tests {
         assert_eq!(served.join().unwrap().len(), 2);
 
         // Any other answer from the new name is the answer: the old is not asked.
-        for status in ["403 Forbidden", "500 Oops"] {
+        // The answer's own error, not just any: one from a connection that never got there (the
+        // machine's ports run out) would leave the server waiting for a request forever.
+        for (status, why) in [("403 Forbidden", "GitHub asked to be asked later"), ("500 Oops", "GitHub answered 500")] {
             let (url, served) = answering_in_turn(vec![json_answer(status, "{}")]);
-            assert!(latest_of(&url, &[RENAMED_REPO, REPO], false).is_err());
+            assert_eq!(config(latest_of(&url, &[RENAMED_REPO, REPO], false)), why);
             assert_eq!(served.join().unwrap().len(), 1, "{status}");
         }
     }

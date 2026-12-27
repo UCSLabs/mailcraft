@@ -274,3 +274,102 @@ fn one_mailbox_refuses_all_accounts_at_dispatch() {
     assert_eq!(s.view, before);
     assert_eq!(crate::unified::of(&s), None);
 }
+
+/// All Inboxes and All Sent Items put among the Favorites (#2904): in the order they were put
+/// there, once each, kept in the mailbox through a save, and taken out again.
+#[test]
+fn rows_of_all_accounts_go_among_the_favorites_and_come_back_out() {
+    let (mut s, a, _) = two();
+    assert!(crate::unified::favorites(&s.mailbox).is_empty());
+    let marked = s.mailbox.folders.iter().filter(|f| f.favorite).count();
+    let inbox_marked = s.mailbox.folder(inbox(&s, a)).is_some_and(|f| f.favorite);
+    let added = s.run("folder.favorite", &json!({"allAccounts": "inbox"})).unwrap();
+    assert_eq!(added, json!({"allAccounts": "inbox", "favorite": true}));
+    s.run("folder.favorite", &json!({"allAccounts": "archive", "value": true})).unwrap();
+    // Asked again with a yes, it stays where it is, once.
+    s.run("folder.favorite", &json!({"allAccounts": "inbox", "value": true})).unwrap();
+    assert_eq!(crate::unified::favorites(&s.mailbox), [FolderKind::Inbox, FolderKind::Archive]);
+    // No account's folder is marked for it: the row is the mailbox's own.
+    assert_eq!(s.mailbox.folders.iter().filter(|f| f.favorite).count(), marked);
+    assert_eq!(s.mailbox.folder(inbox(&s, a)).map(|f| f.favorite), Some(inbox_marked));
+    // Kept in the mailbox file.
+    let saved = serde_json::to_value(&s.mailbox).unwrap();
+    let back: mailcraft_model::Mailbox = serde_json::from_value(saved).unwrap();
+    assert_eq!(back.all_accounts_favorites, [FolderKind::Inbox, FolderKind::Archive]);
+    // A toggle takes it out.
+    let removed = s.run("folder.favorite", &json!({"allAccounts": "inbox"})).unwrap();
+    assert_eq!(removed["favorite"], false);
+    assert_eq!(crate::unified::favorites(&s.mailbox), [FolderKind::Archive]);
+}
+
+/// A row of All Accounts in Favorites is the mailbox's own, so it goes in while an account's
+/// Favorites come from Outlook, and nothing of Outlook's list changes (#2904). Junk, a custom
+/// folder or a name it doesn't know is refused, and what a file lists twice or of another kind
+/// shows once or not at all.
+#[test]
+fn an_all_accounts_favorite_leaves_outlooks_list_alone_and_takes_only_its_kinds() {
+    let (mut s, a, _) = two();
+    let theirs = mailcraft_model::ServerFavorites { account: a, folders: vec![inbox(&s, a)] };
+    s.mailbox.favorites_from_server.push(theirs.clone());
+    assert!(crate::cmd::folder::favorites_from_server(&s, a));
+    s.run("folder.favorite", &json!({"allAccounts": "inbox", "value": true})).unwrap();
+    assert_eq!(s.mailbox.favorites_from_server, [theirs]);
+    assert_eq!(crate::unified::favorites(&s.mailbox), [FolderKind::Inbox]);
+    for bad in ["junk", "custom", "outbox", "nowhere"] {
+        assert!(s.run("folder.favorite", &json!({"allAccounts": bad})).is_err(), "{bad}");
+    }
+    s.mailbox.all_accounts_favorites.push(FolderKind::Junk);
+    s.mailbox.all_accounts_favorites.push(FolderKind::Inbox);
+    assert_eq!(crate::unified::favorites(&s.mailbox), [FolderKind::Inbox]);
+}
+
+/// `allAccounts` that isn't a name, or `value` that isn't true or false, is refused: never taken
+/// to mean the folder in view, or a toggle (#2904).
+#[test]
+fn an_all_accounts_favorite_with_a_wrong_kind_of_value_is_refused() {
+    let (mut s, a, _) = two();
+    let id = inbox(&s, a);
+    s.view.folder = id;
+    s.mailbox.folder_mut(id).unwrap().favorite = true;
+    for wrong in [json!({"allAccounts": 42, "value": false}), json!({"allAccounts": null})] {
+        assert!(s.run("folder.favorite", &wrong).is_err(), "{wrong}");
+    }
+    assert!(s.mailbox.folder(id).unwrap().favorite);
+    assert!(s.run("folder.favorite", &json!({"allAccounts": "inbox", "value": "false"})).is_err());
+    assert!(crate::unified::favorites(&s.mailbox).is_empty());
+}
+
+/// With one mailbox there is no All Accounts: none goes among the Favorites, and one put there
+/// with two is hidden until there are two again (#2904).
+#[test]
+fn with_one_mailbox_an_all_accounts_favorite_is_kept_but_hidden() {
+    let mut s = Session::empty();
+    let a = imap(&mut s, "avery@one.example", vec![from_server(1, "A", 100)]);
+    assert!(s.run("folder.favorite", &json!({"allAccounts": "inbox", "value": true})).is_err());
+    let b = imap(&mut s, "avery@two.example", vec![from_server(1, "B", 200)]);
+    s.run("folder.favorite", &json!({"allAccounts": "inbox", "value": true})).unwrap();
+    s.run("account.remove", &json!({"id": b})).unwrap();
+    assert!(crate::unified::favorites(&s.mailbox).is_empty());
+    assert_eq!(s.mailbox.all_accounts_favorites, [FolderKind::Inbox]);
+    // And taking it out still works.
+    s.run("folder.favorite", &json!({"allAccounts": "inbox", "value": false})).unwrap();
+    assert!(s.mailbox.all_accounts_favorites.is_empty());
+    assert!(s.mailbox.accounts.iter().any(|x| x.id == a));
+}
+
+/// A mailbox file is read as hostile (#2904): one whose list of All Accounts rows in Favorites
+/// names a kind a million times, among kinds that have no row there, opens with each row once,
+/// in the order first put there, so the folder pane never walks the long list.
+#[test]
+fn a_file_naming_an_all_accounts_favorite_many_times_opens_with_each_once() {
+    let (s, _, _) = two();
+    let mut file = serde_json::to_value(&s.mailbox).unwrap();
+    let mut list = vec![json!("archive"); 1_000_000];
+    list.insert(1, json!("junk"));
+    list.extend([json!("inbox"), json!("nowhere"), json!(7), json!("archive"), json!("sent"), json!("inbox")]);
+    file["allAccountsFavorites"] = list.into();
+    let mb = crate::io::read_mailbox(&serde_json::to_vec(&file).unwrap()).unwrap();
+    assert_eq!(mb.all_accounts_favorites, [FolderKind::Archive, FolderKind::Inbox, FolderKind::Sent]);
+    let shown: Vec<FolderKind> = mb.all_accounts_favorites.iter().copied().filter(|k| !crate::unified::folders(&mb, *k).is_empty()).collect();
+    assert_eq!(crate::unified::favorites(&mb), shown);
+}

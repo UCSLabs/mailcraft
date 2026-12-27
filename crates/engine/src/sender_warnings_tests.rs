@@ -455,6 +455,36 @@ fn a_message_not_looked_through_whole_for_a_false_teams_invitation_says_so() {
     assert_eq!(kinds(&mut s, "found"), ["notTeams"]);
 }
 
+/// What can't be seen in a copy of a Teams invitation (a zero-width space, a no-break one for a
+/// space) doesn't keep the warning away, in HTML or in text, nor do any number of real links
+/// before the false one (#3038 review).
+#[test]
+fn a_false_teams_invitation_with_hidden_characters_or_many_links_is_warned_of() {
+    let join = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZXhhbXBsZQ%40thread.v2/0";
+    let evil = "https://login.evil.example/join";
+    let html = |href: &str| {
+        format!("<p>Micro&#8203;soft&nbsp;Teams meeting</p><p><a href=\"{href}\">Join the&nbsp;mee&shy;ting now</a></p><p>Meeting ID: 123 456</p>")
+    };
+    let text = |link: &str| format!("Microsoft\u{a0}Teams meeting\r\nClick here to join\u{a0}the meeting<{link}>\r\nMeeting ID: 123 456\r\n");
+    let many = format!("Microsoft Teams meeting\r\nJoin: {}", format!("{join} ").repeat(300));
+    let message =
+        |subject: &str, text: String, html: Option<String>| Message { body: Body { text, html }, ..mail("Rae Ito", "rae@lumen.example", subject) };
+    let (mut s, _) = imap(vec![
+        message("real html", String::new(), Some(html(join))),
+        message("real text", text(join), None),
+        message("real many", format!("{many}\r\n"), None),
+        message("fake html", String::new(), Some(html(evil))),
+        message("fake text", text(evil), None),
+        message("fake many", format!("{many}{evil}\r\n"), None),
+    ]);
+    for subject in ["fake html", "fake text", "fake many"] {
+        assert_eq!(kinds(&mut s, subject), ["notTeams"], "{subject}");
+    }
+    for subject in ["real html", "real text", "real many"] {
+        assert_eq!(kinds(&mut s, subject), Vec::<String>::new(), "{subject}");
+    }
+}
+
 /// A copy of a Teams invitation that names Teams, or shows its join link, only in some panes is
 /// judged in each look by what that look shows: warned about when one shows both, and not when
 /// none does, nor for a Teams name no look shows (#3038 review).

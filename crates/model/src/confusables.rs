@@ -123,26 +123,19 @@ pub const MAX_READ: usize = 65_536;
 /// `ꓸ`, `܁`, `۔`, `⸱`) or a plus (`＋`, `﹢`) as `@`, `.` and `+`. Only `keep` characters of what is seen are kept, of at
 /// most [`MAX_READ`] read: what draws nothing doesn't use up the room of what is seen.
 pub fn as_seen(text: &str, keep: usize) -> String {
-    let mut out = String::new();
-    let mut kept = 0usize;
+    seen(text.char_indices().take(MAX_READ)).take(keep).map(|(_, c)| c).collect()
+}
+
+/// The characters of a text (`chars`, each with where it stands) as they read on the screen
+/// ([`as_seen`]), each still with where it stands: for a text whose length its reader bounds.
+pub(crate) fn seen(chars: impl Iterator<Item = (usize, char)>) -> impl Iterator<Item = (usize, char)> {
     let mut gap = false;
-    for c in text.chars().take(MAX_READ).filter(|c| !draws_nothing(*c)) {
-        if kept >= keep {
-            break;
-        }
-        if c.is_whitespace() || blank(c) {
-            if !gap {
-                out.push(' ');
-                kept += 1;
-            }
-            gap = true;
-            continue;
-        }
-        gap = false;
-        out.push(drawn_as(c).unwrap_or(c));
-        kept += 1;
-    }
-    out
+    chars.filter(|(_, c)| !draws_nothing(*c)).filter_map(move |(at, c)| {
+        let space = c.is_whitespace() || blank(c);
+        let more = space && gap;
+        gap = space;
+        (!more).then(|| (at, if space { ' ' } else { drawn_as(c).unwrap_or(c) }))
+    })
 }
 
 /// The `@`, `.` or `+` that `c` is drawn as, when it is another character: `＠`, `﹫`; `．`, `․`,

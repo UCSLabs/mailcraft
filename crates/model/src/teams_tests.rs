@@ -106,6 +106,37 @@ fn a_meetings_link_to_join_by_is_its_servers_else_its_descriptions_teams_link() 
     assert!(!fake.is_online() && !Event::default().is_online());
 }
 
+/// A link that isn't known to be Teams (another service's, or one whose place is hidden) doesn't
+/// speak for the meeting: a description that is a copy of a Teams invitation going elsewhere
+/// turns its Join off. Only a real Teams link does, and one beside no such copy is joined.
+#[test]
+fn a_fake_teams_description_turns_off_a_link_that_is_not_teams() {
+    let evil = "https://login.evil.example/join";
+    let hidden = "https://protect-eu.mimecast.com/s/AbCd";
+    let meeting = |provider: OnlineProvider, join_url: &str, description: &str| Event {
+        description: description.into(),
+        online: Some(OnlineMeeting { provider, join_url: join_url.into() }),
+        ..Default::default()
+    };
+    for fake in [block(evil), format!("Microsoft Teams meeting\r\nJoin: {evil}\r\n")] {
+        for (provider, link) in [(OnlineProvider::Other, "https://evil.example/room"), (OnlineProvider::Other, JOIN), (OnlineProvider::Teams, hidden)]
+        {
+            let event = meeting(provider, link, &fake);
+            assert_eq!((event.link_to_join(), event.not_teams().as_deref()), (None, Some("login.evil.example")), "{link}");
+        }
+        for real in [JOIN, "https://gov.teams.microsoft.us/l/meetup-join/1", &safe(&[JOIN])] {
+            let event = meeting(OnlineProvider::Teams, real, &fake);
+            assert_eq!((event.link_to_join(), event.not_teams()), (Some((OnlineProvider::Teams, real.to_string())), None), "{real}");
+        }
+    }
+    let zoom = "https://zoom.example.com/j/123456789?pwd=AbC";
+    for text in [String::new(), format!("Join the meeting\r\n{zoom}\r\nMeeting ID: 123 456 789\r\n"), block(JOIN)] {
+        let event = meeting(OnlineProvider::Other, zoom, &text);
+        assert_eq!((event.link_to_join(), event.not_teams()), (Some((OnlineProvider::Other, zoom.to_string())), None), "{text}");
+    }
+    assert!(meeting(OnlineProvider::Teams, hidden, &block(hidden)).link_to_join().is_some());
+}
+
 /// A Safe Links address that stands for each of `targets`.
 fn safe(targets: &[&str]) -> String {
     let query: Vec<String> =
@@ -528,7 +559,8 @@ fn a_text_not_looked_through_whole_says_what_was_left() {
         ("blank below", format!("{}Microsoft Teams{}", "x ".repeat(120_000), " \r\n".repeat(40_000)), None),
         // More lines than are looked at, though few bytes.
         ("many lines", format!("{}https://www.example.org/", "a\r\n".repeat(25_000)), Some(Unchecked::Link)),
-        ("a crowded join line", format!("Microsoft Teams meeting\r\nJoin: {}", format!("{JOIN} ").repeat(201)), Some(Unchecked::Link)),
+        // Any number of links on a line are looked at.
+        ("a crowded join line", format!("Microsoft Teams meeting\r\nJoin: {}", format!("{JOIN} ").repeat(201)), None),
     ] {
         assert_eq!(unchecked(&text), left, "{name}");
     }
@@ -540,4 +572,102 @@ fn a_text_not_looked_through_whole_says_what_was_left() {
     let cut = format!("{}https://www.example.org/{}", "x ".repeat(131_060), "y".repeat(200));
     assert_eq!(unchecked(&cut), Some(Unchecked::Link));
     assert_eq!(unchecked(&"\u{1f600}".repeat(5 * 1024 * 1024)), Some(Unchecked::Text));
+}
+
+/// A copy of a Teams invitation is found by its words as they are seen: characters that draw
+/// nothing, however many, and blanks of any kind between the words change nothing (#3038 review).
+#[test]
+fn a_copy_whose_words_hide_characters_is_found_all_the_same() {
+    let evil = "https://login.evil.example/join";
+    let long = todays_block("https://teams.microsoft.com/meet/111222333", JOIN);
+    let padding = "\u{200b}".repeat(crate::confusables::MAX_READ + 1);
+    let padded = format!("Micro{padding}soft Teams");
+    for (from, to) in [
+        ("Microsoft Teams", "Micro\u{200b}soft Teams"),
+        ("Microsoft Teams", "Microsoft\u{a0}Teams"),
+        ("Microsoft Teams", "M\u{ad}icrosoft \u{2060}\u{a0} Te\u{feff}ams"),
+        ("Microsoft Teams", padded.as_str()),
+        ("join the meeting", "join\u{a0}the\u{2003}meeting"),
+        ("join the meeting", "jo\u{200d}in the   meet\u{200b}ing"),
+    ] {
+        assert_eq!(false_join(&block(evil).replace(from, to)).as_deref(), Some("login.evil.example"), "{from}");
+        // The real invitation, written the same way, isn't.
+        assert_eq!(false_join(&block(JOIN).replace(from, to)), None, "{from}");
+    }
+    for (from, to) in [
+        ("Microsoft Teams", "Micro\u{200b}soft\u{a0}Teams"),
+        ("Join:", "Jo\u{200b}in:"),
+        ("Join:", "\u{200b}Join\u{a0}\u{ad}:"),
+        // Lines that show nothing are blank ones: they don't use up the block's.
+        ("Join:", &format!("{}Join:", "\u{200b}\u{2800}\r\n".repeat(60))),
+    ] {
+        let fake = todays_block(evil, JOIN).replace(from, to);
+        assert_eq!(false_join(&fake).as_deref(), Some("login.evil.example"), "{from}");
+        assert_eq!(false_join(&long.replace(from, to)), None, "{from}");
+    }
+    let hidden = [("Click here to jo\u{200b}in\u{a0}the meeting", evil)];
+    assert_eq!(false_join_link(true, hidden).as_deref(), Some("login.evil.example"));
+    assert!(names_teams("Micro\u{200b}soft\u{a0}Teams meeting"));
+    // Words on two lines are not read together.
+    assert!(!names_teams("We use Microsoft\r\nTeams of four play at noon."));
+}
+
+/// However many real links stand before it, the one a join line hides among them is found: links
+/// that go to Teams don't use up how many are looked at (#3038 review).
+#[test]
+fn a_false_link_among_many_real_ones_is_found() {
+    let evil = "https://login.evil.example/join";
+    let (plain, wrapped) = (format!("{JOIN} "), format!("{} ", safe(&[JOIN])));
+    for real in [plain.repeat(300), wrapped.repeat(300)] {
+        let old = format!("Microsoft Teams meeting\r\nClick here to join the meeting {real}{evil}\r\n");
+        let new = format!("Microsoft Teams meeting\r\nJoin: {real}{evil}\r\n");
+        for text in [old, new] {
+            assert_eq!(false_join(&text).as_deref(), Some("login.evil.example"));
+            assert_eq!(false_join(&text.replace(evil, JOIN)), None);
+        }
+    }
+    let mut links = vec![("Our news", "https://www.example.org/news"); 300];
+    links.extend(vec![("Join the meeting", JOIN); 300]);
+    assert_eq!(false_join_link(true, links.clone()), None);
+    links.push(("Join the meeting", evil));
+    assert_eq!(false_join_link(true, links).as_deref(), Some("login.evil.example"));
+}
+
+/// A rewritten link is judged by every value of the parameter that names where it goes, its name
+/// written with escapes or not: which of them the service follows isn't known here (#3038 review).
+#[test]
+fn a_rewritten_link_is_judged_by_every_value_it_names() {
+    let teams = "https-3A__teams.microsoft.com_meet_1";
+    let evil = "https-3A__login.evil.example_join";
+    let defense = |query: &str| format!("https://urldefense.proofpoint.com/v2/url?{query}&d=DwMF");
+    let links = |query: &str| format!("https://eur01.safelinks.protection.outlook.com/?{query}&data=05");
+    let (safe_teams, safe_evil) = ("https%3A%2F%2Fteams.microsoft.com%2Fmeet%2F1", "https%3A%2F%2Flogin.evil.example%2Fjoin");
+    for bad in [
+        defense(&format!("u={teams}&u={evil}")),
+        defense(&format!("u={evil}&u={teams}")),
+        defense(&format!("u={teams}&%75={evil}")),
+        defense(&format!("%55={evil}")),
+        links(&format!("url={safe_teams}&%75rl={safe_evil}")),
+        links(&format!("url={safe_teams}&u%52%4C={safe_evil}")),
+        // One rewriter round the other.
+        safe(&[&defense(&format!("u={teams}&u={evil}"))]).replace("&u=", "%26u=").replace("&d=", "%26d="),
+    ] {
+        assert!(!goes_to_join_link(&bad), "{bad}");
+        assert_eq!(join_link_in(&block(&bad)), None, "{bad}");
+        assert_eq!(false_join(&block(&bad)).as_deref(), Some("login.evil.example"), "{bad}");
+    }
+    // More of them than are read, or one that can't be: not known whole, so said by the service's host.
+    for (part, host) in [
+        (defense(&format!("{}u={evil}", format!("u={teams}&").repeat(4))), "urldefense.proofpoint.com"),
+        (defense(&format!("u={teams}&u=nowhere")), "urldefense.proofpoint.com"),
+        (links(&format!("url={safe_teams}&%75rl=nowhere")), "eur01.safelinks.protection.outlook.com"),
+    ] {
+        assert!(!goes_to_join_link(&part), "{part}");
+        assert_eq!(false_join(&block(&part)).as_deref(), Some(host), "{part}");
+    }
+    // Written with an escape, or twice, and Teams all of it: a meeting's.
+    for good in [defense(&format!("%75={teams}")), defense(&format!("u={teams}&u={teams}")), links(&format!("%75rl={safe_teams}"))] {
+        assert_eq!(join_link_in(&block(&good)).as_deref(), Some(good.as_str()), "{good}");
+        assert_eq!(false_join(&block(&good)), None, "{good}");
+    }
 }

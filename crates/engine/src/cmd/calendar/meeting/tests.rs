@@ -1438,3 +1438,27 @@ fn a_link_that_claims_to_be_teams_and_is_not_is_refused_with_where_it_goes() {
     assert_eq!(run(&mut s, "calendar.join", json!({"id": other}))["url"], evil);
     assert_eq!(run(&mut s, "calendar.get", json!({"id": other}))["notTeams"], json!(null));
 }
+
+/// A calendar file that names another service's link beside a copy of a Teams invitation that goes
+/// elsewhere is refused like that copy alone; one that says nothing of Teams is joined.
+#[test]
+fn a_calendar_files_other_link_is_refused_beside_a_fake_teams_description() {
+    let (mut s, ..) = session();
+    let mut import = |uid: &str, link: &str, text: &str| {
+        let file = format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:{uid}\r\nSUMMARY:{uid}\r\nDTSTART:20261020T090000Z\r\nDTEND:20261020T100000Z\r\n\
+             CONFERENCE;VALUE=URI:{link}\r\nDESCRIPTION:{text}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        );
+        run(&mut s, "file.import", json!({"name": "c.ics", "data": mailcraft_charset::base64::STANDARD.encode(file)}));
+        let id = s.mailbox.events.values().find(|e| e.title == uid).unwrap().id;
+        (run(&mut s, "calendar.get", json!({"id": id}))["notTeams"].clone(), s.run("calendar.join", &json!({"id": id})))
+    };
+    let (host, joined) =
+        import("fake", "https://evil.example/room", "Microsoft Teams meeting\\nJoin: https://login.evil.example/join\\nMeeting ID: 123");
+    assert_eq!(host, "login.evil.example");
+    assert_eq!(joined.unwrap_err().to_string(), "This meeting's join link goes to login.evil.example, not to Teams.");
+    let zoom = "https://zoom.example.com/j/123456789?pwd=AbC";
+    let (host, joined) = import("zoom", zoom, &format!("Join Zoom Meeting\\n{zoom}\\nMeeting ID: 123 456 789"));
+    assert_eq!(host, json!(null));
+    assert_eq!(joined.unwrap()["url"], zoom);
+}
