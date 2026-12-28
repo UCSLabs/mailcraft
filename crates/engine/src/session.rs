@@ -2013,6 +2013,9 @@ pub struct Session {
     /// For each account, the sync token and change tag each collection was last asked from (#209
     /// D6), until the answer comes. Never saved.
     pub dav_asked_from: std::collections::HashMap<Id, std::collections::HashMap<String, (String, String)>>,
+    /// What the command under way put aside of all this, to get back should it fail, and the
+    /// documents it is to let go of once it has gone through ([`crate::dav_aside`]). Never saved.
+    pub(crate) dav_aside: crate::dav_aside::Aside,
     /// The width and theme each message was last read at in each place (the reading pane, a window
     /// of its own), whether its text part was shown instead of its HTML, and when it was last said
     /// ([`Session::read_at`]): a reply or forward quotes it as it was read where it was asked for,
@@ -2288,6 +2291,7 @@ impl Session {
             dav_sent: Default::default(),
             dav_again: Default::default(),
             dav_asked_from: Default::default(),
+            dav_aside: Default::default(),
             read_at: HashMap::new(),
             drawn_checked: HashSet::new(),
             read_count: 0,
@@ -5248,6 +5252,7 @@ impl Session {
         if from.is_none() || from != self.path {
             self.prefs.collapsed_groups.clear();
         }
+        self.put_dav_aside();
         self.mailbox = mailbox;
         self.resident.clear();
         // (Its messages are looked at for the first time, whatever their ids.)
@@ -6357,6 +6362,8 @@ impl Session {
         let composing = self.composing.clone();
         let signature_edit = self.signature_edit.clone();
         let view = self.view.clone();
+        let (path, dirty) = (self.path.clone(), self.dirty);
+        let dav_outer = std::mem::take(&mut self.dav_aside);
         let waiting_read = self.waiting_read;
         // A wait whose mark goes into the last step done ([`Session::read_into_step`]), while it does.
         let wait_step = self.read_wait_step.filter(|(_, at)| *at == self.steps_moved);
@@ -6619,8 +6626,14 @@ impl Session {
                 self.composing = composing;
                 self.signature_edit = signature_edit;
                 self.view = view;
+                // The mailbox put back is kept in its own file, and has the changes it had that
+                // aren't saved yet: File › Open had put another's in their place. (Its calendar
+                // servers' documents are looked for beside that file, #3411.)
+                self.path = path;
+                self.dirty |= dirty;
             }
         }
+        self.settle_dav_aside(dav_outer, result.is_ok());
         result
     }
 }

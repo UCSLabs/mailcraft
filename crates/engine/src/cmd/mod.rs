@@ -64,6 +64,8 @@ pub mod dav_account;
 #[cfg(test)]
 mod dav_account_tests;
 #[cfg(test)]
+mod dav_aside_tests;
+#[cfg(test)]
 mod dav_beside_tests;
 pub mod dav_contacts;
 #[cfg(test)]
