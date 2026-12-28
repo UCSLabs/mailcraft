@@ -1015,20 +1015,20 @@ msgstr "Pravilo pove MailCraftu, kaj naj naredi s pošto, ko prispe. Pravila te�
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
-msgstr "Pravilo pove MailCraftu, kaj naj naredi s pošto, ko prispe. Pravila tečejo od zgoraj navzdol: najprej strežnikova, nato pravila tega računalnika, nato pravila za Vsi računi."
-
-#. interface
-#: crates/ui-egui/src/forms.rs
-#, fuzzy
 msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
 msgstr "Pravilo pove MailCraftu, kaj naj naredi s pošto, ko prispe. Pravila tečejo od zgoraj navzdol: najprej strežnikova, nato pravila tega računalnika."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
-msgstr "Pravilo pove MailCraftu, kaj naj naredi s pošto, ko prispe. Pravila tečejo od zgoraj navzdol: najprej ta, nato pravila za Vsi računi."
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
+msgstr "Pravilo pove MailCraftu, kaj naj naredi s pošto, ko prispe. Pravila tečejo od zgoraj navzdol: najprej strežnikova, nato pravila za Vsi računi, nato pravila tega računalnika."
+
+#. interface
+#: crates/ui-egui/src/forms.rs
+#, fuzzy
+msgid "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
+msgstr "Pravilo pove MailCraftu, kaj naj naredi s pošto, ko prispe. Pravila tečejo od zgoraj navzdol: najprej pravila za Vsi računi, nato ta."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -17685,8 +17685,8 @@ msgstr "Pravila za"
 #. interface
 #: crates/ui-egui/src/forms.rs
 #, fuzzy
-msgid "Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules."
-msgstr "Pravila iz časa, preden je pravilo veljalo za en račun. Tečejo na pošti vseh računov, po lastnih pravilih računa."
+msgid "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
+msgstr "Pravila iz časa, preden je pravilo veljalo za en račun. Tečejo na pošti vseh računov: po pravilih strežnika, pred lastnimi pravili računa na tem računalniku."
 
 #. interface
 #: crates/ui-egui/src/rule_sync.rs

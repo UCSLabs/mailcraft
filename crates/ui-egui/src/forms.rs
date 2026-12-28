@@ -6706,14 +6706,14 @@ pub(crate) mod rules {
             let room = error_room(ui, &self.error);
             body_over(ui, room, |ui| {
                 let said = match (apart, any_apart, on_server) {
-                    (true, _, _) => {
-                        tl!("Rules from before a rule was for one account. They run on the mail of every account, after the account's own rules.")
-                    }
+                    (true, _, _) => tl!(
+                        "Rules from before a rule was for one account. They run on the mail of every account: after a server's rules, before an account's own on this computer."
+                    ),
                     (false, true, true) => tl!(
-                        "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's, then those of All accounts."
+                        "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then those of All accounts, then this computer's."
                     ),
                     (false, true, false) => tl!(
-                        "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: these first, then those of All accounts."
+                        "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: those of All accounts first, then these."
                     ),
                     (false, false, true) => tl!(
                         "A rule tells MailCraft what to do with mail as it arrives. Rules run from the top down: the server's first, then this computer's."
