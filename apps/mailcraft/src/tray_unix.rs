@@ -100,7 +100,7 @@ impl Backend {
         if self.stand_in {
             return true;
         }
-        self.handle.as_ref().is_some_and(|h| !h.handle.is_closed())
+        self.handle.as_ref().is_some_and(|h| !h.handle.is_stopped())
     }
 
     #[cfg(test)]
@@ -168,23 +168,23 @@ impl ksni::Tray for Item {
     fn tool_tip(&self) -> ksni::ToolTip {
         ksni::ToolTip { title: mailcraft_ui_egui::menubar::tray_tooltip(self.look.sign_in), ..Default::default() }
     }
-    fn activate(&mut self, _: i32, _: i32) {
+    fn activate(&mut self, _: i32, _: i32, _: Option<String>) {
         self.signals.send(SHOW);
     }
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         let (show, sync, quit) = mailcraft_ui_egui::menubar::tray_text();
         vec![
-            ksni::menu::StandardItem { label: show, activate: Box::new(|item: &mut Self| item.signals.send(SHOW)), ..Default::default() }.into(),
-            ksni::menu::StandardItem { label: sync, activate: Box::new(|item: &mut Self| item.signals.send(SYNC)), ..Default::default() }.into(),
+            ksni::menu::StandardItem { label: show, activate: Box::new(|item: &mut Self, _| item.signals.send(SHOW)), ..Default::default() }.into(),
+            ksni::menu::StandardItem { label: sync, activate: Box::new(|item: &mut Self, _| item.signals.send(SYNC)), ..Default::default() }.into(),
             ksni::MenuItem::Separator,
-            ksni::menu::StandardItem { label: quit, activate: Box::new(|item: &mut Self| item.signals.send(QUIT)), ..Default::default() }.into(),
+            ksni::menu::StandardItem { label: quit, activate: Box::new(|item: &mut Self, _| item.signals.send(QUIT)), ..Default::default() }.into(),
         ]
     }
-    fn watcher_offline(&self, _: ksni::OfflineReason) -> bool {
+    fn tray_unavailable(&self, _: ksni::Error) -> bool {
         self.signals.online(false);
         true
     }
-    fn watcher_online(&self) {
+    fn tray_available(&self) {
         self.signals.online(true);
     }
 }

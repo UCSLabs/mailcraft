@@ -272,8 +272,8 @@ mod bus {
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::Duration;
 
-    use zbus::blocking::{Connection, Proxy, connection};
-    use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+    use futures_util::StreamExt as _;
+    use zbus::{Connection, OwnedObjectPath, OwnedVariant, Proxy, Variant, block_on, connection};
 
     use super::Portal;
     use crate::sign_in_start::BACKGROUND;
@@ -295,10 +295,10 @@ mod bus {
 
     impl Portal for Desktop {
         fn autostart(&self, on: bool) -> Result<bool, String> {
-            let bus = connection::Builder::session().and_then(|bus| bus.method_timeout(CALL_TIMEOUT).build()).map_err(|e| e.to_string())?;
+            let bus = block_on(connection::Builder::session().method_timeout(CALL_TIMEOUT).build()).map_err(|e| e.to_string())?;
             let answer = ask(&bus, on).map_err(|e| e.to_string());
             // Whatever came of it: a thread still listening ends with the connection.
-            let _ = bus.close();
+            let _ = block_on(bus.close());
             answer
         }
     }
@@ -310,12 +310,14 @@ mod bus {
     }
 
     fn portal_proxy<'a>(bus: &Connection, path: String, interface: &'static str) -> zbus::Result<Proxy<'a>> {
-        zbus::blocking::proxy::Builder::new(bus)
-            .destination(PORTAL)?
-            .path(path)?
-            .interface(interface)?
-            .cache_properties(zbus::proxy::CacheProperties::No)
-            .build()
+        block_on(
+            zbus::proxy::Builder::new(bus)
+                .destination(PORTAL)
+                .path(path)
+                .interface(interface)
+                .cache_properties(zbus::proxy::CacheProperties::No)
+                .build(),
+        )
     }
 
     fn ask(bus: &Connection, on: bool) -> zbus::Result<bool> {
@@ -323,30 +325,30 @@ mod bus {
         let token = format!("mailcraft_{}_{}", std::process::id(), ASKED.fetch_add(1, Ordering::Relaxed));
         let sender = bus.unique_name().map(|name| name.to_string()).unwrap_or_default();
         let request = portal_proxy(bus, request_path(&sender, &token), REQUEST)?;
-        let mut answers = request.receive_signal("Response")?;
-        let options: HashMap<&str, Value<'_>> = HashMap::from([
-            ("handle_token", Value::from(token.as_str())),
-            ("autostart", Value::from(on)),
-            ("commandline", Value::from(vec![COMMAND, BACKGROUND])),
+        let mut answers = block_on(request.receive_signal("Response"))?;
+        let options: HashMap<&str, Variant<'_>> = HashMap::from([
+            ("handle_token", Variant::from(token.as_str())),
+            ("autostart", Variant::from(on)),
+            ("commandline", Variant::from(vec![COMMAND, BACKGROUND])),
         ]);
         let portal = portal_proxy(bus, PORTAL_PATH.to_string(), ASKING)?;
-        let _handle: OwnedObjectPath = portal.call("RequestBackground", &("", options))?;
+        let _handle: OwnedObjectPath = block_on(portal.call("RequestBackground", &("", options)))?;
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::Builder::new()
             .name("sign-in-answer".into())
             .spawn(move || {
-                let _ = tx.send(answers.next());
+                let _ = tx.send(block_on(answers.next()));
             })
             .map_err(|e| zbus::Error::Failure(e.to_string()))?;
         let Ok(Some(answer)) = rx.recv_timeout(ANSWER_WAIT) else {
-            let _ = request.call_method("Close", &());
+            let _ = block_on(request.call_method("Close", &()));
             return Err(zbus::Error::Failure("the desktop didn't answer in time".into()));
         };
         // (The first number only says whether running in the background is allowed, which the
         // second part tells apart from what became of the entry.)
-        let (_, results): (u32, HashMap<String, OwnedValue>) = answer.body().deserialize()?;
+        let (_, results): (u32, HashMap<String, OwnedVariant>) = answer.body().deserialize()?;
         match results.get("autostart").map(|value| &**value) {
-            Some(Value::Bool(starts)) => Ok(*starts),
+            Some(Variant::Bool(starts)) => Ok(*starts),
             _ => Err(zbus::Error::Failure("the desktop's answer doesn't say".into())),
         }
     }

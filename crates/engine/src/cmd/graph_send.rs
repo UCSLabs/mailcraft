@@ -211,7 +211,7 @@ pub fn note_sends(s: &mut Session, sends: &[SendUp]) {
         if s.mailbox.message(send.message).is_some_and(|m| !m.sending && (m.sent_clear != clear || m.sent_kept))
             && let Ok(m) = s.mailbox.message_mut(send.message)
         {
-            (m.sent_clear, m.sent_kept) = (clear, false);
+            (m.sent_clear, m.sent_kept, m.sent_kept_by) = (clear, false, None);
             s.dirty = true;
         }
     }
@@ -253,7 +253,7 @@ pub fn send_done(mb: &mut Mailbox, account: Id, done: &SendDone, lang: mailcraft
 /// in: its owner may have filed it elsewhere since (the Outbox included, until a run is to send it
 /// again: [`note_sends`]), or put it in Sent Items while it was being sent.
 fn taken_as_sent(mb: &Mailbox, account: Id, message: Id) -> bool {
-    mb.message(message).is_some_and(|m| m.account == account && m.sent_kept && !m.sending)
+    mb.message(message).is_some_and(|m| m.kept_as_sent_by(account) && !m.sending)
 }
 
 /// [`send_done`] at `now`: a message's follow-up reminder set as "after so many days" counts them
@@ -412,7 +412,7 @@ pub fn send_done_at(
             {
                 m.lies_in(sent_items, account, 0, None);
                 (m.draft, m.server_draft, m.server, m.held, m.sending, m.read) = (false, None, None, String::new(), false, true);
-                (m.sent_here, m.sent_kept) = (true, true);
+                (m.sent_here, m.sent_kept, m.sent_kept_by) = (true, true, Some(account));
                 if let Some(id) = filed_as {
                     // The name the server knows it by, which a reply to it will carry.
                     m.message_id = id.to_string();
@@ -715,7 +715,7 @@ fn hold_sends(s: &mut Session, v: &Value) -> CmdResult {
     let account = p::id(v, "account").ok_or_else(|| bad("`account` is required"))?;
     let a = s.mailbox.account(account).ok_or_else(|| failed!("no account with id {id}", id = account))?;
     if !a.is_shared() {
-        return Err(failed!("{name} isn't a shared mailbox", name = a.name));
+        return Err(failed!("{name} isn't a shared mailbox", name = a.shown_name(120)));
     }
     let why = p::str(v, "why").and_then(hold_reason).ok_or_else(|| bad("`why` is declined, approval or organisation"))?;
     let Some(outbox) = s.mailbox.folder_of_kind(account, FolderKind::Outbox) else { return Ok(json!({"held": []})) };

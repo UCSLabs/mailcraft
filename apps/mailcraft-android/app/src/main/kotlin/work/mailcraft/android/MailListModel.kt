@@ -193,15 +193,21 @@ internal sealed interface ListNotice {
 
     data object Failed : ListNotice
 
-    /** [command] is the count of commands made when this one was: only that command's undo is offered. */
-    class Done(val triage: Triage, val count: Int, val command: Int = 0) : ListNotice
+    /**
+     * [command] is the count of commands made when this one was: only that command's undo is offered.
+     * One that deleted mail [forGood] can't be taken back: its server is told within seconds.
+     */
+    class Done(val triage: Triage, val count: Int, val command: Int = 0, val forGood: Boolean = false) : ListNotice
 
     /** Whether the notice offers to undo what it says. */
-    val undoable: Boolean get() = this is Done && triage.destructive
+    val undoable: Boolean get() = this is Done && triage.destructive && !forGood
 }
 
 /** A notice with a number, so that the same notice twice is two. */
 internal data class NoticeEvent(val seq: Int, val notice: ListNotice)
+
+/** The owner is asked before a Delete of [ids] that would remove [forGood] of them for good. */
+internal data class DeleteQuestion(val ids: List<ULong>, val forGood: Int)
 
 /** Everything the list screen draws, as plain values. */
 internal data class MailListUi(
@@ -220,6 +226,7 @@ internal data class MailListUi(
      * as this query has them.
      */
     val rowsOf: MailQuery? = null,
+    val question: DeleteQuestion? = null,
 ) {
     companion object {
         val Start = MailListUi(null, LoadState.Loading, ListSnapshot.Empty, emptyList(), false, null, null, false)

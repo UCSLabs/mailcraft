@@ -87,7 +87,7 @@ fn archive_holder(s: &Session, v: &Value) -> Result<Id, CmdError> {
     let owner = if a.is_archive() { s.mailbox.archive_owner(id).map(|o| o.id) } else { Some(id) };
     owner
         .filter(|o| s.mailbox.account(*o).is_some_and(|o| o.kind == AccountKind::Exchange && o.ews.is_some()))
-        .ok_or_else(|| failed!("{name} isn't an Exchange server account", name = a.name))
+        .ok_or_else(|| failed!("{name} isn't an Exchange server account", name = a.shown_name(120)))
 }
 
 fn hide_archive(s: &mut Session, v: &Value) -> CmdResult {
@@ -160,15 +160,15 @@ pub fn has_address_list(mb: &Mailbox, account: Id) -> bool {
 pub(crate) fn ews_account(mb: &Mailbox, account: Id) -> Result<(&Account, &EwsServer), CmdError> {
     let a = mb.account(account).ok_or_else(|| failed!("no account with id {id}", id = account))?;
     if a.kind != AccountKind::Exchange {
-        return Err(failed!("{name} isn't an Exchange server account", name = a.name));
+        return Err(failed!("{name} isn't an Exchange server account", name = a.shown_name(120)));
     }
     let holder = if a.is_archive() {
-        mb.archive_owner(account).ok_or_else(|| failed!("the account {name} is the online archive of is gone", name = a.name))?
+        mb.archive_owner(account).ok_or_else(|| failed!("the account {name} is the online archive of is gone", name = a.shown_name(120)))?
     } else {
         a
     };
     let server = holder.ews.as_ref().filter(|server| server.problem().is_none());
-    let server = server.ok_or_else(|| failed!("{name} has no Exchange server address that can be used", name = a.name))?;
+    let server = server.ok_or_else(|| failed!("{name} has no Exchange server address that can be used", name = a.shown_name(120)))?;
     Ok((a, server))
 }
 
@@ -339,7 +339,7 @@ pub fn ews_fetch_request(s: &Session, account: Id, message: Option<Id>, most: us
                 .mailbox
                 .message(id)
                 .filter(|m| m.account == account)
-                .ok_or_else(|| failed!("no message with id {id} in {name}", id, name = a.name))?;
+                .ok_or_else(|| failed!("no message with id {id} in {name}", id, name = a.shown_name(120)))?;
             m.server
                 .as_ref()
                 .filter(|server| (graph_down::still_to_fetch(&s.mailbox, m) || s.asked_for_save(id)) && ews_down::is_id(&server.id))
@@ -435,18 +435,19 @@ fn apply_fetch(s: &mut Session, v: &Value) -> CmdResult {
 fn receiving(mb: &Mailbox, account: Id, email: &str, url: &str, username: &str) -> Result<String, CmdError> {
     let (a, server) = ews_account(mb, account)?;
     if !email.is_empty() && !a.email.trim().eq_ignore_ascii_case(email.trim()) {
-        return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.name));
+        return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.shown_name(120)));
     }
     if !url.is_empty() && server.url.trim() != url.trim() {
-        return Err(failed!("this Send/Receive was for the server {name} named before", name = a.name));
+        return Err(failed!("this Send/Receive was for the server {name} named before", name = a.shown_name(120)));
     }
     // (Compared as `account.edit` compares the name: in lower case, so that a name it takes as
     // the same mailbox is never another account here.)
     let signs_in_as = Some(server.username.trim()).filter(|name| !name.is_empty()).unwrap_or(a.email.trim());
     if !username.trim().is_empty() && signs_in_as.to_lowercase() != username.trim().to_lowercase() {
-        return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.name));
+        return Err(failed!("this Send/Receive was for another account, not for {name}", name = a.shown_name(120)));
     }
-    Ok(a.name.clone())
+    // (Its name as names are shown, #454: what a run says of trouble names it so.)
+    Ok(a.shown_name(200))
 }
 
 /// Take in a piece of what an Exchange run brought back (pieces come in the order the run made
@@ -577,6 +578,9 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     }
     let mut taken = Taken::default();
     let mut down = Down::of_run(s, account);
+    // Whether there is something to save that `taken` and `down` don't count. What went up leaves
+    // the queue whatever became of it (a deletion the server refused, say).
+    let mut to_save = !(result.changes.is_empty() && result.messages.is_empty() && result.drafts.is_empty() && result.sent.is_empty());
     // What became of what went up, as for a Microsoft account: the folders, the messages (a
     // refusal is said once per kind and reason), the drafts, and what was sent.
     let mut errors = result.errors.clone();
@@ -636,6 +640,15 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
             s.graph_index = Default::default();
         }
     }
+    // The draft of a message told of as sent in this same answer, and taken away since: its
+    // deletion, taken in above, is what the send has just queued.
+    let taken_away = |done: &&mailcraft_model::sync::MessageChangeDone| {
+        matches!(done.outcome, MessageOutcome::Done { .. } | MessageOutcome::Gone)
+            && matches!(&done.change, mailcraft_model::sync::MessageChange::Delete { id } if result.sent.iter().any(|sent| sent.draft_left == *id))
+    };
+    for done in result.messages.iter().filter(taken_away) {
+        graph_up::message_done(&mut s.mailbox, account, done, &mut Refusals::default());
+    }
     errors.extend(refused.iter().cloned());
     s.graph_said.extend(refused);
     // Not Digitally signed or Encrypted as it was to be: held, its requirement kept, and told among
@@ -648,8 +661,11 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     errors.extend(unsigned.iter().cloned());
     s.graph_said.extend(unsigned);
     if let Some(deltas) = &result.folders {
+        // (Which folders are the server's own, and a deletion of one that is dropped, aren't counted.)
+        let (folders, queued) = (s.mailbox.folders.clone(), s.mailbox.queued.len());
         let ews_down::FoldersTaken { removed, lost, kept, joined } = ews_down::take_folders(&mut s.mailbox, account, deltas, &mut taken);
         down.removed = removed;
+        to_save |= lost || !ews_down::same_folders(deltas) || folders != s.mailbox.folders || queued != s.mailbox.queued.len();
         if let Some((old, new)) = joined {
             if s.view.folder == old {
                 s.view.folder = new;
@@ -683,6 +699,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     // lost before it is not skipped over, and a run that left a page out removes nothing.
     let mut left_out = 0usize;
     for page in &result.pages {
+        to_save |= !ews_down::only_moves_on(&s.mailbox, account, page);
         if !ews_down::take_page(&mut s.mailbox, &mut index, account, page, &mut down) {
             left_out = left_out.saturating_add(1);
         }
@@ -742,6 +759,10 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
     let read = if result.partial { None } else { s.ews_run_read.remove(&account) };
     if !result.partial && !run_cut {
         if result.whole && !archive {
+            // (Of what is gone, a draft that waits to go up stays, as this computer's; and a message
+            // put back after a refused copy is one run nearer to being any other: not counted.)
+            let swept = |m: &mailcraft_model::Message| m.returned > 0 || m.server.as_ref().is_some_and(|s| s.gone);
+            to_save |= s.mailbox.messages.values().any(|m| m.account == account && swept(m));
             graph_down::sweep(&mut s.mailbox, account, None, &mut down);
         } else if archive_clean {
             // Only what the folders this run read said is gone goes: a mark left in a folder
@@ -769,7 +790,7 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         && seen == Some(ArchiveSeen::Absent)
         && s.mailbox.archive_of(account).is_none()
         && s.mailbox.account(account).and_then(|a| a.ews.as_ref()).is_some_and(|e| !e.cloud_archive);
-    if archived || taken != Taken::default() || down.took_anything() || !result.pages.is_empty() || threaded || signed.is_some() {
+    if archived || taken != Taken::default() || down.took_anything() || to_save || threaded || signed.is_some() {
         s.mailbox_changed();
     }
     // The view stays on a folder that is there.
@@ -878,6 +899,10 @@ pub fn apply_ews_fetch(s: &mut Session, result: GraphFetchResult) -> CmdResult {
 #[cfg(test)]
 #[path = "ews_mail_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ews_unchanged_mail_tests.rs"]
+mod unchanged_mail_tests;
 
 #[cfg(test)]
 #[path = "ews_up_tests.rs"]

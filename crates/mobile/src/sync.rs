@@ -24,7 +24,8 @@ use std::time::{Duration, Instant};
 
 use mailcraft_engine::Session;
 use mailcraft_engine::arrivals::{self, Arrival, InboxMark};
-use mailcraft_engine::sync_driver::{ClientIds, SignInFor, server_accounts};
+use mailcraft_engine::cmd::account::sent_copies_waiting;
+use mailcraft_engine::sync_driver::{ClientIds, SignInFor, server_accounts, waiting_to_go};
 use mailcraft_host::sync::{Adopted, Context, Left, PasswordKept, SendReceive, Step, Taken};
 use mailcraft_host::{
     Host, NetworkState, SecretStore as HostSecretStore,
@@ -100,6 +101,8 @@ const MOST_KEYS: usize = 1000;
 /// never longer than the rules' period while rules wait for time: [`SyncHost::next_wait`]).
 const BUSY_WAIT: Duration = Duration::from_millis(250);
 pub(crate) const IDLE_WAIT: Duration = Duration::from_secs(30);
+/// A little over the engine's time between two looks for something to push (`PUSH_LOOK_MS`).
+const LOOK_WAIT: Duration = Duration::from_millis(1_600);
 /// The first wake after the core starts.
 pub(crate) const FIRST_WAIT: Duration = Duration::from_secs(1);
 /// The most lines a round keeps to tell the owner, and the longest one.
@@ -370,6 +373,8 @@ pub(crate) struct SyncHost {
     notify_new_mail_only: AtomicBool,
     notify_primary_only: AtomicBool,
     pub(crate) tick_queued: AtomicBool,
+    /// The mailbox changed since the driver last chose its wait ([`SyncHost::mailbox_changed`]).
+    look_again: AtomicBool,
     pub(crate) pacer: Arc<Pacer>,
     /// A fetch is under way or waiting (read by the driver thread, as `busy` is).
     pub(crate) fetch_busy: AtomicBool,
@@ -407,6 +412,7 @@ impl SyncHost {
             notify_new_mail_only: AtomicBool::new(false),
             notify_primary_only: AtomicBool::new(false),
             tick_queued: AtomicBool::new(false),
+            look_again: AtomicBool::new(false),
             pacer: Arc::default(),
             fetch_busy: AtomicBool::new(false),
             fetch_runner: std::sync::Mutex::new(crate::fetch::default_runner()),
@@ -425,6 +431,8 @@ impl SyncHost {
     /// How long the driver waits before the next wake: while mail here whole has rules waiting
     /// for time to read it, no longer than the rules' period, as the desktop's window comes back
     /// for them (#2145), though never sooner than while a round is under way.
+    ///
+    /// (What the driver itself waits is [`SyncHost::wait_after_wake`].)
     pub(crate) fn next_wait(&self) -> Duration {
         let busy = self.busy.load(Ordering::Relaxed) || self.fetch_busy.load(Ordering::Relaxed) || self.jobs_busy.load(Ordering::Relaxed);
         let wait = if busy { BUSY_WAIT } else { IDLE_WAIT };
@@ -432,6 +440,30 @@ impl SyncHost {
             0 => wait,
             period => wait.min(Duration::from_millis(period).max(BUSY_WAIT)),
         }
+    }
+
+    /// The mailbox changed: what the owner did goes to its server now, not at the next idle wake.
+    pub(crate) fn mailbox_changed(&self) {
+        self.look_again.store(true, Ordering::Release);
+        self.pacer.poke();
+    }
+
+    /// How long the driver waits after a wake: [`SyncHost::next_wait`], and once after a change no
+    /// longer than the time between two looks for something to push. The wake the change itself
+    /// caused may have come too soon after the look before it.
+    pub(crate) fn wait_after_wake(&self) -> Duration {
+        let wait = self.next_wait();
+        if self.look_again.swap(false, Ordering::AcqRel) { wait.min(LOOK_WAIT) } else { wait }
+    }
+
+    /// Whether something done here waits to go to the server of an account the phone runs (not the
+    /// copy of a sent message, which a run of its own would only take a try from).
+    pub(crate) fn changes_waiting(&self, session: &Session) -> bool {
+        let inner = self.lock();
+        !session.prefs.offline
+            && server_accounts(session)
+                .into_iter()
+                .any(|id| inner.sr.eligible(session, id) && waiting_to_go(session, id) > sent_copies_waiting(session, id))
     }
 
     /// Note whether mail here whole has rules waiting for time to read it
@@ -948,8 +980,14 @@ impl SyncHost {
     /// Call the round off (its time ran out): the run under way stops at its next safe place, and
     /// the accounts still waiting are left for the next round.
     pub(crate) fn stop(&self, session: &mut Session) -> SyncSummary {
+        let round = self.round();
+        self.stop_round(session, round)
+    }
+
+    /// [`SyncHost::stop`] for `round` alone: one that began after it goes on.
+    pub(crate) fn stop_round(&self, session: &mut Session, round: u64) -> SyncSummary {
         let mut inner = self.lock();
-        if !inner.active && inner.run_mark.is_none() {
+        if round != inner.finished_rounds || (!inner.active && inner.run_mark.is_none()) {
             return inner.last_summary.clone().unwrap_or(SyncSummary { finished: true, ..Default::default() });
         }
         self.stop_locked(&mut inner, session)
@@ -1044,7 +1082,10 @@ impl SyncHost {
         self.answer_mail_waiters(inner, |account| mail_pending(session, running, account));
         inner.pulled.retain(|account| mail_pending(session, running, *account));
         let working = inner.sr.busy() || !session.driver.round.queue.is_empty();
-        self.busy.store(working, Ordering::Relaxed);
+        // (The driver chose its wait before this wake ran: work just put in line doesn't wait it out.)
+        if !self.busy.swap(working, Ordering::Relaxed) && working {
+            self.pacer.poke();
+        }
         // The round's mail is in, and its end is still to come.
         let ending = inner.active || inner.run_mark.is_some();
         // What the owner opened goes at once; the background between rounds, and at the end of a

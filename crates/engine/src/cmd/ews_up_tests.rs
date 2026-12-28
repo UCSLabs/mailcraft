@@ -7,8 +7,8 @@
 //! `apps/mailcraft/src/ews_up_flow.rs`.)
 
 use mailcraft_model::sync::{
-    DraftDone, EwsFolderDeltas, EwsMessagePage, FolderChange, FolderChangeDone, GraphFolder, GraphMessage, MessageChange, MessageChangeDone,
-    MessageOutcome, SendDone, SendOutcome, ServerMessage,
+    ChangeOutcome, DraftDone, EwsFolderDeltas, EwsMessagePage, FolderChange, FolderChangeDone, GraphFolder, GraphMessage, MessageChange,
+    MessageChangeDone, MessageOutcome, SendDone, SendOutcome, ServerMessage,
 };
 use mailcraft_model::{Address, FolderKind, Id, Message, Queued};
 use serde_json::{Value, json};
@@ -328,6 +328,42 @@ fn a_saved_draft_goes_as_its_mime_and_a_draft_left_after_the_send_is_deleted_by_
     assert!(next.messages.contains(&MessageChange::Delete { id: "D1".into() }), "{:?}", next.messages);
 }
 
+/// The run tells of the send before it takes the draft away, and then of that: nothing is left to
+/// ask the next run for, and nothing kept of a draft that is gone.
+#[test]
+fn a_draft_taken_away_after_its_send_was_told_of_leaves_nothing_to_do() {
+    // As the run tells of it, the send first; and both at once, as a caller that takes a whole
+    // run in may have it.
+    for at_once in [false, true] {
+        draft_taken_away_after_its_send(at_once);
+    }
+}
+
+fn draft_taken_away_after_its_send(at_once: bool) {
+    let (mut s, account, ..) = setup();
+    s.run("mail.new", &json!({"account": account, "to": "kit@example.org", "subject": "Hello"})).unwrap();
+    s.run("compose.saveDraft", &json!({})).unwrap();
+    let up = ews_mail_request(&s, account, false).unwrap().drafts[0].clone();
+    let done = DraftDone { change: up, id: "D1".into(), folder: "F3".into(), fields: true, attachments: Some(vec![]), ..Default::default() };
+    took(&mut s, account, mailcraft_model::sync::EwsMailResult { drafts: vec![done], partial: true, ..piece(account) });
+    s.run("compose.send", &json!({})).unwrap();
+    let request = ews_mail_request(&s, account, false).unwrap();
+    crate::cmd::graph_send::note_sends(&mut s, &request.sends);
+    let message = request.sends[0].message;
+    let sent = SendDone { message, outcome: SendOutcome::Sent, draft: None, draft_left: "D1".into(), ..Default::default() };
+    let mut told = mailcraft_model::sync::EwsMailResult { sent: vec![sent], partial: true, ..piece(account) };
+    if !at_once {
+        took(&mut s, account, std::mem::take(&mut told));
+        assert!(s.mailbox.message(message).is_some_and(|m| !m.sending));
+    }
+    let outcome = MessageOutcome::Gone;
+    let messages = vec![MessageChangeDone { change: MessageChange::Delete { id: "D1".into() }, outcome, there: None }];
+    told.absorb(mailcraft_model::sync::EwsMailResult { messages, partial: true, ..piece(account) });
+    took(&mut s, account, told);
+    assert_eq!(ews_mail_request(&s, account, false).unwrap().messages, Vec::new());
+    assert!(!s.mailbox.sent_draft_left(account, "", "D1"));
+}
+
 /// The draft the server still has after its send (the takeaway failed) is listed by the same run's
 /// read of Drafts: the message that went must not come back to the owner as a draft again, where
 /// it can be sent a second time.
@@ -535,7 +571,7 @@ fn undo_of_a_copy_the_server_made_goes_to_deleted_items_and_is_no_removal() {
     };
     took(&mut s, account, mailcraft_model::sync::EwsMailResult { messages: vec![done], partial: true, ..piece(account) });
     assert_eq!(check(&s, "edit.undo", &json!({}), &[]), Verdict::Run);
-    assert!(!s.undo_takes_mail(false));
+    assert!(s.undo_taken(false).is_empty());
 }
 
 #[test]
@@ -560,6 +596,35 @@ fn a_folder_deleted_for_good_goes_up() {
     assert!(s.mailbox.folder(projects).is_none());
     let request = ews_mail_request(&s, account, false).unwrap();
     assert!(request.changes.iter().any(|c| matches!(c, FolderChange::Delete { id, .. } if id == "F5")), "{:?}", request.changes);
+}
+
+/// The deletion of a folder that is gone from a server whose folder list never says that it ended is
+/// refused, as the folder may be in what the list left out (#3189). It is said once, and that is the end
+/// of it: the list read afresh doesn't bring the folder back, and the next run doesn't ask about it.
+#[test]
+fn a_refused_deletion_of_a_folder_that_is_gone_is_said_once_and_ends() {
+    let (mut s, account, ..) = setup();
+    let projects = s.mailbox.folder_by_server(account, "F5").unwrap();
+    s.run("folder.delete", &json!({"id": projects})).unwrap();
+    s.run("folder.delete", &json!({"id": projects})).unwrap();
+    let request = ews_mail_request(&s, account, false).unwrap();
+    assert_eq!(request.hierarchy, "H");
+    let mut asked = request.changes;
+    asked.retain(|c| matches!(c, FolderChange::Delete { id, .. } if id == "F5"));
+    let refused = FolderChangeDone { change: asked.remove(0), outcome: ChangeOutcome::Refused { why: "it couldn't be checked".into() } };
+    let said = took(&mut s, account, mailcraft_model::sync::EwsMailResult { changes: vec![refused], partial: true, ..piece(account) });
+    assert_eq!(said["errors"], json!(["Couldn't delete a folder on the server: it couldn't be checked"]));
+    // (The next run reads the folder list, and from its start: a folder kept comes back only there.)
+    let request = ews_mail_request(&s, account, false).unwrap();
+    assert!(request.list_folders && request.hierarchy.is_empty(), "{:?}", request.hierarchy);
+    let kinds =
+        [("F1", FolderKind::Inbox), ("F2", FolderKind::Sent), ("F3", FolderKind::Drafts), ("F4", FolderKind::Deleted), ("F6", FolderKind::Junk)];
+    let afresh = EwsFolderDeltas { changed: kinds.map(|(id, kind)| folder(id, id, kind)).to_vec(), afresh: true, ..Default::default() };
+    let said = took(&mut s, account, mailcraft_model::sync::EwsMailResult { folders: Some(afresh), hierarchy: "H2".into(), ..piece(account) });
+    assert_eq!(said["errors"], json!([]));
+    assert!(s.mailbox.folder_by_server(account, "F5").is_none() && s.mailbox.queued.is_empty());
+    let request = ews_mail_request(&s, account, false).unwrap();
+    assert!(request.changes.is_empty() && request.hierarchy == "H2", "{:?}", request.changes);
 }
 
 /// 0.10.0 listed the server's Outbox as a folder of its own, and mail moved into it from this
@@ -595,13 +660,13 @@ fn mail_only_here_in_the_servers_outbox_left_out_is_kept_on_this_computer_and_th
 
 /// The server's Outbox is listed (as a folder of its own) while mail is in it, and 0.10.0 listed it
 /// always: put into `s` as the folder `FO`, with its local copy returned.
-fn with_listed_outbox(s: &mut Session, account: Id) -> Id {
+pub(super) fn with_listed_outbox(s: &mut Session, account: Id) -> Id {
     let listed = EwsFolderDeltas { changed: vec![folder("FO", "Outbox", FolderKind::Custom)], ..Default::default() };
     took(s, account, mailcraft_model::sync::EwsMailResult { folders: Some(listed), partial: true, ..piece(account) });
     s.mailbox.folder_by_server(account, "FO").unwrap()
 }
 
-fn outbox_left_out() -> mailcraft_model::sync::EwsMailResult {
+pub(super) fn outbox_left_out() -> mailcraft_model::sync::EwsMailResult {
     let left_out = EwsFolderDeltas { deleted: vec!["FO".into()], left_out: vec!["FO".into()], ..Default::default() };
     mailcraft_model::sync::EwsMailResult { folders: Some(left_out), partial: true, ..Default::default() }
 }

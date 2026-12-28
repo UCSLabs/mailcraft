@@ -775,7 +775,9 @@ pub(crate) mod kit {
         let t = Tokens::get(ui.ctx());
         let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 0.0);
         for (i, (option, label)) in options.iter().enumerate() {
-            let (r, resp) = ui.allocate_exact_size(vec2(78.0, ROW_H), Sense::click());
+            // As wide as its word needs: "Hebdomadaire" is longer than "Weekly".
+            let word = crate::theme::text_width(ui.painter(), label, &regular(12.0), 0.0, t.text);
+            let (r, resp) = ui.allocate_exact_size(vec2((word + 12.0).max(78.0), ROW_H), Sense::click());
             let on = *value == *option;
             let (left, right) = (if i == 0 { 4 } else { 0 }, if i + 1 == options.len() { 4 } else { 0 });
             let corners = CornerRadius { nw: left, sw: left, ne: right, se: right };
@@ -809,8 +811,10 @@ pub(crate) mod kit {
     /// that the list doesn't have (no colour), each once whatever the case of its letters.
     pub fn chips_of(all: &[Category], chosen: &[String]) -> Vec<(String, Option<Color32>)> {
         let mut chips: Vec<(String, Option<Color32>)> = all.iter().map(|c| (c.name.clone(), Some(c32(c.color)))).collect();
+        // (By the key of each name, made once: comparing each pair of names spells both out again.)
+        let mut seen: std::collections::HashSet<String> = all.iter().map(|c| mailcraft_model::category_key(&c.name)).collect();
         for name in chosen {
-            if !chips.iter().any(|(n, _)| mailcraft_model::sync::same_category(n, name)) {
+            if seen.insert(mailcraft_model::category_key(name)) {
                 chips.push((name.clone(), None));
             }
         }
@@ -828,8 +832,10 @@ pub(crate) mod kit {
         }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+            // (What is chosen as the frame begins, by key, as in [`chips_of`].)
+            let on: std::collections::HashSet<String> = chosen.iter().map(|c| mailcraft_model::category_key(c)).collect();
             for (name, color) in chips {
-                let on = chosen.iter().any(|c| mailcraft_model::sync::same_category(c, &name));
+                let on = on.contains(&mailcraft_model::category_key(&name));
                 if chip(ui, &name, on, color) {
                     toggle_chip(chosen, &name);
                 }
@@ -1291,12 +1297,12 @@ mod event {
 
     fn ordinal(nth: i8) -> &'static str {
         match nth {
-            1 => "first",
-            2 => "second",
-            3 => "third",
-            4 => "fourth",
-            5 => "fifth",
-            _ => "last",
+            1 => tl_later!("first"),
+            2 => tl_later!("second"),
+            3 => tl_later!("third"),
+            4 => tl_later!("fourth"),
+            5 => tl_later!("fifth"),
+            _ => tl_later!("last"),
         }
     }
 
@@ -1427,10 +1433,10 @@ mod event {
 
     fn freq_label(freq: Freq) -> &'static str {
         match freq {
-            Freq::Daily => "Daily",
-            Freq::Weekly => "Weekly",
-            Freq::Monthly => "Monthly",
-            Freq::Yearly => "Yearly",
+            Freq::Daily => tl_later!("Daily"),
+            Freq::Weekly => tl_later!("Weekly"),
+            Freq::Monthly => tl_later!("Monthly"),
+            Freq::Yearly => tl_later!("Yearly"),
         }
     }
 
@@ -1523,13 +1529,15 @@ mod event {
                 job.append("; ", 0.0, plain.clone());
             }
             let known = who.is_valid();
-            let name: String = if !who.name.is_empty() || !known || !look_up {
-                who.display().to_string()
-            } else {
-                let contact = s.mailbox.contacts.values().find(|c| c.has_email(&who.email)).map(|c| c.name()).filter(|name| !name.trim().is_empty());
-                contact.unwrap_or_else(|| who.email.clone())
-            };
-            let name: String = name.chars().map(|c| if c.is_control() { ' ' } else { c }).take(120).collect();
+            // As names are shown (#454): a name that shows nothing is none.
+            let shown = |text: &str| crate::forms::kit::shown(text, 120);
+            let mut name = shown(&who.name);
+            if name.is_empty() && known && look_up {
+                name = s.mailbox.contacts.values().find(|c| c.has_email(&who.email)).map(|c| c.shown_name(120)).unwrap_or_default();
+            }
+            if name.is_empty() {
+                name = shown(&who.email);
+            }
             let format = if known {
                 egui::TextFormat { underline: egui::Stroke::new(1.0, t.text_dim), ..plain.clone() }
             } else {
@@ -3019,8 +3027,10 @@ mod event {
         /// grey what the event has off it, as its chips do.
         pub(crate) fn offered_categories(&self, s: &Session) -> Vec<(String, egui::Color32)> {
             let account = self.category_account(s);
-            let listed = s.mailbox.categories_of(account).iter().map(|c| (c.name.clone(), c32(c.color)));
-            let off_list = self.categories.iter().filter(|name| s.mailbox.category_of(account, name).is_none());
+            let list = s.mailbox.categories_of(account);
+            let known: std::collections::HashSet<String> = list.iter().map(|c| mailcraft_model::category_key(&c.name)).collect();
+            let listed = list.iter().map(|c| (c.name.clone(), c32(c.color)));
+            let off_list = self.categories.iter().filter(|name| !known.contains(&mailcraft_model::category_key(name.trim())));
             listed.chain(off_list.map(|name| (name.clone(), c32(mailcraft_model::GREY_CATEGORY)))).take(200).collect()
         }
 
@@ -5339,7 +5349,7 @@ pub(crate) mod rules {
         mb.accounts_in_order()
             .into_iter()
             .filter(|a| has_rules(a))
-            .map(|a| (a.id, if a.email.trim().is_empty() { a.name.clone() } else { a.email.trim().to_string() }))
+            .map(|a| (a.id, if a.email.trim().is_empty() { a.shown_name(200) } else { a.email.trim().to_string() }))
             .collect()
     }
 
@@ -5793,9 +5803,10 @@ pub(crate) mod rules {
             }
         }
 
-        /// The name Always Move Messages From This Sender gives a rule.
+        /// The name Always Move Messages From This Sender gives a rule, as a rule's name is kept.
         fn always_move_name(sender: &str, folder: &str) -> String {
-            crate::i18n::fmt(tl!("{sender} to {folder}"), &[("sender", sender), ("folder", folder)]).chars().take(mailcraft_model::MAX_NAME).collect()
+            let name = crate::i18n::fmt(tl!("{sender} to {folder}"), &[("sender", sender), ("folder", folder)]);
+            mailcraft_model::clean_name(&name).unwrap_or_default()
         }
 
         /// Fill the builder in for the mail of message `id`'s sender to go to `folder`, for the
@@ -5814,8 +5825,10 @@ pub(crate) mod rules {
                 return;
             }
             self.choose(mb, account);
-            self.name = Self::always_move_name(m.from.display(), &target.name);
-            self.named_for = Some((m.from.display().to_string(), self.name.clone()));
+            // (The sender as names are shown, as `rules.fromMessage` names the rule, #454.)
+            let shown = m.from.shown_name(mailcraft_model::MAX_NAME);
+            self.name = Self::always_move_name(&shown, &target.name);
+            self.named_for = Some((shown, self.name.clone()));
             // By the whole address, as `rules.fromMessage` makes it; a sender's that isn't one is
             // looked for as words.
             // (The address whole: one cut short would be somebody else's.)
@@ -5853,9 +5866,11 @@ pub(crate) mod rules {
                 // a sender's that isn't one is looked for as one text.
                 let kind = if by_address(sender) { When::Person } else { When::From };
                 let cond = Cond { kind, text: sender.to_string(), whole: Some(sender.to_string()), ..Default::default() };
-                let who = if m.from.name.trim().is_empty() { sender.to_string() } else { format!("{} <{sender}>", m.from.display()) };
+                // (The name as names are shown, #454; the address alone when it shows nothing.)
+                let name = mailcraft_names::shown(&m.from.name, mailcraft_model::MAX_NAME);
+                let who = if name.is_empty() { sender.to_string() } else { format!("{name} <{sender}>") };
                 let shown = crate::i18n::fmt(tl!("From {sender}"), &[("sender", &who)]);
-                offers.push(Offer { ticked: false, cond, shown, named: m.from.display().to_string() });
+                offers.push(Offer { ticked: false, cond, shown, named: m.from.shown_name(mailcraft_model::MAX_NAME) });
             }
             // A longer subject is looked for by its start: the rule still finds it, where
             // `rules.add` would refuse it whole.
