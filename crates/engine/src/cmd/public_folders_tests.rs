@@ -29,6 +29,18 @@ fn listing() -> Vec<PublicFolder> {
     ]
 }
 
+/// A public address book on the account's list as a file saved it: `publicFolders.open` refuses
+/// one (public address books come with a later part), but a pick a file holds stays as it is.
+fn keep_book_pick(s: &mut Session, account: u64, id: &str) {
+    let name = s
+        .public_folders
+        .get(&account)
+        .and_then(|l| l.folders.as_ref())
+        .and_then(|f| f.iter().find(|f| f.id == id))
+        .map_or_else(|| id.to_owned(), |f| f.name.clone());
+    s.mailbox.account_mut(account).unwrap().opened_public.push(PublicFolder { id: id.into(), name, kind: PublicFolderKind::Contacts });
+}
+
 /// A run's result for `account`: its own main calendar and contacts, and what `public` adds.
 fn result(account: u64, browsed: Option<Vec<PublicFolder>>, public: bool) -> EwsDirectoryResult {
     let mut calendars = vec![RemoteCalendar { id: "own-main".into(), name: String::new(), main: true, ..Default::default() }];
