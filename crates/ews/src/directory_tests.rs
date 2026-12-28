@@ -378,7 +378,7 @@ fn phone_numbers_keep_their_server_keys_across_an_edit() {
     let mut contact = contact.clone();
     contact.phones.push(Labeled::new("mobile", "+1 555 0300"));
     let fields = [ContactField::Phones].into_iter().collect();
-    let written = update_contact(&fields, &contact, "c-1", "k-9").expect("a version is named").write();
+    let written = update_contact(&fields, &contact, &[], "c-1", "k-9").expect("a version is named").write();
     for (n, key) in keys.iter().enumerate() {
         assert!(written.contains(&format!(r#"<t:Entry Key="{key}">+1 555 02{n:02}</t:Entry>"#)), "{key}: {written}");
     }
@@ -470,7 +470,7 @@ fn a_contact_change_writes_only_what_the_change_names_and_only_to_its_version() 
         ..Default::default()
     };
     let fields = [ContactField::Company, ContactField::Emails].into_iter().collect();
-    let written = update_contact(&fields, &contact, "c-1", "k-1").expect("a version is named").write();
+    let written = update_contact(&fields, &contact, &[], "c-1", "k-1").expect("a version is named").write();
     assert!(written.contains(r#"ConflictResolution="NeverOverwrite""#), "{written}");
     assert!(written.contains(r#"Id="c-1" ChangeKey="k-1""#), "{written}");
     assert!(written.contains("contacts:CompanyName"), "{written}");
@@ -481,7 +481,7 @@ fn a_contact_change_writes_only_what_the_change_names_and_only_to_its_version() 
     // The other keys of the dictionary are cleared: it is rewritten whole.
     assert!(written.contains(r#"FieldIndex="EmailAddress2""#), "{written}");
     // No version to name: never written blind.
-    assert!(update_contact(&fields, &contact, "c-1", "").is_none());
+    assert!(update_contact(&fields, &contact, &[], "c-1", "").is_none());
 }
 
 /// A dictionary member the contact leaves empty — a key no entry takes, a value that cleans to
@@ -516,7 +516,8 @@ fn an_empty_dictionary_member_is_deleted_not_written_empty() {
         ],
         ..Default::default()
     };
-    let written = update_contact(&fields, &contact, "c-1", "k-1").expect("a version is named").write();
+    let known = ["business", "home", "other"].map(|label| PostalAddress { label: label.into(), street: "2 Mill Lane".into(), ..Default::default() });
+    let written = update_contact(&fields, &contact, &known, "c-1", "k-1").expect("a version is named").write();
     // What the contact has is written, with its value.
     assert!(
         written.contains(&set(
@@ -577,7 +578,7 @@ fn an_empty_dictionary_member_is_deleted_not_written_empty() {
     );
 
     // A contact left with no address, number or e-mail: every key is deleted, nothing is set.
-    let written = update_contact(&fields, &RemoteContact { display_name: "Grace Hopper".into(), ..Default::default() }, "c-1", "k-1")
+    let written = update_contact(&fields, &RemoteContact { display_name: "Grace Hopper".into(), ..Default::default() }, &known, "c-1", "k-1")
         .expect("a version is named")
         .write();
     assert!(!written.contains("<t:SetItemField>"), "{written}");
@@ -586,6 +587,52 @@ fn an_empty_dictionary_member_is_deleted_not_written_empty() {
         EMAIL_KEYS.len() + PHONE_KEYS.len() + ADDRESS_KEYS.len() * ADDRESS_PARTS.len(),
         "{written}"
     );
+}
+
+/// #3464: a change of the postal addresses writes those the contact has here and deletes those the
+/// server has besides, under their keys. A key the server has nothing under isn't named: before,
+/// every one the contact left unused was deleted, those never read (Grommunio's) with them.
+#[test]
+fn only_an_address_the_server_has_is_deleted_there() {
+    let at = |label: &str, street: &str| PostalAddress { label: label.into(), street: street.into(), ..Default::default() };
+    let written = |has: &[PostalAddress], theirs: &[PostalAddress]| {
+        let contact = RemoteContact { display_name: "Grace Hopper".into(), addresses: has.to_vec(), ..Default::default() };
+        update_contact(&[ContactField::Addresses].into(), &contact, theirs, "c-1", "k-1").unwrap().write()
+    };
+    // The keys an address is set under, and those that are deleted, street and all.
+    let keys = |written: &str, op: &str| {
+        let street =
+            |key: &&&str| written.contains(&format!(r#"<t:{op}><t:IndexedFieldURI FieldURI="contacts:PhysicalAddress:Street" FieldIndex="{key}"/>"#));
+        ADDRESS_KEYS.iter().filter(street).copied().collect::<Vec<_>>()
+    };
+    let (work, home, new) = (at("business", "1 Navy Yard"), at("home", "2 Mill Lane"), at("other", "3 New Street"));
+    let added = written(std::slice::from_ref(&new), &[]);
+    assert_eq!((keys(&added, "SetItemField"), keys(&added, "DeleteItemField")), (vec!["Other"], vec![]), "{added}");
+    assert!(!added.contains(r#"FieldIndex="Business""#) && !added.contains(r#"FieldIndex="Home""#), "{added}");
+    let taken = written(std::slice::from_ref(&new), std::slice::from_ref(&work));
+    assert_eq!((keys(&taken, "SetItemField"), keys(&taken, "DeleteItemField")), (vec!["Other"], vec!["Business"]), "{taken}");
+    assert!(!taken.contains(r#"FieldIndex="Home""#), "{taken}");
+    // One labelled anew goes from the key it had to the one it has now.
+    let moved = written(&[at("business", "2 Mill Lane")], std::slice::from_ref(&home));
+    assert_eq!((keys(&moved, "SetItemField"), keys(&moved, "DeleteItemField")), (vec!["Business"], vec!["Home"]), "{moved}");
+    // And the last one taken away here is deleted there.
+    assert_eq!(keys(&written(&[], &[work, home]), "DeleteItemField"), ["Business", "Home"]);
+}
+
+/// #3464: Grommunio gives a contact's postal addresses only to who asks for their parts, each by
+/// the key it is under (the dictionary's own name is answered with nothing, and no error).
+#[test]
+fn each_part_of_a_postal_address_is_asked_for_under_each_key() {
+    let asked = GetContactItems::new(&[("c-1".to_string(), String::new())]).element().write();
+    for key in ADDRESS_KEYS {
+        for (uri, _) in ADDRESS_PARTS {
+            assert_eq!(asked.matches(&format!(r#"<t:IndexedFieldURI FieldURI="{uri}" FieldIndex="{key}"/>"#)).count(), 1, "{uri} {key}: {asked}");
+        }
+    }
+    // (By the name too, as before; and by it alone of a server that refuses to be asked so.)
+    assert!(asked.contains(r#"<t:FieldURI FieldURI="contacts:PhysicalAddresses"/>"#), "{asked}");
+    let asked = GetContactItems::new(&[("c-1".to_string(), String::new())]).without_address_parts().element().write();
+    assert!(asked.contains(r#"<t:FieldURI FieldURI="contacts:PhysicalAddresses"/>"#) && !asked.contains("<t:IndexedFieldURI"), "{asked}");
 }
 
 /// #2302: a second mobile or pager isn't sent as a business number — the server would give it back
@@ -608,7 +655,7 @@ fn a_second_mobile_or_pager_is_not_sent_as_a_business_number() {
     assert!(written.contains(r#"<t:Entry Key="Pager">+1 555 0102</t:Entry>"#), "{written}");
     assert!(!written.contains("BusinessPhone") && !written.contains("+1 555 0101") && !written.contains("+1 555 0103"), "{written}");
     let fields = [ContactField::Phones].into_iter().collect();
-    let written = update_contact(&fields, &contact, "c-1", "k-1").expect("a version is named").write();
+    let written = update_contact(&fields, &contact, &[], "c-1", "k-1").expect("a version is named").write();
     assert!(!written.contains("+1 555 0101") && !written.contains("+1 555 0103"), "{written}");
     assert!(
         written.contains(r#"<t:DeleteItemField><t:IndexedFieldURI FieldURI="contacts:PhoneNumber" FieldIndex="BusinessPhone"/></t:DeleteItemField>"#),
@@ -648,7 +695,7 @@ fn a_new_contact_is_given_its_full_name_and_nothing_empty() {
 #[test]
 fn a_changed_name_part_changes_the_full_name_made_of_it() {
     let contact = RemoteContact { first: "Grace".into(), last: "Hopper".into(), ..Default::default() };
-    let written = |contact: &RemoteContact| update_contact(&[ContactField::Last].into(), contact, "c-1", "k-1").unwrap().write();
+    let written = |contact: &RemoteContact| update_contact(&[ContactField::Last].into(), contact, &[], "c-1", "k-1").unwrap().write();
     let full = written(&contact);
     assert!(full.contains("<t:DisplayName>Grace Hopper</t:DisplayName>") && full.contains("<t:Surname>Hopper</t:Surname>"), "{full}");
     let named = written(&RemoteContact { display_name: "Amazing Grace".into(), ..contact });

@@ -690,8 +690,10 @@ fn a_folder_another_reader_read_is_read_again_though_nothing_in_it_changed() {
     let (mut s, account) = session();
     apply_ews_directory(&mut s, &result(account, false, "S1", 1_000, 9_000)).unwrap();
     assert_eq!(states(&asks(&s, account).contact_states), ["S1"]);
-    // (0: a file from before the reader was kept; the next one: a later version's, gone back from.)
-    for reader in [0, mailcraft_model::contact_sync::EWS_CONTACT_READER + 1] {
+    // (0: a file from before the reader was kept; the one before: it didn't read what Grommunio has of
+    // postal addresses (#3464); the next one: a later version's, gone back from.)
+    const READER: u32 = mailcraft_model::contact_sync::EWS_CONTACT_READER;
+    for reader in [0, READER - 1, READER + 1] {
         book(&mut s, account).read_as = reader;
         let asked = asks(&s, account);
         assert!(asked.contact_states.is_empty(), "read by {reader}: read again");

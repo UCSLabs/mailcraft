@@ -69,6 +69,12 @@ Exchange Server. Notes or people that MailCraft keeps only in part (notes longer
 somebody with no address it can write back) are never written back; that was tried only against
 made-up answers.
 
+A contact's postal addresses are asked for by the name of them all and part by part: Grommunio
+answers the name with nothing, and gives each part it is asked for (tried against a Grommunio
+server). A server that refuses the parts is asked by the name alone. Before the addresses are
+changed there, the server is asked which it has: only those are deleted, and while it has one not
+known here the change waits for the next read, which brings it.
+
 A new contact is sent with what it has and nothing empty. Its full name (`DisplayName`) is the
 name to show it was given, else its first, middle and last names together, and follows them when
 one is changed ([MS-OXOCNTC] 2.2.1.1.8 and 3.1.5.1: the client makes it). A contact the server

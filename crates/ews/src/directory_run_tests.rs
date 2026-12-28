@@ -922,15 +922,20 @@ fn an_address_change_names_the_country_by_the_schemas_uri() {
         country: "USA".into(),
         ..Default::default()
     };
+    // The server had an address under each key: the owner took two of them away.
+    let had = |label: &str| PostalAddress { label: label.into(), street: "2 Mill Lane".into(), ..Default::default() };
     let op = ContactOp {
         kind: ContactChangeKind::Change,
         contact: 8,
         remote: "c-1".into(),
+        known_addresses: Some(["business", "home", "other"].map(had).into()),
         fields: [ContactField::Addresses].into_iter().collect(),
         values: RemoteContact { change_key: "k-1".into(), display_name: "Grace Hopper".into(), addresses: vec![address], ..Default::default() },
         ..Default::default()
     };
-    let server = Script::new(&[ok("UpdateItem", r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-2"/></t:Contact>"#)]);
+    let there = ["Business", "Home", "Other"].map(|key| format!(r#"<t:Entry Key="{key}"><t:Street>2 Mill Lane</t:Street></t:Entry>"#)).concat();
+    let there = format!(r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-1"/><t:PhysicalAddresses>{there}</t:PhysicalAddresses></t:Contact>"#);
+    let server = Script::new(&[ok("GetItem", &there), ok("UpdateItem", r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-2"/></t:Contact>"#)]);
     let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
     let request = mailcraft_model::sync::EwsDirectoryRequest {
         account: 1,
@@ -974,6 +979,124 @@ fn an_address_change_names_the_country_by_the_schemas_uri() {
     }
     // Nothing else is named: no other key, and no field of another kind.
     assert_eq!(sent.matches(r#" FieldURI=""#).count(), SCHEMA.len() * 3, "{sent}");
+}
+
+/// #3464: before a contact's postal addresses are changed, the server is asked which it has now.
+/// One of them that isn't known here would be written over or left out unseen: nothing is sent, and
+/// the change waits for the read that follows. (Grommunio's were hidden here until then.)
+#[test]
+fn an_address_change_waits_while_the_server_has_one_not_known_here() {
+    use mailcraft_model::PostalAddress;
+    use mailcraft_model::contact_sync::{ContactChangeKind, ContactField, ContactOp, ContactResult, ContactsUpload};
+
+    use super::rules_tests::{Script, ok};
+
+    let at = |label: &str, street: &str| PostalAddress { label: label.into(), street: street.into(), ..Default::default() };
+    let (navy, mill, new) = ("1  Navy Yard", "2 Mill Lane", "3 New Street");
+    // What the owner's list has, what the server was known to have, what it has; whether it is sent.
+    type Case<'a> = (&'a [(&'a str, &'a str)], &'a [&'a str], &'a [(&'a str, &'a str)], bool);
+    let cases: [Case; 6] = [
+        (&[("work", new)], &[], &[("Business", navy), ("Home", mill)], false),
+        (&[("other", new)], &[], &[("Business", navy)], false),
+        (&[("work", navy), ("other", new)], &[navy], &[("Business", "9 Navy Yard")], false), // changed there
+        (&[("work", navy), ("other", new)], &["1 Navy Yard"], &[("Business", "1 Navy Yard")], true),
+        (&[("other", new)], &[navy, mill], &[("Business", navy), ("Home", mill)], true), // both taken away here
+        (&[("other", new)], &[], &[("Other", new)], true),                               // sent before, the answer lost
+    ];
+    for (mine, known, there, sent) in cases {
+        let op = ContactOp {
+            kind: ContactChangeKind::Change,
+            contact: 8,
+            remote: "c-1".into(),
+            known_addresses: Some(known.iter().map(|street| at("business", street)).collect()),
+            fields: [ContactField::Addresses].into(),
+            values: RemoteContact { change_key: "k-1".into(), addresses: mine.iter().map(|(l, s)| at(l, s)).collect(), ..Default::default() },
+            ..Default::default()
+        };
+        let entries: String = there.iter().map(|(key, s)| format!(r#"<t:Entry Key="{key}"><t:Street>{s}</t:Street></t:Entry>"#)).collect();
+        let has = format!(r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-1"/><t:PhysicalAddresses>{entries}</t:PhysicalAddresses></t:Contact>"#);
+        let server = Script::new(&[ok("GetItem", &has), ok("UpdateItem", r#"<t:Contact><t:ItemId Id="c-1" ChangeKey="k-2"/></t:Contact>"#)]);
+        let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new("test")).unwrap();
+        let request = mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            contact_changes: Some(ContactsUpload { account: 1, email: "ada@example.org".into(), ops: vec![op] }),
+            ..Default::default()
+        };
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+        let outcome = &result.contacts_uploaded.expect("the change was looked at").outcomes[0];
+        let expected = if sent { ContactResult::Done } else { ContactResult::Failed };
+        assert_eq!((outcome.result, outcome.error.as_str()), (expected, ""), "{mine:?} {there:?}");
+        assert_eq!(server.asked().iter().any(|body| body.contains("<m:UpdateItem")), sent, "{mine:?} {there:?}");
+    }
+}
+
+/// #3464: a server that refuses to be asked for the parts of a postal address, contact by contact
+/// or the whole request, still gives its contacts: it is asked again without them, once a run.
+#[test]
+fn a_server_that_refuses_the_parts_of_an_address_still_gives_its_contacts() {
+    const LISTED: usize = 60;
+    struct Refuses {
+        stand_in: crate::standin::StandIn,
+        /// The whole request, as one its schema doesn't have.
+        whole: bool,
+        refused: Mutex<usize>,
+    }
+    impl crate::http::HttpExchange for Refuses {
+        async fn exchange(&self, request: &crate::http::HttpRequest) -> Result<crate::http::HttpResponse, crate::http::TransportError> {
+            let body = String::from_utf8_lossy(request.body());
+            let reply = |status: u16, text: String| Ok(crate::http::HttpResponse::new(status, text.into_bytes()));
+            let one = |operation: &str, inner: &str| {
+                format!(
+                    r#"<m:{operation}ResponseMessage ResponseClass="Success"><m:ResponseCode>NoError</m:ResponseCode>{inner}</m:{operation}ResponseMessage>"#
+                )
+            };
+            if body.contains("<m:GetItem") {
+                let asked = (1..=LISTED).filter(|n| body.contains(&format!(r#"Id="c-{n}""#)));
+                if !body.contains("<t:IndexedFieldURI") {
+                    let contact = |n| {
+                        format!(
+                            r#"<m:Items><t:Contact><t:ItemId Id="c-{n}" ChangeKey="k-{n}"/><t:DisplayName>P {n}</t:DisplayName></t:Contact></m:Items>"#
+                        )
+                    };
+                    return reply(200, crate::standin::response("GetItem", &asked.map(|n| one("GetItem", &contact(n))).collect::<String>()));
+                }
+                *self.refused.lock().unwrap() += 1;
+                if !self.whole {
+                    let each = asked.map(|_| crate::standin::error_message("GetItem", "ErrorInvalidPropertyRequest")).collect::<String>();
+                    return reply(200, crate::standin::response("GetItem", &each));
+                }
+                return reply(
+                    500,
+                    crate::standin::envelope(
+                        r#"<s:Fault><faultcode xmlns:a="http://schemas.microsoft.com/exchange/services/2006/types">a:ErrorSchemaValidation</faultcode><faultstring xml:lang="en-US">no</faultstring><detail><e:ResponseCode xmlns:e="http://schemas.microsoft.com/exchange/services/2006/errors">ErrorSchemaValidation</e:ResponseCode></detail></s:Fault>"#,
+                    ),
+                );
+            }
+            if body.contains("<m:FindItem") && !body.contains("<m:CalendarView") {
+                let ids: String = (1..=LISTED).map(|n| format!(r#"<t:Contact><t:ItemId Id="c-{n}" ChangeKey="k-{n}"/></t:Contact>"#)).collect();
+                let page = format!(r#"<m:RootFolder IncludesLastItemInRange="true"><t:Items>{ids}</t:Items></m:RootFolder>"#);
+                return reply(200, crate::standin::response("FindItem", &one("FindItem", &page)));
+            }
+            self.stand_in.exchange(request).await
+        }
+    }
+    for whole in [false, true] {
+        let server = Refuses { stand_in: crate::standin::StandIn::new(), whole, refused: Mutex::new(0) };
+        let client = crate::Client::new("http://127.0.0.1/EWS/Exchange.asmx", crate::Secret::new(crate::standin::AUTHORIZATION)).unwrap();
+        let request = mailcraft_model::sync::EwsDirectoryRequest {
+            account: 1,
+            email: "ada@example.org".into(),
+            contacts: true,
+            read_at: 1,
+            ..Default::default()
+        };
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let result = crate::standin::block_on(sync_directory(&client, &server, &request, &cancel, &mut |_| true)).unwrap();
+        let read: Vec<_> = result.contacts.iter().map(|list| (list.contacts.len(), list.complete)).collect();
+        assert_eq!((read, *server.refused.lock().unwrap()), (vec![(LISTED, true)], 1), "the whole request: {whole}");
+    }
 }
 
 /// The field URIs `sent` names under the dictionary key `key` in its `op` elements

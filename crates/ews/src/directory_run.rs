@@ -195,6 +195,7 @@ pub async fn sync_directory<E: HttpExchange>(
         needs_change_key: false,
         recipients_unsaid: false,
         one_at_a_time: crate::run::ONE_AT_A_TIME,
+        no_address_parts: false,
         page: crate::run::PAGE,
         page_said: false,
         waits: 0,
@@ -704,6 +705,42 @@ impl<E: HttpExchange> Run<'_, E> {
         Ok((contacts, listed && whole))
     }
 
+    /// The contacts `ids` names, in one request. A server that refuses to be asked for the parts of
+    /// a postal address would give no contact at all: it is asked again without them.
+    async fn ask_contacts(&mut self, ids: &[(String, String)]) -> Result<Vec<directory::GotContact>, Asked> {
+        let get = directory::GetContactItems::new(ids);
+        if !self.no_address_parts {
+            match self.ask(&get.element(), &|reply| get.answer(reply)).await {
+                Err(Asked::Code(
+                    ResponseCode::InvalidPropertyRequest | ResponseCode::InvalidPropertyForOperation | ResponseCode::SchemaValidation,
+                )) => {
+                    self.no_address_parts = true;
+                    log::info!("ews contacts: the server won't be asked for the parts of a postal address; asking without them");
+                }
+                answer => return answer,
+            }
+        }
+        let get = get.without_address_parts();
+        self.ask(&get.element(), &|reply| get.answer(reply)).await
+    }
+
+    /// The postal addresses the server has now of the contact `op` changes those of. The change is
+    /// put off when one of them isn't known here, for it would be written over unseen (#3464): the
+    /// read that follows brings it, and the owner's list then has it too.
+    async fn addresses_there(&mut self, op: &ContactOp) -> Result<Vec<mailcraft_model::PostalAddress>, Asked> {
+        let theirs = match self.ask_contacts(&[(op.remote.clone(), String::new())]).await?.pop() {
+            Some(directory::GotContact::Item(contact)) => contact.addresses,
+            Some(directory::GotContact::Gone) => return Err(Asked::Code(ResponseCode::ItemNotFound)),
+            Some(directory::GotContact::Failed) | None => return Err(Asked::Bad),
+        };
+        let known = op.known_addresses.as_deref().unwrap_or_default();
+        if !mailcraft_model::contact_sync::ews_addresses_that_came(&op.values.addresses, known, &theirs).is_empty() {
+            log::info!("ews contacts: the server has a postal address not known here; the change waits until it is read");
+            return Err(Asked::Code(ResponseCode::Other(UNSEEN_ADDRESS.to_owned())));
+        }
+        Ok(theirs)
+    }
+
     /// The contacts `ids` names, read whole, [`directory::GET_BATCH`] to a request and at most
     /// [`MAX_CONTACT_BATCHES`] requests; and whether every one was. One the server says it no
     /// longer has is simply not in the list, which is whole without it. One whose answer can't be
@@ -725,7 +762,7 @@ impl<E: HttpExchange> Run<'_, E> {
             if get.ids().is_empty() {
                 continue;
             }
-            match self.ask(&get.element(), &|reply| get.answer(reply)).await {
+            match self.ask_contacts(batch).await {
                 Ok(items) => {
                     for item in items {
                         match item {
@@ -758,8 +795,7 @@ impl<E: HttpExchange> Run<'_, E> {
                             break;
                         };
                         self.one_at_a_time = left;
-                        let one = directory::GetContactItems::new(&[(id.clone(), String::new())]);
-                        match self.ask(&one.element(), &|reply| one.answer(reply)).await {
+                        match self.ask_contacts(&[(id.clone(), String::new())]).await {
                             Ok(items) => {
                                 any |= items.iter().any(|item| !matches!(item, directory::GotContact::Failed));
                                 for item in items {
@@ -1317,7 +1353,12 @@ impl<E: HttpExchange> Run<'_, E> {
                         return Err(Asked::Code(ResponseCode::Other(why.to_owned())));
                     }
                 }
-                let element = directory::update_contact(&op.fields, &op.values, &op.remote, &op.values.change_key)
+                let theirs = if op.fields.contains(&ContactField::Addresses) { self.addresses_there(op).await? } else { Vec::new() };
+                // (None there and none here any more: there is nothing to say.)
+                if op.fields.iter().eq([&ContactField::Addresses]) && theirs.is_empty() && op.values.addresses.is_empty() {
+                    return Ok((op.remote.clone(), String::new()));
+                }
+                let element = directory::update_contact(&op.fields, &op.values, &theirs, &op.remote, &op.values.change_key)
                     .ok_or(Asked::Code(ResponseCode::ChangeKeyRequired))?;
                 self.ask_once(&element, &|reply| directory::saved(reply, "UpdateItem")).await
             }
@@ -1396,6 +1437,9 @@ const NOT_KNOWN_CONTACT: &str = "the server's copy of this contact is not known 
 /// timed one to the minute and a half, a whole-day one within half a day (it is named by its day).
 const NEAR: i64 = 90;
 const NEAR_DAY: i64 = 12 * 3_600 - 1;
+
+/// Why a change of a contact's postal addresses waits ([`Run::addresses_there`]).
+const UNSEEN_ADDRESS: &str = "the server has a postal address of this contact that is not known here yet";
 
 /// The reasons this program gives itself for not making a change ([`refusal`], [`refusal_contact`]).
 const OWN_REASONS: [&str; 7] = [
@@ -1497,6 +1541,8 @@ fn refusal_contact(mut outcome: ContactOutcome, asked: Asked) -> ContactOutcome 
             | ResponseCode::MailboxUnavailable { .. }
             | ResponseCode::TimeoutExpired,
         ) => (ContactResult::Failed, "the server couldn't do it just now"),
+        // (Not a refusal: tried again once the read that follows brought it.)
+        Asked::Code(ResponseCode::Other(why)) if why == UNSEEN_ADDRESS => (ContactResult::Failed, ""),
         // Changed on the server since it was read: the server's version is kept, and the owner
         // told (the read that follows brings it).
         Asked::Code(ResponseCode::ChangeKeyRequired) => (ContactResult::Refused, CHANGED_THERE),

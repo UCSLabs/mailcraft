@@ -21,7 +21,7 @@ use mailcraft_model::{Address, Attendee, Freq, Importance, Labeled, PostalAddres
 use mailcraft_time::{Date, DateTime, Timestamp, Weekday};
 
 use crate::error::Error;
-use crate::reply::Reply;
+use crate::reply::{Message, Reply};
 use crate::soap::{Element, MESSAGES, TYPES};
 use crate::xml::Node;
 
@@ -480,6 +480,8 @@ pub enum GotContact {
 #[derive(Clone, PartialEq, Eq)]
 pub struct GetContactItems {
     ids: Vec<String>,
+    /// Each part of the postal addresses is asked for by itself too.
+    parts: bool,
 }
 
 impl std::fmt::Debug for GetContactItems {
@@ -492,7 +494,14 @@ impl GetContactItems {
     /// The first [`GET_BATCH`] of `ids` (pairs of id and change key, as [`FindContacts`] gives
     /// them) that can be ids.
     pub fn new(ids: &[(String, String)]) -> Self {
-        Self { ids: ids.iter().filter(|(id, _)| crate::folder::valid_id(id)).take(GET_BATCH).map(|(id, _)| id.clone()).collect() }
+        let ids = ids.iter().filter(|(id, _)| crate::folder::valid_id(id)).take(GET_BATCH).map(|(id, _)| id.clone()).collect();
+        Self { ids, parts: true }
+    }
+
+    /// The same, but the postal addresses are asked for by the name of them all alone: for a
+    /// server that refuses to be asked for their parts.
+    pub fn without_address_parts(self) -> Self {
+        Self { parts: false, ..self }
     }
 
     /// The ids asked for, in order.
@@ -500,11 +509,14 @@ impl GetContactItems {
         &self.ids
     }
 
-    /// The operation as the schema has it.
+    /// The operation as the schema has it. Each part of each postal address is asked for by itself
+    /// too: Grommunio answers `contacts:PhysicalAddresses` with nothing, and no error (#3464).
     pub fn element(&self) -> Element {
         let listed = CONTACT_FIELDS
             .iter()
             .fold(Element::new("t:AdditionalProperties"), |list, uri| list.child(Element::new("t:FieldURI").attr("FieldURI", uri)));
+        let parts = ADDRESS_KEYS.iter().filter(|_| self.parts).flat_map(|key| ADDRESS_PARTS.iter().map(move |(uri, _)| (uri, key)));
+        let listed = parts.fold(listed, |list, (uri, key)| list.child(indexed(uri, key)));
         let shape = Element::new("m:ItemShape")
             .child(Element::new("t:BaseShape").text("AllProperties"))
             .child(Element::new("t:BodyType").text("Text"))
@@ -514,8 +526,22 @@ impl GetContactItems {
     }
 
     /// Each contact asked for, in order: one the server answered with an error for fails alone.
+    /// Every one refused for a property it was asked for is that error: it may be the parts of the
+    /// addresses the server doesn't know.
     pub fn answer(&self, reply: &Reply) -> Result<Vec<GotContact>, Error> {
+        use crate::error::ResponseCode::{InvalidPropertyForOperation, InvalidPropertyRequest};
+
         let messages = reply.messages("GetItem")?;
+        let refused = |message: &Message<'_>| match message.ok() {
+            Err(Error::Server(code @ (InvalidPropertyRequest | InvalidPropertyForOperation))) => Some(code),
+            _ => None,
+        };
+        if self.parts
+            && let Some(code) = messages.first().and_then(refused)
+            && messages.iter().all(|message| refused(message).is_some())
+        {
+            return Err(Error::Server(code));
+        }
         let mut out: Vec<GotContact> = messages
             .iter()
             .take(self.ids.len())
@@ -1592,15 +1618,18 @@ const ADDRESS_KEYS: &[&str] = &["Business", "Home", "Other"];
 /// A `SetItemField` of one dictionary member, written through its indexed field URI, with the
 /// value the contact has: a member left empty is deleted ([`delete_indexed`]), never written empty.
 fn set_indexed(uri: &str, index: &str, holder: Element) -> Element {
-    Element::new("t:SetItemField")
-        .child(Element::new("t:IndexedFieldURI").attr("FieldURI", uri).attr("FieldIndex", index))
-        .child(Element::new("t:Contact").child(holder))
+    Element::new("t:SetItemField").child(indexed(uri, index)).child(Element::new("t:Contact").child(holder))
+}
+
+/// The name of one member of a contact's dictionary.
+fn indexed(uri: &str, index: &str) -> Element {
+    Element::new("t:IndexedFieldURI").attr("FieldURI", uri).attr("FieldIndex", index)
 }
 
 /// A `DeleteItemField` of one dictionary member, named by its indexed field URI: how a member the
 /// contact leaves empty is cleared, as a strict server may refuse an empty `SetItemField`.
 fn delete_indexed(uri: &str, index: &str) -> Element {
-    Element::new("t:DeleteItemField").child(Element::new("t:IndexedFieldURI").attr("FieldURI", uri).attr("FieldIndex", index))
+    Element::new("t:DeleteItemField").child(indexed(uri, index))
 }
 
 /// The five parts of a postal address: the dictionary URI the server writes each under
@@ -1622,12 +1651,14 @@ const ADDRESS_PARTS: [(&str, &str); 5] = [
 /// rewritten whole from the places [`crate::contact_sync::ews_places`] gives, so a number the
 /// server never returned isn't cleared by an unrelated edit; a member it leaves empty (a key no
 /// entry takes, a value that cleans to nothing, a part of an address) is deleted, not written
-/// empty. Made to the version `change_key` names: `NeverOverwrite` holds the write to it, and a
-/// newer copy on the server is refused (`ErrorIrresolvableConflict`) rather than buried. `None`
-/// without a version to name.
+/// empty. Of the postal addresses, only a key the server has one under (`theirs`, those it has now)
+/// is deleted (#3464). Made to the version `change_key` names: `NeverOverwrite` holds the write to
+/// it, and a newer copy on the server is refused (`ErrorIrresolvableConflict`) rather than buried.
+/// `None` without a version to name.
 pub fn update_contact(
     fields: &std::collections::BTreeSet<mailcraft_model::contact_sync::ContactField>,
     contact: &RemoteContact,
+    theirs: &[PostalAddress],
     id: &str,
     change_key: &str,
 ) -> Option<Element> {
@@ -1741,7 +1772,8 @@ pub fn update_contact(
                 }
             }
         }
-        for key in ADDRESS_KEYS {
+        let there = mailcraft_model::contact_sync::ews_places(&[], &[], theirs, &[]).addresses;
+        for (_, key) in &there {
             if !places.addresses.iter().any(|(_, place)| place == key) {
                 for (uri, _) in ADDRESS_PARTS {
                     put(delete_indexed(uri, key));

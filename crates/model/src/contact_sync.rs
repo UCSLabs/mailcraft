@@ -36,7 +36,7 @@ pub const MAX_DELTA: usize = 4_096;
 /// ([`ContactFolder::read_as`]): one more whenever a contact read again could come out otherwise
 /// (another field asked for or read, a fault in reading or merging one put right), so that each
 /// folder is read again by the version that has it, though nothing in the folder changed.
-pub const EWS_CONTACT_READER: u32 = 1;
+pub const EWS_CONTACT_READER: u32 = 2;
 /// How long a contacts folder of an Exchange server counts as read while its server says nothing
 /// in it changed (seconds): a day, as its calendars do. Whatever a position misses is put right
 /// by then, for one whole read a day.
@@ -548,6 +548,47 @@ pub fn with_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress],
             None => out.push(came.clone()),
         }
     }
+    out
+}
+
+/// What an address says, in the words an Exchange server is sent: white space goes as one space,
+/// and the label is its key there.
+fn ews_words(a: &PostalAddress) -> [String; 5] {
+    [&a.street, &a.city, &a.region, &a.postal_code, &a.country].map(|part| part.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// Which of `theirs`, the addresses an Exchange server has of a contact, are neither among `known`,
+/// those it was last known to have, nor in `mine`, the owner's list that waits to go up: another
+/// device put them there, or they were never read (#3464). The list says nothing about them.
+pub fn ews_addresses_that_came<'a>(mine: &[PostalAddress], known: &[PostalAddress], theirs: &'a [PostalAddress]) -> Vec<&'a PostalAddress> {
+    let said: BTreeSet<_> = mine.iter().chain(known).map(ews_words).collect();
+    theirs.iter().filter(|a| !said.contains(&ews_words(a))).collect()
+}
+
+/// [`with_addresses_that_came`] for an Exchange server, whose addresses have no names of their own
+/// to be told by, only one of three keys each ([`ews_places`]). One changed there and as it was here
+/// takes the place of what it was. When others came, what the server has goes first, so that it
+/// keeps its keys, and one of the owner's that is left without stays here, not the other way round.
+pub fn with_ews_addresses_that_came(mine: &[PostalAddress], known: &[PostalAddress], theirs: &[PostalAddress]) -> Vec<PostalAddress> {
+    let has = |list: &[PostalAddress], a: &PostalAddress| list.iter().any(|b| ews_words(b) == ews_words(a));
+    let key = |list: &[PostalAddress], a: &PostalAddress| {
+        let places = ews_places(&[], &[], list, &[]).addresses;
+        places.into_iter().find(|(at, _)| list.get(*at).is_some_and(|b| ews_words(b) == ews_words(a))).map(|(_, key)| key)
+    };
+    let (mut list, mut came) = (mine.to_vec(), Vec::new());
+    for new in ews_addresses_that_came(mine, known, theirs) {
+        let place = key(theirs, new);
+        match list.iter_mut().find(|m| place.is_some() && key(known, m) == place && !has(theirs, m)) {
+            Some(was) => *was = PostalAddress { label: was.label.clone(), ..new.clone() },
+            None => came.push(new.clone()),
+        }
+    }
+    if came.is_empty() {
+        return list;
+    }
+    let (mut out, others): (Vec<_>, Vec<_>) = list.into_iter().partition(|m| has(theirs, m));
+    out.append(&mut came);
+    out.extend(others);
     out
 }
 

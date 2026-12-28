@@ -248,8 +248,11 @@ fn another_field_asked_for_of_a_contact_is_another_reader() {
     let op = directory::GetContactItems::new(&[("contact-1".to_owned(), "CK1".to_owned())]);
     let asked = op.element().write();
     let fields: Vec<&str> = asked.split("FieldURI=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
-    let of_reader_1 = "item:Body item:Categories item:LastModifiedTime contacts:DisplayName contacts:GivenName contacts:MiddleName \
+    let of_reader_2 = "item:Body item:Categories item:LastModifiedTime contacts:DisplayName contacts:GivenName contacts:MiddleName \
         contacts:Surname contacts:Nickname contacts:CompanyName contacts:JobTitle contacts:Department contacts:EmailAddresses \
         contacts:PhoneNumbers contacts:PhysicalAddresses contacts:Birthday contacts:BusinessHomePage";
-    assert_eq!((mailcraft_model::contact_sync::EWS_CONTACT_READER, fields.join(" ")), (1, of_reader_1.to_owned()));
+    // (Each part of an address, under each of its three keys.)
+    let parts = " contacts:PhysicalAddress:Street contacts:PhysicalAddress:City contacts:PhysicalAddress:State \
+        contacts:PhysicalAddress:PostalCode contacts:PhysicalAddress:CountryOrRegion";
+    assert_eq!((mailcraft_model::contact_sync::EWS_CONTACT_READER, fields.join(" ")), (2, format!("{of_reader_2}{}", parts.repeat(3))));
 }

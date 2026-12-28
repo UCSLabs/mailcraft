@@ -1332,6 +1332,70 @@ fn ews_session() -> (Session, Id) {
     (s, account)
 }
 
+/// #3464: postal addresses that a read brings while the owner's own change of them waits (another
+/// device's, or Grommunio's, never read before) are here beside the owner's, and go up with them:
+/// before, that change deleted them. Those that were there first keep their keys.
+#[test]
+fn addresses_that_come_while_a_change_waits_stay_on_an_exchange_server() {
+    use mailcraft_model::contact_sync::ews_places;
+    let at = |(label, street): &(&str, &str)| PostalAddress { label: (*label).into(), street: (*street).into(), ..Default::default() };
+    let (navy, mill, inn) = (("business", "1 Navy Yard"), ("home", "2 Mill Lane"), ("other", "4 Inn"));
+    type List<'a> = &'a [(&'a str, &'a str)];
+    // What was read before, the owner's list, what the next read brings; the contact after it, and
+    // each street the server is then given with its key.
+    let cases: [(List, List, List, List, List); 7] = [
+        // Never read before.
+        (&[], &[("other", "3 New")], &[navy, mill], &[navy, mill, ("other", "3 New")], &[("Business", navy.1), ("Home", mill.1), ("Other", "3 New")]),
+        (&[], &[("work", "3 New")], &[navy, mill], &[navy, mill, ("work", "3 New")], &[("Business", navy.1), ("Home", mill.1), ("Other", "3 New")]),
+        // No key is left for the owner's: it stays here.
+        (
+            &[],
+            &[("other", "3 New")],
+            &[navy, mill, inn],
+            &[navy, mill, inn, ("other", "3 New")],
+            &[("Business", navy.1), ("Home", mill.1), ("Other", inn.1)],
+        ),
+        // Another device added one while one was changed here, or taken away.
+        (&[navy], &[("business", "9 Navy")], &[navy, mill], &[mill, ("business", "9 Navy")], &[("Business", "9 Navy"), ("Home", mill.1)]),
+        (&[navy, mill], &[mill], &[navy, mill, inn], &[mill, inn], &[("Home", mill.1), ("Other", inn.1)]),
+        // Another device changed one that is here as it was.
+        (
+            &[navy],
+            &[navy, ("other", "3 New")],
+            &[("business", "8 Navy")],
+            &[("business", "8 Navy"), ("other", "3 New")],
+            &[("Business", "8 Navy"), ("Other", "3 New")],
+        ),
+        // The owner's own, sent before with its answer lost.
+        (&[], &[("other", "3  New")], &[("other", "3 New")], &[("other", "3  New")], &[("Other", "3  New")]),
+    ];
+    for (before, mine, came, want, keys) in cases {
+        let (mut s, account) = ews_session();
+        let read = |s: &mut Session, key: &str, list: List| {
+            let bo = RemoteContact { change_key: key.into(), addresses: list.iter().map(at).collect(), ..person("c-bo", "Bo") };
+            run(s, "sync.applyContacts", json!({"download": download(account, vec![bo, person("c-cy", "Cy")])}));
+        };
+        read(&mut s, "ck-2", before);
+        let bo = called(&s, "Bo");
+        run(&mut s, "people.edit", json!({"id": bo, "addresses": mine.iter().map(at).collect::<Vec<_>>()}));
+        let op = upload(&mut s, account).ops.remove(0);
+        answer(&mut s, account, &op, ContactResult::Failed, "");
+        assert!(upload(&mut s, account).ops.is_empty(), "it waits");
+        read(&mut s, "ck-3", came);
+        assert_eq!(s.mailbox.contact(bo).unwrap().addresses, want.iter().map(at).collect::<Vec<_>>(), "{mine:?} {came:?}");
+        // (The server has another now: due at once.)
+        if let Some(op) = upload(&mut s, account).ops.pop() {
+            assert_eq!((op.values.change_key.as_str(), op.known_addresses), ("ck-3", Some(came.iter().map(at).collect())), "{mine:?} {came:?}");
+            let mut sent: Vec<_> = ews_places(&[], &[], &op.values.addresses, &[]).addresses;
+            sent.sort_by_key(|(_, key)| *key);
+            assert_eq!(sent.iter().map(|(i, key)| (*key, op.values.addresses[*i].street.as_str())).collect::<Vec<_>>(), keys, "{mine:?} {came:?}");
+        }
+        // Read once more, nothing changes.
+        read(&mut s, "ck-3", came);
+        assert_eq!(s.mailbox.contact(bo).unwrap().addresses, want.iter().map(at).collect::<Vec<_>>(), "{mine:?} {came:?}");
+    }
+}
+
 /// #2857: a number kept here that takes a place the server let go is a change to send. With no
 /// room in the queue to note it, or in a folder that may only be read, the number stays
 /// through every read, recorded as waiting (#3113), and goes up once the change can be noted.

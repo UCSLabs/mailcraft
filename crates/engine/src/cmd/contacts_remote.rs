@@ -42,6 +42,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use mailcraft_model::contact_sync::{
     ContactChange, ContactChangeKind, ContactField, ContactFolder, ContactOp, ContactResult, ContactsUpload, ContactsUploaded, EWS_CONTACT_READER,
     LONGEST_WAIT, MAX_CONTACT_CHANGES, MAX_CONTACT_OPS, RemoteContactFolder, delta, keep_unsent, wait_after, waiting_of, with_addresses_that_came,
+    with_ews_addresses_that_came,
 };
 use mailcraft_model::remote::{ContactsDownload, MAX_CONTACTS, RemoteContact, clean_key};
 use mailcraft_model::sync::JmapContactPlace;
@@ -629,7 +630,8 @@ pub fn merge_contacts(mailbox: &mut Mailbox, download: &ContactsDownload) -> Res
                         if fields.contains(&ContactField::Addresses)
                             && let Some(base) = waiting.and_then(|c| c.base.as_deref())
                         {
-                            new.addresses = with_addresses_that_came(&old.addresses, &base.addresses, &fresh.addresses);
+                            let that_came = if ews { with_ews_addresses_that_came } else { with_addresses_that_came };
+                            new.addresses = that_came(&old.addresses, &base.addresses, &fresh.addresses);
                         }
                         new
                     }

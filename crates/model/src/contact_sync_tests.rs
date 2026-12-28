@@ -833,10 +833,42 @@ fn a_folder_from_an_older_or_a_newer_file_opens() {
     assert!(read.read_stands(1_000) && read.read_stands(1_000 + EWS_CONTACTS_STAND - 1));
     assert!(!read.read_stands(1_000 + EWS_CONTACTS_STAND) && !read.read_stands(999));
     let text = serde_json::to_string(&read).unwrap();
-    assert!(text.contains(r#""readAs":1,"readAt":1000"#), "{text}");
+    assert!(text.contains(r#""readAs":2,"readAt":1000"#), "{text}");
     assert_eq!(serde_json::from_str::<ContactFolder>(&text).unwrap(), read);
     let newer = text.replacen('{', r#"{"kept by a later version": {"a": [1]}, "#, 1);
     assert_eq!(serde_json::from_str::<ContactFolder>(&newer).unwrap(), read);
     // A folder that has neither (of every other kind of account) is written as before.
     assert!(!serde_json::to_string(&old).unwrap().contains("read"));
+}
+
+/// #3464: of the addresses of a contact on an Exchange server, which holds three, those it has keep
+/// their keys when a read brings another while the owner's change waits, and one it has no key for
+/// stays here alone. With nothing new there, the owner's order stands.
+#[test]
+fn addresses_an_exchange_server_has_keep_their_keys_when_another_comes() {
+    use crate::PostalAddress;
+    use crate::contact_sync::{ews_places, with_ews_addresses_that_came};
+    let list = |entries: &[(&str, &str)]| {
+        entries
+            .iter()
+            .map(|(label, street)| PostalAddress { label: (*label).into(), street: (*street).into(), ..Default::default() })
+            .collect::<Vec<_>>()
+    };
+    let keys = |list: &[PostalAddress]| {
+        let mut keys: Vec<_> = ews_places(&[], &[], list, &[]).addresses.into_iter().map(|(at, key)| (key, list[at].street.clone())).collect();
+        keys.sort();
+        keys
+    };
+    let (navy, mill, inn, attic, quay) =
+        (("business", "1 Navy Yard"), ("home", "2 Mill Lane"), ("other", "4 Inn"), ("home", "5 Attic"), ("home", "7 Quay"));
+    // The attic never had a key; the owner takes the mill away, whose key another device gave the quay.
+    let came = with_ews_addresses_that_came(&list(&[attic, navy, inn]), &list(&[navy, mill, inn, attic]), &list(&[navy, quay, inn]));
+    assert_eq!(came, list(&[navy, inn, quay, attic]));
+    assert_eq!(keys(&came), [("Business", "1 Navy Yard".into()), ("Home", "7 Quay".into()), ("Other", "4 Inn".into())]);
+    // Changed there and not here: it is the same one, where it was, with the label it has here.
+    let changed =
+        with_ews_addresses_that_came(&list(&[("work", "1 Navy Yard"), inn, mill]), &list(&[navy, mill]), &list(&[("business", "8 Navy Yard"), mill]));
+    assert_eq!(changed, list(&[("work", "8 Navy Yard"), inn, mill]));
+    // Nothing came.
+    assert_eq!(with_ews_addresses_that_came(&list(&[inn, navy]), &list(&[navy, mill]), &list(&[navy, mill])), list(&[inn, navy]));
 }

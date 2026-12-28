@@ -205,6 +205,9 @@ pub(crate) struct Run<'a, E: HttpExchange> {
     /// How many more items a batch `GetItem` failed for may be asked for one at a time this
     /// run (none once a batch's every item failed so too).
     pub(crate) one_at_a_time: u32,
+    /// The server refuses to be asked for the parts of a contact's postal addresses (#3464): they
+    /// are asked for by the name of them all alone, for the rest of the run.
+    pub(crate) no_address_parts: bool,
     /// Which store the run reads and writes the folders of (#1818): where its folder list is read
     /// from and where a folder made at the top goes.
     pub(crate) store: Store,
@@ -243,6 +246,7 @@ impl<'a, E: HttpExchange> Run<'a, E> {
             needs_change_key: false,
             recipients_unsaid: false,
             one_at_a_time: crate::run::ONE_AT_A_TIME,
+            no_address_parts: false,
             store: Store::Primary,
             on_screen: &no_folder,
             page: PAGE,
