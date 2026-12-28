@@ -1603,8 +1603,9 @@ msgstr "פנקס כתובות"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Address book"
-msgstr ""
+msgstr "פנקס כתובות"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -3478,8 +3479,9 @@ msgstr "לוחות שנה ואנשי קשר"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
-msgstr ""
+msgstr "לוחות שנה ופנקסי כתובות בתיקיות הציבוריות של הארגון,נקראים בכניסה של {owner}. הרשימה נשמרת במחשב זה בלבד."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -4706,8 +4708,9 @@ msgstr "אישור שרתים"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "Confirm this mailbox's servers first: the bar across the window has Confirm servers."
-msgstr ""
+msgstr "תחילה אשר את השרתים של תיבת דואר זו: בסרגל שבחלון מופיע אישור שרתים."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -5229,8 +5232,9 @@ msgstr "לא ניתן לקרוא את רשימת התיקיות"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Couldn't read the list of public folders from the server."
-msgstr ""
+msgstr "לא ניתן לקרוא את רשימת התיקיות הציבוריות מהשרת."
 
 #. why a mail server couldn't be used
 #: crates/net/src/imap_fetch.rs
@@ -10621,8 +10625,9 @@ msgstr "הצגת חשבונות"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "List Again"
-msgstr ""
+msgstr "רשימה שוב"
 
 #. command label
 #: crates/engine/src/cmd/calendar_settings.rs
@@ -10674,8 +10679,9 @@ msgstr "הצגת הערות"
 
 #. command label, interface
 #: crates/engine/src/cmd/public_folders.rs crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "List Public Folders"
-msgstr ""
+msgstr "רשימת תיקיות ציבוריות"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs
@@ -10697,8 +10703,9 @@ msgstr "רשימה {n}"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Listing them runs this account's Send/Receive, which also sends the mail and changes that are waiting."
-msgstr ""
+msgstr "הרשימה מפעילה את השליחה/קבלה של החשבון הזה, ושולחת גם את הדואר ואת השינויים הממתינים."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -13158,8 +13165,9 @@ msgstr "אין פעולת ״שליחה/קבלה״ פעילה כעת"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "No account here can show public folders."
-msgstr ""
+msgstr "אף חשבון כאן לא יכול להציג תיקיות ציבוריות."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -16186,13 +16194,15 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Public Folders"
-msgstr ""
+msgstr "תיקיות ציבוריות"
 
 #. command label
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "Public Folders Listed"
-msgstr ""
+msgstr "התיקיות הציבוריות נרשמו"
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
@@ -16208,8 +16218,9 @@ msgstr "תיקייה ציבורית"
 
 #. what a command says
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "Public folders can be shown under an Exchange server account"
-msgstr ""
+msgstr "ניתן להציג תיקיות ציבוריות תחת חשבון שרת Exchange"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -16415,8 +16426,9 @@ msgstr "קריאת לוח השנה מ־Microsoft…"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Reading the list of public folders from the server…"
-msgstr ""
+msgstr "קורא את רשימת התיקיות הציבוריות מהשרת…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt
@@ -22323,8 +22335,9 @@ msgstr "חשבון GNOME המקושר אינו זמין עוד."
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "The list is read at the next Send/Receive."
-msgstr ""
+msgstr "הרשימה נקראת בשליחה/קבלה הבאה."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -22904,13 +22917,15 @@ msgstr "שעת הסיום המוצעת חייבת להיות אחרי שעת ה�
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "The public folders have no calendar or address book that you can see."
-msgstr ""
+msgstr "אין בתיקיות הציבוריות לוח שנה או פנקס כתובות שביכולתך לראות."
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
-msgstr ""
+msgstr "התיקיות הציבוריות מכילות יותר תיקיות משרשימה אחת סוקרת; לא הושגה כל אחת מהן. רשימה שוב הולכת באותה הדרך ועלולה להשאיר את אותן תיקיות בחוץ."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29887,8 +29902,9 @@ msgstr "פרטי"
 
 #. why a command can't run
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "public folders open under an Exchange server account"
-msgstr ""
+msgstr "תיקיות ציבוריות פתוחות תחת חשבון שרת Exchange"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -34882,8 +34898,9 @@ msgstr "{who} נוסף על ידי גרסה חדשה יותר של MailCraft, {t
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "{why} Press List again to ask for it."
-msgstr ""
+msgstr "{why} לחץ על רשימה שוב כדי לבקש שוב."
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs

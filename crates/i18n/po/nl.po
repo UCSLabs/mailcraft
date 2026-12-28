@@ -1574,8 +1574,9 @@ msgstr "Adresboek"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Address book"
-msgstr ""
+msgstr "Adresboek"
 
 #. interface
 #: crates/ui-egui/src/address_book.rs crates/ui-egui/src/check_names.rs
@@ -3387,8 +3388,9 @@ msgstr "Agenda's en contactpersonen"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Calendars and address books in your organisation's public folders, read with {owner}'s sign-in. The list of them is kept on this computer only."
-msgstr ""
+msgstr "Agenda’s en adresboeken in de openbare mappen van uw organisatie, gelezen met de aanmelding van {owner}. De lijst wordt alleen op deze computer bewaard."
 
 #. interface
 #: crates/ui-egui/src/dav_settings.rs
@@ -4578,8 +4580,9 @@ msgstr "Servers bevestigen"
 
 #. interface
 #: crates/ui-egui/src/unconfirmed.rs
+#, fuzzy
 msgid "Confirm this mailbox's servers first: the bar across the window has Confirm servers."
-msgstr ""
+msgstr "Bevestig eerst de servers van deze mailbox: de balk in het venster bevat Servers bevestigen."
 
 #. interface
 #: crates/ui-egui/src/account_setup.rs crates/ui-egui/src/account_setup/exchange.rs crates/ui-egui/src/calendar_view.rs
@@ -5082,8 +5085,9 @@ msgstr "De lijst met mappen kon niet worden gelezen"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Couldn't read the list of public folders from the server."
-msgstr ""
+msgstr "De lijst met openbare mappen kon niet van de server worden gelezen."
 
 #. why a mail server couldn't be used
 #: crates/net/src/imap_fetch.rs
@@ -10305,8 +10309,9 @@ msgstr "Accounts opsommen"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "List Again"
-msgstr ""
+msgstr "Lijst opnieuw weergeven"
 
 #. command label
 #: crates/engine/src/cmd/calendar_settings.rs
@@ -10353,8 +10358,9 @@ msgstr "Notities weergeven"
 
 #. command label, interface
 #: crates/engine/src/cmd/public_folders.rs crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "List Public Folders"
-msgstr ""
+msgstr "Openbare mappen weergeven"
 
 #. command label
 #: crates/engine/src/cmd/tasks.rs
@@ -10375,8 +10381,9 @@ msgstr "Lijst {n}"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Listing them runs this account's Send/Receive, which also sends the mail and changes that are waiting."
-msgstr ""
+msgstr "Ze weergeven voert Verzenden/ontvangen van dit account uit, waarbij ook de wachtende e-mail en wijzigingen worden verzonden."
 
 #. android, interface
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/AttachmentsView.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/CalendarSpeech.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailListScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/PeopleScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ReadingScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TaskEditorScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TasksScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/TodayScreen.kt crates/ui-egui/src/nav.rs
@@ -12762,8 +12769,9 @@ msgstr "Er is geen Verzenden/ontvangen actief"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "No account here can show public folders."
-msgstr ""
+msgstr "Geen enkel account hier kan openbare mappen tonen."
 
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -15746,13 +15754,15 @@ msgstr ""
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "Public Folders"
-msgstr ""
+msgstr "Openbare mappen"
 
 #. command label
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "Public Folders Listed"
-msgstr ""
+msgstr "Openbare mappen weergegeven"
 
 #. command label
 #: crates/engine/src/cmd/keys.rs
@@ -15768,8 +15778,9 @@ msgstr "Openbare map"
 
 #. what a command says
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "Public folders can be shown under an Exchange server account"
-msgstr ""
+msgstr "Openbare mappen kunnen onder een Exchange-serveraccount worden getoond"
 
 #. interface
 #: crates/ui-egui/src/security.rs
@@ -15969,8 +15980,9 @@ msgstr "De agenda wordt van Microsoft gelezen…"
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "Reading the list of public folders from the server…"
-msgstr ""
+msgstr "Lijst met openbare mappen wordt van de server gelezen…"
 
 #. android
 #: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/IncomingLayers.kt
@@ -21728,8 +21740,9 @@ msgstr "Het gekoppelde GNOME-account is niet langer beschikbaar."
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "The list is read at the next Send/Receive."
-msgstr ""
+msgstr "De lijst wordt bij de volgende Verzenden/ontvangen gelezen."
 
 #. what a command says
 #: crates/engine/src/sync_driver/calendar_plan.rs
@@ -22309,13 +22322,15 @@ msgstr "Het voorgestelde einde moet na het voorgestelde begin liggen."
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "The public folders have no calendar or address book that you can see."
-msgstr ""
+msgstr "De openbare mappen bevatten geen agenda of adresboek dat u kunt zien."
 
 #. interface
 #: crates/ui-egui/src/public_folders.rs
+#, fuzzy
 msgid "The public folders hold more folders than one listing looks through; not every one was reached. Listing again walks the same way and may leave the same folders out."
-msgstr ""
+msgstr "De openbare mappen bevatten meer mappen dan één lijst doorloopt; niet elke map is bereikt. Opnieuw weergeven loopt dezelfde weg en kan dezelfde mappen overslaan."
 
 #. interface
 #: crates/ui-egui/src/forms.rs
@@ -29231,8 +29246,9 @@ msgstr "privé"
 
 #. why a command can't run
 #: crates/engine/src/cmd/public_folders.rs
+#, fuzzy
 msgid "public folders open under an Exchange server account"
-msgstr ""
+msgstr "openbare mappen geopend onder een Exchange-serveraccount"
 
 #. why a command can't run
 #: crates/engine/src/cmd/calendar/invitation.rs
@@ -34214,8 +34230,9 @@ msgstr "{who} is toegevoegd door een nieuwere versie van MailCraft, {then}"
 
 #. interface
 #: crates/ui-egui/src/dialogs.rs
+#, fuzzy
 msgid "{why} Press List again to ask for it."
-msgstr ""
+msgstr "{why} Druk op Lijst opnieuw weergeven om het opnieuw op te vragen."
 
 #. interface
 #: crates/ui-egui/src/import_pst.rs
