@@ -1173,7 +1173,7 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
     // (A public folder's id belongs to the Exchange server and the sign-in that listed it — the
     // address is that sign-in when the server names no user name; taken before `before` gives up
     // its fields.)
-    let ews_before = super::public_folders::server_of(&before);
+    let listed_before = super::public_folders::listed_with(&before);
     apply_fields(&mut a, v)?;
     check_address(&a, Some(&before))?;
     if before.goa.is_some()
@@ -1354,11 +1354,11 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
         super::dav_sync::forget_server(s, id);
         s.mailbox.keep_dav_as_own(id, &collections);
     }
-    // (A changed Exchange server or user name leaves no public-folder listing standing and
-    // nothing shown from the old one — the new server would be asked with ids that were
-    // never its (#1365 review).)
-    let ews_now = s.mailbox.account(id).and_then(super::public_folders::server_of);
-    if ews_now != ews_before {
+    // (A changed Exchange server or user name leaves no public-folder listing standing — the
+    // new server would be asked with ids that were never its (#1365 review). Nor does a changed
+    // address, which the lookup of where they are names (CodeRabbit on #1270).)
+    let listed_now = s.mailbox.account(id).and_then(super::public_folders::listed_with);
+    if listed_now != listed_before {
         // (Put aside before it goes, as a removal does: this run can still be refused after the
         // mailbox is changed — an agent taking what the owner is changing, say — and a refused
         // step says nothing was changed, listing and pending browse included. An edit that goes
@@ -1368,6 +1368,10 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
             s.public_aside = Some(s.public_folders.clone());
         }
         s.public_folders.remove(&id);
+    }
+    // (Nor is anything still shown from another server, or by another sign-in: the ids were never
+    // its. With another address alone they are the same server's, and what is shown stays.)
+    if listed_now.map(|(server, _)| server) != listed_before.map(|(server, _)| server) {
         let shown: Vec<String> = s.mailbox.account(id).map(|a| a.opened_public.iter().map(|o| o.id.clone()).collect()).unwrap_or_default();
         let mut removed = 0usize;
         for folder in shown {

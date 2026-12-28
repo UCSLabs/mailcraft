@@ -1047,7 +1047,7 @@ fn changing_the_address_is_a_server_change_when_the_sign_in_is_the_address() {
     assert!(s.mailbox.account(account).unwrap().opened_public.is_empty());
     let listed = s.run("publicFolders.listed", &json!({"account": account})).unwrap();
     assert_eq!(listed["listed"], false);
-    // (While a user name is named, the address alone changes no sign-in.)
+    // (While a user name is named, the address alone changes no sign-in, but what is asked.)
     s.run("account.edit", &json!({"id": account, "ews": {"url": "https://exchange.example.org/EWS/Exchange.asmx", "username": "EXAMPLE\\ada"}}))
         .unwrap();
     s.run("publicFolders.list", &json!({"account": account})).unwrap();
@@ -1063,7 +1063,19 @@ fn changing_the_address_is_a_server_change_when_the_sign_in_is_the_address() {
     apply_browse(&mut s, again);
     s.run("publicFolders.open", &json!({"account": account, "id": "pf-holidays"})).unwrap();
     s.run("account.edit", &json!({"id": account, "email": "ada.three@example.org"})).unwrap();
-    assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1);
+    assert!(!s.public_folders.contains_key(&account), "where the folders are is asked for the address, so another one is asked anew");
+    // (So too with a listing still asked for: what the owner said yes to named the other address.)
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    assert!(crate::cmd::ews_directory::ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap().browse_public);
+    s.run("account.edit", &json!({"id": account, "email": "ADA.three@example.org"})).unwrap();
+    assert!(s.public_folders.contains_key(&account), "spelled otherwise it is the same address");
+    s.run("account.edit", &json!({"id": account, "email": "ada.four@example.org"})).unwrap();
+    assert!(!crate::cmd::ews_directory::ews_directory_request(&s, account, None, None, Part::Whole, false).unwrap().browse_public);
+    s.run("publicFolders.list", &json!({"account": account})).unwrap();
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.mailbox.account(account).unwrap().email.to_lowercase(), "ada.three@example.org");
+    assert!(!s.public_folders.contains_key(&account), "nor does it go over to the address an undo puts back");
+    assert_eq!(s.mailbox.account(account).unwrap().opened_public.len(), 1, "the folder shown is that server's still, by the same sign-in");
 }
 
 #[test]
@@ -2566,6 +2578,9 @@ fn an_undo_that_takes_a_removed_calendars_place_keeps_what_was_not_sent_from_it(
         now.calendars.retain(|c| c.id != 4_000);
         now.event_changes.clear();
         now.events.clear();
+        // (With something the download brought: times by this clock.)
+        let brought = Event { id: 901, calendar: 1_005, title: "Brought".into(), ..Default::default() };
+        now.events.insert(901, std::sync::Arc::new(brought));
         now.calendars.push(if subscribed {
             let subscription = Some(mailcraft_model::subscription::Subscription { host: "cal.example.org".into(), ..Default::default() });
             Calendar { id: 6_000, subscription, ..Default::default() }
@@ -7801,7 +7816,7 @@ fn kept_as_another_accounts(beside_a_copy: bool, main_of_other: bool) {
     assert_eq!((said["moved"].as_u64(), said["already"].as_u64()), (Some(0), Some(0)), "{said}");
     assert!(s.mailbox.event(edited).is_some_and(|e| e.origin.account == other));
     assert_eq!(up(&s), [(kind, "ev-1".to_owned())], "nor does its edit go");
-    assert!(s.mailbox.event(nobodys).is_none_or(|e| e.calendar != 46));
+    assert_eq!(s.mailbox.event(nobodys).is_some(), beside_a_copy, "what no account here has goes with the calendar");
 }
 
 /// An appointment a server named with no account said, beside a public folder's calendar and one of
@@ -7821,7 +7836,7 @@ fn what_may_have_been_a_closed_folders_is_not_moved_to_the_accounts_calendar() {
     };
     let (unsure, mine) = (add("Fair", "pf-ev"), add("Dentist", ""));
     s.run("publicFolders.close", &json!({"account": account, "id": "pf-cal"})).unwrap();
-    let said = s.run("calendar.moveToAccount", &json!({"calendar": 46})).unwrap();
+    let said = s.run("calendar.moveToAccount", &json!({})).unwrap();
     assert_eq!((said["moved"].as_u64(), said["kept"][0]["id"].as_u64()), (Some(1), Some(unsure)), "{said}");
     assert_eq!(s.mailbox.event(unsure).map(|e| e.calendar), Some(46));
     assert_eq!(s.mailbox.event_changes.iter().map(|c| c.event).collect::<Vec<_>>(), [mine]);
