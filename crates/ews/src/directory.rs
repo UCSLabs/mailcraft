@@ -984,7 +984,7 @@ fn read_recurrence(node: &Node) -> Option<Recurrence> {
                 "" => Weekday::Sun,
                 named => weekday_named(named)?,
             };
-            if interval > 1 && !same_weeks(&rule.by_day, first, week_start) {
+            if !rule.same_weeks(first, week_start) {
                 return None;
             }
         }
@@ -1066,19 +1066,6 @@ fn days_of_week(text: &str) -> Option<Vec<Weekday>> {
     days.sort();
     days.dedup();
     (!days.is_empty()).then_some(days)
-}
-
-/// Whether every other (third, ...) week on `days`, from `first`, falls on the same days with
-/// weeks that start on `week_start` as with weeks that start on Monday, as the model counts them:
-/// so when the days (and the first one's) all lie on the same side of `week_start`.
-fn same_weeks(days: &[Weekday], first: Option<Date>, week_start: Weekday) -> bool {
-    let start = week_start.index();
-    let mut all = days.iter().copied().chain(first.map(Date::weekday));
-    let after = |day: Weekday| day.index() >= start;
-    match all.next() {
-        Some(one) => all.all(|day| after(day) == after(one)),
-        None => true,
-    }
 }
 
 /// The weekday a `DayOfWeekType` names, when it is one day.
@@ -1364,7 +1351,7 @@ fn recurrence_element(rule: &Recurrence, first: Option<Date>) -> Option<Element>
     let first = first.unwrap_or(Date { year: 1970, month: 1, day: 1 });
     // (0 reads as 1, as the model has it.)
     let interval = rule.interval.max(1);
-    if interval > MAX_INTERVAL {
+    if interval > MAX_INTERVAL || !rule.as_outlook_counts(first) {
         return None;
     }
     let mut days = if rule.by_day.is_empty() { vec![first.weekday()] } else { rule.by_day.clone() };
@@ -1373,10 +1360,11 @@ fn recurrence_element(rule: &Recurrence, first: Option<Date>) -> Option<Element>
     let names = || days.iter().map(|day| weekday_name(*day)).collect::<Vec<_>>().join(" ");
     let interval_element = || Element::new("t:Interval").text(&interval.to_string());
     let weekly = |every: u32| {
-        // Weeks are counted from Monday here, and the schema's oldest versions can't say so: a
-        // server counts them from Sunday, and every other week on a Sunday and another day
-        // would fall on other days there.
-        if every > 1 && !same_weeks(&days, Some(first), Weekday::Sun) {
+        // The schema's oldest versions can't say which day the weeks are counted from: a server
+        // counts them from Sunday, and what comes back is read as weeks from Monday
+        // ([`read_recurrence`]). Every other week on a Sunday and another day would fall on
+        // other days by one of the two.
+        if every > 1 && ![Weekday::Sun, Weekday::Mon].iter().all(|day| rule.same_weeks(Some(first), *day)) {
             return None;
         }
         Some(

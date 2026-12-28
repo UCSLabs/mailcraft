@@ -85,6 +85,8 @@ pub mod device_limits;
 mod device_limits_relist_tests;
 #[cfg(test)]
 mod device_limits_tests;
+#[cfg(test)]
+mod draft_line_tests;
 pub mod edit;
 pub mod encrypting;
 #[cfg(test)]
@@ -229,6 +231,7 @@ mod refused_delete_tests;
 #[cfg(test)]
 mod relay_without_sign_in_tests;
 pub mod remote;
+pub(crate) mod repeats;
 #[cfg(test)]
 mod reply_to_first_tests;
 #[cfg(test)]
@@ -266,6 +269,8 @@ pub mod search_server;
 mod search_suggest_tests;
 pub mod send_later;
 pub mod send_receive;
+#[cfg(test)]
+mod send_recover_tests;
 pub mod senders;
 #[cfg(test)]
 mod senders_tests;
