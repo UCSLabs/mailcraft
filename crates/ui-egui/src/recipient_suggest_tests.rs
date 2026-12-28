@@ -4,7 +4,7 @@
 //! people it offers when what is typed or the mailbox changes, not on every frame it is drawn.
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::Queryable as _;
 use mailcraft_engine::Session;
 use mailcraft_engine::cmd::compose::suggest;
 use mailcraft_model::{Contact, Labeled};
@@ -191,4 +191,22 @@ fn people_outside_the_organisation_are_marked() {
         };
         assert_eq!(taken, "Zed Two <zed2@elsewhere.example>; ", "{command}");
     }
+}
+
+/// #454: a suggestion under the To line names the person as names are shown: one line, without
+/// what shows nothing.
+#[test]
+fn a_suggestion_names_the_person_as_names_are_shown() {
+    let mut h = window("mail.new", json!({}));
+    let s = &mut h.state_mut().session;
+    s.mailbox.add_contact(Contact {
+        display_name: "Zed\u{200b}\nOne".into(),
+        emails: vec![Labeled::new("work", "zed1@example.org")],
+        ..Default::default()
+    });
+    s.mailbox_changed();
+    h.run_steps(2);
+    typed(&mut h, "zed");
+    h.run_steps(4);
+    assert!(h.query_by_label_contains("Zed One").is_some());
 }

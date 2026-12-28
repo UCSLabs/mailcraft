@@ -585,7 +585,8 @@ fn collapse(s: &mut Session, groups: Vec<String>, trim: bool) -> CmdResult {
     // A heading too long to be kept would be stored and then skipped, and would take one of the
     // places all the same (#929). Named, it is refused, so that nobody is told a group collapsed
     // that didn't; from Collapse All it stays open and is counted with the rest that didn't fit,
-    // because one sender's name of 255 characters would otherwise refuse the whole list (#1318).
+    // rather than refusing the whole list (#1318). (A sender's heading is cut to fit a row since
+    // #454, so the list's own headings are never that long.)
     let long = |g: &String| crate::Prefs::split_group_key(g).1.chars().count() > crate::Prefs::GROUP_CHARS;
     if !trim && let Some(name) = groups.iter().find(|g| long(g)) {
         let name = crate::Prefs::split_group_key(name).1;
@@ -810,6 +811,8 @@ fn task_account(s: &mut Session, v: &Value) -> CmdResult {
     s.view.task_account = value;
     // The selected task stays selected only where it is listed.
     s.sel.task = s.sel.task.filter(|id| s.mailbox.task(*id).is_some_and(|t| value.shows(&t.origin)));
+    // And the selected flagged message (#2369).
+    s.sel.todo_message = s.sel.todo_message.filter(|id| super::todo::shows_message(s, *id));
     Ok(json!({"value": value.code()}))
 }
 
