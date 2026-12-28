@@ -601,7 +601,11 @@ fn take_in(s: &mut Session, result: EwsMailResult) -> CmdResult {
         // passes (#3296) is told while the changes go up, and the read after it may go well.
         s.graph_said.entry(account).or_default().extend(result.errors.iter().cloned());
     }
-    errors.extend(graph_mail::changes_done(&mut s.mailbox, account, &result.changes, s.interface_language, &mut taken));
+    let folders = graph_mail::changes_done(&mut s.mailbox, account, &result.changes, s.interface_language, &mut taken);
+    // (Said at the run's end too, as what else was refused is: the status line would say "Up to
+    // date" over a folder that came back, #3303.)
+    s.graph_said.entry(account).or_default().extend(folders.iter().cloned());
+    errors.extend(folders);
     // A folder deleted here that the server refused to delete comes back only in a read of the
     // folder list afresh (#779): its state goes, and the run's folder piece, when the run gets
     // that far, sets it again. A run that stops first (a 429, called off, a read that failed)
