@@ -1071,8 +1071,16 @@ fn a_read_asked_before_another_answer_came_in_sweeps_no_card_that_answer_brought
             kept,
             "the card the first answer brought stands, deleted: {deleted}"
         );
-        // A read asked for now knows the card: whole again, it says what became of it.
+        // (The withheld read's position is no standing ground for the next run: it predates the
+        // card the earlier answer brought, and an "unchanged since" from it would leave that
+        // card's older look standing until the day's end.)
         let asked = asks(&s, account);
+        assert!(
+            asked.contact_states.iter().all(|st| !st.folder.is_empty()),
+            "the main book stands in no state the next run could be told unchanged: {:?}",
+            asked.contact_states
+        );
+        // A read asked for now knows the card: whole again, it says what became of it.
         apply_ews_directory(&mut s, &of(&asked, answer(&asked, "S4", vec![named("contact-1", "Kit Lee-Moss")]))).unwrap();
         assert!(contact(&s, "contact-9").is_none(), "a read of the mailbox that holds it sweeps it, deleted: {deleted}");
         assert!(s.mailbox.contact_changes.is_empty(), "and the queued deletion settles, deleted: {deleted}");

@@ -818,6 +818,11 @@ pub fn apply_ews_directory(s: &mut Session, result: &EwsDirectoryResult) -> CmdR
         let withheld = if stale {
             let mut held = download.clone();
             held.complete = false;
+            // (Its position is older than the read this answer came in after: installed as the
+            // book's, it would let the next run find the book unchanged from a state that
+            // predates the card it never saw. Said away, the merge invalidates the book's
+            // reusable-read mark instead, and the next run reads it whole (CodeRabbit on #3093).)
+            held.delta.clear();
             Some(held)
         } else {
             None
