@@ -58,6 +58,7 @@ use mailcraft_model::{
 use serde_json::{Value, json};
 
 use super::{bad, fail};
+use crate::dav_aside::LetGo;
 use crate::{CmdError, CmdResult, CommandSpec, Session};
 
 /// What the commands that send changes up say while they have nothing to do yet.
@@ -642,11 +643,32 @@ fn changed_while_out(s: &mut Session, account: Id, id: Id, origin: Origin, offse
 /// the old one). It is what an earlier try of the change sent, whose answer was lost: the server
 /// took that, and what was changed here since goes up over it. Neither, and the change had no ETag
 /// to go with: it is given up and the owner told, and `true` says the server's version is taken
-/// in. One that has an ETag keeps it, and its server says whether it changed (412).
+/// in. One that has an ETag keeps it, and its server says whether it changed (412). How it repeats is
+/// no change of the server's when the document is read again and only that differs: a newer reader
+/// makes other days of the same rule ([`mailcraft_ical::READER`]).
 fn settle_update(s: &mut Session, account: Id, id: Id, theirs: &Event, offset_at: &dyn Fn(i64) -> i32, took: &mut Took) -> bool {
     let waiting = |c: &EventChange| c.account == account && c.kind == EventChangeKind::Update && c.event == id;
     let Some(at) = s.mailbox.event_changes.iter().position(waiting) else { return false };
     let has = |e: &Event| super::remote::changed_fields(&tidied(e), theirs, offset_at).is_empty();
+    let anew = |e: &Event| Event {
+        recurrence: theirs.recurrence.clone(),
+        exceptions: theirs.exceptions.clone(),
+        first_only: theirs.first_only,
+        ..e.clone()
+    };
+    if let Some(base) = s.mailbox.event_changes.get_mut(at).and_then(|c| c.base.as_deref_mut())
+        && base.origin.change_key.is_empty()
+        && !has(base)
+        && has(&anew(base))
+    {
+        let was = std::mem::replace(base, anew(base));
+        // (Unless how it repeats is what was changed here.)
+        if let Ok(e) = s.mailbox.event_mut(id)
+            && (&e.recurrence, &e.exceptions) == (&was.recurrence, &was.exceptions)
+        {
+            *e = anew(e);
+        }
+    }
     let same_here = s.mailbox.event(id).is_some_and(has);
     let Some(change) = s.mailbox.event_changes.get_mut(at) else { return false };
     let Some(base) = change.base.as_deref_mut() else { return false };
@@ -935,9 +957,8 @@ pub(super) fn forget_account(s: &mut Session, account: Id, collections: &[String
     }
     s.mailbox.calendars.retain(|c| !followed_set.contains(&c.id) || stays.contains(&c.id));
     let books = super::dav_contacts::forget_books(s, account, &hrefs);
-    #[cfg(not(target_arch = "wasm32"))]
-    if some_stay && let Some(file) = s.path.clone() {
-        sweep(s, account, Some(&file));
+    if some_stay {
+        s.let_dav_go(LetGo::Events(account));
     }
     if !followed.is_empty() || books || !lost.is_empty() {
         s.dirty = true;
@@ -956,7 +977,8 @@ pub(super) fn calendars_here(mailbox: &Mailbox, account: Id) -> Vec<String> {
 /// What the session knows of the account's calendar server goes, whatever becomes of what it gave:
 /// a read asked for before this is not taken in (even when the settings come back as they were),
 /// when it was listed, asked and what it was seen to have are forgotten, and the documents kept
-/// as they came are dropped. Every path that drops an account's settings comes here (#2419).
+/// as they came are dropped, once the command has gone through ([`crate::dav_aside`]). Every path
+/// that drops an account's settings comes here (#2419).
 pub(super) fn forget_server(s: &mut Session, account: Id) {
     forget_asked(s, account);
     if let Ok(wanted) = s.dav_wanted.get_mut() {
@@ -966,12 +988,13 @@ pub(super) fn forget_server(s: &mut Session, account: Id) {
     s.dav_contacts.forget(account);
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(place) = s.mailbox_place() {
-        crate::dav_raw::drop_all(&place, account);
+        s.let_dav_go(LetGo::All(place, account));
     }
 }
 
 /// A read asked for before this is not taken in, and the homes are listed afresh at the next one.
 fn forget_asked(s: &mut Session, account: Id) {
+    s.put_dav_aside();
     let generation = s.dav_generation.entry(account).or_default();
     *generation = generation.wrapping_add(1);
     s.dav_listed.remove(&account);
@@ -1347,6 +1370,8 @@ pub(super) struct Took {
     reread: Vec<String>,
     /// What the owner should hear, a line each.
     pub messages: Vec<String>,
+    /// The new and changed events that repeat in a way that can't be kept.
+    short: super::repeats::Short,
 }
 
 /// Whether `href` is a resource inside `collection` on the same origin: the collection's address
@@ -1530,6 +1555,8 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
     if took.told {
         s.forget_history();
     }
+    let short = took.short.lines();
+    took.messages.extend(short);
     if changed || took.added + took.updated + took.removed + took.calendars > 0 {
         s.dirty = true;
         s.mailbox_changed();
@@ -1542,11 +1569,14 @@ fn take_in(s: &mut Session, download: &DavDownload) -> Result<Took, CmdError> {
 }
 
 /// The documents an earlier version kept don't say which ETag they came with, so none is answered
-/// for: once, each event of the account loses its ETag, and is read again with its document.
-/// Whether that was now.
+/// for; and an earlier version of the reader may have made something else of them
+/// ([`mailcraft_ical::READER`]). Once for each, every event of the account loses its ETag, and is
+/// read again with its document. Whether that was now.
 fn documents_by_etag(s: &mut Session, account: Id, took: &mut Took) -> bool {
-    let Some(dav) = s.mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()).filter(|d| !d.documents_by_etag) else { return false };
+    let current = |d: &&mut DavServer| d.documents_by_etag && d.reader >= mailcraft_ical::READER;
+    let Some(dav) = s.mailbox.account_mut(account).ok().and_then(|a| a.dav.as_mut()).filter(|d| !current(d)) else { return false };
     dav.documents_by_etag = true;
+    dav.reader = dav.reader.max(mailcraft_ical::READER);
     let collections: Vec<String> = dav.collections.iter().filter(|c| !c.contacts).map(|c| c.href.clone()).collect();
     let theirs = |o: &Origin| o.account == account && collections.iter().any(|c| within(c, resource_of(&o.id)));
     let ids: Vec<Id> = s.mailbox.events.values().filter(|e| theirs(&e.origin)).map(|e| e.id).collect();
@@ -1862,7 +1892,8 @@ fn take_read(
                 remember(s, account, collection, change, now, true);
                 continue;
             };
-            let events = mailcraft_ical::parse(raw, offset_at).events;
+            let file = mailcraft_ical::parse(raw, offset_at);
+            let events = file.events;
             let parsed = events.len();
             fresh = keyed(&change.href, events);
             // (Each event the document holds came out of it: a part the reader couldn't make out is
@@ -1929,12 +1960,16 @@ fn take_read(
                         all = false;
                         partly = true;
                     } else if let Ok(slot) = s.mailbox.event_mut(id) {
+                        if !super::repeats::known(slot, &event) {
+                            took.short.add(&event);
+                        }
                         *slot = event;
                         room.text = room.text.saturating_sub(old).saturating_add(size);
                         took.updated += 1;
                     }
                 }
                 None if room.total < MAX_ACCOUNT_RESOURCES && room.text.saturating_add(size) <= MAX_ACCOUNT_TEXT => {
+                    took.short.add(&event);
                     if let Ok(id) = s.mailbox.add_event(event) {
                         of_resource.entry(change.href.clone()).or_default().push(key.clone());
                         here.insert(key, id);
@@ -2063,7 +2098,7 @@ fn ends_of(s: &Session, account: Id, offset_at: &dyn Fn(i64) -> i32) -> HashMap<
 
 /// Lets go of the documents no event names any more, nor a deletion that waits (undone, its event
 /// is put again, into its document).
-fn sweep(s: &Session, account: Id, file: Option<&std::path::Path>) {
+pub(crate) fn sweep(s: &Session, account: Id, file: Option<&std::path::Path>) {
     let Some(file) = file else { return };
     let named: HashSet<String> = s
         .mailbox

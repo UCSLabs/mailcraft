@@ -87,7 +87,8 @@ fn a_separate_exchange_sign_in_is_named_in_the_question() {
 
 /// A yes to the question is one for the address it was asked about, which the lookup of where the
 /// folders are names: with another, even one that reads the same as far as the question shows it,
-/// it is asked again (CodeRabbit on #1270). Spelled otherwise it is the same address.
+/// it is asked again (CodeRabbit on #1270). Spelled otherwise it is the same address, and asked
+/// about again only where the question then reads otherwise.
 #[test]
 fn a_yes_does_not_reach_another_address_of_the_account() {
     let (mut s, ids) = with_accounts(&[ONE]);
@@ -104,4 +105,11 @@ fn a_yes_does_not_reach_another_address_of_the_account() {
     readdress(&mut s, "two");
     assert_eq!(describe(&s, "publicFolders.list", &params), what, "the question reads the same");
     assert!(shown.check(&s, "publicFolders.list", &params).is_err());
+
+    let (mut s, ids) = with_accounts(&[ONE]);
+    let what = describe(&s, "publicFolders.list", &params);
+    let shown = super::bind::Shown::new(&s, "publicFolders.list", &params, &what).unwrap();
+    s.mailbox.account_mut(ids[0]).unwrap().email = "Ada@example.org".into();
+    assert_ne!(describe(&s, "publicFolders.list", &params), what);
+    assert!(shown.check(&s, "publicFolders.list", &params).is_err(), "another question than the one answered");
 }

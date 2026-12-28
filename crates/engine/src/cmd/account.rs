@@ -1265,6 +1265,12 @@ fn edit(s: &mut Session, v: &Value) -> CmdResult {
             return Err(fail("a JMAP account's server and address can't be changed once its mail is here: remove it and add the other one"));
         }
     }
+    // The state the server's identities were read at is that address's at that session (#2377):
+    // with either changed, the next run reads the whole list again.
+    let session = |x: &Account| x.jmap.as_ref().map(|server| server.session.trim().to_string());
+    if !a.email.trim().eq_ignore_ascii_case(before.email.trim()) || session(&a) != session(&before) {
+        a.sender_state.clear();
+    }
     let had_books = before.contacts_in_dav();
     // A shared mailbox is its address, read with its owner's sign-in (#70): another address
     // would be another mailbox under the same folders' ids.
@@ -2134,7 +2140,7 @@ fn request(s: &mut Session, v: &Value) -> CmdResult {
         .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind.has_server() && a.kind != AccountKind::Zimbra).map(|a| a.id))
         .or_else(|| s.mailbox.accounts.iter().find(|a| a.kind.has_server()).map(|a| a.id))
         .ok_or_else(|| fail("no account is connected to a mail server"))?;
-    super::graph_send::hold_kept_encrypted(s, account);
+    super::graph_send::hold_what_cannot_go(s, account);
     // One kept in step through Microsoft Graph has a request of its own (`sync.graphRequest`).
     if s.mailbox.account(account).is_some_and(|a| a.kind == AccountKind::Microsoft) {
         let mut req = serde_json::to_value(super::graph_mail::graph_mail_request_noted(s, account)?).map_err(|e| fail(e.to_string()))?;
@@ -2503,7 +2509,9 @@ fn take_in_news(s: &mut Session, account: Id, result: &mut SyncResult) -> (Count
     let mut said = Vec::new();
     super::graph_send::hold_lost(mb, account, &result.unsure, "the server", s.interface_language, &mut said);
     // Refused for good (5xx): it waits for the owner, never tried again by itself (#2347).
-    super::graph_send::hold_refused(mb, account, &result.refused);
+    super::graph_send::hold_in_outbox(mb, account, &result.refused, false);
+    // Couldn't go as it is before anything was handed over (#1686): held, and takeable back.
+    super::graph_send::hold_in_outbox(mb, account, &result.refused_unsent, true);
     // Not Digitally signed as it was to be (#30): it didn't go, and waits for the owner, who is
     // told among the run's problems (never only in passing: nothing else says it wasn't sent).
     let mut unsigned = Vec::new();

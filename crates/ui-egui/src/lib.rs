@@ -210,6 +210,8 @@ pub mod signature_files;
 #[cfg(test)]
 mod compose_signing_tests;
 #[cfg(test)]
+mod dates_numeric_tests;
+#[cfg(test)]
 mod folders_view_tests;
 /// The fonts of this computer that text is drawn in: what a message asks for and what the
 /// composer offers, the index of what is installed and the faces read for it.
@@ -8832,7 +8834,10 @@ fn feedback(id: &str, v: &Value) -> Option<String> {
                     &[("what", &what), ("count", &count)],
                 ));
             }
-            (!parts.is_empty()).then(|| i18n::fmt(tl!("Imported {what}"), &[("what", &what)]))
+            // (And which of the events aren't on all their days, in the engine's words.)
+            let messages: Vec<&str> = v.get("messages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+            let imported = i18n::fmt(tl!("Imported {what}"), &[("what", &what)]);
+            Some(if messages.is_empty() { imported } else { format!("{imported}. {}", messages.join(" ")) })
         }
         "people.fromMessage" if v.get("existing").and_then(Value::as_bool) == Some(true) => Some(tl!("Already in your contacts").to_string()),
         "folder.empty" => n("removed").map(|c| tln!(c, "{n} message removed", "{n} messages removed")),
