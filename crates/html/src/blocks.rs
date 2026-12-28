@@ -986,8 +986,8 @@ enum Kind {
         /// A paragraph gap follows the list (it has a bottom margin).
         margin: bool,
     },
-    /// With the depth of its list.
-    Item(u8),
+    /// A list item: the depth of its list, and which one it is ([`Block::item`]).
+    Item(u8, u32),
     /// `margin`: a paragraph gap follows it.
     Quote {
         margin: bool,
@@ -1066,6 +1066,10 @@ struct Builder {
     dir: Dir,
     /// It is part of a list item ([`Block::in_item`]).
     in_item: bool,
+    /// Which one ([`Block::item`]).
+    in_which: u32,
+    /// The list items opened so far.
+    items: u32,
     line_height: Option<LineHeight>,
     /// The enclosing block's value, when an inline element supplies a tentative override.
     block_line_height: Option<LineHeight>,
@@ -1168,6 +1172,8 @@ impl Builder {
             align_from: AlignFrom::Nothing,
             dir: Dir::Ltr,
             in_item: false,
+            in_which: 0,
+            items: 0,
             line_height: None,
             block_line_height: None,
             inline_line_height: None,
@@ -1489,6 +1495,7 @@ impl Builder {
             let loose = self.loose_style();
             (self.align, self.align_from, self.dir) = (loose.align, loose.align_from, loose.dir);
             self.in_item = matches!(self.kind, BlockKind::ListItem { .. }) || self.inside_item();
+            self.in_which = self.which_item();
             self.start_line_height();
             self.fresh = true;
         }
@@ -1676,8 +1683,16 @@ impl Builder {
         let dir = if beside && self.dir == Dir::Auto { Dir::Ltr } else { self.dir };
         let rtl = bidi::rtl(dir, spans.iter().flat_map(|s| s.text.chars()));
         let align = bidi::placed(self.align, self.align_from, rtl);
-        let block =
-            Block { quote: self.quote_depth(), align, rtl, beside, in_item: self.in_item, line_height: self.line_height, ..Block::new(kind, spans) };
+        let block = Block {
+            quote: self.quote_depth(),
+            align,
+            rtl,
+            beside,
+            in_item: self.in_item,
+            item: self.in_which,
+            line_height: self.line_height,
+            ..Block::new(kind, spans)
+        };
         self.emit(block, false);
         // `text<br><br>` ends with an empty line.
         if !pre && breaks >= 2 {
@@ -1787,7 +1802,18 @@ impl Builder {
         }
         self.flush();
         self.settle();
-        let block = Block { quote: self.quote_depth(), line, ..Block::new(BlockKind::Rule, Vec::new()) };
+        let leads = match self.pending_item() {
+            Some(BlockKind::ListItem { marker, depth }) => Some((marker.clone(), *depth)),
+            _ => None,
+        };
+        let block = Block {
+            quote: self.quote_depth(),
+            in_item: self.inside_item(),
+            line,
+            item: self.which_item(),
+            leads,
+            ..Block::new(BlockKind::Rule, Vec::new())
+        };
         self.emit(block, false);
         self.put = self.put.saturating_add(1);
     }
@@ -2093,7 +2119,7 @@ impl Builder {
     fn item_depth(&self) -> Option<u8> {
         for node in self.nodes.iter().rev() {
             match &node.kind {
-                Kind::Item(depth) => return Some(*depth),
+                Kind::Item(depth, _) => return Some(*depth),
                 Kind::Cell(_) => return None,
                 Kind::Block(block) if block.boxed.is_some() => return None,
                 Kind::InlineBox(..) => return None,
@@ -2105,7 +2131,28 @@ impl Builder {
 
     /// Whether a list item is open, however far inside it: in a table or a box of its own too.
     fn inside_item(&self) -> bool {
-        self.nodes.iter().any(|n| matches!(n.kind, Kind::Item(_)))
+        self.which_item() != 0
+    }
+
+    /// The marker of the innermost list item, while none of its text has been read: with what
+    /// stands around the cell or the box being read, when the item was opened outside it.
+    fn pending_item(&self) -> Option<&BlockKind> {
+        let mut out = 0usize;
+        for node in self.nodes.iter().rev() {
+            match &node.kind {
+                Kind::Item(..) if out > 0 => return self.frames.get(self.frames.len().checked_sub(out)?)?.outer.item.as_ref(),
+                Kind::Item(..) => break,
+                Kind::Cell(_) | Kind::InlineBox(..) => out = out.saturating_add(1),
+                Kind::Block(block) if block.boxed.is_some() => out = out.saturating_add(1),
+                _ => {}
+            }
+        }
+        self.item.as_ref()
+    }
+
+    /// Which list item is open, the innermost one; 0 for none ([`Block::item`]).
+    fn which_item(&self) -> u32 {
+        self.nodes.iter().rev().find_map(|n| if let Kind::Item(_, which) = n.kind { Some(which) } else { None }).unwrap_or(0)
     }
 
     /// Whether something open has a background of its own.
@@ -2149,7 +2196,7 @@ impl Builder {
     fn kept_when_settling(kind: &Kind) -> bool {
         matches!(
             kind,
-            Kind::Format | Kind::Inline | Kind::Block(_) | Kind::Quote { .. } | Kind::Pre | Kind::Heading(_) | Kind::List { .. } | Kind::Item(_)
+            Kind::Format | Kind::Inline | Kind::Block(_) | Kind::Quote { .. } | Kind::Pre | Kind::Heading(_) | Kind::List { .. } | Kind::Item(..)
         )
     }
 
@@ -2317,7 +2364,7 @@ impl Builder {
                     self.want_space(1);
                 }
             }
-            Kind::Item(_) => {
+            Kind::Item(..) => {
                 self.flush();
                 self.item = None;
                 self.marker_due = None;
@@ -3544,7 +3591,7 @@ impl Builder {
 
     fn open_item(&mut self, tag: &Tag<'_>) {
         if let Some(index) =
-            self.find_end(|n| matches!(n.kind, Kind::Item(_)), |k| matches!(k, Kind::List { .. } | Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)))
+            self.find_end(|n| matches!(n.kind, Kind::Item(..)), |k| matches!(k, Kind::List { .. } | Kind::Cell(_) | Kind::Row(_) | Kind::Table(_)))
         {
             self.close_end_at(index);
         }
@@ -3562,7 +3609,8 @@ impl Builder {
             *next = number.saturating_add(1);
             marker = numbered(*numbering, number);
         }
-        if self.open_structure("li", Kind::Item(depth), tag) {
+        self.items = self.items.saturating_add(1);
+        if self.open_structure("li", Kind::Item(depth, self.items), tag) {
             self.item = Some(BlockKind::ListItem { marker, depth });
             self.marker_due = None;
         }
@@ -3735,7 +3783,7 @@ impl Builder {
             "br" => self.line_break(),
             "h1" => self.end_structure(|k| matches!(k, Kind::Heading(_)), false),
             "ul" => self.end_structure(|k| matches!(k, Kind::List { .. }), false),
-            "li" => self.end_structure(|k| matches!(k, Kind::Item(_)), true),
+            "li" => self.end_structure(|k| matches!(k, Kind::Item(..)), true),
             "blockquote" => self.end_structure(|k| matches!(k, Kind::Quote { .. }), false),
             "pre" => self.end_structure(|k| matches!(k, Kind::Pre), false),
             "table" => self.end_table_tag(),
