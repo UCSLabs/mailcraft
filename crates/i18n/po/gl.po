@@ -226,7 +226,7 @@ msgid "(no recipients)"
 msgstr "(sen destinatarios)"
 
 #. android, interface, what a command says, why a mail server couldn't be used
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/sync.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MessageHeader.kt crates/engine/src/cmd/account.rs crates/engine/src/cmd/compose.rs crates/engine/src/cmd/graph_drafts.rs crates/engine/src/cmd/graph_send.rs crates/engine/src/cmd/signing.rs crates/engine/src/cmd/snooze.rs crates/mobile/src/notices.rs crates/net/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/mail_view.rs crates/ui-egui/src/mail_view/columns.rs crates/ui-egui/src/mail_view/server_rows.rs crates/ui-egui/src/people_view.rs crates/ui-egui/src/pick_item.rs crates/ui-egui/src/reading.rs crates/ui-egui/src/reminders.rs crates/ui-egui/src/tasks_view.rs crates/ui-egui/src/windows.rs
 #, fuzzy
 msgid "(no subject)"
 msgstr "(sen asunto)"
@@ -5146,6 +5146,12 @@ msgstr "Non se puideron mover mensaxes de «{name}» a «{to}»"
 #, fuzzy
 msgid "Couldn't move messages to \"{name}\": the folder is no longer on the server"
 msgstr "Non se puideron mover mensaxes a «{name}»: ou cartafol xa non está non servidor"
+
+#. what a command says
+#: crates/engine/src/cmd/graph_mail.rs
+#, fuzzy
+msgid "Couldn't move the folder \"{name}\" on the server: the folder it was moved into is still inside it there"
+msgstr "Non se puido mover o cartafol \"{name}\" no servidor: o cartafol ao que se moveu aínda está dentro del alí"
 
 #. why a mail server couldn't be used
 #: crates/net/src/imap_fetch.rs crates/net/src/sync.rs
@@ -12926,7 +12932,7 @@ msgid "New items go to the calendar that is picked here"
 msgstr "Os elementos novos van ao calendario que se escolla aquí"
 
 #. android, interface, name, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/sync.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ChannelSpec.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/MailNotices.kt crates/mobile/src/notices.rs crates/model/src/sync/progress.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "New mail"
 msgstr "Correo novo"
@@ -12956,7 +12962,7 @@ msgid "New mail only, Primary mail only"
 msgstr "Só «Correo novo», só Principal"
 
 #. android, interface, what a command says
-#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt crates/mobile/src/sync.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/compose.rs
+#: apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/ComposerScreen.kt apps/mailcraft-android/app/src/main/kotlin/work/mailcraft/android/Shell.kt crates/mobile/src/notices.rs crates/ui-egui/src/alerts.rs crates/ui-egui/src/compose.rs
 #, fuzzy
 msgid "New message"
 msgstr "Nova mensaxe"
@@ -19732,6 +19738,12 @@ msgid "Sign in with Microsoft once more to let MailCraft read the folders you ke
 msgstr "Inicie sesión con Microsoft unha vez máis para que MailCraft poida ler os cartafoles que ten en Favoritos en Outlook. Só se leen, nunca se cambian, e todo o demais queda como está."
 
 #. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Sign in with OAuth 2.0 instead"
+msgstr "Iniciar sesión con OAuth 2.0 no seu lugar"
+
+#. interface
 #: crates/ui-egui/src/auto_replies.rs
 #, fuzzy
 msgid "Sign in with Send/Receive first, then change your automatic replies."
@@ -24985,6 +24997,12 @@ msgstr "Esta mensaxe está cifrada dun xeito que MailCraft aínda non pode abrir
 msgid "This message is in Junk E-mail: delete it rather than unsubscribing."
 msgstr "Esta mensaxe está en Correo lixo: elimínelo en troques de darse de baja."
 
+#. interface
+#: crates/ui-egui/src/reading.rs
+#, fuzzy
+msgid "This message is too large to download. Read it in another mail program or on the web."
+msgstr "Esta mensaxe é grande de máis para descargala. Léaa noutro programa de correo ou na web."
+
 #. what a command says
 #: crates/engine/src/cmd/calendar/invitation.rs
 #, fuzzy
@@ -26136,6 +26154,12 @@ msgstr "Actualizando {account}"
 #. interface
 #: crates/ui-egui/src/account_setup.rs
 #, fuzzy
+msgid "Use Exchange instead"
+msgstr "Usar Exchange no seu lugar"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
 msgid "Use Google sign-in instead"
 msgstr "Usar o inicio de sesión con Google en seu lugar"
 
@@ -27268,6 +27292,12 @@ msgstr "Seus certificados e claves"
 #, fuzzy
 msgid "Your data was removed"
 msgstr "Se retiraron os seus datos"
+
+#. interface
+#: crates/ui-egui/src/account_setup.rs
+#, fuzzy
+msgid "Your domain names a server for Exchange's automatic setup too. With Exchange, your calendar and contacts come along with your mail."
+msgstr "O teu dominio tamén indica un servidor para a configuración automática de Exchange. Con Exchange, o teu calendario e os teus contactos chegan xunto co teu correo."
 
 #. interface
 #: crates/ui-egui/src/account_setup/oauth_settings.rs
@@ -34156,7 +34186,7 @@ msgstr[0] "Se excluyó {n} máis: como máximo {most} ficheiros á vez"
 msgstr[1] "Se excluyeron {n} máis: como máximo {most} ficheiros á vez"
 
 #. interface, what a command says
-#: crates/mobile/src/sync.rs crates/model/src/sync.rs crates/ui-egui/src/alerts.rs
+#: crates/mobile/src/notices.rs crates/model/src/sync.rs crates/ui-egui/src/alerts.rs
 #, fuzzy
 msgid "{n} new message"
 msgid_plural "{n} new messages"
@@ -34820,6 +34850,12 @@ msgstr "«{subject}» está cifrada: o seu contido mantense só na memoria, polo
 #, fuzzy
 msgid "“{subject}” is kept Encrypted and its Encrypted message isn't on this computer, so it can't be forwarded as an attachment"
 msgstr "«{subject}» gárdase cifrado e a súa mensaxe cifrada non está neste equipo, polo que non se pode reenviar como anexo"
+
+#. what a command says
+#: crates/engine/src/cmd/ews_mail.rs
+#, fuzzy
+msgid "“{subject}” is larger than {most}, the most MailCraft downloads: only what its server lists of it is here, and the message stays on the server"
+msgstr "“{subject}” ocupa máis de {most}, o máximo que descarga MailCraft: aquí só está o que lista o seu servidor, e a mensaxe permanece no servidor"
 
 #. what a command says
 #: crates/engine/src/cmd/attach_item.rs crates/engine/src/cmd/compose.rs
